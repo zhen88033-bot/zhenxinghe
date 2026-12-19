@@ -49,6 +49,7 @@ float height(int m,vec2 q,vec2 gx,vec2 gy,float f){
 }
 void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out float gl,out vec3 em){
 	a=base;hd=vec2(0.);gl=0.;em=vec3(0.);
+	if(m==0||m==8)return; // 素色和叶片不使用下面的表面噪声
 	vec3 an=abs(v_lnormal);vec2 uv=an.y>.6?v_local.xz:(an.x>an.z?v_local.zy:v_local.xy);
 	if(m==17)uv=v_world.xz;
 	vec2 fwv=fwidth(uv);float f=max(fwv.x,fwv.y);
@@ -80,7 +81,8 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 		vec3 dirt=vec3(.215,.160,.108)*(.66+.34*nB.x+.24*nM.x+.14*nF.x);
 		dirt=mix(dirt,vec3(.255,.205,.150)*(.82+.25*nF.y),smoothstep(.40,.72,nM.z)*.28);
 		vec2 ed=min(w-yard_rect.xy,yard_rect.zw-w);float rim=min(min(ed.x,ed.y),abs(w.x));
-		vec2 pb=cell(w*19.+nF.xy*.5);float peb=step(.86,pb.y)*smoothstep(.30,.20,pb.x/(.2+fract(pb.y*37.)))*smoothstep(.42,.62,nM.w)*clamp(1.3-f*70.,0.,1.);
+		vec2 pb=vec2(0.);
+		if(f*70.<1.3&&nM.w>.42)pb=cell(w*19.+nF.xy*.5);float peb=step(.86,pb.y)*smoothstep(.30,.20,pb.x/(.2+fract(pb.y*37.)))*smoothstep(.42,.62,nM.w)*clamp(1.3-f*70.,0.,1.);
 		bool yard=ed.x>0.&&ed.y>0.;
 		vec3 yd=dirt*mix(.66,1.,smoothstep(.1,1.5,rim+(nM.x-.5)*1.4));
 		yd=mix(yd,vec3(.060,.072,.030)*(.6+.8*nF.x),smoothstep(.75,.15,rim+(nM.y-.45)*1.6)*.55);

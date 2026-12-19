@@ -7,6 +7,9 @@ var _msg_t := 0.0
 var _zone := ""
 var _zone_t := 0.0
 var _hidden := false
+var _sample_position := Vector3.INF
+var _sample_zone := ""
+var _sample_age := 0.0
 
 func _ready() -> void:
 	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or _hidden else "[E]  " + s)
@@ -70,7 +73,13 @@ func _process(dt: float) -> void:
 	var k := 1 - exp(-dt * 4)
 	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and not _hidden else 0.0, k)
 	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and not _hidden else 0.0, k)
-	var z := _find_zone(player.global_position + Vector3.UP * 0.5)
+	# 静止时复用结果，定期刷新以兼容移动或新加入的地名区域。
+	_sample_age += dt
+	if _sample_position != player.global_position or _sample_age >= 0.2:
+		_sample_position = player.global_position
+		_sample_zone = _find_zone(_sample_position + Vector3.UP * 0.5)
+		_sample_age = 0.0
+	var z := _sample_zone
 	if z == _zone: _zone_t = 0
 	else:
 		_zone_t += dt

@@ -619,7 +619,9 @@ func _main() -> void:
 	l.light_angular_distance = 0.7
 	l.light_specular = 0.3
 	l.shadow_enabled = true
-	l.directional_shadow_max_distance = 90
+	l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	l.directional_shadow_split_1 = 0.25
+	l.directional_shadow_max_distance = 72
 	root.add_child(l)
 	for s in ["星空", "村子", "东院", "西院", "点缀", "玩家", "界面"]:
 		if not ResourceLoader.exists("res://场景/%s.tscn" % s): continue  # 点缀 由 工具/点缀.gd 生成

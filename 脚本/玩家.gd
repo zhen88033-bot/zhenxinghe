@@ -27,6 +27,7 @@ var _drop := 0.0  # 上台阶后镜头平滑跟上
 @onready var steps: AudioStreamPlayer = $脚步
 
 func _ready() -> void:
+	ray.enabled = false  # 移动后手动刷新，避免每个物理帧重复检测
 	_yaw = rotation.y
 	rotation.y = 0
 	_pitch = cam.rotation.x

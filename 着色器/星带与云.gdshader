@@ -12,7 +12,7 @@ float beltW(float u){return .17+.07*sin(u*3.+.5);}
 vec3 hit(vec3 eye,vec3 d,float H){const float R=60000.;vec3 c=vec3(eye.x,eye.y+R,eye.z);float b=dot(c,d),q=dot(c,c)-(R+H)*(R+H);return eye+d*(-b+sqrt(max(b*b-q,0.)));}
 void vertex(){vec2 p=VERTEX.xy*2.;POSITION=vec4(p,0.,1.);vd=mat3(INV_VIEW_MATRIX)*vec3(p.x/PROJECTION_MATRIX[0][0],p.y/PROJECTION_MATRIX[1][1],-1.);}
 void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME;
- if(d.y<.015)discard;
+ if(d.y<=.03)discard;
  float hz=smoothstep(.03,.22,d.y);
  vec3 pb=hit(eye,d,BELT_H);vec2 uv=beltUV(pb.xz);
  vec3 glow=vec3(0);
@@ -30,9 +30,12 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  float fade=exp(-length(pc.xz-eye.xz)/5200.);
  float ca=smoothstep(.06,.40,n)*hz*fade*.8;
  // 几缕横在星河前面的云
- float wn=fbm(vec3(rot*pc.xz*vec2(.0016,.0052)+vec2(t*.002,0.)+wq*.6,7.),6);float wk=0.;
+ float wk=0.;
  vec4 ws[4]={vec4(420.,-1180.,820.,120.),vec4(-980.,-560.,640.,105.),vec4(1250.,-520.,700.,110.),vec4(-260.,-1780.,900.,150.)};
  for(int i=0;i<4;i++){vec2 q=rot*(pc.xz-ws[i].xy-vec2(mod(t*.9,600.)-200.,0.));q.y+=90.*sin(q.x*.0032+float(i)*2.);q/=ws[i].zw;wk+=exp(-dot(q,q)*1.1);}
+ // 六层噪声的绝对值小于 3，权重过低时一定达不到 .12 的显色阈值。
+ float wn=0.;
+ if(wk>.023)wn=fbm(vec3(rot*pc.xz*vec2(.0016,.0052)+vec2(t*.002,0.)+wq*.6,7.),6);
  ca=max(ca,smoothstep(.12,.72,wk*(.62+wn*1.5))*.92*hz);n=max(n,wk*.3);
  vec3 tint=textureLod(sky_cube,normalize(d+vec3(0,.12,0)),5.).rgb;
  vec3 cc=tint*.55+vec3(.046,.054,.092);cc*=1.2-.7*smoothstep(.08,.5,n);
