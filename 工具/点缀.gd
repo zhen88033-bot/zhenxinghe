@@ -1,6 +1,7 @@
 extends SceneTree
 # 生成 场景/点缀.tscn：野草、野花、萤火、炊烟，还有屋里的墙围、柜门、小物件。
 #   Godot --path . --script res://工具/点缀.gd
+# 野草是全村的，跟着 工具/村子.gd 画的村庄图长，单独存在 场景/野草.scn。
 # 不能加 --headless（无头模式不保存批量实例）。已有场景不会被覆盖，要重来加  -- --force
 # 每一类是场景里单独的一组，不喜欢哪组在编辑器里删掉就行。
 
@@ -36,7 +37,7 @@ func _initialize() -> void:
 func _own(n: Node) -> void:
 	for c in n.get_children():
 		c.owner = deco
-		_own(c)
+		if c.scene_file_path.is_empty(): _own(c)
 
 func _group(nm: String) -> Node3D:
 	var g := Node3D.new()
@@ -53,7 +54,8 @@ func _save_mesh(s: Shaper, nm: String) -> ArrayMesh:
 
 # ───────── 野草野花 ─────────
 func _grass() -> void:
-	var g := _group("野草野花")
+	var g := Node3D.new()
+	g.name = "野草野花"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 814
 	var noise := FastNoiseLite.new()
@@ -82,50 +84,87 @@ func _grass() -> void:
 				s.leaf(t, Vector3(cos(f), 0.25, sin(f)), 0.032, 0.015, s.vary(q[1], 0.08), 0.3, 1)
 			s.ell(t + Vector3(0, 0.004, 0), Vector3(0.009, 0.006, 0.009), 6, 4, Shaper.LEAF, q[2])
 		kinds.append([q[0], _save_mesh(s, q[0]), 1.0])
-	var blocks: Array[Rect2] = [HALF_YARD, Rect2(9.2, 13.5, 4.6, 3.8)]  # 院子；大门口
-	for c in main.get_node("村子").get_children():
-		if c is MeshInstance3D and "邻居家" in c.name:
-			var b: AABB = c.global_transform * c.mesh.get_aabb()
-			blocks.append(Rect2(b.position.x + 0.7, b.position.z + 0.2, b.size.x - 1.4, b.size.z - 0.4))
+	# 村庄图里有路、院子和村子边界离每一点多远（画法见 工具/村子.gd）
+	var mask: Image = (load("res://资源/贴图/村庄图.res") as Texture2D).get_image()
+	if mask.is_compressed(): mask.decompress()
+	var rect: Vector4 = (load("res://资源/实体.tres") as ShaderMaterial).get_shader_parameter("village_rect")
+	var houses := []
+	for b in JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/村子.json")).buildings:
+		var p0 := Vector2(b.a[0], b.a[1])
+		var p1 := Vector2(b.b[0], b.b[1])
+		houses.append([(p0 + p1) / 2, (p1 - p0).normalized(), p0.distance_to(p1) / 2 + 0.2, b.d / 2 + 0.6])
+	var near := {}  # 房子按 32 米的格子分开存，查得快
+	for h in houses:
+		for y in range(-2, 3):
+			for x in range(-2, 3):
+				var k := Vector2i((h[0] / 32).floor()) + Vector2i(x, y)
+				if not near.has(k): near[k] = []
+				near[k].append(h)
 	var cells := {}
 	var total := [0, 0]
-	for i in 60000:
-		var p := Vector2(rng.randf_range(-78, 88), rng.randf_range(-23.6, 27.0))
-		var rd := absf(p.y - 17.8 + 0.35 * sin(p.x * 0.07))
-		var den := noise.get_noise_2d(p.x, p.y) * 1.5 + 0.18
-		if rd < 0.26: den = noise.get_noise_2d(p.x * 3, p.y) + 0.25
-		elif rd < 2.1: continue
-		elif rd < 4.2: den += 0.3
-		var hit := false
-		for b in blocks:
-			if b.has_point(p): hit = true
-			elif b.grow(0.7).has_point(p): den += 0.4  # 墙根草更密
-		if hit or rng.randf() > den: continue
-		var flower := rd > 2.4 and noise.get_noise_2d(p.x * 2 + 300, p.y * 2) > 0.22 and rng.randf() < 0.22
-		var k := 3 + (int(absf(p.x * 0.13 + p.y * 0.2)) + (1 if rng.randf() < 0.2 else 0)) % 3 if flower else rng.randi() % 3
-		var key := Vector3i(floori(p.x / 24.0), floori(p.y / 26.0), k)
-		if not cells.has(key): cells[key] = []
-		var sc := rng.randf_range(0.7, 1.25) * (0.55 if rd < 0.3 else 1.0)
-		cells[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(p.x, 0, p.y)))
-		total[1 if flower else 0] += 1
+	# 自家附近密；别处路边密一些，野地稀一些
+	var home := Rect2(-75, -45, 150, 100)
+	for pass_i in 2:
+		var area: Rect2 = [home, Rect2(-260, -310, 780, 820)][pass_i]
+		var step: float = [0.5, 0.75][pass_i]
+		for i in int(area.size.x / step) * int(area.size.y / step):
+			var ix := i % int(area.size.x / step)
+			var iy := i / int(area.size.x / step)
+			var p := area.position + Vector2(ix + rng.randf(), iy + rng.randf()) * step
+			if pass_i and home.has_point(p): continue
+			var m := mask.get_pixelv(((p - Vector2(rect.x, rect.y)) / Vector2(rect.z, rect.w) * mask.get_width()).floor())
+			var lane := (m.r - 0.5) * 16
+			var pave := (m.g - 0.5) * 16
+			var earth := (m.b - 0.5) * 16
+			if (m.a - 0.5) * 16 < -2.5 and lane < -5 and pave < -6: continue  # 田里
+			if pave > -0.35 or HALF_YARD.has_point(p): continue
+			if pass_i and lane < -4 and pave < -4 and rng.randf() > 0.38: continue
+			var den := noise.get_noise_2d(p.x, p.y) * 1.5 + (0.42 if p.length() < 70 else 0.26)
+			if lane > 1.35: den = noise.get_noise_2d(p.x * 3, p.y) + 0.2  # 车辙中间那一溜
+			elif lane > -0.35: continue
+			elif lane > -2.2 or pave > -2.2: den += 0.3
+			if earth > -0.3: den = den * 0.3 + (0.3 if earth < 1.1 else 0.0)  # 院里少，墙根多
+			if HALF_YARD.grow(0.8).has_point(p): den += 0.4
+			if rng.randf() > den: continue
+			var hit := false
+			for h in near.get(Vector2i((p / 32).floor()), []):
+				var d: Vector2 = p - h[0]
+				if absf(d.dot(h[1])) < h[2] and absf(d.cross(h[1])) < h[3]: hit = true
+			if hit: continue
+			var flower := lane < -0.6 and earth < -0.6 and noise.get_noise_2d(p.x * 2 + 300, p.y * 2) > 0.2 and rng.randf() < 0.24
+			var k := 3 + (int(absf(p.x * 0.13 + p.y * 0.2)) + (1 if rng.randf() < 0.2 else 0)) % 3 if flower else rng.randi() % 3
+			var key := Vector3i(floori(p.x / 30.0), floori(p.y / 30.0), k)
+			if not cells.has(key): cells[key] = []
+			var sc := rng.randf_range(0.7, 1.35) * (0.5 if lane > 1 else 1.0)
+			cells[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(p.x, 0, p.y)))
+			total[1 if flower else 0] += 1
 	var n := 0
 	for key: Vector3i in cells:
 		n += 1
 		var xf: Array = cells[key]
+		var o := Vector3((key.x + 0.5) * 30, 0, (key.y + 0.5) * 30)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = kinds[key.z][1]
 		mm.instance_count = xf.size()
-		for i in xf.size(): mm.set_instance_transform(i, xf[i])
-		var path := "res://资源/网格/点缀_草地%d.res" % n
-		ResourceSaver.save(mm, path, ResourceSaver.FLAG_COMPRESS)
-		mm.take_over_path(path)
+		for i in xf.size(): mm.set_instance_transform(i, Transform3D(xf[i].basis, xf[i].origin - o))
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "%s_%d" % [kinds[key.z][0], n]
 		mi.multimesh = mm
+		mi.position = o
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 85
+		mi.visibility_range_end = 75
 		g.add_child(mi)
+		mi.owner = g
+	# 全村的草很多，单独存成二进制场景，读得快
+	var ps := PackedScene.new()
+	ps.pack(g)
+	ResourceSaver.save(ps, "res://场景/野草.scn", ResourceSaver.FLAG_COMPRESS)
+	g.free()
+	ps = load("res://场景/野草.scn")
+	var inst := ps.instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	inst.name = "野草野花"
+	deco.add_child(inst)
 	print("草 ", total[0], " 花 ", total[1], " 块 ", n)
 
 # ───────── 屋里 ─────────
@@ -316,7 +355,8 @@ func _fireflies() -> void:
 	var quad := _quad(0.07, _soft(0.22), Color(2.2, 3.0, 0.75), true)
 	var ramp := _ramp([0.0, 0.10, 0.18, 0.30, 0.42, 0.50, 0.62, 0.76, 0.84, 1.0], [0, 0, 1, 0.75, 0.04, 0.9, 0.7, 0.04, 0.8, 0])
 	for q in [["东墙菜园", Vector3(16.2, 0.9, 1.2), Vector3(1.3, 0.6, 9), 12], ["西院菜园", Vector3(-13.5, 1.0, -9.5), Vector3(4.5, 0.6, 3), 14],
-			["玉米地", Vector3(0, 1.6, -22.5), Vector3(28, 1.1, 2.5), 45], ["村路", Vector3(0, 0.9, 22.5), Vector3(45, 0.6, 2.8), 50], ["路北", Vector3(-38, 0.9, 12), Vector3(16, 0.6, 3), 14]]:
+			["玉米地", Vector3(-29, 1.6, -4), Vector3(8, 1.1, 9), 30], ["村路", Vector3(8, 0.9, 22.5), Vector3(42, 0.6, 2.8), 45], ["东墙外", Vector3(33, 1.0, 0), Vector3(13, 0.7, 12), 24],
+			["西北树林", Vector3(-95, 1.6, -5), Vector3(30, 1.2, 28), 60], ["村南树林", Vector3(-75, 1.6, 400), Vector3(55, 1.2, 28), 60], ["村南荒院", Vector3(190, 1.0, 400), Vector3(55, 0.7, 35), 60]]:
 		var pm := ParticleProcessMaterial.new()
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		pm.emission_box_extents = q[2]
@@ -355,7 +395,11 @@ func _smoke() -> void:
 	cv.add_point(Vector2(1, 3.2))
 	var ct := CurveTexture.new()
 	ct.curve = cv
-	for q in [["东院灶台", Vector3(5.6, 5.3, -12.2)], ["西院炉子", Vector3(-5.6, 5.3, -12.3)]]:
+	var spots := [["东院灶台", Vector3(5.6, 5.3, -12.2)], ["西院炉子", Vector3(-5.6, 5.3, -12.3)]]
+	var mouths := main.get_node_or_null("村子/烟囱口")
+	if mouths:
+		for i in range(0, mouths.get_child_count(), 2): spots.append(["邻居家%d" % (i / 2 + 1), mouths.get_child(i).position])
+	for q in spots:
 		var pm := ParticleProcessMaterial.new()
 		pm.direction = Vector3(0.35, 1, 0.1)
 		pm.spread = 7.0

@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_石碾子.res" id="1_28w8f"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1va0e"]
+size = Vector3(1.5, 1.2, 1.5)
+
+[node name="石碾子" type="MeshInstance3D" unique_id=794071279]
+mesh = ExtResource("1_28w8f")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=703173353]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=358355111]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("BoxShape3D_1va0e")

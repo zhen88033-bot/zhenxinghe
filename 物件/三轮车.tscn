@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车.res" id="1_wgxon"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_upo4r"]
+size = Vector3(2.75, 1, 1.2)
+
+[node name="三轮车" type="MeshInstance3D" unique_id=1987926004]
+mesh = ExtResource("1_wgxon")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=373463319]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1135216531]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07500005, 0.5, 0)
+shape = SubResource("BoxShape3D_upo4r")

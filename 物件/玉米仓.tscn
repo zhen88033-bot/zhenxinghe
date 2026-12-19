@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_玉米仓.res" id="1_8sm8a"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eq4ev"]
+size = Vector3(1.7, 2.2, 1.7)
+
+[node name="玉米仓" type="MeshInstance3D" unique_id=1757209727]
+mesh = ExtResource("1_8sm8a")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=961379616]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=560866041]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+shape = SubResource("BoxShape3D_eq4ev")

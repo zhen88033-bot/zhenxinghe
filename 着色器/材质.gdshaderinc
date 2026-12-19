@@ -1,6 +1,8 @@
 // 农家院的程序化材质。顶点色 RGB 是底色，A 是材质编号：
 // 0 普通 1 红砖 2 抹灰 3 瓦 4 土 5 木 6 木板 7 金属 8 叶 9 铺地砖 10 瓷砖 11 发光 13 草 14 毛 15 水泥 16 菜地 17 大地 18 布 19 卷帘 20 远处房子的平面瓦（瓦垄用凹凸画）
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D village_mask : filter_linear_mipmap, repeat_disable, hint_default_black;  // 村庄图：到边界的距离，R 土巷 G 水泥路 B 踩实的土 A 村里
+uniform vec4 village_rect = vec4(-600.0, -620.0, 1400.0, 1400.0);
 uniform vec4 yard_rect = vec4(-20.0, -14.0, 18.0, 14.0);
 instance uniform float glow = 1.0;
 varying vec3 v_local;
@@ -54,6 +56,7 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 	vec4 nS=texture(noise_tex,vec2(uv.x*.35,uv.y*.013)),nS2=texture(noise_tex,vec2(uv.x*.013,uv.y*.35));
 	vec4 sk=texture(noise_tex,uv*vec2(.5,.05)+uv.yx*vec2(0.,.21));
 	vec4 gM=tn(v_world.xz*.0019+.2);
+	float flat_k=1.;
 	float row=tuv.y/.30,frow=fwidth(row),fwx=fwidth(v_world.x);
 	if(m==1){vec2 b=bond(uv,vec2(.25,.07),.011,f);vec3 br=a*(.62+.62*b.y)*(.8+.4*nM.x);br=mix(br,br*vec3(.72,.66,.70),step(.86,b.y)*.7);
 		a=mix(vec3(.215,.195,.17)*(.7+.5*nF.y),br,b.x);a*=.78+.42*nB.x;}
@@ -84,24 +87,32 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 		// 草地
 		float bl=.5+.5*sk.x;vec3 grass=mix(vec3(.046,.070,.024),vec3(.120,.112,.046),smoothstep(.3,.7,gM.y))*(.50+.45*nM.x+.40*nF.y*bl);
 		grass=mix(grass,dirt*.62,smoothstep(.56,.74,gM.x*.55+nM.z*.5)*.55);
-		// 田：一块一块，各有各的庄稼和垄向，田埂长草
-		vec2 fw=w+(gM.zw-.5)*9.;vec2 cs=vec2(46.,34.),fi=floor(fw/cs+.5),fp=(fract(fw/cs+.5)-.5)*cs;float fh=h21(fi+3.);
+		// 田：东西向的长条田，各有各的庄稼，田埂长草
+		vec2 fw=w+(gM.zw-.5)*9.;vec2 cs=vec2(190.,27.);fw.x+=h21(vec2(floor(fw.y/cs.y+.5),7.))*190.;vec2 fi=floor(fw/cs+.5),fp=(fract(fw/cs+.5)-.5)*cs;float fh=h21(fi+3.);
 		vec3 fl=fh<.30?vec3(.048,.078,.026):fh<.55?vec3(.128,.108,.050):fh<.78?vec3(.098,.070,.044):vec3(.066,.084,.038);
-		float rx=h21(fi+11.)<.5?w.x:w.y,rf=fwidth(rx);float rows=sin(rx*7.5+nM.x*1.2)*clamp(1.-rf*2.2,0.,1.);
+		float rx=h21(fi+11.)<.12?w.x:w.y,rf=fwidth(rx);float rows=sin(rx*7.5+nM.x*1.2)*clamp(1.-rf*2.2,0.,1.);
 		fl*=.74+.30*rows+.22*(nM.x-.5)+.34*gM.x;
 		vec2 be=cs*.5-abs(fp);fl=mix(fl,vec3(.030,.044,.018)*(.6+.8*nM.y),smoothstep(1.9,.7,min(be.x,be.y)+(nM.y-.5)*1.1)*.8);
-		float field=smoothstep(26.,29.,w.y+nM.x*2.)+smoothstep(-24.,-27.,w.y-nM.x*2.);
-		// 村路：两道车辙，中间一溜草
-		float rc=wg.z-17.8+.35*sin(wg.x*.07),rd=abs(rc);float road=smoothstep(2.7,1.6,rd+(nM.x-.5)*1.3+(nF.x-.5)*.5)*step(length(w),900.);
-		float rut=smoothstep(.42,.05,abs(rd-.85+(nM.y-.5)*.18));float mid=smoothstep(.46,.10,rd+(nF.y-.5)*.5)*smoothstep(.36,.62,nM.z);
+		vec4 mk=(texture(village_mask,(w-village_rect.xy)/village_rect.zw)-.5)*16.;
+		float field=1.-smoothstep(-3.,1.5,mk.a+(nM.x-.5)*5.);
+		// 土巷：两道车辙，中间一溜草
+		float road=smoothstep(-.7,.6,mk.r+(nM.x-.5)*1.3+(nF.x-.5)*.5);
+		float rut=smoothstep(.42,.05,abs(mk.r-.85+(nM.y-.5)*.18));float mid=smoothstep(1.2,1.65,mk.r+(nF.y-.5)*.5)*smoothstep(.36,.62,nM.z);
 		vec3 rc3=mix(dirt*(1.02-.20*rut),grass*1.1,mid*.8);
-		vec3 wild=mix(grass,fl,clamp(field,0.,1.));
-		a=yard?yd:mix(wild,rc3,road);float pk=yard?1.:road*.9;a=mix(a,vec3(.25,.22,.185)*(.5+.8*fract(pb.y*91.)),peb*pk*.7);}
+		float soil=smoothstep(-.9,.8,mk.b+(nM.x-.5)*2.4)*mix(.30,1.,smoothstep(.36,.54,nB.y*.45+nM.z*.35+gM.x*.2));  // 院里空地也会长草
+		vec3 wild=mix(mix(grass,fl,clamp(field,0.,1.)),dirt*.92,soil*.92);
+		// 水泥路：浅灰，有裂缝和潮印，边上盖着土
+		float pave=smoothstep(-.10,.14,mk.g+(nF.x-.5)*.16+(nM.y-.5)*.5);
+		vec3 cem=vec3(.150,.146,.137)*(.74+.26*nB.x+.16*nM.x+.12*nF.y);
+		cem*=1.-.45*smoothstep(.030,.004,abs(nM.z-.5))*smoothstep(.45,.62,nB.y)*clamp(1.4-f*40.,0.,1.);
+		cem=mix(cem,dirt*.85,smoothstep(1.1,.0,mk.g+(nM.w-.5)*1.2)*.6);
+		a=yard?yd:mix(mix(wild,rc3,road),cem,pave);flat_k=yard?1.:1.-.85*pave;
+		float pk=yard?1.:max(road,soil)*.9*(1.-pave);a=mix(a,vec3(.25,.22,.185)*(.5+.8*fract(pb.y*91.)),peb*pk*.7);}
 	else if(m==18){a*=.84+.10*nF.x+.2*nM.x;}
 	else if(m==19){float q=uv.y/.085,fd=clamp(f/.085*1.4-.2,0.,1.);a*=mix(.72+.32*sin(q*6.283),.8,fd)*(.8+.3*nB.x);gl=.5;}
 	float k=clamp(1.6-f*(m==20||m==3?14.:55.),0.,1.);
 	if(k>0.&&m!=0&&m!=8&&m!=11){
 		vec2 q=m==3||m==20?tuv:uv,gx=dFdx(q),gy=dFdy(q);float e=max(.0012,.6*max(length(gx),length(gy)));
 		float h0=height(m,q,gx,gy,f);vec2 g=clamp(vec2(height(m,q+vec2(e,0.),gx,gy,f)-h0,height(m,q+vec2(0.,e),gx,gy,f)-h0)/e,-1.4,1.4)*k;
-		hd=vec2(dot(g,gx),dot(g,gy));}
+		hd=vec2(dot(g,gx),dot(g,gy))*flat_k;}
 }

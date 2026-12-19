@@ -1,10 +1,10 @@
 extends SceneTree
-# 一次性搭建工具：读 工具/数据 里的几何，生成网格、物件和场景。
+# 一次性搭建工具：读 工具/数据 里的几何，生成网格、物件和两个院子。村子由 工具/村子.gd 照卫星图生成。
 #   Godot --path . --script res://工具/build.gd
-# 只重做叶子和邻居家的网格，不碰任何场景：  -- --mesh
+# 只重做叶子的网格，不碰任何场景：  -- --mesh
 # 不能加 --headless：无头模式不保存野草、玉米地这类批量实例。
 # 已经存在的场景不会被覆盖（免得冲掉你在编辑器里的改动）；确实要重来时加参数  -- --force
-# 只重做某一处，别的都不碰：  -- 西院      （可以写几个：-- 西院 村子）
+# 只重做某一处，别的都不碰：  -- 西院      （可以写几个：-- 西院 东院）
 
 const D := "res://工具/数据/"
 var bin: PackedByteArray
@@ -31,7 +31,9 @@ func _initialize() -> void:
 	_animals()
 	if only.is_empty(): _stars()
 	var roots := {}
-	for o in data.objects: if _wanted(o.name): _object(roots, o)
+	for o in data.objects:
+		if _wanted(o.name): _object(roots, o)
+		elif o.name == "村子/地面" and only.is_empty(): _mesh(o.mesh, o.name)  # 工具/村子.gd 拿它当底子
 	for p in data.place: if _wanted(p.group): _place(roots, p)
 	for d in data.doors: if _wanted(DOOR_AT[d.name]): _door(roots, d)
 	_place_animals(roots)
@@ -49,21 +51,19 @@ func _initialize() -> void:
 	print("搭建完成")
 	quit()
 
-# 只重做经过细化的网格：带叶子的物件、邻居家。场景文件一个都不动
+# 只重做经过细化的网格：带叶子的物件。场景文件一个都不动
 func _meshes_only() -> void:
 	for k in [["solid", "实体"], ["two", "叶与布"], ["atlas", "贴画"], ["glass", "玻璃"]]: mats[k[0]] = load("res://资源/%s.tres" % k[1])
 	for k: String in data.prefabs:
 		var vs: Array = data.prefabs[k]
 		for i in vs.size():
 			if vs[i].mesh.has("two"): _mesh(vs[i].mesh, "物件_" + (k if vs.size() == 1 else "%s%d" % [k, i + 1]))
-	for o in data.objects:
-		if "邻居家" in o.name: _mesh(o.mesh, o.name)
 	print("网格重做完成")
 	quit()
 
 const DOOR_AT := {"中间屋门": "东院/中间", "东间屋门": "东院/东间", "西间内门": "东院/西间", "共墙栅栏门": "东院", "凉房门": "东院/凉房", "大门": "东院/大门", "西院屋门": "西院/住房", "羊圈门": "西院/羊圈"}
 
-func _wanted(path: String) -> bool: return only.is_empty() or path.get_slice("/", 0) in only
+func _wanted(path: String) -> bool: return not path.begins_with("村子") and (only.is_empty() or path.get_slice("/", 0) in only)
 
 func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])
 
@@ -148,7 +148,6 @@ func _surface(am: ArrayMesh, s: Dictionary, mat: Material, name := "") -> void:
 	a[Mesh.ARRAY_TEX_UV] = U
 	a[Mesh.ARRAY_TEX_UV2] = S
 	if mat == mats.two: a = Refine.leaves(a, "树" in name)
-	if "邻居家" in name: a = Refine.neighbour(a)
 	var st := SurfaceTool.new()
 	st.create_from_arrays(a)
 	st.index()
@@ -252,35 +251,6 @@ func _object(roots: Dictionary, o: Dictionary) -> void:
 	mi.name = path.get_file()
 	mi.position = v3(o.o)
 	_group(roots, path.get_base_dir()).add_child(mi)
-	if path == "村子/地面":
-		var sb := StaticBody3D.new()
-		sb.name = "碰撞"
-		var cs := CollisionShape3D.new()
-		# 中间一大片平地用一整块平板：地面网格从中心放射，三角形太细，物理会算错，把人弹飞
-		var flat := CollisionShape3D.new()
-		flat.name = "平地"
-		var fb := BoxShape3D.new()
-		fb.size = Vector3(128, 2, 128)
-		flat.shape = fb
-		flat.position.y = -1
-		sb.add_child(flat)
-		cs.name = "远处起伏"
-		# 远处只取能走到的范围
-		var f := PackedVector3Array()
-		var src := mi.mesh.get_faces()
-		for i in range(0, src.size(), 3):
-			if minf(Vector2(src[i].x, src[i].z).length(), Vector2(src[i + 1].x, src[i + 1].z).length()) < 470 \
-					and maxf(Vector2(src[i].x, src[i].z).length(), maxf(Vector2(src[i + 1].x, src[i + 1].z).length(), Vector2(src[i + 2].x, src[i + 2].z).length())) > 64.5:
-				f.append_array([src[i], src[i + 1], src[i + 2]])
-		var sh := ConcavePolygonShape3D.new()
-		sh.set_faces(f)
-		sh.backface_collision = true
-		ResourceSaver.save(sh, "res://资源/网格/地面碰撞.res", ResourceSaver.FLAG_COMPRESS)
-		sh.take_over_path("res://资源/网格/地面碰撞.res")
-		cs.shape = sh
-		sb.add_child(cs)
-		mi.add_child(sb)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _place(roots: Dictionary, p: Dictionary) -> void:
 	var n: Node3D = pre[p.name][int(p.v)].instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)

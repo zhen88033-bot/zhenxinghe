@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_晾衣绳.res" id="1_5sk15"]
+
+[node name="晾衣绳" type="MeshInstance3D" unique_id=1958935753]
+mesh = ExtResource("1_5sk15")

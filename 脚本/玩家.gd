@@ -11,7 +11,8 @@ signal fly_changed(flying: bool)
 @export var fly_speed := 9.0
 @export var mouse_sense := 0.00215
 @export var max_height := 420.0
-@export var max_radius := 420.0
+@export var max_radius := 620.0
+@export var center := Vector2(110, 85)  ## 活动范围的圆心，在村子中间
 
 const STEP := 0.42
 var flying := false
@@ -86,9 +87,9 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		velocity.z = lerpf(velocity.z, w.z, k)
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
 		if not _step_up(dt): move_and_slide()
-	var r := Vector2(global_position.x, global_position.z)
+	var r := Vector2(global_position.x, global_position.z) - center
 	if r.length() > max_radius:
-		r = r.normalized() * max_radius
+		r = r.normalized() * max_radius + center
 		global_position.x = r.x
 		global_position.z = r.y
 	global_position.y = minf(global_position.y, max_height)

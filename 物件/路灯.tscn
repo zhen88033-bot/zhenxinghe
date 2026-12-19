@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_路灯.res" id="1_6jofd"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_etshu"]
+size = Vector3(0.16, 5.6, 0.16)
+
+[node name="路灯" type="MeshInstance3D" unique_id=1688884719]
+mesh = ExtResource("1_6jofd")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=553167181]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=30059728]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+shape = SubResource("BoxShape3D_etshu")
+
+[node name="光" type="SpotLight3D" parent="." unique_id=75612903]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 5.7, 1.18)
+light_color = Color(1, 0.8, 0.55, 1)
+light_energy = 5.0
+light_size = 0.08
+shadow_enabled = true
+distance_fade_enabled = true
+distance_fade_begin = 130.0
+distance_fade_shadow = 60.0
+spot_range = 15.0
+spot_attenuation = 0.9
+spot_angle = 58.0

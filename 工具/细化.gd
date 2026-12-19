@@ -1,6 +1,6 @@
 class_name Refine
 extends RefCounted
-## 把粗模型变细：菱形叶子变成有叶脉、会对折下垂的叶片；邻居家的光板屋顶变成瓦顶，加屋脊和烟囱。
+## 把粗模型变细：菱形叶子变成有叶脉、会对折下垂的叶片。
 ## build.gd 和 造型.gd 都用这里的画法。
 
 static func _h(p: Vector3, k: float) -> float:
@@ -106,47 +106,4 @@ static func _arrays(p: PackedVector3Array, n: PackedVector3Array, c: PackedColor
 	a[Mesh.ARRAY_COLOR] = c
 	a[Mesh.ARRAY_TEX_UV] = u
 	a[Mesh.ARRAY_TEX_UV2] = s
-	return a
-
-## 邻居家：朝上的光板坡面换成瓦，主屋加屋脊和烟囱
-static func neighbour(a: Array) -> Array:
-	var P: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var N: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-	var C: PackedColorArray = a[Mesh.ARRAY_COLOR]
-	var U: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-	var top := -INF
-	var roof := Color.WHITE
-	for i in P.size():
-		if roundi(C[i].a * 255) != 0: continue
-		if absf(N[i].x) > 0.9 and P[i].y > 1.5 and C[i].r > C[i].b * 1.4:  # 山墙尖露出砖
-			C[i] = Color(Shaper.C.brick2.r * 0.9, Shaper.C.brick2.g * 0.9, Shaper.C.brick2.b * 0.9, 1 / 255.0)
-		elif N[i].y < -0.5 and P[i].y > 1.5: C[i] = Color(Shaper.C.wood_dark, 5 / 255.0)  # 檐底是木头
-		if N[i].y < 0.3 or N[i].y > 0.9995 or roundi(C[i].a * 255) != 0: continue
-		if P[i].y > top:
-			top = P[i].y
-			roof = C[i]
-		U[i] = Vector2(P[i].x if absf(N[i].z) > absf(N[i].x) else P[i].z, (P[i].z if absf(N[i].z) > absf(N[i].x) else P[i].x) / N[i].y)
-		C[i] = Color(C[i].r, C[i].g, C[i].b, 20 / 255.0)
-	a[Mesh.ARRAY_COLOR] = C
-	a[Mesh.ARRAY_TEX_UV] = U
-	if top == -INF: return a
-	var x0 := INF
-	var x1 := -INF
-	var z := 0.0
-	for i in P.size():
-		if P[i].y > top - 0.01:
-			x0 = minf(x0, P[i].x)
-			x1 = maxf(x1, P[i].x)
-			z = P[i].z
-	var s := Shaper.new()
-	var rc := Color(roof.r, roof.g, roof.b)
-	s.tube(Vector3(x0, top, z), Vector3(x1, top, z), 0.1, 0.1, 8, Shaper.PLAIN, Shaper.dim(rc, 0.72), true)
-	var cx := lerpf(x0, x1, 0.22)
-	s.box(cx - 0.26, top - 0.7, z - 0.95, cx + 0.26, top + 0.5, z - 0.5, Shaper.BRICK, Shaper.C.brick2)
-	s.box(cx - 0.32, top + 0.5, z - 1.01, cx + 0.32, top + 0.58, z - 0.44, Shaper.CONCRETE, Shaper.C.conc)
-	var q: Dictionary = s.surf.solid
-	for k in [[Mesh.ARRAY_VERTEX, "p"], [Mesh.ARRAY_NORMAL, "n"], [Mesh.ARRAY_COLOR, "c"], [Mesh.ARRAY_TEX_UV, "u"], [Mesh.ARRAY_TEX_UV2, "s"]]:
-		var r = a[k[0]]
-		r.append_array(q[k[1]])
-		a[k[0]] = r
 	return a

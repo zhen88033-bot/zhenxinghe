@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_单杠.res" id="1_6dyva"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_dyekj"]
+size = Vector3(0.120000005, 2.25, 0.12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_e74re"]
+size = Vector3(0.120000005, 2.25, 0.12)
+
+[node name="单杠" type="MeshInstance3D" unique_id=247487444]
+mesh = ExtResource("1_6dyva")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1506328174]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1944514023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1.125, 0)
+shape = SubResource("BoxShape3D_dyekj")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="碰撞" unique_id=1372424187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.125, 0)
+shape = SubResource("BoxShape3D_e74re")

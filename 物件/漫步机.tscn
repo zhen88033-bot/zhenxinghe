@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_漫步机.res" id="1_3x8dt"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_rkmy8"]
+size = Vector3(1.2, 1.25, 0.3)
+
+[node name="漫步机" type="MeshInstance3D" unique_id=1941617999]
+mesh = ExtResource("1_3x8dt")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=608766360]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1705743017]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.625, 0)
+shape = SubResource("BoxShape3D_rkmy8")

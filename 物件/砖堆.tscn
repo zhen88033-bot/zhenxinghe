@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_砖堆.res" id="1_04je2"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eh8k8"]
+size = Vector3(1.5, 0.8, 1)
+
+[node name="砖堆" type="MeshInstance3D" unique_id=420120308]
+mesh = ExtResource("1_04je2")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=2132782207]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1854510779]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("BoxShape3D_eh8k8")
