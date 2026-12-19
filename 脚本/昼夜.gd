@@ -58,6 +58,7 @@ var shadow_distance := 72.0  ## 在村里影子画到多远；进了城由 远�
 
 var sun_height := 0.0  ## 太阳高度角，度
 var dream := 0.0: set = set_dream  ## 1 在梦里，0 醒着
+var on_metro := false
 var dream_transition := false  ## 躺下和起身期间冻结时钟，保留原来的 running
 var _awake_hour := 0.0
 var _env: Environment
@@ -167,7 +168,7 @@ func leave_dream() -> void:
 	dream = 0.0
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if dream_transition or not e.pressed or e.echo: return
+	if on_metro or dream_transition or not e.pressed or e.echo: return
 	if dream > 0:
 		if e.physical_keycode in [KEY_T, KEY_X, KEY_Z]: notice.emit("梦里没有时辰")
 	elif e.physical_keycode == KEY_T:
@@ -176,7 +177,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		notice.emit(("时间继续走　" if running else "时间停在　") + clock())
 
 func _process(dt: float) -> void:
-	if dream_transition or dream > 0:
+	if on_metro or dream_transition or dream > 0:
 		_scrubbing = false
 		return _refresh_probes(dt)
 	var turn := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))

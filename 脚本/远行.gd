@@ -115,7 +115,7 @@ func go(to_city: bool, spot: Node3D = null, words := "") -> void:
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("呼和浩特　新华广场　离布袋沟 %d 公里" % roundi(_flat(_city_at).length() / 1000) if to_city else "布袋沟")
+	else: notice.emit("呼和浩特　新华广场　前方偏左地铁入口，靠近按 E" if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 
