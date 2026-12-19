@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://物件/破晓.tscn" id="dawn"]
 [ext_resource type="PackedScene" path="res://物件/逐日.tscn" id="solar"]
 [ext_resource type="PackedScene" path="res://物件/流星.tscn" id="19_comet"]
 [ext_resource type="PackedScene" path="res://物件/跑车.tscn" id="18_sport"]
@@ -146,6 +147,12 @@ transform = Transform3D(-0.09445582, 0, -0.9955291, 0, 1, 0, 0.9955291, 0, -0.09
 
 [node name="广场逐日" parent="市区" instance=ExtResource("solar")]
 transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002, 107.53, 0.08, -96.01)
+
+[node name="东院外破晓" parent="旷野" instance=ExtResource("dawn")]
+transform = Transform3D(-0.09445582, 0, -0.9955291, 0, 1, 0, 0.9955291, 0, -0.09445582, 50.22, 0.05, 29.64)
+
+[node name="广场破晓" parent="市区" instance=ExtResource("dawn")]
+transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002, 111.08, 0.08, -97.38)
 
 [node name="城市的家" parent="市区" instance=ExtResource("20_chengjia")]
 transform = Transform3D(0.9982398, 0, 0.0593064, 0, 1, 0, -0.0593064, 0, 0.9982398, 4723.1, 0, -4399.3)

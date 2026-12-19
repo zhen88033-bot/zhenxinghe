@@ -1,0 +1,124 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/破晓.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_破晓_车身.res" id="2_body"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_破晓_轮.res" id="3_wheel"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_皮卡_方向盘.res" id="4_bar"]
+[ext_resource type="AudioStream" path="res://资源/声音/engine.wav" id="5_engine"]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_破晓_尾翼.res" id="wing"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_破晓_灯带.res" id="trim"]
+[ext_resource type="AudioStream" path="res://资源/声音/破晓喷气.res" id="jet"]
+
+[sub_resource type="StandardMaterial3D" id="ice"]
+vertex_color_use_as_albedo = true
+emission_enabled = true
+emission = Color(0.01, 0.68, 1, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="Shader" id="jet_shader"]
+code = "shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never;
+varying float t;
+void vertex() {
+	t = clamp(0.5 - VERTEX.y / 2.2, 0.0, 1.0);
+}
+void fragment() {
+	float pulse = 0.88 + 0.12 * sin(40.0 * t - TIME * 32.0);
+	ALBEDO = mix(vec3(0.03,0.35,1.0), vec3(0.7,1.0,1.0), pow(t, 4.0)) * 3.0;
+	ALPHA = t * pulse;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="fire"]
+shader = SubResource("jet_shader")
+
+[sub_resource type="CylinderMesh" id="plume"]
+material = SubResource("fire")
+top_radius = 0.01
+bottom_radius = 0.245
+height = 2.2
+
+[sub_resource type="BoxShape3D" id="Box_vehicle"]
+size = Vector3(6.56, 1.26, 2.08)
+
+[node name="破晓" type="CharacterBody3D"]
+collision_layer = 3
+motion_mode = 1
+script = ExtResource("1_script")
+model = "破晓喷气超跑"
+max_speed = 200.0
+back_speed = 10.0
+grip = 32.0
+acceleration = 35.0
+braking = 72.0
+lamp_position = Vector3(3.32, 0.48, 0)
+
+[node name="形状" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.74, 0)
+shape = SubResource("Box_vehicle")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(1.4, 0.6, 0)
+stream = ExtResource("5_engine")
+
+[node name="车架" type="Node3D" parent="."]
+
+[node name="车身" type="MeshInstance3D" parent="车架"]
+mesh = ExtResource("2_body")
+
+[node name="方向盘" type="MeshInstance3D" parent="车架"]
+position = Vector3(0.52, 0.84, 0)
+mesh = ExtResource("4_bar")
+
+[node name="眼睛" type="Marker3D" parent="车架"]
+position = Vector3(-0.06, 1.18, 0)
+
+[node name="左后轮" type="MeshInstance3D" parent="车架"]
+position = Vector3(-1.96, 0.33, -0.85)
+mesh = ExtResource("3_wheel")
+
+[node name="左转向" type="Node3D" parent="车架"]
+position = Vector3(2.04, 0.33, -0.85)
+
+[node name="左前轮" type="MeshInstance3D" parent="车架/左转向"]
+mesh = ExtResource("3_wheel")
+
+[node name="右后轮" type="MeshInstance3D" parent="车架"]
+position = Vector3(-1.96, 0.33, 0.85)
+mesh = ExtResource("3_wheel")
+
+[node name="右转向" type="Node3D" parent="车架"]
+position = Vector3(2.04, 0.33, 0.85)
+
+[node name="右前轮" type="MeshInstance3D" parent="车架/右转向"]
+mesh = ExtResource("3_wheel")
+
+[node name="喷气声" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(-1, 1, 0)
+stream = ExtResource("jet")
+volume_db = -6.0
+
+[node name="灯带" type="MeshInstance3D" parent="车架"]
+mesh = ExtResource("trim")
+material_override = SubResource("ice")
+
+[node name="尾翼" type="MeshInstance3D" parent="车架"]
+position = Vector3(-2.45, 1.37, 0)
+mesh = ExtResource("wing")
+
+[node name="尾焰" type="Node3D" parent="车架"]
+visible = false
+position = Vector3(-3.26, 0.94, 0)
+
+[node name="左" type="MeshInstance3D" parent="车架/尾焰"]
+position = Vector3(-1.1, 0, -0.61)
+rotation = Vector3(0, 0, 1.5707963)
+mesh = SubResource("plume")
+cast_shadow = 0
+
+[node name="右" type="MeshInstance3D" parent="车架/尾焰"]
+position = Vector3(-1.1, 0, 0.61)
+rotation = Vector3(0, 0, 1.5707963)
+mesh = SubResource("plume")
+cast_shadow = 0

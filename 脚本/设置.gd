@@ -169,6 +169,7 @@ func _apply_sound() -> void:
 func _apply_world(page := "") -> void:
 	if not day: return
 	if page == "" or page == "操控":
+		player.base_fov = v.fov
 		player.cam.fov = v.fov
 		player.mouse_sense = 0.00215 * v.sense / 100.0
 		player.invert_y = v.invert

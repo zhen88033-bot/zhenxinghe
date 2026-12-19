@@ -23,6 +23,7 @@ var invert_y := false
 var bob_scale := 1.0
 var jump_speed := 4.6
 var boost := 2.6
+var base_fov := 72.0
 
 var flying := false
 var riding: DriveVehicle  ## 正在驾驶的车辆
@@ -121,14 +122,18 @@ func get_off(to: Vector3) -> void:
 	_slip = cam.global_position - to - Vector3.UP * _cam_y
 	global_position = to
 	cam.position = Vector3(0, _cam_y, 0) + _slip
+	if riding is DawnJet: cam.fov = base_fov
 	riding = null
 	ray.clear_exceptions()
 	ray.target_position = _reach
 	ride_changed.emit(false)
 
-func _ride_move(f: float, s: float, brake: bool, dt: float) -> void:
+func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> void:
 	var y := riding.yaw()
-	riding.drive(f, s, brake, dt)
+	riding.drive(f, s, brake, dt, jet)
+	if riding is DawnJet:
+		var extra := 9.0 if riding.boosting else 0.0
+		cam.fov = lerpf(cam.fov, base_fov + extra, 1 - exp(-dt * 5))
 	var k := 1 - exp(-dt * 7)
 	_yaw += angle_difference(y, riding.yaw()) + _swing.x * k
 	_pitch += _swing.y * k
@@ -157,7 +162,7 @@ func _key(k: Key) -> float:
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
-	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt)
+	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt, _key(KEY_SHIFT) > 0)
 	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0, dt)
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:

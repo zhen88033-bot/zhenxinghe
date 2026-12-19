@@ -110,7 +110,7 @@ func release() -> void:
 	_sound.stop()
 
 ## gas、turn 在 -1 到 1 之间，turn 往右为正
-func drive(gas: float, turn: float, brake: bool, dt: float) -> void:
+func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> void:
 	var throttle := _update_speed(gas, brake, dt)
 	# 先平滑方向键，再按车速换算前轮角度，避免高速轻点就打满方向。
 	var ratio := absf(speed) / max_speed
@@ -121,8 +121,11 @@ func drive(gas: float, turn: float, brake: bool, dt: float) -> void:
 	var curvature_ratio := speed * speed * tan(MAX_STEER) / limit
 	var most := atan(tan(MAX_STEER) / sqrt(1.0 + curvature_ratio * curvature_ratio))
 	steer = most * _steer_input
-	_roll(dt)
-	_settle(dt)
+	# 车速超过 120 m/s 时分段转向、碰撞和采样坡面。
+	var steps := maxi(1, ceili(absf(speed) * dt / 2.0))
+	for i in steps:
+		_roll(dt / steps, steps)
+		_settle(dt / steps)
 	_turn_wheels()
 	for n in wheels: n.rotation.z = fposmod(n.rotation.z - speed * dt / radius, TAU)
 	_hum(throttle)
@@ -153,7 +156,7 @@ func _turn_wheels() -> void:
 	pass
 
 # 后轮顺着车身走，前轮带着车头转
-func _roll(dt: float) -> void:
+func _roll(dt: float, steps: int) -> void:
 	var from := global_position
 	var old := global_basis
 	var to := old.rotated(Vector3.UP, speed * tan(steer) / (front - rear) * dt)
@@ -162,7 +165,10 @@ func _roll(dt: float) -> void:
 	global_basis = to.orthonormalized()
 	velocity = (old.x + to.x).normalized() * speed + (old.x - to.x) * rear / dt
 	velocity.y = 0
+	# move_and_slide 内部始终使用完整物理帧时长。
+	velocity /= steps
 	move_and_slide()
+	velocity *= steps
 	if get_slide_collision_count() > 0:
 		var real := (global_position - from).dot(global_basis.x) / dt
 		speed = clampf(real, minf(speed, 0), maxf(speed, 0))
@@ -186,7 +192,8 @@ func _settle(dt: float) -> void:
 	var l := _ground(Vector3(rear, 0, -track))
 	var r := _ground(Vector3(rear, 0, track))
 	var y := lerpf((l + r) / 2, f, -rear / (front - rear))
-	var k := 1 - exp(-dt * 14)
+	# 极高速下坡时限制悬挂滞后距离，避免把连续坡面误判为腾空。
+	var k := 1 - exp(-dt * maxf(14, (absf(speed) - 120) / 5 + 14))
 	if global_position.y - y > 0.35:
 		_fall += 11 * dt
 		global_position.y = maxf(y, global_position.y - _fall * dt)

@@ -30,11 +30,13 @@ func run() -> void:
 	var city_comet := current_scene.get_node("市区/广场流星") as DriveVehicle
 	var solar := current_scene.get_node("旷野/东院外逐日") as DriveVehicle
 	var city_solar := current_scene.get_node("市区/广场逐日") as DriveVehicle
+	var dawn := current_scene.get_node("旷野/东院外破晓") as DawnJet
+	var city_dawn := current_scene.get_node("市区/广场破晓") as DawnJet
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
 	check(trike.wheels.size() == 3 and is_equal_approx(trike.front, Trike.FRONT), "三轮车轴距")
 	p.set_physics_process(false)
-	for v: DriveVehicle in [car, sport, comet, solar, city_car, city_sport, city_comet, city_solar]:
-		if v in [city_car, city_sport, city_comet, city_solar]:
+	for v: DriveVehicle in [car, sport, comet, solar, dawn, city_car, city_sport, city_comet, city_solar, city_dawn]:
+		if v in [city_car, city_sport, city_comet, city_solar, city_dawn]:
 			travel.arrange(true)
 			travel.city.follow(v.global_position)
 			await physics_frame
@@ -91,21 +93,23 @@ func run() -> void:
 	var start_road := Vector3(5501.3, 0, 20468.0)
 	var ramp := Vector3(5556.1, 0, 20610.5) - start_road
 	var heading := Basis(Vector3.UP, -atan2(ramp.z, ramp.x))
-	for v: DriveVehicle in [car, sport, comet, solar]:
+	for v: DriveVehicle in [car, sport, comet, solar, dawn]:
 		var saved := v.transform
+		var jet_run := v == dawn
+		var top := DawnJet.JET_SPEED if jet_run else v.max_speed
 		var ground := v._cast(start_road + Vector3.UP * 500, start_road + Vector3.DOWN, 8)
 		v.global_transform = Transform3D(heading, ground.position)
 		v.mount(p, false)
-		v.speed = v.max_speed
-		for i in ceili(ramp.length() * 60 / v.max_speed):
-			p._ride_move(1, 0, false, 1.0/60)
+		v.speed = top
+		for i in ceili(ramp.length() * 60 / top):
+			p._ride_move(1, 0, false, 1.0/60, jet_run)
 		var below := v._cast(v.global_position + Vector3.UP * 10, v.global_position + Vector3.DOWN * 30, 8)
 		print(v.name, " 桥头 ", v.global_position, " 地面 ", below.position)
-		check(v.global_position.y > below.position.y + 5.1 and v.speed > v.max_speed * 0.99, str(v.name) + " 高速驶上公路桥")
+		check(v.global_position.y > below.position.y + 5.1 and v.speed > top * 0.99, str(v.name) + " 高速驶上公路桥")
 		v.global_basis = heading.rotated(Vector3.UP, PI)
-		for i in ceili(ramp.length() * 60 / v.max_speed):
-			p._ride_move(1, 0, false, 1.0/60)
-		check(v.global_position.distance_to(start_road) < 1.5 and v.speed > v.max_speed * 0.99, str(v.name) + " 沿原路下桥")
+		for i in ceili(ramp.length() * 60 / top):
+			p._ride_move(1, 0, false, 1.0/60, jet_run)
+		check(v.global_position.distance_to(start_road) < 1.5 and v.speed > top * 0.99, str(v.name) + " 沿原路下桥")
 		v.global_position = below.position
 		check(v._ground(Vector3.ZERO) < below.position.y + 1, "桥下不吸上桥")
 		v.release()
@@ -134,7 +138,7 @@ func run() -> void:
 	comet.release()
 	comet.park(original)
 	# 沿村东空地开上旷野，原先跑车在 x≈697 处会被坡面卡住。
-	for v: DriveVehicle in [trike, car, sport, comet, solar]:
+	for v: DriveVehicle in [trike, car, sport, comet, solar, dawn]:
 		var parked := v.global_transform
 		v.global_transform = Transform3D(Basis.IDENTITY, Vector3(500, 0, 90))
 		v.mount(p, false)
@@ -146,7 +150,7 @@ func run() -> void:
 		v.release()
 		v.park(parked)
 	# 忽略沿途障碍，验证持续按 W 能达到并保持各车型的极速。
-	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0, solar:120.0}
+	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0, solar:120.0, dawn:200.0}
 	for v: DriveVehicle in speeds:
 		var expected: float = speeds[v]
 		var mask := v.collision_mask
@@ -179,6 +183,36 @@ func run() -> void:
 		check(v.speed == 0, "急刹优先于倒车")
 		v.release()
 		v.collision_mask = mask
+	# 在空地正对一面 5 厘米薄墙，喷气极速也不能穿过去。
+	var wall := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(.05, 5, 8)
+	collider.shape = box
+	wall.add_child(collider)
+	current_scene.add_child(wall)
+	wall.global_position = Vector3(513,1,90)
+	dawn.global_transform = Transform3D(Basis.IDENTITY, Vector3(500,0,90))
+	dawn.mount(p,false)
+	await physics_frame
+	dawn.speed = DawnJet.JET_SPEED
+	for i in 5: p._ride_move(1,0,false,1.0/60,true)
+	check(dawn.global_position.x > 509 and dawn.global_position.x < 510 and dawn.speed < 1, "喷气极速撞薄墙停车")
+	wall.queue_free()
+	dawn.release()
+	dawn.mount(p,false)
+	dawn.collision_mask = 0
+	for i in 480: p._ride_move(1,0,false,1.0/60,true)
+	check(dawn.speed == 300 and dawn.charge == 0 and dawn.wing.position.y > 1.5, "喷气八秒达到 1080 km/h，自动升翼")
+	check(dawn.flames.visible and dawn.jet.playing and p.cam.fov > p.base_fov+8, "喷气视野、音效和尾焰")
+	p._ride_move(1,0,false,1.0/60,true)
+	check(not dawn.boosting and dawn.speed < 300 and not dawn.flames.visible, "耗尽后停止喷气")
+	for i in 720: p._ride_move(1,0,false,1.0/60)
+	check(is_equal_approx(dawn.charge,1) and dawn.speed == 200, "十二秒充满并回到巡航极速")
+	for i in 20: p._ride_move(1,0,true,1.0/60,true)
+	check(not dawn.boosting and dawn.speed < 180 and dawn.wing.rotation.z < -1, "急刹优先并展开制动翼")
+	dawn.release()
+	check(p.cam.fov == p.base_fov and not dawn.jet.playing, "下车恢复视野并关闭喷气")
 	unload_current_scene()
 	await create_timer(0.5).timeout
 	print("车辆测试失败数 ", failures)

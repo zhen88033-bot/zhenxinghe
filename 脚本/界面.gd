@@ -170,6 +170,8 @@ func _process(dt: float) -> void:
 	if $仪表.visible:
 		var gear := "倒车" if car.speed < -0.05 else ("前进" if car.speed > 0.05 else "静止")
 		$仪表.text = "%s　%s　%03d km/h　%s" % [car.model, gear, roundi(absf(car.speed) * 3.6), "灯亮" if car.lamp else "灯灭"]
+		if car is DawnJet:
+			$仪表.text += "\n" + car.jet_display()
 	_help_t -= dt
 	_msg_t -= dt
 	var k := 1 - exp(-dt * 4)
