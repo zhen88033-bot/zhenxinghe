@@ -1,9 +1,11 @@
 extends SceneTree
 ## 从车尾到车头，依次给出横截面的纵向位置、高度、半宽。
 const S := preload("res://工具/造型.gd")
-# 在 -- 后传入 comet，生成流星超跑的车身和轮毂。
+# 在 -- 后传入 comet 或 solar，分别生成流星或逐日。
+var solar := "solar" in OS.get_cmdline_user_args()
 var comet := "comet" in OS.get_cmdline_user_args()
-var paint := Color("087af5") if comet else Color("df2922")
+var variant_name := "逐日" if solar else ("流星" if comet else "跑车")
+var paint := Color("ff8908") if solar else (Color("087af5") if comet else Color("df2922"))
 const BLACK := Color("191b23")
 const RIM := Color("d1b885")
 var s := Shaper.new(88)
@@ -33,7 +35,18 @@ func _initialize() -> void:
 	box(2.09,0.21,0,0.14,0.07,1.76,BLACK)
 	box(2.14,0.36,0,0.03,0.19,0.94,BLACK)
 	box(-2.13,0.36,0,0.05,0.22,1.58,BLACK)
-	if comet:
+	if solar:
+		# 双层尾翼、侧进气口和前翼片。
+		box(-1.93,1.05,0,0.34,0.05,1.88,BLACK)
+		box(-2.04,1.21,0,0.19,0.04,1.88,BLACK)
+		for d: float in [-1,1]:
+			box(-1.94,1.13,d*0.94,0.44,0.26,0.04,paint)
+			box(-0.23,0.48,d*0.92,0.83,0.28,0.05,BLACK)
+			for i in 3:
+				box(-0.54+i*0.12,0.48,d*0.95,0.035,0.25,0.025,paint)
+				box(1.08+i*0.19,0.735,d*0.49,0.09,0.05,0.35,BLACK)
+			box(1.96,0.28,d*0.89,0.39,0.05,0.16,BLACK)
+	elif comet:
 		var white := Color("f5faff")
 		box(-1.96,1.14,0,0.32,0.06,1.91,BLACK)
 		for d: float in [-1,1]:
@@ -54,7 +67,7 @@ func _initialize() -> void:
 		box(-1.96,0.96,0,0.23,0.055,1.91,BLACK)
 	box(0.21,1.32,0,0.054,0.044,1.52,BLACK)
 	for d: float in [-1,1]:
-		box(-1.93,0.93 if comet else 0.84,d*0.53,0.09,0.4 if comet else 0.2,0.05,BLACK)
+		box(-1.93,0.93 if comet or solar else 0.84,d*0.53,0.09,0.4 if comet or solar else 0.2,0.05,BLACK)
 		box(0,0.22,d*0.87,1.51,0.09,0.13,BLACK)
 		box(-0.47,0.64,d*0.91,0.19,0.026,0.025,BLACK)
 		box(0.59,0.76,d*0.88,0.05,0.15,0.05,BLACK)
@@ -63,7 +76,7 @@ func _initialize() -> void:
 		s.tube(Vector3(0.89,0.71,d*0.82),Vector3(0.21,1.32,d*0.74),0.034,0.027,8,S.METAL,BLACK)
 		box(-0.5,0.72,d*0.43,0.15,0.68,0.56,BLACK)
 		box(-0.5,1.12,d*0.43,0.15,0.22,0.29,BLACK)
-		box(-0.41,0.8,d*0.43,0.04,0.49,0.35,paint if comet else Color("903631"))
+		box(-0.41,0.8,d*0.43,0.04,0.49,0.35,paint if comet or solar else Color("903631"))
 		box(-0.13,0.44,d*0.43,0.61,0.16,0.56,BLACK)
 		s.tube(Vector3(-2,0.34,d*0.61),Vector3(-2.18,0.34,d*0.61),0.074,0.074,16,S.METAL,RIM,true,S.PLAIN,BLACK)
 		lamp(2.15,0.47,d*0.64,0.31,Color("e7f6ff"))
@@ -89,6 +102,6 @@ func lamp(x: float,y: float,z: float,width: float,c: Color) -> void:
 		s.v(Vector3(x+signf(x)*0.014,y+(0.024 if q<2 else -0.024),z+(-0.5 if q in [0,3] else 0.5)*width),Vector3.RIGHT*signf(x),c,S.GLOW,0.85)
 
 func save_mesh(part: String) -> void:
-	var err := ResourceSaver.save(s.mesh(),"res://资源/网格/物件_%s_%s.res" % ["流星" if comet else "跑车", part],ResourceSaver.FLAG_COMPRESS)
+	var err := ResourceSaver.save(s.mesh(),"res://资源/网格/物件_%s_%s.res" % [variant_name, part],ResourceSaver.FLAG_COMPRESS)
 	if err != OK: push_error(error_string(err))
 	s = Shaper.new(88)

@@ -28,11 +28,13 @@ func run() -> void:
 	var city_sport := current_scene.get_node("市区/广场跑车") as DriveVehicle
 	var comet := current_scene.get_node("旷野/东院外流星") as DriveVehicle
 	var city_comet := current_scene.get_node("市区/广场流星") as DriveVehicle
+	var solar := current_scene.get_node("旷野/东院外逐日") as DriveVehicle
+	var city_solar := current_scene.get_node("市区/广场逐日") as DriveVehicle
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
 	check(trike.wheels.size() == 3 and is_equal_approx(trike.front, Trike.FRONT), "三轮车轴距")
 	p.set_physics_process(false)
-	for v: DriveVehicle in [car, sport, comet, city_car, city_sport, city_comet]:
-		if v in [city_car, city_sport, city_comet]:
+	for v: DriveVehicle in [car, sport, comet, solar, city_car, city_sport, city_comet, city_solar]:
+		if v in [city_car, city_sport, city_comet, city_solar]:
 			travel.arrange(true)
 			travel.city.follow(v.global_position)
 			await physics_frame
@@ -48,6 +50,9 @@ func run() -> void:
 		print(v.name, " 行驶距离 ", v.global_position.distance_to(start))
 		var sports_car := v in [sport, city_sport]
 		check(v.global_position.distance_to(start) > (23.0 if sports_car else 13.0), "从停车点驶出")
+		if v in [solar, city_solar]:
+			check(v.prompt() == "驾驶逐日超跑" and v.max_speed == 120.0, "逐日提示和极速")
+			check(v.global_position.distance_to(start) > 55.0, "逐日加速驶出")
 		if v in [comet, city_comet]:
 			check(v.prompt() == "驾驶流星超跑" and v.max_speed == 80.0, "流星提示和极速")
 			check(v.global_position.distance_to(start) > 36.0, "流星加速驶出")
@@ -86,7 +91,7 @@ func run() -> void:
 	var start_road := Vector3(5501.3, 0, 20468.0)
 	var ramp := Vector3(5556.1, 0, 20610.5) - start_road
 	var heading := Basis(Vector3.UP, -atan2(ramp.z, ramp.x))
-	for v: DriveVehicle in [car, sport, comet]:
+	for v: DriveVehicle in [car, sport, comet, solar]:
 		var saved := v.transform
 		var ground := v._cast(start_road + Vector3.UP * 500, start_road + Vector3.DOWN, 8)
 		v.global_transform = Transform3D(heading, ground.position)
@@ -129,7 +134,7 @@ func run() -> void:
 	comet.release()
 	comet.park(original)
 	# 沿村东空地开上旷野，原先跑车在 x≈697 处会被坡面卡住。
-	for v: DriveVehicle in [trike, car, sport, comet]:
+	for v: DriveVehicle in [trike, car, sport, comet, solar]:
 		var parked := v.global_transform
 		v.global_transform = Transform3D(Basis.IDENTITY, Vector3(500, 0, 90))
 		v.mount(p, false)
@@ -141,7 +146,7 @@ func run() -> void:
 		v.release()
 		v.park(parked)
 	# 忽略沿途障碍，验证持续按 W 能达到并保持各车型的极速。
-	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0}
+	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0, solar:120.0}
 	for v: DriveVehicle in speeds:
 		var expected: float = speeds[v]
 		var mask := v.collision_mask
