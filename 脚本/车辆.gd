@@ -10,6 +10,7 @@ extends CharacterBody3D
 @export var back_speed := 2.2  ## 倒车
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
+const ROAD_MASK := 1 << 4
 var front: float
 var rear: float
 var track: float
@@ -47,10 +48,11 @@ func _ready() -> void:
 	set_lamp(false)
 
 # 车身碰撞盒始终水平，坡度由轮子采样处理，避免车头把上坡当成墙。
-func set_terrain(village: StaticBody3D, wild: StaticBody3D) -> void:
+func set_terrain(village: StaticBody3D, wild: StaticBody3D, roads: StaticBody3D) -> void:
 	add_collision_exception_with(village)
 	add_collision_exception_with(wild)
-	_probe.exclude = [get_rid(), village.get_rid(), wild.get_rid()]
+	add_collision_exception_with(roads)
+	_probe.exclude = [get_rid(), village.get_rid(), wild.get_rid(), roads.get_rid()]
 
 func prompt() -> String:
 	return ("骑" if wheels.size() == 3 else "驾驶") + model
@@ -199,10 +201,16 @@ func _ground(at: Vector3) -> float:
 	var bottom := wheel + Vector3.DOWN * 30
 	# 高速上坡时前轮可能已高出车身半米。只对地形从高处探测，避免吸到屋顶或桥上。
 	var terrain := _cast(wheel + Vector3.UP * 5, bottom, 8)
-	if terrain and terrain.position.y >= wheel.y + 0.5:
-		return terrain.position.y
-	var hit := _cast(wheel + Vector3.UP * 0.5, bottom)
-	return hit.position.y if hit else global_position.y
+	# 陡坡上的路面可能超过普通探测高度。只在轮子或地形上方一小段内补查。
+	var base := wheel.y
+	if terrain: base = maxf(base, terrain.position.y)
+	var low := wheel + Vector3.UP * 0.5
+	var road := _cast(Vector3(wheel.x, base + 0.9, wheel.z), low - Vector3.UP * 0.01, ROAD_MASK)
+	if terrain and terrain.position.y >= low.y:
+		return maxf(terrain.position.y, road.position.y) if road else terrain.position.y
+	if road: return road.position.y
+	var hit := _cast(low, bottom)
+	return hit.position.y if hit else wheel.y
 
 func _cast(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask, [get_rid()]))

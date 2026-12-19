@@ -79,8 +79,55 @@ func run() -> void:
 	car.mount(p,false)
 	travel._physics_process(0.016)
 	check(travel.in_city and p.cam.global_position.distance_to(car.eye()) < 0.01, "驾车进城")
+	travel.set_physics_process(false) # 接下来手动换区，玩家仍在桥头时不自动切回市区
 	car.release()
+	await physics_frame
+	# 城南公路，从平路沿直坡开到高出地面 5.3 米的桥头。
+	var start_road := Vector3(5501.3, 0, 20468.0)
+	var ramp := Vector3(5556.1, 0, 20610.5) - start_road
+	var heading := Basis(Vector3.UP, -atan2(ramp.z, ramp.x))
+	for v: DriveVehicle in [car, sport, comet]:
+		var saved := v.transform
+		var ground := v._cast(start_road + Vector3.UP * 500, start_road + Vector3.DOWN, 8)
+		v.global_transform = Transform3D(heading, ground.position)
+		v.mount(p, false)
+		v.speed = v.max_speed
+		for i in ceili(ramp.length() * 60 / v.max_speed):
+			p._ride_move(1, 0, false, 1.0/60)
+		var below := v._cast(v.global_position + Vector3.UP * 10, v.global_position + Vector3.DOWN * 30, 8)
+		print(v.name, " 桥头 ", v.global_position, " 地面 ", below.position)
+		check(v.global_position.y > below.position.y + 5.1 and v.speed > v.max_speed * 0.99, str(v.name) + " 高速驶上公路桥")
+		v.global_basis = heading.rotated(Vector3.UP, PI)
+		for i in ceili(ramp.length() * 60 / v.max_speed):
+			p._ride_move(1, 0, false, 1.0/60)
+		check(v.global_position.distance_to(start_road) < 1.5 and v.speed > v.max_speed * 0.99, str(v.name) + " 沿原路下桥")
+		v.global_position = below.position
+		check(v._ground(Vector3.ZERO) < below.position.y + 1, "桥下不吸上桥")
+		v.release()
+		v.park(saved)
 	travel.arrange(false)
+	await physics_frame
+	# 村北接线的第一段，从坡面开上公路。
+	var link := Vector3(11.78, 0, -57.84)
+	var link_start := Vector3(176.7, 0, -615) + link * 0.1
+	link_start = comet._cast(link_start + Vector3.UP * 100, link_start + Vector3.DOWN, 8).position
+	var original := comet.transform
+	comet.global_transform = Transform3D(Basis(Vector3.UP, -atan2(link.z, link.x)), link_start)
+	comet.mount(p, false)
+	comet.speed = comet.max_speed
+	for i in 34: p._ride_move(1, 0, false, 1.0/60)
+	var depth := 0.0
+	for i in 140:
+		p._ride_move(1, 0, false, 1.0/60)
+		var at := comet.global_position
+		var surface := comet._cast(at + Vector3.UP * 20, at + Vector3.DOWN * 5, DriveVehicle.ROAD_MASK)
+		if surface.is_empty():
+			check(false, "村北接线缺少路面")
+			break
+		depth = maxf(depth, surface.position.y - at.y)
+	check(depth < 0.1 and comet.speed == comet.max_speed, "村北接线最大下陷 %.3f 米" % depth)
+	comet.release()
+	comet.park(original)
 	# 沿村东空地开上旷野，原先跑车在 x≈697 处会被坡面卡住。
 	for v: DriveVehicle in [trike, car, sport, comet]:
 		var parked := v.global_transform

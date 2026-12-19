@@ -56,8 +56,18 @@ func _ready() -> void:
 	var wild_ground := wild.get_node("碰撞") as StaticBody3D
 	village_ground.set_collision_layer_value(4, true)
 	wild_ground.set_collision_layer_value(4, true)
+	# 公路含高架，单独做碰撞，不能和从高处探测的山地共用第 4 层。
+	var roads := StaticBody3D.new()
+	roads.name = "公路碰撞"
+	roads.collision_layer = 1 | DriveVehicle.ROAD_MASK
+	wild.add_child(roads)
+	for part: MeshInstance3D in wild.get_node("公路").get_children():
+		var shape := CollisionShape3D.new()
+		shape.shape = part.mesh.create_trimesh_shape()
+		shape.transform = part.get_parent().transform * part.transform
+		roads.add_child(shape)
 	for car in get_parent().find_children("*", "DriveVehicle", true, false):
-		car.set_terrain(village_ground, wild_ground)
+		car.set_terrain(village_ground, wild_ground, roads)
 	_floor(false)
 	_curtain = ColorRect.new()
 	_curtain.color = Color.BLACK
