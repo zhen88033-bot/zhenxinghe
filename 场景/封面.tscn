@@ -1,0 +1,139 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/封面.gd" id="1_cover"]
+[ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_font"]
+
+[sub_resource type="StyleBoxFlat" id="normal"]
+bg_color = Color(0.07, 0.085, 0.16, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.62, 0.7, 1, 0.45)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.12, 0.15, 0.28, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.75, 0.81, 1, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="pressed"]
+bg_color = Color(0.05, 0.06, 0.12, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.75, 0.81, 1, 0.9)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="disabled"]
+bg_color = Color(0.05, 0.06, 0.11, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.62, 0.7, 1, 0.2)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="封面" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_cover")
+
+[node name="底色" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.024, 0.05, 1)
+
+[node name="大字" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.36
+anchor_right = 1.0
+anchor_bottom = 0.36
+offset_top = -50.0
+offset_bottom = 50.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 60
+theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
+text = "枕 星 河"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="小字" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.45
+anchor_right = 1.0
+anchor_bottom = 0.45
+offset_top = -20.0
+offset_bottom = 20.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 0.75)
+text = "布袋沟村"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="进入" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.6
+anchor_right = 0.5
+anchor_bottom = 0.6
+offset_left = -130.0
+offset_top = -30.0
+offset_right = 130.0
+offset_bottom = 30.0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(0.91, 0.89, 0.84, 1)
+theme_override_colors/font_disabled_color = Color(0.91, 0.89, 0.84, 0.6)
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 24
+theme_override_styles/normal = SubResource("normal")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("pressed")
+theme_override_styles/disabled = SubResource("disabled")
+text = "进入星河夜景"
+
+[node name="按键" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.95
+anchor_right = 1.0
+anchor_bottom = 0.95
+offset_top = -20.0
+offset_bottom = 20.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 0.6)
+text = "[F11] 全屏/窗口    [Q] 退出"
+horizontal_alignment = 1
+vertical_alignment = 1
