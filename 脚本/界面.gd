@@ -16,6 +16,7 @@ var _zone_t := 0.0
 var settings := preload("res://脚本/设置.gd").new()
 var _sample_position := Vector3.INF
 var _sample_zone := ""
+var metro := preload("res://脚本/地铁.gd").new()
 var atlas := preload("res://脚本/地图.gd").new()
 var _sample_age := 0.0
 
@@ -24,12 +25,15 @@ func _ready() -> void:
 	if travel:
 		add_child(atlas)
 		atlas.setup(travel)
+		add_child(metro)
+		metro.setup(travel,atlas)
 		preload("res://脚本/街上.gd").new().setup(travel,atlas.network)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, $幕布.get_index())
 	else:
 		atlas.free()
+		metro.free()
 	settings.closed.connect(_pause.bind(false))
 	if day_night.is_node_ready():
 		settings.bind_world(player, day_night)
@@ -95,6 +99,9 @@ func _pause(v: bool) -> void:
 	_feedback.hide()
 	get_tree().paused = v
 	if v: settings.open_menu()
+	if travel and metro.phase == metro.Phase.CHOOSE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
 	# 自动测试时不锁鼠标，免得影响正在用电脑的人
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
 
@@ -118,12 +125,12 @@ func _midway() -> bool:
 
 func _save_game() -> void:
 	_confirm_load = false
-	if _midway(): _report("请等入梦、醒来或进城以后再存档")
+	if _midway(): _report("请等出站或场景切换结束后再存档")
 	else: _report("已存档" if Saves.save_game(get_parent(), dream, travel) else "存档失败，请检查磁盘空间")
 
 # 第一次问一声，再来一次才读
 func _ask_load() -> void:
-	if _midway(): _report("请等入梦、醒来或进城以后再读档")
+	if _midway(): _report("请等出站或场景切换结束后再读档")
 	elif _confirm_load:
 		settings.close_menu()
 		_load_game()
@@ -154,7 +161,9 @@ func _input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_N:
 				if travel: toggle_map()
-			KEY_ESCAPE: _pause(true)
+			KEY_ESCAPE:
+				if travel and metro.phase == metro.Phase.CHOOSE: metro.leave()
+				else: _pause(true)
 			KEY_H:
 				settings.change("hud", not settings.v.hud)
 				if settings.v.hud: _help(12)
@@ -166,6 +175,10 @@ func _process(dt: float) -> void:
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
+	if travel:
+		$按键.visible = not metro.visible
+		$地名.visible = not metro.visible
+		if metro.visible: return
 	var car := player.riding
 	$仪表.visible = car != null and settings.v.hud and not asleep
 	if $仪表.visible:

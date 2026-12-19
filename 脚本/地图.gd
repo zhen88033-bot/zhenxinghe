@@ -11,6 +11,7 @@ const MINI := Vector2(248,248)
 var network := Network.new()
 var travel: Travel
 var expanded := false
+var stops := {}
 var places := {}
 var shortcuts := {}
 var target := Vector2.INF
@@ -226,7 +227,7 @@ func _input(e: InputEvent) -> void:
 					for key in _labels:
 						if _labels[key].has_point(e.position):
 							label = key
-							p = places[key]
+							p = stops.get(key,places[key])
 							break
 					navigate(p,label)
 				_press = Vector2.INF
@@ -287,6 +288,16 @@ func _terrain() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("142736"))
 	_terrain()
+	if not stops.is_empty() and zoom >= 0.028:
+		const Rail := preload("res://脚本/地铁线路.gd")
+		for n in 2:
+			var line := PackedVector2Array()
+			for title in Rail.LINES[n]: line.append(screen(stops[title]))
+			draw_polyline(line,Rail.COLORS[n],4,true)
+			for p in line:
+				draw_circle(p,6,Rail.COLORS[n])
+				draw_circle(p,3,PAPER)
+
 	var pad := 70 if expanded else 30
 	_labels.clear()
 	var active := target.is_finite()
@@ -311,13 +322,13 @@ func _draw() -> void:
 			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
 	for key in places:
-		var pos := screen(places[key])
+		var pos := screen(stops.get(key,places[key]))
 		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
 		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
 		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
 		if _labels.values().any(func(other): return other.intersects(box)): continue
 		_labels[key] = box
-		draw_circle(pos,4,GOLD)
+		if not stops.has(key): draw_circle(pos,4,GOLD)
 		caption(pos+Vector2(9+indent,6),key)
 	if active:
 		var pin := end
@@ -337,7 +348,7 @@ func _draw() -> void:
 	var status := destination+" · "+distance_text(remaining) if active else "N  地图与导航"
 	if expanded:
 		caption(Vector2(180,size.y-26),_warning if _warning else status, GOLD,20)
-		caption(Vector2(500,size.y-26),"左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 青线沿路 · 虚线直达",PAPER,18)
+		caption(Vector2(500,size.y-26),"左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路",PAPER,18)
 	else:
 		caption(Vector2(12,21),"↑ 北",MINT)
 		caption(Vector2(105,21),("沿路" if not path.is_empty() else "直线") if active else "N  地图")
