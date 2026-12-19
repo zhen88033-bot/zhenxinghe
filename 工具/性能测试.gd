@@ -16,10 +16,11 @@ func _run() -> void:
 	var camera := player.get_node("镜头") as Camera3D
 	print(root.size, " ", RenderingServer.get_video_adapter_name())
 	var origin := player.position
-	var views := [origin, Vector3(90, 45, 160), origin]
+	var views := [origin, Vector3(90, 45, 160), origin, origin]
 	for index in views.size():
 		player.position = views[index]
-		camera.rotation.x = [-0.295, -0.55, 1.1][index]
+		camera.rotation.x = [-0.295, -0.55, 1.1, 1.1][index]
+		if index == 3: scene.get_node("昼夜").enter_dream()
 		for i in 60:
 			await RenderingServer.frame_post_draw
 		var times := PackedFloat64Array()
@@ -31,7 +32,7 @@ func _run() -> void:
 			last = now
 		times.sort()
 		print("%s 中位 %.2f ms P95 %.2f ms 绘制 %d 图元 %d 阴影图元 %d 显存 %.1f MiB" % [
-			["院内", "俯瞰", "星空"][index], times[75], times[142],
+			["院内", "俯瞰", "星空", "梦里星河"][index], times[75], times[142],
 			root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 			root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
 			root.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),

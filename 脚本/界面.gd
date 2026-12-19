@@ -3,6 +3,7 @@ extends CanvasLayer
 
 @export var player: Player
 @export var day_night: DayNight
+@export var dream: Dream
 var _help_t := 14.0
 var _msg_t := 0.0
 var _zone := ""
@@ -17,6 +18,9 @@ func _ready() -> void:
 	player.notice.connect(say)
 	day_night.notice.connect(say)
 	player.fly_changed.connect(func(_f): _help(8))
+	if dream:
+		dream.notice.connect(say)
+		dream.changed.connect(func(_d): _help(12))
 	_help(14)
 	_pause(false)
 	$幕布.visible = true
@@ -24,15 +28,18 @@ func _ready() -> void:
 	tw.tween_interval(1.2)
 	tw.tween_property($幕布, "modulate:a", 0.0, 2.2)
 	tw.tween_callback($幕布.hide)
+	tw.tween_interval(2.0)
+	tw.tween_callback(func(): if dream and dream.state == Dream.AWAKE and dream.sleepy(): say("困了就回屋，枕上炕头那只星河枕", 6))
 
 func _help(sec: float) -> void:
 	_help_t = sec
-	$按键.text = "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地" if player.flying \
-		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    [Z X] 拨时间    [T] 停住时间    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
+	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间"
+	$按键.text = "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
+		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    " + more + "    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
 
-func say(s: String) -> void:
+func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
-	_msg_t = 2.6
+	_msg_t = sec
 
 func _pause(v: bool) -> void:
 	get_tree().paused = v
@@ -70,11 +77,12 @@ func _input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if get_tree().paused: return
+	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
 	_help_t -= dt
 	_msg_t -= dt
 	var k := 1 - exp(-dt * 4)
-	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and not _hidden else 0.0, k)
-	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and not _hidden else 0.0, k)
+	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and not _hidden and not asleep else 0.0, k)
+	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and not _hidden and not asleep else 0.0, k)
 	# 静止时复用结果，定期刷新以兼容移动或新加入的地名区域。
 	_sample_age += dt
 	if _sample_position != player.global_position or _sample_age >= 0.2:
@@ -87,7 +95,7 @@ func _process(dt: float) -> void:
 		_zone_t += dt
 		if _zone_t > 0.35:
 			_zone = z
-			if z: say(z)
+			if z and not asleep: say(z)
 
 func _find_zone(p: Vector3) -> String:
 	var best := ""

@@ -5,6 +5,8 @@
 [ext_resource type="Material" path="res://资源/远处的星.tres" id="3_b751f"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/远处的星.res" id="4_by32m"]
 [ext_resource type="Material" path="res://资源/星带与云.tres" id="5_bej2p"]
+[ext_resource type="Material" path="res://资源/真实的星.tres" id="6_zhenxing"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/真实的星.res" id="7_zhenxing"]
 
 [sub_resource type="QuadMesh" id="QuadMesh_2t4na"]
 custom_aabb = AABB(-8000, -8000, -8000, 16000, 16000, 16000)
@@ -22,6 +24,12 @@ material_override = ExtResource("3_b751f")
 cast_shadow = 0
 gi_mode = 0
 mesh = ExtResource("4_by32m")
+
+[node name="真实的星" type="MeshInstance3D" parent="."]
+material_override = ExtResource("6_zhenxing")
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("7_zhenxing")
 
 [node name="辉光与云" type="MeshInstance3D" parent="." unique_id=974093195]
 material_override = ExtResource("5_bej2p")

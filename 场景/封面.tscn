@@ -120,7 +120,7 @@ theme_override_styles/normal = SubResource("normal")
 theme_override_styles/hover = SubResource("hover")
 theme_override_styles/pressed = SubResource("pressed")
 theme_override_styles/disabled = SubResource("disabled")
-text = "进入星河夜景"
+text = "走进村子"
 
 [node name="按键" type="Label" parent="."]
 layout_mode = 1

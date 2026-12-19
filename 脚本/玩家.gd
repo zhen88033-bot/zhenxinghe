@@ -16,7 +16,8 @@ signal fly_changed(flying: bool)
 
 const STEP := 0.42
 var flying := false
-var target: Door
+var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能互动：门、枕头
+var locked := false: set = set_locked  ## 躺下、入梦时不听使唤，镜头由 枕河.gd 管
 var _yaw := 0.0
 var _pitch := 0.0
 var _bob := 0.0
@@ -35,19 +36,20 @@ func _ready() -> void:
 	_look()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if locked: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= e.relative.x * mouse_sense
 		_pitch = clampf(_pitch - e.relative.y * mouse_sense, -1.55, 1.55)
 		_look()
 	elif e is InputEventMouseButton and e.pressed:
-		if e.button_index == MOUSE_BUTTON_LEFT and target: target.toggle()
+		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
 		elif flying and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			fly_speed = clampf(fly_speed * (1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.15), 2, 80)
 			notice.emit("飞行速度 %d 米/秒" % roundi(fly_speed))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_F: set_flying(not flying)
-			KEY_E: if target: target.toggle()
+			KEY_E: if target: target.use()
 			KEY_SPACE: if not flying and is_on_floor(): velocity.y = 4.6
 
 func set_flying(v: bool) -> void:
@@ -55,6 +57,21 @@ func set_flying(v: bool) -> void:
 	if v: velocity.y = 3.2
 	fly_changed.emit(v)
 	notice.emit("起飞" if v else "落下")
+
+func set_locked(v: bool) -> void:
+	locked = v
+	set_physics_process(not v)
+	velocity = Vector3.ZERO
+	if v:
+		target = null
+		hint.emit("")
+	else:
+		_drop = 0.0
+		cam.position = Vector3(0, _cam_y, 0)
+
+## 站着时眼睛的位置
+func eye() -> Vector3:
+	return global_position + Vector3.UP * _cam_y
 
 func look_to(yaw: float, pitch: float) -> void:
 	_yaw = yaw
@@ -105,7 +122,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
 	cam.position.y = _cam_y + bob - _drop
-	_find_door()
+	_find_target()
 
 # 迈上门槛、台阶这类不高的坎
 func _step_up(dt: float) -> bool:
@@ -132,9 +149,10 @@ func _step_up(dt: float) -> bool:
 	apply_floor_snap()
 	return true
 
-func _find_door() -> void:
-	var d: Door = null
+func _find_target() -> void:
+	var d: Node3D = null
 	ray.force_raycast_update()
-	if ray.is_colliding(): d = ray.get_collider() as Door
+	if ray.is_colliding(): d = ray.get_collider() as Node3D
+	if d and not d.has_method("use"): d = null
 	target = d
-	hint.emit("" if d == null else ("关上" if d.is_open else "打开") + d.title)
+	hint.emit("" if d == null else d.prompt())

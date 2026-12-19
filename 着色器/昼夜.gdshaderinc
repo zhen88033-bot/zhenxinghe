@@ -6,3 +6,5 @@ global uniform vec3 day_horizon;   // 天边的天色
 global uniform vec3 day_glow;      // 朝霞、晚霞
 global uniform vec3 day_cloud;     // 云被照亮的颜色
 global uniform float star_night;   // 1 满天星，0 看不见星
+global uniform float star_dream;   // 1 枕河入梦，天上是星河；0 醒着，是真实的夜空
+global uniform mat3 sky_turn;      // 把赤道坐标转成地面上看的方向，随时辰转

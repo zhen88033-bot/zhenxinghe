@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/真实的星.gdshader" id="1_zhenxing"]
+
+[resource]
+render_priority = -3
+shader = ExtResource("1_zhenxing")
+shader_parameter/star_light = 1.35

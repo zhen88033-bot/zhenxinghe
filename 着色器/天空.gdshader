@@ -1,6 +1,8 @@
 shader_type sky;
 #include "res://着色器/昼夜.gdshaderinc"
 uniform samplerCube sky_cube : filter_linear_mipmap;
+uniform samplerCube milky_way : filter_linear_mipmap;
+uniform float milky_light = 2.1;  // 醒着时银河有多明显
 uniform float ambient_gain = 1.0;
 // 白天的天：头顶到天边渐变，太阳那一侧有霞光，对面天边泛一点粉
 vec3 day_sky(vec3 d,bool disc){
@@ -13,9 +15,21 @@ vec3 day_sky(vec3 d,bool disc){
 	if(disc)c+=day_sun*26.*smoothstep(.99990,.99994,mu);  // 日轮画得比真的略大一点
 	return c*mix(1.,.62,smoothstep(0.,.25,-d.y));
 }
+// 醒着时的夜空：没有月亮，银河淡淡一道，天边有一点大气的微光，北边远处是呼和浩特的灯火
+vec3 real_sky(vec3 d){
+	float h=max(d.y,0.),air=1./(h+.12);
+	vec3 c=vec3(.0046,.0064,.0112)+vec3(.0070,.0092,.0112)*exp(-h*5.);
+	c+=texture(milky_way,d*sky_turn).rgb*milky_light*exp(-.16*(air-.9))*smoothstep(-.01,.10,d.y);
+	float north=max(-d.z/max(length(d.xz),1e-4),0.);
+	c+=vec3(.0200,.0138,.0084)*exp(-h*11.)*pow(north,5.);
+	return c*mix(1.,.35,smoothstep(0.,.2,-d.y));
+}
 void sky(){
 	COLOR=vec3(0.);
-	if(star_night>0.)COLOR+=texture(sky_cube,EYEDIR).rgb*star_night;
+	if(star_night>0.){
+		if(star_dream>0.)COLOR+=texture(sky_cube,EYEDIR).rgb*star_night*star_dream;
+		if(star_dream<1.){COLOR+=real_sky(EYEDIR)*star_night*(1.-star_dream);
+			COLOR+=(fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5)*.0005*(1.-star_dream);}}  // 夜空很暗，不打散会看出一圈圈色带
 	if(star_night<1.){
 		COLOR+=day_sky(EYEDIR,!AT_CUBEMAP_PASS);
 		COLOR*=1.+(fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5)*.012;}  // 打散霞光里的色带

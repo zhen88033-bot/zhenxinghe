@@ -17,13 +17,13 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  float hz=smoothstep(.03,.22,d.y);
  vec3 pb=hit(eye,d,BELT_H);vec2 uv=beltUV(pb.xz);
  vec3 glow=vec3(0);
- if(star_night>0.&&abs(uv.x)<1.3&&abs(uv.y)<1.4){
+ if(star_night*star_dream>0.&&abs(uv.x)<1.3&&abs(uv.y)<1.4){
   float v=(uv.y-beltC(uv.x)+.10*gn(vec3(uv*3.,4.)))/beltW(uv.x);
   float n=.5+fbm(vec3(uv.x*5.,uv.y*7.,2.),5)*1.2,n2=.5+fbm(vec3(uv.x*13.,uv.y*15.,9.),4)*1.2;
   float g=exp(-v*v*1.5)*smoothstep(1.12,.5,abs(uv.x));
   vec3 c=mix(vec3(.12,.50,1.),vec3(.95,.32,.80),smoothstep(-.5,.6,uv.x+.5*(n-.5)));
   c=mix(c,vec3(1.,.72,.36),exp(-v*v*7.)*.65);
-  glow=c*g*(.16+.85*pow(clamp(n*n2*1.9,0.,1.5),1.6))*.60*star_night;}
+  glow=c*g*(.16+.85*pow(clamp(n*n2*1.9,0.,1.5),1.6))*.60*star_night*star_dream;}
  vec3 pc=hit(eye,d,CLOUD_H);vec2 cu=pc.xz/1500.+vec2(t*.0011,t*.0004);
  mat2 rot=mat2(vec2(.94,.34),vec2(-.34,.94));vec2 s=rot*cu*vec2(1.,2.9);
  float wq=fbm(vec3(s*.9,3.),3);
@@ -41,6 +41,7 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  vec3 tint=textureLod(sky_cube,normalize(d+vec3(0,.12,0)),5.).rgb;
  vec3 cc=tint*.55+vec3(.046,.054,.092);cc*=1.2-.7*smoothstep(.08,.5,n);
  // 白天的云：日光照亮，厚处发灰，靠近太阳的一侧更亮
+ cc=mix(vec3(.0075,.0086,.0112),cc,star_dream);  // 醒着时没有星河照亮，云只是黑影
  cc=cc*star_night+day_cloud*(1.-.34*smoothstep(.12,.6,n))*(1.+.7*pow(max(dot(d,day_sun_dir),0.),10.));
  ca*=.86;
  ALBEDO=glow*hz*(1.-ca)+cc*ca;ALPHA=ca;}

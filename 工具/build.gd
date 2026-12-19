@@ -464,6 +464,7 @@ func _stars() -> void:
 		m.render_priority = k[3]
 		ResourceSaver.save(m)
 		_sky_layer(root, k[1], am, m)
+	_sky_layer(root, "真实的星", load("res://资源/网格/真实的星.res"), load("res://资源/真实的星.tres"))  # 由 工具/真实星空.gd 生成
 	var qm := QuadMesh.new()
 	qm.custom_aabb = AABB(Vector3.ONE * -8000, Vector3.ONE * 16000)
 	var cm := _shader_mat("星带与云", "星带与云")
@@ -573,6 +574,7 @@ func _main() -> void:
 	var sky := Sky.new()
 	var sm := _shader_mat("天空", "天空")
 	sm.set_shader_parameter("sky_cube", load("res://资源/星河.res"))
+	sm.set_shader_parameter("milky_way", load("res://资源/银河.res"))
 	ResourceSaver.save(sm)
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -653,4 +655,18 @@ func _main() -> void:
 	for q in [["world", "环境"], ["starlight", "星光"], ["sunlight", "日光"], ["crickets", "虫鸣"], ["stars", "星空"], ["fireflies", "点缀/萤火"], ["smoke", "点缀/炊烟"]]:
 		dn.set(q[0], root.get_node_or_null(q[1]))
 	root.get_node("界面").day_night = dn
+	# 枕河：炕头的星河枕，和入梦的机制
+	var pillow: Node3D = load("res://物件/星河枕.tscn").instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	root.add_child(pillow)
+	pillow.transform = Shaper.home_xf() * Transform3D(Basis.IDENTITY, Vector3(1.75, 0.8, -10.0))
+	var spot := Marker3D.new()
+	spot.name = "梦里的地方"
+	root.add_child(spot)
+	spot.transform = root.get_node("玩家").transform
+	var dr: Dream = load("res://场景/枕河.tscn").instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	root.add_child(dr)
+	dr.player = root.get_node("玩家")
+	dr.day_night = dn
+	dr.spot = spot
+	root.get_node("界面").dream = dr
 	_save_scene(root, "res://场景/主场景.tscn")

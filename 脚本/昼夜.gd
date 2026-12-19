@@ -1,7 +1,8 @@
 class_name DayNight
 extends Node
 ## 昼夜：太阳东升西落，天色、日光、星星、灯、虫鸣、萤火都跟着时辰走。
-## 深夜的样子就是 资源/夜.tres、主场景里的“星光”和各盏灯原来的设置，这里只在天亮时往上加。
+## 夜里有两副样子：醒着是真实的夜空，地上只有星光和灯；枕河入梦（脚本/枕河.gd）才是星河夜景。
+## 星河夜景的明暗就是 资源/夜.tres、主场景里的“星光”原来的设置；醒着时压到下面“真实的夜”那一组的数。
 
 signal notice(text: String)
 
@@ -11,6 +12,9 @@ signal notice(text: String)
 @export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
 @export_range(-66, 66) var latitude := 40.4  ## 布袋沟的纬度
 @export_range(-23.4, 23.4) var season := 14.0  ## 太阳直射的纬度：八月中旬 14，夏至 23.4，冬至 -23.4
+@export_group("真实的夜")
+@export_range(0, 1, 0.01) var night_starlight := 0.15  ## 醒着时星光有多亮
+@export_range(0, 1, 0.01) var night_ambient := 0.34  ## 醒着时没有灯的地方有多亮，嫌黑就调大
 @export_group("节点")
 @export var world: WorldEnvironment
 @export var starlight: DirectionalLight3D
@@ -34,6 +38,8 @@ const LAMP_LOW := -5.0   # 太阳落到这么低，最后一盏灯也亮了
 const LAMP_HIGH := -1.0  # 太阳落到这么低，第一盏灯亮
 
 var sun_height := 0.0  ## 太阳高度角，度
+var dream := 0.0: set = set_dream  ## 1 在梦里，0 醒着
+var _awake_hour := 0.0
 var _env: Environment
 var _sky: ShaderMaterial
 var _star_energy := 0.0
@@ -89,12 +95,34 @@ func set_hour(v: float) -> void:
 	hour = fposmod(v, 24.0)
 	if _env: _apply()
 
+func set_dream(v: float) -> void:
+	dream = v
+	_sky_at = INF  # 天光和屋里的反射都要重来
+	_probe_at = INF
+	if _env: _apply()
+
+## 入梦：梦里永远是深夜，时辰停着
+func enter_dream() -> void:
+	_awake_hour = hour
+	hour = 0.0
+	dream = 1.0
+
+func leave_dream() -> void:
+	hour = _awake_hour
+	dream = 0.0
+
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.pressed and not e.echo and e.physical_keycode == KEY_T:
+	if not e.pressed or e.echo: return
+	if dream > 0:
+		if e.physical_keycode in [KEY_T, KEY_X, KEY_Z]: notice.emit("梦里没有时辰")
+	elif e.physical_keycode == KEY_T:
 		running = not running
 		notice.emit(("时间继续走　" if running else "时间停在　") + clock())
 
 func _process(dt: float) -> void:
+	if dream > 0:
+		_scrubbing = false
+		return _refresh_probes(dt)
 	var turn := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 	_scrubbing = turn != 0
 	if _scrubbing:
@@ -122,6 +150,17 @@ func sun_direction() -> Vector3:
 		sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h),
 		sin(lat) * cos(dec) * cos(h) - cos(lat) * sin(dec)).normalized()
 
+## 赤道坐标（Z 指北天极）转到地面上看的方向：星空整晚绕着北极星转
+func sky_turn() -> Basis:
+	# 由节气推出太阳走到哪（season 按夏至到冬至那半年算），再由时辰推出哪片天在头顶
+	var tilt := deg_to_rad(23.44)
+	var along := PI - asin(clampf(sin(deg_to_rad(season)) / sin(tilt), -1, 1))
+	var t := deg_to_rad((hour - 12.0) * 15.0) + atan2(cos(tilt) * sin(along), cos(along))
+	var lat := deg_to_rad(latitude)
+	return Basis(Vector3(-sin(t), cos(lat) * cos(t), sin(lat) * cos(t)),
+		Vector3(cos(t), cos(lat) * sin(t), sin(lat) * sin(t)),
+		Vector3(0, sin(lat), -cos(lat)))
+
 func _color(key: String) -> Color:
 	var hs: Array = COLORS.height
 	var cs: Array = COLORS[key]
@@ -142,7 +181,7 @@ func _apply() -> void:
 
 	# 日光和星光不会同时亮，阴影贴图始终只归一盏灯用
 	var star := 1.0 - smoothstep(-11.0, -3.0, sun_height)
-	starlight.light_energy = _star_energy * star
+	starlight.light_energy = lerpf(night_starlight, _star_energy, dream) * star
 	starlight.visible = star > 0
 	sunlight.visible = sun > 0
 	if sun > 0:
@@ -152,6 +191,8 @@ func _apply() -> void:
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
 	RenderingServer.global_shader_parameter_set("star_night", night)
+	RenderingServer.global_shader_parameter_set("star_dream", dream)
+	RenderingServer.global_shader_parameter_set("sky_turn", sky_turn())
 	RenderingServer.global_shader_parameter_set("lamp_night", 1.0 - smoothstep(LAMP_LOW, LAMP_HIGH, sun_height))
 	_send("day_sun", _color("sun") * smoothstep(-2.5, 6.0, sun_height))
 	var cloud := _color("cloud")
@@ -166,7 +207,7 @@ func _apply() -> void:
 	_env.ambient_light_color = _color("ambient")
 	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
 	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
-	_env.ambient_light_energy = lerpf(_ambient_energy, 0.8, day) + 0.75 * dusk
+	_env.ambient_light_energy = lerpf(lerpf(night_ambient, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day)
 
 	for q in _lamps:
@@ -187,8 +228,9 @@ func _apply() -> void:
 		fireflies.visible = dark > 0
 		for p: GeometryInstance3D in fireflies.get_children(): p.transparency = 1.0 - dark
 	for n in stars.get_children():
-		if n.name != &"辉光与云": n.visible = night > 0
-	if _smoke_mat: _smoke_mat.albedo_color = _smoke_color * (1.0 - 0.6 * day) + Color(cloud.r, cloud.g, cloud.b) * 0.6
+		if n.name == &"真实的星": n.visible = night > 0 and dream < 1
+		elif n.name != &"辉光与云": n.visible = night > 0 and dream > 0
+	if _smoke_mat: _smoke_mat.albedo_color = _smoke_color * (1.0 - 0.6 * day) * lerpf(lerpf(0.3, 1.0, dream), 1.0, day) + Color(cloud.r, cloud.g, cloud.b) * 0.6
 
 # 屋里的反射是拍下来的照片，天色变了要重拍；一次要画六面，所以隔一阵才拍，拨时间时等停手再拍
 func _refresh_probes(dt: float) -> void:

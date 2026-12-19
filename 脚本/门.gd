@@ -17,6 +17,12 @@ func _ready() -> void:
 	_set_solid(not is_open)
 	set_physics_process(false)
 
+func prompt() -> String:
+	return ("关上" if is_open else "打开") + title
+
+func use() -> void:
+	toggle()
+
 func toggle(lead := true) -> void:
 	is_open = not is_open
 	set_physics_process(true)

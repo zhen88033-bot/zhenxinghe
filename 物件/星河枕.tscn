@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/枕头.gd" id="1_zhentou"]
+[ext_resource type="Shader" path="res://着色器/星河枕.gdshader" id="2_zhentou"]
+
+[sub_resource type="ShaderMaterial" id="cloth"]
+shader = ExtResource("2_zhentou")
+shader_parameter/half_size = Vector3(0.27, 0.085, 0.15)
+
+[sub_resource type="SphereMesh" id="ball"]
+material = SubResource("cloth")
+radial_segments = 64
+rings = 40
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(0.6, 0.22, 0.36)
+
+[node name="星河枕" type="StaticBody3D"]
+collision_layer = 2
+collision_mask = 0
+script = ExtResource("1_zhentou")
+
+[node name="枕头" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+mesh = SubResource("ball")
+
+[node name="形状" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+shape = SubResource("box")
+
+[node name="眼睛" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.3, 0.06)
