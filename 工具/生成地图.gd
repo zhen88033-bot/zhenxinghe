@@ -1,9 +1,11 @@
-extends SceneTree
+extends "res://工具/市区.gd"
 ## 道路改变后运行 --headless --script res://工具/生成地图.gd
 var points := PackedVector2Array()
 var ids := {}
 var edges := PackedInt32Array()
 var widths := PackedFloat32Array()
+var levels := PackedVector2Array()
+var kinds := PackedByteArray()
 var cells := {}
 var segments := []
 
@@ -14,7 +16,7 @@ func point(p: Vector2) -> int:
 		points.append(p)
 	return ids[key]
 
-func road(r: Dictionary, offset: Vector2) -> void:
+func road(r: Dictionary, offset: Vector2, rural := false) -> void:
 	for i in r.p.size() - 1:
 		var u: Array = r.p[i]
 		var v: Array = r.p[i+1]
@@ -41,16 +43,23 @@ func road(r: Dictionary, offset: Vector2) -> void:
 					cuts[t] = p
 					s[3][k] = p
 				bucket.append(segments.size())
-		segments.append([a,b,heights,cuts,r.w])
+		var grade := int(r.get("c",5))
+		var lift := 0.0 if grade == 5 else (0.33-grade*0.03 if rural else 0.136-grade*0.018)
+		segments.append([a,b,heights,cuts,r.w,grade | (8 if r.get("o",0) else 0),lift])
 
 func _initialize() -> void:
 	var town: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/市区.json"))
-	var village: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/村子.json"))
-	var city := -Vector2(town.village[0], town.village[1])
-	for r in village.roads: road(r, Vector2.ZERO)
+	var hamlet: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/村子.json"))
+	village = Vector2(town.village[0], town.village[1])
+	noise.seed = 9
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 1.0
+	_heights()
+	for r in hamlet.roads: road(r, Vector2.ZERO)
 	# 与市区生成器共用村北接线
-	road({p=preload("res://工具/市区.gd")._link(-city), w=11},city)
-	for r in town.roads + town.wild_roads: road(r,city)
+	road({p=_link(village), w=11, c=3},-village,true)
+	for r in town.roads: road(r,-village)
+	for r in town.wild_roads: road(r,-village,true)
 	for s in segments:
 		var keys: Array = s[3].keys()
 		keys.sort()
@@ -65,10 +74,17 @@ func _initialize() -> void:
 					edges.append(prev)
 					edges.append(next)
 					widths.append(s[4])
+					kinds.append(s[5])
+					var y := Vector2.ZERO
+					for j in 2:
+						var p := points[prev if j == 0 else next]
+						var t: float = p.distance_to(s[0])/s[0].distance_to(s[1])
+						y[j] = height(p+village)+s[6]+lerpf(s[2].x,s[2].y,t)
+					levels.append(y)
 				prev = next
 			a = b
 	var roofs := PackedVector2Array()
-	for b in village.buildings:
+	for b in hamlet.buildings:
 		var a := Vector2(b.a[0],b.a[1])
 		var end := Vector2(b.b[0],b.b[1])
 		var d := (end-a).normalized().orthogonal()*float(b.d)/2
@@ -77,6 +93,8 @@ func _initialize() -> void:
 	map.set_meta("points",points)
 	map.set_meta("edges",edges)
 	map.set_meta("widths",widths)
+	map.set_meta("levels",levels)
+	map.set_meta("kinds",kinds)
 	map.set_meta("roofs",roofs)
 	map.set_meta("stations",town.stations)
 	print(points.size()," points ",widths.size()," edges")

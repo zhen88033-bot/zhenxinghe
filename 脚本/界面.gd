@@ -24,6 +24,7 @@ func _ready() -> void:
 	if travel:
 		add_child(atlas)
 		atlas.setup(travel)
+		preload("res://脚本/街上.gd").new().setup(travel,atlas.network)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, $幕布.get_index())
