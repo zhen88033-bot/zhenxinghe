@@ -83,6 +83,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
 	if e.physical_keycode == KEY_G: go(not in_city)
 	elif e.physical_keycode == KEY_J and house: go(true, house.get_node("家楼下"), "城市的家　呼和浩特东北　乘电梯上 13 层")
+	elif e.physical_keycode == KEY_K: go(true, city.get_node("呼和浩特市第十九中学/校门口"), "呼和浩特市第十九中学")
 
 ## 一下子进城（true）或回村（false）。spot 是进城落在哪，不给就是新华广场
 func go(to_city: bool, spot: Node3D = null, words := "") -> void:
@@ -107,6 +108,7 @@ func go(to_city: bool, spot: Node3D = null, words := "") -> void:
 		_shift(false)
 		player.global_position = _home
 		player.look_to(_home_yaw, 0.0)
+	_bound()  # 淡入期间仍在更新人物物理，先切到目的地的活动范围
 	_surround(true)
 	city.follow(player.global_position)
 	await get_tree().create_timer(0.4, false).timeout

@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://物件/破晓.tscn" id="dawn"]
 [ext_resource type="PackedScene" path="res://物件/逐日.tscn" id="solar"]
+[ext_resource type="Script" path="res://脚本/十九中.gd" id="21_school"]
 [ext_resource type="PackedScene" path="res://物件/流星.tscn" id="19_comet"]
 [ext_resource type="PackedScene" path="res://物件/跑车.tscn" id="18_sport"]
 [ext_resource type="PackedScene" path="res://物件/皮卡.tscn" id="17_pickup"]
@@ -22,6 +23,9 @@
 [ext_resource type="PackedScene" path="res://场景/旷野.scn" id="15_kuangye"]
 [ext_resource type="Script" path="res://脚本/远行.gd" id="16_yuanxing"]
 [ext_resource type="PackedScene" path="res://场景/城市的家.tscn" id="20_chengjia"]
+
+[sub_resource type="BoxShape3D" id="SchoolZone"]
+size = Vector3(100, 120, 320)
 
 [node name="主场景" type="Node3D" unique_id=1223739507]
 
@@ -156,3 +160,19 @@ transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002
 
 [node name="城市的家" parent="市区" instance=ExtResource("20_chengjia")]
 transform = Transform3D(0.9982398, 0, 0.0593064, 0, 1, 0, -0.0593064, 0, 0.9982398, 4723.1, 0, -4399.3)
+
+[node name="呼和浩特市第十九中学" type="Area3D" parent="市区" groups=["地名"]]
+position = Vector3(2466, 0, -782)
+rotation = Vector3(0, 0.308, 0)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("21_school")
+
+[node name="范围" type="CollisionShape3D" parent="市区/呼和浩特市第十九中学"]
+position = Vector3(0, 0, -142)
+shape = SubResource("SchoolZone")
+
+[node name="校门口" type="Marker3D" parent="市区/呼和浩特市第十九中学"]
+position = Vector3(0, 0.25, 15)

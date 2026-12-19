@@ -46,6 +46,8 @@ func setup(world: Travel) -> void:
 	if travel.house:
 		var gate: Node3D = travel.house.get_node("家楼下")
 		shortcuts["城市的家"] = _city+flat(travel.house.transform*gate.position)
+	var school: Node3D = travel.city.get_node("呼和浩特市第十九中学")
+	shortcuts["十九中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
 	places = shortcuts.duplicate()
 	for station in Network.DATA.get_meta("stations"):
 		if places.has(station[0]): continue
