@@ -2,6 +2,7 @@ extends CanvasLayer
 ## 提示文字、地名、暂停。地名来自“地名”分组里的 Area3D：新地方放一个盒子、起好名字就会显示。
 
 @export var player: Player
+@export var day_night: DayNight
 var _help_t := 14.0
 var _msg_t := 0.0
 var _zone := ""
@@ -14,6 +15,7 @@ var _sample_age := 0.0
 func _ready() -> void:
 	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or _hidden else "[E]  " + s)
 	player.notice.connect(say)
+	day_night.notice.connect(say)
 	player.fly_changed.connect(func(_f): _help(8))
 	_help(14)
 	_pause(false)
@@ -26,7 +28,7 @@ func _ready() -> void:
 func _help(sec: float) -> void:
 	_help_t = sec
 	$按键.text = "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地" if player.flying \
-		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
+		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    [Z X] 拨时间    [T] 停住时间    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
 
 func say(s: String) -> void:
 	$地名.text = s

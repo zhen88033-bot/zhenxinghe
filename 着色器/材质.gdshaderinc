@@ -6,6 +6,7 @@ uniform vec4 village_rect = vec4(-600.0, -620.0, 1400.0, 1400.0);
 uniform vec4 home_at = vec4(0.0, 0.0, 1.0, 0.0);  // 自家院子：共墙正中的位置，转角的余弦和正弦
 uniform vec4 yard_rect = vec4(-20.0, -14.0, 18.0, 14.0);
 instance uniform float glow = 1.0;
+global uniform float lamp_night;  // 1 点灯的时候，0 白天（灭了灯的窗是灰玻璃）
 varying vec3 v_local;
 varying vec3 v_lnormal;
 varying vec3 v_world;
@@ -72,7 +73,7 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 	else if(m==7){a*=.82+.3*nB.x;a=mix(a,vec3(.16,.07,.03),smoothstep(.66,.82,nM.x*.5+nB.y*.55)*.55);gl=.6;}
 	else if(m==9){vec2 b=bond(uv,vec2(.25,.125),.010,f);a=mix(vec3(.10,.085,.07),a*(.6+.6*b.y)*(.75+.5*nM.x),b.x);a=mix(a,vec3(.16,.125,.09),smoothstep(.5,.75,nB.x*.6+nM.y*.4)*.6);gl=.1;}
 	else if(m==10){vec2 b=bond(uv,vec2(.20,.10),.0035,f);a=mix(vec3(.50,.475,.43),a*(.92+.12*b.y),b.x);a*=.86+.2*nB.x;a=mix(a,a*vec3(.66,.57,.47),smoothstep(.95,.1,v_local.y+nM.x*.3)*.55);gl=.75*b.x;}
-	else if(m==11){em=a*tuv.x*glow;a*=.3;}
+	else if(m==11){em=a*tuv.x*glow;a=mix(vec3(.13,.135,.14),a*.3,lamp_night);gl=.9*(1.-lamp_night);}
 	else if(m==13){float s=max(nS.x,nS2.y);a*=.45+.75*sk.x*sk.x+.45*s*s;}
 	else if(m==14){vec2 ce=cell(uv*27.+tn1(uv*.06+.7,fwv.x*vec2(.06,0.),fwv.y*vec2(0.,.06)).xy*1.5);a*=mix(1.08-.50*ce.x*ce.x,.9,clamp(f*60.,0.,1.))*(.82+.3*nM.x);}
 	else if(m==15){a*=.80+.20*nM.x+.2*nB.y;a*=1.-.10*smoothstep(.55,.75,nF.y);gl=.1;}

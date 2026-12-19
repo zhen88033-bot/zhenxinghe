@@ -1,0 +1,202 @@
+class_name DayNight
+extends Node
+## 昼夜：太阳东升西落，天色、日光、星星、灯、虫鸣、萤火都跟着时辰走。
+## 深夜的样子就是 资源/夜.tres、主场景里的“星光”和各盏灯原来的设置，这里只在天亮时往上加。
+
+signal notice(text: String)
+
+@export_range(0, 24, 0.01) var hour := 21.5: set = set_hour  ## 进村时的时辰
+@export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
+@export var running := true  ## 时间走不走
+@export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
+@export_range(-66, 66) var latitude := 40.4  ## 布袋沟的纬度
+@export_range(-23.4, 23.4) var season := 14.0  ## 太阳直射的纬度：八月中旬 14，夏至 23.4，冬至 -23.4
+@export_group("节点")
+@export var world: WorldEnvironment
+@export var starlight: DirectionalLight3D
+@export var sunlight: DirectionalLight3D
+@export var crickets: AudioStreamPlayer
+@export var stars: Node3D
+@export var fireflies: Node3D
+@export var smoke: Node3D
+
+## 各个太阳高度（度）下的颜色，中间自动过渡。想调朝霞、正午的颜色就改这里。
+const COLORS := {
+	height =  [-14.0, -9.0, -5.0, -1.5, 2.0, 8.0, 22.0, 60.0],
+	zenith =  [Color(0, 0, 0), Color(.005, .011, .034), Color(.016, .036, .105), Color(.036, .080, .210), Color(.060, .130, .320), Color(.085, .200, .480), Color(.090, .235, .600), Color(.075, .210, .580)],
+	horizon = [Color(0, 0, 0), Color(.014, .024, .056), Color(.060, .080, .150), Color(.170, .190, .270), Color(.340, .330, .370), Color(.500, .530, .590), Color(.480, .610, .760), Color(.430, .580, .760)],
+	glow =    [Color(0, 0, 0), Color(.090, .030, .022), Color(.480, .170, .075), Color(1.050, .380, .120), Color(1.150, .480, .160), Color(.620, .360, .160), Color(.160, .130, .080), Color(.060, .055, .040)],
+	cloud =   [Color(0, 0, 0), Color(.020, .018, .034), Color(.130, .075, .095), Color(.560, .260, .200), Color(.900, .520, .360), Color(.980, .820, .680), Color(1.000, .980, .950), Color(1.000, 1.000, 1.000)],
+	sun =     [Color(1, .35, .1), Color(1, .35, .1), Color(1, .35, .1), Color(1, .38, .13), Color(1, .50, .22), Color(1, .72, .46), Color(1, .91, .78), Color(1, .95, .87)],
+	ambient = [Color(.50, .56, .74), Color(.48, .54, .74), Color(.46, .50, .70), Color(.52, .52, .66), Color(.60, .58, .66), Color(.66, .68, .74), Color(.68, .74, .84), Color(.68, .75, .86)],
+}
+const LAMP_LOW := -5.0   # 太阳落到这么低，最后一盏灯也亮了
+const LAMP_HIGH := -1.0  # 太阳落到这么低，第一盏灯亮
+
+var sun_height := 0.0  ## 太阳高度角，度
+var _env: Environment
+var _sky: ShaderMaterial
+var _star_energy := 0.0
+var _ambient_energy := 0.0
+var _fog_density := 0.0
+var _cricket_db := 0.0
+var _lamps := []   # [灯, 原来的亮度, 发光的网格, 原来的 glow, 这盏灯亮起来时的太阳高度, 现在的开度]
+var _probes := []  # [室内反射探针, 原来的环境光颜色, 原来的强度]
+var _smoke_mat: StandardMaterial3D
+var _smoke_color: Color
+var _sky_at := INF
+var _sky_flip := false
+var _probe_at := INF
+var _probe_wait := 0.0
+var _scrubbing := false
+
+func _ready() -> void:
+	# 复制一份再改，资源文件和编辑器里的夜景不受影响
+	_env = world.environment.duplicate()
+	_env.sky = _env.sky.duplicate()
+	_sky = _env.sky.sky_material.duplicate()
+	_env.sky.sky_material = _sky
+	world.environment = _env
+	_star_energy = starlight.light_energy
+	_ambient_energy = _env.ambient_light_energy
+	_fog_density = _env.volumetric_fog_density
+	_cricket_db = crickets.volume_db
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7  # 每晚各家点灯的先后都一样
+	for l: Light3D in owner.find_children("*", "Light3D", true, false):
+		if l is DirectionalLight3D: continue
+		var mesh := l.get_parent() as GeometryInstance3D
+		var glow = mesh.get_instance_shader_parameter("glow") if mesh else null
+		_lamps.append([l, l.light_energy, mesh, 1.0 if glow == null else glow, rng.randf_range(LAMP_LOW + 0.3, LAMP_HIGH - 0.3), -1.0])
+	for p: ReflectionProbe in owner.find_children("*", "ReflectionProbe", true, false):
+		_probes.append([p, p.ambient_color, p.ambient_color_energy])
+	_copy_smoke()
+	_apply()
+
+# 炊烟共用一个网格，换成可以变色的副本
+func _copy_smoke() -> void:
+	if smoke == null: return  # 点缀里不喜欢的组可以删掉
+	var quad: Mesh
+	for p: GPUParticles3D in smoke.get_children():
+		if quad == null:
+			quad = p.draw_pass_1.duplicate()
+			_smoke_mat = quad.surface_get_material(0).duplicate()
+			_smoke_color = _smoke_mat.albedo_color
+			quad.surface_set_material(0, _smoke_mat)
+		p.draw_pass_1 = quad
+
+func set_hour(v: float) -> void:
+	hour = fposmod(v, 24.0)
+	if _env: _apply()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.pressed and not e.echo and e.physical_keycode == KEY_T:
+		running = not running
+		notice.emit(("时间继续走　" if running else "时间停在　") + clock())
+
+func _process(dt: float) -> void:
+	var turn := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
+	_scrubbing = turn != 0
+	if _scrubbing:
+		hour += turn * scrub_speed * dt
+		notice.emit(clock())
+	elif running: hour += dt * 24.0 / (day_minutes * 60.0)
+	_refresh_probes(dt)
+
+## 现在几点，比如“傍晚 18:40”
+func clock() -> String:
+	var m := int(hour * 60.0)
+	var part := "夜里"
+	for q in [[5, "凌晨"], [8, "清早"], [11, "上午"], [13, "晌午"], [17, "下午"], [20, "傍晚"]]:
+		if hour < q[0]:
+			part = q[1]
+			break
+	return "%s %d:%02d" % [part, m / 60, m % 60]
+
+## 指向太阳的方向。x 向东，z 向南
+func sun_direction() -> Vector3:
+	var h := deg_to_rad((hour - 12.0) * 15.0)
+	var lat := deg_to_rad(latitude)
+	var dec := deg_to_rad(season)
+	return Vector3(-cos(dec) * sin(h),
+		sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h),
+		sin(lat) * cos(dec) * cos(h) - cos(lat) * sin(dec)).normalized()
+
+func _color(key: String) -> Color:
+	var hs: Array = COLORS.height
+	var cs: Array = COLORS[key]
+	if sun_height <= hs[0]: return cs[0]
+	for i in range(1, hs.size()):
+		if sun_height < hs[i]: return cs[i - 1].lerp(cs[i], inverse_lerp(hs[i - 1], hs[i], sun_height))
+	return cs[-1]
+
+func _send(key: String, c: Color) -> void:
+	RenderingServer.global_shader_parameter_set(key, Vector3(c.r, c.g, c.b))
+
+func _apply() -> void:
+	var dir := sun_direction()
+	sun_height = rad_to_deg(asin(dir.y))
+	var night := 1.0 - smoothstep(-13.0, -4.0, sun_height)  # 星星看得见多少
+	var day := smoothstep(-6.0, 12.0, sun_height)
+	var sun := smoothstep(-1.2, 16.0, sun_height)
+
+	# 日光和星光不会同时亮，阴影贴图始终只归一盏灯用
+	var star := 1.0 - smoothstep(-11.0, -3.0, sun_height)
+	starlight.light_energy = _star_energy * star
+	starlight.visible = star > 0
+	sunlight.visible = sun > 0
+	if sun > 0:
+		sunlight.basis = Basis.looking_at(-dir)
+		sunlight.light_color = _color("sun").linear_to_srgb()
+		sunlight.light_energy = 1.9 * sun
+
+	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
+	RenderingServer.global_shader_parameter_set("star_night", night)
+	RenderingServer.global_shader_parameter_set("lamp_night", 1.0 - smoothstep(LAMP_LOW, LAMP_HIGH, sun_height))
+	_send("day_sun", _color("sun") * smoothstep(-2.5, 6.0, sun_height))
+	var cloud := _color("cloud")
+	_send("day_cloud", cloud)
+	for k in ["zenith", "horizon", "glow"]: _send("day_" + k, _color(k))
+	# 天空照到地上的光要重算一遍才变。天色只在太阳动时变，深夜不用算
+	if absf(sun_height - _sky_at) > 0.05 and (sun_height > -14.0 or _sky_at > -14.0):
+		_sky_at = sun_height
+		_sky_flip = not _sky_flip  # 值要真的变，引擎才会重算
+		_sky.set_shader_parameter("ambient_gain", 1.0001 if _sky_flip else 1.0)
+
+	_env.ambient_light_color = _color("ambient")
+	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
+	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
+	_env.ambient_light_energy = lerpf(_ambient_energy, 0.8, day) + 0.75 * dusk
+	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day)
+
+	for q in _lamps:
+		var on := 1.0 - smoothstep(q[4] - 0.2, q[4] + 0.2, sun_height)
+		if on == q[5]: continue
+		q[5] = on
+		q[0].visible = on > 0
+		q[0].light_energy = q[1] * on
+		if q[2]: q[2].set_instance_shader_parameter("glow", q[3] * on)
+	# 屋里：晚上是灯照的暖光，白天是窗外透进来的天光
+	for q in _probes:
+		q[0].ambient_color = q[1].lerp(Color(0.96, 0.95, 0.92), day)
+		q[0].ambient_color_energy = lerpf(q[2], 0.4, day)
+
+	crickets.volume_db = _cricket_db + linear_to_db(maxf(1.0 - day, 0.001))
+	var dark := 1.0 - smoothstep(-7.0, -3.0, sun_height)
+	if fireflies:
+		fireflies.visible = dark > 0
+		for p: GeometryInstance3D in fireflies.get_children(): p.transparency = 1.0 - dark
+	for n in stars.get_children():
+		if n.name != &"辉光与云": n.visible = night > 0
+	if _smoke_mat: _smoke_mat.albedo_color = _smoke_color * (1.0 - 0.6 * day) + Color(cloud.r, cloud.g, cloud.b) * 0.6
+
+# 屋里的反射是拍下来的照片，天色变了要重拍；一次要画六面，所以隔一阵才拍，拨时间时等停手再拍
+func _refresh_probes(dt: float) -> void:
+	_probe_wait -= dt
+	if _scrubbing: _probe_wait = 0.3
+	if _probe_wait > 0 or absf(sun_height - _probe_at) < 4.0 or (sun_height < LAMP_LOW and _probe_at < LAMP_LOW): return
+	_probe_at = sun_height
+	_probe_wait = 4.0
+	for q in _probes:
+		q[0].update_mode = ReflectionProbe.UPDATE_ALWAYS
+		q[0].update_mode = ReflectionProbe.UPDATE_ONCE

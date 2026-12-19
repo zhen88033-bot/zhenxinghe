@@ -41,3 +41,38 @@ lights_and_shadows/positional_shadow/atlas_quadrant_2_subdiv=2
 lights_and_shadows/positional_shadow/atlas_quadrant_3_subdiv=3
 textures/default_filters/anisotropic_filtering_level=3
 environment/ssao/quality=2
+
+[shader_globals]
+
+day_sun_dir={
+"type": "vec3",
+"value": Vector3(0, -1, 0)
+}
+day_sun={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+day_zenith={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+day_horizon={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+day_glow={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+day_cloud={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+star_night={
+"type": "float",
+"value": 1.0
+}
+lamp_night={
+"type": "float",
+"value": 1.0
+}

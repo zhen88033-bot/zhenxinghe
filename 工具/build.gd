@@ -623,6 +623,16 @@ func _main() -> void:
 	l.directional_shadow_split_1 = 0.25
 	l.directional_shadow_max_distance = 72
 	root.add_child(l)
+	var sun: DirectionalLight3D = l.duplicate()  # 方向、颜色、明暗由 脚本/昼夜.gd 管
+	sun.name = "日光"
+	sun.basis = Basis.looking_at(Vector3(0, -0.866, -0.5))
+	sun.light_color = Color(1, 0.96, 0.9)
+	sun.light_energy = 1.9
+	sun.light_volumetric_fog_energy = 0.5
+	sun.light_angular_distance = 0.5
+	sun.light_specular = 0.4
+	sun.visible = false
+	root.add_child(sun)
 	for s in ["星空", "村子", "东院", "西院", "点缀", "玩家", "界面"]:
 		if not ResourceLoader.exists("res://场景/%s.tscn" % s): continue  # 点缀 由 工具/点缀.gd 生成
 		var n: Node = load("res://场景/%s.tscn" % s).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
@@ -637,4 +647,10 @@ func _main() -> void:
 		a.volume_db = q[2]
 		a.autoplay = true
 		root.add_child(a)
+	var dn := DayNight.new()
+	dn.name = "昼夜"
+	root.add_child(dn)
+	for q in [["world", "环境"], ["starlight", "星光"], ["sunlight", "日光"], ["crickets", "虫鸣"], ["stars", "星空"], ["fireflies", "点缀/萤火"], ["smoke", "点缀/炊烟"]]:
+		dn.set(q[0], root.get_node_or_null(q[1]))
+	root.get_node("界面").day_night = dn
 	_save_scene(root, "res://场景/主场景.tscn")
