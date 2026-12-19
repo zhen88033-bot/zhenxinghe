@@ -1,0 +1,10 @@
+shader_type spatial;
+render_mode cull_disabled;
+#include "res://着色器/材质.gdshaderinc"
+uniform float wind = 1.0;
+void vertex(){v_local=VERTEX;v_lnormal=NORMAL;v_mat=int(COLOR.a*255.+.5);COLOR.rgb=pow(COLOR.rgb,vec3(2.2));
+	vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;float g=(.6+.4*sin(TIME*.31+w.x*.05))*UV2.x*wind;
+	VERTEX.x+=g*(sin(TIME*1.5+w.x*.8+w.z*.6)*.07+.03);VERTEX.z+=g*sin(TIME*1.2+w.z*.9+w.y)*.05;v_world=w;}
+void fragment(){vec3 a,em;float h,g;surface(v_mat,COLOR.rgb,UV,length(VERTEX),a,h,g,em);
+	if(v_mat==8){a*=.75+.5*texture(noise_tex,v_local.xz*.6).x;BACKLIGHT=a*.45;}
+	ALBEDO=a;ROUGHNESS=.85;SPECULAR=.2;NORMAL=bump(normalize(NORMAL),VERTEX,h);}

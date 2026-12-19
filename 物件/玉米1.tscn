@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_玉米1.res" id="1_fm3r4"]
+
+[node name="玉米1" type="MeshInstance3D" unique_id=231064756]
+mesh = ExtResource("1_fm3r4")

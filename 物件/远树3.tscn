@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_远树3.res" id="1_rpxej"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_oceqs"]
+size = Vector3(0.32, 5.5, 0.32)
+
+[node name="远树3" type="MeshInstance3D" unique_id=884202569]
+mesh = ExtResource("1_rpxej")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1866198040]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=357048371]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, 0)
+shape = SubResource("BoxShape3D_oceqs")

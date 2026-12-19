@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_南瓜3.res" id="1_wywdc"]
+
+[node name="南瓜3" type="MeshInstance3D" unique_id=670127804]
+mesh = ExtResource("1_wywdc")

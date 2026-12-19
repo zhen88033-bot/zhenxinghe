@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/羊.gd" id="1_n21cy"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_羊身_卧.res" id="2_y7v85"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_羊头_白脸.res" id="3_lrkqs"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tfccx"]
+size = Vector3(0.76, 0.65, 0.76)
+
+[node name="羊_卧_白脸" type="Node3D" unique_id=869930382]
+script = ExtResource("1_n21cy")
+lying = true
+
+[node name="身" type="MeshInstance3D" parent="." unique_id=1340082449]
+mesh = ExtResource("2_y7v85")
+
+[node name="头" type="MeshInstance3D" parent="." unique_id=1951421573]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.58, 0.56, 0)
+mesh = ExtResource("3_lrkqs")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=2144471989]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=177806112]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+shape = SubResource("BoxShape3D_tfccx")

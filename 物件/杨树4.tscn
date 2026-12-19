@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_杨树4.res" id="1_elfo0"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_2vokn"]
+size = Vector3(0.32, 6.5, 0.32)
+
+[node name="杨树4" type="MeshInstance3D" unique_id=1346910081]
+mesh = ExtResource("1_elfo0")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1128597853]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1439939577]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.25, 0)
+shape = SubResource("BoxShape3D_2vokn")

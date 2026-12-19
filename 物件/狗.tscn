@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/狗.gd" id="1_qxdbx"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_狗身.res" id="2_b2pia"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_狗头.res" id="3_p85u6"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_狗尾.res" id="4_ili3h"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kwjl4"]
+size = Vector3(0.5, 0.8, 0.5)
+
+[node name="狗" type="Node3D" unique_id=705997287]
+script = ExtResource("1_qxdbx")
+
+[node name="身" type="MeshInstance3D" parent="." unique_id=611375347]
+mesh = ExtResource("2_b2pia")
+
+[node name="头" type="MeshInstance3D" parent="." unique_id=1354778294]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.71, 0)
+mesh = ExtResource("3_p85u6")
+
+[node name="尾" type="MeshInstance3D" parent="." unique_id=1370343643]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 0.1, 0)
+mesh = ExtResource("4_ili3h")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1061632085]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1699523865]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("BoxShape3D_kwjl4")

@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/鸡.gd" id="1_03362"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/动物_鸡_黑.res" id="2_b3dp1"]
+
+[node name="鸡_黑" type="Node3D" unique_id=1399449652]
+script = ExtResource("1_03362")
+
+[node name="身" type="MeshInstance3D" parent="." unique_id=797896130]
+mesh = ExtResource("2_b3dp1")

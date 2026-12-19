@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/星带与云.gdshader" id="1_h2nq7"]
+[ext_resource type="Cubemap" path="res://资源/星河.res" id="2_1jdhh"]
+
+[resource]
+render_priority = -1
+shader = ExtResource("1_h2nq7")
+shader_parameter/sky_cube = ExtResource("2_1jdhh")

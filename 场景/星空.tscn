@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://资源/较近的星带.tres" id="1_6musm"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/较近的星带.res" id="2_1eqyk"]
+[ext_resource type="Material" path="res://资源/远处的星.tres" id="3_b751f"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/远处的星.res" id="4_by32m"]
+[ext_resource type="Material" path="res://资源/星带与云.tres" id="5_bej2p"]
+
+[sub_resource type="QuadMesh" id="QuadMesh_2t4na"]
+custom_aabb = AABB(-8000, -8000, -8000, 16000, 16000, 16000)
+
+[node name="星空" type="Node3D" unique_id=767485841]
+
+[node name="较近的星带" type="MeshInstance3D" parent="." unique_id=817902214]
+material_override = ExtResource("1_6musm")
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("2_1eqyk")
+
+[node name="远处的星" type="MeshInstance3D" parent="." unique_id=112845899]
+material_override = ExtResource("3_b751f")
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("4_by32m")
+
+[node name="辉光与云" type="MeshInstance3D" parent="." unique_id=974093195]
+material_override = ExtResource("5_bej2p")
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("QuadMesh_2t4na")

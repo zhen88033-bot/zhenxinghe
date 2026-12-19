@@ -1,0 +1,92 @@
+extends CanvasLayer
+## 提示文字、地名、暂停。地名来自“地名”分组里的 Area3D：新地方放一个盒子、起好名字就会显示。
+
+@export var player: Player
+var _help_t := 14.0
+var _msg_t := 0.0
+var _zone := ""
+var _zone_t := 0.0
+var _hidden := false
+
+func _ready() -> void:
+	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or _hidden else "[E]  " + s)
+	player.notice.connect(say)
+	player.fly_changed.connect(func(_f): _help(8))
+	_help(14)
+	_pause(false)
+	$幕布.visible = true
+	var tw := create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_property($幕布, "modulate:a", 0.0, 2.2)
+	tw.tween_callback($幕布.hide)
+
+func _help(sec: float) -> void:
+	_help_t = sec
+	$按键.text = "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地" if player.flying \
+		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
+
+func say(s: String) -> void:
+	$地名.text = s
+	_msg_t = 2.6
+
+func _pause(v: bool) -> void:
+	get_tree().paused = v
+	$暂停.visible = v
+	# 自动测试时不锁鼠标，免得影响正在用电脑的人
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST"): _pause(true)
+
+func _input(e: InputEvent) -> void:
+	if get_tree().paused:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_pause(false)
+			get_viewport().set_input_as_handled()
+		elif e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode == KEY_Q: get_tree().quit()
+			elif e.physical_keycode == KEY_ESCAPE: _pause(false)
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.physical_keycode:
+			KEY_ESCAPE: _pause(true)
+			KEY_H:
+				_hidden = not _hidden
+				if not _hidden: _help(12)
+			KEY_M:
+				AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+				say("声音关" if AudioServer.is_bus_mute(0) else "声音开")
+			KEY_F11:
+				var w := get_window()
+				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+
+func _process(dt: float) -> void:
+	if get_tree().paused: return
+	_help_t -= dt
+	_msg_t -= dt
+	var k := 1 - exp(-dt * 4)
+	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and not _hidden else 0.0, k)
+	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and not _hidden else 0.0, k)
+	var z := _find_zone(player.global_position + Vector3.UP * 0.5)
+	if z == _zone: _zone_t = 0
+	else:
+		_zone_t += dt
+		if _zone_t > 0.35:
+			_zone = z
+			if z: say(z)
+
+func _find_zone(p: Vector3) -> String:
+	var best := ""
+	var vol := INF
+	for a: Node3D in get_tree().get_nodes_in_group("地名"):
+		for c in a.get_children():
+			if c is CollisionShape3D and c.shape is BoxShape3D:
+				var s: Vector3 = c.shape.size
+				var q: Vector3 = (c.global_transform.affine_inverse() * p).abs() * 2
+				if q.x < s.x and q.y < s.y and q.z < s.z and s.x * s.y * s.z < vol:
+					vol = s.x * s.y * s.z
+					best = a.name
+	return best

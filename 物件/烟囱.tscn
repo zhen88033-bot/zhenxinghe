@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_烟囱.res" id="1_sjldh"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5vfce"]
+size = Vector3(0.5, 1.88, 0.5)
+
+[node name="烟囱" type="MeshInstance3D" unique_id=205750122]
+mesh = ExtResource("1_sjldh")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1566892848]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=259056531]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.34, 0)
+shape = SubResource("BoxShape3D_5vfce")

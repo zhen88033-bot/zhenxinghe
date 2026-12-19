@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_陶缸.res" id="1_fmcti"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_lw5qf"]
+size = Vector3(0.64, 0.85, 0.64)
+
+[node name="陶缸" type="MeshInstance3D" unique_id=357540527]
+mesh = ExtResource("1_fmcti")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=41203741]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1874878762]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, 0)
+shape = SubResource("BoxShape3D_lw5qf")

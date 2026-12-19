@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_檐灯.res" id="1_m81kw"]
+
+[node name="檐灯" type="MeshInstance3D" unique_id=494313187]
+cast_shadow = 0
+instance_shader_parameters/glow = 9.0
+mesh = ExtResource("1_m81kw")
+
+[node name="光" type="OmniLight3D" parent="." unique_id=1420583923]
+light_color = Color(1, 0.83228356, 0.6342527, 1)
+light_energy = 5.0
+light_size = 0.04
+shadow_enabled = true
+shadow_bias = 0.04
+omni_range = 16.0
+omni_attenuation = 1.5

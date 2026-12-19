@@ -1,0 +1,10 @@
+# Godot 的缓存，打开项目时会自动重新生成
+.godot/
+# 测试用的临时设置
+override.cfg
+# 以后打包出来的程序放这里，不进仓库
+/导出/
+*.tmp
+# 系统杂物
+Thumbs.db
+desktop.ini

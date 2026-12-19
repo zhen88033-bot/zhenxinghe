@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/实体.gdshader" id="1_v8dn8"]
+[ext_resource type="Texture2D" path="res://资源/贴图/噪声.res" id="2_jtveq"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_v8dn8")
+shader_parameter/noise_tex = ExtResource("2_jtveq")
+shader_parameter/yard_rect = Vector4(-20, -14, 18, 14)
