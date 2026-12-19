@@ -26,11 +26,13 @@ func run() -> void:
 	var city_car := current_scene.get_node("市区/广场皮卡") as DriveVehicle
 	var sport := current_scene.get_node("旷野/东院外跑车") as DriveVehicle
 	var city_sport := current_scene.get_node("市区/广场跑车") as DriveVehicle
+	var comet := current_scene.get_node("旷野/东院外流星") as DriveVehicle
+	var city_comet := current_scene.get_node("市区/广场流星") as DriveVehicle
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
 	check(trike.wheels.size() == 3 and is_equal_approx(trike.front, Trike.FRONT), "三轮车轴距")
 	p.set_physics_process(false)
-	for v: DriveVehicle in [car, sport, city_car, city_sport]:
-		if v in [city_car, city_sport]:
+	for v: DriveVehicle in [car, sport, comet, city_car, city_sport, city_comet]:
+		if v in [city_car, city_sport, city_comet]:
 			travel.arrange(true)
 			travel.city.follow(v.global_position)
 			await physics_frame
@@ -46,13 +48,16 @@ func run() -> void:
 		print(v.name, " 行驶距离 ", v.global_position.distance_to(start))
 		var sports_car := v in [sport, city_sport]
 		check(v.global_position.distance_to(start) > (23.0 if sports_car else 13.0), "从停车点驶出")
+		if v in [comet, city_comet]:
+			check(v.prompt() == "驾驶流星超跑" and v.max_speed == 80.0, "流星提示和极速")
+			check(v.global_position.distance_to(start) > 36.0, "流星加速驶出")
 		if sports_car:
 			check(v.prompt() == "驾驶跑车" and v.max_speed == 50.0, "跑车提示和极速")
 		v.leave()
 		check(p.riding == v, "行驶中禁止下车")
 		for i in 30: p._ride_move(1,1,false,1.0/60)
 		check(v.steer < 0 and v.get_node("车架/左转向").rotation.y < 0, "转向")
-		for i in (180 if sports_car else 100): p._ride_move(0,0,true,1.0/60)
+		for i in (180 if v != car and v != city_car else 100): p._ride_move(0,0,true,1.0/60)
 		check(v.speed == 0, "急刹")
 		for i in 30: p._ride_move(-1,0,false,1.0/60)
 		check(v.speed < 0, "倒车")
@@ -75,8 +80,9 @@ func run() -> void:
 	car.release()
 	travel.arrange(false)
 	# 忽略沿途障碍，验证持续按 W 能达到并保持各车型的极速。
-	for v: DriveVehicle in [trike, car, sport]:
-		var expected := 11.0 if v == trike else (30.0 if v == car else 50.0)
+	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0}
+	for v: DriveVehicle in speeds:
+		var expected: float = speeds[v]
 		var mask := v.collision_mask
 		v.collision_mask = 0
 		v.mount(p,false)

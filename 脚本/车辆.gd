@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## 车头朝 +X。以轮心位置计算轴距、轮距和轮径，前轮可装在转向节点下。
 @export var model := "三轮车"
 @export var grip := 4.0
+@export var braking := 9.0
 @export var acceleration := 2.8
 @export var lamp_position := Vector3(1.24, 0.97, 0)
 @export var max_speed := 11.0  ## 前进极速，米/秒
@@ -94,7 +95,7 @@ func release() -> void:
 
 ## gas、turn 在 -1 到 1 之间，turn 往右为正
 func drive(gas: float, turn: float, brake: bool, dt: float) -> void:
-	if brake: speed = move_toward(speed, 0, 9 * dt)
+	if brake: speed = move_toward(speed, 0, braking * dt)
 	elif gas > 0: speed = move_toward(speed, max_speed * gas, (7.0 if speed < 0 else acceleration) * dt)
 	elif gas < 0: speed = move_toward(speed, back_speed * gas, (6.0 if speed > 0 else 1.8) * dt)
 	else: speed = move_toward(speed, 0, 1.3 * dt)
