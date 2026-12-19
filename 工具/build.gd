@@ -575,6 +575,7 @@ func _main() -> void:
 	var sm := _shader_mat("天空", "天空")
 	sm.set_shader_parameter("sky_cube", load("res://资源/星河.res"))
 	sm.set_shader_parameter("milky_way", load("res://资源/银河.res"))
+	sm.set_shader_parameter("moon_face", load("res://资源/贴图/月面.res"))
 	ResourceSaver.save(sm)
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_256

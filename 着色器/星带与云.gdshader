@@ -42,6 +42,8 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  vec3 cc=tint*.55+vec3(.046,.054,.092);cc*=1.2-.7*smoothstep(.08,.5,n);
  // 白天的云：日光照亮，厚处发灰，靠近太阳的一侧更亮
  cc=mix(vec3(.0075,.0086,.0112),cc,star_dream);  // 醒着时没有星河照亮，云只是黑影
+ // 月亮照着的云：薄处透亮，靠近月亮的地方镶一圈银边
+ cc+=moon_light*vec3(.034,.039,.050)*(1.-.45*smoothstep(.12,.6,n))*(1.+5.*pow(max(dot(d,moon_dir),0.),60.));
  cc=cc*star_night+day_cloud*(1.-.34*smoothstep(.12,.6,n))*(1.+.7*pow(max(dot(d,day_sun_dir),0.),10.));
  ca*=.86;
  ALBEDO=glow*hz*(1.-ca)+cc*ca;ALPHA=ca;}

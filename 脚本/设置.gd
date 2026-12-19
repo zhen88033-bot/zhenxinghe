@@ -5,6 +5,7 @@ signal save_asked
 signal load_asked
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
+const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const PAGES := {
 	"显示": {
 		"fps": ["帧率显示    F3", true],
@@ -20,7 +21,7 @@ const PAGES := {
 	},
 	"光影": {
 		"lamp": ["村灯亮度", 100, 0, 200, 5, "%"],
-		"shadow": ["日光与星光阴影", true],
+		"shadow": ["日光、月光与星光阴影", true],
 		"distance": ["阴影距离", 72, 12, 180, 2, " 米"],
 		"ao": ["环境光遮蔽", true],
 		"fog": ["远景雾", true],
@@ -57,6 +58,9 @@ const PAGES := {
 		"scrub": ["拨时速度    Z / X", 1.5, 0.1, 6, 0.1, " 小时/秒"],
 		"ambient": ["清醒时夜间亮度", 34, 0, 100, 1, "%"],
 		"star": ["清醒时星光强度", 15, 0, 100, 1, "%"],
+		"moon": ["月相", 0, ["今天的真实月相", "新月（初一）", "娥眉月（初四）", "上弦月（初八）", "盈凸月（十二）", "满月（十五）", "下弦月（廿三）", "残月（廿七）"]],
+		"moonlight": ["清醒时月光强度", 70, 0, 100, 1, "%"],
+		"moon_size": ["月亮大小（真实为 1）", 3, 1, 8, 0.1, " 倍"],
 		"galaxy": ["清醒时银河亮度", 100, 0, 250, 5, "%"],
 		"season": ["太阳直射纬度", 14, -23.4, 23.4, 0.1, "°"],
 		"flies": ["萤火虫", true],
@@ -122,6 +126,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 	_wind_db = _wind.volume_db
 	_step_db = player.steps.volume_db
 	day.hour = v.arrival / 60.0
+	_set_moon()
 	for bus in ["Doors", "Trike"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -201,16 +206,22 @@ func _apply_world(page := "") -> void:
 		day.scrub_speed = v.scrub
 		day.night_ambient = v.ambient / 100.0
 		day.night_starlight = v.star / 100.0
+		day.night_moonlight = v.moonlight / 100.0
+		day.moon_scale = v.moon_size
 		day.season = v.season
 		day.show_fireflies = v.flies
 		if day.smoke: day.smoke.visible = v.smoke
 		day.world.environment.sky.sky_material.set_shader_parameter("milky_light", 2.1 * v.galaxy / 100.0)
 	if page != "操控": day.refresh_settings()
 
+func _set_moon() -> void:
+	if day: day.set_moon(MOONS[v.moon] if v.moon > 0 else DayNight.real_moon(Time.get_unix_time_from_system()).x)
+
 func change(key: String, value: Variant) -> void:
 	v[key] = value
 	_sync(key)
 	if key in ["fps", "ms", "corner", "arrival"]: pass
+	elif key == "moon": _set_moon()
 	elif key in PAGES["显示"]: _apply_display()
 	elif key in PAGES["声音"]: _apply_sound()
 	elif key in PAGES["操控"]:

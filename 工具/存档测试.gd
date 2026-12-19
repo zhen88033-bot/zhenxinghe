@@ -37,6 +37,7 @@ func run() -> void:
 	var home := p.global_position
 	day.running = false
 	day.hour = 22.25
+	day.set_moon(123)
 	p.look_to(0.6, -0.3)
 	door.restore_open(true)
 	press(ui, KEY_ESCAPE)
@@ -45,6 +46,7 @@ func run() -> void:
 	press(ui, KEY_ESCAPE)
 	door.restore_open(false)
 	day.hour = 7
+	day.set_moon(10)
 	p.global_position += Vector3.UP * 10
 	press(ui, KEY_F9)
 	check(paused and day.hour == 7, "读档前确认")
@@ -53,6 +55,7 @@ func run() -> void:
 	press(ui, KEY_F9)
 	press(ui, KEY_F9)
 	check(not paused and p.global_position == home and day.hour == 22.25, "位置和时间")
+	check(absf(day.moon_phase() - 123) < 0.01, "月相")
 	check(door.is_open and not door.get_collision_layer_value(1), "门状态")
 	# 三轮车：停在哪、骑没骑着
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
@@ -140,6 +143,7 @@ func run() -> void:
 	Engine.time_scale = 12
 	await dream.wake()
 	check(dream.state == Dream.AWAKE and day.hour == 22.25 and not day.running, "醒来时辰")
+	check(absf(day.moon_phase() - 123) < 0.01, "醒来月相")
 	check(p.global_position.is_equal_approx(home) and is_equal_approx(p.cam.rotation.y, 0.6), "醒来位置视角")
 	var broken := FileAccess.open(Saves.PATH, FileAccess.WRITE)
 	broken.store_string("broken")

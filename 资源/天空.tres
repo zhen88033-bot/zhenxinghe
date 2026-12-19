@@ -3,9 +3,11 @@
 [ext_resource type="Shader" path="res://着色器/天空.gdshader" id="1_u3x3m"]
 [ext_resource type="Cubemap" path="res://资源/星河.res" id="2_i2qj5"]
 [ext_resource type="Cubemap" path="res://资源/银河.res" id="3_yinhe"]
+[ext_resource type="Texture2D" path="res://资源/贴图/月面.res" id="4_yuemian"]
 
 [resource]
 shader = ExtResource("1_u3x3m")
 shader_parameter/sky_cube = ExtResource("2_i2qj5")
 shader_parameter/milky_way = ExtResource("3_yinhe")
+shader_parameter/moon_face = ExtResource("4_yuemian")
 shader_parameter/ambient_gain = 1.0

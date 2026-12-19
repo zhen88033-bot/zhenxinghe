@@ -44,6 +44,7 @@ static func _valid(d: Dictionary) -> bool:
 	for key in d.doors:
 		if not key is String or not d.doors[key] is bool: return false
 	if not d.get("lift", Vector3.ZERO) is Vector3 or not d.get("lift", Vector3.ZERO).is_finite(): return false  # 旧存档没有这一项
+	if not d.get("moon", 0.0) is float or not is_finite(d.get("moon", 0.0)): return false  # 同上
 	return true
 
 # 场景里的门和车辆，按路径取名。电灯开关和窗帘也有 is_open，跟门记在一起。人在城里时村子不在场景里，也要算上
@@ -70,7 +71,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 		"version": VERSION, "position": travel.saved_position(),
 		"look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
 		"speed": p.fly_speed, "flying": p.flying,
-		"hour": day._awake_hour if asleep else day.hour, "running": day.running,
+		"hour": day._awake_hour if asleep else day.hour, "running": day.running, "moon": day.moon_base,
 		"pillow": str(scene.get_path_to(dream._pillow)) if asleep else "",
 		"home": dream._from, "home_look": Vector2(dream._yaw, dream._pitch),
 		"riding": trikes.find_key(p.riding) if p.riding else "", "lamp": p.riding != null and p.riding.lamp,
@@ -121,6 +122,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		p.locked = false
 		p.reset_physics_interpolation()
 		dream.restore_sleep(pillow, d.home, d.home_look, d.hour, d.running)
+		if d.has("moon"): dream.day_night.moon_base = d.moon  # 旧存档没记，就用现在的月相
 		if things.trikes.has(d.riding):
 			things.trikes[d.riding].mount(p, false)
 			things.trikes[d.riding].lamp = d.lamp

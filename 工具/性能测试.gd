@@ -16,6 +16,8 @@ func _run() -> void:
 	scene.get_node("界面").hide()
 	var camera := player.get_node("镜头") as Camera3D
 	print(root.size, " ", RenderingServer.get_video_adapter_name())
+	var day := scene.get_node("昼夜") as DayNight
+	day.set_moon(135)  # 固定月相，不同日子测的才好比
 	var origin := player.position
 	var views := [origin, Vector3(90, 45, 160), origin, origin]
 	for index in views.size():

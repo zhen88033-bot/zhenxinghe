@@ -1,7 +1,7 @@
 class_name DayNight
 extends Node
-## 昼夜：太阳东升西落，天色、日光、星星、灯、虫鸣、萤火都跟着时辰走。
-## 夜里有两副样子：醒着是真实的夜空，地上只有星光和灯；枕河入梦（脚本/枕河.gd）才是星河夜景。
+## 昼夜：太阳、月亮东升西落，天色、日光、月光、星星、灯、虫鸣、萤火都跟着时辰走。
+## 夜里有两副样子：醒着是真实的夜空，地上只有月光、星光和灯；枕河入梦（脚本/枕河.gd）才是星河夜景。
 ## 星河夜景的明暗就是 资源/夜.tres、主场景里的“星光”原来的设置；醒着时压到下面“真实的夜”那一组的数。
 
 signal notice(text: String)
@@ -15,6 +15,8 @@ signal flow_changed(on: bool)  ## 按 T 停住或接着走
 @export_range(-23.4, 23.4) var season := 14.0  ## 太阳直射的纬度：八月中旬 14，夏至 23.4，冬至 -23.4
 @export_group("真实的夜")
 @export_range(0, 1, 0.01) var night_starlight := 0.15  ## 醒着时星光有多亮
+@export_range(0, 1, 0.01) var night_moonlight := 0.7  ## 满月高挂时月光有多亮
+@export_range(1, 8, 0.1) var moon_scale := 3.0  ## 月亮画成真实大小的几倍；3 倍和日轮一样大
 @export_range(0, 1, 0.01) var night_ambient := 0.34  ## 醒着时没有灯的地方有多亮，嫌黑就调大
 @export_group("节点")
 @export var world: WorldEnvironment
@@ -35,9 +37,14 @@ const COLORS := {
 	sun =     [Color(1, .35, .1), Color(1, .35, .1), Color(1, .35, .1), Color(1, .38, .13), Color(1, .50, .22), Color(1, .72, .46), Color(1, .91, .78), Color(1, .95, .87)],
 	ambient = [Color(.50, .56, .74), Color(.48, .54, .74), Color(.46, .50, .70), Color(.52, .52, .66), Color(.60, .58, .66), Color(.66, .68, .74), Color(.68, .74, .84), Color(.68, .75, .86)],
 }
+const TILT := deg_to_rad(23.44)  # 黄赤交角
 const LAMP_LOW := -5.0   # 太阳落到这么低，最后一盏灯也亮了
 const LAMP_HIGH := -1.0  # 太阳落到这么低，第一盏灯亮
+const MOON_DAILY := 12.1907  # 月亮每天比太阳落后多少度，29.53 天一个盈亏
+const MOON_COLOR := Color(.70, .79, 1.0)
 
+## 今天零点月亮在太阳东边多少度：0 新月，90 上弦，180 满月，270 下弦。每过一天自己往后走，存档记的就是它
+var moon_base := 0.0: set = set_moon_base
 ## 这几样由 设置.gd 调
 var lamp_scale := 1.0:
 	set(value):
@@ -56,6 +63,9 @@ var _awake_hour := 0.0
 var _env: Environment
 var _sky: ShaderMaterial
 var _star_energy := 0.0
+var _star_basis: Basis
+var _star_color: Color
+var _moon_node := 0.0  # 月亮的轨道从哪儿穿过太阳走的那条路，弧度
 var _ambient_energy := 0.0
 var _fog_density := 0.0
 var _cricket_db := 0.0
@@ -66,11 +76,15 @@ var _smoke_mat: StandardMaterial3D
 var _smoke_color: Color
 var _sky_at := INF
 var _sky_flip := false
+var _moon_at := Vector4.ZERO  # 上次重算天光时的 [月亮方向, 月光]
 var _probe_at := INF
 var _probe_wait := 0.0
 var _scrubbing := false
 
 func _ready() -> void:
+	var now := real_moon(Time.get_unix_time_from_system())
+	_moon_node = deg_to_rad(now.y)
+	set_moon(now.x)
 	# 复制一份再改，资源文件和编辑器里的夜景不受影响
 	_env = world.environment.duplicate()
 	_env.sky = _env.sky.duplicate()
@@ -78,6 +92,8 @@ func _ready() -> void:
 	_env.sky.sky_material = _sky
 	world.environment = _env
 	_star_energy = starlight.light_energy
+	_star_basis = starlight.basis
+	_star_color = starlight.light_color
 	_ambient_energy = _env.ambient_light_energy
 	_fog_density = _env.volumetric_fog_density
 	_cricket_db = crickets.volume_db
@@ -118,8 +134,21 @@ func refresh_settings() -> void:
 	_apply()
 
 func set_hour(v: float) -> void:
+	moon_base = fposmod(moon_base + floorf(v / 24.0) * MOON_DAILY, 360.0)
 	hour = fposmod(v, 24.0)
 	if _env: _apply()
+
+func set_moon_base(v: float) -> void:
+	moon_base = v
+	if _env: _apply()
+
+## 把此刻的月相定成 phase 度
+func set_moon(phase: float) -> void:
+	moon_base = fposmod(phase - hour * MOON_DAILY / 24.0, 360.0)
+
+## 现在的月相，度
+func moon_phase() -> float:
+	return fposmod(moon_base + hour * MOON_DAILY / 24.0, 360.0)
 
 func set_dream(v: float) -> void:
 	dream = v
@@ -177,12 +206,35 @@ func sun_direction() -> Vector3:
 		sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h),
 		sin(lat) * cos(dec) * cos(h) - cos(lat) * sin(dec)).normalized()
 
+## 某个真实时刻的月相（度）和升交点黄经（度）。只取最大的几项，误差不到半度
+static func real_moon(unix: float) -> Vector2:
+	var t := (unix / 86400.0 + 2440587.5 - 2451545.0) / 36525.0
+	var d := fposmod(297.8502 + 445267.1115 * t, 360.0)
+	var m := deg_to_rad(fposmod(134.9634 + 477198.8676 * t, 360.0))  # 月亮离近地点
+	var s := deg_to_rad(fposmod(357.5291 + 35999.0503 * t, 360.0))   # 太阳离近地点
+	var dd := deg_to_rad(2.0 * d)
+	return Vector2(fposmod(d + 6.289 * sin(m) + 1.274 * sin(dd - m) + 0.658 * sin(dd) - 2.100 * sin(s) + 0.214 * sin(2.0 * m) - 0.110 * sin(deg_to_rad(d)), 360.0),
+		fposmod(125.0445 - 1934.1363 * t, 360.0))
+
+# 由节气推出太阳在黄道上走到哪（season 按夏至到冬至那半年算）
+func _sun_longitude() -> float:
+	return PI - asin(clampf(sin(deg_to_rad(season)) / sin(TILT), -1, 1))
+
+# 黄道坐标转到赤道坐标
+func _ecliptic(lon: float, lat: float) -> Vector3:
+	return Basis(Vector3.RIGHT, TILT) * Vector3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
+
+## 指向月亮的方向。轨道和黄道斜着 5 度；人站在地面上，看到的比从地心看略低一点
+func moon_direction() -> Vector3:
+	var lon := _sun_longitude() + deg_to_rad(moon_phase())
+	var d := sky_turn() * _ecliptic(lon, deg_to_rad(5.145) * sin(lon - _moon_node))
+	return (d * 60.27 - Vector3.UP).normalized()
+
 ## 赤道坐标（Z 指北天极）转到地面上看的方向：星空整晚绕着北极星转
 func sky_turn() -> Basis:
-	# 由节气推出太阳走到哪（season 按夏至到冬至那半年算），再由时辰推出哪片天在头顶
-	var tilt := deg_to_rad(23.44)
-	var along := PI - asin(clampf(sin(deg_to_rad(season)) / sin(tilt), -1, 1))
-	var t := deg_to_rad((hour - 12.0) * 15.0) + atan2(cos(tilt) * sin(along), cos(along))
+	# 由太阳走到哪，再由时辰，推出哪片天在头顶
+	var along := _sun_longitude()
+	var t := deg_to_rad((hour - 12.0) * 15.0) + atan2(cos(TILT) * sin(along), cos(along))
 	var lat := deg_to_rad(latitude)
 	return Basis(Vector3(-sin(t), cos(lat) * cos(t), sin(lat) * cos(t)),
 		Vector3(cos(t), cos(lat) * sin(t), sin(lat) * sin(t)),
@@ -213,7 +265,16 @@ func _apply() -> void:
 
 	# 日光和星光不会同时亮，阴影贴图始终只归一盏灯用
 	var star := 1.0 - smoothstep(-11.0, -3.0, sun_height)
-	starlight.light_energy = lerpf(night_starlight, _star_energy, dream) * star
+	# 月亮：被照亮的部分越多、升得越高，地上越亮。真实的弦月只有满月的十分之一亮，这里按人眼的感觉提了一些
+	var moon_dir := moon_direction()
+	var moon_high := rad_to_deg(asin(moon_dir.y))
+	var full := pow((1.0 - moon_dir.dot(dir)) * 0.5, 1.5)
+	var moon := full * smoothstep(-1.0, 20.0, moon_high) * (1.0 - dream)
+	# 月光和星光共用“星光”这盏灯：月亮够亮时灯移到月亮那边，移的时候正好是灭的，看不出跳
+	var by_moon := moon > 0.06
+	starlight.basis = Basis.looking_at(-moon_dir) if by_moon else _star_basis
+	starlight.light_color = MOON_COLOR.lerp(Color(1, .80, .58), 1.0 - smoothstep(0.0, 14.0, moon_high)) if by_moon else _star_color
+	starlight.light_energy = star * (night_moonlight * moon * smoothstep(0.06, 0.16, moon) if by_moon else lerpf(night_starlight, _star_energy, dream) * (1.0 - smoothstep(0.02, 0.06, moon)))
 	starlight.visible = star > 0
 	sunlight.visible = sun > 0
 	if sun > 0:
@@ -225,22 +286,28 @@ func _apply() -> void:
 	RenderingServer.global_shader_parameter_set("star_night", night)
 	RenderingServer.global_shader_parameter_set("star_dream", dream)
 	RenderingServer.global_shader_parameter_set("sky_turn", sky_turn())
+	RenderingServer.global_shader_parameter_set("moon_dir", moon_dir)
+	RenderingServer.global_shader_parameter_set("moon_up", sky_turn() * _ecliptic(0, PI / 2))
+	RenderingServer.global_shader_parameter_set("moon_size", deg_to_rad(0.259 * moon_scale))
+	RenderingServer.global_shader_parameter_set("moon_light", moon)
 	RenderingServer.global_shader_parameter_set("lamp_night", 1.0 - smoothstep(LAMP_LOW, LAMP_HIGH, sun_height))
 	RenderingServer.global_shader_parameter_set("city_lights", _city_lights())
 	_send("day_sun", _color("sun") * smoothstep(-2.5, 6.0, sun_height))
 	var cloud := _color("cloud")
 	_send("day_cloud", cloud)
 	for k in ["zenith", "horizon", "glow"]: _send("day_" + k, _color(k))
-	# 天空照到地上的光要重算一遍才变。天色只在太阳动时变，深夜不用算
-	if absf(sun_height - _sky_at) > 0.05 and (sun_height > -14.0 or _sky_at > -14.0):
+	# 天空照到地上的光要重算一遍才变。天色在太阳动时变；深夜只看月亮，挪够几度或亮暗变了才算
+	var moon_now := Vector4(moon_dir.x, moon_dir.y, moon_dir.z, 12.0 * moon)
+	if (absf(sun_height - _sky_at) > 0.05 and (sun_height > -14.0 or _sky_at > -14.0)) or (night * maxf(moon, _moon_at.w / 12.0) > 0.01 and moon_now.distance_to(_moon_at) > 0.06):
 		_sky_at = sun_height
+		_moon_at = moon_now
 		_sky_flip = not _sky_flip  # 值要真的变，引擎才会重算
 		_sky.set_shader_parameter("ambient_gain", 1.0001 if _sky_flip else 1.0)
 
 	_env.ambient_light_color = _color("ambient")
 	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
 	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
-	_env.ambient_light_energy = lerpf(lerpf(night_ambient, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
+	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day)
 
 	for q in _lamps:

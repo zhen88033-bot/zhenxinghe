@@ -10,8 +10,9 @@ void vertex(){
 	float tw=1.+min(.035*air,.42)*sin(TIME*(5.+UV2.y*7.)+UV2.y*97.)*sin(TIME*(2.3+UV2.y*3.)+UV2.y*41.);
 	float sz=(1.75+2.9*pow(10.,-.2*m))*max(VIEWPORT_SIZE.y,700.)/1000.;  // 亮星在眼里显得大一点
 	float b=2.6*pow(10.,-.25*m)*pow(10.,-.07*(air-1.))*smoothstep(.0,.06,d.y);
+	b/=1.+moon_light*.5*pow(2.2,m-1.);                                   // 月亮亮的晚上，暗星先看不见
 	COLOR=vec4(pow(COLOR.rgb,vec3(1.8))*mix(vec3(1.),vec3(1.,.80,.60),clamp(air*.07-.1,0.,.8))*b*tw*star_light*k,1.);
 	p.xy+=(UV*2.-1.)*sz*2.4/VIEWPORT_SIZE*p.w;p.z=0.;
-	if(k<=0.||d.y<0.||p.w<=0.)p=vec4(2.,2.,2.,1.);
+	if(k<=0.||d.y<0.||p.w<=0.||dot(d,moon_dir)>cos(moon_size))p=vec4(2.,2.,2.,1.);
 	POSITION=p;}
 void fragment(){vec2 p=UV*2.-1.;float r=dot(p,p);if(r>1.)discard;ALBEDO=COLOR.rgb*(exp(-r*5.5)-.004);}
