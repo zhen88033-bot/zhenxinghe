@@ -45,6 +45,13 @@ func _ready() -> void:
 	_fog = _env.fog_density
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
+	# 这两个静态体只含地形。市区的碰撞还含桥面，不能整个忽略。
+	var village_ground := get_node("../村子/地面/碰撞") as StaticBody3D
+	var wild_ground := wild.get_node("碰撞") as StaticBody3D
+	village_ground.set_collision_layer_value(4, true)
+	wild_ground.set_collision_layer_value(4, true)
+	for car in get_parent().find_children("*", "DriveVehicle", true, false):
+		car.set_terrain(village_ground, wild_ground)
 	_floor(false)
 	_curtain = ColorRect.new()
 	_curtain.color = Color.BLACK

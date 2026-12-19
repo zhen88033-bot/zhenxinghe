@@ -81,6 +81,18 @@ func run() -> void:
 	check(travel.in_city and p.cam.global_position.distance_to(car.eye()) < 0.01, "驾车进城")
 	car.release()
 	travel.arrange(false)
+	# 沿村东空地开上旷野，原先跑车在 x≈697 处会被坡面卡住。
+	for v: DriveVehicle in [trike, car, sport, comet]:
+		var parked := v.global_transform
+		v.global_transform = Transform3D(Basis.IDENTITY, Vector3(500, 0, 90))
+		v.mount(p, false)
+		v.speed = v.max_speed
+		for i in ceili(400.0 * 60 / v.max_speed):
+			p._ride_move(1, 0, false, 1.0/60)
+		check(v.global_position.x > 895 and v.global_position.y > 20, str(v.name) + " 驶出村庄并随坡面升高")
+		check(not v._blocked(v.global_basis), str(v.name) + " 坡面不阻挡转向")
+		v.release()
+		v.park(parked)
 	# 忽略沿途障碍，验证持续按 W 能达到并保持各车型的极速。
 	var speeds := {trike:11.0, car:30.0, sport:50.0, comet:80.0}
 	for v: DriveVehicle in speeds:

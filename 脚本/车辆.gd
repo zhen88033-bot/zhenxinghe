@@ -46,6 +46,12 @@ func _ready() -> void:
 	_probe.exclude = [get_rid()]
 	set_lamp(false)
 
+# 车身碰撞盒始终水平，坡度由轮子采样处理，避免车头把上坡当成墙。
+func set_terrain(village: StaticBody3D, wild: StaticBody3D) -> void:
+	add_collision_exception_with(village)
+	add_collision_exception_with(wild)
+	_probe.exclude = [get_rid(), village.get_rid(), wild.get_rid()]
+
 func prompt() -> String:
 	return ("骑" if wheels.size() == 3 else "驾驶") + model
 
@@ -184,16 +190,22 @@ func _settle(dt: float) -> void:
 		global_position.y = maxf(y, global_position.y - _fall * dt)
 	else:
 		_fall = 0.0
-		global_position.y = lerpf(global_position.y, y, k)
+		global_position.y = maxf(y, lerpf(global_position.y, y, k))
 	_frame.rotation.z = lerpf(_frame.rotation.z, atan2(f - (l + r) / 2, front - rear), k)
 	_frame.rotation.x = lerpf(_frame.rotation.x, atan2(l - r, track * 2), k)
 
 func _ground(at: Vector3) -> float:
-	var hit := _cast(global_transform * at + Vector3.UP * 0.5, global_transform * at + Vector3.DOWN * 30)
+	var wheel := global_transform * at
+	var bottom := wheel + Vector3.DOWN * 30
+	# 高速上坡时前轮可能已高出车身半米。只对地形从高处探测，避免吸到屋顶或桥上。
+	var terrain := _cast(wheel + Vector3.UP * 5, bottom, 8)
+	if terrain and terrain.position.y >= wheel.y + 0.5:
+		return terrain.position.y
+	var hit := _cast(wheel + Vector3.UP * 0.5, bottom)
 	return hit.position.y if hit else global_position.y
 
-func _cast(a: Vector3, b: Vector3) -> Dictionary:
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1, [get_rid()]))
+func _cast(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask, [get_rid()]))
 
 # 车旁边站得下人的地方，先看左边
 func _spot() -> Vector3:
