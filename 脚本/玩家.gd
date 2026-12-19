@@ -6,6 +6,7 @@ signal hint(text: String)
 signal notice(text: String)
 signal fly_changed(flying: bool)
 signal ride_changed(riding: bool)
+signal speed_changed(speed: float)  ## 滚轮调了飞行速度
 
 @export var walk_speed := 2.6
 @export var run_speed := 5.4
@@ -17,6 +18,12 @@ signal ride_changed(riding: bool)
 @export var center := Vector2(110, 85)  ## 活动范围的圆心，在村子中间
 
 const STEP := 0.42
+## 这几样由 设置.gd 调
+var invert_y := false
+var bob_scale := 1.0
+var jump_speed := 4.6
+var boost := 2.6
+
 var flying := false
 var riding: Trike  ## 正骑着的三轮车
 var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能互动：门、枕头
@@ -29,6 +36,7 @@ var _drop := 0.0  # 上台阶后镜头平滑跟上
 var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
 var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
 var _reach: Vector3  # 站着时够得着多远
+var _step_hit := KinematicCollision3D.new()
 @onready var cam: Camera3D = $镜头
 @onready var ray: RayCast3D = $镜头/视线
 @onready var steps: AudioStreamPlayer = $脚步
@@ -46,7 +54,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if locked: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= e.relative.x * mouse_sense
-		_pitch = clampf(_pitch - e.relative.y * mouse_sense, -1.55, 1.55)
+		_pitch = clampf(_pitch - e.relative.y * mouse_sense * (-1 if invert_y else 1), -1.55, 1.55)
 		_look()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
@@ -54,6 +62,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
 			var step := 1.4 if fly_speed > (70.0 if up else 100.0) else 1.15  # 慢的时候细调，快的时候大步调
 			fly_speed = clampf(fly_speed * (step if up else 1 / step), 2, max_fly_speed)
+			speed_changed.emit(fly_speed)
 			notice.emit("飞行速度 %d 米/秒" % roundi(fly_speed))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
@@ -62,7 +71,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if target: target.use()
 				elif riding: riding.leave()
 			KEY_L: if riding: riding.lamp = not riding.lamp
-			KEY_SPACE: if not flying and riding == null and is_on_floor(): velocity.y = 4.6
+			KEY_SPACE: if not flying and riding == null and is_on_floor(): velocity.y = jump_speed
 
 func set_flying(v: bool) -> void:
 	flying = v
@@ -85,14 +94,19 @@ func set_locked(v: bool) -> void:
 		_slip = Vector3.ZERO
 		cam.position = Vector3(0, _cam_y, 0)
 
-## 骑上三轮车；之后由车带着走，视线照样能转
-func ride(t: Trike) -> void:
+## 骑上三轮车；之后由车带着走，视线照样能转。读档时 smooth 为 false，直接坐好
+func ride(t: Trike, smooth := true) -> void:
 	if flying: set_flying(false)
 	riding = t
 	velocity = Vector3.ZERO
 	_drop = 0.0
 	_slip = cam.global_position - t.eye()
 	_swing = Vector2(angle_difference(_yaw, t.yaw()), -0.2 - _pitch)  # 稍低头，看得见车把
+	if not smooth:
+		_slip = Vector3.ZERO
+		_swing = Vector2.ZERO
+		global_position = t.eye() - Vector3.UP * _cam_y
+		cam.position = Vector3(0, _cam_y, 0)
 	ray.add_exception(t)
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
@@ -144,7 +158,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var b := cam.basis
 	if flying:
 		var w := (-b.z * f + b.x * s + Vector3.UP * up).limit_length()
-		velocity = velocity.lerp(w * fly_speed * (2.6 if run else 1.0), 1 - exp(-dt * 4.5))
+		velocity = velocity.lerp(w * fly_speed * (boost if run else 1.0), 1 - exp(-dt * 4.5))
 		motion_mode = MOTION_MODE_FLOATING
 		move_and_slide()
 	else:
@@ -168,7 +182,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
 	_slip *= exp(-dt * 7)
-	cam.position = Vector3(0, _cam_y + bob - _drop, 0) + _slip
+	cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop, 0) + _slip
 	_find_target()
 
 ## 走不出去的边界
@@ -185,19 +199,18 @@ func bounded(p: Vector3) -> Vector3:
 func _step_up(dt: float) -> bool:
 	if not is_on_floor() or velocity.y > 0: return false
 	var m := Vector3(velocity.x, 0, velocity.z) * dt
-	if m.length() < 0.0005 or not test_move(global_transform, m): return false
+	var distance := m.length()
+	if distance < 0.0005 or not test_move(global_transform, m): return false
 	var t := global_transform
-	var up := KinematicCollision3D.new()
 	var rise := STEP
-	if test_move(t, Vector3.UP * STEP, up): rise = up.get_travel().y
+	if test_move(t, Vector3.UP * STEP, _step_hit): rise = _step_hit.get_travel().y
 	t.origin.y += rise
-	var ahead := m.normalized() * maxf(m.length(), 0.06)
+	var ahead := m if distance >= 0.06 else m * (0.06 / distance)
 	if test_move(t, ahead): return false
 	t.origin += ahead
-	var down := KinematicCollision3D.new()
-	if not test_move(t, Vector3.DOWN * (rise + 0.05), down): return false
-	if down.get_normal().y < 0.7: return false
-	t.origin += down.get_travel()
+	if not test_move(t, Vector3.DOWN * (rise + 0.05), _step_hit): return false
+	if _step_hit.get_normal().y < 0.7: return false
+	t.origin += _step_hit.get_travel()
 	var d := t.origin.y - global_position.y
 	if d < 0.015 or d > STEP: return false
 	_drop += d

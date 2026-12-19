@@ -1,0 +1,152 @@
+extends SceneTree
+## 仅在隔离的用户目录内运行，免得盖掉自己的存档。先把环境变量 APPDATA 指到项目里的 .godot/test，再：
+## Godot --headless --fixed-fps 60 --script res://工具/存档测试.gd
+const Saves := preload("res://脚本/存档.gd")
+var failures := 0
+
+func _initialize() -> void:
+	OS.set_environment("DREAM_TEST", "1")
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func press(ui: Node, key: Key) -> void:
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.physical_keycode = key
+	# 暂停时先轮到设置页
+	if key == KEY_ESCAPE and ui.settings.panel.visible: ui.settings._input(event)
+	else: ui._input(event)
+
+func run() -> void:
+	print(OS.get_user_data_dir())
+	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
+		quit(2)
+		return
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	var ui := current_scene.get_node("界面")
+	var dream := current_scene.get_node("枕河") as Dream
+	var travel := current_scene.get_node("远行") as Travel
+	var p := dream.player
+	var day := dream.day_night
+	var door := current_scene.get_node("东院/大门/大门") as Door
+	var home := p.global_position
+	day.running = false
+	day.hour = 22.25
+	p.look_to(0.6, -0.3)
+	door.restore_open(true)
+	press(ui, KEY_ESCAPE)
+	press(ui, KEY_F5)
+	check(paused and not Saves.read_file(Saves.PATH).is_empty(), "暂停存档")
+	press(ui, KEY_ESCAPE)
+	door.restore_open(false)
+	day.hour = 7
+	p.global_position += Vector3.UP * 10
+	press(ui, KEY_F9)
+	check(paused and day.hour == 7, "读档前确认")
+	press(ui, KEY_ESCAPE)
+	check(not paused and day.hour == 7, "取消读档")
+	press(ui, KEY_F9)
+	press(ui, KEY_F9)
+	check(not paused and p.global_position == home and day.hour == 22.25, "位置和时间")
+	check(door.is_open and not door.get_collision_layer_value(1), "门状态")
+	# 三轮车：停在哪、骑没骑着
+	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
+	var parked := trike.global_position
+	var other := current_scene.get_node("村子/场面/三轮车") as Trike
+	trike.mount(p)
+	trike.lamp = true
+	trike.global_position = Vector3(-150, 0, -150)
+	other.position += Vector3.RIGHT
+	var moved := other.position
+	for i in 30: await physics_frame
+	press(ui, KEY_F5)
+	p.locked = true
+	p.locked = false
+	check(p.riding == null, "下车")
+	trike.global_position = parked
+	other.position = Vector3.ZERO
+	press(ui, KEY_F9)
+	press(ui, KEY_F9)
+	check(p.riding == trike and trike.rider == p and trike.lamp, "读出来还骑在车上")
+	check(trike.global_position.distance_to(Vector3(-150, 0, -150)) < 0.1 and other.position == moved, "三轮车停的地方")
+	for i in 5: await physics_frame
+	check(p.cam.global_position.distance_to(trike.eye()) < 0.01, "骑着时镜头在座上")
+	p.locked = true
+	p.locked = false
+	trike.global_position = parked
+	# 城里：存档、回村，再读回城里；村里的门和车也要恢复
+	p.global_position = home
+	Engine.time_scale = 12
+	await travel.go(true)
+	Engine.time_scale = 1
+	var town := p.global_position
+	p.fly_speed = 1500.0
+	press(ui, KEY_F5)
+	check(Saves.read_file(Saves.PATH).get("in_city", false) and Saves.read_file(Saves.PATH).trikes.size() == 9, "城里存档")
+	Engine.time_scale = 12
+	await travel.go(false)
+	Engine.time_scale = 1
+	check(not travel.in_city and p.global_position.distance_to(home) < 0.5, "回村")
+	door.restore_open(false)
+	trike.global_position += Vector3.UP * 3
+	press(ui, KEY_F9)
+	press(ui, KEY_F9)
+	check(travel.in_city and p.global_position.is_equal_approx(town) and p.fly_speed == 1500, "读回城里")
+	check(not door.is_inside_tree() and door.is_open, "人在城里时村里的门也恢复")
+	for i in 5: await physics_frame
+	Engine.time_scale = 12
+	await travel.go(false)
+	Engine.time_scale = 1
+	check(p.global_position.distance_to(home) < 0.5 and trike.global_position.distance_to(parked) < 0.1, "读回城里以后还能回村")
+	p.global_position = home
+	p.look_to(0.6, -0.3)
+	day.hour = 22.25
+	Engine.time_scale = 12
+	await dream.sleep(current_scene.get_node("星河枕"))
+	Engine.time_scale = 1
+	check(dream.state == Dream.DREAMING, "入梦")
+	p.global_position = home + Vector3.UP * 22
+	p.flying = true
+	p.fly_speed = 34.0
+	p.look_to(1.0, 0.5)
+	press(ui, KEY_F5)
+	press(ui, KEY_F5)
+	check(Saves.read_file(Saves.BACKUP).get("flying", false), "备份轮换")
+	dream.state = Dream.BUSY
+	p.flying = false
+	press(ui, KEY_F5)
+	check(Saves.read_file(Saves.PATH).get("flying", false), "过渡保护")
+	change_scene_to_file("res://场景/封面.tscn")
+	await scene_changed
+	current_scene._resume.pressed.emit()
+	await scene_changed
+	await process_frame
+	dream = current_scene.get_node("枕河")
+	p = dream.player
+	day = dream.day_night
+	check(dream.state == Dream.DREAMING and day.dream == 1 and day.hour == 0, "从封面继续梦境")
+	check(p.flying and p.fly_speed == 34 and p.global_position.is_equal_approx(home + Vector3.UP * 22), "飞行")
+	check(is_equal_approx(p.cam.rotation.x, 0.5), "视角")
+	Engine.time_scale = 12
+	await dream.wake()
+	check(dream.state == Dream.AWAKE and day.hour == 22.25 and not day.running, "醒来时辰")
+	check(p.global_position.is_equal_approx(home) and is_equal_approx(p.cam.rotation.y, 0.6), "醒来位置视角")
+	var broken := FileAccess.open(Saves.PATH, FileAccess.WRITE)
+	broken.store_string("broken")
+	broken.close()
+	check(Saves.restore(current_scene, dream, current_scene.get_node("远行")).contains("备份") and p.flying, "备份恢复")
+	broken = FileAccess.open(Saves.BACKUP, FileAccess.WRITE)
+	broken.close()
+	var before := p.global_position
+	check(Saves.restore(current_scene, dream, current_scene.get_node("远行")).contains("没有可用存档") and p.global_position == before, "无可用存档")
+	check(Saves.save_game(current_scene, dream, current_scene.get_node("远行")), "损坏后重存")
+	print("存档测试失败数 ", failures)
+	Engine.time_scale = 1
+	unload_current_scene()
+	await create_timer(0.5).timeout
+	quit(failures)

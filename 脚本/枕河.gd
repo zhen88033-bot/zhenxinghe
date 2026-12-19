@@ -116,3 +116,18 @@ func _fade_poem(a: float, sec: float) -> void:
 
 func _wait(sec: float) -> void:
 	await get_tree().create_timer(sec, false).timeout
+
+func restore_sleep(pillow: Pillow, home: Vector3, look: Vector2, hour: float, running: bool) -> void:
+	_pillow = pillow
+	_from = home
+	_yaw = look.x
+	_pitch = look.y
+	day_night.running = running
+	day_night.hour = hour
+	if pillow:
+		day_night.enter_dream()
+		state = DREAMING
+	else:
+		day_night.dream = 0.0
+		state = AWAKE
+	changed.emit(pillow != null)

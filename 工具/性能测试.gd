@@ -3,6 +3,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST", "1")
+	OS.set_environment("DREAM_BENCHMARK", "1")
 	_run.call_deferred()
 
 func _run() -> void:

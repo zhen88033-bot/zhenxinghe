@@ -25,6 +25,7 @@ window/stretch/aspect="expand"
 
 3d_physics/layer_1="实体"
 3d_physics/layer_2="门（可互动）"
+3d_physics/layer_3="玩家"
 
 [rendering]
 

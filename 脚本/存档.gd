@@ -1,0 +1,124 @@
+extends RefCounted
+## 单个手动存档。先完整写入临时文件，读回校验后再替换。
+const PATH := "user://village.save"
+const TEMP := PATH + ".tmp"
+const BACKUP := PATH + ".bak"
+const VERSION := 2
+const FASTEST := 1500.0  # 飞行速度最多能调到多快
+static var pending := false
+
+static func read_file(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if not file or file.get_length() < 36 or file.get_length() > 1048576:
+		return {}
+	var digest := file.get_buffer(32)
+	var data := file.get_buffer(file.get_length() - 32)
+	if digest != _digest(data): return {}
+	var value = bytes_to_var(data)
+	if value is Dictionary and value.get("version") == VERSION and _valid(value):
+		return value
+	return {}
+
+static func _digest(data: PackedByteArray) -> PackedByteArray:
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(data)
+	return context.finish()
+
+static func _valid(d: Dictionary) -> bool:
+	for key in ["position", "home", "town_home"]:
+		if not d.get(key) is Vector3 or not d[key].is_finite(): return false
+	for key in ["look", "home_look"]:
+		if not d.get(key) is Vector2 or not d[key].is_finite(): return false
+	for key in ["speed", "hour", "town_home_yaw"]:
+		if not d.get(key) is float or not is_finite(d[key]): return false
+	if d.speed < 2 or d.speed > FASTEST or d.hour < 0 or d.hour >= 24: return false
+	for key in ["running", "flying", "in_city", "lamp"]:
+		if not d.get(key) is bool: return false
+	for key in ["pillow", "riding"]:
+		if not d.get(key) is String: return false
+	for key in ["doors", "trikes"]:
+		if not d.get(key) is Dictionary: return false
+	for key in d.trikes:
+		if not key is String or not d.trikes[key] is Transform3D or not d.trikes[key].is_finite(): return false
+	for key in d.doors:
+		if not key is String or not d.doors[key] is bool: return false
+	return true
+
+# 场景里的门和三轮车，按路径取名。人在城里时村子不在场景里，也要算上
+static func _things(scene: Node, travel: Travel) -> Dictionary:
+	var roots := scene.get_children()
+	for n in travel.village:
+		if not n in roots: roots.append(n)
+	var r := {"doors": {}, "trikes": {}}
+	for root in roots:
+		for n in [root] + root.find_children("*", "PhysicsBody3D", true, false):
+			if not (n is Door or n is Trike): continue
+			r["doors" if n is Door else "trikes"][str(root.name) if n == root else "%s/%s" % [root.name, root.get_path_to(n)]] = n
+	return r
+
+static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
+	var p := dream.player
+	if dream.state == Dream.BUSY or p.locked: return false
+	var day := dream.day_night
+	var asleep := dream.state == Dream.DREAMING
+	var things := _things(scene, travel)
+	var doors: Dictionary = things.doors
+	var trikes: Dictionary = things.trikes
+	var snapshot := {
+		"version": VERSION, "position": p.global_position,
+		"look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
+		"speed": p.fly_speed, "flying": p.flying,
+		"hour": day._awake_hour if asleep else day.hour, "running": day.running,
+		"pillow": str(scene.get_path_to(dream._pillow)) if asleep else "",
+		"home": dream._from, "home_look": Vector2(dream._yaw, dream._pitch),
+		"riding": trikes.find_key(p.riding) if p.riding else "", "lamp": p.riding != null and p.riding.lamp,
+	}
+	snapshot.merge(travel.snapshot())
+	for key in doors: doors[key] = doors[key].is_open
+	for key in trikes: trikes[key] = trikes[key].transform
+	snapshot.doors = doors
+	snapshot.trikes = trikes
+	var data := var_to_bytes(snapshot)
+	var file := FileAccess.open(TEMP, FileAccess.WRITE)
+	if not file: return false
+	file.store_buffer(_digest(data))
+	file.store_buffer(data)
+	file.close()
+	if read_file(TEMP).is_empty(): return false
+	if not read_file(PATH).is_empty():
+		if DirAccess.rename_absolute(PATH, BACKUP) != OK: return false
+	return DirAccess.rename_absolute(TEMP, PATH) == OK
+
+static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
+	var p := dream.player
+	if dream.state == Dream.BUSY or p.locked: return "请等入梦、醒来或进城以后再读档"
+	for path in [PATH, BACKUP]:
+		var d := read_file(path)
+		if d.is_empty(): continue
+		p.locked = true  # 骑着车的先下来
+		travel.arrange(false)
+		var pillow := scene.get_node_or_null(d.pillow) as Pillow if d.pillow else null
+		if d.pillow and not pillow:
+			p.locked = false
+			continue
+		var things := _things(scene, travel)
+		p.global_position = d.position
+		for key in d.trikes:
+			if things.trikes.has(key): things.trikes[key].park(d.trikes[key])
+		for key in d.doors:
+			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])
+		travel.arrange(d.in_city)
+		p.global_position = d.position
+		p.look_to(d.look.x, d.look.y)
+		p.fly_speed = d.speed
+		p.flying = d.flying
+		p.locked = false
+		p.reset_physics_interpolation()
+		dream.restore_sleep(pillow, d.home, d.home_look, d.hour, d.running)
+		if things.trikes.has(d.riding):
+			things.trikes[d.riding].mount(p, false)
+			things.trikes[d.riding].lamp = d.lamp
+		travel.settle(d)
+		return "已读取存档" if path == PATH else "已恢复上一次的备份"
+	return "没有可用存档，文件可能已损坏或版本不兼容"

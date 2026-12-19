@@ -5,6 +5,7 @@ extends Node
 ## 星河夜景的明暗就是 资源/夜.tres、主场景里的“星光”原来的设置；醒着时压到下面“真实的夜”那一组的数。
 
 signal notice(text: String)
+signal flow_changed(on: bool)  ## 按 T 停住或接着走
 
 @export_range(0, 24, 0.01) var hour := 21.5: set = set_hour  ## 进村时的时辰
 @export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
@@ -36,6 +37,16 @@ const COLORS := {
 }
 const LAMP_LOW := -5.0   # 太阳落到这么低，最后一盏灯也亮了
 const LAMP_HIGH := -1.0  # 太阳落到这么低，第一盏灯亮
+
+## 这几样由 设置.gd 调
+var lamp_scale := 1.0:
+	set(value):
+		if value == lamp_scale: return
+		lamp_scale = value
+		for lamp in _lamps: lamp[5] = -1.0
+var cricket_gain_db := 0.0
+var show_fireflies := true
+var shadow_distance := 72.0  ## 在村里影子画到多远；进了城由 远行.gd 按比例放大
 
 var sun_height := 0.0  ## 太阳高度角，度
 var dream := 0.0: set = set_dream  ## 1 在梦里，0 醒着
@@ -92,6 +103,15 @@ func _copy_smoke() -> void:
 			quad.surface_set_material(0, _smoke_mat)
 		p.draw_pass_1 = quad
 
+func refresh_crickets() -> void:
+	var daylight := smoothstep(-6.0, 12.0, sun_height)
+	crickets.volume_db = _cricket_db + cricket_gain_db + linear_to_db(maxf(1.0 - daylight, 0.001))
+
+func refresh_settings() -> void:
+	_sky_at = INF
+	_probe_at = INF
+	_apply()
+
 func set_hour(v: float) -> void:
 	hour = fposmod(v, 24.0)
 	if _env: _apply()
@@ -118,6 +138,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		if e.physical_keycode in [KEY_T, KEY_X, KEY_Z]: notice.emit("梦里没有时辰")
 	elif e.physical_keycode == KEY_T:
 		running = not running
+		flow_changed.emit(running)
 		notice.emit(("时间继续走　" if running else "时间停在　") + clock())
 
 func _process(dt: float) -> void:
@@ -222,17 +243,17 @@ func _apply() -> void:
 		if on == q[5]: continue
 		q[5] = on
 		q[0].visible = on > 0
-		q[0].light_energy = q[1] * on
-		if q[2]: q[2].set_instance_shader_parameter("glow", q[3] * on)
+		q[0].light_energy = q[1] * on * lamp_scale
+		if q[2]: q[2].set_instance_shader_parameter("glow", q[3] * on * lamp_scale)
 	# 屋里：晚上是灯照的暖光，白天是窗外透进来的天光
 	for q in _probes:
 		q[0].ambient_color = q[1].lerp(Color(0.96, 0.95, 0.92), day)
 		q[0].ambient_color_energy = lerpf(q[2], 0.4, day)
 
-	crickets.volume_db = _cricket_db + linear_to_db(maxf(1.0 - day, 0.001))
+	refresh_crickets()
 	var dark := 1.0 - smoothstep(-7.0, -3.0, sun_height)
 	if fireflies:
-		fireflies.visible = dark > 0
+		fireflies.visible = show_fireflies and dark > 0
 		for p: GeometryInstance3D in fireflies.get_children(): p.transparency = 1.0 - dark
 	for n in stars.get_children():
 		if n.name == &"真实的星": n.visible = night > 0 and dream < 1

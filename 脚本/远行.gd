@@ -29,7 +29,6 @@ var _busy := false
 var _env: Environment
 var _fog := 0.0
 var _far := 0.0
-var _shadow := 0.0
 var _near := -1.0
 var _toward := Vector2.ZERO
 var _place := ""
@@ -45,7 +44,6 @@ func _ready() -> void:
 	_env = day_night.world.environment  # 昼夜 已经换成了副本，改它不动资源文件
 	_fog = _env.fog_density
 	_far = player.cam.far
-	_shadow = day_night.sunlight.directional_shadow_max_distance
 	_village_circle = [player.center, player.max_radius, player.max_height]
 	_floor(false)
 	_curtain = ColorRect.new()
@@ -110,22 +108,42 @@ func _physics_process(dt: float) -> void:
 	if in_city: city.follow(player.global_position)
 	if _busy: return
 	if dream.state != Dream.AWAKE:  # 梦里只有村子
-		player.center = _village_circle[0]
-		player.max_radius = _village_circle[1]
-		player.max_height = _village_circle[2]
+		_bound()
 		return
 	var d := _flat(where() - _city_at).length()
 	if player.riding == null:  # 骑着村里的三轮车就不换，车是村子里的东西
 		if not in_city and d < TO_CITY: _shift(true)
 		elif in_city and d > TO_VILLAGE: _shift(false)
-	player.center = _flat(_city_at) * (-0.5 if in_city else 0.5)
-	player.max_radius = 40000.0
-	player.max_height = 4000.0
+	_bound()
 	_surround(false)
 	_look_t -= dt
 	if _look_t < 0:
 		_look_t = 0.5
 		_tell()
+
+# 人能走到多远
+func _bound() -> void:
+	var asleep := dream.state != Dream.AWAKE
+	player.center = _village_circle[0] if asleep else _flat(_city_at) * (-0.5 if in_city else 0.5)
+	player.max_radius = _village_circle[1] if asleep else 40000.0
+	player.max_height = _village_circle[2] if asleep else 4000.0
+
+## 存档用：人在城里还是村里，回村落在哪
+func snapshot() -> Dictionary:
+	return {"in_city": in_city, "town_home": _home, "town_home_yaw": _home_yaw}
+
+## 读档先 arrange(false) 把村子摆回来，恢复完村里的东西，再按存档里的地方摆好
+func arrange(v: bool) -> void:
+	_shift(v)
+
+func settle(d: Dictionary) -> void:
+	_home = d.town_home
+	_home_yaw = d.town_home_yaw
+	_place = ""
+	_mark = -1
+	_bound()
+	_surround(true)
+	if in_city: city.follow(player.global_position)
 
 # 换原点。只挪位置，速度和视线不变
 func _shift(v: bool) -> void:
@@ -153,7 +171,7 @@ func _surround(now: bool) -> void:
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
-	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = lerpf(_shadow, city_shadow + 3200.0 * up, town)
+	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	crickets.stream_paused = town > 0.5
 	# 天空一改就要重算照到地上的光，变够多了才改
 	var near := 1.0 - smoothstep(5000, 22000, to.length())

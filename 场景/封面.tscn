@@ -134,6 +134,6 @@ mouse_filter = 2
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 17
 theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 0.6)
-text = "[F11] 全屏/窗口    [Q] 退出"
+text = "[F3] 帧率    [F11] 全屏/窗口    [Q] 退出"
 horizontal_alignment = 1
 vertical_alignment = 1

@@ -45,13 +45,25 @@ func prompt() -> String:
 func use() -> void:
 	var p := get_tree().get_first_node_in_group("玩家") as Player
 	if p == null or p.riding: return
-	rider = p
-	speed = 0.0
-	p.ride(self)
-	_sound.play()
-	_hum(0.0)
+	mount(p)
 	var dream := get_tree().get_first_node_in_group("枕河") as Dream
 	lamp = dream == null or dream.day_night.sun_height < 2.0  # 天黑了顺手开灯
+
+func mount(p: Player, smooth := true) -> void:
+	rider = p
+	speed = 0.0
+	p.ride(self, smooth)
+	_sound.play()
+	_hum(0.0)
+
+## 读档：停到存的地方。at 是相对上一级节点的，人在城里、村子不在场景里时也能存
+func park(at: Transform3D) -> void:
+	transform = at
+	speed = 0.0
+	steer = 0.0
+	_fall = 0.0
+	_frame.rotation = Vector3.ZERO
+	_bar.basis = _bar_rest
 
 ## 骑车的人眼睛在哪、脸朝哪
 func eye() -> Vector3:
