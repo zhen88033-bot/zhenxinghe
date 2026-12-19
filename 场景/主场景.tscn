@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://场景/界面.tscn" id="7_t3u5k"]
 [ext_resource type="AudioStream" path="res://资源/声音/crickets.wav" id="8_ryelf"]
 [ext_resource type="AudioStream" path="res://资源/声音/wind.wav" id="9_ka84q"]
+[ext_resource type="PackedScene" path="res://场景/点缀.tscn" id="10_dianz"]
 
 [node name="主场景" type="Node3D" unique_id=1223739507]
 
@@ -19,7 +20,7 @@ environment = ExtResource("1_lvo07")
 transform = Transform3D(0.7233556, 0.5496392, -0.41791558, 0, 0.6052575, 0.79602975, 0.69047576, -0.5758126, 0.43781635, 0, 0, 0)
 light_color = Color(0.62, 0.7, 1, 1)
 light_energy = 0.85
-light_angular_distance = 1.5
+light_angular_distance = 0.7
 light_specular = 0.3
 shadow_enabled = true
 shadow_bias = 0.06
@@ -33,6 +34,8 @@ directional_shadow_max_distance = 90.0
 [node name="东院" parent="." unique_id=1970976138 instance=ExtResource("4_5clgs")]
 
 [node name="西院" parent="." unique_id=267456042 instance=ExtResource("5_hrug5")]
+
+[node name="点缀" parent="." instance=ExtResource("10_dianz")]
 
 [node name="玩家" parent="." unique_id=216848740 instance=ExtResource("6_gd8ud")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.6, 0.05, 6.2)

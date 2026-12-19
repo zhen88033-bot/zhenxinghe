@@ -1,0 +1,1070 @@
+[gd_scene format=3]
+
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地1.res" id="1_uuaxn"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地2.res" id="2_vwv6r"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地3.res" id="3_sbgal"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地4.res" id="4_5kfxy"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地5.res" id="5_hly0n"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地6.res" id="6_a5k5e"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地7.res" id="7_xjvyl"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地8.res" id="8_b2ok6"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地9.res" id="9_i0ihq"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地10.res" id="10_j213o"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地11.res" id="11_n76yj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地12.res" id="12_8b8gq"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地13.res" id="13_31aqx"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地14.res" id="14_8ik81"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地15.res" id="15_85jby"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地16.res" id="16_awwdn"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地17.res" id="17_6i87a"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地18.res" id="18_4gtwr"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地19.res" id="19_njv0p"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地20.res" id="20_a76y2"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地21.res" id="21_cof0n"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地22.res" id="22_c4ifs"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地23.res" id="23_kh1xs"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地24.res" id="24_hxfry"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地25.res" id="25_5hitm"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地26.res" id="26_akpbw"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地27.res" id="27_3vw3d"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地28.res" id="28_b8hnl"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地29.res" id="29_2fqrj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地30.res" id="30_uvtii"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地31.res" id="31_k3l6h"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地32.res" id="32_a2s50"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地33.res" id="33_momwp"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地34.res" id="34_e4vy7"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地35.res" id="35_k8qbj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地36.res" id="36_6je35"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地37.res" id="37_kyq71"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地38.res" id="38_4d30l"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地39.res" id="39_7pm04"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地40.res" id="40_ukovf"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地41.res" id="41_47ibd"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地42.res" id="42_rf6kn"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地43.res" id="43_achuu"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地44.res" id="44_v6uvm"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地45.res" id="45_5dxxc"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地46.res" id="46_rfkof"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地47.res" id="47_t4ddq"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地48.res" id="48_6qjvv"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地49.res" id="49_60c4i"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地50.res" id="50_5kisj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地51.res" id="51_ikgcy"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地52.res" id="52_r14ul"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地53.res" id="53_u5nx0"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地54.res" id="54_utejt"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地55.res" id="55_rogmo"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地56.res" id="56_hftow"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地57.res" id="57_k65hk"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地58.res" id="58_h24sf"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地59.res" id="59_et578"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地60.res" id="60_r4ww8"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地61.res" id="61_60uah"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地62.res" id="62_ebtxe"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地63.res" id="63_qj33o"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地64.res" id="64_fxu0g"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地65.res" id="65_6kbif"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地66.res" id="66_4bwfo"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地67.res" id="67_g1nuv"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地68.res" id="68_p8uk5"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地69.res" id="69_vpuln"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地70.res" id="70_jqk7o"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地71.res" id="71_t3ny8"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地72.res" id="72_63we6"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地73.res" id="73_qm0uo"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地74.res" id="74_o65ob"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地75.res" id="75_j82bg"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地76.res" id="76_oadpq"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地77.res" id="77_ko8q3"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地78.res" id="78_s4cle"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地79.res" id="79_8uoew"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地80.res" id="80_v1wao"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地81.res" id="81_fbnan"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地82.res" id="82_kowqc"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地83.res" id="83_3oscr"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地84.res" id="84_qvm6k"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地85.res" id="85_aavdt"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地86.res" id="86_2rtsv"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地87.res" id="87_m4vhg"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地88.res" id="88_nasuk"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地89.res" id="89_kdohj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地90.res" id="90_aou67"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地91.res" id="91_g0ci5"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地92.res" id="92_8gp1q"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地93.res" id="93_c7tow"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地94.res" id="94_wi63e"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地95.res" id="95_heok3"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地96.res" id="96_xgfww"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地97.res" id="97_hm4ta"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地98.res" id="98_2vnrr"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地99.res" id="99_y1kvr"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地100.res" id="100_hd4dj"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地101.res" id="101_xnun2"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地102.res" id="102_08blc"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地103.res" id="103_bn8ov"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地104.res" id="104_uftge"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地105.res" id="105_sol4g"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地106.res" id="106_eqi5f"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地107.res" id="107_iamiu"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地108.res" id="108_0fxps"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地109.res" id="109_ygov4"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地110.res" id="110_bw6kg"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地111.res" id="111_1o6el"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地112.res" id="112_n5cpx"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地113.res" id="113_cswoo"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地114.res" id="114_4yvp2"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地115.res" id="115_i0hmv"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地116.res" id="116_ht3a7"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地117.res" id="117_g6rbg"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地118.res" id="118_lrqbx"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地119.res" id="119_ufphl"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地120.res" id="120_8v1wf"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地121.res" id="121_v276r"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地122.res" id="122_qr7nl"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地123.res" id="123_bvnhd"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地124.res" id="124_7ul1h"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地125.res" id="125_sixy1"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地126.res" id="126_e8k2a"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地127.res" id="127_hky2y"]
+[ext_resource type="MultiMesh" path="res://资源/网格/点缀_草地128.res" id="128_mtjwd"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/点缀_墙围.res" id="129_g8fed"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/点缀_炕围.res" id="130_6xwca"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/点缀_柜门.res" id="131_r1gmf"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/点缀_小物件.res" id="132_1mneb"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4frf0"]
+size = Vector3(0.39999962, 0.04000002, 0.34000015)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_f6mbh"]
+size = Vector3(0.5799999, 0.54, 1.1000004)
+
+[sub_resource type="Gradient" id="Gradient_ync6v"]
+offsets = PackedFloat32Array(0, 0.1, 0.18, 0.3, 0.42, 0.5, 0.62, 0.76, 0.84, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0.75, 1, 1, 1, 0.04, 1, 1, 1, 0.9, 1, 1, 1, 0.7, 1, 1, 1, 0.04, 1, 1, 1, 0.8, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_gxej8"]
+gradient = SubResource("Gradient_ync6v")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rfxvj"]
+emission_shape = 3
+emission_box_extents = Vector3(1.3, 0.6, 9)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_gxej8")
+turbulence_enabled = true
+turbulence_noise_strength = 0.35
+turbulence_noise_scale = 2.2
+turbulence_influence_min = 0.03
+turbulence_influence_max = 0.08
+
+[sub_resource type="Gradient" id="Gradient_xqk33"]
+offsets = PackedFloat32Array(0, 0.22, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.35, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_sb331"]
+gradient = SubResource("Gradient_xqk33")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_8molj"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+disable_fog = true
+vertex_color_use_as_albedo = true
+albedo_color = Color(2.2, 3, 0.75, 1)
+albedo_texture = SubResource("GradientTexture2D_sb331")
+disable_receive_shadows = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_s8muo"]
+material = SubResource("StandardMaterial3D_8molj")
+size = Vector2(0.07, 0.07)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_udvus"]
+emission_shape = 3
+emission_box_extents = Vector3(4.5, 0.6, 3)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_gxej8")
+turbulence_enabled = true
+turbulence_noise_strength = 0.35
+turbulence_noise_scale = 2.2
+turbulence_influence_min = 0.03
+turbulence_influence_max = 0.08
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_x5vjx"]
+emission_shape = 3
+emission_box_extents = Vector3(28, 1.1, 2.5)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_gxej8")
+turbulence_enabled = true
+turbulence_noise_strength = 0.35
+turbulence_noise_scale = 2.2
+turbulence_influence_min = 0.03
+turbulence_influence_max = 0.08
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ca7in"]
+emission_shape = 3
+emission_box_extents = Vector3(45, 0.6, 2.8)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_gxej8")
+turbulence_enabled = true
+turbulence_noise_strength = 0.35
+turbulence_noise_scale = 2.2
+turbulence_influence_min = 0.03
+turbulence_influence_max = 0.08
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_p8mhb"]
+emission_shape = 3
+emission_box_extents = Vector3(16, 0.6, 3)
+spread = 180.0
+initial_velocity_min = 0.05
+initial_velocity_max = 0.22
+gravity = Vector3(0, 0, 0)
+scale_min = 0.6
+scale_max = 1.2
+color_ramp = SubResource("GradientTexture1D_gxej8")
+turbulence_enabled = true
+turbulence_noise_strength = 0.35
+turbulence_noise_scale = 2.2
+turbulence_influence_min = 0.03
+turbulence_influence_max = 0.08
+
+[sub_resource type="Gradient" id="Gradient_cpmre"]
+offsets = PackedFloat32Array(0, 0.12, 0.45, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.2, 1, 1, 1, 0.1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_tycen"]
+gradient = SubResource("Gradient_cpmre")
+
+[sub_resource type="Curve" id="Curve_mrse3"]
+_limits = [0.0, 4.0, 0.0, 1.0]
+_data = [Vector2(0, 0.35), 0.0, 0.0, 0, 0, Vector2(1, 3.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_36m7a"]
+curve = SubResource("Curve_mrse3")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_mmohx"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0.35, 1, 0.1)
+spread = 7.0
+initial_velocity_min = 0.45
+initial_velocity_max = 0.7
+gravity = Vector3(0.05, 0, 0.015)
+scale_curve = SubResource("CurveTexture_36m7a")
+color_ramp = SubResource("GradientTexture1D_tycen")
+turbulence_enabled = true
+turbulence_noise_strength = 0.4
+turbulence_noise_scale = 3.0
+turbulence_influence_min = 0.02
+turbulence_influence_max = 0.06
+
+[sub_resource type="Gradient" id="Gradient_mfdfv"]
+offsets = PackedFloat32Array(0, 0.45, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.35, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_8obkp"]
+gradient = SubResource("Gradient_mfdfv")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_26fll"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.4, 0.43, 0.6, 1)
+albedo_texture = SubResource("GradientTexture2D_8obkp")
+disable_receive_shadows = true
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_mmb72"]
+material = SubResource("StandardMaterial3D_26fll")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_cqcvv"]
+angle_min = -180.0
+angle_max = 180.0
+direction = Vector3(0.35, 1, 0.1)
+spread = 7.0
+initial_velocity_min = 0.45
+initial_velocity_max = 0.7
+gravity = Vector3(0.05, 0, 0.015)
+scale_curve = SubResource("CurveTexture_36m7a")
+color_ramp = SubResource("GradientTexture1D_tycen")
+turbulence_enabled = true
+turbulence_noise_strength = 0.4
+turbulence_noise_scale = 3.0
+turbulence_influence_min = 0.02
+turbulence_influence_max = 0.06
+
+[node name="点缀" type="Node3D" unique_id=882875559]
+
+[node name="野草野花" type="Node3D" parent="." unique_id=65172954]
+
+[node name="短草3_1" type="MultiMeshInstance3D" parent="野草野花" unique_id=556699650]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("1_uuaxn")
+
+[node name="短草3_2" type="MultiMeshInstance3D" parent="野草野花" unique_id=913822827]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("2_vwv6r")
+
+[node name="短草1_3" type="MultiMeshInstance3D" parent="野草野花" unique_id=2042087206]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("3_sbgal")
+
+[node name="短草3_4" type="MultiMeshInstance3D" parent="野草野花" unique_id=805578716]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("4_5kfxy")
+
+[node name="短草1_5" type="MultiMeshInstance3D" parent="野草野花" unique_id=2056161421]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("5_hly0n")
+
+[node name="短草3_6" type="MultiMeshInstance3D" parent="野草野花" unique_id=1183540270]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("6_a5k5e")
+
+[node name="短草3_7" type="MultiMeshInstance3D" parent="野草野花" unique_id=1746447986]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("7_xjvyl")
+
+[node name="短草1_8" type="MultiMeshInstance3D" parent="野草野花" unique_id=635188906]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("8_b2ok6")
+
+[node name="短草3_9" type="MultiMeshInstance3D" parent="野草野花" unique_id=955669833]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("9_i0ihq")
+
+[node name="短草1_10" type="MultiMeshInstance3D" parent="野草野花" unique_id=241122326]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("10_j213o")
+
+[node name="短草3_11" type="MultiMeshInstance3D" parent="野草野花" unique_id=1354564193]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("11_n76yj")
+
+[node name="短草2_12" type="MultiMeshInstance3D" parent="野草野花" unique_id=910462464]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("12_8b8gq")
+
+[node name="短草1_13" type="MultiMeshInstance3D" parent="野草野花" unique_id=1402724459]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("13_31aqx")
+
+[node name="野菊_黄_14" type="MultiMeshInstance3D" parent="野草野花" unique_id=1172143093]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("14_8ik81")
+
+[node name="短草2_15" type="MultiMeshInstance3D" parent="野草野花" unique_id=1698432158]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("15_85jby")
+
+[node name="短草1_16" type="MultiMeshInstance3D" parent="野草野花" unique_id=1697920064]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("16_awwdn")
+
+[node name="短草2_17" type="MultiMeshInstance3D" parent="野草野花" unique_id=1126382446]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("17_6i87a")
+
+[node name="短草1_18" type="MultiMeshInstance3D" parent="野草野花" unique_id=1986855915]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("18_4gtwr")
+
+[node name="短草1_19" type="MultiMeshInstance3D" parent="野草野花" unique_id=1798977859]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("19_njv0p")
+
+[node name="短草2_20" type="MultiMeshInstance3D" parent="野草野花" unique_id=2071768585]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("20_a76y2")
+
+[node name="短草3_21" type="MultiMeshInstance3D" parent="野草野花" unique_id=1789430701]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("21_cof0n")
+
+[node name="短草2_22" type="MultiMeshInstance3D" parent="野草野花" unique_id=1234523703]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("22_c4ifs")
+
+[node name="短草1_23" type="MultiMeshInstance3D" parent="野草野花" unique_id=1051935183]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("23_kh1xs")
+
+[node name="短草1_24" type="MultiMeshInstance3D" parent="野草野花" unique_id=1445771030]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("24_hxfry")
+
+[node name="短草2_25" type="MultiMeshInstance3D" parent="野草野花" unique_id=1543072454]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("25_5hitm")
+
+[node name="短草1_26" type="MultiMeshInstance3D" parent="野草野花" unique_id=809597887]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("26_akpbw")
+
+[node name="短草3_27" type="MultiMeshInstance3D" parent="野草野花" unique_id=2058498891]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("27_3vw3d")
+
+[node name="短草3_28" type="MultiMeshInstance3D" parent="野草野花" unique_id=268165899]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("28_b8hnl")
+
+[node name="短草1_29" type="MultiMeshInstance3D" parent="野草野花" unique_id=873695737]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("29_2fqrj")
+
+[node name="短草3_30" type="MultiMeshInstance3D" parent="野草野花" unique_id=1459923726]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("30_uvtii")
+
+[node name="短草1_31" type="MultiMeshInstance3D" parent="野草野花" unique_id=1107972211]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("31_k3l6h")
+
+[node name="短草3_32" type="MultiMeshInstance3D" parent="野草野花" unique_id=700125583]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("32_a2s50")
+
+[node name="短草1_33" type="MultiMeshInstance3D" parent="野草野花" unique_id=1897135408]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("33_momwp")
+
+[node name="短草3_34" type="MultiMeshInstance3D" parent="野草野花" unique_id=1584115815]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("34_e4vy7")
+
+[node name="短草2_35" type="MultiMeshInstance3D" parent="野草野花" unique_id=661422432]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("35_k8qbj")
+
+[node name="短草2_36" type="MultiMeshInstance3D" parent="野草野花" unique_id=227006483]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("36_6je35")
+
+[node name="短草2_37" type="MultiMeshInstance3D" parent="野草野花" unique_id=613190174]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("37_kyq71")
+
+[node name="短草1_38" type="MultiMeshInstance3D" parent="野草野花" unique_id=276201876]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("38_4d30l")
+
+[node name="短草3_39" type="MultiMeshInstance3D" parent="野草野花" unique_id=1893285665]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("39_7pm04")
+
+[node name="短草1_40" type="MultiMeshInstance3D" parent="野草野花" unique_id=108773562]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("40_ukovf")
+
+[node name="短草2_41" type="MultiMeshInstance3D" parent="野草野花" unique_id=2095116447]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("41_47ibd")
+
+[node name="短草2_42" type="MultiMeshInstance3D" parent="野草野花" unique_id=686926703]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("42_rf6kn")
+
+[node name="短草1_43" type="MultiMeshInstance3D" parent="野草野花" unique_id=831238837]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("43_achuu")
+
+[node name="短草2_44" type="MultiMeshInstance3D" parent="野草野花" unique_id=2016890044]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("44_v6uvm")
+
+[node name="野菊_紫_45" type="MultiMeshInstance3D" parent="野草野花" unique_id=706809955]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("45_5dxxc")
+
+[node name="短草2_46" type="MultiMeshInstance3D" parent="野草野花" unique_id=479608643]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("46_rfkof")
+
+[node name="短草1_47" type="MultiMeshInstance3D" parent="野草野花" unique_id=1813744074]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("47_t4ddq")
+
+[node name="短草3_48" type="MultiMeshInstance3D" parent="野草野花" unique_id=129232135]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("48_6qjvv")
+
+[node name="短草3_49" type="MultiMeshInstance3D" parent="野草野花" unique_id=1015717137]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("49_60c4i")
+
+[node name="短草2_50" type="MultiMeshInstance3D" parent="野草野花" unique_id=2131336895]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("50_5kisj")
+
+[node name="短草2_51" type="MultiMeshInstance3D" parent="野草野花" unique_id=1781132478]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("51_ikgcy")
+
+[node name="野菊_白_52" type="MultiMeshInstance3D" parent="野草野花" unique_id=875263256]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("52_r14ul")
+
+[node name="短草3_53" type="MultiMeshInstance3D" parent="野草野花" unique_id=529887783]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("53_u5nx0")
+
+[node name="野菊_白_54" type="MultiMeshInstance3D" parent="野草野花" unique_id=1938799468]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("54_utejt")
+
+[node name="野菊_白_55" type="MultiMeshInstance3D" parent="野草野花" unique_id=916120068]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("55_rogmo")
+
+[node name="野菊_黄_56" type="MultiMeshInstance3D" parent="野草野花" unique_id=2022899168]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("56_hftow")
+
+[node name="野菊_黄_57" type="MultiMeshInstance3D" parent="野草野花" unique_id=1174039000]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("57_k65hk")
+
+[node name="野菊_黄_58" type="MultiMeshInstance3D" parent="野草野花" unique_id=893355975]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("58_h24sf")
+
+[node name="短草2_59" type="MultiMeshInstance3D" parent="野草野花" unique_id=203353967]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("59_et578")
+
+[node name="短草2_60" type="MultiMeshInstance3D" parent="野草野花" unique_id=1957476800]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("60_r4ww8")
+
+[node name="野菊_紫_61" type="MultiMeshInstance3D" parent="野草野花" unique_id=171451311]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("61_60uah")
+
+[node name="野菊_紫_62" type="MultiMeshInstance3D" parent="野草野花" unique_id=194889157]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("62_ebtxe")
+
+[node name="短草2_63" type="MultiMeshInstance3D" parent="野草野花" unique_id=1595977523]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("63_qj33o")
+
+[node name="短草3_64" type="MultiMeshInstance3D" parent="野草野花" unique_id=2006488768]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("64_fxu0g")
+
+[node name="野菊_紫_65" type="MultiMeshInstance3D" parent="野草野花" unique_id=1075135544]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("65_6kbif")
+
+[node name="野菊_紫_66" type="MultiMeshInstance3D" parent="野草野花" unique_id=672546427]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("66_4bwfo")
+
+[node name="短草2_67" type="MultiMeshInstance3D" parent="野草野花" unique_id=1485517220]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("67_g1nuv")
+
+[node name="野菊_黄_68" type="MultiMeshInstance3D" parent="野草野花" unique_id=1075956625]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("68_p8uk5")
+
+[node name="野菊_白_69" type="MultiMeshInstance3D" parent="野草野花" unique_id=1256041816]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("69_vpuln")
+
+[node name="野菊_紫_70" type="MultiMeshInstance3D" parent="野草野花" unique_id=496410403]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("70_jqk7o")
+
+[node name="野菊_黄_71" type="MultiMeshInstance3D" parent="野草野花" unique_id=843237608]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("71_t3ny8")
+
+[node name="野菊_黄_72" type="MultiMeshInstance3D" parent="野草野花" unique_id=1982463300]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("72_63we6")
+
+[node name="野菊_黄_73" type="MultiMeshInstance3D" parent="野草野花" unique_id=1170253881]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("73_qm0uo")
+
+[node name="野菊_黄_74" type="MultiMeshInstance3D" parent="野草野花" unique_id=1985785426]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("74_o65ob")
+
+[node name="短草3_75" type="MultiMeshInstance3D" parent="野草野花" unique_id=433658189]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("75_j82bg")
+
+[node name="野菊_白_76" type="MultiMeshInstance3D" parent="野草野花" unique_id=183121039]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("76_oadpq")
+
+[node name="短草1_77" type="MultiMeshInstance3D" parent="野草野花" unique_id=1243291567]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("77_ko8q3")
+
+[node name="野菊_白_78" type="MultiMeshInstance3D" parent="野草野花" unique_id=497423110]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("78_s4cle")
+
+[node name="野菊_黄_79" type="MultiMeshInstance3D" parent="野草野花" unique_id=1139834578]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("79_8uoew")
+
+[node name="野菊_白_80" type="MultiMeshInstance3D" parent="野草野花" unique_id=1403834161]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("80_v1wao")
+
+[node name="野菊_紫_81" type="MultiMeshInstance3D" parent="野草野花" unique_id=1732896315]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("81_fbnan")
+
+[node name="野菊_白_82" type="MultiMeshInstance3D" parent="野草野花" unique_id=1649696744]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("82_kowqc")
+
+[node name="野菊_白_83" type="MultiMeshInstance3D" parent="野草野花" unique_id=1229765816]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("83_3oscr")
+
+[node name="野菊_紫_84" type="MultiMeshInstance3D" parent="野草野花" unique_id=583212080]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("84_qvm6k")
+
+[node name="野菊_白_85" type="MultiMeshInstance3D" parent="野草野花" unique_id=2101813393]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("85_aavdt")
+
+[node name="短草3_86" type="MultiMeshInstance3D" parent="野草野花" unique_id=1596202406]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("86_2rtsv")
+
+[node name="野菊_黄_87" type="MultiMeshInstance3D" parent="野草野花" unique_id=1607860133]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("87_m4vhg")
+
+[node name="短草1_88" type="MultiMeshInstance3D" parent="野草野花" unique_id=1417607967]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("88_nasuk")
+
+[node name="野菊_紫_89" type="MultiMeshInstance3D" parent="野草野花" unique_id=732140847]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("89_kdohj")
+
+[node name="野菊_白_90" type="MultiMeshInstance3D" parent="野草野花" unique_id=178761029]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("90_aou67")
+
+[node name="野菊_白_91" type="MultiMeshInstance3D" parent="野草野花" unique_id=444008989]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("91_g0ci5")
+
+[node name="野菊_白_92" type="MultiMeshInstance3D" parent="野草野花" unique_id=437093673]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("92_8gp1q")
+
+[node name="短草2_93" type="MultiMeshInstance3D" parent="野草野花" unique_id=530715099]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("93_c7tow")
+
+[node name="短草3_94" type="MultiMeshInstance3D" parent="野草野花" unique_id=1562313516]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("94_wi63e")
+
+[node name="野菊_黄_95" type="MultiMeshInstance3D" parent="野草野花" unique_id=1690988822]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("95_heok3")
+
+[node name="短草2_96" type="MultiMeshInstance3D" parent="野草野花" unique_id=1511648177]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("96_xgfww")
+
+[node name="野菊_黄_97" type="MultiMeshInstance3D" parent="野草野花" unique_id=202743588]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("97_hm4ta")
+
+[node name="短草2_98" type="MultiMeshInstance3D" parent="野草野花" unique_id=933519862]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("98_2vnrr")
+
+[node name="短草3_99" type="MultiMeshInstance3D" parent="野草野花" unique_id=443623836]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("99_y1kvr")
+
+[node name="短草2_100" type="MultiMeshInstance3D" parent="野草野花" unique_id=522997775]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("100_hd4dj")
+
+[node name="短草1_101" type="MultiMeshInstance3D" parent="野草野花" unique_id=97566815]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("101_xnun2")
+
+[node name="野菊_紫_102" type="MultiMeshInstance3D" parent="野草野花" unique_id=165603900]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("102_08blc")
+
+[node name="短草1_103" type="MultiMeshInstance3D" parent="野草野花" unique_id=1415881035]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("103_bn8ov")
+
+[node name="野菊_白_104" type="MultiMeshInstance3D" parent="野草野花" unique_id=508882040]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("104_uftge")
+
+[node name="短草3_105" type="MultiMeshInstance3D" parent="野草野花" unique_id=2116367911]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("105_sol4g")
+
+[node name="野菊_紫_106" type="MultiMeshInstance3D" parent="野草野花" unique_id=577403538]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("106_eqi5f")
+
+[node name="野菊_黄_107" type="MultiMeshInstance3D" parent="野草野花" unique_id=2101226530]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("107_iamiu")
+
+[node name="野菊_紫_108" type="MultiMeshInstance3D" parent="野草野花" unique_id=2012559423]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("108_0fxps")
+
+[node name="野菊_黄_109" type="MultiMeshInstance3D" parent="野草野花" unique_id=165464337]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("109_ygov4")
+
+[node name="野菊_紫_110" type="MultiMeshInstance3D" parent="野草野花" unique_id=927637192]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("110_bw6kg")
+
+[node name="野菊_白_111" type="MultiMeshInstance3D" parent="野草野花" unique_id=600928176]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("111_1o6el")
+
+[node name="野菊_黄_112" type="MultiMeshInstance3D" parent="野草野花" unique_id=959457502]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("112_n5cpx")
+
+[node name="短草2_113" type="MultiMeshInstance3D" parent="野草野花" unique_id=1844238342]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("113_cswoo")
+
+[node name="野菊_黄_114" type="MultiMeshInstance3D" parent="野草野花" unique_id=681466367]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("114_4yvp2")
+
+[node name="野菊_白_115" type="MultiMeshInstance3D" parent="野草野花" unique_id=23390522]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("115_i0hmv")
+
+[node name="野菊_紫_116" type="MultiMeshInstance3D" parent="野草野花" unique_id=728367187]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("116_ht3a7")
+
+[node name="野菊_紫_117" type="MultiMeshInstance3D" parent="野草野花" unique_id=140374848]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("117_g6rbg")
+
+[node name="野菊_黄_118" type="MultiMeshInstance3D" parent="野草野花" unique_id=27876273]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("118_lrqbx")
+
+[node name="短草1_119" type="MultiMeshInstance3D" parent="野草野花" unique_id=418480690]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("119_ufphl")
+
+[node name="野菊_白_120" type="MultiMeshInstance3D" parent="野草野花" unique_id=1947358338]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("120_8v1wf")
+
+[node name="野菊_黄_121" type="MultiMeshInstance3D" parent="野草野花" unique_id=1916821107]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("121_v276r")
+
+[node name="野菊_白_122" type="MultiMeshInstance3D" parent="野草野花" unique_id=922168890]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("122_qr7nl")
+
+[node name="野菊_黄_123" type="MultiMeshInstance3D" parent="野草野花" unique_id=2013664073]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("123_bvnhd")
+
+[node name="野菊_白_124" type="MultiMeshInstance3D" parent="野草野花" unique_id=1284544434]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("124_7ul1h")
+
+[node name="野菊_黄_125" type="MultiMeshInstance3D" parent="野草野花" unique_id=1691113364]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("125_sixy1")
+
+[node name="野菊_白_126" type="MultiMeshInstance3D" parent="野草野花" unique_id=1385748839]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("126_e8k2a")
+
+[node name="野菊_紫_127" type="MultiMeshInstance3D" parent="野草野花" unique_id=2038412504]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("127_hky2y")
+
+[node name="野菊_白_128" type="MultiMeshInstance3D" parent="野草野花" unique_id=1599464645]
+cast_shadow = 0
+visibility_range_end = 85.0
+multimesh = ExtResource("128_mtjwd")
+
+[node name="屋里" type="Node3D" parent="." unique_id=676444584]
+
+[node name="墙围" type="MeshInstance3D" parent="屋里" unique_id=160413746]
+mesh = ExtResource("129_g8fed")
+
+[node name="炕围" type="MeshInstance3D" parent="屋里" unique_id=1018946900]
+mesh = ExtResource("130_6xwca")
+
+[node name="柜门" type="MeshInstance3D" parent="屋里" unique_id=446063811]
+mesh = ExtResource("131_r1gmf")
+
+[node name="小物件" type="MeshInstance3D" parent="屋里" unique_id=1228833625]
+mesh = ExtResource("132_1mneb")
+
+[node name="碰撞" type="StaticBody3D" parent="屋里/小物件" unique_id=1565979558]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=2105874502]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.400002, 0.6, -9.55)
+shape = SubResource("BoxShape3D_4frf0")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=823925663]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.509998, 0.45000002, -11.2)
+shape = SubResource("BoxShape3D_f6mbh")
+
+[node name="萤火" type="Node3D" parent="." unique_id=1172733147]
+
+[node name="东墙菜园" type="GPUParticles3D" parent="萤火" unique_id=21801209]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.2, 0.9, 1.2)
+cast_shadow = 0
+amount = 12
+lifetime = 11.0
+preprocess = 11.0
+randomness = 1.0
+visibility_aabb = AABB(-3.3, -2.6, -11, 6.6, 5.2, 22)
+process_material = SubResource("ParticleProcessMaterial_rfxvj")
+draw_pass_1 = SubResource("QuadMesh_s8muo")
+
+[node name="西院菜园" type="GPUParticles3D" parent="萤火" unique_id=727167334]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.5, 1, -9.5)
+cast_shadow = 0
+amount = 14
+lifetime = 11.0
+preprocess = 11.0
+randomness = 1.0
+visibility_aabb = AABB(-6.5, -2.6, -5, 13, 5.2, 10)
+process_material = SubResource("ParticleProcessMaterial_udvus")
+draw_pass_1 = SubResource("QuadMesh_s8muo")
+
+[node name="玉米地" type="GPUParticles3D" parent="萤火" unique_id=1723642566]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -22.5)
+cast_shadow = 0
+amount = 45
+lifetime = 11.0
+preprocess = 11.0
+randomness = 1.0
+visibility_aabb = AABB(-30, -3.1, -4.5, 60, 6.2, 9)
+process_material = SubResource("ParticleProcessMaterial_x5vjx")
+draw_pass_1 = SubResource("QuadMesh_s8muo")
+
+[node name="村路" type="GPUParticles3D" parent="萤火" unique_id=505374333]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 22.5)
+cast_shadow = 0
+amount = 50
+lifetime = 11.0
+preprocess = 11.0
+randomness = 1.0
+visibility_aabb = AABB(-47, -2.6, -4.8, 94, 5.2, 9.6)
+process_material = SubResource("ParticleProcessMaterial_ca7in")
+draw_pass_1 = SubResource("QuadMesh_s8muo")
+
+[node name="路北" type="GPUParticles3D" parent="萤火" unique_id=997773354]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -38, 0.9, 12)
+cast_shadow = 0
+amount = 14
+lifetime = 11.0
+preprocess = 11.0
+randomness = 1.0
+visibility_aabb = AABB(-18, -2.6, -5, 36, 5.2, 10)
+process_material = SubResource("ParticleProcessMaterial_p8mhb")
+draw_pass_1 = SubResource("QuadMesh_s8muo")
+
+[node name="炊烟" type="Node3D" parent="." unique_id=860949252]
+
+[node name="东院灶台" type="GPUParticles3D" parent="炊烟" unique_id=2092746130]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 5.3, -12.2)
+cast_shadow = 0
+amount = 36
+lifetime = 10.0
+preprocess = 10.0
+visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
+process_material = SubResource("ParticleProcessMaterial_mmohx")
+draw_pass_1 = SubResource("QuadMesh_mmb72")
+
+[node name="西院炉子" type="GPUParticles3D" parent="炊烟" unique_id=1580560842]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 5.3, -12.3)
+cast_shadow = 0
+amount = 36
+lifetime = 10.0
+preprocess = 10.0
+visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
+process_material = SubResource("ParticleProcessMaterial_cqcvv")
+draw_pass_1 = SubResource("QuadMesh_mmb72")

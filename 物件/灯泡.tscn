@@ -10,8 +10,8 @@ mesh = ExtResource("1_uj087")
 [node name="光" type="OmniLight3D" parent="." unique_id=1786406413]
 light_color = Color(1, 0.83228356, 0.6342527, 1)
 light_energy = 5.0
-light_size = 0.04
+light_size = 0.07
 shadow_enabled = true
 shadow_bias = 0.04
 omni_range = 16.0
-omni_attenuation = 1.5
+omni_attenuation = 0.95

@@ -1,6 +1,7 @@
 extends SceneTree
 # 一次性搭建工具：读 工具/数据 里的几何，生成网格、物件和场景。
 #   Godot --path . --script res://工具/build.gd
+# 只重做叶子和邻居家的网格，不碰任何场景：  -- --mesh
 # 不能加 --headless：无头模式不保存野草、玉米地这类批量实例。
 # 已经存在的场景不会被覆盖（免得冲掉你在编辑器里的改动）；确实要重来时加参数  -- --force
 # 只重做某一处，别的都不碰：  -- 西院      （可以写几个：-- 西院 村子）
@@ -20,6 +21,9 @@ func _initialize() -> void:
 	data = JSON.parse_string(FileAccess.get_file_as_string(D + "scene.json"))
 	for a in OS.get_cmdline_user_args():
 		if not a.begins_with("--"): only.append(a)
+	if "--mesh" in OS.get_cmdline_user_args():
+		_meshes_only()
+		return
 	if only.is_empty(): _materials()
 	else:
 		for k in [["solid", "实体"], ["two", "叶与布"], ["atlas", "贴画"], ["glass", "玻璃"]]: mats[k[0]] = load("res://资源/%s.tres" % k[1])
@@ -43,6 +47,18 @@ func _initialize() -> void:
 		_ui()
 		_main()
 	print("搭建完成")
+	quit()
+
+# 只重做经过细化的网格：带叶子的物件、邻居家。场景文件一个都不动
+func _meshes_only() -> void:
+	for k in [["solid", "实体"], ["two", "叶与布"], ["atlas", "贴画"], ["glass", "玻璃"]]: mats[k[0]] = load("res://资源/%s.tres" % k[1])
+	for k: String in data.prefabs:
+		var vs: Array = data.prefabs[k]
+		for i in vs.size():
+			if vs[i].mesh.has("two"): _mesh(vs[i].mesh, "物件_" + (k if vs.size() == 1 else "%s%d" % [k, i + 1]))
+	for o in data.objects:
+		if "邻居家" in o.name: _mesh(o.mesh, o.name)
+	print("网格重做完成")
 	quit()
 
 const DOOR_AT := {"中间屋门": "东院/中间", "东间屋门": "东院/东间", "西间内门": "东院/西间", "共墙栅栏门": "东院", "凉房门": "东院/凉房", "大门": "东院/大门", "西院屋门": "西院/住房", "羊圈门": "西院/羊圈"}
@@ -106,7 +122,7 @@ func _materials() -> void:
 func _floats(o: int, n: int) -> PackedFloat32Array:
 	return bin.slice(o, o + n * 4).to_float32_array()
 
-func _surface(am: ArrayMesh, s: Dictionary, mat: Material) -> void:
+func _surface(am: ArrayMesh, s: Dictionary, mat: Material, name := "") -> void:
 	var n := int(s.n)
 	var p := _floats(int(s.p), n * 3)
 	var nr := _floats(int(s.nr), n * 3)
@@ -131,6 +147,8 @@ func _surface(am: ArrayMesh, s: Dictionary, mat: Material) -> void:
 	a[Mesh.ARRAY_COLOR] = C
 	a[Mesh.ARRAY_TEX_UV] = U
 	a[Mesh.ARRAY_TEX_UV2] = S
+	if mat == mats.two: a = Refine.leaves(a, "树" in name)
+	if "邻居家" in name: a = Refine.neighbour(a)
 	var st := SurfaceTool.new()
 	st.create_from_arrays(a)
 	st.index()
@@ -142,7 +160,7 @@ func _mesh(m: Dictionary, name: String) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	for k in ["solid", "two", "atlas", "glass"]:
 		if m.has(k):
-			_surface(am, m[k], mats[k])
+			_surface(am, m[k], mats[k], name)
 			am.surface_set_name(am.get_surface_count() - 1, {solid = "实体", two = "叶与布", atlas = "贴画", glass = "玻璃"}[k])
 	var path := "res://资源/网格/%s.res" % name.replace("/", "_")
 	ResourceSaver.save(am, path, ResourceSaver.FLAG_COMPRESS)
@@ -200,8 +218,8 @@ func _prefabs() -> void:
 				l.light_color = Color(1, 0.66, 0.36).linear_to_srgb()
 				l.light_energy = 5.0
 				l.omni_range = 16.0
-				l.omni_attenuation = 1.5
-				l.light_size = 0.04
+				l.omni_attenuation = 0.95
+				l.light_size = 0.07
 				l.shadow_enabled = true
 				l.shadow_bias = 0.04
 				l.shadow_normal_bias = 1.0
@@ -397,7 +415,7 @@ func _rooms(roots: Dictionary) -> void:
 	for q in _lamp_fix:
 		var lt: OmniLight3D = q[0].get_node("光")
 		lt.light_color = Color(q[1].c[0], q[1].c[1], q[1].c[2]).linear_to_srgb()
-		lt.light_energy = q[1].k * (0.30 if q[1].has("arm") else 0.55)
+		lt.light_energy = q[1].k * (0.18 if q[1].has("arm") else 0.335)
 		lt.omni_range = q[1].r
 	# 屋里不吃天光：每间一个室内反射探针
 	for r in [["东院/西间", 3.0, 5.7, 12.0], ["东院/中间", 9.0, 5.76, 12.0], ["东院/东间", 15.0, 5.7, 12.0], ["西院/住房", -3.25, 6.2, 12.0]]:
@@ -405,13 +423,13 @@ func _rooms(roots: Dictionary) -> void:
 		var p := ReflectionProbe.new()
 		p.name = "室内"
 		p.position = Vector3(r[1], 1.5, -11)
-		p.size = Vector3(r[2] + 0.2, 2.75, 5.8)
+		p.size = Vector3(minf(r[2] + 0.4, 6.4), 3.0, 6.1)  # 盒子要伸进墙里，贴着墙面会漏进天光
 		p.interior = true
-		p.blend_distance = 0.15
+		p.blend_distance = 0.05
 		p.box_projection = true
 		p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 		p.ambient_color = Color(1, 0.72, 0.46)
-		p.ambient_color_energy = 0.14
+		p.ambient_color_energy = 0.3
 		p.intensity = 0.6
 		_group(roots, r[0]).add_child(p)
 
@@ -601,15 +619,22 @@ func _main() -> void:
 	e.ssao_radius = 1.2
 	e.ssao_intensity = 2.2
 	e.glow_enabled = true
-	e.glow_intensity = 0.55
+	e.glow_intensity = 0.5
 	e.glow_bloom = 0.02
 	e.glow_hdr_threshold = 0.9
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	e.fog_enabled = true
-	e.fog_density = 0.0006
+	e.fog_density = 0.0007
 	e.fog_aerial_perspective = 1.0
 	e.fog_sky_affect = 0.0
 	e.fog_light_energy = 0.0
+	e.volumetric_fog_enabled = true
+	e.volumetric_fog_density = 0.0035
+	e.volumetric_fog_albedo = Color(0.8, 0.85, 1)
+	e.volumetric_fog_anisotropy = 0.45
+	e.volumetric_fog_length = 90.0
+	e.volumetric_fog_ambient_inject = 0.15
+	e.volumetric_fog_sky_affect = 0.0
 	ResourceSaver.save(e, "res://资源/夜.tres")
 	e.take_over_path("res://资源/夜.tres")
 	we.environment = e
@@ -621,12 +646,13 @@ func _main() -> void:
 	l.light_energy = 0.85
 	l.shadow_normal_bias = 2.5
 	l.shadow_bias = 0.06
-	l.light_angular_distance = 1.5
+	l.light_angular_distance = 0.7
 	l.light_specular = 0.3
 	l.shadow_enabled = true
 	l.directional_shadow_max_distance = 90
 	root.add_child(l)
-	for s in ["星空", "村子", "东院", "西院", "玩家", "界面"]:
+	for s in ["星空", "村子", "东院", "西院", "点缀", "玩家", "界面"]:
+		if not ResourceLoader.exists("res://场景/%s.tscn" % s): continue  # 点缀 由 工具/点缀.gd 生成
 		var n: Node = load("res://场景/%s.tscn" % s).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
 		root.add_child(n)
 		if s == "玩家": n.position = Vector3(9.6, 0.05, 6.2)

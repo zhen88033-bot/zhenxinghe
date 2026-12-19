@@ -10,7 +10,7 @@ extends RefCounted
 ## 名字带 solid 的、墙和屋顶自带碰撞；别的东西用 col() 自己加一个碰撞盒。
 
 # 材质编号，与 着色器/材质.gdshaderinc 一致
-enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMIC, GLOW, ATLAS, STRAW, WOOL, CONCRETE, SOIL, TERRAIN, CLOTH, CORRUGATED}
+enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMIC, GLOW, ATLAS, STRAW, WOOL, CONCRETE, SOIL, TERRAIN, CLOTH, CORRUGATED, FLAT_TILE}
 
 const C := {
 	brick = Color("aa705a"), brick2 = Color("9c6650"), white = Color("e4e0d6"), lime = Color("dcd6c6"), tile = Color("a05c47"), tile2 = Color("8a5846"),
@@ -190,8 +190,8 @@ func lathe(o: Vector3, profile: Array, sides: int, mat: int, c: Color) -> void:
 			for k in [0, 1, 2, 0, 2, 3]:
 				v(p[k][0], p[k][1], c, mat)
 
-## 菱形叶片，从 p 往 d 方向长
-func leaf(p: Vector3, d: Vector3, l: float, w: float, c: Color, sway := 0.4) -> void:
+## 叶片，从 p 往 d 方向长：沿叶脉微微对折，叶尖下垂。cuts 是分段数，1 段给树叶，2 段给近处的菜
+func leaf(p: Vector3, d: Vector3, l: float, w: float, c: Color, sway := 0.4, cuts := 2) -> void:
 	d = d.normalized()
 	var s := d.cross(Vector3.UP)
 	s = Vector3.RIGHT if s.length() < 0.1 else s.normalized()
@@ -199,8 +199,8 @@ func leaf(p: Vector3, d: Vector3, l: float, w: float, c: Color, sway := 0.4) -> 
 	if n.y < 0:
 		n = -n
 	n = (n + Vector3(0, 0.35, 0)).normalized()
-	var m := p + d * l * 0.45
-	quad(p, m + s * w / 2, p + d * l, m - s * w / 2, n, LEAF, c, PackedVector2Array(), sway)
+	for q in Refine.leaf(p, p + d * l, s * w, n, cuts):
+		v(q[0], q[1], c, LEAF, q[2].x, q[2].y, sway)
 
 ## 弯垂的长叶（玉米、葱、草）
 func blade(p: Vector3, yaw: float, l: float, w: float, up: float, droop: float, c: Color, sway := 0.5, seg := 3) -> void:
@@ -504,7 +504,7 @@ func poplar(x: float, z: float, h: float, n: int) -> void:
 		var a := rnd(0, 6.3)
 		var q := r * sqrt(rnd(0.15, 1))
 		var s := rnd(0.8, 1.3) if n < 200 else (rnd(0.45, 0.7) if n < 900 else rnd(0.28, 0.46))
-		leaf(Vector3(x + cos(a) * q, h * (0.2 + t * 0.82), z + sin(a) * q), Vector3(cos(a) + rnd(-0.6, 0.6), rnd(-0.8, 0.6), sin(a) + rnd(-0.6, 0.6)), s, s * 0.85, vary(c, 0.28), 0.8)
+		leaf(Vector3(x + cos(a) * q, h * (0.2 + t * 0.82), z + sin(a) * q), Vector3(cos(a) + rnd(-0.6, 0.6), rnd(-0.8, 0.6), sin(a) + rnd(-0.6, 0.6)), s, s * 0.85, vary(c, 0.28), 0.8, 1)
 
 # ───────── 交出成品 ─────────
 func mesh() -> ArrayMesh:
