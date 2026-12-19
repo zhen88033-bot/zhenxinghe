@@ -79,7 +79,7 @@ turbulence_influence_max = 0.08
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_7pbjq"]
 emission_shape = 3
-emission_box_extents = Vector3(8, 1.1, 9)
+emission_box_extents = Vector3(19, 1.1, 9)
 spread = 180.0
 initial_velocity_min = 0.05
 initial_velocity_max = 0.22
@@ -111,7 +111,7 @@ turbulence_influence_max = 0.08
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_hpgot"]
 emission_shape = 3
-emission_box_extents = Vector3(13, 0.7, 12)
+emission_box_extents = Vector3(8, 0.7, 12)
 spread = 180.0
 initial_velocity_min = 0.05
 initial_velocity_max = 0.22
@@ -451,38 +451,39 @@ turbulence_noise_scale = 3.0
 turbulence_influence_min = 0.02
 turbulence_influence_max = 0.06
 
-[node name="点缀" type="Node3D" unique_id=395947047]
+[node name="点缀" type="Node3D" unique_id=470137672]
 
-[node name="野草野花" parent="." unique_id=1387861547 instance=ExtResource("1_0n0an")]
+[node name="野草野花" parent="." unique_id=780876457 instance=ExtResource("1_0n0an")]
 
-[node name="屋里" type="Node3D" parent="." unique_id=633404154]
+[node name="屋里" type="Node3D" parent="." unique_id=471319599]
+transform = Transform3D(0.99552906, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.99552906, 40.29, 0, 0)
 
-[node name="墙围" type="MeshInstance3D" parent="屋里" unique_id=255089948]
+[node name="墙围" type="MeshInstance3D" parent="屋里" unique_id=1639218721]
 mesh = ExtResource("2_tmrpk")
 
-[node name="炕围" type="MeshInstance3D" parent="屋里" unique_id=164847610]
+[node name="炕围" type="MeshInstance3D" parent="屋里" unique_id=1010091401]
 mesh = ExtResource("3_vgvr3")
 
-[node name="柜门" type="MeshInstance3D" parent="屋里" unique_id=1829532778]
+[node name="柜门" type="MeshInstance3D" parent="屋里" unique_id=668797495]
 mesh = ExtResource("4_bnwcp")
 
-[node name="小物件" type="MeshInstance3D" parent="屋里" unique_id=2039141139]
+[node name="小物件" type="MeshInstance3D" parent="屋里" unique_id=2103989657]
 mesh = ExtResource("5_vpqjg")
 
-[node name="碰撞" type="StaticBody3D" parent="屋里/小物件" unique_id=816407084]
+[node name="碰撞" type="StaticBody3D" parent="屋里/小物件" unique_id=1372267121]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=185057624]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=1129931426]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.400002, 0.6, -9.55)
 shape = SubResource("BoxShape3D_grafv")
 
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=1398981987]
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=1865188910]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.509998, 0.45000002, -11.2)
 shape = SubResource("BoxShape3D_p5e2j")
 
-[node name="萤火" type="Node3D" parent="." unique_id=553837385]
+[node name="萤火" type="Node3D" parent="." unique_id=1282381456]
 
-[node name="东墙菜园" type="GPUParticles3D" parent="萤火" unique_id=211200727]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.2, 0.9, 1.2)
+[node name="东墙菜园" type="GPUParticles3D" parent="萤火" unique_id=1603419637]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.304226, 0.9, 2.7248192)
 cast_shadow = 0
 amount = 12
 lifetime = 11.0
@@ -492,8 +493,8 @@ visibility_aabb = AABB(-3.3, -2.6, -11, 6.6, 5.2, 22)
 process_material = SubResource("ParticleProcessMaterial_qeqir")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="西院菜园" type="GPUParticles3D" parent="萤火" unique_id=121803671]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.5, 1, -9.5)
+[node name="西院菜园" type="GPUParticles3D" parent="萤火" unique_id=1944429382]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.747688, 1, -10.732679)
 cast_shadow = 0
 amount = 14
 lifetime = 11.0
@@ -503,19 +504,19 @@ visibility_aabb = AABB(-6.5, -2.6, -5, 13, 5.2, 10)
 process_material = SubResource("ParticleProcessMaterial_2lehp")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="玉米地" type="GPUParticles3D" parent="萤火" unique_id=1880928735]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -29, 1.6, -4)
+[node name="玉米地" type="GPUParticles3D" parent="萤火" unique_id=1307927056]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 1.6, -4)
 cast_shadow = 0
-amount = 30
+amount = 45
 lifetime = 11.0
 preprocess = 11.0
 randomness = 1.0
-visibility_aabb = AABB(-10, -3.1, -11, 20, 6.2, 22)
+visibility_aabb = AABB(-21, -3.1, -11, 42, 6.2, 22)
 process_material = SubResource("ParticleProcessMaterial_7pbjq")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="村路" type="GPUParticles3D" parent="萤火" unique_id=2011010651]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.9, 22.5)
+[node name="村路" type="GPUParticles3D" parent="萤火" unique_id=725130321]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.9, 21.5)
 cast_shadow = 0
 amount = 45
 lifetime = 11.0
@@ -525,18 +526,18 @@ visibility_aabb = AABB(-44, -2.6, -4.8, 88, 5.2, 9.6)
 process_material = SubResource("ParticleProcessMaterial_trrxf")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="东墙外" type="GPUParticles3D" parent="萤火" unique_id=320505978]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33, 1, 0)
+[node name="西墙外" type="GPUParticles3D" parent="萤火" unique_id=1107126173]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 1, 0)
 cast_shadow = 0
 amount = 24
 lifetime = 11.0
 preprocess = 11.0
 randomness = 1.0
-visibility_aabb = AABB(-15, -2.7, -14, 30, 5.4, 28)
+visibility_aabb = AABB(-10, -2.7, -14, 20, 5.4, 28)
 process_material = SubResource("ParticleProcessMaterial_hpgot")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="西北树林" type="GPUParticles3D" parent="萤火" unique_id=1406692256]
+[node name="西北树林" type="GPUParticles3D" parent="萤火" unique_id=887220170]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -95, 1.6, -5)
 cast_shadow = 0
 amount = 60
@@ -547,7 +548,7 @@ visibility_aabb = AABB(-32, -3.2, -30, 64, 6.4, 60)
 process_material = SubResource("ParticleProcessMaterial_4qerb")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="村南树林" type="GPUParticles3D" parent="萤火" unique_id=1971530856]
+[node name="村南树林" type="GPUParticles3D" parent="萤火" unique_id=1706302112]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -75, 1.6, 400)
 cast_shadow = 0
 amount = 60
@@ -558,7 +559,7 @@ visibility_aabb = AABB(-57, -3.2, -30, 114, 6.4, 60)
 process_material = SubResource("ParticleProcessMaterial_70f3v")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="村南荒院" type="GPUParticles3D" parent="萤火" unique_id=1405521541]
+[node name="村南荒院" type="GPUParticles3D" parent="萤火" unique_id=851669914]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 190, 1, 400)
 cast_shadow = 0
 amount = 60
@@ -569,10 +570,10 @@ visibility_aabb = AABB(-57, -2.7, -37, 114, 5.4, 74)
 process_material = SubResource("ParticleProcessMaterial_b76hg")
 draw_pass_1 = SubResource("QuadMesh_1lh4t")
 
-[node name="炊烟" type="Node3D" parent="." unique_id=1247521805]
+[node name="炊烟" type="Node3D" parent="." unique_id=40688272]
 
-[node name="东院灶台" type="GPUParticles3D" parent="炊烟" unique_id=423651759]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 5.3, -12.2)
+[node name="东院灶台" type="GPUParticles3D" parent="炊烟" unique_id=1575715842]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 47.017326, 5.3, -11.616502)
 cast_shadow = 0
 amount = 36
 lifetime = 10.0
@@ -581,8 +582,8 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_leeqb")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="西院炉子" type="GPUParticles3D" parent="炊烟" unique_id=230902139]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 5.3, -12.3)
+[node name="西院炉子" type="GPUParticles3D" parent="炊烟" unique_id=1556094396]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35.876846, 5.3, -12.77396)
 cast_shadow = 0
 amount = 36
 lifetime = 10.0
@@ -591,7 +592,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_0yjl8")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家1" type="GPUParticles3D" parent="炊烟" unique_id=672319004]
+[node name="邻居家1" type="GPUParticles3D" parent="炊烟" unique_id=488468129]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.966513, 5.2917213, -115.10043)
 cast_shadow = 0
 amount = 36
@@ -601,7 +602,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_7ikxu")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家2" type="GPUParticles3D" parent="炊烟" unique_id=1936414537]
+[node name="邻居家2" type="GPUParticles3D" parent="炊烟" unique_id=1627670934]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -101.926796, 5.0531807, -10.420975)
 cast_shadow = 0
 amount = 36
@@ -611,7 +612,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_d58u8")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家3" type="GPUParticles3D" parent="炊烟" unique_id=559068726]
+[node name="邻居家3" type="GPUParticles3D" parent="炊烟" unique_id=1091474258]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 158.35892, 5.0939746, 15.517072)
 cast_shadow = 0
 amount = 36
@@ -621,7 +622,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_7u1c0")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家4" type="GPUParticles3D" parent="炊烟" unique_id=875898229]
+[node name="邻居家4" type="GPUParticles3D" parent="炊烟" unique_id=1765132819]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -54.019104, 5.686889, 124.80694)
 cast_shadow = 0
 amount = 36
@@ -631,7 +632,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_n6vqj")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家5" type="GPUParticles3D" parent="炊烟" unique_id=1668500332]
+[node name="邻居家5" type="GPUParticles3D" parent="炊烟" unique_id=76581927]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -144.32806, 4.7716427, 148.28003)
 cast_shadow = 0
 amount = 36
@@ -641,7 +642,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_h0uio")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家6" type="GPUParticles3D" parent="炊烟" unique_id=1541388775]
+[node name="邻居家6" type="GPUParticles3D" parent="炊烟" unique_id=2098134341]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 111.834694, 5.184881, 137.19221)
 cast_shadow = 0
 amount = 36
@@ -651,7 +652,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_dqmu0")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家7" type="GPUParticles3D" parent="炊烟" unique_id=435981279]
+[node name="邻居家7" type="GPUParticles3D" parent="炊烟" unique_id=1328806537]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76.02464, 5.64229, 257.23483)
 cast_shadow = 0
 amount = 36
@@ -661,7 +662,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_nnq26")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家8" type="GPUParticles3D" parent="炊烟" unique_id=897453027]
+[node name="邻居家8" type="GPUParticles3D" parent="炊烟" unique_id=129200725]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 275.5904, 5.5566664, 166.1871)
 cast_shadow = 0
 amount = 36
@@ -671,7 +672,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_bkm83")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家9" type="GPUParticles3D" parent="炊烟" unique_id=1208329811]
+[node name="邻居家9" type="GPUParticles3D" parent="炊烟" unique_id=308989011]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 398.12128, 5.6185026, 174.78145)
 cast_shadow = 0
 amount = 36
@@ -681,7 +682,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_l5h0p")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家10" type="GPUParticles3D" parent="炊烟" unique_id=1761844946]
+[node name="邻居家10" type="GPUParticles3D" parent="炊烟" unique_id=1530038100]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 426.73965, 5.9311657, 321.17957)
 cast_shadow = 0
 amount = 36
@@ -691,7 +692,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_7q0ew")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家11" type="GPUParticles3D" parent="炊烟" unique_id=627218188]
+[node name="邻居家11" type="GPUParticles3D" parent="炊烟" unique_id=1547473486]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -33.65478, 5.6388507, 280.21225)
 cast_shadow = 0
 amount = 36
@@ -701,7 +702,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_q0ghg")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家12" type="GPUParticles3D" parent="炊烟" unique_id=718316096]
+[node name="邻居家12" type="GPUParticles3D" parent="炊烟" unique_id=164795785]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47040176, 5.769831, 343.4334)
 cast_shadow = 0
 amount = 36
@@ -711,7 +712,7 @@ visibility_aabb = AABB(-4, -1, -4, 14, 14, 10)
 process_material = SubResource("ParticleProcessMaterial_x8vam")
 draw_pass_1 = SubResource("QuadMesh_h8l1i")
 
-[node name="邻居家13" type="GPUParticles3D" parent="炊烟" unique_id=1301774275]
+[node name="邻居家13" type="GPUParticles3D" parent="炊烟" unique_id=2063585952]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 391.81946, 4.8562756, 384.93155)
 cast_shadow = 0
 amount = 36

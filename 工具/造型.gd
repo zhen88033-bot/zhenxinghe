@@ -25,6 +25,11 @@ const AT := {
 	flower = Rect2(400, 400, 220, 220), couplet_r2 = Rect2(640, 330, 96, 640), couplet_l2 = Rect2(740, 330, 96, 640), quilt2 = Rect2(380, 650, 250, 370),
 	couplet_top2 = Rect2(200, 310, 180, 60)}
 
+## 自家两个院子摆在村子的哪里：院子自己的坐标（原点在共墙正中）-> 村子里的坐标。位置写在 工具/数据/村子.json 的 home 里
+static func home_xf() -> Transform3D:
+	var h: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/村子.json")).home
+	return Transform3D(Basis(Vector3.UP, -deg_to_rad(h.turn)), Vector3(h.at[0], 0, h.at[1]))
+
 const SURFACES := {solid = "实体", two = "叶与布", atlas = "贴画", glass = "玻璃"}
 
 var surf := {}   # 表面名 -> {p, n, c, u, s}

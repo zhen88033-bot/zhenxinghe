@@ -4,14 +4,15 @@ extends SceneTree
 # 不能加 --headless（无头模式不保存批量实例）。已有场景不会被覆盖，要重来加  -- --force
 # （会冲掉在编辑器里对村子的改动）。重来之后再跑一次 工具/点缀.gd -- --force，野草才会跟着新布局长。
 #
-# 数据里的坐标就是游戏里的米：x 向东，z 向南，原点是东院和西院共用的那面墙。
+# 数据里的坐标就是游戏里的米：x 向东，z 向南。
+#   home 自家两个院子：at 是共墙正中的位置，turn 是顺着大路转的角度（度），lane 是门前那条巷子在 roads 里的序号
 #   buildings 屋顶：a、b 是屋顶中线两端，d 进深，c 颜色，k 类型（h 正房 s 矮房 v 光伏板）
 #   yards 院子四角（西北、东北、东南、西南）和门开在哪边（0 北 1 东 2 南 3 西）；ruins 荒院；roads 路（p 水泥路 l 土巷）
 
 const DATA := "res://工具/数据/村子.json"
 const OUT := "res://场景/村子.tscn"
 const MESH := "res://资源/网格/%s.res"
-const HOME := Rect2(-20.6, -14.6, 39.2, 29.2)          # 自家两个院子
+const HOME := Rect2(-20.6, -14.6, 39.2, 29.2)          # 自家两个院子，按院子自己的坐标（原点在共墙正中）
 const MASK_RECT := Rect2(-600, -620, 1400, 1400)       # 与着色器里的 village_rect 一致
 const MASK_N := 2048
 const FLAT := Rect2(-330, -350, 860, 880)              # 这一片是平地
@@ -19,6 +20,8 @@ const CELL := 32.0
 const TREE_CELL := 24.0
 
 var data: Dictionary
+var home := Shaper.home_xf()  # 院子自己的坐标 -> 村子里的坐标
+var home_inv := home.affine_inverse()
 var village: Node3D
 var boxes := []      # 每座房子的占地 {c, ux, uz, hx, hz}
 var wall_pts := {}   # 已经砌好的墙，格子 -> [点, 院子编号]
@@ -82,6 +85,9 @@ func _road_gap(p: Vector2) -> float:
 		for i in r.p.size() - 1: best = minf(best, _seg(p, v2(r.p[i]), v2(r.p[i + 1])) - r.w / 2)
 	return best
 
+# 在不在自家院子里
+func _at_home(p: Vector2, grow := 0.0) -> bool: return HOME.grow(grow).has_point(_flat(home_inv * v3(p)))
+
 func _in_building(p: Vector2, grow := 0.12) -> bool:
 	for b in boxes:
 		var d: Vector2 = p - b.c
@@ -133,6 +139,7 @@ func _mask() -> void:
 	var mat: ShaderMaterial = load("res://资源/实体.tres")
 	mat.set_shader_parameter("village_mask", tex)
 	mat.set_shader_parameter("village_rect", Vector4(MASK_RECT.position.x, MASK_RECT.position.y, MASK_RECT.size.x, MASK_RECT.size.y))
+	mat.set_shader_parameter("home_at", Vector4(home.origin.x, home.origin.z, home.basis.x.x, home.basis.x.z))
 	ResourceSaver.save(mat)
 
 func _raster(f: PackedFloat32Array, bb: Rect2, px: float, fn: Callable) -> void:
@@ -516,7 +523,7 @@ func _gate_spot(q: PackedVector2Array, e: int, tight := false) -> Dictionary:
 	var t := 2.6
 	while t < l - 2.6:
 		var p := a + d * t
-		var ok := not HOME.grow(1).has_point(p)
+		var ok := not _at_home(p, 1)
 		for k: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
 			for w: float in ([-1.2, 0.0, 1.4] if tight else [-2.5, -1.2, 0.0, 1.5, 3.0]):
 				if ok and _in_building(p + d * k + inn * w, 0.15): ok = false
@@ -545,7 +552,7 @@ func _wall_edge(s: Shaper, inv: Transform3D, a: Vector2, b: Vector2, idx: int, w
 	var state := []
 	for i in n:
 		var p := a + d * (i + 0.5) * st
-		if _in_building(p, 0.0) or HOME.grow(0.3).has_point(p) or _road_gap(p) < 0.1: state.append(1)
+		if _in_building(p, 0.0) or _at_home(p, 0.3) or _road_gap(p) < 0.1: state.append(1)
 		elif p.distance_to(gate) < 1.85: state.append(1)
 		elif _near_wall(p, idx, 1.1): state.append(2)
 		else: state.append(0)
@@ -1020,7 +1027,7 @@ func _trees() -> void:
 	noise.frequency = 0.012
 	for t in data.trees:
 		var p := v2(t)
-		if _road_gap(p) < 0.8 or _in_building(p, 1.2) or _near_wall(p, -1, 0.7) or HOME.grow(1.5).has_point(p): continue
+		if _road_gap(p) < 0.8 or _in_building(p, 1.2) or _near_wall(p, -1, 0.7) or _at_home(p, 1.5): continue
 		if gates.any(func(g): return g.distance_to(p) < 4): continue
 		_tree(p, t[2] * 0.95, noise.get_noise_2d(p.x, p.y) > 0.12, rng)
 	# 北路两旁的杨树
@@ -1036,7 +1043,7 @@ func _trees() -> void:
 					var p: Vector2 = a + d * (x + rng.randf_range(-1, 1)) + Vector2(-d.y, d.x) * k * (r.w / 2 + 2.4)
 					var inside := Geometry2D.is_point_in_polygon(p, poly(data.hull))
 					if rng.randf() > (0.22 if inside else 0.7) or p.length() > 900: continue
-					if _road_gap(p) < 1.4 or _in_building(p, 2.5) or _near_wall(p, -1, 1.8) or gates.any(func(g): return g.distance_to(p) < 5): continue
+					if _road_gap(p) < 1.4 or _at_home(p, 1.5) or _in_building(p, 2.5) or _near_wall(p, -1, 1.8) or gates.any(func(g): return g.distance_to(p) < 5): continue
 					if not FLAT.has_point(p): continue
 					_tree(p, rng.randf_range(0.8, 1.15), true, rng)
 				x += 6.5
@@ -1061,7 +1068,7 @@ func _field(o: Vector2, ux: Vector2, w: float, l: float, what: String, kinds: in
 		var x := 0.0
 		while x < w:
 			var p := o + ux * (x + rng.randf_range(-0.07, 0.07)) + uz * (z + rng.randf_range(-0.05, 0.05))
-			if rng.randf() < 0.95 and _road_gap(p) > 1.2 and not _in_building(p, 1.0) and not _near_wall(p, -1, 0.8) and not HOME.grow(0.9).has_point(p):
+			if rng.randf() < 0.95 and _road_gap(p) > 1.2 and not _in_building(p, 1.0) and not _near_wall(p, -1, 0.8) and not _at_home(p, 0.9):
 				_put("物件_%s%d" % [what, 1 + rng.randi() % kinds], v3(p), rng.randf() * TAU, rng.randf_range(0.85, 1.1), far)
 			x += dx
 		z += dz
@@ -1069,12 +1076,14 @@ func _field(o: Vector2, ux: Vector2, w: float, l: float, what: String, kinds: in
 func _crops() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	# 自家西墙外的菜地和玉米，东墙外的一小片
-	_field(Vector2(-36, -12), Vector2.RIGHT, 13.5, 15, "玉米", 4, 0.5, 0.85, 95, rng)
-	_field(Vector2(-35, 5), Vector2.RIGHT, 12, 3.5, "白菜", 4, 0.55, 0.7, 60, rng)
-	_field(Vector2(-35, 9.5), Vector2.RIGHT, 12, 3.5, "土豆", 2, 0.5, 0.7, 60, rng)
-	_field(Vector2(22.5, 2), Vector2.RIGHT, 13, 5, "番茄", 4, 0.65, 0.9, 60, rng)
-	_field(Vector2(22.5, 8), Vector2.RIGHT, 13, 4.5, "茄子", 2, 0.6, 0.8, 60, rng)
+	# 巷子北边的玉米和菜地
+	_field(Vector2(-36, -12), Vector2.RIGHT, 36, 15, "玉米", 4, 0.5, 0.85, 95, rng)
+	_field(Vector2(-35, 5), Vector2.RIGHT, 34, 3.5, "白菜", 4, 0.55, 0.7, 60, rng)
+	_field(Vector2(-35, 9.5), Vector2.RIGHT, 34, 3.5, "土豆", 2, 0.5, 0.7, 60, rng)
+	# 自家西墙外的一小片
+	var ux := _flat(home.basis.x)
+	_field(_flat(home * Vector3(-37, 0, 2)), ux, 13, 5, "番茄", 4, 0.65, 0.9, 60, rng)
+	_field(_flat(home * Vector3(-37, 0, 8)), ux, 13, 4.5, "茄子", 2, 0.6, 0.8, 60, rng)
 	# 村边大路两侧的玉米地
 	for q in [[0, 5, 1, 34.0, 44.0], [0, 4, -1, 30.0, 40.0], [3, 1, 1, 46.0, 24.0], [3, 2, -1, 40.0, 26.0], [1, 1, -1, 30.0, 30.0]]:
 		var r: Dictionary = data.roads[q[0]]
@@ -1112,12 +1121,12 @@ func _commons() -> void:
 	_place("路灯", v3(c - n * 10.5), yaw, "空地")
 	# 十字路口的路灯
 	var cross := v2(data.roads[0].p[-1])
-	_place("路灯", v3(cross + Vector2(4.6, -5.2)), -PI / 4 - PI / 2 + PI, "空地")
+	_place("路灯", v3(cross + Vector2(8.4, -5.2)), -PI / 4 - PI / 2 + PI, "空地")
 	# 自家巷子对面的场面：草垛和三轮车
-	for q in [[10, 31, 1.0], [15.5, 33.5, 0.85], [-14, 33, 0.9]]: _place("草垛", Vector3(q[0], 0, q[1]), q[0], "场面").scale = Vector3.ONE * q[2]
-	_place("三轮车", Vector3(-9.5, 0, 24.5), 0.25, "场面")
-	_place("石碾子", Vector3(26, 0, 34), 0.4, "场面")
-	_place("柴垛", Vector3(21.0, 0, -5), PI / 2, "场面")
+	for q in [[28, 31, 1.0], [33.5, 33.5, 0.85], [4, 33, 0.9]]: _place("草垛", Vector3(q[0], 0, q[1]), q[0], "场面").scale = Vector3.ONE * q[2]
+	_place("三轮车", Vector3(8.5, 0, 24.5), 0.25, "场面")
+	_place("石碾子", Vector3(44, 0, 34), 0.4, "场面")
+	_place("柴垛", home * Vector3(-21.6, 0, -5), PI / 2 + home.basis.get_euler().y, "场面")
 	# 村口的牌子
 	var r: Dictionary = data.roads[0]
 	var a := v2(r.p[6])
@@ -1127,7 +1136,7 @@ func _commons() -> void:
 	s.box(-1.35, 1.75, -0.056, 1.35, 2.75, 0.056, Shaper.METAL, Color("1f4f9a"))
 	for q in [[-1.3, 1.8, 1.3, 1.83], [-1.3, 2.67, 1.3, 2.7], [-1.3, 1.8, -1.27, 2.7], [1.27, 1.8, 1.3, 2.7]]: s.box(q[0], q[1], -0.06, q[2], q[3], 0.06, Shaper.PLAIN, Color.WHITE)
 	s.col(-1.1, 0, -0.06, 1.1, 2.75, 0.06)
-	var sign_p := a + e * 18 + Vector2(-e.y, e.x) * -4.6
+	var sign_p: Vector2 = a + e * 18 + Vector2(-e.y, e.x) * -(r.w / 2 + 1.85)
 	var mi := _finish(_group("村口"), s, "村牌", Transform3D(Basis(Vector3.UP, atan2(-e.x, -e.y)), v3(sign_p)))
 	for k: int in [1, -1]:
 		var l := Label3D.new()
@@ -1150,11 +1159,11 @@ func _poles() -> void:
 	var tops: Array[Vector3] = []
 	var lines := []
 	# 自家巷子：东边这根接着屋里的电
-	lines.append([Vector2(-32, 21), Vector2(19.6, 21), Vector2(50, 22)])
+	lines.append([Vector2(-32, 21), Vector2(8, 19.4), _flat(home * Vector3(17.2, 0, 20.9))])
 	for r in data.roads:
 		var len_all := 0.0
 		for i in r.p.size() - 1: len_all += v2(r.p[i]).distance_to(v2(r.p[i + 1]))
-		if len_all < 90 or _seg(Vector2(0, 17.8), v2(r.p[1]), v2(r.p[3 % r.p.size()])) < 3: continue
+		if len_all < 90 or r == data.roads[int(data.home.lane)]: continue
 		var line := []
 		var next := 12.0
 		var at := 0.0
@@ -1168,7 +1177,7 @@ func _poles() -> void:
 				for slide: float in [0.0, 3.0, -3.0, 6.0, -6.0, 9.0]:
 					for k: float in [1.0, 1.35, -1.0, -1.35]:
 						var p: Vector2 = a + d * (next - at + slide) + Vector2(-d.y, d.x) * k * (r.w / 2 + 1.1)
-						if got == Vector2.INF and _road_gap(p) > 0.45 and not _in_building(p, 0.9) and not _near_wall(p, -1, 0.45) and not HOME.grow(6).has_point(p) and not gates.any(func(g): return g.distance_to(p) < 3): got = p
+						if got == Vector2.INF and _road_gap(p) > 0.45 and not _in_building(p, 0.9) and not _near_wall(p, -1, 0.45) and not _at_home(p, 6) and not gates.any(func(g): return g.distance_to(p) < 3): got = p
 				if got != Vector2.INF and FLAT.has_point(got): line.append(got)
 				next += 44
 			at += l
@@ -1183,7 +1192,7 @@ func _poles() -> void:
 			var d0: Vector2 = (line[i] - line[maxi(i - 2, 0)]).normalized()
 			if line[i].distance_to(line[i - 1]) > 70: continue
 			for k: float in [-0.7, 0.0, 0.7]: _wire(s, v3(line[i - 1] + Vector2(-d0.y, d0.x) * k, 7.88), v3(line[i] + Vector2(-d.y, d.x) * k, 7.88), 0.9, 10)
-	_wire(s, Vector3(19.6, 7.8, 20.3), Vector3(18.3, 3.2, -7.4), 0.5, 14)  # 进自家屋檐
+	_wire(s, home * Vector3(17.2, 7.8, 20.2), home * Vector3(18.3, 3.2, -7.4), 0.5, 14)  # 进自家屋檐
 	for e in eaves:
 		var best := Vector3.INF
 		for t in tops:
@@ -1206,7 +1215,7 @@ func _zones() -> void:
 	var sq := poly(data.square)
 	var c := Vector2.ZERO
 	for p in sq: c += p / sq.size()
-	for z in [["村路", Vector2(12, 18.5), Vector2(96, 6.5), 0.0], ["场面", Vector2(5, 36), Vector2(66, 28), 0.0], ["十字路口", cross, Vector2(20, 20), 0.0], ["村中空地", c, Vector2(50, 34), atan2(-(sq[1] - sq[0]).y, (sq[1] - sq[0]).x)],
+	for z in [["村路", Vector2(11.5, 17.8), Vector2(91, 8.5), 0.0], ["场面", Vector2(14, 36), Vector2(66, 28), 0.0], ["十字路口", cross, Vector2(20, 20), 0.0], ["村中空地", c, Vector2(50, 34), atan2(-(sq[1] - sq[0]).y, (sq[1] - sq[0]).x)],
 			["村北口", Vector2(88, -120), Vector2(90, 130), 0.0], ["村西", Vector2(-95, 110), Vector2(150, 250), 0.0], ["村东", Vector2(310, 235), Vector2(290, 230), 0.0], ["村南", Vector2(120, 385), Vector2(330, 190), 0.0]]:
 		var a := Area3D.new()
 		a.name = z[0]

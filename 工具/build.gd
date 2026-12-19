@@ -627,7 +627,8 @@ func _main() -> void:
 		if not ResourceLoader.exists("res://场景/%s.tscn" % s): continue  # 点缀 由 工具/点缀.gd 生成
 		var n: Node = load("res://场景/%s.tscn" % s).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
 		root.add_child(n)
-		if s == "玩家": n.position = Vector3(9.6, 0.05, 6.2)
+		if s in ["东院", "西院"]: n.transform = Shaper.home_xf()
+		if s == "玩家": n.transform = Shaper.home_xf() * Transform3D(Basis.IDENTITY, Vector3(9.6, 0.05, 6.2))
 		if s == "界面": n.player = root.get_node("玩家")
 	for q in [["虫鸣", "crickets", -17.0], ["夜风", "wind", -15.0]]:
 		var a := AudioStreamPlayer.new()

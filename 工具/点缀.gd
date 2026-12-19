@@ -6,7 +6,8 @@ extends SceneTree
 # 每一类是场景里单独的一组，不喜欢哪组在编辑器里删掉就行。
 
 const OUT := "res://场景/点缀.tscn"
-const HALF_YARD := Rect2(-20.6, -14.6, 39.2, 29.2)
+const HALF_YARD := Rect2(-20.6, -14.6, 39.2, 29.2)  # 自家两个院子，按院子自己的坐标
+var place := Shaper.home_xf()  # 院子自己的坐标 -> 村子里的坐标
 var deco: Node3D
 var main: Node
 
@@ -103,7 +104,8 @@ func _grass() -> void:
 	var cells := {}
 	var total := [0, 0]
 	# 自家附近密；别处路边密一些，野地稀一些
-	var home := Rect2(-75, -45, 150, 100)
+	var home := Rect2(place.origin.x - 75, place.origin.z - 45, 150, 100)
+	var back := place.affine_inverse()
 	for pass_i in 2:
 		var area: Rect2 = [home, Rect2(-260, -310, 780, 820)][pass_i]
 		var step: float = [0.5, 0.75][pass_i]
@@ -112,19 +114,21 @@ func _grass() -> void:
 			var iy := i / int(area.size.x / step)
 			var p := area.position + Vector2(ix + rng.randf(), iy + rng.randf()) * step
 			if pass_i and home.has_point(p): continue
+			var q := back * Vector3(p.x, 0, p.y)
+			var own := Vector2(q.x, q.z)
 			var m := mask.get_pixelv(((p - Vector2(rect.x, rect.y)) / Vector2(rect.z, rect.w) * mask.get_width()).floor())
 			var lane := (m.r - 0.5) * 16
 			var pave := (m.g - 0.5) * 16
 			var earth := (m.b - 0.5) * 16
 			if (m.a - 0.5) * 16 < -2.5 and lane < -5 and pave < -6: continue  # 田里
-			if pave > -0.35 or HALF_YARD.has_point(p): continue
+			if pave > -0.35 or HALF_YARD.has_point(own): continue
 			if pass_i and lane < -4 and pave < -4 and rng.randf() > 0.38: continue
-			var den := noise.get_noise_2d(p.x, p.y) * 1.5 + (0.42 if p.length() < 70 else 0.26)
+			var den := noise.get_noise_2d(p.x, p.y) * 1.5 + (0.42 if own.length() < 70 else 0.26)
 			if lane > 1.35: den = noise.get_noise_2d(p.x * 3, p.y) + 0.2  # 车辙中间那一溜
 			elif lane > -0.35: continue
 			elif lane > -2.2 or pave > -2.2: den += 0.3
 			if earth > -0.3: den = den * 0.3 + (0.3 if earth < 1.1 else 0.0)  # 院里少，墙根多
-			if HALF_YARD.grow(0.8).has_point(p): den += 0.4
+			if HALF_YARD.grow(0.8).has_point(own): den += 0.4
 			if rng.randf() > den: continue
 			var hit := false
 			for h in near.get(Vector2i((p / 32).floor()), []):
@@ -242,6 +246,7 @@ func _add(g: Node3D, s: Shaper, nm: String) -> void:
 
 func _rooms() -> void:
 	var g := _group("屋里")
+	g.transform = place
 	# 墙围：门洞处断开，窗台下面不断
 	var s := Shaper.new(1)
 	_dado(s, [["w", 0.15, -13.85, -10.44], ["n", -13.85, 0.15, 5.88], ["e", 5.88, -13.85, -12.60], ["e", 5.88, -11.70, -10.44]], GREEN)
@@ -354,8 +359,8 @@ func _fireflies() -> void:
 	var g := _group("萤火")
 	var quad := _quad(0.07, _soft(0.22), Color(2.2, 3.0, 0.75), true)
 	var ramp := _ramp([0.0, 0.10, 0.18, 0.30, 0.42, 0.50, 0.62, 0.76, 0.84, 1.0], [0, 0, 1, 0.75, 0.04, 0.9, 0.7, 0.04, 0.8, 0])
-	for q in [["东墙菜园", Vector3(16.2, 0.9, 1.2), Vector3(1.3, 0.6, 9), 12], ["西院菜园", Vector3(-13.5, 1.0, -9.5), Vector3(4.5, 0.6, 3), 14],
-			["玉米地", Vector3(-29, 1.6, -4), Vector3(8, 1.1, 9), 30], ["村路", Vector3(8, 0.9, 22.5), Vector3(42, 0.6, 2.8), 45], ["东墙外", Vector3(33, 1.0, 0), Vector3(13, 0.7, 12), 24],
+	for q in [["东墙菜园", place * Vector3(16.2, 0.9, 1.2), Vector3(1.3, 0.6, 9), 12], ["西院菜园", place * Vector3(-13.5, 1.0, -9.5), Vector3(4.5, 0.6, 3), 14],
+			["玉米地", Vector3(-18, 1.6, -4), Vector3(19, 1.1, 9), 45], ["村路", Vector3(10, 0.9, 21.5), Vector3(42, 0.6, 2.8), 45], ["西墙外", Vector3(10, 1.0, 0), Vector3(8, 0.7, 12), 24],
 			["西北树林", Vector3(-95, 1.6, -5), Vector3(30, 1.2, 28), 60], ["村南树林", Vector3(-75, 1.6, 400), Vector3(55, 1.2, 28), 60], ["村南荒院", Vector3(190, 1.0, 400), Vector3(55, 0.7, 35), 60]]:
 		var pm := ParticleProcessMaterial.new()
 		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -395,7 +400,7 @@ func _smoke() -> void:
 	cv.add_point(Vector2(1, 3.2))
 	var ct := CurveTexture.new()
 	ct.curve = cv
-	var spots := [["东院灶台", Vector3(5.6, 5.3, -12.2)], ["西院炉子", Vector3(-5.6, 5.3, -12.3)]]
+	var spots := [["东院灶台", place * Vector3(5.6, 5.3, -12.2)], ["西院炉子", place * Vector3(-5.6, 5.3, -12.3)]]
 	var mouths := main.get_node_or_null("村子/烟囱口")
 	if mouths:
 		for i in range(0, mouths.get_child_count(), 2): spots.append(["邻居家%d" % (i / 2 + 1), mouths.get_child(i).position])
