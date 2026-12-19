@@ -3,6 +3,7 @@ extends Node
 ## 远行：布袋沟和呼和浩特市区之间。可以自己飞过去（真有 54 公里），也可以按 G 一下进城、回村。
 ## 离原点几十公里以后，数的精度不够，手边的东西会抖。所以人进城时把整个世界挪一下，让新华广场变成原点，
 ## 村子暂时从场景里拿掉；回村时再换回来。人在天上经过半路时换，看不出来。
+## 城市的家离新华广场也有六公里多，屋里离东西近，抖得更显眼，所以走近家时原点再挪到家楼下。
 
 signal notice(text: String)
 signal moved(in_city: bool)
@@ -11,6 +12,7 @@ signal moved(in_city: bool)
 @export var day_night: DayNight
 @export var dream: Dream
 @export var city: City
+@export var house: CityHome  ## 城市的家，按 J 回到楼下
 @export var wild: Node3D
 @export var village: Array[Node3D]  ## 人在城里时从场景里拿掉的东西
 @export var crickets: AudioStreamPlayer
@@ -21,8 +23,11 @@ signal moved(in_city: bool)
 
 const TO_CITY := 24000.0    # 离新华广场这么近，就换成城里的原点
 const TO_VILLAGE := 29000.0 # 离新华广场这么远，就换回村里的原点
+const TO_HOUSE := 900.0     # 离家这么近，原点挪到家楼下
+const OFF_HOUSE := 1500.0   # 离家这么远，挪回新华广场
 var in_city := false
 var _city_at: Vector3       # 新华广场在村子坐标里的位置，就是主场景里“市区”摆的地方
+var _base := Vector3.ZERO   # 人在城里时，原点在市区坐标里的哪儿：新华广场或家楼下
 var _home: Vector3          # 按 G 回村落在哪
 var _home_yaw := 0.0
 var _busy := false
@@ -64,10 +69,12 @@ func _ready() -> void:
 	add_child(layer)
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e.pressed and not e.echo and e.physical_keycode == KEY_G: go(not in_city)
+	if not e.pressed or e.echo: return
+	if e.physical_keycode == KEY_G: go(not in_city)
+	elif e.physical_keycode == KEY_J and house: go(true, house.get_node("家楼下"), "城市的家　呼和浩特东北　乘电梯上 13 层")
 
-## 一下子进城（true）或回村（false）
-func go(to_city: bool) -> void:
+## 一下子进城（true）或回村（false）。spot 是进城落在哪，不给就是新华广场
+func go(to_city: bool, spot: Node3D = null, words := "") -> void:
 	if _busy or player.locked: return
 	if dream.state != Dream.AWAKE:
 		notice.emit("梦里走不到城里")
@@ -81,7 +88,8 @@ func go(to_city: bool) -> void:
 			_home = player.global_position
 			_home_yaw = player.cam.rotation.y
 		_shift(true)
-		var spot := city.get_node("进城的地方") as Node3D
+		if spot == null: spot = city.get_node("进城的地方") as Node3D
+		_rebase(_base_for(city.to_local(spot.global_position)))
 		player.global_position = spot.global_position
 		player.look_to(spot.global_rotation.y, 0.06)
 	else:
@@ -93,7 +101,8 @@ func go(to_city: bool) -> void:
 	await get_tree().create_timer(0.4, false).timeout
 	player.locked = false
 	_place = ""
-	notice.emit("呼和浩特　新华广场　离布袋沟 %d 公里" % roundi(_flat(_city_at).length() / 1000) if to_city else "布袋沟")
+	if words: notice.emit(words)
+	else: notice.emit("呼和浩特　新华广场　离布袋沟 %d 公里" % roundi(_flat(_city_at).length() / 1000) if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 
@@ -106,7 +115,7 @@ func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
 
 ## 人在村子坐标里的位置，不管现在原点在哪
 func where() -> Vector3:
-	return player.global_position + (_city_at if in_city else Vector3.ZERO)
+	return player.global_position + (_city_at + _base if in_city else Vector3.ZERO)
 
 func _in_village() -> bool:
 	return not in_city and _flat(player.global_position).length() < 1500 and player.global_position.y < 60
@@ -121,6 +130,7 @@ func _physics_process(dt: float) -> void:
 	if player.riding == null or wild.is_ancestor_of(player.riding) or city.is_ancestor_of(player.riding):
 		if not in_city and d < TO_CITY: _shift(true)
 		elif in_city and d > TO_VILLAGE: _shift(false)
+		elif in_city: _rebase(_base_for(player.global_position + _base))
 	_bound()
 	_surround(false)
 	_look_t -= dt
@@ -131,7 +141,7 @@ func _physics_process(dt: float) -> void:
 # 人能走到多远
 func _bound() -> void:
 	var asleep := dream.state != Dream.AWAKE
-	player.center = _village_circle[0] if asleep else _flat(_city_at) * (-0.5 if in_city else 0.5)
+	player.center = _village_circle[0] if asleep else (_flat(_city_at) * -0.5 - _flat(_base) if in_city else _flat(_city_at) * 0.5)
 	player.max_radius = _village_circle[1] if asleep else 40000.0
 	player.max_height = _village_circle[2] if asleep else 4000.0
 
@@ -144,6 +154,7 @@ func arrange(v: bool) -> void:
 	_shift(v)
 
 func settle(d: Dictionary) -> void:
+	if in_city: _rebase(_base_for(player.global_position + _base))
 	_home = d.town_home
 	_home_yaw = d.town_home_yaw
 	_place = ""
@@ -152,9 +163,28 @@ func settle(d: Dictionary) -> void:
 	_surround(true)
 	if in_city: city.follow(player.global_position)
 
+# 市区坐标里的 p 处该用哪个原点。两个距离不一样，免得在边上来回换
+func _base_for(p: Vector3) -> Vector3:
+	if house == null: return Vector3.ZERO
+	var d := _flat(p - house.position).length()
+	return house.position if d < (TO_HOUSE if _base == Vector3.ZERO else OFF_HOUSE) else Vector3.ZERO
+
+# 人在城里时，把原点挪到市区坐标的 to 处
+func _rebase(to: Vector3) -> void:
+	if to == _base: return
+	player.global_position += _base - to
+	_base = to
+	city.position = -to
+	wild.position = -_city_at - to
+
+## 存档记市区坐标，跟原点挪没挪过无关
+func saved_position() -> Vector3:
+	return player.global_position + _base
+
 # 换原点。只挪位置，速度和视线不变
 func _shift(v: bool) -> void:
 	if v == in_city: return
+	_rebase(Vector3.ZERO)
 	in_city = v
 	player.global_position += -_city_at if v else _city_at
 	city.position = Vector3.ZERO if v else _city_at
@@ -178,7 +208,9 @@ func _surround(now: bool) -> void:
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
-	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
+	var indoors := in_city and house != null and house.indoors(player.global_position)
+	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
+	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = reach
 	crickets.stream_paused = town > 0.5
 	# 天空一改就要重算照到地上的光，变够多了才改
 	var near := 1.0 - smoothstep(5000, 22000, to.length())

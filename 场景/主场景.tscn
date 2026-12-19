@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" path="res://场景/市区.scn" id="14_shiqu"]
 [ext_resource type="PackedScene" path="res://场景/旷野.scn" id="15_kuangye"]
 [ext_resource type="Script" path="res://脚本/远行.gd" id="16_yuanxing"]
+[ext_resource type="PackedScene" path="res://场景/城市的家.tscn" id="20_chengjia"]
 
 [node name="主场景" type="Node3D" unique_id=1223739507]
 
@@ -110,7 +111,7 @@ spot = NodePath("../梦里的地方")
 [node name="市区" parent="." instance=ExtResource("14_shiqu")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7497.4, 0, -53545.1)
 
-[node name="远行" type="Node" parent="." node_paths=PackedStringArray("player", "day_night", "dream", "city", "wild", "village", "crickets")]
+[node name="远行" type="Node" parent="." node_paths=PackedStringArray("player", "day_night", "dream", "city", "wild", "village", "crickets", "house")]
 script = ExtResource("16_yuanxing")
 player = NodePath("../玩家")
 day_night = NodePath("../昼夜")
@@ -119,6 +120,7 @@ city = NodePath("../市区")
 wild = NodePath("../旷野")
 village = [NodePath("../村子"), NodePath("../东院"), NodePath("../西院"), NodePath("../点缀"), NodePath("../星河枕")]
 crickets = NodePath("../虫鸣")
+house = NodePath("../市区/城市的家")
 
 [node name="东院外皮卡" parent="旷野" instance=ExtResource("17_pickup")]
 transform = Transform3D(-0.09445582, 0, -0.9955291, 0, 1, 0, 0.9955291, 0, -0.09445582, 59, 0.05, 18.5)
@@ -137,3 +139,6 @@ transform = Transform3D(-0.09445582, 0, -0.9955291, 0, 1, 0, 0.9955291, 0, -0.09
 
 [node name="广场流星" parent="市区" instance=ExtResource("19_comet")]
 transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002, 104.17, 0.08, -94.72)
+
+[node name="城市的家" parent="市区" instance=ExtResource("20_chengjia")]
+transform = Transform3D(0.9982398, 0, 0.0593064, 0, 1, 0, -0.0593064, 0, 0.9982398, 4723.1, 0, -4399.3)

@@ -10,7 +10,8 @@ extends RefCounted
 ## 名字带 solid 的、墙和屋顶自带碰撞；别的东西用 col() 自己加一个碰撞盒。
 
 # 材质编号，与 着色器/材质.gdshaderinc 一致
-enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMIC, GLOW, ATLAS, STRAW, WOOL, CONCRETE, SOIL, TERRAIN, CLOTH, CORRUGATED, FLAT_TILE}
+enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMIC, GLOW, ATLAS, STRAW, WOOL, CONCRETE, SOIL, TERRAIN, CLOTH, CORRUGATED, FLAT_TILE,
+	GLOSS, WALL_TILE, FLOOR_TILE, GREY_WOOD, PAINT, SCREEN, QUILT, QUARTZ, CHROME, PICTURE}  # 这一行是楼房里的；PICTURE 用 资源/贴图/家贴画.png
 
 const C := {
 	brick = Color("aa705a"), brick2 = Color("9c6650"), white = Color("e4e0d6"), lime = Color("dcd6c6"), tile = Color("a05c47"), tile2 = Color("8a5846"),
@@ -30,7 +31,7 @@ static func home_xf() -> Transform3D:
 	var h: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/村子.json")).home
 	return Transform3D(Basis(Vector3.UP, -deg_to_rad(h.turn)), Vector3(h.at[0], 0, h.at[1]))
 
-const SURFACES := {solid = "实体", two = "叶与布", atlas = "贴画", glass = "玻璃"}
+const SURFACES := {solid = "实体", two = "叶与布", atlas = "贴画", glass = "玻璃", home = "家贴画"}
 
 var surf := {}   # 表面名 -> {p, n, c, u, s}
 var solids := [] # [Transform3D, 尺寸]
@@ -80,7 +81,7 @@ func v(p: Vector3, n: Vector3, c: Color, mat: int, u := 0.0, w := 0.0, sway := 0
 	# Godot 以顺时针为正面
 	if (_tri[1][0] - _tri[0][0]).cross(_tri[2][0] - _tri[0][0]).dot(_tri[0][1]) > 0:
 		q = [0, 2, 1]
-	var k := "glass" if mat < 0 else ("two" if mat in [LEAF, CLOTH] else ("atlas" if mat == ATLAS else "solid"))
+	var k := "glass" if mat < 0 else ("two" if mat in [LEAF, CLOTH] else ("atlas" if mat == ATLAS else ("home" if mat == PICTURE else "solid")))
 	if not surf.has(k):
 		surf[k] = {p = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), u = PackedVector2Array(), s = PackedVector2Array()}
 	var s: Dictionary = surf[k]

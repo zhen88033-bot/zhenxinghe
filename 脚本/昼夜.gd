@@ -44,6 +44,7 @@ var lamp_scale := 1.0:
 		if value == lamp_scale: return
 		lamp_scale = value
 		for lamp in _lamps: lamp[5] = -1.0
+		for lamp in _own_lamps: lamp[0].light_energy = lamp[1] * lamp_scale
 var cricket_gain_db := 0.0
 var show_fireflies := true
 var shadow_distance := 72.0  ## 在村里影子画到多远；进了城由 远行.gd 按比例放大
@@ -59,7 +60,8 @@ var _ambient_energy := 0.0
 var _fog_density := 0.0
 var _cricket_db := 0.0
 var _lamps := []   # [灯, 原来的亮度, 发光的网格, 原来的 glow, 这盏灯亮起来时的太阳高度, 现在的开度]
-var _probes := []  # [室内反射探针, 原来的环境光颜色, 原来的强度]
+var _own_lamps := []  # [自己有开关的灯, 原来的亮度]
+var _probes := []  # [室内反射探针, 原来的环境光颜色, 原来的强度, 环境光是不是它自己管]
 var _smoke_mat: StandardMaterial3D
 var _smoke_color: Color
 var _sky_at := INF
@@ -83,11 +85,14 @@ func _ready() -> void:
 	rng.seed = 7  # 每晚各家点灯的先后都一样
 	for l: Light3D in owner.find_children("*", "Light3D", true, false):
 		if l is DirectionalLight3D: continue
+		if l.is_in_group("自管灯"):  # 楼里的灯有自己的开关，白天也能开着
+			_own_lamps.append([l, l.light_energy])
+			continue
 		var mesh := l.get_parent() as GeometryInstance3D
 		var glow = mesh.get_instance_shader_parameter("glow") if mesh else null
 		_lamps.append([l, l.light_energy, mesh, 1.0 if glow == null else glow, rng.randf_range(LAMP_LOW + 0.3, LAMP_HIGH - 0.3), -1.0])
 	for p: ReflectionProbe in owner.find_children("*", "ReflectionProbe", true, false):
-		_probes.append([p, p.ambient_color, p.ambient_color_energy])
+		_probes.append([p, p.ambient_color, p.ambient_color_energy, p.is_in_group("自管灯")])
 	_copy_smoke()
 	_apply()
 
@@ -247,6 +252,7 @@ func _apply() -> void:
 		if q[2]: q[2].set_instance_shader_parameter("glow", q[3] * on * lamp_scale)
 	# 屋里：晚上是灯照的暖光，白天是窗外透进来的天光
 	for q in _probes:
+		if q[3]: continue  # 城市的家按灯和窗帘自己算
 		q[0].ambient_color = q[1].lerp(Color(0.96, 0.95, 0.92), day)
 		q[0].ambient_color_energy = lerpf(q[2], 0.4, day)
 

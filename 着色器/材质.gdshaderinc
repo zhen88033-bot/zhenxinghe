@@ -1,5 +1,6 @@
 // 农家院的程序化材质。顶点色 RGB 是底色，A 是材质编号：
 // 0 普通 1 红砖 2 抹灰 3 瓦 4 土 5 木 6 木板 7 金属 8 叶 9 铺地砖 10 瓷砖 11 发光 13 草 14 毛 15 水泥 16 菜地 17 大地 18 布 19 卷帘 20 远处房子的平面瓦（瓦垄用凹凸画）
+// 楼房里的：21 烤漆、塑料、瓷 22 墙砖 60×30 23 地砖 80×80 24 灰木纹板 25 墙漆 26 屏幕（自己发光，不管白天黑夜）27 绗缝的被面 28 石英石台面 29 不锈钢、镜子
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D village_mask : filter_linear_mipmap, repeat_disable, hint_default_black;  // 村庄图：到边界的距离，R 土巷 G 水泥路 B 踩实的土 A 村里
 uniform vec4 village_rect = vec4(-600.0, -620.0, 1400.0, 1400.0);
@@ -28,6 +29,10 @@ vec2 bond(vec2 uv,vec2 s,float m,float f){vec2 q=uv/s;q.x+=.5*mod(floor(q.y),2.)
 	vec2 mm=vec2(m)/s,fw=vec2(f)/s;vec2 e=smoothstep(mm*.3,mm+fw,r)*smoothstep(mm*.3,mm+fw,1.-r);
 	float k=e.x*e.y,fd=clamp(max(fw.x,fw.y)*1.3-.15,0.,1.);return vec2(mix(k,.82,fd),mix(h21(id),.5,fd));}
 
+// 对缝铺的砖：x 砖面 1 缝 0，y 这一块的随机数
+vec2 tile(vec2 uv,vec2 s,float m,float f){vec2 q=uv/s,id=floor(q),r=(.5-abs(q-id-.5))*s;float d=min(r.x,r.y);
+	float w=max(f,.0006);return vec2(mix(1.,clamp((d-m*.5)/w+.5,0.,1.),clamp(m/w,0.,1.)),h21(id+.5));}
+
 // 每种材质的高低起伏，单位米。q 是贴着表面的坐标（瓦用沿坡坐标）
 float height(int m,vec2 q,vec2 gx,vec2 gy,float f){
 	if(m==1)return bond(q,vec2(.25,.07),.011,f).x*.006+sm(q,.23,gx,gy).x*.0022+sm(q,.9,gx,gy).y*.0008;
@@ -47,6 +52,9 @@ float height(int m,vec2 q,vec2 gx,vec2 gy,float f){
 	if(m==17)return sm(q,.035,gx,gy).x*.020+sm(q,.23,gx,gy).x*.005+sm(q,.011,gx,gy).y*.02;
 	if(m==18)return sm(q,.05,gx,gy).x*.004+sin(q.x*900.)*sin(q.y*900.)*.0003*clamp(1.-f*700.,0.,1.);
 	if(m==19)return sin(q.y/.085*6.283)*.006;
+	if(m==22)return tile(q,vec2(.6,.3),.0035,f).x*.0016;
+	if(m==25)return sm(q,.9,gx,gy).x*.0005;
+	if(m==27){vec2 c=q/.11;float s=mod(floor(c.x),2.)*2.-1.;return abs(sin((c.y*2.+s*fract(c.x)*1.6+sin(c.x*2.)*.3)*3.1416))*.0045;}
 	return 0.;
 }
 void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out float gl,out vec3 em){
@@ -116,6 +124,15 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 		float pk=yard?1.:max(road,soil)*.9*(1.-pave);a=mix(a,vec3(.25,.22,.185)*(.5+.8*fract(pb.y*91.)),peb*pk*.7);}
 	else if(m==18){a*=.84+.10*nF.x+.2*nM.x;}
 	else if(m==19){float q=uv.y/.085,fd=clamp(f/.085*1.4-.2,0.,1.);a*=mix(.72+.32*sin(q*6.283),.8,fd)*(.8+.3*nB.x);gl=.5;}
+	else if(m==21){a*=.97+.05*nM.x;gl=.85;}
+	else if(m==22){vec2 b=tile(uv,vec2(.6,.3),.0035,f);float vein=smoothstep(.10,.0,abs(nM.x-.5+(nF.y-.5)*.25));a*=.90+.10*nM.y+.05*b.y+.06*nF.x;a=mix(a,a*vec3(.90,.87,.83),vein*.5);a=mix(a*vec3(.60,.56,.50),a,b.x);gl=.88*b.x;}
+	else if(m==23){vec2 b=tile(uv,vec2(.8),.003,f);a*=.93+.08*nM.x+.04*b.y+.03*nF.x;a=mix(a*vec3(.34,.30,.26),a,b.x);gl=.92*b.x;}
+	else if(m==24){float g1=texture(noise_tex,vec2(uv.x*1.6,uv.y*.05)).x,g2=texture(noise_tex,vec2(uv.x*.5,uv.y*.02)+.4).y;a*=.72+.34*g1+.24*g2;gl=.35;}
+	else if(m==25){a*=.965+.05*nM.x;gl=.08;}
+	else if(m==26){em=a*tuv.x;a*=.1;gl=.8;}
+	else if(m==27){a*=.90+.16*nM.x;}
+	else if(m==28){a*=.93+.12*nF.x;a=mix(a,a*.72,smoothstep(.66,.74,texture(noise_tex,uv*1.7).y)*clamp(1.-f*220.,0.,1.));gl=.7;}
+	else if(m==29){gl=1.05;}
 	float k=clamp(1.6-f*(m==20||m==3?14.:55.),0.,1.);
 	if(k>0.&&m!=0&&m!=8&&m!=11){
 		vec2 q=m==3||m==20?tuv:uv,gx=dFdx(q),gy=dFdy(q);float e=max(.0012,.6*max(length(gx),length(gy)));

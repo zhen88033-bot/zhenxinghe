@@ -43,9 +43,10 @@ static func _valid(d: Dictionary) -> bool:
 		if not key is String or not d.trikes[key] is Transform3D or not d.trikes[key].is_finite(): return false
 	for key in d.doors:
 		if not key is String or not d.doors[key] is bool: return false
+	if not d.get("lift", Vector3.ZERO) is Vector3 or not d.get("lift", Vector3.ZERO).is_finite(): return false  # 旧存档没有这一项
 	return true
 
-# 场景里的门和车辆，按路径取名。人在城里时村子不在场景里，也要算上
+# 场景里的门和车辆，按路径取名。电灯开关和窗帘也有 is_open，跟门记在一起。人在城里时村子不在场景里，也要算上
 static func _things(scene: Node, travel: Travel) -> Dictionary:
 	var roots := scene.get_children()
 	for n in travel.village:
@@ -53,8 +54,8 @@ static func _things(scene: Node, travel: Travel) -> Dictionary:
 	var r := {"doors": {}, "trikes": {}}
 	for root in roots:
 		for n in [root] + root.find_children("*", "PhysicsBody3D", true, false):
-			if not (n is Door or n is DriveVehicle): continue
-			r["doors" if n is Door else "trikes"][str(root.name) if n == root else "%s/%s" % [root.name, root.get_path_to(n)]] = n
+			if not (n is Door or n is DriveVehicle or n is LampSwitch or n is Curtain): continue
+			r["trikes" if n is DriveVehicle else "doors"][str(root.name) if n == root else "%s/%s" % [root.name, root.get_path_to(n)]] = n
 	return r
 
 static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
@@ -66,7 +67,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	var doors: Dictionary = things.doors
 	var trikes: Dictionary = things.trikes
 	var snapshot := {
-		"version": VERSION, "position": p.global_position,
+		"version": VERSION, "position": travel.saved_position(),
 		"look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
 		"speed": p.fly_speed, "flying": p.flying,
 		"hour": day._awake_hour if asleep else day.hour, "running": day.running,
@@ -75,6 +76,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 		"riding": trikes.find_key(p.riding) if p.riding else "", "lamp": p.riding != null and p.riding.lamp,
 	}
 	snapshot.merge(travel.snapshot())
+	if travel.house: snapshot.lift = travel.house.lift.snapshot()
 	for key in doors: doors[key] = doors[key].is_open
 	for key in trikes: trikes[key] = trikes[key].transform
 	snapshot.doors = doors
@@ -112,6 +114,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])
 		travel.arrange(d.in_city)
 		p.global_position = d.position
+		if travel.house: travel.house.lift.restore(d.get("lift", Vector3(0, 0, -1)))
 		p.look_to(d.look.x, d.look.y)
 		p.fly_speed = d.speed
 		p.flying = d.flying

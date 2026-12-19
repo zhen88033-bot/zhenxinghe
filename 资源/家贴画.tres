@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/家贴画.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://资源/贴图/家贴画.png" id="2_atlas"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/atlas = ExtResource("2_atlas")

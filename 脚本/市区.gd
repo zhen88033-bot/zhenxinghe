@@ -12,6 +12,30 @@ var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _at := Vector2i.MAX
 
+## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
+func clear_site(at: Transform3D, half: Vector2) -> void:
+	var back := at.affine_inverse()
+	var taken := func(p: Vector3) -> bool:
+		var q := back * p
+		return absf(q.x) < half.x and absf(q.z) < half.y
+	for group in ["楼", "平房", "树", "路灯"]:
+		for mi: MultiMeshInstance3D in get_node(group).get_children():
+			var mm := mi.multimesh
+			if not (mi.transform * mm.custom_aabb).grow(half.length()).has_point(Vector3(at.origin.x, 1, at.origin.z)): continue
+			for i in mm.instance_count:
+				var t := mm.get_instance_transform(i)
+				if taken.call(mi.transform * t.origin): mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+	var k := Vector2i(floori(at.origin.x / chunk), floori(at.origin.z / chunk))
+	for x in range(k.x - 1, k.x + 2):
+		for z in range(k.y - 1, k.y + 2):
+			var c := Vector2i(x, z)
+			if not boxes.has(c): continue
+			var b: PackedFloat32Array = boxes[c]
+			var keep := PackedFloat32Array()
+			for i in range(0, b.size(), 7):
+				if not taken.call(Vector3(b[i], 0, b[i + 1])): keep.append_array(b.slice(i, i + 7))
+			if keep.size() != b.size(): boxes[c] = keep
+
 ## 脚本/远行.gd 每个物理帧告诉它人在哪
 func follow(p: Vector3) -> void:
 	var q := to_local(p)
