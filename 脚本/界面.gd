@@ -4,6 +4,7 @@ extends CanvasLayer
 @export var player: Player
 @export var day_night: DayNight
 @export var dream: Dream
+@export var travel: Travel
 var _help_t := 14.0
 var _msg_t := 0.0
 var _zone := ""
@@ -18,9 +19,13 @@ func _ready() -> void:
 	player.notice.connect(say)
 	day_night.notice.connect(say)
 	player.fly_changed.connect(func(_f): _help(8))
+	player.ride_changed.connect(func(v): _help(12 if v else 0))
 	if dream:
 		dream.notice.connect(say)
 		dream.changed.connect(func(_d): _help(12))
+	if travel:
+		travel.notice.connect(say)
+		travel.moved.connect(func(_c): _help(8))
 	_help(14)
 	_pause(false)
 	$幕布.visible = true
@@ -33,8 +38,9 @@ func _ready() -> void:
 
 func _help(sec: float) -> void:
 	_help_t = sec
-	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间"
-	$按键.text = "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
+	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间    " + ("[G] 回村" if travel and travel.in_city else "[G] 进城")
+	$按键.text = "[W] 走    [S] 刹车、倒车    [A D] 拐弯    [Shift] 加油门    [空格] 急刹    [L] 车灯    [E] 停稳下车、开关门    " + more if player.riding \
+		else "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
 		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    " + more + "    [M] 声音    [H] 隐藏提示    [Esc] 暂停"
 
 func say(s: String, sec := 2.6) -> void:

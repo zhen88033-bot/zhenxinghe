@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/街道.gdshader" id="1_n15u5"]
+[ext_resource type="Texture2D" path="res://资源/贴图/噪声.res" id="2_qg28o"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_n15u5")
+shader_parameter/noise_tex = ExtResource("2_qg28o")

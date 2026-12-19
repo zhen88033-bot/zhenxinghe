@@ -162,6 +162,11 @@ func sky_turn() -> Basis:
 		Vector3(cos(t), cos(lat) * sin(t), sin(lat) * sin(t)),
 		Vector3(0, sin(lat), -cos(lat)))
 
+# 城里的窗户还有几成亮着：晚上都在家，半夜只剩零星几家，天快亮又有人起来
+func _city_lights() -> float:
+	var h := fposmod(hour - 12.0, 24.0)  # 从晌午数起
+	return lerpf(1.0, 0.12, smoothstep(10.0, 14.0, h)) + 0.35 * smoothstep(17.0, 18.5, h)
+
 func _color(key: String) -> Color:
 	var hs: Array = COLORS.height
 	var cs: Array = COLORS[key]
@@ -195,6 +200,7 @@ func _apply() -> void:
 	RenderingServer.global_shader_parameter_set("star_dream", dream)
 	RenderingServer.global_shader_parameter_set("sky_turn", sky_turn())
 	RenderingServer.global_shader_parameter_set("lamp_night", 1.0 - smoothstep(LAMP_LOW, LAMP_HIGH, sun_height))
+	RenderingServer.global_shader_parameter_set("city_lights", _city_lights())
 	_send("day_sun", _color("sun") * smoothstep(-2.5, 6.0, sun_height))
 	var cloud := _color("cloud")
 	_send("day_cloud", cloud)

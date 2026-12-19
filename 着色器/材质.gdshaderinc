@@ -99,6 +99,7 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 		fl*=.74+.30*rows+.22*(nM.x-.5)+.34*gM.x;
 		vec2 be=cs*.5-abs(fp);fl=mix(fl,vec3(.030,.044,.018)*(.6+.8*nM.y),smoothstep(1.9,.7,min(be.x,be.y)+(nM.y-.5)*1.1)*.8);
 		vec4 mk=(texture(village_mask,(w-village_rect.xy)/village_rect.zw)-.5)*16.;
+		vec2 mo=abs((w-village_rect.xy)/village_rect.zw-.5);if(max(mo.x,mo.y)>.499)mk=vec4(-8.);  // 村庄图以外没有村路，不然边上的路会一直拖出去
 		float field=1.-smoothstep(-3.,1.5,mk.a+(nM.x-.5)*5.);
 		// 土巷：两道车辙，中间一溜草
 		float road=smoothstep(-.7,.6,mk.r+(nM.x-.5)*1.3+(nF.x-.5)*.5);

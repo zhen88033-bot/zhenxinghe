@@ -1,0 +1,7 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/楼房.gdshader" id="1_45h4q"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_45h4q")

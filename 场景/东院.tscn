@@ -69,7 +69,8 @@
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_大门.res" id="68_gmnvu"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_大门右扇.res" id="69_qrqni"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_春联.res" id="70_vhp1j"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_车库_三轮车.res" id="73_kbmi0"]
+[ext_resource type="PackedScene" path="res://物件/三轮车.tscn" id="73_kbmi0"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车_麻袋.res" id="73_madai"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_草房_散草.res" id="76_1dpac"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_草房_草叉.res" id="77_msq1b"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_草房_草房门.res" id="77_nlie8"]
@@ -253,9 +254,6 @@ size = Vector3(0.49, 1.97, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_w08v7"]
 size = Vector3(0.49, 1.97, 0.1)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_pf7n7"]
-size = Vector3(1.3, 1.05, 3.2)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1dpac"]
 size = Vector3(1.31, 2.32, 0.1)
@@ -1266,15 +1264,9 @@ instance_shader_parameters/glow = 7.0
 light_energy = 0.85
 omni_range = 10.0
 
-[node name="三轮车" type="MeshInstance3D" parent="大门" unique_id=2114632348]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.62, 0.06, 11.75)
-mesh = ExtResource("73_kbmi0")
-
-[node name="碰撞" type="StaticBody3D" parent="大门/三轮车" unique_id=971460296]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="大门/三轮车/碰撞" unique_id=1252665514]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.475, 0)
-shape = SubResource("BoxShape3D_pf7n7")
+[node name="三轮车" parent="大门" unique_id=2114632348 instance=ExtResource("73_kbmi0")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 11.62, 0.06, 11.75)
+cargo = ExtResource("73_madai")
 
 [node name="大门" type="AnimatableBody3D" parent="大门" unique_id=594407842 node_paths=PackedStringArray("other_leaf")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.995, 0.08, 14)

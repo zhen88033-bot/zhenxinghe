@@ -338,13 +338,12 @@ func _straw_room() -> void:
 
 # 大门开在南房东头：朝院里敞着的门洞，红漆大门在最里头，三轮车就停在门洞里。这儿没有车库
 func _main_gate() -> void:
-	var trike := yard.get_node_or_null("车库/三轮车") as Node3D
-	if trike:
-		trike.owner = null
-		for c in trike.find_children("*", "", true, false): c.owner = null
-		trike.get_parent().remove_child(trike)
-		_parent("大门").add_child(trike)
-		_own(trike)
+	_drop("大门/三轮车")  # 换成能骑的，车头朝院里
+	var trike: Trike = load("res://物件/三轮车.tscn").instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+	trike.rotation.y = PI / 2
+	trike.cargo = load("res://资源/网格/物件_三轮车_麻袋.res")
+	_parent("大门").add_child(trike)
+	trike.owner = yard
 	for p in ["车库", "地名/车库", "大门/门楼", "东围墙南段", "院墙东南角"]: _drop(p)
 	_move("大门/三轮车", Vector3(11.62, 0.06, 11.75))  # 靠西墙停，东边留出走道
 	_move("大门/灯", Vector3(12.95, 2.42, 12.0))

@@ -1,0 +1,24 @@
+shader_type spatial;
+// 市区和旷野里的路。UV=(离路中心多远, 沿路走了多远)，UV2=(半宽, 1 单行 0 双向)，顶点色 r=有没有路灯，g=1 是桥的侧面
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+global uniform float lamp_night;
+void fragment(){
+	float x=UV.x,l=UV.y,hw=UV2.x,f=fwidth(x)+1e-4,fl=fwidth(l)+1e-4;
+	vec4 n=texture(noise_tex,vec2(x,l)*.019),m=texture(noise_tex,vec2(x,l)*.13);
+	vec3 a=vec3(.052,.052,.055)*(.75+.35*n.x+.25*m.y);
+	float far=clamp(f*3.-.4,0.,1.);
+	// 车道线、边线；双向的路中间画黄线
+	float lw=3.5,half_n=max(1.,floor(UV2.y>.5?hw*2./lw:hw/lw)),q=UV2.y>.5?(x+hw)/(hw*2.)*half_n:abs(x)/hw*half_n;
+	float w=UV2.y>.5?hw*2./half_n:hw/half_n,d=abs(q-floor(q+.5))*w;
+	float dash=mix(step(fract(l/9.),.45),.45,clamp(fl*.3-.2,0.,1.));
+	float edge=step(hw-.45,abs(x))*step(abs(x),hw-.28),inner=step(.5,q)*step(q,half_n-.5);
+	float mark=max(smoothstep(.09+f,.06,d)*dash*inner,edge)*(1.-far)*(hw>3.9?1.:0.);
+	a=mix(a,vec3(.50),mark*.8);
+	if(UV2.y<.5&&hw>3.9)a=mix(a,vec3(.50,.32,.05),smoothstep(.12+f,.10,abs(abs(x)-.16))*(1.-far)*.85);
+	a=mix(a,vec3(.16,.155,.145),smoothstep(hw-.22,hw-.16,abs(x)));
+	if(COLOR.g>.5)a=vec3(.24,.235,.225)*(.7+.5*n.x);
+	// 路灯照在地上一团一团的光
+	float s=x>0.?0.:.5,z=(fract(l/40.+s)-.5)*40.;vec2 e=vec2((hw-1.5-abs(x))/7.5,z/14.);
+	float pool=mix(exp(-dot(e,e)),.42,clamp(fl*.06-.15,0.,1.));
+	EMISSION=(a+.015)*vec3(1.,.60,.28)*(.12+1.25*pool)*COLOR.r*lamp_night;
+	ALBEDO=a;ROUGHNESS=.88;SPECULAR=.25;}

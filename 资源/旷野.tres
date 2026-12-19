@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/旷野.gdshader" id="1_d5d44"]
+[ext_resource type="Texture2D" path="res://资源/贴图/噪声.res" id="2_jlnek"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_d5d44")
+shader_parameter/noise_tex = ExtResource("2_jlnek")
+shader_parameter/village_rect = Vector4(-600, -620, 1400, 1400)
+shader_parameter/home_at = Vector4(0, 0, 1, 0)
+shader_parameter/yard_rect = Vector4(-20, -14, 18, 14)
+shader_parameter/offset = Vector2(0, 0)

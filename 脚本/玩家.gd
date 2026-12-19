@@ -5,10 +5,12 @@ extends CharacterBody3D
 signal hint(text: String)
 signal notice(text: String)
 signal fly_changed(flying: bool)
+signal ride_changed(riding: bool)
 
 @export var walk_speed := 2.6
 @export var run_speed := 5.4
 @export var fly_speed := 9.0
+@export var max_fly_speed := 1500.0  ## 滚轮能调到多快。飞去城里有 54 公里，要快才行
 @export var mouse_sense := 0.00215
 @export var max_height := 420.0
 @export var max_radius := 620.0
@@ -16,6 +18,7 @@ signal fly_changed(flying: bool)
 
 const STEP := 0.42
 var flying := false
+var riding: Trike  ## 正骑着的三轮车
 var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能互动：门、枕头
 var locked := false: set = set_locked  ## 躺下、入梦时不听使唤，镜头由 枕河.gd 管
 var _yaw := 0.0
@@ -23,6 +26,9 @@ var _pitch := 0.0
 var _bob := 0.0
 var _cam_y := 0.0
 var _drop := 0.0  # 上台阶后镜头平滑跟上
+var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
+var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
+var _reach: Vector3  # 站着时够得着多远
 @onready var cam: Camera3D = $镜头
 @onready var ray: RayCast3D = $镜头/视线
 @onready var steps: AudioStreamPlayer = $脚步
@@ -33,6 +39,7 @@ func _ready() -> void:
 	rotation.y = 0
 	_pitch = cam.rotation.x
 	_cam_y = cam.position.y
+	_reach = ray.target_position
 	_look()
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -44,17 +51,24 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
 		elif flying and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			fly_speed = clampf(fly_speed * (1.15 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1 / 1.15), 2, 80)
+			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
+			var step := 1.4 if fly_speed > (70.0 if up else 100.0) else 1.15  # 慢的时候细调，快的时候大步调
+			fly_speed = clampf(fly_speed * (step if up else 1 / step), 2, max_fly_speed)
 			notice.emit("飞行速度 %d 米/秒" % roundi(fly_speed))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_F: set_flying(not flying)
-			KEY_E: if target: target.use()
-			KEY_SPACE: if not flying and is_on_floor(): velocity.y = 4.6
+			KEY_F: if riding == null: set_flying(not flying)
+			KEY_E:
+				if target: target.use()
+				elif riding: riding.leave()
+			KEY_L: if riding: riding.lamp = not riding.lamp
+			KEY_SPACE: if not flying and riding == null and is_on_floor(): velocity.y = 4.6
 
 func set_flying(v: bool) -> void:
 	flying = v
-	if v: velocity.y = 3.2
+	if v:
+		velocity.y = 3.2
+		fly_speed = minf(fly_speed, 80)  # 上回飞得再快，起飞也从慢的开始
 	fly_changed.emit(v)
 	notice.emit("起飞" if v else "落下")
 
@@ -63,11 +77,47 @@ func set_locked(v: bool) -> void:
 	set_physics_process(not v)
 	velocity = Vector3.ZERO
 	if v:
+		if riding: riding.release()
 		target = null
 		hint.emit("")
 	else:
 		_drop = 0.0
+		_slip = Vector3.ZERO
 		cam.position = Vector3(0, _cam_y, 0)
+
+## 骑上三轮车；之后由车带着走，视线照样能转
+func ride(t: Trike) -> void:
+	if flying: set_flying(false)
+	riding = t
+	velocity = Vector3.ZERO
+	_drop = 0.0
+	_slip = cam.global_position - t.eye()
+	_swing = Vector2(angle_difference(_yaw, t.yaw()), -0.2 - _pitch)  # 稍低头，看得见车把
+	ray.add_exception(t)
+	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
+	ride_changed.emit(true)
+
+func get_off(to: Vector3) -> void:
+	_slip = cam.global_position - to - Vector3.UP * _cam_y
+	global_position = to
+	cam.position = Vector3(0, _cam_y, 0) + _slip
+	riding = null
+	ray.clear_exceptions()
+	ray.target_position = _reach
+	ride_changed.emit(false)
+
+func _ride_move(f: float, s: float, brake: bool, run: bool, dt: float) -> void:
+	var y := riding.yaw()
+	riding.drive(f, s, brake, run, dt)
+	var k := 1 - exp(-dt * 7)
+	_yaw += angle_difference(y, riding.yaw()) + _swing.x * k
+	_pitch += _swing.y * k
+	_swing -= _swing * k
+	_slip -= _slip * k
+	global_position = riding.eye() - Vector3.UP * _cam_y
+	cam.position = Vector3(0, _cam_y, 0) + _slip
+	_look()
+	_find_target()
 
 ## 站着时眼睛的位置
 func eye() -> Vector3:
@@ -87,7 +137,8 @@ func _key(k: Key) -> float:
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
-	step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0, dt)
+	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, _key(KEY_SHIFT) > 0, dt)
+	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0, dt)
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var b := cam.basis
@@ -105,12 +156,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		velocity.z = lerpf(velocity.z, w.z, k)
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
 		if not _step_up(dt): move_and_slide()
-	var r := Vector2(global_position.x, global_position.z) - center
-	if r.length() > max_radius:
-		r = r.normalized() * max_radius + center
-		global_position.x = r.x
-		global_position.z = r.y
-	global_position.y = minf(global_position.y, max_height)
+	global_position = bounded(global_position)
 	var sp := Vector2(velocity.x, velocity.z).length()
 	var bob := 0.0
 	if is_on_floor() and not flying and sp > 0.4:
@@ -121,8 +167,19 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 			steps.play()
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
-	cam.position.y = _cam_y + bob - _drop
+	_slip *= exp(-dt * 7)
+	cam.position = Vector3(0, _cam_y + bob - _drop, 0) + _slip
 	_find_target()
+
+## 走不出去的边界
+func bounded(p: Vector3) -> Vector3:
+	var r := Vector2(p.x, p.z) - center
+	if r.length() > max_radius:
+		r = r.normalized() * max_radius + center
+		p.x = r.x
+		p.z = r.y
+	p.y = minf(p.y, max_height)
+	return p
 
 # 迈上门槛、台阶这类不高的坎
 func _step_up(dt: float) -> bool:
@@ -153,6 +210,7 @@ func _find_target() -> void:
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D
-	if d and not d.has_method("use"): d = null
+	if d and (not d.has_method("use") or riding and not d is Door): d = null  # 坐在车上只管开关门
 	target = d
-	hint.emit("" if d == null else d.prompt())
+	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
+	else: hint.emit("" if d == null else d.prompt())

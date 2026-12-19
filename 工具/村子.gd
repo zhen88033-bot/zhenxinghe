@@ -776,22 +776,7 @@ func _props() -> void:
 			s.tube(Vector3(x, y, s.rnd(-0.55, -0.42)), Vector3(x + s.rnd(-0.04, 0.04), y, s.rnd(0.42, 0.55)), s.rnd(0.07, 0.1), s.rnd(0.06, 0.09), 6, Shaper.WOOD, s.vary(Shaper.C.wood, 0.25), true, Shaper.WOOD, Color("c09a6a"))
 	s.col(-1.45, 0, -0.5, 1.45, 1.05, 0.5)
 	_prop("柴垛", s)
-	# 农用三轮车，车头朝 +x
-	s = Shaper.new(32)
-	var blue := Color("2f62a0")
-	for k: float in [-0.55, 0.55]:
-		s.tube(Vector3(-0.75, 0.3, k - 0.06), Vector3(-0.75, 0.3, k + 0.06), 0.3, 0.3, 14, Shaper.PLAIN, Color("1b1a19"), true)
-		s.tube(Vector3(-0.75, 0.3, k - 0.07), Vector3(-0.75, 0.3, k + 0.07), 0.14, 0.14, 10, Shaper.METAL, Shaper.C.steel, true)
-	s.tube(Vector3(1.15, 0.28, -0.05), Vector3(1.15, 0.28, 0.05), 0.28, 0.28, 14, Shaper.PLAIN, Color("1b1a19"), true)
-	s.box(-1.45, 0.55, -0.6, 0.1, 0.62, 0.6, Shaper.PLANK, Shaper.C.wood)
-	for q in [[-1.45, -0.6, 0.1, -0.56], [-1.45, 0.56, 0.1, 0.6], [-1.45, -0.6, -1.41, 0.6], [0.06, -0.6, 0.1, 0.6]]: s.box(q[0], 0.62, q[1], q[2], 0.95, q[3], Shaper.METAL, blue)
-	s.box(0.2, 0.62, -0.28, 0.62, 0.76, 0.28, Shaper.PLAIN, Color("26221f"))
-	s.box(0.15, 0.35, -0.22, 0.85, 0.6, 0.22, Shaper.METAL, blue)
-	s.tube(Vector3(1.15, 0.28, 0), Vector3(0.92, 1.12, 0), 0.035, 0.03, 6, Shaper.METAL, Shaper.C.steel)
-	s.tube(Vector3(0.88, 1.1, -0.36), Vector3(0.88, 1.1, 0.36), 0.018, 0.018, 6, Shaper.METAL, Shaper.C.black, true)
-	s.ell(Vector3(1.04, 0.88, 0), Vector3(0.07, 0.09, 0.09), 8, 6, Shaper.METAL, Shaper.C.alu)
-	s.col(-1.45, 0, -0.6, 1.3, 1.0, 0.6)
-	_prop("三轮车", s)
+	# 三轮车能骑，单独由 工具/三轮车.gd 造
 	# 晾衣绳
 	s = Shaper.new(33)
 	for x: float in [-2.0, 2.0]: s.tube(Vector3(x, 0, 0), Vector3(x, 1.85, 0), 0.035, 0.03, 6, Shaper.WOOD, Shaper.C.wood)

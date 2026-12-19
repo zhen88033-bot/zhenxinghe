@@ -1,0 +1,187 @@
+class_name Travel
+extends Node
+## 远行：布袋沟和呼和浩特市区之间。可以自己飞过去（真有 54 公里），也可以按 G 一下进城、回村。
+## 离原点几十公里以后，数的精度不够，手边的东西会抖。所以人进城时把整个世界挪一下，让新华广场变成原点，
+## 村子暂时从场景里拿掉；回村时再换回来。人在天上经过半路时换，看不出来。
+
+signal notice(text: String)
+signal moved(in_city: bool)
+
+@export var player: Player
+@export var day_night: DayNight
+@export var dream: Dream
+@export var city: City
+@export var wild: Node3D
+@export var village: Array[Node3D]  ## 人在城里时从场景里拿掉的东西
+@export var crickets: AudioStreamPlayer
+@export_group("眺望")
+@export var open_fog := 0.00012     ## 出了村子，雾有多浓：越小看得越远
+@export var open_far := 60000.0     ## 出了村子，最远画到多少米
+@export var city_shadow := 420.0    ## 城里影子画到多远
+
+const TO_CITY := 24000.0    # 离新华广场这么近，就换成城里的原点
+const TO_VILLAGE := 29000.0 # 离新华广场这么远，就换回村里的原点
+var in_city := false
+var _city_at: Vector3       # 新华广场在村子坐标里的位置，就是主场景里“市区”摆的地方
+var _home: Vector3          # 按 G 回村落在哪
+var _home_yaw := 0.0
+var _busy := false
+var _env: Environment
+var _fog := 0.0
+var _far := 0.0
+var _shadow := 0.0
+var _near := -1.0
+var _toward := Vector2.ZERO
+var _place := ""
+var _mark := -1
+var _look_t := 0.0
+var _curtain: ColorRect
+var _village_circle: Array  # 玩家原来的活动范围，梦里还用它
+
+func _ready() -> void:
+	_city_at = city.position
+	_home = player.position
+	_home_yaw = player.cam.rotation.y
+	_env = day_night.world.environment  # 昼夜 已经换成了副本，改它不动资源文件
+	_fog = _env.fog_density
+	_far = player.cam.far
+	_shadow = day_night.sunlight.directional_shadow_max_distance
+	_village_circle = [player.center, player.max_radius, player.max_height]
+	_floor(false)
+	_curtain = ColorRect.new()
+	_curtain.color = Color.BLACK
+	_curtain.modulate.a = 0.0
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var layer := CanvasLayer.new()
+	layer.layer = 0
+	layer.add_child(_curtain)
+	add_child(layer)
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.pressed and not e.echo and e.physical_keycode == KEY_G: go(not in_city)
+
+## 一下子进城（true）或回村（false）
+func go(to_city: bool) -> void:
+	if _busy or player.locked: return
+	if dream.state != Dream.AWAKE:
+		notice.emit("梦里走不到城里")
+		return
+	_busy = true
+	if player.flying: player.set_flying(false)
+	player.locked = true
+	await _fade(1.0, 0.7)
+	if to_city:
+		if _in_village():
+			_home = player.global_position
+			_home_yaw = player.cam.rotation.y
+		_shift(true)
+		var spot := city.get_node("进城的地方") as Node3D
+		player.global_position = spot.global_position
+		player.look_to(spot.global_rotation.y, 0.06)
+	else:
+		_shift(false)
+		player.global_position = _home
+		player.look_to(_home_yaw, 0.0)
+	_surround(true)
+	city.follow(player.global_position)
+	await get_tree().create_timer(0.4, false).timeout
+	player.locked = false
+	_place = ""
+	notice.emit("呼和浩特　新华广场　离布袋沟 %d 公里" % roundi(_flat(_city_at).length() / 1000) if to_city else "布袋沟")
+	await _fade(0.0, 1.2)
+	_busy = false
+
+func _fade(a: float, sec: float) -> void:
+	var tw := create_tween()
+	tw.tween_property(_curtain, "modulate:a", a, sec)
+	await tw.finished
+
+func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
+
+## 人在村子坐标里的位置，不管现在原点在哪
+func where() -> Vector3:
+	return player.global_position + (_city_at if in_city else Vector3.ZERO)
+
+func _in_village() -> bool:
+	return not in_city and _flat(player.global_position).length() < 1500 and player.global_position.y < 60
+
+func _physics_process(dt: float) -> void:
+	if in_city: city.follow(player.global_position)
+	if _busy: return
+	if dream.state != Dream.AWAKE:  # 梦里只有村子
+		player.center = _village_circle[0]
+		player.max_radius = _village_circle[1]
+		player.max_height = _village_circle[2]
+		return
+	var d := _flat(where() - _city_at).length()
+	if player.riding == null:  # 骑着村里的三轮车就不换，车是村子里的东西
+		if not in_city and d < TO_CITY: _shift(true)
+		elif in_city and d > TO_VILLAGE: _shift(false)
+	player.center = _flat(_city_at) * (-0.5 if in_city else 0.5)
+	player.max_radius = 40000.0
+	player.max_height = 4000.0
+	_surround(false)
+	_look_t -= dt
+	if _look_t < 0:
+		_look_t = 0.5
+		_tell()
+
+# 换原点。只挪位置，速度和视线不变
+func _shift(v: bool) -> void:
+	if v == in_city: return
+	in_city = v
+	player.global_position += -_city_at if v else _city_at
+	city.position = Vector3.ZERO if v else _city_at
+	wild.position = -_city_at if v else Vector3.ZERO
+	for n in village:
+		if v: get_parent().remove_child(n)
+		else: get_parent().add_child(n)
+	_floor(v)
+	moved.emit(v)
+
+# 平地有多高：城里踩在路面上，村里略低一点，不和村子自己的地面打架
+func _floor(v: bool) -> void:
+	(wild.get_node("碰撞/平地") as CollisionShape3D).shape.plane = Plane(Vector3.UP, 0.08 if v else -0.05)
+
+# 雾、能看多远、影子、天边的灯火，都跟着人离村子和城多远慢慢变
+func _surround(now: bool) -> void:
+	var p := _flat(where())
+	var away := smoothstep(700, 4500, p.length())
+	var up := clampf(player.global_position.y / 2500.0, 0, 1)  # 飞得高，空气清
+	_env.fog_density = lerpf(_fog, open_fog * (1.0 - 0.55 * up), away)
+	player.cam.far = lerpf(_far, open_far, away)
+	var to := _flat(_city_at) - p
+	var town := 1.0 - smoothstep(9000, 16000, to.length())
+	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = lerpf(_shadow, city_shadow + 3200.0 * up, town)
+	crickets.stream_paused = town > 0.5
+	# 天空一改就要重算照到地上的光，变够多了才改
+	var near := 1.0 - smoothstep(5000, 22000, to.length())
+	var dir := to.normalized()
+	if now or absf(near - _near) > 0.03 or (near < 1 and dir.dot(_toward) < 0.9995):
+		_near = near
+		_toward = dir
+		_env.sky.sky_material.set_shader_parameter("city_near", near)
+		_env.sky.sky_material.set_shader_parameter("city_dir", dir)
+
+# 路过哪个村子就说哪个村子；远了报一声还有多少公里
+func _tell() -> void:
+	var p := _flat(where())
+	var d := p.distance_to(_flat(_city_at))
+	if p.length() < 1700 or d < 9000:
+		_mark = -1
+		_place = ""
+		return
+	var best := ""
+	if player.global_position.y < 500:
+		var spots: PackedVector2Array = wild.get_meta("spots")
+		var near := 420.0
+		for i in spots.size():
+			if spots[i].distance_to(p) < near:
+				near = spots[i].distance_to(p)
+				best = wild.get_meta("names")[i]
+	var mark := int(d / 5000)
+	if best and best != _place: notice.emit(best)
+	elif mark != _mark: notice.emit("离新华广场 %d 公里　离布袋沟 %d 公里" % [roundi(d / 1000), roundi(p.length() / 1000)])
+	_mark = mark
+	_place = best

@@ -13,6 +13,9 @@
 [ext_resource type="Script" path="res://脚本/昼夜.gd" id="11_zhouye"]
 [ext_resource type="PackedScene" path="res://物件/星河枕.tscn" id="12_zhentou"]
 [ext_resource type="PackedScene" path="res://场景/枕河.tscn" id="13_zhenhe"]
+[ext_resource type="PackedScene" path="res://场景/市区.scn" id="14_shiqu"]
+[ext_resource type="PackedScene" path="res://场景/旷野.scn" id="15_kuangye"]
+[ext_resource type="Script" path="res://脚本/远行.gd" id="16_yuanxing"]
 
 [node name="主场景" type="Node3D" unique_id=1223739507]
 
@@ -62,10 +65,11 @@ transform = Transform3D(0.9955291, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.995
 [node name="玩家" parent="." unique_id=216848740 instance=ExtResource("6_gd8ud")]
 transform = Transform3D(0.9955291, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.9955291, 49.2615, 0.05, 7.07906)
 
-[node name="界面" parent="." unique_id=747141003 node_paths=PackedStringArray("player", "day_night", "dream") instance=ExtResource("7_t3u5k")]
+[node name="界面" parent="." unique_id=747141003 node_paths=PackedStringArray("player", "day_night", "dream", "travel") instance=ExtResource("7_t3u5k")]
 player = NodePath("../玩家")
 day_night = NodePath("../昼夜")
 dream = NodePath("../枕河")
+travel = NodePath("../远行")
 
 [node name="虫鸣" type="AudioStreamPlayer" parent="." unique_id=132434415]
 stream = ExtResource("8_ryelf")
@@ -97,3 +101,18 @@ transform = Transform3D(0.9955291, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.995
 player = NodePath("../玩家")
 day_night = NodePath("../昼夜")
 spot = NodePath("../梦里的地方")
+
+[node name="旷野" parent="." instance=ExtResource("15_kuangye")]
+
+[node name="市区" parent="." instance=ExtResource("14_shiqu")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7497.4, 0, -53545.1)
+
+[node name="远行" type="Node" parent="." node_paths=PackedStringArray("player", "day_night", "dream", "city", "wild", "village", "crickets")]
+script = ExtResource("16_yuanxing")
+player = NodePath("../玩家")
+day_night = NodePath("../昼夜")
+dream = NodePath("../枕河")
+city = NodePath("../市区")
+wild = NodePath("../旷野")
+village = [NodePath("../村子"), NodePath("../东院"), NodePath("../西院"), NodePath("../点缀"), NodePath("../星河枕")]
+crickets = NodePath("../虫鸣")

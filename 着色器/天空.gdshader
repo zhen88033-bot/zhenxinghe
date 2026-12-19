@@ -4,6 +4,8 @@ uniform samplerCube sky_cube : filter_linear_mipmap;
 uniform samplerCube milky_way : filter_linear_mipmap;
 uniform float milky_light = 2.1;  // 醒着时银河有多明显
 uniform float ambient_gain = 1.0;
+uniform vec2 city_dir = vec2(0.1387,-0.9903);  // 呼和浩特在哪个方向，脚本/远行.gd 跟着人走的地方改
+uniform float city_near = 0.0;  // 0 在布袋沟，1 在城里
 // 白天的天：头顶到天边渐变，太阳那一侧有霞光，对面天边泛一点粉
 vec3 day_sky(vec3 d,bool disc){
 	float h=max(d.y,0.),mu=dot(d,day_sun_dir);
@@ -20,8 +22,8 @@ vec3 real_sky(vec3 d){
 	float h=max(d.y,0.),air=1./(h+.12);
 	vec3 c=vec3(.0046,.0064,.0112)+vec3(.0070,.0092,.0112)*exp(-h*5.);
 	c+=texture(milky_way,d*sky_turn).rgb*milky_light*exp(-.16*(air-.9))*smoothstep(-.01,.10,d.y);
-	float north=max(-d.z/max(length(d.xz),1e-4),0.);
-	c+=vec3(.0200,.0138,.0084)*exp(-h*11.)*pow(north,5.);
+	float toward=max(dot(d.xz,city_dir)/max(length(d.xz),1e-4),0.);
+	c+=vec3(.0200,.0138,.0084)*(exp(-h*11.)*pow(toward,5.)*(1.+1.5*city_near)*(1.-city_near)+1.5*exp(-h*3.2)*city_near);  // 进了城，四面天边都被灯火映亮
 	return c*mix(1.,.35,smoothstep(0.,.2,-d.y));
 }
 void sky(){

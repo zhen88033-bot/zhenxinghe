@@ -84,3 +84,7 @@ sky_turn={
 "type": "mat3",
 "value": Basis(-0.988, 0.153, 0, 0.1165, 0.7525, 0.6481, 0.0992, 0.6403, -0.7615)
 }
+city_lights={
+"type": "float",
+"value": 1.0
+}

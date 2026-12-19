@@ -1,15 +1,48 @@
 [gd_scene format=3]
 
-[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车.res" id="1_wgxon"]
+[ext_resource type="Script" path="res://脚本/三轮车.gd" id="1_56ltb"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车_车身.res" id="2_8hsbw"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车_轮.res" id="3_i3lr3"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_三轮车_车把.res" id="4_8ircj"]
+[ext_resource type="AudioStream" path="res://资源/声音/engine.wav" id="5_oe0ri"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_upo4r"]
-size = Vector3(2.75, 1, 1.2)
+[sub_resource type="BoxShape3D" id="BoxShape3D_eqili"]
+size = Vector3(2.95, 0.72, 1.24)
 
-[node name="三轮车" type="MeshInstance3D" unique_id=1987926004]
-mesh = ExtResource("1_wgxon")
+[node name="三轮车" type="CharacterBody3D" unique_id=1114058323]
+collision_layer = 3
+motion_mode = 1
+script = ExtResource("1_56ltb")
 
-[node name="碰撞" type="StaticBody3D" parent="." unique_id=373463319]
+[node name="形状" type="CollisionShape3D" parent="." unique_id=21997055]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.66, 0)
+shape = SubResource("BoxShape3D_eqili")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1135216531]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07500005, 0.5, 0)
-shape = SubResource("BoxShape3D_upo4r")
+[node name="车架" type="Node3D" parent="." unique_id=1803995692]
+
+[node name="车身" type="MeshInstance3D" parent="车架" unique_id=1730591798]
+mesh = ExtResource("2_8hsbw")
+
+[node name="货" type="MeshInstance3D" parent="车架" unique_id=436146924]
+
+[node name="左后轮" type="MeshInstance3D" parent="车架" unique_id=19617808]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.29, -0.5)
+mesh = ExtResource("3_i3lr3")
+
+[node name="右后轮" type="MeshInstance3D" parent="车架" unique_id=1585936402]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.29, 0.5)
+mesh = ExtResource("3_i3lr3")
+
+[node name="车把" type="MeshInstance3D" parent="车架" unique_id=41128330]
+transform = Transform3D(0.9462605, -0.3234055, 0, 0.3234055, 0.9462605, 0, 0, 0, 1, 1.2, 0.29, 0)
+mesh = ExtResource("4_8ircj")
+
+[node name="前轮" type="MeshInstance3D" parent="车架/车把" unique_id=154714123]
+mesh = ExtResource("3_i3lr3")
+
+[node name="眼睛" type="Marker3D" parent="车架" unique_id=1578276328]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 1.56, 0)
+
+[node name="声音" type="AudioStreamPlayer3D" parent="." unique_id=917398335]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.4, 0)
+stream = ExtResource("5_oe0ri")
