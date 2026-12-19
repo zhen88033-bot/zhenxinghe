@@ -71,6 +71,8 @@ func run() -> void:
 		check(p.riding == v and v.lamp and v.transform == parked and v.speed == 0, "恢复座位、车灯和停车位置")
 		v.leave()
 		check(p.riding == null and not v.lamp, "安全下车")
+		# 单独测试每个出发点，避免上一辆车刹停在下一辆的行驶路线上。
+		v.park(v.initial_transform)
 	# 模拟驶过换原点的边界，换区前后驾驶位与镜头保持一致。
 	travel.arrange(false)
 	car.global_position = travel.city.position + Vector3(0,0,23990)
@@ -89,6 +91,28 @@ func run() -> void:
 		for i in 480: p._ride_move(1,0,false,1.0/60)
 		print(v.name, " 仅按 W 时速 ", v.speed * 3.6)
 		check(is_equal_approx(v.speed, expected), str(v.name) + " 仅按 W 达到极速")
+		p._ride_move(1,1,false,1.0/60)
+		var tap := absf(v.steer)
+		for i in 30: p._ride_move(1,1,false,1.0/60)
+		check(tap > 0 and tap < absf(v.steer) * 0.1, "高速轻点微调")
+		check(absf(tan(v.steer)) * v.speed * v.speed <= v.grip * (v.front - v.rear), "高速转向上限")
+		for i in 12: p._ride_move(1,0,false,1.0/60)
+		check(v.steer == 0, "松开回正")
+		p.look_to(v.yaw() + 1.5, 0.4)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_MIDDLE
+		click.pressed = true
+		p._unhandled_input(click)
+		for i in 60: p._ride_move(0,0,false,1.0/60)
+		check(absf(angle_difference(p.cam.rotation.y, v.yaw())) < 0.01, "中键视角回正")
+		check(v.speed > 0 and v.speed < expected, "松油门滑行")
+		v.speed = 1.0
+		for i in 15: p._ride_move(-1,0,false,1.0/60)
+		check(v.speed == 0, "刹停后短暂停留")
+		for i in 15: p._ride_move(-1,0,false,1.0/60)
+		check(v.speed < 0, "持续按 S 倒车")
+		for i in 15: p._ride_move(-1,0,true,1.0/60)
+		check(v.speed == 0, "急刹优先于倒车")
 		v.release()
 		v.collision_mask = mask
 	unload_current_scene()

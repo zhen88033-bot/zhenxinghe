@@ -58,6 +58,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_look()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
+		elif riding and e.button_index == MOUSE_BUTTON_MIDDLE: _center_view()
 		elif flying and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
 			var step := 1.4 if fly_speed > (70.0 if up else 100.0) else 1.15  # 慢的时候细调，快的时候大步调
@@ -102,7 +103,7 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	velocity = Vector3.ZERO
 	_drop = 0.0
 	_slip = cam.global_position - t.eye()
-	_swing = Vector2(angle_difference(_yaw, t.yaw()), (-0.10 if t.wheels.size() == 4 else -0.2) - _pitch)  # 稍低头，看得见车把
+	_center_view()
 	if not smooth:
 		_slip = Vector3.ZERO
 		_swing = Vector2.ZERO
@@ -111,6 +112,10 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	ray.add_exception(t)
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
+
+func _center_view() -> void:
+	var pitch := -0.10 if riding.wheels.size() == 4 else -0.2
+	_swing = Vector2(angle_difference(_yaw, riding.yaw()), pitch - _pitch)
 
 func get_off(to: Vector3) -> void:
 	_slip = cam.global_position - to - Vector3.UP * _cam_y

@@ -9,6 +9,7 @@ extends CharacterBody3D
 @export var max_speed := 11.0  ## 前进极速，米/秒
 @export var back_speed := 2.2  ## 倒车
 const MAX_STEER := 0.7
+const REVERSE_DELAY := 0.25
 var front: float
 var rear: float
 var track: float
@@ -19,6 +20,8 @@ var initial_transform: Transform3D
 var rider: Player
 var speed := 0.0  ## 往前为正
 var steer := 0.0  ## 往左为正，弧度
+var _steer_input := 0.0
+var _reverse_wait := 0.0
 var lamp := false: set = set_lamp
 var _fall := 0.0
 var _light: SpotLight3D
@@ -55,7 +58,7 @@ func use() -> void:
 
 func mount(p: Player, smooth := true) -> void:
 	rider = p
-	speed = 0.0
+	_reset_controls()
 	p.ride(self, smooth)
 	_sound.play()
 	_hum(0.0)
@@ -63,10 +66,15 @@ func mount(p: Player, smooth := true) -> void:
 ## 读档：停到存的地方。at 是相对上一级节点的，人在城里、村子不在场景里时也能存
 func park(at: Transform3D) -> void:
 	transform = at
-	speed = 0.0
-	steer = 0.0
+	_reset_controls()
 	_fall = 0.0
 	_frame.rotation = Vector3.ZERO
+
+func _reset_controls() -> void:
+	speed = 0.0
+	steer = 0.0
+	_steer_input = 0.0
+	_reverse_wait = 0.0
 	_turn_wheels()
 
 ## 骑车的人眼睛在哪、脸朝哪
@@ -89,23 +97,49 @@ func release() -> void:
 	var p := _spot()
 	rider.get_off(rider.global_position if p == Vector3.INF else p)
 	rider = null
-	speed = 0.0
+	_reset_controls()
 	lamp = false
 	_sound.stop()
 
 ## gas、turn 在 -1 到 1 之间，turn 往右为正
 func drive(gas: float, turn: float, brake: bool, dt: float) -> void:
-	if brake: speed = move_toward(speed, 0, braking * dt)
-	elif gas > 0: speed = move_toward(speed, max_speed * gas, (7.0 if speed < 0 else acceleration) * dt)
-	elif gas < 0: speed = move_toward(speed, back_speed * gas, (6.0 if speed > 0 else 1.8) * dt)
-	else: speed = move_toward(speed, 0, 1.3 * dt)
-	var most := minf(MAX_STEER, atan(grip * (front - rear) / maxf(speed * speed, 0.01)))
-	steer = clampf(move_toward(steer, -turn * most, (1.5 if turn else 2.2) * dt), -most, most)
+	var throttle := _update_speed(gas, brake, dt)
+	# 先平滑方向键，再按车速换算前轮角度，避免高速轻点就打满方向。
+	var ratio := absf(speed) / max_speed
+	var rate := lerpf(3.6, 2.4, ratio)
+	if turn == 0 or turn * _steer_input > 0: rate = 6.0
+	_steer_input = move_toward(_steer_input, -turn, rate * dt)
+	var limit := grip * (front - rear)
+	var curvature_ratio := speed * speed * tan(MAX_STEER) / limit
+	var most := atan(tan(MAX_STEER) / sqrt(1.0 + curvature_ratio * curvature_ratio))
+	steer = most * _steer_input
 	_roll(dt)
 	_settle(dt)
 	_turn_wheels()
 	for n in wheels: n.rotation.z = fposmod(n.rotation.z - speed * dt / radius, TAU)
-	_hum(gas)
+	_hum(throttle)
+
+# 返回实际动力输入，刹车时发动机不跟着反向按键升调。
+func _update_speed(gas: float, brake: bool, dt: float) -> float:
+	var decel := maxf(6.0, grip)
+	if gas >= 0 or brake: _reverse_wait = 0.0
+	if brake:
+		speed = move_toward(speed, 0, maxf(braking, decel * 1.5) * dt)
+	elif gas * speed < 0:
+		speed = move_toward(speed, 0, decel * dt)
+		if speed == 0 and gas < 0: _reverse_wait = REVERSE_DELAY
+	elif _reverse_wait > 0:
+		_reverse_wait = maxf(0, _reverse_wait - dt)
+	elif gas > 0:
+		var power := 1.0 - 0.28 * smoothstep(0.6, 1.0, speed / max_speed)
+		speed = move_toward(speed, max_speed * gas, acceleration * power * dt)
+		return gas
+	elif gas < 0:
+		speed = move_toward(speed, back_speed * gas, 1.8 * dt)
+		return gas
+	else:
+		speed = move_toward(speed, 0, (1.3 + 0.0012 * speed * speed) * dt)
+	return 0.0
 
 func _turn_wheels() -> void:
 	pass
