@@ -856,7 +856,7 @@ func _roads() -> void:
 	# 城外的公路，接上布袋沟北边的大路
 	var out := {}
 	var roads: Array = data.wild_roads
-	roads.append({c = 3, w = 11.0, o = 0, p = _link()})
+	roads.append({c = 3, w = 11.0, o = 0, p = _link(village)})
 	for r in roads:
 		var lift: float = 0.32 - r.c * 0.03 + rng.randf() * 0.02
 		for q in _split(_dense(r.p, 60), 10000):
@@ -864,11 +864,11 @@ func _roads() -> void:
 	for k: Vector2i in out: _show(wild, "公路", "公路%d_%d" % [k.x, k.y], out[k].mesh(mat))
 
 # 村庄图画到村北 600 米为止，从那儿接着大路的真实走向往北，拐到最近的公路上
-func _link() -> Array:
-	var a := village + Vector2(275.17, -1106.44)
-	var b := village + Vector2(-1035.9, -1820.5)
+static func _link(origin: Vector2) -> Array:
+	var a := origin + Vector2(275.17, -1106.44)
+	var b := origin + Vector2(-1035.9, -1820.5)
 	var r := []
-	for q in [Vector2(176.7, -615), Vector2(188.48, -672.84), Vector2(225.75, -865.9), Vector2(251.3, -991.02)]: r.append([village.x + q.x, village.y + q.y, 0.0])
+	for q in [Vector2(176.7, -615), Vector2(188.48, -672.84), Vector2(225.75, -865.9), Vector2(251.3, -991.02)]: r.append([origin.x + q.x, origin.y + q.y, 0.0])
 	for i in 25:
 		var p := a.bezier_interpolate(a + Vector2(90, -430), b + Vector2(620, 60), b, i / 24.0)
 		r.append([p.x, p.y, 0.0])
