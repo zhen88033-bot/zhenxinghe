@@ -87,7 +87,11 @@ func run() -> void:
 	var town := p.global_position
 	p.fly_speed = 1500.0
 	press(ui, KEY_F5)
-	check(Saves.read_file(Saves.PATH).get("in_city", false) and Saves.read_file(Saves.PATH).trikes.size() == 9, "城里存档")
+	var town_save := Saves.read_file(Saves.PATH)
+	check(town_save.get("in_city", false), "城里存档")
+	var cars: Dictionary = town_save.get("trikes", {})
+	check(cars.has_all(["旷野/东院外皮卡", "市区/广场皮卡"]), "两辆皮卡都已保存")
+	check(cars.keys().filter(func(k): return "三轮车" in k).size() == 9, "保留九辆三轮车")
 	Engine.time_scale = 12
 	await travel.go(false)
 	Engine.time_scale = 1

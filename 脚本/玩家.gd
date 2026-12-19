@@ -25,7 +25,7 @@ var jump_speed := 4.6
 var boost := 2.6
 
 var flying := false
-var riding: Trike  ## 正骑着的三轮车
+var riding: DriveVehicle  ## 正在驾驶的车辆
 var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能互动：门、枕头
 var locked := false: set = set_locked  ## 躺下、入梦时不听使唤，镜头由 枕河.gd 管
 var _yaw := 0.0
@@ -94,14 +94,15 @@ func set_locked(v: bool) -> void:
 		_slip = Vector3.ZERO
 		cam.position = Vector3(0, _cam_y, 0)
 
-## 骑上三轮车；之后由车带着走，视线照样能转。读档时 smooth 为 false，直接坐好
-func ride(t: Trike, smooth := true) -> void:
+## 上车；之后由车带着走，视线照样能转。读档时 smooth 为 false，直接坐好
+func ride(t: DriveVehicle, smooth := true) -> void:
 	if flying: set_flying(false)
 	riding = t
+	target = null
 	velocity = Vector3.ZERO
 	_drop = 0.0
 	_slip = cam.global_position - t.eye()
-	_swing = Vector2(angle_difference(_yaw, t.yaw()), -0.2 - _pitch)  # 稍低头，看得见车把
+	_swing = Vector2(angle_difference(_yaw, t.yaw()), (-0.10 if t.wheels.size() == 4 else -0.2) - _pitch)  # 稍低头，看得见车把
 	if not smooth:
 		_slip = Vector3.ZERO
 		_swing = Vector2.ZERO

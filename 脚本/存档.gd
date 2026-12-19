@@ -45,7 +45,7 @@ static func _valid(d: Dictionary) -> bool:
 		if not key is String or not d.doors[key] is bool: return false
 	return true
 
-# 场景里的门和三轮车，按路径取名。人在城里时村子不在场景里，也要算上
+# 场景里的门和车辆，按路径取名。人在城里时村子不在场景里，也要算上
 static func _things(scene: Node, travel: Travel) -> Dictionary:
 	var roots := scene.get_children()
 	for n in travel.village:
@@ -53,7 +53,7 @@ static func _things(scene: Node, travel: Travel) -> Dictionary:
 	var r := {"doors": {}, "trikes": {}}
 	for root in roots:
 		for n in [root] + root.find_children("*", "PhysicsBody3D", true, false):
-			if not (n is Door or n is Trike): continue
+			if not (n is Door or n is DriveVehicle): continue
 			r["doors" if n is Door else "trikes"][str(root.name) if n == root else "%s/%s" % [root.name, root.get_path_to(n)]] = n
 	return r
 
@@ -104,8 +104,10 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 			continue
 		var things := _things(scene, travel)
 		p.global_position = d.position
-		for key in d.trikes:
-			if things.trikes.has(key): things.trikes[key].park(d.trikes[key])
+		# 沿用旧存档的 trikes 字段，新增车型在旧档里从初始停车点出发。
+		for key in things.trikes:
+			var car: DriveVehicle = things.trikes[key]
+			car.park(d.trikes.get(key, car.initial_transform))
 		for key in d.doors:
 			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])
 		travel.arrange(d.in_city)

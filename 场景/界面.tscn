@@ -52,6 +52,19 @@ theme_override_constants/outline_size = 6
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="仪表" type="Label" parent="."]
+visible = false
+anchor_top = 0.78
+anchor_right = 1.0
+anchor_bottom = 0.78
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_nf436")
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(1, 0.91, 0.73, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 7
+horizontal_alignment = 1
+
 [node name="幕布" type="ColorRect" parent="." unique_id=810832623]
 anchors_preset = 15
 anchor_right = 1.0

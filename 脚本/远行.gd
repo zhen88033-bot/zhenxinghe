@@ -111,7 +111,7 @@ func _physics_process(dt: float) -> void:
 		_bound()
 		return
 	var d := _flat(where() - _city_at).length()
-	if player.riding == null:  # 骑着村里的三轮车就不换，车是村子里的东西
+	if player.riding == null or wild.is_ancestor_of(player.riding) or city.is_ancestor_of(player.riding):
 		if not in_city and d < TO_CITY: _shift(true)
 		elif in_city and d > TO_VILLAGE: _shift(false)
 	_bound()

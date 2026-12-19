@@ -37,7 +37,7 @@ const PAGES := {
 		"bugs": ["虫鸣", 100, 0, 100, 1, "%"],
 		"steps": ["脚步", 100, 0, 100, 1, "%"],
 		"doors": ["开关门", 100, 0, 100, 1, "%"],
-		"trike": ["三轮车", 100, 0, 100, 1, "%"],
+		"trike": ["车辆", 100, 0, 100, 1, "%"],
 	},
 	"操控": {
 		"fov": ["垂直视野", 72, 45, 110, 1, "°"],
@@ -128,7 +128,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
 	for sound in day.owner.find_children("*", "AudioStreamPlayer3D", true, false):
 		if sound.get_parent() is Door: sound.bus = "Doors"
-		elif sound.get_parent() is Trike: sound.bus = "Trike"
+		elif sound.get_parent() is DriveVehicle: sound.bus = "Trike"
 	_saves.show()
 	day.flow_changed.connect(func(on): change("running", on))
 	# 滚轮能调到每秒 1500 米，这里只记住起飞时用得上的部分，不去改正在飞的速度

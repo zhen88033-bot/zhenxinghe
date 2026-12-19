@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://物件/皮卡.tscn" id="17_pickup"]
 [ext_resource type="Environment" path="res://资源/夜.tres" id="1_lvo07"]
 [ext_resource type="PackedScene" path="res://场景/星空.tscn" id="2_x7wtn"]
 [ext_resource type="PackedScene" path="res://场景/村子.tscn" id="3_a87lm"]
@@ -116,3 +117,9 @@ city = NodePath("../市区")
 wild = NodePath("../旷野")
 village = [NodePath("../村子"), NodePath("../东院"), NodePath("../西院"), NodePath("../点缀"), NodePath("../星河枕")]
 crickets = NodePath("../虫鸣")
+
+[node name="东院外皮卡" parent="旷野" instance=ExtResource("17_pickup")]
+transform = Transform3D(-0.09445582, 0, -0.9955291, 0, 1, 0, 0.9955291, 0, -0.09445582, 59, 0.05, 18.5)
+
+[node name="广场皮卡" parent="市区" instance=ExtResource("17_pickup")]
+transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002, 97.45, 0.08, -92.14)

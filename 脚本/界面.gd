@@ -60,9 +60,9 @@ func _ready() -> void:
 func _help(sec: float) -> void:
 	_help_t = sec
 	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间    " + ("[G] 回村" if travel and travel.in_city else "[G] 进城")
-	$按键.text = "[W] 走    [S] 刹车、倒车    [A D] 拐弯    [Shift] 加油门    [空格] 急刹    [L] 车灯    [E] 停稳下车、开关门    " + more if player.riding \
+	$按键.text = "[W] 前进    [S] 刹车、倒车    [A D] 拐弯    [Shift] 加油门    [空格] 急刹    [L] 车灯    [E] 停稳下车、开关门    " + more if player.riding \
 		else "[W A S D] 朝视线方向飞    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
-		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 开关门    " + more + "    [M] 声音    [H] 隐藏提示    [F5] 存档    [Esc] 设置"
+		else "移动鼠标 看四周    [W A S D] 走动    [Shift] 跑    [空格] 跳    [F] 飞行    [E] 上车、开关门    " + more + "    [M] 声音    [H] 隐藏提示    [F5] 存档    [Esc] 设置"
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
@@ -140,6 +140,11 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	var car := player.riding
+	$仪表.visible = car != null and settings.v.hud and not asleep
+	if $仪表.visible:
+		var gear := "倒车" if car.speed < -0.05 else ("前进" if car.speed > 0.05 else "静止")
+		$仪表.text = "%s　%s　%03d km/h　%s" % [car.model, gear, roundi(absf(car.speed) * 3.6), "灯亮" if car.lamp else "灯灭"]
 	_help_t -= dt
 	_msg_t -= dt
 	var k := 1 - exp(-dt * 4)
