@@ -24,11 +24,13 @@ func run() -> void:
 	var p := travel.player
 	var car := current_scene.get_node("旷野/东院外皮卡") as DriveVehicle
 	var city_car := current_scene.get_node("市区/广场皮卡") as DriveVehicle
+	var sport := current_scene.get_node("旷野/东院外跑车") as DriveVehicle
+	var city_sport := current_scene.get_node("市区/广场跑车") as DriveVehicle
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
 	check(trike.wheels.size() == 3 and is_equal_approx(trike.front, Trike.FRONT), "三轮车轴距")
 	p.set_physics_process(false)
-	for v: DriveVehicle in [car, city_car]:
-		if v == city_car:
+	for v: DriveVehicle in [car, sport, city_car, city_sport]:
+		if v in [city_car, city_sport]:
 			travel.arrange(true)
 			travel.city.follow(v.global_position)
 			await physics_frame
@@ -42,12 +44,15 @@ func run() -> void:
 		var start := v.global_position
 		for i in 150: p._ride_move(1,0,false,false,1.0/60)
 		print(v.name, " 行驶距离 ", v.global_position.distance_to(start))
-		check(v.global_position.distance_to(start) > 13.0, "从停车点驶出")
+		var sports_car := v in [sport, city_sport]
+		check(v.global_position.distance_to(start) > (23.0 if sports_car else 13.0), "从停车点驶出")
+		if sports_car:
+			check(v.prompt() == "驾驶跑车" and v.fast_speed == 50.0, "跑车提示和极速")
 		v.leave()
 		check(p.riding == v, "行驶中禁止下车")
 		for i in 30: p._ride_move(1,1,false,true,1.0/60)
 		check(v.steer < 0 and v.get_node("车架/左转向").rotation.y < 0, "转向")
-		for i in 100: p._ride_move(0,0,true,false,1.0/60)
+		for i in (180 if sports_car else 100): p._ride_move(0,0,true,false,1.0/60)
 		check(v.speed == 0, "急刹")
 		for i in 30: p._ride_move(-1,0,false,false,1.0/60)
 		check(v.speed < 0, "倒车")

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://脚本/皮卡.gd" id="1_script"]
+[ext_resource type="Script" path="res://脚本/四轮车.gd" id="1_script"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/物件_皮卡_车身.res" id="2_body"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/物件_皮卡_轮.res" id="3_wheel"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/物件_皮卡_方向盘.res" id="4_bar"]

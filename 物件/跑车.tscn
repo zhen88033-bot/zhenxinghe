@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/四轮车.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_跑车_车身.res" id="2_body"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_跑车_轮.res" id="3_wheel"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_皮卡_方向盘.res" id="4_bar"]
+[ext_resource type="AudioStream" path="res://资源/声音/engine.wav" id="5_engine"]
+
+[sub_resource type="BoxShape3D" id="Box_vehicle"]
+size = Vector3(4.32, 1.12, 1.94)
+
+[node name="跑车" type="CharacterBody3D"]
+collision_layer = 3
+motion_mode = 1
+script = ExtResource("1_script")
+model = "跑车"
+max_speed = 22.0
+fast_speed = 50.0
+back_speed = 4.5
+grip = 11.0
+acceleration = 8.0
+lamp_position = Vector3(2.2, 0.62, 0)
+
+[node name="形状" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.74, 0)
+shape = SubResource("Box_vehicle")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(1.4, 0.6, 0)
+stream = ExtResource("5_engine")
+
+[node name="车架" type="Node3D" parent="."]
+
+[node name="车身" type="MeshInstance3D" parent="车架"]
+mesh = ExtResource("2_body")
+
+[node name="方向盘" type="MeshInstance3D" parent="车架"]
+position = Vector3(0.41, 0.79, -0.43)
+mesh = ExtResource("4_bar")
+
+[node name="眼睛" type="Marker3D" parent="车架"]
+position = Vector3(-0.14, 1.13, -0.43)
+
+[node name="左后轮" type="MeshInstance3D" parent="车架"]
+position = Vector3(-1.31, 0.33, -0.81)
+mesh = ExtResource("3_wheel")
+
+[node name="左转向" type="Node3D" parent="车架"]
+position = Vector3(1.31, 0.33, -0.81)
+
+[node name="左前轮" type="MeshInstance3D" parent="车架/左转向"]
+mesh = ExtResource("3_wheel")
+
+[node name="右后轮" type="MeshInstance3D" parent="车架"]
+position = Vector3(-1.31, 0.33, 0.81)
+mesh = ExtResource("3_wheel")
+
+[node name="右转向" type="Node3D" parent="车架"]
+position = Vector3(1.31, 0.33, 0.81)
+
+[node name="右前轮" type="MeshInstance3D" parent="车架/右转向"]
+mesh = ExtResource("3_wheel")
