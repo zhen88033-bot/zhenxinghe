@@ -50,6 +50,7 @@ func _ready() -> void:
 	_fog = _env.fog_density
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
+	_bound()
 	# 这两个静态体只含地形。市区的碰撞还含桥面，不能整个忽略。
 	var village_ground := get_node("../村子/地面/碰撞") as StaticBody3D
 	var wild_ground := wild.get_node("碰撞") as StaticBody3D
@@ -115,7 +116,11 @@ func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
 
 ## 人在村子坐标里的位置，不管现在原点在哪
 func where() -> Vector3:
-	return player.global_position + (_city_at + _base if in_city else Vector3.ZERO)
+	return player.global_position + origin()
+
+## 现在的原点在村子坐标里的哪儿
+func origin() -> Vector3:
+	return _city_at + _base if in_city else Vector3.ZERO
 
 func _in_village() -> bool:
 	return not in_city and _flat(player.global_position).length() < 1500 and player.global_position.y < 60

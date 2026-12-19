@@ -1,0 +1,349 @@
+extends Control
+
+signal closed
+signal arrived(message: String)
+const Network := preload("res://脚本/路网.gd")
+const INK := Color("101e2c")
+const GOLD := Color("ffcf83")
+const MINT := Color("71efdb")
+const PAPER := Color("ecf5fa")
+const MINI := Vector2(248,248)
+var network := Network.new()
+var travel: Travel
+var expanded := false
+var places := {}
+var shortcuts := {}
+var target := Vector2.INF
+var destination := ""
+var path := PackedVector2Array()
+var origin := Vector2.ZERO
+var here := Vector2.ZERO
+var zoom := 1.0
+var yaw := 0.0
+var remaining := 0.0
+var _last := Vector2.INF
+var _flying := false
+var _age := 0.0
+var _press := Vector2.INF
+var _drag := false
+var _buttons := HBoxContainer.new()
+var _labels := {}
+var _warning := ""
+var _city: Vector2
+
+func flat(p: Vector3) -> Vector2:
+	return Vector2(p.x,p.z)
+
+func setup(world: Travel) -> void:
+	travel = world
+	_city = flat(world.city.position)
+	clip_contents = true
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var root := world.get_parent()
+	shortcuts = {"东院大门":flat(root.get_node("东院").to_global(Vector3(11.5,0,15))),
+		"星河枕":flat(root.get_node("星河枕").position),"十字路口":flat(root.get_node("村子/地名/十字路口").global_position),
+		"新华广场":_city}
+	if travel.house:
+		var gate: Node3D = travel.house.get_node("家楼下")
+		shortcuts["城市的家"] = _city+flat(travel.house.transform*gate.position)
+	places = shortcuts.duplicate()
+	for station in Network.DATA.get_meta("stations"):
+		if places.has(station[0]): continue
+		places[station[0]] = _city+Vector2(station[1],station[2])
+	shortcuts["呼和浩特东站"] = places["呼和浩特东站"]
+	var names: PackedStringArray = world.wild.get_meta("names")
+	var spots: PackedVector2Array = world.wild.get_meta("spots")
+	for i in names.size():
+		if not places.has(names[i]): places[names[i]] = spots[i]
+	add_child(_buttons)
+	_buttons.add_theme_constant_override("separation",10)
+	for label in ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航","返回  N"]:
+		var button := Button.new()
+		button.text = "  "+label+"  "
+		button.focus_mode = FOCUS_NONE
+		button.add_theme_font_size_override("font_size",19)
+		button.add_theme_color_override("font_color",GOLD if label == "取消导航" else PAPER)
+		button.pressed.connect(_action.bind(label))
+		_buttons.add_child(button)
+	resized.connect(_layout)
+	set_expanded(false)
+
+func _layout() -> void:
+	_buttons.position = Vector2((size.x-_buttons.size.x)/2,14)
+
+func set_expanded(value: bool) -> void:
+	_warning = ""
+	expanded = value
+	_press = Vector2.INF
+	_buttons.visible = value
+	if expanded:
+		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_action("我的位置")
+	else:
+		set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+		offset_left = -MINI.x-28
+		offset_right = -28
+		offset_top = 64
+		offset_bottom = 64+MINI.y
+		_age = 1
+	_layout()
+	queue_redraw()
+
+func _action(label: String) -> void:
+	match label:
+		"返回  N": closed.emit()
+		"取消导航": clear()
+		"我的位置":
+			origin = here
+			zoom = 2.5 if here.length() < 1000 else 0.36
+		"查看全程":
+			var end := target if target.is_finite() else _city
+			var start := here if target.is_finite() else Vector2.ZERO
+			var bounds := Rect2(start,Vector2.ZERO).expand(end)
+			for p in path: bounds = bounds.expand(p)
+			origin = bounds.get_center()
+			zoom = minf(10,minf((size.x-180)/maxf(1,bounds.size.x),(size.y-210)/maxf(1,bounds.size.y)))
+		_:
+			navigate(shortcuts[label],label)
+			if _warning.is_empty() and target.is_finite(): _action("查看全程")
+	queue_redraw()
+
+func clear() -> void:
+	_warning = ""
+	target = Vector2.INF
+	path.clear()
+	destination = ""
+	queue_redraw()
+
+func navigate(p: Vector2, label: String) -> void:
+	var player := travel.player
+	var center := player.center+flat(travel.origin())
+	if p.distance_to(center) > player.max_radius:
+		_warning = "梦里只能在村内导航" if travel.dream.state != Dream.AWAKE else "目标超出活动范围"
+		queue_redraw()
+		return
+	_warning = ""
+	target = p
+	destination = label
+	_last = Vector2.INF
+	path.clear()
+	_route()
+	queue_redraw()
+
+func _route() -> void:
+	if not target.is_finite(): return
+	if travel.dream.state == Dream.DREAMING and target.distance_to(travel.player.center)>travel.player.max_radius:
+		clear()
+		return
+	var direct := here.distance_to(target)
+	if direct <= (8 if travel.player.riding else 3) and (not travel.player.flying or absf(travel.player.global_position.y) < 15):
+		arrived.emit("已到达 · "+destination)
+		clear()
+		return
+	var flying := travel.player.flying
+	if flying != _flying or _last.distance_to(here) >= (9 if travel.player.riding else 2):
+		_last = here
+		_flying = flying
+		if flying or direct <= 18:
+			path.clear()
+		elif not _follow_path():
+			path = network.route(here,target)
+	remaining = direct
+	if not path.is_empty():
+		remaining = here.distance_to(path[0])+target.distance_to(path[-1])
+		for i in path.size()-1: remaining += path[i].distance_to(path[i+1])
+		if remaining > direct*3:
+			path.clear()
+			remaining = direct
+
+# 沿原路线行进时只裁掉已走过的路段，偏离后才重新寻路。
+func _follow_path() -> bool:
+	var nearest := 12.0 if travel.player.riding else 4.0
+	var segment := -1
+	var snap := Vector2.ZERO
+	for i in mini(12,path.size()-1):
+		var p := Geometry2D.get_closest_point_to_segment(here,path[i],path[i+1])
+		if here.distance_to(p) < nearest:
+			nearest = here.distance_to(p)
+			segment = i
+			snap = p
+	if segment < 0: return false
+	path = path.slice(segment)
+	path[0] = snap
+	return true
+
+func update_map(dt: float, hud: bool) -> void:
+	visible = hud
+	_age += dt
+	if _age < 0.08: return
+	_age = 0
+	var previous := here
+	var angle := yaw
+	var scale_before := zoom
+	here = flat(travel.where())
+	yaw = -travel.player.cam.global_rotation.y
+	origin = here
+	zoom = 1.65 if here.length() < 1000 else 0.47
+	if travel.player.riding: zoom = minf(zoom,100/(110+absf(travel.player.riding.speed)*5))
+	if travel.player.flying: zoom = minf(zoom,100/(80+absf(travel.player.position.y)))
+	if dt < 1 and previous == here and angle == yaw and scale_before == zoom and not target.is_finite(): return
+	_route()
+	if visible: queue_redraw()
+
+func screen(p: Vector2) -> Vector2:
+	return (p-origin)*zoom+size/2
+
+func _input(e: InputEvent) -> void:
+	if not expanded: return
+	if e is InputEventKey:
+		if e.pressed and not e.echo and e.physical_keycode in [KEY_N,KEY_ESCAPE]:
+			closed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventMouseMotion and _press.is_finite():
+		_drag = _drag or e.position.distance_to(_press)>5
+		if _drag:
+			origin -= e.relative/zoom
+			queue_redraw()
+	if not e is InputEventMouseButton: return
+	if e.position.y < 70 and not _press.is_finite(): return
+	var cursor: Vector2 = e.position-size/2
+	var p := origin+cursor/zoom
+	match e.button_index:
+		MOUSE_BUTTON_RIGHT: clear()
+		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = clampf(zoom*(1.4 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1/1.4),0.005,18)
+			origin = p-cursor/zoom
+		MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_press = e.position
+				_drag = false
+			else:
+				if _press.is_finite() and not _drag and e.position.y > 70 and e.position.y < size.y-60:
+					var label := "自定义标记"
+					for key in _labels:
+						if _labels[key].has_point(e.position):
+							label = key
+							p = places[key]
+							break
+					navigate(p,label)
+				_press = Vector2.INF
+	get_viewport().set_input_as_handled()
+	queue_redraw()
+
+func distance_text(d: float) -> String:
+	return "%.1f 公里" % (d/1000) if d >= 1000 else "%d 米" % roundi(d)
+
+func caption(p: Vector2, s: String, color := PAPER, font_size := 16) -> void:
+	var font := ThemeDB.fallback_font
+	draw_string_outline(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,4,INK)
+	draw_string(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
+
+func _terrain() -> void:
+	var area := Rect2(origin-size/(2*zoom),size/zoom)
+	var step := pow(10,round(log(90/zoom)/log(10)))
+	var grid := Color("233748")
+	for x in range(ceili(area.position.x/step),ceili(area.end.x/step)):
+		draw_line(screen(Vector2(x*step,area.position.y)),screen(Vector2(x*step,area.end.y)),grid)
+	for y in range(ceili(area.position.y/step),ceili(area.end.y/step)):
+		draw_line(screen(Vector2(area.position.x,y*step)),screen(Vector2(area.end.x,y*step)),grid)
+	if zoom > 0.5 and area.grow(900).has_point(Vector2.ZERO):
+		var roofs := network.roofs
+		for i in range(0,roofs.size(),4):
+			if area.grow(45).has_point(roofs[i]):
+				draw_colored_polygon([screen(roofs[i]),screen(roofs[i+1]),screen(roofs[i+2]),screen(roofs[i+3])],Color("435363"))
+		var home := travel.get_node_or_null("../东院")
+		if home:
+			for r in [Rect2(-20,-14,38,29),Rect2(-6.5,-14,24.5,6),Rect2(0,10,18,4)]:
+				var corners := PackedVector2Array()
+				for v in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
+					corners.append(screen(flat(home.to_global(Vector3(v.x,0,v.y)))))
+				draw_colored_polygon(corners,Color("354e50") if r.size.y > 10 else Color("697783"))
+	var bounds := area.grow(65)
+	var low := Vector2i((bounds.position/Network.TILE).floor())
+	var high := Vector2i((bounds.end/Network.TILE).floor())
+	var batches := {}
+	var keys := []
+	if (high.x-low.x+1)*(high.y-low.y+1) > network.tiles.size():
+		keys = network.tiles.keys()
+	else:
+		for x in range(low.x,high.x+1):
+			for y in range(low.y,high.y+1): keys.append(Vector2i(x,y))
+	for key in keys:
+		if not network.tiles.has(key): continue
+		for i in network.tiles[key]:
+			var a := network.points[network.edges[i*2]]
+			if not bounds.has_point(a): continue
+			var w := network.widths[i]
+			var width := maxi(1,roundi(w*zoom))
+			var batch: Array = batches.get_or_add(width,[])
+			batch.append(screen(a))
+			batch.append(screen(network.points[network.edges[i*2+1]]))
+	for width in batches:
+		draw_multiline(PackedVector2Array(batches[width]),Color("657c8d"),width,true)
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("142736"))
+	_terrain()
+	var pad := 70 if expanded else 30
+	_labels.clear()
+	var active := target.is_finite()
+	var end := screen(target) if active else Vector2.ZERO
+	if active:
+		var line := PackedVector2Array()
+		for p in path: line.append(screen(p))
+		if line.size() >= 2:
+			draw_polyline(line,INK,7,true)
+			draw_polyline(line,MINT,4,true)
+		# 只画可见的虚线，远距离高倍率时避免生成数万段。
+		var rect := Rect2(Vector2.ZERO,size)
+		for pair in [[screen(here),end]] if line.is_empty() else [[screen(here),line[0]],[end,line[-1]]]:
+			var a: Vector2 = pair[0]
+			var b: Vector2 = pair[1]
+			if not rect.has_point(a) and not rect.has_point(b):
+				var closest := Geometry2D.get_closest_point_to_segment(size/2,a,b)
+				if closest.distance_to(size/2)>size.length(): continue
+				a = closest+(a-closest).limit_length(size.length())
+				b = closest+(b-closest).limit_length(size.length())
+			elif not rect.has_point(a): a = b+(a-b).limit_length(size.length())
+			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
+			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
+	for key in places:
+		var pos := screen(places[key])
+		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
+		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
+		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
+		if _labels.values().any(func(other): return other.intersects(box)): continue
+		_labels[key] = box
+		draw_circle(pos,4,GOLD)
+		caption(pos+Vector2(9+indent,6),key)
+	if active:
+		var pin := end
+		if not expanded:
+			var delta := end-size/2
+			pin = size/2+delta/maxf(1,maxf(absf(delta.x)/110,absf(delta.y)/80))
+		draw_circle(pin,10,INK)
+		draw_circle(pin,8,GOLD)
+		draw_circle(pin,4,INK)
+	var arrow := PackedVector2Array()
+	for q in [Vector2(0,-14),Vector2(10,11),Vector2(0,6),Vector2(-10,11)]:
+		arrow.append(screen(here)+q.rotated(yaw))
+	draw_circle(screen(here),16,INK)
+	draw_colored_polygon(arrow,MINT)
+	draw_rect(Rect2(0,0,size.x,pad),INK)
+	draw_rect(Rect2(0,size.y-pad,size.x,pad),INK)
+	var status := destination+" · "+distance_text(remaining) if active else "N  地图与导航"
+	if expanded:
+		caption(Vector2(180,size.y-26),_warning if _warning else status, GOLD,20)
+		caption(Vector2(500,size.y-26),"左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 青线沿路 · 虚线直达",PAPER,18)
+	else:
+		caption(Vector2(12,21),"↑ 北",MINT)
+		caption(Vector2(105,21),("沿路" if not path.is_empty() else "直线") if active else "N  地图")
+		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),GOLD)
+	if expanded: caption(Vector2(22,106),"↑ 北",MINT,20)
+	var length := pow(10,floor(log(85/zoom)/log(10)))
+	if length*zoom < 17: length *= 5
+	var bar := Vector2(size.x-14,pad-6 if not expanded else 110)
+	draw_line(bar-Vector2(length*zoom,0),bar,PAPER,2)
+	caption(bar-Vector2(57,5),distance_text(length),PAPER,13)
+	draw_rect(Rect2(Vector2.ONE,size-Vector2.ONE*2),Color("769598"),false,2)

@@ -16,10 +16,19 @@ var _zone_t := 0.0
 var settings := preload("res://脚本/设置.gd").new()
 var _sample_position := Vector3.INF
 var _sample_zone := ""
+var atlas := preload("res://脚本/地图.gd").new()
 var _sample_age := 0.0
 
 func _ready() -> void:
 	add_child(settings)
+	if travel:
+		add_child(atlas)
+		atlas.setup(travel)
+		atlas.arrived.connect(say)
+		atlas.closed.connect(toggle_map)
+		move_child(atlas, $幕布.get_index())
+	else:
+		atlas.free()
 	settings.closed.connect(_pause.bind(false))
 	if day_night.is_node_ready():
 		settings.bind_world(player, day_night)
@@ -68,7 +77,19 @@ func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
 	_msg_t = sec
 
+func toggle_map() -> void:
+	if not atlas.expanded and (get_tree().paused or _midway()): return
+	if not atlas.expanded: atlas.update_map(1,true)
+	atlas.set_expanded(not atlas.expanded)
+	if atlas.expanded:
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		_pause(false)
+		atlas.update_map(1,settings.v.hud)
+
 func _pause(v: bool) -> void:
+	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
 	_feedback.hide()
 	get_tree().paused = v
@@ -112,6 +133,7 @@ func _ask_load() -> void:
 		settings.tell("没存的会丢，再按 F9 确认")
 
 func _load_game() -> void:
+	if travel: atlas.clear()
 	_sample_position = Vector3.INF
 	_zone = ""
 	_zone_t = 0
@@ -129,6 +151,8 @@ func _input(e: InputEvent) -> void:
 	if get_tree().paused: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
+			KEY_N:
+				if travel: toggle_map()
 			KEY_ESCAPE: _pause(true)
 			KEY_H:
 				settings.change("hud", not settings.v.hud)
@@ -140,6 +164,7 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	var car := player.riding
 	$仪表.visible = car != null and settings.v.hud and not asleep
 	if $仪表.visible:

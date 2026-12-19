@@ -99,6 +99,21 @@ func run() -> void:
 	Engine.time_scale = 1
 	check(travel.in_city and p.global_position.length() < 60, "原点挪到家楼下")
 	await wait(20)
+	# 地图：原点挪到了家楼下，活动范围还是以村子和城的中点为圆心
+	var map = current_scene.get_node("界面").atlas
+	map.update_map(1, true)
+	check(map.here.distance_to(map.places["城市的家"]) < 1.0, "地图上人在家楼下")
+	var middle: Vector2 = map._city / 2
+	var side: Vector2 = map.flat(house.position).normalized()
+	for q in [side, -side]:
+		map.navigate(middle + q * 39500, "范围里")
+		check(map._warning == "" and map.target.is_finite(), "四十公里以内能导航")
+		map.clear()
+		map.navigate(middle + q * 40500, "范围外")
+		check(map._warning != "" and not map.target.is_finite(), "四十公里以外不导航")
+	map._action("新华广场")
+	check(map.path.size() > 50 and map.remaining > 6400 and map.remaining < 16000, "从家沿路到新华广场，%d 米" % map.remaining)
+	map.clear()
 	# 进单元门，叫电梯
 	await walk([[9.8, -2.4]], "楼前")
 	await press(at(9.45, 1.1, -0.12, true), "打开单元门")
@@ -175,6 +190,11 @@ func run() -> void:
 	p.global_position += Vector3(1600, 0, 0)
 	travel._physics_process(DT)
 	check(travel.saved_position().distance_to(before + Vector3(1600, 0, 0)) < 0.05 and travel.city.position == Vector3.ZERO, "走远后原点回到新华广场")
+	travel.player.global_position = travel.city.get_node("进城的地方").global_position
+	map.update_map(1, true)
+	map._action("城市的家")
+	check(map.path.size() > 50 and map.path[-1].distance_to(map.places["城市的家"]) < 200, "从广场沿路导航到家，路离单元门 %d 米" % (map.path[-1].distance_to(map.places["城市的家"]) if map.path else -1.0))
+	map.clear()
 	# 没有电梯这一项的旧存档照样能读
 	var old := Saves.read_file(Saves.PATH)
 	old.erase("lift")
