@@ -5,8 +5,7 @@ extends CharacterBody3D
 @export var grip := 4.0
 @export var acceleration := 2.8
 @export var lamp_position := Vector3(1.24, 0.97, 0)
-@export var max_speed := 6.0  ## 平常骑多快，米/秒
-@export var fast_speed := 11.0  ## 按住 Shift 加大油门
+@export var max_speed := 11.0  ## 前进极速，米/秒
 @export var back_speed := 2.2  ## 倒车
 const MAX_STEER := 0.7
 var front: float
@@ -94,10 +93,9 @@ func release() -> void:
 	_sound.stop()
 
 ## gas、turn 在 -1 到 1 之间，turn 往右为正
-func drive(gas: float, turn: float, brake: bool, fast: bool, dt: float) -> void:
-	var top := fast_speed if fast else max_speed
+func drive(gas: float, turn: float, brake: bool, dt: float) -> void:
 	if brake: speed = move_toward(speed, 0, 9 * dt)
-	elif gas > 0: speed = move_toward(speed, top * gas, (7.0 if speed < 0 else acceleration) * dt)
+	elif gas > 0: speed = move_toward(speed, max_speed * gas, (7.0 if speed < 0 else acceleration) * dt)
 	elif gas < 0: speed = move_toward(speed, back_speed * gas, (6.0 if speed > 0 else 1.8) * dt)
 	else: speed = move_toward(speed, 0, 1.3 * dt)
 	var most := minf(MAX_STEER, atan(grip * (front - rear) / maxf(speed * speed, 0.01)))
@@ -184,7 +182,7 @@ func _standing(p: Vector3) -> Vector3:
 	return hit.position + Vector3.UP * 0.03 if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else Vector3.INF
 
 func _hum(gas: float) -> void:
-	var k := absf(speed) / fast_speed
+	var k := absf(speed) / max_speed
 	_sound.pitch_scale = lerpf(_sound.pitch_scale, 0.8 + k * 1.1 + absf(gas) * 0.12, 0.12)
 	_sound.volume_db = lerpf(-13.0, -6.0, k)
 

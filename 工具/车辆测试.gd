@@ -42,19 +42,19 @@ func run() -> void:
 		v.use()
 		check(p.riding == v and v.wheels.size() == 4, "上车")
 		var start := v.global_position
-		for i in 150: p._ride_move(1,0,false,false,1.0/60)
+		for i in 150: p._ride_move(1,0,false,1.0/60)
 		print(v.name, " 行驶距离 ", v.global_position.distance_to(start))
 		var sports_car := v in [sport, city_sport]
 		check(v.global_position.distance_to(start) > (23.0 if sports_car else 13.0), "从停车点驶出")
 		if sports_car:
-			check(v.prompt() == "驾驶跑车" and v.fast_speed == 50.0, "跑车提示和极速")
+			check(v.prompt() == "驾驶跑车" and v.max_speed == 50.0, "跑车提示和极速")
 		v.leave()
 		check(p.riding == v, "行驶中禁止下车")
-		for i in 30: p._ride_move(1,1,false,true,1.0/60)
+		for i in 30: p._ride_move(1,1,false,1.0/60)
 		check(v.steer < 0 and v.get_node("车架/左转向").rotation.y < 0, "转向")
-		for i in (180 if sports_car else 100): p._ride_move(0,0,true,false,1.0/60)
+		for i in (180 if sports_car else 100): p._ride_move(0,0,true,1.0/60)
 		check(v.speed == 0, "急刹")
-		for i in 30: p._ride_move(-1,0,false,false,1.0/60)
+		for i in 30: p._ride_move(-1,0,false,1.0/60)
 		check(v.speed < 0, "倒车")
 		v.lamp = true
 		var parked := v.transform
@@ -74,6 +74,17 @@ func run() -> void:
 	check(travel.in_city and p.cam.global_position.distance_to(car.eye()) < 0.01, "驾车进城")
 	car.release()
 	travel.arrange(false)
+	# 忽略沿途障碍，验证持续按 W 能达到并保持各车型的极速。
+	for v: DriveVehicle in [trike, car, sport]:
+		var expected := 11.0 if v == trike else (30.0 if v == car else 50.0)
+		var mask := v.collision_mask
+		v.collision_mask = 0
+		v.mount(p,false)
+		for i in 480: p._ride_move(1,0,false,1.0/60)
+		print(v.name, " 仅按 W 时速 ", v.speed * 3.6)
+		check(is_equal_approx(v.speed, expected), str(v.name) + " 仅按 W 达到极速")
+		v.release()
+		v.collision_mask = mask
 	unload_current_scene()
 	await create_timer(0.5).timeout
 	print("车辆测试失败数 ", failures)

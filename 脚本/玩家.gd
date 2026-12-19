@@ -121,9 +121,9 @@ func get_off(to: Vector3) -> void:
 	ray.target_position = _reach
 	ride_changed.emit(false)
 
-func _ride_move(f: float, s: float, brake: bool, run: bool, dt: float) -> void:
+func _ride_move(f: float, s: float, brake: bool, dt: float) -> void:
 	var y := riding.yaw()
-	riding.drive(f, s, brake, run, dt)
+	riding.drive(f, s, brake, dt)
 	var k := 1 - exp(-dt * 7)
 	_yaw += angle_difference(y, riding.yaw()) + _swing.x * k
 	_pitch += _swing.y * k
@@ -152,7 +152,7 @@ func _key(k: Key) -> float:
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
-	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, _key(KEY_SHIFT) > 0, dt)
+	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt)
 	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0, dt)
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
