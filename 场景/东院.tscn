@@ -58,26 +58,23 @@
 [ext_resource type="PackedScene" path="res://物件/向日葵1.tscn" id="56_pnpl0"]
 [ext_resource type="PackedScene" path="res://物件/向日葵2.tscn" id="57_7ho65"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_东围墙.res" id="58_5yifl"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_共墙.res" id="59_17vhe"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_砖路.res" id="60_g1bkn"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_凉房_房屋.res" id="61_bxr2f"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_凉房_麻袋堆.res" id="62_uxmob"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_凉房_搁架.res" id="63_surns"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_凉房_玉米串.res" id="64_tx77a"]
 [ext_resource type="PackedScene" path="res://物件/陶缸.tscn" id="65_3fdfe"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_凉房_凉房门.res" id="65_qrqni"]
 [ext_resource type="PackedScene" path="res://物件/麻袋1.tscn" id="66_odqx4"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_凉房_凉房门右扇.res" id="66_vhp1j"]
 [ext_resource type="PackedScene" path="res://物件/麻袋2.tscn" id="67_gpx0e"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/门_凉房门.res" id="68_ym7m0"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_大门_门楼.res" id="69_7epxs"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/门_大门.res" id="70_ebdjc"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/门_大门右扇.res" id="71_jsycp"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_车库_房屋.res" id="72_56kva"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_大门.res" id="68_gmnvu"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_大门右扇.res" id="69_qrqni"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_大门_春联.res" id="70_vhp1j"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_车库_三轮车.res" id="73_kbmi0"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_车库_农具和轮胎.res" id="74_112m2"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_草房_房屋.res" id="75_kjs8e"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/东院_草房_草垛.res" id="76_hw3uc"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_草房_散草.res" id="76_1dpac"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_草房_草叉.res" id="77_msq1b"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_草房_草房门.res" id="77_nlie8"]
 [ext_resource type="PackedScene" path="res://物件/草捆1.tscn" id="78_jucsv"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_草房_草房门右扇.res" id="78_prlhd"]
 [ext_resource type="PackedScene" path="res://物件/草捆2.tscn" id="79_kfppp"]
 [ext_resource type="PackedScene" path="res://物件/草捆3.tscn" id="80_ukiju"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_压水井.res" id="81_vo8ng"]
@@ -85,8 +82,21 @@
 [ext_resource type="PackedScene" path="res://物件/板凳.tscn" id="83_2ofpn"]
 [ext_resource type="PackedScene" path="res://物件/盆花_红.tscn" id="84_k52uu"]
 [ext_resource type="PackedScene" path="res://物件/盆花_橙.tscn" id="85_prloq"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_南房_房屋.res" id="85_qhu5w"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_南房_小屋门.res" id="86_6o45h"]
 [ext_resource type="PackedScene" path="res://物件/盆花_粉.tscn" id="86_104lt"]
-[ext_resource type="ArrayMesh" path="res://资源/网格/门_共墙栅栏门.res" id="87_oy1p8"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_南房_杂物.res" id="87_uco3r"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_粮房_房屋.res" id="87_vhp1j"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_粮房_粮食.res" id="88_w08v7"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_粮房_粮房门.res" id="89_1dpac"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_共墙.res" id="89_hnc3r"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_铁栅门.res" id="90_d2uit"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_铁栅门右扇.res" id="91_mbx83"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_砖路.res" id="92_x7d7s"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_老树_枝干.res" id="93_dqv4a"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_老树_叶子.res" id="94_ajuy1"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_小树_枝干.res" id="95_dp17j"]
+[ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_小树_叶子.res" id="96_ficsv"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_fckbg"]
 size = Vector3(18, 0.18, 6)
@@ -235,140 +245,35 @@ size = Vector3(1, 2.12, 0.1)
 [sub_resource type="BoxShape3D" id="BoxShape3D_phxt5"]
 size = Vector3(0.26, 2, 17.7)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_e8f7e"]
-size = Vector3(0.26, 2, 14.05)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_4gsup"]
-size = Vector3(0.26, 2, 6.3)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_kfmsj"]
-size = Vector3(0.4, 2.2, 0.36)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ekjoh"]
-size = Vector3(0.4, 2.2, 0.36)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_rjrmu"]
-size = Vector3(1.03, 2.5, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_hto4h"]
-size = Vector3(0.9, 0.45, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_rndug"]
-size = Vector3(0.9, 2.5, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_tsgpy"]
-size = Vector3(0.8, 1.3, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_dgo48"]
-size = Vector3(0.8, 0.55, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_r5woy"]
-size = Vector3(1.13, 2.5, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_5dr8k"]
-size = Vector3(4.76, 3.08, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_3moni"]
-size = Vector3(0.26, 2.5, 3.74)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ifk8e"]
-size = Vector3(0.26, 2.5, 3.74)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_3wa86"]
-size = Vector3(4.3, 0.06, 3.8)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_q8p5y"]
-size = Vector3(5.15, 0.1, 4.90315)
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_bjo2v"]
 size = Vector3(1.4, 0.6, 1.35)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_n0f0o"]
-size = Vector3(0.9, 2, 0.1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_vhp1j"]
+size = Vector3(0.49, 1.97, 0.1)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2qbae"]
-size = Vector3(0.37, 3.1, 0.3)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wwrkn"]
-size = Vector3(3, 0.55, 0.3)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_7wirs"]
-size = Vector3(0.37, 3.1, 0.3)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_qsbtc"]
-size = Vector3(4.5, 0.1, 1.07355)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_wcvkj"]
-size = Vector3(4.5, 0.1, 1.07355)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_1eq18"]
-size = Vector3(1.49, 2.48, 0.1)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_e8t2d"]
-size = Vector3(1.49, 2.48, 0.1)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_w44hh"]
-size = Vector3(0.83, 2.5, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_r8er8"]
-size = Vector3(3.6, 0.2, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_yfwna"]
-size = Vector3(0.83, 2.5, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_sbahc"]
-size = Vector3(5.26, 3.08, 0.26)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_qcsec"]
-size = Vector3(0.26, 2.5, 3.74)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_jdl17"]
-size = Vector3(0.26, 2.5, 3.74)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ulnex"]
-size = Vector3(4.8, 0.05, 4.2)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_jqb8y"]
-size = Vector3(5.45, 0.1, 4.90315)
+[sub_resource type="BoxShape3D" id="BoxShape3D_w08v7"]
+size = Vector3(0.49, 1.97, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_pf7n7"]
 size = Vector3(1.3, 1.05, 3.2)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_e21tu"]
-size = Vector3(0.8, 0.85, 1.2)
+[sub_resource type="BoxShape3D" id="BoxShape3D_1dpac"]
+size = Vector3(1.31, 2.32, 0.1)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_wpy45"]
-size = Vector3(4.24, 3.08, 0.26)
+[sub_resource type="BoxShape3D" id="BoxShape3D_nlie8"]
+size = Vector3(1.31, 2.32, 0.1)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_6mqio"]
-size = Vector3(0.262, 0.5, 3.87)
+[sub_resource type="BoxShape3D" id="BoxShape3D_prlhd"]
+size = Vector3(4.1499996, 1.7, 1.6500006)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_ku02l"]
-size = Vector3(0.16, 2.5, 0.16)
+[sub_resource type="BoxShape3D" id="BoxShape3D_qhu5w"]
+size = Vector3(1.02, 2.2, 0.1)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_tffdq"]
-size = Vector3(0.16, 2.5, 0.16)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_gt3ro"]
-size = Vector3(4.62, 0.1, 4.90315)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_i2kx6"]
-size = Vector3(4.15, 1.28, 1.62)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_0e2ve"]
-size = Vector3(4.15, 1.7, 1.07)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_7l6sy"]
-size = Vector3(1, 0.42, 0.6)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_bq8yo"]
-size = Vector3(1.4, 0.35, 0.8)
+[sub_resource type="BoxShape3D" id="BoxShape3D_6o45h"]
+size = Vector3(1.02, 2.2, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_j2asw"]
 size = Vector3(0.2, 0.9, 0.2)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_rcph2"]
-size = Vector3(1.46, 1.5, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_lr5mt"]
 size = Vector3(6, 4.4, 6)
@@ -379,17 +284,14 @@ size = Vector3(6, 4.4, 6)
 [sub_resource type="BoxShape3D" id="BoxShape3D_dm550"]
 size = Vector3(6, 4.4, 6)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_vhcql"]
-size = Vector3(4.5, 4.4, 4)
+[sub_resource type="BoxShape3D" id="BoxShape3D_uco3r"]
+size = Vector3(2.85, 4.4, 4)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_5xr71"]
-size = Vector3(4, 4.4, 3.5)
+[sub_resource type="BoxShape3D" id="BoxShape3D_hc7va"]
+size = Vector3(3.05, 4.4, 5)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_5vhv4"]
-size = Vector3(5, 4.4, 4)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_fwl7v"]
-size = Vector3(4.5, 4.4, 4)
+[sub_resource type="BoxShape3D" id="BoxShape3D_hnc3r"]
+size = Vector3(5.4, 4.4, 4)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vv5us"]
 size = Vector3(3, 4.4, 15.5)
@@ -397,7 +299,182 @@ size = Vector3(3, 4.4, 15.5)
 [sub_resource type="BoxShape3D" id="BoxShape3D_oc7fb"]
 size = Vector3(18, 4.4, 28)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_d2uit"]
+size = Vector3(3.95, 4.4, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mbx83"]
+size = Vector3(0.79999995, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_x7d7s"]
+size = Vector3(0.8, 0.14, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_dqv4a"]
+size = Vector3(0.8, 0.5400002, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ajuy1"]
+size = Vector3(1, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_dp17j"]
+size = Vector3(1.9000001, 1, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ficsv"]
+size = Vector3(1.9000001, 0.46000004, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1yn7r"]
+size = Vector3(0.3499999, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6s0it"]
+size = Vector3(2.0500002, 0.14, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_sly67"]
+size = Vector3(2.0500002, 0.3000002, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8fnxl"]
+size = Vector3(2.1999998, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gina7"]
+size = Vector3(1, 0.14, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_12rep"]
+size = Vector3(1, 0.21000004, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4ukva"]
+size = Vector3(0.6999998, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_f01gn"]
+size = Vector3(2.6500006, 0.06, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1hoxe"]
+size = Vector3(2.6500006, 0.24000001, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_t0jj7"]
+size = Vector3(0.34999943, 2.66, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bt416"]
+size = Vector3(10.84, 3.34639, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cxc1a"]
+size = Vector3(2.6400003, 0.06, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_e6jlh"]
+size = Vector3(2.6400003, 0.92638993, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_6k7r2"]
+size = Vector3(0.3199997, 3.34639, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jf0l3"]
+size = Vector3(0.23999998, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_brq63"]
+size = Vector3(0.24000001, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_y51fo"]
+size = Vector3(0.24000025, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_adsbm"]
+size = Vector3(0.24000072, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_78bv6"]
+size = Vector3(0.23999977, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ax10m"]
+size = Vector3(13.8, 0.06, 3.7999992)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0t4vp"]
+size = Vector3(10.55, 0.12, 0.52000046)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eu8i0"]
+size = Vector3(14.1, 0.1, 5.0122275)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jc0mu"]
+size = Vector3(1, 0.31999993, 0.07000065)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_atghi"]
+size = Vector3(1.9000001, 1.2, 0.06000042)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_m867m"]
+size = Vector3(2.3000002, 1.9, 0.6000004)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_u7n5e"]
+size = Vector3(0.8, 1.95, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gqg8m"]
+size = Vector3(1.3, 0.8, 0.75)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_oiurv"]
+size = Vector3(0.6000004, 2.79, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pnpl0"]
+size = Vector3(0.8499994, 0.14, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7ho65"]
+size = Vector3(0.8499994, 0.69000006, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_5yifl"]
+size = Vector3(1, 2.79, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_17vhe"]
+size = Vector3(0.80000114, 1.45, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_g1bkn"]
+size = Vector3(0.80000114, 0.74, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bxr2f"]
+size = Vector3(0.9299984, 2.79, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_uxmob"]
+size = Vector3(4.1799994, 3.34639, 0.26000023)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_surns"]
+size = Vector3(0.24000168, 2.75, 4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tx77a"]
+size = Vector3(3.9499998, 0.06, 3.7999992)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3fdfe"]
+size = Vector3(1.3499994, 0.12, 0.4800005)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_odqx4"]
+size = Vector3(4.36, 0.1, 4.8808584)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_gpx0e"]
+size = Vector3(0.80000114, 0.5999999, 0.06000042)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ym7m0"]
+size = Vector3(1.2400017, 1.35, 1.2399998)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_7epxs"]
+size = Vector3(1.1599998, 1.15, 1.1599998)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ebdjc"]
+size = Vector3(0.77000046, 1.2, 1.5500002)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jsycp"]
+size = Vector3(0.6500006, 0.62, 0.6499996)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_56kva"]
+size = Vector3(0.83, 1.93, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kbmi0"]
+size = Vector3(0.24, 2, 14.67)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_112m2"]
+size = Vector3(0.24, 2, 4.37)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kjs8e"]
+size = Vector3(1.37, 1.5, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hw3uc"]
+size = Vector3(1.37, 1.5, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_msq1b"]
+size = Vector3(0.32000005, 1.9, 0.32000005)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_jucsv"]
+size = Vector3(0.32000005, 1.9, 0.31999993)
+
 [node name="东院" type="Node3D" unique_id=1970976138]
+metadata/zhaopian = true
 
 [node name="北房" type="Node3D" parent="." unique_id=1345049006]
 
@@ -659,7 +736,7 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("19_hc7va")
 title = "西间内门"
-open_angle = 91.67324722093173
+open_angle = 91.67324722093171
 is_open = true
 
 [node name="门扇" type="MeshInstance3D" parent="西间/西间内门" unique_id=1956453427]
@@ -746,7 +823,7 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("19_hc7va")
 title = "中间屋门"
-open_angle = 100.26761414789407
+open_angle = 100.26761414789408
 is_open = true
 
 [node name="门扇" type="MeshInstance3D" parent="中间/中间屋门" unique_id=1208375390]
@@ -820,7 +897,7 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("19_hc7va")
 title = "东间屋门"
-open_angle = 100.26761414789407
+open_angle = 100.26761414789408
 
 [node name="门扇" type="MeshInstance3D" parent="东间/东间屋门" unique_id=1280533965]
 mesh = ExtResource("32_gina7")
@@ -1095,86 +1172,10 @@ mesh = ExtResource("58_5yifl")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("BoxShape3D_phxt5")
 
-[node name="共墙" type="MeshInstance3D" parent="." unique_id=446808125]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3)
-mesh = ExtResource("59_17vhe")
-
-[node name="碰撞" type="StaticBody3D" parent="共墙" unique_id=742251057]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="共墙/碰撞" unique_id=539562678]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -3.825)
-shape = SubResource("BoxShape3D_e8f7e")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="共墙/碰撞" unique_id=1000657970]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 7.85)
-shape = SubResource("BoxShape3D_4gsup")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="共墙/碰撞" unique_id=390982665]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 3.02)
-shape = SubResource("BoxShape3D_kfmsj")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="共墙/碰撞" unique_id=103101272]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 4.88)
-shape = SubResource("BoxShape3D_ekjoh")
-
-[node name="砖路" type="MeshInstance3D" parent="." unique_id=48554274]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 0, 0)
-mesh = ExtResource("60_g1bkn")
-
 [node name="凉房" type="Node3D" parent="." unique_id=1686761022]
 
-[node name="房屋" type="MeshInstance3D" parent="凉房" unique_id=824784755]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.75, 0, 12)
-mesh = ExtResource("61_bxr2f")
-
-[node name="碰撞" type="StaticBody3D" parent="凉房/房屋" unique_id=1859417181]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=198559036]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.865, 1.25, -2)
-shape = SubResource("BoxShape3D_rjrmu")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=87419267]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 2.275, -2)
-shape = SubResource("BoxShape3D_hto4h")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=2137559728]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -2)
-shape = SubResource("BoxShape3D_rndug")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=1002796707]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.85, 0.65, -2)
-shape = SubResource("BoxShape3D_tsgpy")
-
-[node name="CollisionShape3D5" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=865172206]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.85, 2.225, -2)
-shape = SubResource("BoxShape3D_dgo48")
-
-[node name="CollisionShape3D6" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=1530934087]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.815, 1.25, -2)
-shape = SubResource("BoxShape3D_r5woy")
-
-[node name="CollisionShape3D7" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=590981877]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, 2)
-shape = SubResource("BoxShape3D_5dr8k")
-
-[node name="CollisionShape3D8" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=1417999594]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, 1.25, 0)
-shape = SubResource("BoxShape3D_3moni")
-
-[node name="CollisionShape3D9" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=300924322]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 1.25, 0)
-shape = SubResource("BoxShape3D_ifk8e")
-
-[node name="CollisionShape3D10" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=1263678153]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
-shape = SubResource("BoxShape3D_3wa86")
-
-[node name="CollisionShape3D11" type="CollisionShape3D" parent="凉房/房屋/碰撞" unique_id=2072362554]
-transform = Transform3D(1, 0, 0, 0, 0.98916, 0.14684, 0, -0.14684, 0.98916, 0.025, 2.83054, -0.06766)
-shape = SubResource("BoxShape3D_q8p5y")
-
 [node name="麻袋堆" type="MeshInstance3D" parent="凉房" unique_id=1776705039]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.35, 0, 13)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.6, 0, 13)
 mesh = ExtResource("62_uxmob")
 
 [node name="碰撞" type="StaticBody3D" parent="凉房/麻袋堆" unique_id=1051172414]
@@ -1184,387 +1185,342 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.025)
 shape = SubResource("BoxShape3D_bjo2v")
 
 [node name="搁架" type="MeshInstance3D" parent="凉房" unique_id=1325975719]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.6, 1.1, 11.35)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.35, 1.1, 11.35)
 mesh = ExtResource("63_surns")
 
 [node name="玉米串" type="MeshInstance3D" parent="凉房" unique_id=1455081955]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.72, 2.1, 11.2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.9, 2.1, 11.2)
 mesh = ExtResource("64_tx77a")
 
 [node name="陶缸" parent="凉房" unique_id=357540527 instance=ExtResource("65_3fdfe")]
-transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, 16.2, 0.06, 13.3)
+transform = Transform3D(1.08, 0, 0, 0, 1.08, 0, 0, 0, 1.08, 9.65, 0.06, 13.45)
 
 [node name="陶缸2" parent="凉房" unique_id=1242512482 instance=ExtResource("65_3fdfe")]
-transform = Transform3D(0.94, 0, 0, 0, 0.94, 0, 0, 0, 0.94, 16.95, 0.06, 13.35)
+transform = Transform3D(0.94, 0, 0, 0, 0.94, 0, 0, 0, 0.94, 10.25, 0.06, 13)
 
 [node name="陶缸3" parent="凉房" unique_id=1869130477 instance=ExtResource("65_3fdfe")]
-transform = Transform3D(0.84, 0, 0, 0, 0.84, 0, 0, 0, 0.84, 17.5, 0.06, 12.7)
+transform = Transform3D(0.84, 0, 0, 0, 0.84, 0, 0, 0, 0.84, 10.28, 0.06, 12.35)
 
 [node name="麻袋" parent="凉房" unique_id=1141459753 instance=ExtResource("66_odqx4")]
-transform = Transform3D(0.9862536, 0, 0.16523866, 0, 1, 0, -0.16523866, 0, 0.9862536, 14, 0.06, 13.3)
+transform = Transform3D(0.9862536, 0, 0.16523866, 0, 1, 0, -0.16523866, 0, 0.9862536, 8.28, 0.06, 13.3)
 
 [node name="麻袋2" parent="凉房" unique_id=1960968873 instance=ExtResource("67_gpx0e")]
-transform = Transform3D(0.9866571, 0, 0.162812, 0, 1, 0, -0.162812, 0, 0.9866571, 14.7, 0.06, 13.35)
+transform = Transform3D(0.9866571, 0, 0.162812, 0, 1, 0, -0.162812, 0, 0.9866571, 8.98, 0.06, 13.4)
 
 [node name="麻袋3" parent="凉房" unique_id=877937124 instance=ExtResource("66_odqx4")]
-transform = Transform3D(0.98575515, 0, -0.16818683, 0, 1, 0, 0.16818683, 0, 0.98575515, 14.35, 0.36, 13.3)
+transform = Transform3D(0.98575515, 0, -0.16818683, 0, 1, 0, 0.16818683, 0, 0.98575515, 8.65, 0.36, 13.3)
 
 [node name="麻袋4" parent="凉房" unique_id=1930963934 instance=ExtResource("67_gpx0e")]
-transform = Transform3D(0.99977595, 0, -0.021168418, 0, 1, 0, 0.021168418, 0, 0.99977595, 14.05, 0.06, 12.6)
+transform = Transform3D(0.99977595, 0, -0.021168418, 0, 1, 0, 0.021168418, 0, 0.99977595, 8.35, 0.06, 12.6)
 
-[node name="凉房门" type="AnimatableBody3D" parent="凉房" unique_id=1989880514]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.4, 0.03, 10)
+[node name="凉房门" type="AnimatableBody3D" parent="凉房" unique_id=500797537]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.255, 0.15, 9.93)
 collision_layer = 3
 collision_mask = 0
 sync_to_physics = false
 script = ExtResource("19_hc7va")
 title = "凉房门"
-open_angle = -100.26761414789407
 
-[node name="门扇" type="MeshInstance3D" parent="凉房/凉房门" unique_id=657106525]
-mesh = ExtResource("68_ym7m0")
+[node name="门扇" type="MeshInstance3D" parent="凉房/凉房门" unique_id=2023974827]
+mesh = ExtResource("65_qrqni")
 
-[node name="形状" type="CollisionShape3D" parent="凉房/凉房门" unique_id=1837099619]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 1, 0)
-shape = SubResource("BoxShape3D_n0f0o")
+[node name="形状" type="CollisionShape3D" parent="凉房/凉房门" unique_id=2085501356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.245, 0.985, 0)
+shape = SubResource("BoxShape3D_vhp1j")
 
-[node name="声音" type="AudioStreamPlayer3D" parent="凉房/凉房门" unique_id=788432885]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 1, 0)
+[node name="声音" type="AudioStreamPlayer3D" parent="凉房/凉房门" unique_id=2094934036]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.245, 0.985, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="凉房门右扇" type="AnimatableBody3D" parent="凉房" unique_id=79942975]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.245, 0.15, 9.93)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "凉房门"
+open_angle = -165.0
+is_open = true
+
+[node name="门扇" type="MeshInstance3D" parent="凉房/凉房门右扇" unique_id=278273371]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.49, 0, 0)
+mesh = ExtResource("66_vhp1j")
+
+[node name="形状" type="CollisionShape3D" parent="凉房/凉房门右扇" unique_id=2085024449]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.245, 0.985, 0)
+shape = SubResource("BoxShape3D_w08v7")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="凉房/凉房门右扇" unique_id=2094908091]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.245, 0.985, 0)
 stream = ExtResource("21_d2uit")
 volume_db = -4.0
 
 [node name="大门" type="Node3D" parent="." unique_id=1947061849]
 
-[node name="门楼" type="MeshInstance3D" parent="大门" unique_id=1574844374]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 0, 13.6)
-mesh = ExtResource("69_7epxs")
-
-[node name="碰撞" type="StaticBody3D" parent="大门/门楼" unique_id=1690413662]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="大门/门楼/碰撞" unique_id=927976176]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.685, 1.55, 0)
-shape = SubResource("BoxShape3D_2qbae")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="大门/门楼/碰撞" unique_id=1410255558]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.825, 0)
-shape = SubResource("BoxShape3D_wwrkn")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="大门/门楼/碰撞" unique_id=1342483648]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.685, 1.55, 0)
-shape = SubResource("BoxShape3D_7wirs")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="大门/门楼/碰撞" unique_id=1696743574]
-transform = Transform3D(1, 0, 0, 0, 0.88492, -0.46575, 0, 0.46575, 0.88492, 0, 3.48575, 0.40171)
-shape = SubResource("BoxShape3D_qsbtc")
-
-[node name="CollisionShape3D5" type="CollisionShape3D" parent="大门/门楼/碰撞" unique_id=221252777]
-transform = Transform3D(1, 0, 0, 0, 0.88492, 0.46575, 0, -0.46575, 0.88492, 0, 3.48575, -0.50171)
-shape = SubResource("BoxShape3D_wcvkj")
-
-[node name="大门" type="AnimatableBody3D" parent="大门" unique_id=834205007 node_paths=PackedStringArray("other_leaf")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.04, 13.6)
-collision_layer = 3
-collision_mask = 0
-sync_to_physics = false
-script = ExtResource("19_hc7va")
-title = "大门"
-open_angle = 85.94366926962348
-other_leaf = NodePath("../大门右扇")
-
-[node name="门扇" type="MeshInstance3D" parent="大门/大门" unique_id=875902249]
-mesh = ExtResource("70_ebdjc")
-
-[node name="形状" type="CollisionShape3D" parent="大门/大门" unique_id=517016977]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.745, 1.24, 0)
-shape = SubResource("BoxShape3D_1eq18")
-
-[node name="声音" type="AudioStreamPlayer3D" parent="大门/大门" unique_id=122316351]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.745, 1.24, 0)
-stream = ExtResource("21_d2uit")
-volume_db = -4.0
-
-[node name="大门右扇" type="AnimatableBody3D" parent="大门" unique_id=2037722225 node_paths=PackedStringArray("other_leaf")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 0.04, 13.6)
-collision_layer = 3
-collision_mask = 0
-sync_to_physics = false
-script = ExtResource("19_hc7va")
-title = "大门"
-open_angle = -85.94366926962348
-other_leaf = NodePath("../大门")
-
-[node name="门扇" type="MeshInstance3D" parent="大门/大门右扇" unique_id=987946959]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.49, 0, 0)
-mesh = ExtResource("71_jsycp")
-
-[node name="形状" type="CollisionShape3D" parent="大门/大门右扇" unique_id=1721179678]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.745, 1.24, 0)
-shape = SubResource("BoxShape3D_e8t2d")
-
-[node name="声音" type="AudioStreamPlayer3D" parent="大门/大门右扇" unique_id=1757861752]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.745, 1.24, 0)
-stream = ExtResource("21_d2uit")
-volume_db = -4.0
-
 [node name="灯" parent="大门" unique_id=2145689709 instance=ExtResource("22_mbx83")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 2.42, 12.9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.95, 2.42, 12)
 instance_shader_parameters/glow = 7.0
 
 [node name="光" parent="大门/灯" index="0" unique_id=1786406413]
 light_energy = 0.85
 omni_range = 10.0
 
-[node name="车库" type="Node3D" parent="." unique_id=1248855916]
-
-[node name="房屋" type="MeshInstance3D" parent="车库" unique_id=1670561380]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 12)
-mesh = ExtResource("72_56kva")
-
-[node name="碰撞" type="StaticBody3D" parent="车库/房屋" unique_id=2143521218]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1421204363]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.215, 1.25, -2)
-shape = SubResource("BoxShape3D_w44hh")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1264621860]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, -2)
-shape = SubResource("BoxShape3D_r8er8")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1480874274]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.215, 1.25, -2)
-shape = SubResource("BoxShape3D_yfwna")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1332183671]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, 2)
-shape = SubResource("BoxShape3D_sbahc")
-
-[node name="CollisionShape3D5" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1836077580]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 1.25, 0)
-shape = SubResource("BoxShape3D_qcsec")
-
-[node name="CollisionShape3D6" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=1278851280]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1.25, 0)
-shape = SubResource("BoxShape3D_jdl17")
-
-[node name="CollisionShape3D7" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=639539406]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, -0.2)
-shape = SubResource("BoxShape3D_ulnex")
-
-[node name="CollisionShape3D8" type="CollisionShape3D" parent="车库/房屋/碰撞" unique_id=2139470821]
-transform = Transform3D(1, 0, 0, 0, 0.98916, 0.14684, 0, -0.14684, 0.98916, 0.025, 2.83054, -0.06766)
-shape = SubResource("BoxShape3D_jqb8y")
-
-[node name="三轮车" type="MeshInstance3D" parent="车库" unique_id=2114632348]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.05, 11.9)
+[node name="三轮车" type="MeshInstance3D" parent="大门" unique_id=2114632348]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.62, 0.06, 11.75)
 mesh = ExtResource("73_kbmi0")
 
-[node name="碰撞" type="StaticBody3D" parent="车库/三轮车" unique_id=971460296]
+[node name="碰撞" type="StaticBody3D" parent="大门/三轮车" unique_id=971460296]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="车库/三轮车/碰撞" unique_id=1252665514]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="大门/三轮车/碰撞" unique_id=1252665514]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.475, 0)
 shape = SubResource("BoxShape3D_pf7n7")
 
-[node name="农具和轮胎" type="MeshInstance3D" parent="车库" unique_id=936484718]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 12.5)
-mesh = ExtResource("74_112m2")
+[node name="大门" type="AnimatableBody3D" parent="大门" unique_id=594407842 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.995, 0.08, 14)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "大门"
+open_angle = -95.0
+other_leaf = NodePath("../大门右扇")
 
-[node name="碰撞" type="StaticBody3D" parent="车库/农具和轮胎" unique_id=1032946029]
+[node name="门扇" type="MeshInstance3D" parent="大门/大门" unique_id=2123871614]
+mesh = ExtResource("68_gmnvu")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="车库/农具和轮胎/碰撞" unique_id=982583714]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, 0.475, 0.7)
-shape = SubResource("BoxShape3D_e21tu")
+[node name="形状" type="CollisionShape3D" parent="大门/大门" unique_id=726489702]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 1.16, 0)
+shape = SubResource("BoxShape3D_1dpac")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="大门/大门" unique_id=1308250972]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.655, 1.16, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="大门右扇" type="AnimatableBody3D" parent="大门" unique_id=482896290 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.625, 0.08, 14)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "大门"
+open_angle = 95.0
+other_leaf = NodePath("../大门")
+
+[node name="门扇" type="MeshInstance3D" parent="大门/大门右扇" unique_id=1313672748]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.31, 0, 0)
+mesh = ExtResource("69_qrqni")
+
+[node name="形状" type="CollisionShape3D" parent="大门/大门右扇" unique_id=817474447]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 1.16, 0)
+shape = SubResource("BoxShape3D_nlie8")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="大门/大门右扇" unique_id=920627499]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.655, 1.16, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="春联" type="MeshInstance3D" parent="大门" unique_id=45508540]
+mesh = ExtResource("70_vhp1j")
 
 [node name="草房" type="Node3D" parent="." unique_id=127888080]
 
-[node name="房屋" type="MeshInstance3D" parent="草房" unique_id=1370059989]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 12)
-mesh = ExtResource("75_kjs8e")
-
-[node name="碰撞" type="StaticBody3D" parent="草房/房屋" unique_id=682978015]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="草房/房屋/碰撞" unique_id=1076373990]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 1.54, 2)
-shape = SubResource("BoxShape3D_wpy45")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="草房/房屋/碰撞" unique_id=1473203181]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 2.25, -0.065)
-shape = SubResource("BoxShape3D_6mqio")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="草房/房屋/碰撞" unique_id=1662835613]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.88, 1.25, -1.95)
-shape = SubResource("BoxShape3D_ku02l")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="草房/房屋/碰撞" unique_id=365015575]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 1.25, -1.95)
-shape = SubResource("BoxShape3D_tffdq")
-
-[node name="CollisionShape3D5" type="CollisionShape3D" parent="草房/房屋/碰撞" unique_id=1523127711]
-transform = Transform3D(1, 0, 0, 0, 0.98916, 0.14684, 0, -0.14684, 0.98916, -0.19, 2.83054, -0.06766)
-shape = SubResource("BoxShape3D_gt3ro")
-
-[node name="草垛" type="MeshInstance3D" parent="草房" unique_id=493253297]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 12.5)
-mesh = ExtResource("76_hw3uc")
-
-[node name="碰撞" type="StaticBody3D" parent="草房/草垛" unique_id=2114731875]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="草房/草垛/碰撞" unique_id=1553755339]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.025, 0.64, 0.56)
-shape = SubResource("BoxShape3D_i2kx6")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="草房/草垛/碰撞" unique_id=1868024493]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.025, 0.85, 0.835)
-shape = SubResource("BoxShape3D_0e2ve")
-
-[node name="CollisionShape3D3" type="CollisionShape3D" parent="草房/草垛/碰撞" unique_id=282386980]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0.21, -1)
-shape = SubResource("BoxShape3D_7l6sy")
-
-[node name="CollisionShape3D4" type="CollisionShape3D" parent="草房/草垛/碰撞" unique_id=794938662]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.175, -1)
-shape = SubResource("BoxShape3D_bq8yo")
-
 [node name="草叉" type="MeshInstance3D" parent="草房" unique_id=434462313]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0, 10.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2999997, 0, 10.6)
 mesh = ExtResource("77_msq1b")
 
 [node name="草捆" parent="草房" unique_id=1514175080 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9996433, 0, 0.026706824, 0, 1, 0, -0.026706824, 0, 0.9996433, 0.68, 0, 13.5688)
+transform = Transform3D(0.9996433, 0, 0.026706824, 0, 1, 0, -0.026706824, 0, 0.9996433, 3.78, 0, 13.5688)
 
 [node name="草捆2" parent="草房" unique_id=1869362317 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9999934, 0, -0.003629992, 0, 1, 0, 0.003629992, 0, 0.9999934, 0.68, 0, 13.02363)
+transform = Transform3D(0.9999934, 0, -0.003629992, 0, 1, 0, 0.003629992, 0, 0.9999934, 3.78, 0, 13.02363)
 
 [node name="草捆3" parent="草房" unique_id=1914066865 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9998614, 0, 0.016649231, 0, 1, 0, -0.016649231, 0, 0.9998614, 0.68, 0, 12.51688)
+transform = Transform3D(0.9998614, 0, 0.016649231, 0, 1, 0, -0.016649231, 0, 0.9998614, 3.78, 0, 12.51688)
 
 [node name="草捆4" parent="草房" unique_id=574554767 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99991846, 0, 0.0127696525, 0, 1, 0, -0.0127696525, 0, 0.99991846, 1.67, 0, 13.55865)
+transform = Transform3D(0.99991846, 0, 0.0127696525, 0, 1, 0, -0.0127696525, 0, 0.99991846, 4.77, 0, 13.55865)
 
 [node name="草捆5" parent="草房" unique_id=1119427199 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9999851, 0, -0.005459973, 0, 1, 0, 0.005459973, 0, 0.9999851, 1.67, 0, 13.03376)
+transform = Transform3D(0.9999851, 0, -0.005459973, 0, 1, 0, 0.005459973, 0, 0.9999851, 4.77, 0, 13.03376)
 
 [node name="草捆6" parent="草房" unique_id=1547175128 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.99962384, 0, 0.02742656, 0, 1, 0, -0.02742656, 0, 0.99962384, 1.67, 0, 12.53623)
+transform = Transform3D(0.99962384, 0, 0.02742656, 0, 1, 0, -0.02742656, 0, 0.99962384, 4.77, 0, 12.53623)
 
 [node name="草捆7" parent="草房" unique_id=791324084 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99960184, 0, 0.028216254, 0, 1, 0, -0.028216254, 0, 0.99960184, 2.66, 0, 13.56144)
+transform = Transform3D(0.99960184, 0, 0.028216254, 0, 1, 0, -0.028216254, 0, 0.99960184, 5.76, 0, 13.56144)
 
 [node name="草捆8" parent="草房" unique_id=1496595144 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9999706, 0, 0.007669925, 0, 1, 0, -0.007669925, 0, 0.9999706, 2.66, 0, 13.0237)
+transform = Transform3D(0.9999706, 0, 0.007669925, 0, 1, 0, -0.007669925, 0, 0.9999706, 5.76, 0, 13.0237)
 
 [node name="草捆9" parent="草房" unique_id=1825761002 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9997062, 0, 0.024237627, 0, 1, 0, -0.024237627, 0, 0.9997062, 2.66, 0, 12.51789)
+transform = Transform3D(0.9997062, 0, 0.024237627, 0, 1, 0, -0.024237627, 0, 0.9997062, 5.76, 0, 12.51789)
 
 [node name="草捆10" parent="草房" unique_id=806932819 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9998296, 0, 0.018458951, 0, 1, 0, -0.018458951, 0, 0.9998296, 3.65, 0, 13.5646)
+transform = Transform3D(0.9998296, 0, 0.018458951, 0, 1, 0, -0.018458951, 0, 0.9998296, 6.75, 0, 13.5646)
 
 [node name="草捆11" parent="草房" unique_id=1972497039 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99983126, 0, -0.018368967, 0, 1, 0, 0.018368967, 0, 0.99983126, 3.65, 0, 13.04543)
+transform = Transform3D(0.99983126, 0, -0.018368967, 0, 1, 0, 0.018368967, 0, 0.99983126, 6.75, 0, 13.04543)
 
 [node name="草捆12" parent="草房" unique_id=33767065 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9998548, 0, 0.017039174, 0, 1, 0, -0.017039174, 0, 0.9998548, 3.65, 0, 12.52473)
+transform = Transform3D(0.9998548, 0, 0.017039174, 0, 1, 0, -0.017039174, 0, 0.9998548, 6.75, 0, 12.52473)
 
 [node name="草捆13" parent="草房" unique_id=1979212164 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99958646, 0, 0.028756035, 0, 1, 0, -0.028756035, 0, 0.99958646, 0.72, 0.425, 13.54299)
+transform = Transform3D(0.99958646, 0, 0.028756035, 0, 1, 0, -0.028756035, 0, 0.99958646, 3.82, 0.425, 13.54299)
 
 [node name="草捆14" parent="草房" unique_id=589009853 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99996865, 0, 0.007919917, 0, 1, 0, -0.007919917, 0, 0.99996865, 0.72, 0.425, 13.04002)
+transform = Transform3D(0.99996865, 0, 0.007919917, 0, 1, 0, -0.007919917, 0, 0.99996865, 3.82, 0.425, 13.04002)
 
 [node name="草捆15" parent="草房" unique_id=510279178 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.99999845, 0, 0.0017499991, 0, 1, 0, -0.0017499991, 0, 0.99999845, 0.72, 0.425, 12.54449)
+transform = Transform3D(0.99999845, 0, 0.0017499991, 0, 1, 0, -0.0017499991, 0, 0.99999845, 3.82, 0.425, 12.54449)
 
 [node name="草捆16" parent="草房" unique_id=1911884937 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9998022, 0, 0.019888688, 0, 1, 0, -0.019888688, 0, 0.9998022, 1.71, 0.425, 13.56137)
+transform = Transform3D(0.9998022, 0, 0.019888688, 0, 1, 0, -0.019888688, 0, 0.9998022, 4.81, 0.425, 13.56137)
 
 [node name="草捆17" parent="草房" unique_id=1779832922 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99980676, 0, 0.019658733, 0, 1, 0, -0.019658733, 0, 0.99980676, 1.71, 0.425, 13.04697)
+transform = Transform3D(0.99980676, 0, 0.019658733, 0, 1, 0, -0.019658733, 0, 0.99980676, 4.81, 0.425, 13.04697)
 
 [node name="草捆18" parent="草房" unique_id=1470504123 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.99999464, 0, -0.0032799942, 0, 1, 0, 0.0032799942, 0, 0.99999464, 1.71, 0.425, 12.54413)
+transform = Transform3D(0.99999464, 0, -0.0032799942, 0, 1, 0, 0.0032799942, 0, 0.99999464, 4.81, 0.425, 12.54413)
 
 [node name="草捆19" parent="草房" unique_id=1389705854 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9996092, 0, -0.027956357, 0, 1, 0, 0.027956357, 0, 0.9996092, 2.7, 0.425, 13.55283)
+transform = Transform3D(0.9996092, 0, -0.027956357, 0, 1, 0, 0.027956357, 0, 0.9996092, 5.8, 0.425, 13.55283)
 
 [node name="草捆20" parent="草房" unique_id=1226112457 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9997659, 0, -0.021638311, 0, 1, 0, 0.021638311, 0, 0.9997659, 2.7, 0.425, 13.03494)
+transform = Transform3D(0.9997659, 0, -0.021638311, 0, 1, 0, 0.021638311, 0, 0.9997659, 5.8, 0.425, 13.03494)
 
 [node name="草捆21" parent="草房" unique_id=225696198 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.99986583, 0, 0.016379269, 0, 1, 0, -0.016379269, 0, 0.99986583, 2.7, 0.425, 12.52099)
+transform = Transform3D(0.99986583, 0, 0.016379269, 0, 1, 0, -0.016379269, 0, 0.99986583, 5.8, 0.425, 12.52099)
 
 [node name="草捆22" parent="草房" unique_id=1574955926 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99977803, 0, 0.02106844, 0, 1, 0, -0.02106844, 0, 0.99977803, 3.69, 0.425, 13.54337)
+transform = Transform3D(0.99977803, 0, 0.02106844, 0, 1, 0, -0.02106844, 0, 0.99977803, 6.79, 0.425, 13.54337)
 
 [node name="草捆23" parent="草房" unique_id=871859707 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99999887, 0, -0.0015199995, 0, 1, 0, 0.0015199995, 0, 0.99999887, 3.69, 0.425, 13.02083)
+transform = Transform3D(0.99999887, 0, -0.0015199995, 0, 1, 0, 0.0015199995, 0, 0.99999887, 6.79, 0.425, 13.02083)
 
 [node name="草捆24" parent="草房" unique_id=992847281 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9998124, 0, -0.01936879, 0, 1, 0, 0.01936879, 0, 0.9998124, 3.69, 0.425, 12.51334)
+transform = Transform3D(0.9998124, 0, -0.01936879, 0, 1, 0, 0.01936879, 0, 0.9998124, 6.79, 0.425, 12.51334)
 
 [node name="草捆25" parent="草房" unique_id=292050035 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99975735, 0, -0.022028217, 0, 1, 0, 0.022028217, 0, 0.99975735, 0.68, 0.85, 13.55343)
+transform = Transform3D(0.99975735, 0, -0.022028217, 0, 1, 0, 0.022028217, 0, 0.99975735, 3.78, 0.85, 13.55343)
 
 [node name="草捆26" parent="草房" unique_id=2000474 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.999977, 0, -0.006779948, 0, 1, 0, 0.006779948, 0, 0.999977, 0.68, 0.85, 13.02926)
+transform = Transform3D(0.999977, 0, -0.006779948, 0, 1, 0, 0.006779948, 0, 0.999977, 3.78, 0.85, 13.02926)
 
 [node name="草捆27" parent="草房" unique_id=313946297 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9998621, 0, -0.016609237, 0, 1, 0, 0.016609237, 0, 0.9998621, 0.68, 0.85, 12.53455)
+transform = Transform3D(0.9998621, 0, -0.016609237, 0, 1, 0, 0.016609237, 0, 0.9998621, 3.78, 0.85, 12.53455)
 
 [node name="草捆28" parent="草房" unique_id=989723239 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.999992, 0, -0.0039999895, 0, 1, 0, 0.0039999895, 0, 0.999992, 1.67, 0.85, 13.535)
+transform = Transform3D(0.999992, 0, -0.0039999895, 0, 1, 0, 0.0039999895, 0, 0.999992, 4.77, 0.85, 13.535)
 
 [node name="草捆29" parent="草房" unique_id=836544490 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9999358, 0, 0.011329758, 0, 1, 0, -0.011329758, 0, 0.9999358, 1.67, 0.85, 13.04966)
+transform = Transform3D(0.9999358, 0, 0.011329758, 0, 1, 0, -0.011329758, 0, 0.9999358, 4.77, 0.85, 13.04966)
 
 [node name="草捆30" parent="草房" unique_id=987587447 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9997014, 0, 0.024437567, 0, 1, 0, -0.024437567, 0, 0.9997014, 1.67, 0.85, 12.52309)
+transform = Transform3D(0.9997014, 0, 0.024437567, 0, 1, 0, -0.024437567, 0, 0.9997014, 4.77, 0.85, 12.52309)
 
 [node name="草捆31" parent="草房" unique_id=24202442 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99967384, 0, 0.025537223, 0, 1, 0, -0.025537223, 0, 0.99967384, 2.66, 0.85, 13.5344)
+transform = Transform3D(0.99967384, 0, 0.025537223, 0, 1, 0, -0.025537223, 0, 0.99967384, 5.76, 0.85, 13.5344)
 
 [node name="草捆32" parent="草房" unique_id=84271613 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9999994, 0, 0.0010799997, 0, 1, 0, -0.0010799997, 0, 0.9999994, 2.66, 0.85, 13.04396)
+transform = Transform3D(0.9999994, 0, 0.0010799997, 0, 1, 0, -0.0010799997, 0, 0.9999994, 5.76, 0.85, 13.04396)
 
 [node name="草捆33" parent="草房" unique_id=123786861 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.99997044, 0, 0.007689924, 0, 1, 0, -0.007689924, 0, 0.99997044, 2.66, 0.85, 12.52361)
+transform = Transform3D(0.99997044, 0, 0.007689924, 0, 1, 0, -0.007689924, 0, 0.99997044, 5.76, 0.85, 12.52361)
 
 [node name="草捆34" parent="草房" unique_id=1619168181 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9999327, 0, -0.01159974, 0, 1, 0, 0.01159974, 0, 0.9999327, 3.65, 0.85, 13.54536)
+transform = Transform3D(0.9999327, 0, -0.01159974, 0, 1, 0, 0.01159974, 0, 0.9999327, 6.75, 0.85, 13.54536)
 
 [node name="草捆35" parent="草房" unique_id=643202703 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99999315, 0, -0.0037099915, 0, 1, 0, 0.0037099915, 0, 0.99999315, 3.65, 0.85, 13.03314)
+transform = Transform3D(0.99999315, 0, -0.0037099915, 0, 1, 0, 0.0037099915, 0, 0.99999315, 6.75, 0.85, 13.03314)
 
 [node name="草捆36" parent="草房" unique_id=768296377 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9998584, 0, 0.016829204, 0, 1, 0, -0.016829204, 0, 0.9998584, 3.65, 0.85, 12.5224)
+transform = Transform3D(0.9998584, 0, 0.016829204, 0, 1, 0, -0.016829204, 0, 0.9998584, 6.75, 0.85, 12.5224)
 
 [node name="草捆37" parent="草房" unique_id=566526015 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9999722, 0, 0.007449931, 0, 1, 0, -0.007449931, 0, 0.9999722, 0.72, 1.275, 13.54316)
+transform = Transform3D(0.9999722, 0, 0.007449931, 0, 1, 0, -0.007449931, 0, 0.9999722, 3.82, 1.275, 13.54316)
 
 [node name="草捆38" parent="草房" unique_id=1493622747 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99983144, 0, -0.018358968, 0, 1, 0, 0.018358968, 0, 0.99983144, 0.72, 1.275, 13.02296)
+transform = Transform3D(0.99983144, 0, -0.018358968, 0, 1, 0, 0.018358968, 0, 0.99983144, 3.82, 1.275, 13.02296)
 
 [node name="草捆39" parent="草房" unique_id=613882087 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9996433, 0, -0.026706824, 0, 1, 0, 0.026706824, 0, 0.9996433, 1.71, 1.275, 13.56968)
+transform = Transform3D(0.9996433, 0, -0.026706824, 0, 1, 0, 0.026706824, 0, 0.9996433, 4.81, 1.275, 13.56968)
 
 [node name="草捆40" parent="草房" unique_id=1365696850 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.9996092, 0, -0.027956357, 0, 1, 0, 0.027956357, 0, 0.9996092, 1.71, 1.275, 13.0401)
+transform = Transform3D(0.9996092, 0, -0.027956357, 0, 1, 0, 0.027956357, 0, 0.9996092, 4.81, 1.275, 13.0401)
 
 [node name="草捆41" parent="草房" unique_id=495881005 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.9998151, 0, 0.019228816, 0, 1, 0, -0.019228816, 0, 0.9998151, 2.7, 1.275, 13.55296)
+transform = Transform3D(0.9998151, 0, 0.019228816, 0, 1, 0, -0.019228816, 0, 0.9998151, 5.8, 1.275, 13.55296)
 
 [node name="草捆42" parent="草房" unique_id=585711866 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.9997738, 0, -0.021268396, 0, 1, 0, 0.021268396, 0, 0.9997738, 2.7, 1.275, 13.02463)
+transform = Transform3D(0.9997738, 0, -0.021268396, 0, 1, 0, 0.021268396, 0, 0.9997738, 5.8, 1.275, 13.02463)
 
 [node name="草捆43" parent="草房" unique_id=505805025 instance=ExtResource("78_jucsv")]
-transform = Transform3D(0.99972224, 0, 0.023567816, 0, 1, 0, -0.023567816, 0, 0.99972224, 3.69, 1.275, 13.55376)
+transform = Transform3D(0.99972224, 0, 0.023567816, 0, 1, 0, -0.023567816, 0, 0.99972224, 6.79, 1.275, 13.55376)
 
 [node name="草捆44" parent="草房" unique_id=1932926756 instance=ExtResource("79_kfppp")]
-transform = Transform3D(0.99989, 0, 0.014829456, 0, 1, 0, -0.014829456, 0, 0.99989, 3.69, 1.275, 13.02863)
+transform = Transform3D(0.99989, 0, 0.014829456, 0, 1, 0, -0.014829456, 0, 0.99989, 6.79, 1.275, 13.02863)
 
 [node name="草捆45" parent="草房" unique_id=1114378521 instance=ExtResource("80_ukiju")]
-transform = Transform3D(0.921061, 0, 0.38941833, 0, 1, 0, -0.38941833, 0, 0.921061, 3.6, 0, 11.5)
+transform = Transform3D(0.921061, 0, 0.38941833, 0, 1, 0, -0.38941833, 0, 0.921061, 6.7, 0, 11.5)
+
+[node name="散草" type="MeshInstance3D" parent="草房" unique_id=1755866903]
+mesh = ExtResource("76_1dpac")
+
+[node name="碰撞" type="StaticBody3D" parent="草房/散草" unique_id=954309214]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="草房/散草/碰撞" unique_id=1914092082]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.275, 0.85, 13.025)
+shape = SubResource("BoxShape3D_prlhd")
+
+[node name="草房门" type="AnimatableBody3D" parent="草房" unique_id=398529318 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.005, 0.15, 9.93)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "草房门"
+open_angle = 105.0
+other_leaf = NodePath("../草房门右扇")
+
+[node name="门扇" type="MeshInstance3D" parent="草房/草房门" unique_id=363584295]
+mesh = ExtResource("77_nlie8")
+
+[node name="形状" type="CollisionShape3D" parent="草房/草房门" unique_id=1823527858]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.51, 1.1, 0)
+shape = SubResource("BoxShape3D_qhu5w")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="草房/草房门" unique_id=481449728]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.51, 1.1, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="草房门右扇" type="AnimatableBody3D" parent="草房" unique_id=635735365 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.045, 0.15, 9.93)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "草房门"
+open_angle = -105.0
+other_leaf = NodePath("../草房门")
+
+[node name="门扇" type="MeshInstance3D" parent="草房/草房门右扇" unique_id=1142038534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.02, 0, 0)
+mesh = ExtResource("78_prlhd")
+
+[node name="形状" type="CollisionShape3D" parent="草房/草房门右扇" unique_id=1164676381]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.51, 1.1, 0)
+shape = SubResource("BoxShape3D_6o45h")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="草房/草房门右扇" unique_id=1667356388]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.51, 1.1, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
 
 [node name="压水井" type="MeshInstance3D" parent="." unique_id=111425343]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.9, 0, 8.9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.2, 0, 7.5)
 mesh = ExtResource("81_vo8ng")
 
 [node name="碰撞" type="StaticBody3D" parent="压水井" unique_id=1774837692]
@@ -1591,28 +1547,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0.15, -7.15)
 
 [node name="盆花_粉" parent="." unique_id=846230239 instance=ExtResource("86_104lt")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.7, 0.15, -7.15)
-
-[node name="共墙栅栏门" type="AnimatableBody3D" parent="." unique_id=935992906]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.04, 6.22)
-collision_layer = 3
-collision_mask = 0
-sync_to_physics = false
-script = ExtResource("19_hc7va")
-title = "共墙栅栏门"
-open_angle = -97.40282517223994
-is_open = true
-
-[node name="门扇" type="MeshInstance3D" parent="共墙栅栏门" unique_id=504434461]
-mesh = ExtResource("87_oy1p8")
-
-[node name="形状" type="CollisionShape3D" parent="共墙栅栏门" unique_id=125530344]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.73, 0.75, 0)
-shape = SubResource("BoxShape3D_rcph2")
-
-[node name="声音" type="AudioStreamPlayer3D" parent="共墙栅栏门" unique_id=215672135]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.73, 0.75, 0)
-stream = ExtResource("21_d2uit")
-volume_db = -4.0
 
 [node name="地名" type="Node3D" parent="." unique_id=1394040208]
 
@@ -1647,44 +1581,34 @@ monitorable = false
 shape = SubResource("BoxShape3D_dm550")
 
 [node name="凉房" type="Area3D" parent="地名" unique_id=199921334 groups=["地名"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.75, 1.6, 12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.225, 1.6, 12)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
 monitorable = false
 
 [node name="@CollisionShape3D@6" type="CollisionShape3D" parent="地名/凉房" unique_id=372341789]
-shape = SubResource("BoxShape3D_vhcql")
+shape = SubResource("BoxShape3D_uco3r")
 
 [node name="大门" type="Area3D" parent="地名" unique_id=642794623 groups=["地名"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.5, 1.6, 13.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.275, 1.6, 12.5)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
 monitorable = false
 
 [node name="@CollisionShape3D@7" type="CollisionShape3D" parent="地名/大门" unique_id=1298074075]
-shape = SubResource("BoxShape3D_5xr71")
-
-[node name="车库" type="Area3D" parent="地名" unique_id=1028833825 groups=["地名"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1.6, 12)
-collision_layer = 0
-collision_mask = 0
-monitoring = false
-monitorable = false
-
-[node name="@CollisionShape3D@8" type="CollisionShape3D" parent="地名/车库" unique_id=1084059164]
-shape = SubResource("BoxShape3D_5vhv4")
+shape = SubResource("BoxShape3D_hc7va")
 
 [node name="草房" type="Area3D" parent="地名" unique_id=1026534148 groups=["地名"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 1.6, 12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.9, 1.6, 12)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
 monitorable = false
 
 [node name="@CollisionShape3D@9" type="CollisionShape3D" parent="地名/草房" unique_id=1695197050]
-shape = SubResource("BoxShape3D_fwl7v")
+shape = SubResource("BoxShape3D_hnc3r")
 
 [node name="东墙菜园" type="Area3D" parent="地名" unique_id=650302161 groups=["地名"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 1.6, 1.25)
@@ -1705,6 +1629,365 @@ monitorable = false
 
 [node name="@CollisionShape3D@12" type="CollisionShape3D" parent="地名/东院" unique_id=1012178494]
 shape = SubResource("BoxShape3D_oc7fb")
+
+[node name="粮房" type="Area3D" parent="地名" unique_id=559913541 groups=["地名"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.925, 1.6, 12)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="_CollisionShape3D_6" type="CollisionShape3D" parent="地名/粮房" unique_id=427130287]
+shape = SubResource("BoxShape3D_d2uit")
+
+[node name="南房" type="Node3D" parent="." unique_id=244199192]
+
+[node name="房屋" type="MeshInstance3D" parent="南房" unique_id=1779061990]
+mesh = ExtResource("85_qhu5w")
+
+[node name="碰撞" type="StaticBody3D" parent="南房/房屋" unique_id=952922819]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1859529693]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 1.33, 10)
+shape = SubResource("BoxShape3D_mbx83")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=756018878]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 0.07, 10)
+shape = SubResource("BoxShape3D_x7d7s")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=108726273]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.35, 2.3899999, 10)
+shape = SubResource("BoxShape3D_dqv4a")
+
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=306349943]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 1.33, 10)
+shape = SubResource("BoxShape3D_ajuy1")
+
+[node name="CollisionShape3D5" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1555532458]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 0.5, 10)
+shape = SubResource("BoxShape3D_dp17j")
+
+[node name="CollisionShape3D6" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=686124019]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 2.43, 10)
+shape = SubResource("BoxShape3D_ficsv")
+
+[node name="CollisionShape3D7" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=865027378]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.825, 1.33, 10)
+shape = SubResource("BoxShape3D_1yn7r")
+
+[node name="CollisionShape3D8" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1212463503]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.025, 0.07, 10)
+shape = SubResource("BoxShape3D_6s0it")
+
+[node name="CollisionShape3D9" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=681873001]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.025, 2.51, 10)
+shape = SubResource("BoxShape3D_sly67")
+
+[node name="CollisionShape3D10" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1616362068]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.15, 1.33, 10)
+shape = SubResource("BoxShape3D_8fnxl")
+
+[node name="CollisionShape3D11" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1138639313]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 0.07, 10)
+shape = SubResource("BoxShape3D_gina7")
+
+[node name="CollisionShape3D12" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1363699850]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 2.555, 10)
+shape = SubResource("BoxShape3D_12rep")
+
+[node name="CollisionShape3D13" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=359088437]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.6, 1.33, 10)
+shape = SubResource("BoxShape3D_4ukva")
+
+[node name="CollisionShape3D14" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=625252064]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.275, 0.03, 10)
+shape = SubResource("BoxShape3D_f01gn")
+
+[node name="CollisionShape3D15" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1857349187]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.275, 2.54, 10)
+shape = SubResource("BoxShape3D_1hoxe")
+
+[node name="CollisionShape3D16" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1606529441]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.775, 1.33, 10)
+shape = SubResource("BoxShape3D_t0jj7")
+
+[node name="CollisionShape3D17" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=487864726]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5699997, 1.673195, 14)
+shape = SubResource("BoxShape3D_bt416")
+
+[node name="CollisionShape3D18" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1642682486]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.309999, 0.03, 14)
+shape = SubResource("BoxShape3D_cxc1a")
+
+[node name="CollisionShape3D19" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1080551622]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.309999, 2.883195, 14)
+shape = SubResource("BoxShape3D_e6jlh")
+
+[node name="CollisionShape3D20" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=811416114]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.79, 1.673195, 14)
+shape = SubResource("BoxShape3D_6k7r2")
+
+[node name="CollisionShape3D21" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=573109250]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26999998, 1.375, 12)
+shape = SubResource("BoxShape3D_jf0l3")
+
+[node name="CollisionShape3D22" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1280454765]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 1.375, 12)
+shape = SubResource("BoxShape3D_brq63")
+
+[node name="CollisionShape3D23" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1762860064]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.7, 1.375, 12)
+shape = SubResource("BoxShape3D_y51fo")
+
+[node name="CollisionShape3D24" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=655931706]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.73, 1.375, 12)
+shape = SubResource("BoxShape3D_adsbm")
+
+[node name="CollisionShape3D25" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=203502367]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.83, 1.375, 12)
+shape = SubResource("BoxShape3D_78bv6")
+
+[node name="CollisionShape3D26" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=497616095]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.0499997, 0.03, 12)
+shape = SubResource("BoxShape3D_ax10m")
+
+[node name="CollisionShape3D27" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=388048531]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.4249997, 0.06, 9.62)
+shape = SubResource("BoxShape3D_0t4vp")
+
+[node name="CollisionShape3D28" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1958030533]
+transform = Transform3D(1, 0, 0, 0, 0.98958004, 0.14398389, 0, -0.14398389, 0.98958004, 6.9500003, 3.111361, 11.907199)
+shape = SubResource("BoxShape3D_eu8i0")
+
+[node name="CollisionShape3D29" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1598274253]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.75, 2.29, 9.985001)
+shape = SubResource("BoxShape3D_jc0mu")
+
+[node name="CollisionShape3D30" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=2133298062]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7, 1.6, 9.9)
+shape = SubResource("BoxShape3D_atghi")
+
+[node name="CollisionShape3D31" type="CollisionShape3D" parent="南房/房屋/碰撞" unique_id=1952125809]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.75, 0.95, 10.5)
+shape = SubResource("BoxShape3D_m867m")
+
+[node name="小屋门" type="AnimatableBody3D" parent="南房" unique_id=1000272450]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.95, 0.15, 9.96)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "小屋门"
+
+[node name="门扇" type="MeshInstance3D" parent="南房/小屋门" unique_id=889481035]
+mesh = ExtResource("86_6o45h")
+
+[node name="形状" type="CollisionShape3D" parent="南房/小屋门" unique_id=212627682]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.975, 0)
+shape = SubResource("BoxShape3D_u7n5e")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="南房/小屋门" unique_id=1150365349]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.975, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="杂物" type="MeshInstance3D" parent="南房" unique_id=1812954931]
+mesh = ExtResource("87_uco3r")
+
+[node name="碰撞" type="StaticBody3D" parent="南房/杂物" unique_id=744970977]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="南房/杂物/碰撞" unique_id=1144915513]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1, 0.4, 9.375)
+shape = SubResource("BoxShape3D_gqg8m")
+
+[node name="粮房" type="Node3D" parent="." unique_id=1400429189]
+
+[node name="房屋" type="MeshInstance3D" parent="粮房" unique_id=922062661]
+mesh = ExtResource("87_vhp1j")
+
+[node name="碰撞" type="StaticBody3D" parent="粮房/房屋" unique_id=983849832]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=36613273]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.25, 1.395, 10)
+shape = SubResource("BoxShape3D_oiurv")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=905365484]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.975, 0.07, 10)
+shape = SubResource("BoxShape3D_pnpl0")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1428827184]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.975, 2.445, 10)
+shape = SubResource("BoxShape3D_7ho65")
+
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1632104833]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.9, 1.395, 10)
+shape = SubResource("BoxShape3D_5yifl")
+
+[node name="CollisionShape3D5" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=898335441]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.8, 0.725, 10)
+shape = SubResource("BoxShape3D_17vhe")
+
+[node name="CollisionShape3D6" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1122457561]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.8, 2.42, 10)
+shape = SubResource("BoxShape3D_g1bkn")
+
+[node name="CollisionShape3D7" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=454845915]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.665, 1.395, 10)
+shape = SubResource("BoxShape3D_bxr2f")
+
+[node name="CollisionShape3D8" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1161805003]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.039999, 1.673195, 14)
+shape = SubResource("BoxShape3D_uxmob")
+
+[node name="CollisionShape3D9" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=927847899]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 1.375, 12)
+shape = SubResource("BoxShape3D_surns")
+
+[node name="CollisionShape3D10" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1005691240]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.924999, 0.03, 12)
+shape = SubResource("BoxShape3D_tx77a")
+
+[node name="CollisionShape3D11" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1019260823]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.975, 0.06, 9.639999)
+shape = SubResource("BoxShape3D_3fdfe")
+
+[node name="CollisionShape3D12" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1346601044]
+transform = Transform3D(1, 0, 0, 0, 0.98958004, 0.1439839, 0, -0.1439839, 0.98958004, 16.2, 3.1208184, 11.972199)
+shape = SubResource("BoxShape3D_odqx4")
+
+[node name="CollisionShape3D13" type="CollisionShape3D" parent="粮房/房屋/碰撞" unique_id=1689807839]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.8, 1.75, 9.9)
+shape = SubResource("BoxShape3D_gpx0e")
+
+[node name="粮食" type="MeshInstance3D" parent="粮房" unique_id=1818926968]
+mesh = ExtResource("88_w08v7")
+
+[node name="碰撞" type="StaticBody3D" parent="粮房/粮食" unique_id=781321401]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="粮房/粮食/碰撞" unique_id=2140181243]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.15, 0.675, 13.15)
+shape = SubResource("BoxShape3D_ym7m0")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="粮房/粮食/碰撞" unique_id=531917176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.75, 0.575, 13.2)
+shape = SubResource("BoxShape3D_7epxs")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="粮房/粮食/碰撞" unique_id=1683609872]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.485, 0.6, 11.225)
+shape = SubResource("BoxShape3D_ebdjc")
+
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="粮房/粮食/碰撞" unique_id=655243791]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.525, 0.31, 13.425)
+shape = SubResource("BoxShape3D_jsycp")
+
+[node name="粮房门" type="AnimatableBody3D" parent="粮房" unique_id=82996880]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.56, 0.15, 9.93)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "粮房门"
+
+[node name="门扇" type="MeshInstance3D" parent="粮房/粮房门" unique_id=336772471]
+mesh = ExtResource("89_1dpac")
+
+[node name="形状" type="CollisionShape3D" parent="粮房/粮房门" unique_id=1688916432]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.415, 0.965, 0)
+shape = SubResource("BoxShape3D_56kva")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="粮房/粮房门" unique_id=412195109]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.415, 0.965, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="共墙" type="MeshInstance3D" parent="." unique_id=389218590]
+mesh = ExtResource("89_hnc3r")
+
+[node name="碰撞" type="StaticBody3D" parent="共墙" unique_id=2119129567]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="共墙/碰撞" unique_id=1510047481]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.51499987)
+shape = SubResource("BoxShape3D_kbmi0")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="共墙/碰撞" unique_id=1386773614]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 11.945)
+shape = SubResource("BoxShape3D_112m2")
+
+[node name="铁栅门" type="AnimatableBody3D" parent="." unique_id=1787607012 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.04, 6.91)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "铁栅门"
+open_angle = -97.0
+other_leaf = NodePath("../铁栅门右扇")
+
+[node name="门扇" type="MeshInstance3D" parent="铁栅门" unique_id=1425865339]
+mesh = ExtResource("90_d2uit")
+
+[node name="形状" type="CollisionShape3D" parent="铁栅门" unique_id=2105247945]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.685, 0.75, 0)
+shape = SubResource("BoxShape3D_kjs8e")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="铁栅门" unique_id=1620872699]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.685, 0.75, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="铁栅门右扇" type="AnimatableBody3D" parent="." unique_id=1710850281 node_paths=PackedStringArray("other_leaf")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.04, 9.67)
+collision_layer = 3
+collision_mask = 0
+sync_to_physics = false
+script = ExtResource("19_hc7va")
+title = "铁栅门"
+open_angle = 97.0
+other_leaf = NodePath("../铁栅门")
+
+[node name="门扇" type="MeshInstance3D" parent="铁栅门右扇" unique_id=765936143]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.37, 0, 0)
+mesh = ExtResource("91_mbx83")
+
+[node name="形状" type="CollisionShape3D" parent="铁栅门右扇" unique_id=1401529401]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.685, 0.75, 0)
+shape = SubResource("BoxShape3D_hw3uc")
+
+[node name="声音" type="AudioStreamPlayer3D" parent="铁栅门右扇" unique_id=421430322]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.685, 0.75, 0)
+stream = ExtResource("21_d2uit")
+volume_db = -4.0
+
+[node name="砖路" type="MeshInstance3D" parent="." unique_id=337001034]
+mesh = ExtResource("92_x7d7s")
+
+[node name="老树" type="Node3D" parent="." unique_id=982165982]
+
+[node name="枝干" type="MeshInstance3D" parent="老树" unique_id=1171341504]
+mesh = ExtResource("93_dqv4a")
+
+[node name="碰撞" type="StaticBody3D" parent="老树/枝干" unique_id=599864233]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="老树/枝干/碰撞" unique_id=1840325893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0.95, 2.1)
+shape = SubResource("BoxShape3D_msq1b")
+
+[node name="叶子" type="MeshInstance3D" parent="老树" unique_id=632085384]
+mesh = ExtResource("94_ajuy1")
+
+[node name="小树" type="Node3D" parent="." unique_id=1860899257]
+
+[node name="枝干" type="MeshInstance3D" parent="小树" unique_id=1564848908]
+mesh = ExtResource("95_dp17j")
+
+[node name="碰撞" type="StaticBody3D" parent="小树/枝干" unique_id=123305431]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="小树/枝干/碰撞" unique_id=841866146]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.95, -1.2)
+shape = SubResource("BoxShape3D_jucsv")
+
+[node name="叶子" type="MeshInstance3D" parent="小树" unique_id=1002762047]
+mesh = ExtResource("96_ficsv")
 
 [editable path="北房/灯"]
 [editable path="西间/灯"]
