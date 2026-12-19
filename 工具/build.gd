@@ -330,6 +330,10 @@ func _animals() -> void:
 		n.free()
 
 func _place_animals(roots: Dictionary) -> void:
+	if _wanted("东院"):
+		var cats: Node3D = load("res://物件/两只猫.tscn").instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+		cats.position = Vector3(3.1, 0, 1.6)
+		_group(roots, "东院").add_child(cats)
 	if not _wanted("西院"): return
 	for a in [["羊_站_黑脸", -16.2, 0, 5.4, 0.15, 0], ["羊_卧_白脸", -18.6, 0.03, 1.2, 0.6, 2], ["羊_卧_黑脸", -18.4, 0.03, 5.8, -1.1, 4],
 			["羊_卧_白脸", -18.7, 0.03, 4.2, 0.1, 1], ["羊_站_白脸", -16.3, 0, 1.2, -2.2, 3], ["羊_卧_黑脸", -18.4, 0.03, 2.5, 2.4, 5],

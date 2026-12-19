@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/院猫.gd" id="1_cat"]
+
+[node name="两只猫" type="Node3D"]
+
+[node name="橘猫" type="Node3D" parent="."]
+position = Vector3(-0.092, 0, 0.055)
+script = ExtResource("1_cat")
+ginger = true
+
+[node name="橘白猫" type="Node3D" parent="."]
+position = Vector3(0.092, 0, 0)
+script = ExtResource("1_cat")

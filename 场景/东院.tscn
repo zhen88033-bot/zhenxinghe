@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://物件/两只猫.tscn" id="97_cats"]
+
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_北房_墙体.res" id="1_f3540"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_北房_屋顶.res" id="2_mwlfw"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/东院_北房_西间窗.res" id="3_iq5dy"]
@@ -1980,6 +1982,9 @@ shape = SubResource("BoxShape3D_jucsv")
 
 [node name="叶子" type="MeshInstance3D" parent="小树" unique_id=1002762047]
 mesh = ExtResource("96_ficsv")
+
+[node name="两只猫" parent="." instance=ExtResource("97_cats")]
+position = Vector3(3.1, 0, 1.6)
 
 [editable path="北房/灯"]
 [editable path="西间/灯"]
