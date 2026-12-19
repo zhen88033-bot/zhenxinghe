@@ -42,7 +42,6 @@ func sleep(pillow: Pillow) -> void:
 	if not sleepy():
 		notice.emit("天还亮着，睡不着")
 		return
-	state = BUSY
 	_pillow = pillow
 	_hold()
 	_from = player.global_position
@@ -62,14 +61,12 @@ func sleep(pillow: Pillow) -> void:
 	_lid.hide()
 	await _wait(1.2)
 	await _glide(player.eye(), spot.global_rotation.y, 0.45, 2.6)
-	state = DREAMING
+	_release(DREAMING)
 	changed.emit(true)
-	player.locked = false
 	notice.emit("梦 里")
 
 func wake() -> void:
 	if state != DREAMING: return
-	state = BUSY
 	_hold()
 	_lid.show()
 	await _open(0.0, 0.9)
@@ -81,13 +78,19 @@ func wake() -> void:
 	for q in [[0.35, 0.7], [0.1, 0.4], [1.0, 1.3]]: await _open(q[0], q[1])
 	_lid.hide()
 	await _glide(player.eye(), _yaw, _pitch, 1.8)
-	state = AWAKE
-	player.locked = false
+	_release(AWAKE)
 	notice.emit("醒了　" + day_night.clock())
 
 func _hold() -> void:
+	state = BUSY
+	day_night.dream_transition = true
 	if player.flying: player.set_flying(false)
 	player.locked = true
+
+func _release(next_state: int) -> void:
+	state = next_state
+	day_night.dream_transition = false
+	player.locked = false
 
 func _lie(at: Vector3, yaw: float, pitch: float) -> void:
 	player.cam.global_position = at
