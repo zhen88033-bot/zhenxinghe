@@ -36,6 +36,7 @@ func _ready() -> void:
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, daily.get_index())
+		if settings.mobile(): add_child(preload("res://脚本/触屏.gd").new())
 	else:
 		daily.free()
 		atlas.free()
@@ -45,7 +46,7 @@ func _ready() -> void:
 		settings.bind_world(player, day_night)
 	else:
 		day_night.ready.connect(settings.bind_world.bind(player, day_night))
-	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or not settings.v.hud or not settings.v.interaction else "[E]  " + s)
+	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or not settings.v.hud or not settings.v.interaction else s if settings.mobile() else "[E]  " + s)
 	settings.save_asked.connect(_save_game)
 	settings.load_asked.connect(_ask_load)
 	_feedback = $地名.duplicate()
@@ -79,6 +80,9 @@ func _ready() -> void:
 
 func _help(sec: float) -> void:
 	_help_t = sec
+	if settings.mobile():
+		$按键.text = "左侧摇杆移动　·　推到底加速　·　右侧滑动转向"
+		return
 	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间    " + ("[G] 回村" if travel and travel.in_city else "[G] 进城") + ("    [J] 城市的家    [K] 十九中    [B] 附中    [U] 内大南校区" if travel and travel.house else "")
 	$按键.text = "[空格] 起飞、爬升    [C] 下降    [W] 加速    [Shift+W] 加力    [S] 减速悬停    [A D] 转向    [中键] 回正    [E] 落地离机" if player.riding is SkyFalcon else \
 		"[W] 加速    [S] 刹车、长按倒车    [A D] 转向    [空格] 急刹    [V] 切换视角    [中键] 回正    [L] 车灯    [E] 下车、开关门    " + more if player.riding \
@@ -111,12 +115,17 @@ func _pause(v: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	# 自动测试时不锁鼠标，免得影响正在用电脑的人
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.mobile() or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		if settings.panel.visible: settings.close_menu()
+		elif travel and atlas.expanded: toggle_map()
+		elif travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
+		else: _pause(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST"): _pause(true)
 
 func _report(message: String) -> void:
@@ -142,11 +151,11 @@ func _ask_load() -> void:
 	elif _confirm_load:
 		settings.close_menu()
 		_load_game()
-	elif not FileAccess.file_exists(Saves.PATH) and not FileAccess.file_exists(Saves.BACKUP): _report("还没有存档，按 F5 存档")
+	elif not FileAccess.file_exists(Saves.PATH) and not FileAccess.file_exists(Saves.BACKUP): _report("还没有存档，请先存档")
 	else:
 		_pause(true)
 		_confirm_load = true
-		settings.tell("没存的会丢，再按 F9 确认")
+		settings.tell("没存的会丢，再点读档确认")
 
 func _load_game() -> void:
 	if travel:

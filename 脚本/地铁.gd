@@ -106,7 +106,7 @@ func enter(title: String) -> void:
 	capture_mouse()
 
 func capture_mouse() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("android") or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
 
 func choose() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -143,7 +143,7 @@ func choose() -> void:
 	info = label(list,"请选择下车站",21,Color("ffd491"))
 	var actions := HBoxContainer.new()
 	list.add_child(actions)
-	for words in ["确认车票","返回站厅  Esc"]:
+	for words in ["确认车票","返回站厅" if preload("res://脚本/设置.gd").mobile() else "返回站厅  Esc"]:
 		var button := Button.new()
 		actions.add_child(button)
 		button.text = words
@@ -326,7 +326,7 @@ func interact() -> void:
 				step_off()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if phase <= Phase.CHOOSE: return
+	if phase <= Phase.CHOOSE or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION): return
 	if event is InputEventMouseMotion:
 		view.x -= event.relative.x*world.player.mouse_sense
 		view.y = clampf(view.y-event.relative.y*world.player.mouse_sense*(-1 if world.player.invert_y else 1),-1.45,1.45)
@@ -389,7 +389,7 @@ func _process(dt: float) -> void:
 	var f := player._key(KEY_W)-player._key(KEY_S)+player._key(KEY_UP)-player._key(KEY_DOWN)
 	var s := player._key(KEY_D)-player._key(KEY_A)+player._key(KEY_RIGHT)-player._key(KEY_LEFT)
 	var move := Basis(Vector3.UP,view.x)*Vector3(s,0,-f).limit_length()
-	walk(move*minf(dt,0.08)*(player.run_speed if Input.is_physical_key_pressed(KEY_SHIFT) else player.walk_speed))
+	walk(move*minf(dt,0.08)*(player.run_speed if player._key(KEY_SHIFT) > 0 else player.walk_speed))
 	var step := dt
 	if phase in [Phase.RUN,Phase.WAIT,Phase.BOARD]: step *= rate
 	if phase == Phase.BOARD and not onboard: step = 0
@@ -517,6 +517,12 @@ func update_scene() -> void:
 		help = "WASD 走动" if needs_transfer() or index+1==legs.size() else "再停 %d 秒   回车继续"%ceili(left)
 	status.text = "%d 号线    往 %s    /    %s\n%s    ·    目的站 %s"%[leg.line+1,leg.toward,message,help,legs[-1].end]
 
+	_touch_help()
+
+func _touch_help() -> void:
+	if preload("res://脚本/设置.gd").mobile():
+		status.text = status.text.replace("WASD","摇杆").replace("W ","向前推 ").replace("E ","互动 ").replace("空格","变速").replace("回车","跳过").replace("Q 换乘","换乘")
+
 func refresh() -> void:
 	var p := car.camera.position
 	var words := ""
@@ -550,6 +556,7 @@ func refresh() -> void:
 				words = "E 乘直梯回站厅"
 				if needs_transfer(): words += "    Q 换乘 %d 号线"%[legs[index+1].line+1]
 	status.text = station+"    /    "+floor_text+"\nWASD 走动    "+words
+	_touch_help()
 
 func leave() -> void:
 	if phase != Phase.HALL or zone != Zone.PUBLIC: return

@@ -3,6 +3,10 @@ extends CanvasLayer
 signal closed
 signal save_asked
 signal load_asked
+static func mobile() -> bool:
+	return OS.has_feature("android") or OS.has_environment("DREAM_TOUCH")
+
+const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
@@ -102,7 +106,7 @@ func _ready() -> void:
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
-			var value = cfg.get_value("settings", key, spec[1])
+			var value = cfg.get_value("settings", key, MOBILE_DEFAULTS.get(key, spec[1]) if mobile() else spec[1])
 			if spec.size() == 2:
 				v[key] = value if value is bool else spec[1]
 			else:
@@ -147,7 +151,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 
 func _apply_display() -> void:
 	var w := get_window()
-	if DisplayServer.get_name() != "headless" and not OS.has_environment("DREAM_TEST"):
+	if not mobile() and DisplayServer.get_name() != "headless" and not OS.has_environment("DREAM_TEST"):
 		var mode := Window.MODE_FULLSCREEN if v.fullscreen else Window.MODE_WINDOWED
 		if w.mode != mode: w.mode = mode
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
@@ -277,7 +281,7 @@ func _button(parent: Control, title: String, action: Callable) -> Button:
 	var b := Button.new()
 	parent.add_child(b)
 	b.text = title
-	b.custom_minimum_size = Vector2(160, 40)
+	b.custom_minimum_size = Vector2(160, 58 if mobile() else 40)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.pressed.connect(action)
 	return b
@@ -321,8 +325,8 @@ func _build() -> void:
 	head.add_child(_saves)
 	_saves.add_theme_constant_override("separation", 12)
 	_saves.hide()
-	_button(_saves, "存档  F5", save_asked.emit)
-	_button(_saves, "读档  F9", load_asked.emit)
+	_button(_saves, "存档" if mobile() else "存档  F5", save_asked.emit)
+	_button(_saves, "读档" if mobile() else "读档  F9", load_asked.emit)
 	title.text = "枕星河   /   设置"
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", Color("f1dfba"))
@@ -346,8 +350,8 @@ func _build() -> void:
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.add_theme_color_override("font_color", Color("afbfdf"))
 	_button(footer, "本页恢复默认", _reset_page)
-	_button(footer, "退出游戏  Q", func(): get_tree().quit())
-	_button(footer, "返回  Esc", close_menu)
+	_button(footer, "退出游戏" if mobile() else "退出游戏  Q", func(): get_tree().quit())
+	_button(footer, "返回" if mobile() else "返回  Esc", close_menu)
 	add_child(stats)
 	stats.theme = theme
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -355,12 +359,13 @@ func _build() -> void:
 
 func _add_row(parent: Control, key: String, spec: Array) -> void:
 	var row := HBoxContainer.new()
+	row.visible = not mobile() or key not in ["fullscreen","taa","ao","volume_fog"]
 	parent.add_child(row)
-	row.custom_minimum_size.y = 48
+	row.custom_minimum_size.y = 66 if mobile() else 48
 	row.add_theme_constant_override("separation", 18)
 	var label := Label.new()
 	row.add_child(label)
-	label.text = spec[0]
+	label.text = spec[0].get_slice("    ", 0) if mobile() else spec[0]
 	label.custom_minimum_size.x = 265
 	var control: Control
 	if spec.size() == 2:
@@ -380,6 +385,7 @@ func _add_row(parent: Control, key: String, spec: Array) -> void:
 		slider.scrollable = false
 		slider.value_changed.connect(func(value): change(key, value))
 		control = slider
+	if mobile(): control.custom_minimum_size.y = 58
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var readout := Label.new()
@@ -406,7 +412,7 @@ func _sync(key: String) -> void:
 
 func _reset_page() -> void:
 	var page: Dictionary = PAGES[_tabs.get_tab_title(_tabs.current_tab)]
-	for key in page: change(key, page[key][1])
+	for key in page: change(key, MOBILE_DEFAULTS.get(key,page[key][1]) if mobile() else page[key][1])
 
 func open_menu() -> void:
 	panel.show()

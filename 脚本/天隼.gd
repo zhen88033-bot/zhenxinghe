@@ -37,8 +37,10 @@ func leave() -> void:
 		return
 	super()
 
+var touch_down := false
+
 func drive(gas: float, turn: float, rise: bool, dt: float, afterburner := false) -> void:
-	fly(gas, turn, float(rise) - float(Input.is_physical_key_pressed(KEY_C)), dt, afterburner)
+	fly(gas, turn, float(rise) - float(touch_down or Input.is_physical_key_pressed(KEY_C)), dt, afterburner)
 
 func fly(gas: float, turn: float, lift: float, dt: float, afterburner: bool) -> void:
 	height = clearance()

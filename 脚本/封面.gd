@@ -11,6 +11,7 @@ var _broken := false  # 存档和备份都读不出来
 
 func _ready() -> void:
 	add_child(settings)
+	if settings.mobile(): $按键.text = "左手移动　·　右手滑动转向　·　对准物品后点互动"
 	$进入.pressed.connect(_enter)
 	var row := 1
 	if FileAccess.file_exists(Saves.PATH) or FileAccess.file_exists(Saves.BACKUP):
@@ -65,7 +66,12 @@ func _fail() -> void:
 	_loading = false
 	_enable(true)
 	$进入.text = "走进村子"
-	$小字.text = "没能打开村子，请先用“导入并进入.bat”导入资源"
+	$小字.text = "没能打开村子，请重新启动游戏"
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		if settings.panel.visible: settings.close_menu()
+		elif not _loading: get_tree().quit()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return

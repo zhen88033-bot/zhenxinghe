@@ -182,11 +182,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		flow_changed.emit(running)
 		notice.emit(("时间继续走　" if running else "时间停在　") + clock())
 
+var touch_turn := 0.0
+
 func _process(dt: float) -> void:
 	if performing or on_metro or dream_transition or dream > 0:
 		_scrubbing = false
 		return _refresh_probes(dt)
-	var turn := float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
+	var turn := touch_turn + float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 	_scrubbing = turn != 0
 	if _scrubbing:
 		hour += turn * scrub_speed * dt

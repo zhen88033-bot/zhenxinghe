@@ -27,6 +27,7 @@ var _flying := false
 var _age := 0.0
 var _press := Vector2.INF
 var _drag := false
+var touch := preload("res://脚本/设置.gd").mobile()
 var _buttons := HBoxContainer.new()
 var _labels := {}
 var _warning := ""
@@ -72,9 +73,12 @@ func setup(world: Travel) -> void:
 		if not places.has(names[i]): places[names[i]] = spots[i]
 	add_child(_buttons)
 	_buttons.add_theme_constant_override("separation",5)
-	for label in ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航","返回  N"]:
+	var labels := ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航"]
+	labels.append_array(["＋","－","返回"] if touch else ["返回  N"])
+	for label in labels:
 		var button := Button.new()
-		button.text = "  "+label+"  "
+		button.text = " "+label+" " if touch else "  "+label+"  "
+		if touch: button.custom_minimum_size = Vector2(70,55)
 		button.focus_mode = FOCUS_NONE
 		button.add_theme_font_size_override("font_size",19)
 		button.add_theme_color_override("font_color",GOLD if label == "取消导航" else PAPER)
@@ -106,7 +110,8 @@ func set_expanded(value: bool) -> void:
 
 func _action(label: String) -> void:
 	match label:
-		"返回  N": closed.emit()
+		"返回  N","返回": closed.emit()
+		"＋","－": zoom = clampf(zoom*(1.5 if label == "＋" else 1/1.5),0.005,18)
 		"取消导航": clear()
 		"我的位置":
 			origin = here
@@ -371,13 +376,13 @@ func _draw() -> void:
 	draw_colored_polygon(arrow,MINT)
 	draw_rect(Rect2(0,0,size.x,pad),INK)
 	draw_rect(Rect2(0,size.y-pad,size.x,pad),INK)
-	var status := destination+" · "+distance_text(remaining) if active else "N  地图与导航"
+	var status := destination+" · "+distance_text(remaining) if active else ("地图与导航" if touch else "N  地图与导航")
 	if expanded:
 		caption(Vector2(180,size.y-26),_warning if _warning else status, GOLD,20)
-		caption(Vector2(500,size.y-26),"左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路",PAPER,18)
+		caption(Vector2(500,size.y-26),"点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 青线沿路" if touch else "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路",PAPER,18)
 	else:
 		caption(Vector2(12,21),"↑ 北",MINT)
-		caption(Vector2(105,21),("沿路" if not path.is_empty() else "直线") if active else "N  地图")
+		caption(Vector2(105,21),("沿路" if not path.is_empty() else "直线") if active else ("地图" if touch else "N  地图"))
 		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),GOLD)
 	if expanded: caption(Vector2(22,106),"↑ 北",MINT,20)
 	var length := pow(10,floor(log(85/zoom)/log(10)))

@@ -66,7 +66,7 @@ func _ready() -> void:
 	_look()
 
 func _unhandled_input(e: InputEvent) -> void:
-	if locked: return
+	if locked or (e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION): return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_mouse_look(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
@@ -164,6 +164,7 @@ func get_off(to: Vector3) -> void:
 
 func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> void:
 	var y := riding.yaw()
+	if riding is SkyFalcon: riding.touch_down = touch_keys.has(KEY_C)
 	riding.drive(f, s, brake, dt, jet)
 	if riding is DawnJet:
 		var extra := 9.0 if riding.boosting else 0.0
@@ -201,8 +202,10 @@ func _look(dt := 0.0) -> void:
 	if not locked and (_outside() or dt > 0.0):
 		_follow(dt)
 
+var touch_keys := {}
+
 func _key(k: Key) -> float:
-	return 1.0 if Input.is_physical_key_pressed(k) else 0.0
+	return 1.0 if Input.is_physical_key_pressed(k) else touch_keys.get(k, 0.0)
 
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
