@@ -49,6 +49,8 @@ func setup(world: Travel) -> void:
 		shortcuts["城市的家"] = _city+flat(travel.house.transform*gate.position)
 	var school: Node3D = travel.city.get_node("呼和浩特市第十九中学")
 	shortcuts["十九中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
+	school = travel.city.get_node("内蒙古师范大学附属中学")
+	shortcuts["附中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
 	places = shortcuts.duplicate()
 	places["天隼起降点"] = flat(world.wild.get_node("天隼").position)
 	for station in Network.DATA.get_meta("stations"):

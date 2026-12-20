@@ -25,6 +25,14 @@
 [ext_resource type="Script" path="res://脚本/远行.gd" id="16_yuanxing"]
 [ext_resource type="PackedScene" path="res://场景/城市的家.tscn" id="20_chengjia"]
 
+[ext_resource type="Script" path="res://脚本/附中.gd" id="imnu"]
+
+[sub_resource type="BoxShape3D" id="ImnuZone"]
+size = Vector3(320, 120, 248)
+
+[sub_resource type="BoxShape3D" id="ImnuSouth"]
+size = Vector3(196, 120, 52)
+
 [sub_resource type="BoxShape3D" id="SchoolZone"]
 size = Vector3(100, 120, 320)
 
@@ -177,6 +185,27 @@ shape = SubResource("SchoolZone")
 
 [node name="校门口" type="Marker3D" parent="市区/呼和浩特市第十九中学"]
 position = Vector3(0, 0.25, 15)
+
+[node name="内蒙古师范大学附属中学" type="Area3D" parent="市区" groups=["地名"]]
+position = Vector3(1802, 0, 1325)
+rotation = Vector3(0, 0.31, 0)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("imnu")
+
+[node name="范围" type="CollisionShape3D" parent="市区/内蒙古师范大学附属中学"]
+position = Vector3(162, 0, 105)
+shape = SubResource("ImnuZone")
+
+[node name="南院" type="CollisionShape3D" parent="市区/内蒙古师范大学附属中学"]
+position = Vector3(220, 0, 255)
+shape = SubResource("ImnuSouth")
+
+[node name="校门口" type="Marker3D" parent="市区/内蒙古师范大学附属中学"]
+position = Vector3(218, 0.25, -14)
+rotation = Vector3(0, 3.141593, 0)
 
 [node name="天隼" parent="旷野" instance=ExtResource("falcon")]
 position = Vector3(80, 0.02, 75)
