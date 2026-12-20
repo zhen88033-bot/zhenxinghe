@@ -1,5 +1,6 @@
 extends RefCounted
 
+signal collapsed
 signal message(words: String)
 const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
 const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
@@ -52,6 +53,7 @@ func advance(hours: float, running := false, sleeping := false) -> void:
 			data.needs = [55.0, 45.0, 45.0, 45.0, 40.0, 30.0]
 			data.job = ""
 			data.bonus = 0.0
+			collapsed.emit()
 			message.emit("体力透支，已原地急救　医疗费 ¥%d　配送中止" % bill)
 			return
 	if before and not can_run(): message.emit("身体虚弱，暂时不能跑步　按 I 补给或休息")

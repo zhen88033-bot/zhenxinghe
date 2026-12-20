@@ -291,9 +291,15 @@ func _outside() -> bool:
 func _follow(dt: float, bob := 0.0) -> void:
 	# 每次从角色重建支点，避免在上一次的镜位上累加偏移。
 	ray.position = Vector3.ZERO
+	var carry: bool = life.data.enabled and life.data.job != "" and not riding and not flying
+	var weak := not life.can_run() and not riding and not flying
 	if not _outside():
-		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop, 0) + _slip
-		_avatar.hide()
+		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak else 0.0
+		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop + breath, 0) + _slip
+		_avatar.visible = carry or weak
+		if _avatar.visible:
+			_avatar.pose(_yaw,0,0,false,false,carry,weak,true)
+			_avatar.transform = cam.transform.translated_local(Vector3(0,-1.47,0))
 		_boom = 0.0
 		return
 	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
@@ -309,8 +315,9 @@ func _follow(dt: float, bob := 0.0) -> void:
 	ray.position.z = -_boom
 	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < 0.35
 	if _avatar.visible:
+		_avatar.position = Vector3.ZERO
 		var stride := sin(_bob) * minf(0.79, Vector2(velocity.x, velocity.z).length() * 0.19)
-		_avatar.pose(_yaw, _pitch, stride, flying or not is_on_floor(), flying)
+		_avatar.pose(_yaw, _pitch, stride, flying or not is_on_floor(), flying, carry, weak)
 
 func _find_target() -> void:
 	if riding is SkyFalcon:

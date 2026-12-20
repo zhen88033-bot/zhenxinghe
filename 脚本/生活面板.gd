@@ -21,6 +21,7 @@ var offer := ""
 var nearest := ""
 var near_distance := INF
 var center := Vector2.ZERO
+var showtime := preload("res://脚本/生活演出.gd").new()
 var sleeping := false
 var cancel_pending := false
 
@@ -28,6 +29,8 @@ func setup(map: MapView) -> void:
 	atlas = map
 	world = map.travel
 	life = world.player.life
+	add_child(showtime)
+	showtime.setup(world)
 	life.message.connect(_notice)
 	world.day_night.elapsed_hours.connect(_elapsed)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -43,7 +46,7 @@ func setup(map: MapView) -> void:
 			style.set_corner_radius_all(8)
 			style.bg_color = Color({"normal":"243b4c","hover":"376260","pressed":"407977","disabled":"182a38"}[state])
 			b.add_theme_stylebox_override(state,style)
-		b.pressed.connect(act.bind(i))
+		b.pressed.connect(request.bind(i))
 		b.hide()
 		add_child(b)
 		buttons.append(b)
@@ -136,8 +139,27 @@ func _route(title: String, job: bool) -> void:
 	atlas.update_map(1,true)
 	atlas.navigate(_point(title), ("配送 · " if job else "补给 · ") + title)
 
+func request(i: int) -> void:
+	if not opened or buttons[i].disabled: return
+	var title: String = {0:"吃饭",1:"喝水",4:"吃饭",5:"洗漱",6:"睡觉" if home else "休息",7:"电话"}.get(i,"")
+	if i == 8:
+		if life.data.job == "": title = "取件"
+		elif life.data.job == stop: title = "交付"
+	if not title:
+		act(i)
+		return
+	closed.emit()
+	showtime.start(title,_settle.bind(i))
+
+func _settle(i: int) -> String:
+	_apply(i)
+	return feedback
+
 func act(i: int) -> void:
 	if not opened or buttons[i].disabled: return
+	_apply(i)
+
+func _apply(i: int) -> void:
 	var d := life.data
 	if i != 8: cancel_pending = false
 	var hours := 0.0

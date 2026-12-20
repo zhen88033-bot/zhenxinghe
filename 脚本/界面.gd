@@ -149,7 +149,9 @@ func _ask_load() -> void:
 		settings.tell("没存的会丢，再按 F9 确认")
 
 func _load_game() -> void:
-	if travel: atlas.clear()
+	if travel:
+		daily.showtime.pending_fall = false
+		atlas.clear()
 	_sample_position = Vector3.INF
 	_zone = ""
 	_zone_t = 0
@@ -162,6 +164,10 @@ func _load_game() -> void:
 
 func _input(e: InputEvent) -> void:
 	if travel and e is InputEventKey and e.pressed and not e.echo:
+		if daily.showtime.action and not get_tree().paused and e.physical_keycode == KEY_SPACE:
+			daily.showtime.finish()
+			get_viewport().set_input_as_handled()
+			return
 		if daily.opened:
 			if e.physical_keycode in [KEY_I,KEY_ESCAPE]: _pause(false)
 			get_viewport().set_input_as_handled()
@@ -198,6 +204,14 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	if travel and daily.showtime.action:
+		daily.hide()
+		$地名.hide()
+		atlas.hide()
+		$按键.text = "[空格] 跳过"
+		$按键.modulate.a = float(settings.v.hud and settings.v.keys)
+		return
+	if $按键.text == "[空格] 跳过": _help(0)
 	if travel: daily.tick(dt,settings.v.hud and not player.locked and not metro.visible)
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	if travel:
