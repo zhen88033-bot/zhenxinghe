@@ -69,7 +69,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	var trikes: Dictionary = things.trikes
 	var snapshot := {
 		"version": VERSION, "position": travel.saved_position(),
-		"look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
+		"third_person": p.third_person, "look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
 		"speed": p.fly_speed, "flying": p.flying,
 		"hour": day._awake_hour if asleep else day.hour, "running": day.running, "moon": day.moon_base,
 		"pillow": str(scene.get_path_to(dream._pillow)) if asleep else "",
@@ -116,6 +116,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		travel.arrange(d.in_city)
 		p.global_position = d.position
 		if travel.house: travel.house.lift.restore(d.get("lift", Vector3(0, 0, -1)))
+		p.third_person = d.get("third_person", false) == true
 		p.look_to(d.look.x, d.look.y)
 		p.fly_speed = d.speed
 		p.flying = d.flying

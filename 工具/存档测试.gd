@@ -121,6 +121,7 @@ func run() -> void:
 	p.global_position = home + Vector3.UP * 22
 	p.flying = true
 	p.fly_speed = 34.0
+	p.third_person = true
 	p.look_to(1.0, 0.5)
 	press(ui, KEY_F5)
 	press(ui, KEY_F5)
@@ -139,6 +140,7 @@ func run() -> void:
 	day = dream.day_night
 	check(dream.state == Dream.DREAMING and day.dream == 1 and day.hour == 0, "从封面继续梦境")
 	check(p.flying and p.fly_speed == 34 and p.global_position.is_equal_approx(home + Vector3.UP * 22), "飞行")
+	check(p.third_person, "第三人称存档")
 	check(is_equal_approx(p.cam.rotation.x, 0.5), "视角")
 	Engine.time_scale = 12
 	await dream.wake()

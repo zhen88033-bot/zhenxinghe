@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## 第一人称：走、跑、跳、飞，鼠标直接转视角。
+## 第一、第三人称：走、跑、跳、飞，鼠标直接转视角。
 
 signal hint(text: String)
 signal notice(text: String)
@@ -25,6 +25,10 @@ var jump_speed := 4.6
 var boost := 2.6
 var base_fov := 72.0
 
+var third_person := false
+var _avatar := preload("res://脚本/旅人.gd").new()
+var _camera_probe := PhysicsShapeQueryParameters3D.new()
+var _boom := 0.0
 var flying := false
 var riding: DriveVehicle  ## 正在驾驶的车辆
 var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能互动：门、枕头
@@ -43,6 +47,13 @@ var _step_hit := KinematicCollision3D.new()
 @onready var steps: AudioStreamPlayer = $脚步
 
 func _ready() -> void:
+	_avatar.name = "旅人"
+	_avatar.hide()
+	add_child(_avatar)
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.16
+	_camera_probe.shape = sphere
+	_camera_probe.collision_mask = 1
 	ray.enabled = false  # 移动后手动刷新，避免每个物理帧重复检测
 	_yaw = rotation.y
 	rotation.y = 0
@@ -68,6 +79,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			notice.emit("飞行速度 %d 米/秒" % roundi(fly_speed))
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
+			KEY_V:
+				third_person = not third_person
+				target = null
+				notice.emit("第三人称" if third_person else "第一人称")
 			KEY_F: if riding == null: set_flying(not flying)
 			KEY_E:
 				if target: target.use()
@@ -88,6 +103,8 @@ func set_locked(v: bool) -> void:
 	set_physics_process(not v)
 	velocity = Vector3.ZERO
 	if v:
+		_avatar.hide()
+		_boom = 0.0
 		if riding: riding.release()
 		target = null
 		hint.emit("")
@@ -103,7 +120,7 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	target = null
 	velocity = Vector3.ZERO
 	_drop = 0.0
-	_slip = cam.global_position - t.eye()
+	_slip = eye() + _slip - t.eye()
 	_center_view()
 	if not smooth:
 		_slip = Vector3.ZERO
@@ -119,7 +136,7 @@ func _center_view() -> void:
 	_swing = Vector2(angle_difference(_yaw, riding.yaw()), pitch - _pitch)
 
 func get_off(to: Vector3) -> void:
-	_slip = cam.global_position - to - Vector3.UP * _cam_y
+	_slip = global_position + _slip - to
 	global_position = to
 	cam.position = Vector3(0, _cam_y, 0) + _slip
 	if riding is DawnJet: cam.fov = base_fov
@@ -142,6 +159,7 @@ func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> voi
 	global_position = riding.eye() - Vector3.UP * _cam_y
 	cam.position = Vector3(0, _cam_y, 0) + _slip
 	_look()
+	_follow(dt)
 	_find_target()
 
 ## 站着时眼睛的位置
@@ -194,6 +212,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
 	_slip *= exp(-dt * 7)
 	cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop, 0) + _slip
+	_follow(dt)
 	_find_target()
 
 ## 走不出去的边界
@@ -230,11 +249,50 @@ func _step_up(dt: float) -> bool:
 	apply_floor_snap()
 	return true
 
+# 从眼睛向肩侧、再向后扫球。遇墙立即收近，离墙缓慢拉远。
+func _clear_distance(origin: Vector3, offset: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	_camera_probe.transform = Transform3D(Basis.IDENTITY, origin)
+	_camera_probe.motion = Vector3.ZERO
+	if not space.intersect_shape(_camera_probe, 1).is_empty(): return 0.0
+	_camera_probe.motion = offset
+	return offset.length() * space.cast_motion(_camera_probe)[0]
+
+func _follow(dt: float) -> void:
+	# 每帧从原有第一人称镜位出发，保留上下车过渡。
+	ray.position = Vector3.ZERO
+	if not third_person:
+		_avatar.hide()
+		_boom = 0.0
+		return
+	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
+	var b := cam.global_basis
+	var offset := b.y * 0.88 if riding else b.x * 0.52
+	var start := cam.global_position
+	var pivot := start + offset.normalized() * _clear_distance(start, offset)
+	var length := 8.0 if riding is DawnJet else (6.0 if riding else 3.25)
+	var limit := _clear_distance(pivot, b.z * length)
+	_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10)))
+	cam.global_position = pivot + b.z * _boom
+	# 从准星线上与眼睛齐平的位置查找目标，镜头后退不改变交互距离。
+	ray.position.z = -_boom
+	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < 0.35
+	if _avatar.visible:
+		var stride := sin(_bob) * minf(0.79, Vector2(velocity.x, velocity.z).length() * 0.19)
+		_avatar.pose(_yaw, _pitch, stride, flying or not is_on_floor(), flying)
+
 func _find_target() -> void:
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D
 	if d and (not d.has_method("use") or riding and not d is Door): d = null  # 坐在车上只管开关门
+	if d and third_person:
+		# 肩侧能看见的门也要从角色位置够得着，避免隔墙操作。
+		var hit := ray.get_collision_point()
+		var from := eye() + _slip
+		var query := PhysicsRayQueryParameters3D.create(from, hit - cam.global_basis.z * 0.01, ray.collision_mask, _camera_probe.exclude)
+		if from.distance_to(hit) > ray.target_position.length() or get_world_3d().direct_space_state.intersect_ray(query).get("collider") != d:
+			d = null
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())
