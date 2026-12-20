@@ -137,6 +137,37 @@ func run() -> void:
 	check(depth < 0.1 and comet.speed == comet.max_speed, "村北接线最大下陷 %.3f 米" % depth)
 	comet.release()
 	comet.park(original)
+	# 15% 连续下坡应贴地，另从坡面上方两米起步验证悬空下落。
+	var slope := StaticBody3D.new()
+	slope.collision_layer = 9
+	var surface_shape := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(160, 1, 10)
+	surface_shape.shape = slab
+	surface_shape.position.y = -0.5
+	slope.add_child(surface_shape)
+	current_scene.add_child(slope)
+	slope.global_position = Vector3(0, 1000, 0)
+	slope.rotation.z = -atan(0.15)
+	await physics_frame
+	for v: DriveVehicle in [sport, solar, dawn]:
+		var saved := v.transform
+		v.add_collision_exception_with(slope)
+		v.park(Transform3D(Basis.IDENTITY, Vector3(-60, 1009, 0)))
+		v.speed = DawnJet.JET_SPEED if v == dawn else v.max_speed
+		var gap := 0.0
+		for i in roundi(120 * 60 / v.speed):
+			v.drive(1, 0, false, 1.0/60, v == dawn)
+			gap = maxf(gap, v.global_position.y - (1000 - 0.15 * v.global_position.x))
+		print(v.name, " 下坡最大离地 ", gap)
+		check(v.global_position.x > 59 and gap < 0.05, str(v.name) + " 高速下坡贴地")
+		v.park(Transform3D(Basis.IDENTITY, Vector3(0, 1002, 0)))
+		v.speed = DawnJet.JET_SPEED if v == dawn else v.max_speed
+		v.drive(1, 0, false, 1.0/60, v == dawn)
+		check(v.global_position.y < 1002 and v.global_position.y > 1001.9, "悬空时自然下落")
+		v.remove_collision_exception_with(slope)
+		v.park(saved)
+	slope.queue_free()
 	# 沿村东空地开上旷野，原先跑车在 x≈697 处会被坡面卡住。
 	for v: DriveVehicle in [trike, car, sport, comet, solar, dawn]:
 		var parked := v.global_transform

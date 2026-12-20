@@ -11,6 +11,8 @@ extends CharacterBody3D
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4
+const MAX_SUSPENSION_GAP := 0.04
+const MAX_DOWNHILL_GRADE := 0.5
 var front: float
 var rear: float
 var track: float
@@ -192,14 +194,16 @@ func _settle(dt: float) -> void:
 	var l := _ground(Vector3(rear, 0, -track))
 	var r := _ground(Vector3(rear, 0, track))
 	var y := lerpf((l + r) / 2, f, -rear / (front - rear))
-	# 极高速下坡时限制悬挂滞后距离，避免把连续坡面误判为腾空。
-	var k := 1 - exp(-dt * maxf(14, (absf(speed) - 120) / 5 + 14))
-	if global_position.y - y > 0.35:
+	# 每个子步按行程跟坡，允许的落差包含上一步悬挂余量。已腾空时保持重力下落。
+	var distance := absf(speed) * dt
+	var k := 1 - exp(-maxf(14 * dt, 2.0 * distance))
+	var reach := 0.35 if _fall > 0 else maxf(0.35, distance * MAX_DOWNHILL_GRADE + MAX_SUSPENSION_GAP)
+	if global_position.y - y > reach:
 		_fall += 11 * dt
 		global_position.y = maxf(y, global_position.y - _fall * dt)
 	else:
 		_fall = 0.0
-		global_position.y = maxf(y, lerpf(global_position.y, y, k))
+		global_position.y = clampf(lerpf(global_position.y, y, k), y, y + MAX_SUSPENSION_GAP)
 	_frame.rotation.z = lerpf(_frame.rotation.z, atan2(f - (l + r) / 2, front - rear), k)
 	_frame.rotation.x = lerpf(_frame.rotation.x, atan2(l - r, track * 2), k)
 
