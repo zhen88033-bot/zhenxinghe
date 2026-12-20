@@ -15,6 +15,13 @@ func run() -> void:
 	p._unhandled_input(key)
 	for i in 40: await physics_frame
 	assert(p.third_person and p._avatar.visible and p.cam.position.z > 3)
+	# 两次物理更新之间连续转动，眼睛在镜头坐标系中的位置应保持稳定。
+	var anchor := p.cam.to_local(p.eye())
+	for i in 120:
+		p.look_to(i * TAU / 120, sin(i * 0.1) * 0.8)
+		assert(p.cam.to_local(p.eye()).distance_to(anchor) < 0.001, "转向时镜位滞后")
+		assert(absf(angle_difference(p._avatar.rotation.y, p.cam.rotation.y)) < 0.001)
+	p.look_to(0, 0)
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

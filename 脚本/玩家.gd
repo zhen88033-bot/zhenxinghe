@@ -18,6 +18,7 @@ signal speed_changed(speed: float)  ## 滚轮调了飞行速度
 @export var center := Vector2(110, 85)  ## 活动范围的圆心，在村子中间
 
 const STEP := 0.42
+const FREE_LOOK_TIME := 1.2
 ## 这几样由 设置.gd 调
 var invert_y := false
 var bob_scale := 1.0
@@ -40,6 +41,7 @@ var _cam_y := 0.0
 var _drop := 0.0  # 上台阶后镜头平滑跟上
 var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
 var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
+var _free_look_left := 0.0
 var _reach: Vector3  # 站着时够得着多远
 var _step_hit := KinematicCollision3D.new()
 @onready var cam: Camera3D = $镜头
@@ -65,9 +67,7 @@ func _ready() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if locked: return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_yaw -= e.relative.x * mouse_sense
-		_pitch = clampf(_pitch - e.relative.y * mouse_sense * (-1 if invert_y else 1), -1.55, 1.55)
-		_look()
+		_mouse_look(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
 		elif riding and e.button_index == MOUSE_BUTTON_MIDDLE: _center_view()
@@ -83,6 +83,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if riding is SkyFalcon: notice.emit("天隼只有机外视角")
 				else:
 					third_person = not third_person
+					_free_look_left = FREE_LOOK_TIME
 					target = null
 					notice.emit("第三人称" if third_person else "第一人称")
 			KEY_F: if riding == null: set_flying(not flying)
@@ -91,6 +92,15 @@ func _unhandled_input(e: InputEvent) -> void:
 				elif riding: riding.leave()
 			KEY_L: if riding: riding.lamp = not riding.lamp
 			KEY_SPACE: if not flying and riding == null and is_on_floor(): velocity.y = jump_speed
+
+func _mouse_look(delta: Vector2) -> void:
+	if delta.is_zero_approx(): return
+	if riding and _outside():
+		_free_look_left = FREE_LOOK_TIME
+		_swing = Vector2.ZERO
+	_yaw -= delta.x * mouse_sense
+	_pitch = clampf(_pitch - delta.y * mouse_sense * (-1 if invert_y else 1), -1.55, 1.55)
+	_look()
 
 func set_flying(v: bool) -> void:
 	flying = v
@@ -119,6 +129,7 @@ func set_locked(v: bool) -> void:
 func ride(t: DriveVehicle, smooth := true) -> void:
 	if flying: set_flying(false)
 	riding = t
+	_free_look_left = FREE_LOOK_TIME
 	target = null
 	velocity = Vector3.ZERO
 	_drop = 0.0
@@ -133,9 +144,12 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
 
-func _center_view() -> void:
+func _view_offset() -> Vector2:
 	var pitch := -0.10 if riding.wheels.size() == 4 else -0.2
-	_swing = Vector2(angle_difference(_yaw, riding.yaw()), pitch - _pitch)
+	return Vector2(angle_difference(_yaw, riding.yaw()), pitch - _pitch)
+
+func _center_view() -> void:
+	_swing = _view_offset()
 
 func get_off(to: Vector3) -> void:
 	_slip = global_position + _slip - to
@@ -157,11 +171,17 @@ func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> voi
 	_yaw += angle_difference(y, riding.yaw()) + _swing.x * k
 	_pitch += _swing.y * k
 	_swing -= _swing * k
+	# 停车时可一直环顾。自动回正不写入中键的剩余转角，切回第一人称就停止。
+	if _outside():
+		_free_look_left = maxf(0.0, _free_look_left - dt)
+		if _free_look_left == 0.0 and absf(riding.speed) > 0.3 and _swing.length_squared() < 0.000001:
+			_swing = Vector2.ZERO
+			var correction := _view_offset() * (1.0 - exp(-dt * 4.5))
+			_yaw += correction.x
+			_pitch += correction.y
 	_slip -= _slip * k
 	global_position = riding.eye() - Vector3.UP * _cam_y
-	cam.position = Vector3(0, _cam_y, 0) + _slip
-	_look()
-	_follow(dt)
+	_look(dt)
 	_find_target()
 
 ## 站着时眼睛的位置
@@ -173,8 +193,12 @@ func look_to(yaw: float, pitch: float) -> void:
 	_pitch = pitch
 	_look()
 
-func _look() -> void:
+func _look(dt := 0.0) -> void:
 	cam.rotation = Vector3(_pitch, _yaw, 0)
+	# 鼠标输入可能落在两个物理帧之间，转向时同步更新镜位和角色朝向。
+	# 只有物理帧推进镜头回弹，避免鼠标事件频率影响跟随速度。
+	if not locked and (_outside() or dt > 0.0):
+		_follow(dt)
 
 func _key(k: Key) -> float:
 	return 1.0 if Input.is_physical_key_pressed(k) else 0.0
@@ -213,8 +237,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
 	_slip *= exp(-dt * 7)
-	cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop, 0) + _slip
-	_follow(dt)
+	_follow(dt, bob)
 	_find_target()
 
 ## 走不出去的边界
@@ -260,17 +283,22 @@ func _clear_distance(origin: Vector3, offset: Vector3) -> float:
 	_camera_probe.motion = offset
 	return offset.length() * space.cast_motion(_camera_probe)[0]
 
-func _follow(dt: float) -> void:
-	# 每帧从原有第一人称镜位出发，保留上下车过渡。
+# 镜头在人或车外面。天隼座舱盖不透明，始终从机外看。
+func _outside() -> bool:
+	return third_person or riding is SkyFalcon
+
+func _follow(dt: float, bob := 0.0) -> void:
+	# 每次从角色重建支点，避免在上一次的镜位上累加偏移。
 	ray.position = Vector3.ZERO
-	if not third_person and not riding is SkyFalcon:  # 天隼座舱盖不透明，始终从机外看
+	if not _outside():
+		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop, 0) + _slip
 		_avatar.hide()
 		_boom = 0.0
 		return
 	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
 	var b := cam.global_basis
 	var offset := b.y * 0.88 if riding else b.x * 0.52
-	var start := cam.global_position
+	var start := eye() + _slip - Vector3.UP * _drop
 	var pivot := start + offset.normalized() * _clear_distance(start, offset)
 	var length := 15.0 if riding is SkyFalcon else 8.0 if riding is DawnJet else (6.0 if riding else 3.25)
 	var limit := _clear_distance(pivot, b.z * length)

@@ -54,6 +54,13 @@ func run() -> void:
 	for i in 360: p._ride_move(0,0,true,1.0/60)
 	for i in 650: p._ride_move(1,0,false,1.0/60,true)
 	check(plane.speed == 1000 and plane.boost, "加力达到 3600 km/h")
+	# 第一人称偏好下，机外镜头也要随鼠标同步转动，并在飞行中自动回正。
+	var anchor := p.cam.to_local(p.eye())
+	p._mouse_look(Vector2(-1, 0) / p.mouse_sense)
+	check(p.cam.to_local(p.eye()).distance_to(anchor) < 0.001, "转向时镜位同步")
+	check(p._view_offset().length() > 0.9, "飞行中环顾")
+	for i in 220: p._ride_move(0,0,false,1.0/60)
+	check(p._view_offset().length() < 0.01, "飞行中自动回正")
 	for i in 2600:
 		p._ride_move(1,0,false,1.0/60,true)
 		if i % 60 == 0: travel._physics_process(1.0/60)

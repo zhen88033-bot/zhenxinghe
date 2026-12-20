@@ -184,6 +184,25 @@ func run() -> void:
 		check(v.speed < 0, "持续按 S 倒车")
 		for i in 15: p._ride_move(-1,0,true,1.0/60)
 		check(v.speed == 0, "急刹优先于倒车")
+		p.third_person = true
+		p._mouse_look(Vector2(-1.2, -0.4) / p.mouse_sense)
+		for i in 90: p._ride_move(0,0,false,1.0/60)
+		check(absf(angle_difference(p._yaw, v.yaw())) > 1.1, "停车保持环顾")
+		p._mouse_look(Vector2(-0.1, 0) / p.mouse_sense)
+		for i in 60: p._ride_move(1,0.5,false,1.0/60)
+		check(absf(angle_difference(p._yaw, v.yaw())) > 1.2, "环顾后延迟回正")
+		for i in 24: p._ride_move(1,0.5,false,1.0/60)
+		var offset := absf(angle_difference(p._yaw, v.yaw()))
+		check(offset > 0.1 and offset < 1.1, "转弯中逐渐回正")
+		p._mouse_look(Vector2(-0.4, 0) / p.mouse_sense)
+		for i in 30: p._ride_move(1,0,false,1.0/60)
+		check(absf(angle_difference(p._yaw, v.yaw())) > offset + 0.35, "再次环顾打断回正")
+		for i in 130: p._ride_move(1,0,false,1.0/60)
+		check(p._view_offset().length() < 0.01, "行驶中水平和俯仰自动回正")
+		p.third_person = false
+		p._mouse_look(Vector2(1, 0) / p.mouse_sense)
+		for i in 100: p._ride_move(1,0,false,1.0/60)
+		check(absf(angle_difference(p._yaw, v.yaw())) > 0.95, "第一人称保持环顾")
 		v.release()
 		v.collision_mask = mask
 	# 在空地正对一面 5 厘米薄墙，喷气极速也不能穿过去。
