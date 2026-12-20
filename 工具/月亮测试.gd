@@ -28,6 +28,22 @@ func _run() -> void:
 	root.add_child(scene)
 	var day := scene.get_node("昼夜") as DayNight
 	day.running = false
+	for reach in [420.0, 72.0]:
+		day.set_shadow_reach(reach)
+		for light: DirectionalLight3D in [day.sunlight, day.starlight]:
+			_check(light.directional_shadow_max_distance * light.directional_shadow_split_1 <= 18.0, "近处阴影范围过大")
+	for h in [12.0, 0.0]:
+		day.hour = h
+		day.set_moon(180)
+		var light := day.sunlight if h == 12.0 else day.starlight
+		var changes := 0
+		for i in 60:
+			var before := light.basis
+			day.hour += 1.0 / 3600.0
+			if light.basis != before: changes += 1
+			var dir := day.sun_direction() if h == 12.0 else day.moon_direction()
+			_check(light.basis.z.angle_to(dir) < 0.001, "投影方向偏离日月")
+		_check(changes > 0 and changes < 10, "一分钟内投影方向更新次数异常 %d" % changes)
 	# 日、月都从同一套坐标来，太阳的两种算法要对得上
 	for h in [3.0, 12.0, 20.0]:
 		day.hour = h

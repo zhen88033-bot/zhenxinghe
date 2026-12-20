@@ -227,7 +227,7 @@ func _surround(now: bool) -> void:
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
 	var indoors := in_city and house != null and house.indoors(player.global_position)
 	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
-	for l: DirectionalLight3D in [day_night.sunlight, day_night.starlight]: l.directional_shadow_max_distance = reach
+	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5
 	# 天空一改就要重算照到地上的光，变够多了才改
 	var near := 1.0 - smoothstep(5000, 22000, to.length())

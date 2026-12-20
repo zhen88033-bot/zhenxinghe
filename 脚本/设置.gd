@@ -198,7 +198,7 @@ func _apply_world(page := "") -> void:
 		day.shadow_distance = v.distance
 		for light in [day.sunlight, day.starlight]:
 			light.shadow_enabled = v.shadow
-			light.directional_shadow_max_distance = v.distance
+		day.set_shadow_reach(v.distance)
 		day.lamp_scale = v.lamp / 100.0
 	if page == "" or page == "昼夜":
 		day.running = v.running

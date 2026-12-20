@@ -257,6 +257,26 @@ func _color(key: String) -> Color:
 func _send(key: String, c: Color) -> void:
 	RenderingServer.global_shader_parameter_set(key, Vector3(c.r, c.g, c.b))
 
+# 光源微转也会让整张阴影贴图重新采样。用上次实际投影的方向累积角差，拨钟时直接跟随。
+const SHADOW_STEP := deg_to_rad(0.05)
+
+func _aim_light(light: DirectionalLight3D, dir: Vector3) -> void:
+	if not light.visible or _scrubbing or not light.shadow_enabled or light.basis.z.angle_to(dir) >= SHADOW_STEP:
+		light.basis = Basis.looking_at(-dir)
+
+func set_shadow_reach(reach: float) -> void:
+	# 城里视距长，给脚边单独留一层，避免近处和百米外的建筑共用同一张贴图。
+	var wide := reach > 120.0
+	var mode := DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if wide else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	for light: DirectionalLight3D in [sunlight, starlight]:
+		light.directional_shadow_max_distance = reach
+		if light.directional_shadow_mode == mode: continue
+		light.directional_shadow_mode = mode
+		light.directional_shadow_split_1 = 0.04 if wide else 0.25
+		if wide:
+			light.directional_shadow_split_2 = 0.16
+			light.directional_shadow_split_3 = 0.45
+
 func _apply() -> void:
 	var dir := sun_direction()
 	sun_height = rad_to_deg(asin(dir.y))
@@ -273,15 +293,18 @@ func _apply() -> void:
 	var moon := full * smoothstep(-1.0, 20.0, moon_high) * (1.0 - dream)
 	# 月光和星光共用“星光”这盏灯：月亮够亮时灯移到月亮那边，移的时候正好是灭的，看不出跳
 	var by_moon := moon > 0.06
-	starlight.basis = Basis.looking_at(-moon_dir) if by_moon else _star_basis
+	if by_moon:
+		if star > 0: _aim_light(starlight, moon_dir)
+	else:
+		starlight.basis = _star_basis
 	starlight.light_color = MOON_COLOR.lerp(Color(1, .80, .58), 1.0 - smoothstep(0.0, 14.0, moon_high)) if by_moon else _star_color
 	starlight.light_energy = star * (night_moonlight * moon * smoothstep(0.06, 0.16, moon) if by_moon else lerpf(night_starlight, _star_energy, dream) * (1.0 - smoothstep(0.02, 0.06, moon)))
 	starlight.visible = star > 0
-	sunlight.visible = sun > 0
 	if sun > 0:
-		sunlight.basis = Basis.looking_at(-dir)
+		_aim_light(sunlight, dir)
 		sunlight.light_color = _color("sun").linear_to_srgb()
 		sunlight.light_energy = 1.9 * sun
+	sunlight.visible = sun > 0
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
 	RenderingServer.global_shader_parameter_set("star_night", night)
