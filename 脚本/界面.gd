@@ -163,7 +163,7 @@ func _input(e: InputEvent) -> void:
 			KEY_N:
 				if travel: toggle_map()
 			KEY_ESCAPE:
-				if travel and metro.phase == metro.Phase.CHOOSE: metro.leave()
+				if travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
 				else: _pause(true)
 			KEY_H:
 				settings.change("hud", not settings.v.hud)

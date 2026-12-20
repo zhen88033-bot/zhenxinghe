@@ -21,19 +21,22 @@ func box(parent: Node3D, p: Vector3, size: Vector3, tint: String) -> MeshInstanc
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	if not materials.has(tint):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(tint)
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.disable_fog = true
-		materials[tint] = mat
-	mesh.material = materials[tint]
+	mesh.material = finish(tint)
 	part.mesh = mesh
 	part.position = p
 	part.visibility_range_end = 185
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part)
 	return part
+
+func finish(tint: String) -> StandardMaterial3D:
+	if not materials.has(tint):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(tint)
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.disable_fog = true
+		materials[tint] = mat
+	return materials[tint]
 
 func sign_text(parent: Node3D, p: Vector3, title: String, scale_px: float, reverse := false) -> Label3D:
 	var label := Label3D.new()
@@ -118,8 +121,10 @@ func build() -> void:
 				var u: float = x+(i-2.5)*0.53
 				box(carriage,Vector3(u,0.43,s*1.08),Vector3(0.51,0.11,0.49),"287db0")
 				box(carriage,Vector3(u,0.7,s*1.29),Vector3(0.51,0.5,0.075),"439bc5")
-				box(carriage,Vector3(u,2.02,s*0.66),Vector3(0.035,0.26,0.03),"98534c")
-				box(carriage,Vector3(u,1.88,s*0.66),Vector3(0.17,0.04,0.04),"db4238")
+				box(carriage,Vector3(u,2.02,s*0.66),Vector3(0.035,0.23,0.03),"98534c")
+				for dy in [-0.08,0.08]:
+					box(carriage,Vector3(u,1.84+dy,s*0.66),Vector3(0.16,0.035,0.04),"db4238")
+				box(carriage,Vector3(u-0.07,1.84,s*0.66),Vector3(0.035,0.17,0.04),"db4238")
 			for edge in [-1,1]:
 				box(carriage,Vector3(x+1.62*edge,1.1,s*0.66),Vector3(0.04,2.2,0.04),SILVER)
 		for x in range(-5,6,5):
@@ -152,9 +157,9 @@ func build() -> void:
 			box(screen,Vector3(0,1,0),Vector3(0.79,0.08,0.05),"e7b951")
 			screens.append([screen,screen.position.x,side])
 	box(platform,Vector3(0,2.66,-1.74),Vector3(120,0.75,0.12),INK)
-	box(platform,Vector3(0,1.7,-6.85),Vector3(4,0.86,0.11),INK)
-	board = sign_text(platform,Vector3(0,1.7,-6.77),"",0.0065)
-	sign_text(platform,Vector3(0,2.66,-1.82),"先下后上    请勿倚靠站台门",0.004,true)
+	box(platform,Vector3(5,1.7,-6.85),Vector3(4,0.86,0.11),INK)
+	board = sign_text(platform,Vector3(5,1.7,-6.77),"",0.0065)
+	sign_text(platform,Vector3(0,2.57,-1.82),"先下后上    请勿倚靠站台门",0.0028,true)
 	for s in [-1,1]:
 		box(tunnel,Vector3(0,1.2,10*s),Vector3(200,10,0.2),"091421")
 		for x in range(-88,89,8):
