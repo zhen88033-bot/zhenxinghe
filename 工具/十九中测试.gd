@@ -52,6 +52,20 @@ func run() -> void:
 		player.step_move(1, 0, 0, true, 1.0 / 60)
 		await physics_frame
 	check(school.to_local(player.global_position).z < -18, "跑过校门 %s" % school.to_local(player.global_position))
+	# 从院子走进楼，上楼后原路下楼。单独检查每个楼层的梯段。
+	for level in 4:
+		var y := 0.095+level*3.6
+		var z := -56.0 if level==0 else -61.4
+		await walk(player, school, Vector3(12.5, y, z), -70.8)
+		check(absf(school.to_local(player.global_position).y-y-3.6)<0.15, "上楼 %d" % level)
+		await walk(player, school, Vector3(12.5, y+3.6, -71), z)
+		check(absf(school.to_local(player.global_position).y-y)<0.15, "下楼 %d" % level)
+	for entry: Vector3 in [Vector3(13.96, 0.095, -56), Vector3(13.96, 0.095, -104), Vector3(-31.5, 0.09, -194), Vector3(16.65, 0.095, -60.5), Vector3(24.85, 0.095, -60.5)]:
+		var end := entry.z-5
+		if entry.x<0: end = -204
+		elif entry.x<15: end = entry.z-21
+		await walk(player, school, entry, end)
+		await walk(player, school, Vector3(entry.x, entry.y, end), entry.z)
 	player.set_physics_process(true)
 	await travel.go(false)
 	check(not travel.in_city and player.global_position.distance_to(start) < 0.6, "回到村里原处")
@@ -59,3 +73,16 @@ func run() -> void:
 	unload_current_scene()
 	for i in 30: await process_frame
 	quit(int(failures > 0))
+
+
+func walk(player: Player, school: Area3D, start: Vector3, end: float) -> void:
+	player.global_position = school.to_global(start)
+	player.velocity = Vector3.ZERO
+	player.look_to(school.global_rotation.y, 0)
+	var direction := signf(start.z-end)
+	for i in 650:
+		player.step_move(direction, 0, 0, false, 1.0/60)
+		await physics_frame
+		if (school.to_local(player.global_position).z-end)*direction<=0:
+			return
+	check(false, "从 %s 走到 z=%s 受阻于 %s" % [start, end, school.to_local(player.global_position)])
