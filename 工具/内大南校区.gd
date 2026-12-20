@@ -65,55 +65,81 @@ func block(f: Dictionary,p: PackedVector2Array) -> void:
 	var longest := 0.0
 	var front := Vector2.ZERO
 	var normal := Vector2.ZERO
+	# 门的朝向与内景共用。卓越楼的门横跨两段外墙。
+	var entrances := {
+		"卓越楼":[Vector2(1.4,341.3),PI],
+		"图书馆":[Vector2(-110.9,487.45),PI/2],
+		"南区食堂":[Vector2(-75,240.1),0.0],
+		"体育馆":[Vector2(276,371.2),0.0]
+	}
+	var opened := entrances.has(title)
+	if opened:
+		front=entrances[title][0]
+		normal=Vector2.DOWN.rotated(-entrances[title][1])
 	for i in p.size():
 		var a := p[i-1]
 		var b := p[i]
 		var length := a.distance_to(b)
 		if length<0.01: continue
 		var d := (b-a)/length
-		if length>longest:
+		if not opened and length>longest:
 			longest=length
 			front=(a+b)*0.5
 			normal=d.orthogonal()
-		panel(shell,a,b,base,h,WHITE)
-		panel(shape,a,b,base,h,brick)
-		panel(shape,a,b,h-0.45,h+0.12,WHITE,0.08)
-		if base>0: continue
-		panel(shape,a,b,0,0.88,trim,0.045)
-		if length<2.6: continue
-		var bays := maxi(1,roundi(length/(3.6 if dorm else 4.4)))
-		var pitch := length/bays
-		var curtain := title in ["图书馆","体育馆"] or (title=="卓越楼" and length>36)
-		for j in levels:
-			var y := j*floor_h
-			panel(shape,a+d*0.36,b-d*0.36,y+0.92,y+floor_h-0.55,GLASS,0.05)
-			panel(shape,a,b,y+0.76,y+0.94,trim,0.09)
-		for j in range(1,bays):
-			var m := a+d*pitch*j
-			var radius := 0.12 if curtain else pitch*0.19
-			panel(shape,m-d*radius,m+d*radius,0.89,h-0.4,trim if curtain or j%5==0 else brick,0.065)
-		if curtain:
-			for j in range(0,bays+1,3):
-				var m := a+d*pitch*j
-				panel(shape,m-d*0.34,m+d*0.34,0,h,WHITE,0.22)
-	# 主轴对准卓越楼中厅，图书馆面向东侧广场。
-	if title=="卓越楼":
-		front=Vector2(1.4,341.3)
-		normal=Vector2.UP
-	elif title=="图书馆":
-		front=Vector2(-110.9,487.45)
-		normal=Vector2.RIGHT
+		if opened and d.orthogonal().dot(normal)>0.99:
+			var mid := (front-a).dot(d)
+			if mid>=-0.01 and mid<=length+0.01 and absf((front-a).dot(d.orthogonal()))<0.2:
+				var left := a+d*maxf(0,mid-2.3)
+				var right := a+d*minf(length,mid+2.3)
+				facade(a,left,base,h,brick,levels,floor_h,dorm,title)
+				facade(right,b,base,h,brick,levels,floor_h,dorm,title)
+				panel(shell,left,right,3.4,h,WHITE)
+				panel(shape,left,right,3.4,h,brick)
+				panel(shape,left,right,h-0.45,h+0.12,WHITE,0.08)
+				continue
+		facade(a,b,base,h,brick,levels,floor_h,dorm,title)
+	if opened:
+		longest=18
+		var interior = preload("res://工具/内大内景.gd").new()
+		root_node.add_child(interior.build(title,vec(front,0.145),entrances[title][1]))
 	if not title.is_empty() and longest>9:
 		var yaw := atan2(normal.x,normal.y)
 		var width := minf(6,longest*0.33)
 		shape.at(front.x,0,front.y,yaw)
 		shape.box(-width,3.4,0,width,3.85,2.6,Shaper.METAL,trim)
-		shape.box(-width*0.6,0,0,width*0.6,3.4,0.18,Shaper.METAL,GLASS)
-		for x in [-1,0,1]:
+		if not opened: shape.box(-width*0.6,0,0,width*0.6,3.4,0.18,Shaper.METAL,GLASS)
+		for x in ([-1.84,1.84] if opened else [-1,0,1]):
 			shape.box(x*1.25-0.045,0,0.18,x*1.25+0.045,3.4,0.22,Shaper.METAL,WHITE)
 		shape.box(-width,3.85,0,width,5.6,0.36,Shaper.PLAIN,STONE)
 		shape.pop()
 		sign_at(title,vec(front+normal*0.4,4.7),yaw,minf(1.25,width*1.7/title.length()))
+
+func facade(a: Vector2,b: Vector2,base: float,h: float,brick: Color,levels: int,floor_h: float,dorm: bool,title: String) -> void:
+	var length := a.distance_to(b)
+	if length<0.01: return
+	var d := (b-a)/length
+	var trim := Color("d8cab3")
+	panel(shell,a,b,base,h,WHITE)
+	panel(shape,a,b,base,h,brick)
+	panel(shape,a,b,h-0.45,h+0.12,WHITE,0.08)
+	if base>0: return
+	panel(shape,a,b,0,0.88,trim,0.045)
+	if length<2.6: return
+	var bays := maxi(1,roundi(length/(3.6 if dorm else 4.4)))
+	var pitch := length/bays
+	var curtain := title in ["图书馆","体育馆"] or (title=="卓越楼" and length>36)
+	for j in levels:
+		var y := j*floor_h
+		panel(shape,a+d*0.36,b-d*0.36,y+0.92,y+floor_h-0.55,GLASS,0.05)
+		panel(shape,a,b,y+0.76,y+0.94,trim,0.09)
+	for j in range(1,bays):
+		var m := a+d*pitch*j
+		var radius := 0.12 if curtain else pitch*0.19
+		panel(shape,m-d*radius,m+d*radius,0.89,h-0.4,trim if curtain or j%5==0 else brick,0.065)
+	if curtain:
+		for j in range(0,bays+1,3):
+			var m := a+d*pitch*j
+			panel(shape,m-d*0.34,m+d*0.34,0,h,WHITE,0.22)
 
 func field(p: PackedVector2Array, soccer: bool) -> void:
 	var bounds := Rect2(p[0],Vector2.ZERO)
@@ -230,4 +256,3 @@ func _initialize() -> void:
 	var error := ResourceSaver.save(scene,"res://场景/内大南校区.scn",ResourceSaver.FLAG_COMPRESS)
 	root_node.free()
 	quit(error)
-

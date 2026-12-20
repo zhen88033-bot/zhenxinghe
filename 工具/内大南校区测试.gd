@@ -39,7 +39,7 @@ func run() -> void:
 	check(station.distance_to(Vector3(486,1,482))<180,"地铁站靠近东门")
 	var space := campus.get_world_3d().direct_space_state
 	for pair in [[Vector3(0,1,-17),Vector3(0,1,310),false],[Vector3(505,1,482),Vector3(445,1,482),false],
-			[Vector3(0,1,310),Vector3(0,1,355),true],[Vector3(-90,1,487),Vector3(-140,1,487),true],
+			[Vector3(0,1,310),Vector3(0,1,346),false],[Vector3(-90,1,487),Vector3(-116,1,487),false],
 			[Vector3(0,1,5),Vector3(-60,1,5),false],[station,Vector3(486,1,482),false]]:
 		var ray := PhysicsRayQueryParameters3D.create(campus.to_global(pair[0]),campus.to_global(pair[1]))
 		ray.exclude = [player.get_rid()]
@@ -53,6 +53,22 @@ func run() -> void:
 	at = campus.to_local(player.global_position)
 	print("进校 ",at)
 	check(at.z>12 and absf(at.y-0.14)<0.05 and player.is_on_floor(),"穿过北门并站稳")
+	for title in ["卓越楼","图书馆","南区食堂","体育馆"]:
+		var hall: Node3D = campus.get_node(title+"内景")
+		player.global_position = hall.to_global(Vector3(0,0.1,3))
+		player.look_to(hall.global_rotation.y,0)
+		player.velocity = Vector3.ZERO
+		for direction in [1,-1]:
+			for i in 130:
+				player.step_move(direction,0,0,true,1.0/60)
+				await physics_frame
+				if hall.to_local(player.global_position).z*direction < -3: break
+			var pos := hall.to_local(player.global_position)
+			print(title," 进出 ",pos)
+			check(pos.z*direction < -3 and absf(pos.y)<0.12 and player.is_on_floor(),title+"进出门槛")
+		var ray := PhysicsRayQueryParameters3D.create(hall.to_global(Vector3(0,1,-3)),hall.to_global(Vector3(0,1,-48)))
+		ray.exclude = [player.get_rid()]
+		check(not space.intersect_ray(ray).is_empty(),title+"室内有实体阻挡")
 	player.set_physics_process(true)
 	ui.atlas.set_expanded(true)
 	ui.atlas.origin = ui.atlas.places["卓越楼"]
