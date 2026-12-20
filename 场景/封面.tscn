@@ -2,54 +2,35 @@
 
 [ext_resource type="Script" path="res://脚本/封面.gd" id="1_cover"]
 [ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_font"]
+[ext_resource type="Texture2D" path="res://资源/贴图/东院星夜.webp" id="3_yard"]
+[ext_resource type="Shader" path="res://着色器/封面.gdshader" id="4_sky"]
 
-[sub_resource type="StyleBoxFlat" id="normal"]
-bg_color = Color(0.07, 0.085, 0.16, 1)
+[sub_resource type="ShaderMaterial" id="sky"]
+shader = ExtResource("4_sky")
+
+[sub_resource type="SystemFont" id="title"]
+font_names = PackedStringArray("STXingkai", "华文行楷", "STKaiti", "KaiTi", "Noto Serif SC", "SimSun")
+
+[sub_resource type="StyleBoxFlat" id="seal"]
+bg_color = Color(0.71, 0.204, 0.145, 0.95)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.62, 0.7, 1, 0.45)
+border_color = Color(1, 0.66, 0.45, 0.6)
 corner_radius_top_left = 4
-corner_radius_top_right = 4
+corner_radius_top_right = 2
 corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+corner_radius_bottom_left = 2
 
-[sub_resource type="StyleBoxFlat" id="hover"]
-bg_color = Color(0.12, 0.15, 0.28, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.75, 0.81, 1, 0.9)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+[sub_resource type="StyleBoxEmpty" id="plain"]
+content_margin_left = 46.0
 
-[sub_resource type="StyleBoxFlat" id="pressed"]
-bg_color = Color(0.05, 0.06, 0.12, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.75, 0.81, 1, 0.9)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+[sub_resource type="StyleBoxFlat" id="bar"]
+bg_color = Color(0.85, 0.89, 1, 0.24)
 
-[sub_resource type="StyleBoxFlat" id="disabled"]
-bg_color = Color(0.05, 0.06, 0.11, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.62, 0.7, 1, 0.2)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+[sub_resource type="StyleBoxFlat" id="progress"]
+bg_color = Color(1, 0.825, 0.52, 1)
 
 [node name="封面" type="Control"]
 layout_mode = 3
@@ -58,82 +39,170 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("1_cover")
 
-[node name="底色" type="ColorRect" parent="."]
+[node name="星夜" type="TextureRect" parent="."]
+material = SubResource("sky")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-color = Color(0.02, 0.024, 0.05, 1)
+texture = ExtResource("3_yard")
+expand_mode = 1
+
+[node name="题花" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
 
 [node name="大字" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = -1
-anchor_top = 0.36
-anchor_right = 1.0
-anchor_bottom = 0.36
-offset_top = -50.0
-offset_bottom = 50.0
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -284.0
+offset_right = 346.0
+offset_bottom = -140.0
+mouse_filter = 2
+theme_override_fonts/font = SubResource("title")
+theme_override_font_sizes/font_size = 114
+theme_override_colors/font_color = Color(1, 0.949, 0.83, 1)
+theme_override_colors/font_shadow_color = Color(0, 0.012, 0.045, 0.65)
+theme_override_constants/shadow_offset_y = 4
+theme_override_constants/shadow_outline_size = 6
+text = "枕星河"
+vertical_alignment = 1
+
+[node name="印" type="Label" parent="."]
+layout_mode = 1
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = 350.0
+offset_top = -244.0
+offset_right = 378.0
+offset_bottom = -178.0
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 60
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
-text = "枕 星 河"
+theme_override_font_sizes/font_size = 18
+theme_override_constants/line_spacing = -3
+theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
+theme_override_styles/normal = SubResource("seal")
+text = "布\n袋\n沟"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="小字" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = -1
-anchor_top = 0.45
-anchor_right = 1.0
-anchor_bottom = 0.45
-offset_top = -20.0
-offset_bottom = 20.0
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = 3.0
+offset_top = -143.0
+offset_right = 413.0
+offset_bottom = -103.0
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 18
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 0.75)
-text = "布袋沟村"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.85, 0.89, 0.96, 1)
+text = "醉后不知天在水，满船清梦压星河"
 vertical_alignment = 1
 
 [node name="进入" type="Button" parent="."]
 layout_mode = 1
-anchors_preset = -1
-anchor_left = 0.5
-anchor_top = 0.6
-anchor_right = 0.5
-anchor_bottom = 0.6
-offset_left = -130.0
-offset_top = -30.0
-offset_right = 130.0
-offset_bottom = 30.0
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_top = -20.0
+offset_right = 365.0
+offset_bottom = 45.0
 mouse_default_cursor_shape = 2
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_colors/font_pressed_color = Color(0.91, 0.89, 0.84, 1)
-theme_override_colors/font_disabled_color = Color(0.91, 0.89, 0.84, 0.6)
+theme_override_colors/font_color = Color(0.84, 0.89, 0.97, 1)
+theme_override_colors/font_hover_color = Color(1, 0.91, 0.7, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.77, 0.43, 1)
+theme_override_colors/font_focus_color = Color(1, 0.91, 0.7, 1)
+theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.85, 0.62)
 theme_override_fonts/font = ExtResource("2_font")
-theme_override_font_sizes/font_size = 24
-theme_override_styles/normal = SubResource("normal")
-theme_override_styles/hover = SubResource("hover")
-theme_override_styles/pressed = SubResource("pressed")
-theme_override_styles/disabled = SubResource("disabled")
+theme_override_font_sizes/font_size = 28
+theme_override_styles/normal = SubResource("plain")
+theme_override_styles/hover = SubResource("plain")
+theme_override_styles/pressed = SubResource("plain")
+theme_override_styles/disabled = SubResource("plain")
+theme_override_styles/focus = SubResource("plain")
+alignment = 0
 text = "走进村子"
+
+[node name="存档" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = 46.0
+offset_top = 37.0
+offset_right = 470.0
+offset_bottom = 69.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.77, 0.84, 0.91, 1)
+vertical_alignment = 1
+
+[node name="进度" type="ProgressBar" parent="."]
+visible = false
+layout_mode = 1
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = 3.0
+offset_top = 55.0
+offset_right = 364.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_styles/background = SubResource("bar")
+theme_override_styles/fill = SubResource("progress")
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
+[node name="状态" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchor_left = 0.09
+anchor_top = 0.5
+anchor_right = 0.09
+anchor_bottom = 0.5
+offset_left = 3.0
+offset_top = 0.0
+offset_right = 400.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("2_font")
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(1, 0.91, 0.72, 1)
+vertical_alignment = 1
 
 [node name="按键" type="Label" parent="."]
 layout_mode = 1
-anchors_preset = -1
-anchor_top = 0.95
-anchor_right = 1.0
-anchor_bottom = 0.95
-offset_top = -20.0
-offset_bottom = 20.0
+anchor_left = 0.09
+anchor_top = 1.0
+anchor_right = 0.09
+anchor_bottom = 1.0
+offset_left = 3.0
+offset_top = -104.0
+offset_right = 600.0
+offset_bottom = -67.0
 mouse_filter = 2
 theme_override_fonts/font = ExtResource("2_font")
 theme_override_font_sizes/font_size = 17
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 0.6)
-text = "[F3] 帧率    [F11] 全屏/窗口    [Q] 退出"
-horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.82, 0.87, 0.94, 0.86)
+text = "↑ ↓ 选择      回车 确认      F11 全屏      Q 退出"
 vertical_alignment = 1

@@ -42,6 +42,12 @@ var _look_t := 0.0
 var _curtain: ColorRect
 var _village_circle: Array  # 玩家原来的活动范围，梦里还用它
 
+func _notification(what: int) -> void:
+	# 在城里卸载主场景时，已移出场景树的村庄不会随根节点释放。
+	if what == NOTIFICATION_PREDELETE and in_city:
+		for node in village:
+			if is_instance_valid(node) and not node.get_parent(): node.free()
+
 func _ready() -> void:
 	_city_at = city.position
 	_home = player.position

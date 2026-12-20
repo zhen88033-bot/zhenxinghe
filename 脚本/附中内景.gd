@@ -119,8 +119,9 @@ func _room(w: float, d: float, kind: String) -> Node3D:
 		var s := Shaper.new()
 		_furnish(s, w, d, kind)
 		_rooms[key] = _done(s, kind)
-		return _rooms[key]
-	return _rooms[key].duplicate()
+	# 预制的第一间也放进楼里，由场景负责释放。只有同类的后续房间才要复制。
+	var room: Node3D = _rooms[key]
+	return room.duplicate() if room.get_parent() else room
 
 func _shell(s: Shaper, w: float, deep: float, kind: String) -> void:
 	var r := w/2

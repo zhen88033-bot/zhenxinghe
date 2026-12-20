@@ -3,6 +3,7 @@ extends Control
 signal closed
 signal arrived(message: String)
 const Network := preload("res://脚本/路网.gd")
+const PillowGuide := preload("res://脚本/寻枕.gd")
 const INK := Color("101e2c")
 const GOLD := Color("ffcf83")
 const MINT := Color("71efdb")
@@ -33,6 +34,9 @@ var _warning := ""
 var _city: Vector2
 var _campus: Node3D
 var _campus_origin: Vector2
+var guide: PillowGuide
+var _indoors := false
+var _route_end := Vector2.INF
 
 func flat(p: Vector3) -> Vector2:
 	return Vector2(p.x,p.z)
@@ -43,6 +47,10 @@ func setup(world: Travel) -> void:
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	var root := world.get_parent()
+	guide = PillowGuide.new()
+	get_parent().add_child(guide)
+	guide.setup(world)
+	world.dream.changed.connect(func(_asleep): if seeking_pillow(): clear())
 	shortcuts = {"东院大门":flat(root.get_node("东院").to_global(Vector3(11.5,0,15))),
 		"星河枕":flat(root.get_node("星河枕").position),"十字路口":flat(root.get_node("村子/地名/十字路口").global_position),
 		"新华广场":_city}
@@ -92,6 +100,7 @@ func set_expanded(value: bool) -> void:
 	_press = Vector2.INF
 	_buttons.visible = value
 	if expanded:
+		guide.hide()
 		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		_action("我的位置")
 	else:
@@ -110,14 +119,14 @@ func _action(label: String) -> void:
 		"取消导航": clear()
 		"我的位置":
 			origin = here
-			zoom = 2.5 if here.length() < 1000 else 0.36
+			zoom = 14.0 if _indoors else (2.5 if here.length() < 1000 else 0.36)
 		"查看全程":
 			var end := target if target.is_finite() else _city
 			var start := here if target.is_finite() else Vector2.ZERO
 			var bounds := Rect2(start,Vector2.ZERO).expand(end)
 			for p in path: bounds = bounds.expand(p)
 			origin = bounds.get_center()
-			zoom = minf(10,minf((size.x-180)/maxf(1,bounds.size.x),(size.y-210)/maxf(1,bounds.size.y)))
+			zoom = minf(18 if _indoors else 10,minf((size.x-180)/maxf(1,bounds.size.x),(size.y-210)/maxf(1,bounds.size.y)))
 		_:
 			navigate(shortcuts[label],label)
 			if _warning.is_empty() and target.is_finite(): _action("查看全程")
@@ -126,6 +135,10 @@ func _action(label: String) -> void:
 func clear() -> void:
 	_warning = ""
 	target = Vector2.INF
+	guide.reset()
+	_indoors = false
+	_route_end = Vector2.INF
+	remaining = 0.0
 	path.clear()
 	destination = ""
 	queue_redraw()
@@ -138,6 +151,8 @@ func navigate(p: Vector2, label: String) -> void:
 		queue_redraw()
 		return
 	_warning = ""
+	guide.reset()
+	_indoors = false
 	target = p
 	destination = label
 	_last = Vector2.INF
@@ -145,14 +160,34 @@ func navigate(p: Vector2, label: String) -> void:
 	_route()
 	queue_redraw()
 
+func seeking_pillow() -> bool:
+	return destination == "星河枕" and target == shortcuts["星河枕"]
+
 func _route() -> void:
 	if not target.is_finite(): return
 	if travel.dream.state == Dream.DREAMING and target.distance_to(travel.player.center)>travel.player.max_radius:
 		clear()
 		return
-	var direct := here.distance_to(target)
+	_route_end = target
 	var flying := travel.player.flying or travel.player.riding is SkyFalcon
-	if direct <= (8 if travel.player.riding else 3) and (not flying or absf(travel.player.global_position.y) < 15):
+	if seeking_pillow():
+		# 窗外和屋顶离枕头都不到三米，需真正能互动才算到达。
+		if travel.player.target == guide.pillow and not travel.player.locked:
+			arrived.emit("对准星河枕按 E" if travel.dream.sleepy() else "天还亮着，按住 X 拨到天黑")
+			clear()
+			return
+		var indoor_path := guide.route(here)
+		if _indoors and indoor_path.is_empty(): path.clear()
+		_indoors = not indoor_path.is_empty()
+		if _indoors:
+			_last = Vector2.INF
+			path = indoor_path
+			remaining = 0
+			for i in path.size()-1: remaining += path[i].distance_to(path[i+1])
+			return
+		_route_end = guide.entry
+	var direct := here.distance_to(_route_end)
+	if not seeking_pillow() and direct <= (8 if travel.player.riding else 3) and (not flying or absf(travel.player.global_position.y) < 15):
 		arrived.emit("已到达 · "+destination)
 		clear()
 		return
@@ -162,10 +197,10 @@ func _route() -> void:
 		if flying or direct <= 18:
 			path.clear()
 		elif not _follow_path():
-			path = network.route(here,target)
+			path = network.route(here,_route_end)
 	remaining = direct
 	if not path.is_empty():
-		remaining = here.distance_to(path[0])+target.distance_to(path[-1])
+		remaining = here.distance_to(path[0])+_route_end.distance_to(path[-1])
 		for i in path.size()-1: remaining += path[i].distance_to(path[i+1])
 		if remaining > direct*3:
 			path.clear()
@@ -189,6 +224,7 @@ func _follow_path() -> bool:
 
 func update_map(dt: float, hud: bool) -> void:
 	visible = hud
+	if not hud: guide.hide()
 	_age += dt
 	if _age < 0.08: return
 	_age = 0
@@ -203,6 +239,8 @@ func update_map(dt: float, hud: bool) -> void:
 	if travel.player.flying: zoom = minf(zoom,100/(80+absf(travel.player.position.y)))
 	if dt < 1 and previous == here and angle == yaw and scale_before == zoom and not target.is_finite(): return
 	_route()
+	guide.visible = hud and not expanded and guide.point.is_finite() and not travel.player.locked
+	if _indoors: zoom = clampf(105 / maxf(1, remaining), 3.5, 14.0)
 	if visible: queue_redraw()
 
 func screen(p: Vector2) -> Vector2:
@@ -211,8 +249,11 @@ func screen(p: Vector2) -> Vector2:
 func _input(e: InputEvent) -> void:
 	if not expanded: return
 	if e is InputEventKey:
-		if e.pressed and not e.echo and e.physical_keycode in [KEY_N,KEY_ESCAPE]:
-			closed.emit()
+		if e.pressed and not e.echo:
+			if e.physical_keycode in [KEY_N, KEY_ESCAPE]: closed.emit()
+			elif e.physical_keycode == KEY_P:
+				if seeking_pillow(): clear()
+				else: _action("星河枕")
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseMotion and _press.is_finite():
@@ -274,6 +315,8 @@ func _terrain() -> void:
 				for v in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
 					corners.append(screen(flat(home.to_global(Vector3(v.x,0,v.y)))))
 				draw_colored_polygon(corners,Color("354e50") if r.size.y > 10 else Color("697783"))
+			if zoom >= 6 and area.grow(30).has_point(guide.entry):
+				_draw_house(home)
 	var bounds := area.grow(65)
 	var low := Vector2i((bounds.position/Network.TILE).floor())
 	var high := Vector2i((bounds.end/Network.TILE).floor())
@@ -296,6 +339,18 @@ func _terrain() -> void:
 			batch.append(screen(network.points[network.edges[i*2+1]]))
 	for width in batches:
 		draw_multiline(PackedVector2Array(batches[width]),Color("657c8d"),width,true)
+
+# 近看东院时，在离地半米处切一张平面图。跟随真实墙体、门洞和家具，不把屋顶当成路面。
+func _draw_house(home: Node3D) -> void:
+	for room in ["北房/墙体", "中间", "西间", "东间"]:
+		for box: CollisionShape3D in home.get_node(room).find_children("*", "CollisionShape3D", true, false):
+			if not box.shape is BoxShape3D or box.get_parent() is Door: continue
+			var half: Vector3 = box.shape.size * 0.5
+			if absf(box.global_position.y - 0.5) > half.y: continue
+			var corners := PackedVector2Array()
+			for sign_xz in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
+				corners.append(screen(flat(box.to_global(half * sign_xz))))
+			draw_colored_polygon(corners, Color("c6d6d8") if room == "北房/墙体" else Color("435463"))
 
 func _campus_point(p: Vector2) -> Vector2:
 	return _campus_origin+p.rotated(-_campus.rotation.y)
@@ -327,13 +382,13 @@ func _draw() -> void:
 	var pad := 70 if expanded else 30
 	_labels.clear()
 	var active := target.is_finite()
-	var end := screen(target) if active else Vector2.ZERO
+	var end := screen(_route_end) if active else Vector2.ZERO
 	if active:
 		var line := PackedVector2Array()
 		for p in path: line.append(screen(p))
 		if line.size() >= 2:
 			draw_polyline(line,INK,7,true)
-			draw_polyline(line,MINT,4,true)
+			draw_polyline(line,GOLD if _indoors else MINT,4,true)
 		# 只画可见的虚线，远距离高倍率时避免生成数万段。
 		var rect := Rect2(Vector2.ZERO,size)
 		for pair in [[screen(here),end]] if line.is_empty() else [[screen(here),line[0]],[end,line[-1]]]:
@@ -348,6 +403,7 @@ func _draw() -> void:
 			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
 	for key in places:
+		if not expanded and _indoors and key == "星河枕": continue
 		var pos := screen(stops.get(key,places[key]))
 		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
 		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
@@ -371,13 +427,17 @@ func _draw() -> void:
 	draw_colored_polygon(arrow,MINT)
 	draw_rect(Rect2(0,0,size.x,pad),INK)
 	draw_rect(Rect2(0,size.y-pad,size.x,pad),INK)
-	var status := destination+" · "+distance_text(remaining) if active else "N  地图与导航"
+	var name_on_map := "东院大门" if seeking_pillow() and not _indoors else destination
+	var status := name_on_map+" · "+distance_text(remaining) if active else "N  地图与导航"
 	if expanded:
 		caption(Vector2(180,size.y-26),_warning if _warning else status, GOLD,20)
-		caption(Vector2(500,size.y-26),"左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路",PAPER,18)
+		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路"
+		if seeking_pillow(): hint = "星河枕在东院西间　 从北房中间屋进，过灶台左转　 P 取消寻枕"
+		caption(Vector2(530,size.y-26),hint,PAPER,18)
 	else:
 		caption(Vector2(12,21),"↑ 北",MINT)
-		caption(Vector2(105,21),("沿路" if not path.is_empty() else "直线") if active else "N  地图")
+		var mode := "寻枕" if seeking_pillow() else ("沿路" if not path.is_empty() else "直线")
+		caption(Vector2(82,21),mode if active else "N  地图")
 		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),GOLD)
 	if expanded: caption(Vector2(22,106),"↑ 北",MINT,20)
 	var length := pow(10,floor(log(85/zoom)/log(10)))

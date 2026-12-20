@@ -39,7 +39,7 @@ func _ready() -> void:
 		settings.bind_world(player, day_night)
 	else:
 		day_night.ready.connect(settings.bind_world.bind(player, day_night))
-	player.hint.connect(func(s): $互动.text = "" if s.is_empty() or not settings.v.hud or not settings.v.interaction else "[E]  " + s)
+	player.hint.connect($互动.prompt)
 	settings.save_asked.connect(_save_game)
 	settings.load_asked.connect(_ask_load)
 	_feedback = $地名.duplicate()
@@ -48,36 +48,71 @@ func _ready() -> void:
 	_feedback.anchor_top = 0.12
 	_feedback.anchor_bottom = 0.12
 	_feedback.hide()
-	if Saves.pending:
+	var resume := Saves.pending
+	if resume:
 		Saves.pending = false
 		_load_game.call_deferred()
 	player.notice.connect(say)
 	day_night.notice.connect(say)
 	player.fly_changed.connect(func(_f): _help(8))
-	player.ride_changed.connect(func(v): _help(12 if v else 0))
+	player.ride_changed.connect(func(v): _help(12 if v else 6))
 	if dream:
 		dream.notice.connect(say)
 		dream.changed.connect(func(_d): _help(12))
 	if travel:
 		travel.notice.connect(say)
 		travel.moved.connect(func(_c): _help(8))
-	_help(14)
+	_help(12)
 	_pause(false)
 	$幕布.visible = true
 	var tw := create_tween()
-	tw.tween_interval(1.2)
-	tw.tween_property($幕布, "modulate:a", 0.0, 2.2)
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_interval(0.35 if resume else 0.8)
+	tw.tween_property($幕布, "modulate:a", 0.0, 1.25)
 	tw.tween_callback($幕布.hide)
-	tw.tween_interval(2.0)
-	tw.tween_callback(func(): if dream and dream.state == Dream.AWAKE and dream.sleepy(): say("困了就回屋，枕上炕头那只星河枕", 6))
+	if not resume:
+		tw.tween_interval(1.8)
+		tw.tween_callback(_first_night)
+
+func _first_night() -> void:
+	if not travel or _midway() or dream.state != Dream.AWAKE or not settings.v.keys: return
+	if player.riding or player.flying or atlas.target.is_finite() or travel.in_city: return
+	if player.global_position.distance_to(dream.spot.global_position) > 28: return
+	if dream.sleepy(): say("夜深了，按 P 找炕头的星河枕", 5)
+	else: say("按住 X 拨到天黑，再去西间枕河入梦", 5)
 
 func _help(sec: float) -> void:
 	_help_t = sec
-	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间    " + ("[G] 回村" if travel and travel.in_city else "[G] 进城") + ("    [J] 城市的家    [K] 十九中    [B] 附中    [U] 内大南校区" if travel and travel.house else "")
-	$按键.text = "[空格] 起飞、爬升    [C] 下降    [W] 加速    [Shift+W] 加力    [S] 减速悬停    [A D] 转向    [中键] 回正    [E] 落地离机" if player.riding is SkyFalcon else \
-		"[W] 加速    [S] 刹车、长按倒车    [A D] 转向    [空格] 急刹    [V] 切换视角    [中键] 回正    [L] 车灯    [E] 下车、开关门    " + more if player.riding \
-		else "[W A S D] 飞行    [V] 切换视角    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
-		else "[V] 视角  [WASD] 走  [Shift] 跑  [空格] 跳  [F] 飞  [E] 互动    " + more + "  [M] 声音  [H] 提示  [F5] 存档  [Esc] 设置"
+	var keys: Dictionary
+	if player.riding is SkyFalcon:
+		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
+	elif player.riding:
+		keys = {"W":"加速", "S":"刹车或倒车", "A D":"转向", "空格":"急刹", "V":"视角", "L":"车灯", "E":"下车"}
+	elif player.flying:
+		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
+	else:
+		keys = {"WASD":"走动", "Shift":"跑", "空格":"跳", "E":"互动", "V":"视角", "F":"飞行"}
+	if dream and dream.state == Dream.DREAMING: keys["R"] = "醒来"
+	elif travel and travel.in_city: keys["G"] = "回村"
+	elif travel and not player.riding and not player.flying: keys["P"] = "寻枕"
+	if travel: keys["N"] = "地图"
+	keys["F1"] = "指南"
+	keys["Esc"] = "设置"
+	$按键.set_items(keys)
+
+func _pillow_navigation() -> void:
+	if not travel or _midway(): return
+	if atlas.seeking_pillow():
+		atlas.clear()
+		say("已取消星河枕导航")
+	else:
+		atlas.update_map(1, settings.v.hud)
+		atlas.navigate(atlas.shortcuts["星河枕"], "星河枕")
+		if not atlas.seeking_pillow(): return
+		if travel.in_city: say("星河枕在布袋沟东院，按 G 回村", 5)
+		elif not dream.sleepy(): say("天还亮着，按住 X 拨到天黑", 5)
+		else: say("跟着金色星标走，按 P 取消导航", 4)
+	if not settings.v.hud: _report("按 H 显示导航" if atlas.seeking_pillow() else "已取消导航")
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
@@ -94,12 +129,12 @@ func toggle_map() -> void:
 		_pause(false)
 		atlas.update_map(1,settings.v.hud)
 
-func _pause(v: bool) -> void:
+func _pause(v: bool, guide := false) -> void:
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
 	_feedback.hide()
 	get_tree().paused = v
-	if v: settings.open_menu()
+	if v: settings.open_menu(guide)
 	if travel and metro.phase == metro.Phase.CHOOSE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
@@ -147,9 +182,20 @@ func _load_game() -> void:
 	_zone = ""
 	_zone_t = 0
 	_msg_t = 0
-	$互动.text = ""
+	$互动.prompt("")
 	_report(Saves.restore(get_parent(), dream, travel))
 	settings.change("running", day_night.running)
+	_help(8)
+	if $幕布.visible:
+		if dream.state == Dream.DREAMING:
+			$幕布/大字.text = "梦 里"
+			$幕布/小字.text = "布袋沟村"
+		elif travel and travel.in_city:
+			$幕布/大字.text = "呼 和 浩 特"
+			$幕布/小字.text = day_night.clock()
+		elif travel and player.global_position.length() > 1500:
+			$幕布/大字.text = "旷 野"
+			$幕布/小字.text = day_night.clock()
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_F5, KEY_F9]:
@@ -160,6 +206,8 @@ func _input(e: InputEvent) -> void:
 	if get_tree().paused: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
+			KEY_F1: _pause(true, true)
+			KEY_P: _pillow_navigation()
 			KEY_N:
 				if travel: toggle_map()
 			KEY_ESCAPE:
@@ -175,11 +223,14 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	$互动.visible = settings.v.hud and settings.v.interaction and not player.locked
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	if travel:
-		$按键.visible = not metro.visible
-		$地名.visible = not metro.visible
-		if metro.visible: return
+		$按键.visible = settings.v.hud and not player.locked and not metro.visible
+		$地名.visible = settings.v.hud and not asleep and not metro.visible
+		if metro.visible:
+			$仪表.hide()
+			return
 	var car := player.riding
 	$仪表.visible = car != null and settings.v.hud and not asleep
 	if $仪表.visible:

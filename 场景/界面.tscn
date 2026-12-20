@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://脚本/界面.gd" id="1_vkkva"]
 [ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_nf436"]
+[ext_resource type="Script" path="res://脚本/快捷提示.gd" id="3_keys"]
 
 [node name="界面" type="CanvasLayer" unique_id=747141003]
 process_mode = 3
@@ -22,35 +23,25 @@ theme_override_constants/outline_size = 6
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="互动" type="Label" parent="." unique_id=476798670]
+[node name="互动" type="Control" parent="." unique_id=476798670]
 anchors_preset = -1
 anchor_top = 0.6
 anchor_right = 1.0
 anchor_bottom = 0.6
 offset_top = -20.0
 offset_bottom = 20.0
-theme_override_fonts/font = ExtResource("2_nf436")
-theme_override_font_sizes/font_size = 20
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 6
-horizontal_alignment = 1
-vertical_alignment = 1
+mouse_filter = 2
+script = ExtResource("3_keys")
 
-[node name="按键" type="Label" parent="." unique_id=296289030]
+[node name="按键" type="Control" parent="." unique_id=296289030]
 anchors_preset = -1
 anchor_top = 0.95
 anchor_right = 1.0
 anchor_bottom = 0.95
 offset_top = -20.0
 offset_bottom = 20.0
-theme_override_fonts/font = ExtResource("2_nf436")
-theme_override_font_sizes/font_size = 17
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 6
-horizontal_alignment = 1
-vertical_alignment = 1
+mouse_filter = 2
+script = ExtResource("3_keys")
 
 [node name="仪表" type="Label" parent="."]
 visible = false
