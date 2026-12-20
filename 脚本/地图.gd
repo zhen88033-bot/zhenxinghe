@@ -50,6 +50,7 @@ func setup(world: Travel) -> void:
 	var school: Node3D = travel.city.get_node("呼和浩特市第十九中学")
 	shortcuts["十九中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
 	places = shortcuts.duplicate()
+	places["天隼起降点"] = flat(world.wild.get_node("天隼").position)
 	for station in Network.DATA.get_meta("stations"):
 		if places.has(station[0]): continue
 		places[station[0]] = _city+Vector2(station[1],station[2])
@@ -139,11 +140,11 @@ func _route() -> void:
 		clear()
 		return
 	var direct := here.distance_to(target)
-	if direct <= (8 if travel.player.riding else 3) and (not travel.player.flying or absf(travel.player.global_position.y) < 15):
+	var flying := travel.player.flying or travel.player.riding is SkyFalcon
+	if direct <= (8 if travel.player.riding else 3) and (not flying or absf(travel.player.global_position.y) < 15):
 		arrived.emit("已到达 · "+destination)
 		clear()
 		return
-	var flying := travel.player.flying
 	if flying != _flying or _last.distance_to(here) >= (9 if travel.player.riding else 2):
 		_last = here
 		_flying = flying

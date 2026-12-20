@@ -80,9 +80,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_V:
-				third_person = not third_person
-				target = null
-				notice.emit("第三人称" if third_person else "第一人称")
+				if riding is SkyFalcon: notice.emit("天隼只有机外视角")
+				else:
+					third_person = not third_person
+					target = null
+					notice.emit("第三人称" if third_person else "第一人称")
 			KEY_F: if riding == null: set_flying(not flying)
 			KEY_E:
 				if target: target.use()
@@ -261,7 +263,7 @@ func _clear_distance(origin: Vector3, offset: Vector3) -> float:
 func _follow(dt: float) -> void:
 	# 每帧从原有第一人称镜位出发，保留上下车过渡。
 	ray.position = Vector3.ZERO
-	if not third_person:
+	if not third_person and not riding is SkyFalcon:  # 天隼座舱盖不透明，始终从机外看
 		_avatar.hide()
 		_boom = 0.0
 		return
@@ -270,7 +272,7 @@ func _follow(dt: float) -> void:
 	var offset := b.y * 0.88 if riding else b.x * 0.52
 	var start := cam.global_position
 	var pivot := start + offset.normalized() * _clear_distance(start, offset)
-	var length := 8.0 if riding is DawnJet else (6.0 if riding else 3.25)
+	var length := 15.0 if riding is SkyFalcon else 8.0 if riding is DawnJet else (6.0 if riding else 3.25)
 	var limit := _clear_distance(pivot, b.z * length)
 	_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10)))
 	cam.global_position = pivot + b.z * _boom
@@ -282,6 +284,10 @@ func _follow(dt: float) -> void:
 		_avatar.pose(_yaw, _pitch, stride, flying or not is_on_floor(), flying)
 
 func _find_target() -> void:
+	if riding is SkyFalcon:
+		target = null
+		hint.emit("离机" if riding.height < .16 and riding.speed < .2 else "")
+		return
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D

@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://物件/天隼.tscn" id="falcon"]
 [ext_resource type="PackedScene" path="res://物件/破晓.tscn" id="dawn"]
 [ext_resource type="PackedScene" path="res://物件/逐日.tscn" id="solar"]
 [ext_resource type="Script" path="res://脚本/十九中.gd" id="21_school"]
@@ -176,3 +177,7 @@ shape = SubResource("SchoolZone")
 
 [node name="校门口" type="Marker3D" parent="市区/呼和浩特市第十九中学"]
 position = Vector3(0, 0.25, 15)
+
+[node name="天隼" parent="旷野" instance=ExtResource("falcon")]
+position = Vector3(80, 0.02, 75)
+rotation = Vector3(0, 1.4333, 0)

@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://脚本/天隼.gd" id="plane"]
+[ext_resource type="AudioStream" path="res://资源/声音/破晓喷气.res" id="jet"]
+
+[sub_resource type="BoxShape3D" id="body"]
+size = Vector3(10, 2.4, 3.4)
+
+[sub_resource type="BoxShape3D" id="wing"]
+size = Vector3(2.3, 0.28, 10.6)
+
+[node name="天隼" type="CharacterBody3D"]
+collision_layer = 3
+script = ExtResource("plane")
+model = "天隼"
+max_speed = 1000.0
+lamp_position = Vector3(5.6, 1.1, 0)
+
+[node name="形状" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("body")
+
+[node name="翼面" type="CollisionShape3D" parent="."]
+position = Vector3(-2, 1.35, 0)
+shape = SubResource("wing")
+
+[node name="车架" type="Node3D" parent="."]
+
+[node name="车身" type="MeshInstance3D" parent="车架"]
+
+[node name="眼睛" type="Marker3D" parent="车架"]
+position = Vector3(1.6, 2.2, 0)
+
+[node name="声音" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("jet")
+unit_size = 14.0

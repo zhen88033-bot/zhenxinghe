@@ -74,7 +74,8 @@ func _ready() -> void:
 func _help(sec: float) -> void:
 	_help_t = sec
 	var more := "[R] 醒来" if dream and dream.state == Dream.DREAMING else "[Z X] 拨时间    [T] 停住时间    " + ("[G] 回村" if travel and travel.in_city else "[G] 进城") + ("    [J] 城市的家    [K] 十九中" if travel and travel.house else "")
-	$按键.text = "[W] 加速    [S] 刹车、长按倒车    [A D] 转向    [空格] 急刹    [V] 切换视角    [中键] 回正    [L] 车灯    [E] 下车、开关门    " + more if player.riding \
+	$按键.text = "[空格] 起飞、爬升    [C] 下降    [W] 加速    [Shift+W] 加力    [S] 减速悬停    [A D] 转向    [中键] 回正    [E] 落地离机" if player.riding is SkyFalcon else \
+		"[W] 加速    [S] 刹车、长按倒车    [A D] 转向    [空格] 急刹    [V] 切换视角    [中键] 回正    [L] 车灯    [E] 下车、开关门    " + more if player.riding \
 		else "[W A S D] 飞行    [V] 切换视角    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
 		else "[V] 视角  [WASD] 走  [Shift] 跑  [空格] 跳  [F] 飞  [E] 互动    " + more + "  [M] 声音  [H] 提示  [F5] 存档  [Esc] 设置"
 
@@ -184,7 +185,8 @@ func _process(dt: float) -> void:
 	if $仪表.visible:
 		var gear := "倒车" if car.speed < -0.05 else ("前进" if car.speed > 0.05 else "静止")
 		$仪表.text = "%s　%s　%03d km/h　%s" % [car.model, gear, roundi(absf(car.speed) * 3.6), "灯亮" if car.lamp else "灯灭"]
-		if car is DawnJet:
+		if car is SkyFalcon: $仪表.text = car.display()
+		elif car is DawnJet:
 			$仪表.text += "\n" + car.jet_display()
 	_help_t -= dt
 	_msg_t -= dt
