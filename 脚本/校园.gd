@@ -62,6 +62,7 @@ func _lamp(s: Shaper, x: float, y: float, z: float) -> void:
 	s.quad(Vector3(x-0.66, y, z-0.11), Vector3(x+0.66, y, z-0.11), Vector3(x+0.66, y, z+0.11), Vector3(x-0.66, y, z+0.11), Vector3.DOWN, Shaper.GLOW, WHITE, PackedVector2Array([Vector2.ONE, Vector2.ONE, Vector2.ONE, Vector2.ONE]))
 
 var facade_color := PANEL
+var lined := false  ## 外墙内侧刷白，不露外墙色
 
 func _facade(s: Shaper, w: float, door: bool) -> void:
 	var n := maxi(1, roundi((w-4)/7.4))
@@ -74,9 +75,16 @@ func _facade(s: Shaper, w: float, door: bool) -> void:
 			s.box(x-pitch/2, 2.96, -0.24, x+pitch/2, 3.6, 0, Shaper.PLASTER, facade_color)
 			for edge in [x-pitch/2, x+1.2]:
 				s.box(edge, 0.95, -0.24, edge+pitch/2-1.2, 2.96, 0, Shaper.PLASTER, facade_color)
+			if lined:
+				s.box(x-pitch/2, 0, -0.26, x+pitch/2, 0.95, -0.24, Shaper.PLASTER, WHITE)
+				s.box(x-pitch/2, 2.96, -0.26, x+pitch/2, 3.42, -0.24, Shaper.PLASTER, WHITE)
+				for edge in [x-pitch/2, x+1.2]:
+					s.box(edge, 0.95, -0.26, edge+pitch/2-1.2, 2.96, -0.24, Shaper.PLASTER, WHITE)
 		s.col(minf(side*2, side*w/2), 0, -0.24, maxf(side*2, side*w/2), 3.6, 0)
 	var base := 2.65 if door else 0.0
 	s.solid_box(-2, base, -0.24, 2, 3.6, 0, Shaper.PLASTER, facade_color)
+	if lined:
+		s.box(-2, base, -0.26, 2, 3.42, -0.24, Shaper.PLASTER, WHITE)
 	s.box(-w/2, 3.32, 0, w/2, 3.48, 0.06, Shaper.PLAIN, TRIM)
 	if door:
 		for x in [-1.9, 1.9]:
@@ -126,6 +134,8 @@ func _block(x: float, z: float, w: float, d: float, floors: int, title: String, 
 			for side in [-1, 1]:
 				var edge: float = side*w/2
 				s.solid_box(edge-0.09, 0, -d, edge+0.09, 3.6, 0, Shaper.PLASTER, facade_color)
+				if lined:
+					s.box(edge-0.11, 0, -d+0.24, edge+0.11, 3.42, -0.24, Shaper.PLASTER, facade_color, {px = [Shaper.PLASTER, WHITE if side<0 else facade_color], nx = [Shaper.PLASTER, WHITE if side>0 else facade_color]})
 				s.solid_box(minf(edge, side), -0.18, -d, maxf(edge, side), 0, 0, Shaper.FLOOR_TILE, TILE)
 				for j in count:
 					var wall: float = side*(3+j*span)
@@ -160,12 +170,19 @@ func _block(x: float, z: float, w: float, d: float, floors: int, title: String, 
 		_label(block, Vector3(2, i*3.6+1.8, -d+0.27), "%d F" % (i+1), 0.32)
 		for side in [-1, 1]:
 			for j in count:
-				var kind := "阅览室" if span < 6 else ("微机室" if i == floors-1 else ("实验室" if i == 2 else "教室"))
+				var slot: int = count-j-1 if side < 0 else count+j  # 正对楼门，从左往右数
+				var kind := _plan(title, i, slot, floors, span)
 				var room := _room(span, d, kind)
 				room.position = Vector3(side*(3+(j+0.5)*span), i*3.6, -3.3)
 				block.add_child(room)
-				var number: int = count-j if side < 0 else count+j+1
-				_label(block, room.position+Vector3(0, 2.12, 0.14), "%d0%d  %s" % [i+1, number, kind], 0.15)
+				_name_room(block, room.position, title, i, slot, kind)
+
+# 每间房派什么用场、门口写什么，各校可以另写。
+func _plan(_title: String, floor_index: int, _slot: int, floors: int, span: float) -> String:
+	return "阅览室" if span < 6 else ("微机室" if floor_index == floors-1 else ("实验室" if floor_index == 2 else "教室"))
+
+func _name_room(block: Node3D, at: Vector3, _title: String, floor_index: int, slot: int, kind: String) -> void:
+	_label(block, at+Vector3(0, 2.12, 0.14), "%d0%d  %s" % [floor_index+1, slot+1, kind], 0.15)
 
 # 房间原点在走廊侧墙中点。按尺寸和用途复用整间家具。
 func _room(w: float, d: float, kind: String) -> Node3D:

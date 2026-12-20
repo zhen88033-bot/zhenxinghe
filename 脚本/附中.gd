@@ -1,9 +1,5 @@
-extends "res://脚本/校园.gd"
+extends "res://脚本/附中场馆.gd"
 ## 大学西街校区，原点为 OSM way 1133683992 西北角。+X 沿街向东，+Z 进校。
-const RED := Color("af5540")
-const STONE := Color("d6cbb6")
-const BLUE := Color("405c72")
-const GRASS := Color("60814c")
 var hands: Array[Node3D] = []
 @onready var day: DayNight = get_node("../../昼夜")
 
@@ -11,6 +7,10 @@ func _ready() -> void:
 	var city := get_parent() as City
 	city.clear_site(transform.translated_local(Vector3(162,0,110)), Vector2(177,128))
 	city.clear_site(transform.translated_local(Vector3(220,0,255)), Vector2(112,42))
+	_queue_rooms("教学楼",11,16)
+	_queue_rooms("南教学楼",9,16)
+	_queue_halls()
+	var crew := WorkerThreadPool.add_group_task(_draw_job,_jobs.size(),-1,true)
 	var s := Shaper.new(1960)
 	s.solid_box(3,-0.1,0,321,0.055,229,Shaper.PAVE,STONE)
 	s.solid_box(122,-0.1,229,318,0.055,280,Shaper.PAVE,STONE)
@@ -20,15 +20,13 @@ func _ready() -> void:
 	for i in fence.size()-1:
 		_wall(s,fence[i].x,fence[i].y,fence[i+1].x,fence[i+1].y)
 	_entrance(s)
-	_academic(s)
 	_sports(s)
 	_garden(s)
+	_halls(s)
+	WorkerThreadPool.wait_for_group_task_completion(crew)
+	_place_jobs()
+	_academic(s)
 	add_child(s.build("附中校园"))
-
-func _north(pos: Vector3, words: String, height: float, color := GOLD) -> void:
-	_sign(pos,words,height,color)
-	var label := get_child(-1) as Label3D
-	label.rotation.y = PI
 
 func _entrance(s: Shaper) -> void:
 	s.solid_box(190,0,-1,213,2.8,1,Shaper.CONCRETE,Color("99604a"))
@@ -92,14 +90,18 @@ func _process(_dt: float) -> void:
 
 func _academic(s: Shaper) -> void:
 	facade_color = RED
+	lined = true
 	_block(218,77,94,16,5,"教学楼",PI,true,true)
 	_block(220,180,96,16,5,"南教学楼",0,true)
-	for x in [172,268,302]:
-		_wing(s,x,93,16,71,5)
+	_wing(s,302,93,16,71,5)
+	# 教学楼两头的配楼只做露在外面的部分，不占教室。
+	for x in [172,268]:
+		_wing(s,x,67.1,16,19.2,5)
+		_wing(s,x,111,16,35,5)
+	_wing(s,167.4,85.1,6.8,16.8,5)
+	_wing(s,270.6,85.1,10.8,16.8,5)
 	_wing(s,162,22,64,14,4)
 	_wing(s,281,22,50,14,4)
-	_wing(s,220,257,80,18,5)
-	_wing(s,295,265,36,14,4)
 	_wing(s,145,251,36,30,3)
 	# 白色外框与跨过入口的红砖门廊
 	s.box(165,18.4,74,271,19.3,94,Shaper.PLAIN,STONE)
@@ -114,25 +116,8 @@ func _academic(s: Shaper) -> void:
 	s.box(204,14,73,232,16,77,Shaper.BRICK,RED)
 	_north(Vector3(218,15,72.94),"敦品　砺学　养志　创新",1.22)
 	_front_steps(s)
-	# 中庭的环形顶架和双曲面玻璃塔
+	# 科创中心的环形顶架，主体在 附中场馆.gd
 	s.at(220,0,130)
-	for x in [-11,11]:
-		s.tube(Vector3(x,0,-7),Vector3(x,15,-7),5,5,32,Shaper.PLAIN,BLUE,true)
-		for y in [0,4,8,12,15]:
-			s.tube(Vector3(x,y,-7),Vector3(x,y+0.28,-7),5.1,5.1,32,Shaper.METAL,FRAME,true)
-		for i in 16:
-			s.at(x,0,-7,i*TAU/16)
-			s.box(-0.065,0,4.95,0.065,15,5.05,Shaper.METAL,FRAME)
-			s.col(-1,0,4.6,1,15,5)
-			s.pop()
-	s.solid_box(-13,0,-7,13,15,10,Shaper.PLAIN,BLUE)
-	for i in range(-6,7,2):
-		s.box(i-0.05,0,-7.09,i+0.05,15,-7,Shaper.METAL,FRAME)
-	s.box(-4,0,-7.15,4,3,-7.1,Shaper.PLAIN,Color("26354a"))
-	for i in range(-4,5,2):
-		s.box(i-0.05,0,-7.2,i+0.05,3,-7.14,Shaper.METAL,TRIM)
-	for y in [3,6,9,12,15]:
-		s.box(-9,y,-7.1,9,y+0.2,-7,Shaper.METAL,FRAME)
 	for i in 48:
 		var p := Vector3(18,16,0).rotated(Vector3.UP,i*TAU/48)
 		s.tube(p,p.rotated(Vector3.UP,TAU/48),0.45,0.45,6,Shaper.PLAIN,TRIM)
@@ -141,15 +126,6 @@ func _academic(s: Shaper) -> void:
 	s.pop()
 	_north(Vector3(220,10.5,122.8),"S T E A M",1.45,WHITE)
 	_north(Vector3(220,7.5,122.8),"科创教育中心",1.03,WHITE)
-	# 东南角天文台
-	var dome := Vector3(302,19,154)
-	s.ell(dome,Vector3.ONE*6,18,12,Shaper.PLAIN,WHITE)
-	for i in 12:
-		var arc: Array = []
-		for j in 9:
-			var a := j*PI/16
-			arc.append(dome+Vector3(6*cos(a),6*sin(a),0).rotated(Vector3.UP,i*PI/6))
-		s.path(arc,0.055,4,Shaper.METAL,FRAME)
 
 # 正面大台阶通二层，平台下仍可从两侧进入首层。
 func _front_steps(s: Shaper) -> void:
@@ -229,15 +205,6 @@ func _sports(s: Shaper) -> void:
 		ring.append(Vector3(9.15*cos(i*TAU/48),0.12,9.15*sin(i*TAU/48)))
 	s.path(ring,0.075,5,Shaper.PLAIN,WHITE)
 	s.pop()
-	# 场边体育馆，西侧百叶和挑檐
-	s.solid_box(119,0,101,152,16,178,Shaper.PLASTER,TRIM)
-	s.box(116,16,99,154,17,180,Shaper.METAL,FRAME)
-	for j in 11:
-		for y in [4,10]:
-			s.box(118.9,y,103+j*6.8,119,y+4.2,108+j*6.8,Shaper.PLAIN,BLUE)
-			for k in 6:
-				s.box(118.7,y+k*0.7,103+j*6.8,119,y+k*0.7+0.14,108+j*6.8,Shaper.METAL,TRIM)
-	s.box(113,3.1,99,119,3.4,180,Shaper.METAL,JADE)
 	for z in [80,204]:
 		s.box(119,0.05,z-17,154,0.08,z+17,Shaper.PLAIN,JADE)
 		for side in [-1,1]:
@@ -263,7 +230,7 @@ func _garden(s: Shaper) -> void:
 		for z in [193,221]:
 			if i!=5 and i!=6: _tree(s,169+i*9,z)
 	for i in 15:
-		_tree(s,158,70+i*10)
+		if i!=10: _tree(s,158,70+i*10)  # 给体育馆东门让路
 	s.ell(Vector3(246,0.12,197),Vector3(14,0.05,6),32,6,Shaper.GLOSS,BLUE)
 	for side in [-1,1]:
 		var z: float = 207+side*2.3
