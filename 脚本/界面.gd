@@ -17,6 +17,7 @@ var settings := preload("res://脚本/设置.gd").new()
 var _sample_position := Vector3.INF
 var _sample_zone := ""
 var metro := preload("res://脚本/地铁.gd").new()
+var daily := preload("res://脚本/生活面板.gd").new()
 var atlas := preload("res://脚本/地图.gd").new()
 var _sample_age := 0.0
 
@@ -25,13 +26,18 @@ func _ready() -> void:
 	if travel:
 		add_child(atlas)
 		atlas.setup(travel)
+		add_child(daily)
+		daily.setup(atlas)
+		daily.closed.connect(_pause.bind(false))
+		move_child(daily, $幕布.get_index())
 		add_child(metro)
 		metro.setup(travel,atlas)
 		preload("res://脚本/街上.gd").new().setup(travel,atlas.network)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
-		move_child(atlas, $幕布.get_index())
+		move_child(atlas, daily.get_index())
 	else:
+		daily.free()
 		atlas.free()
 		metro.free()
 	settings.closed.connect(_pause.bind(false))
@@ -77,7 +83,7 @@ func _help(sec: float) -> void:
 	$按键.text = "[空格] 起飞、爬升    [C] 下降    [W] 加速    [Shift+W] 加力    [S] 减速悬停    [A D] 转向    [中键] 回正    [E] 落地离机" if player.riding is SkyFalcon else \
 		"[W] 加速    [S] 刹车、长按倒车    [A D] 转向    [空格] 急刹    [V] 切换视角    [中键] 回正    [L] 车灯    [E] 下车、开关门    " + more if player.riding \
 		else "[W A S D] 飞行    [V] 切换视角    [空格] 上升    [C] 下降    滚轮 调速度    [Shift] 加速    [F] 落地    " + more if player.flying \
-		else "[V] 视角  [WASD] 走  [Shift] 跑  [空格] 跳  [F] 飞  [E] 互动    " + more + "  [M] 声音  [H] 提示  [F5] 存档  [Esc] 设置"
+		else "[I] 生活  [V] 视角  [WASD] 走  [Shift] 跑  [空格] 跳  [F] 飞  [E] 互动    " + more + "  [M] 声音  [H] 提示  [F5] 存档  [Esc] 设置"
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
@@ -95,6 +101,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool) -> void:
+	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
 	_feedback.hide()
@@ -149,9 +156,25 @@ func _load_game() -> void:
 	_msg_t = 0
 	$互动.text = ""
 	_report(Saves.restore(get_parent(), dream, travel))
+	if travel and player.life.data.job and dream.state == Dream.AWAKE:
+		daily._route(player.life.data.job,true)
 	settings.change("running", day_night.running)
 
 func _input(e: InputEvent) -> void:
+	if travel and e is InputEventKey and e.pressed and not e.echo:
+		if daily.opened:
+			if e.physical_keycode in [KEY_I,KEY_ESCAPE]: _pause(false)
+			get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode == KEY_I and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
+			get_viewport().set_input_as_handled()
+			if player.riding or player.flying or not player.is_on_floor():
+				say("请先下车、落地再打开生活面板")
+				return
+			get_tree().paused = true
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			daily.show_menu(true)
+			return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_F5, KEY_F9]:
 		get_viewport().set_input_as_handled()
 		if e.physical_keycode == KEY_F5: _save_game()
@@ -175,6 +198,7 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	if travel: daily.tick(dt,settings.v.hud and not player.locked and not metro.visible)
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	if travel:
 		$按键.visible = not metro.visible

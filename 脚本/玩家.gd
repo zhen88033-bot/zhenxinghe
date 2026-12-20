@@ -26,6 +26,7 @@ var jump_speed := 4.6
 var boost := 2.6
 var base_fov := 72.0
 
+var life := preload("res://脚本/生存.gd").new()
 var third_person := false
 var _avatar := preload("res://脚本/旅人.gd").new()
 var _camera_probe := PhysicsShapeQueryParameters3D.new()
@@ -219,7 +220,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	else:
 		motion_mode = MOTION_MODE_GROUNDED
 		var h := Basis(Vector3.UP, _yaw)
-		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run else walk_speed)
+		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run and life.can_run() else walk_speed)
 		var k := 1 - exp(-dt * (11.0 if is_on_floor() else 2.0))
 		velocity.x = lerpf(velocity.x, w.x, k)
 		velocity.z = lerpf(velocity.z, w.z, k)

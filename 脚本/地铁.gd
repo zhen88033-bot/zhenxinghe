@@ -339,7 +339,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE: rate = 1.0 if rate == 12 else 12.0
 			KEY_ENTER:
 				if phase in [Phase.RUN,Phase.WAIT] or (phase == Phase.BOARD and onboard) or (phase == Phase.STOP and not needs_transfer() and index+1<legs.size()):
-					if world.day_night.running: world.day_night.hour = fposmod(world.day_night.hour+(duration-elapsed)/3600.0,24)
+					if world.day_night.running: world.day_night.advance_time((duration-elapsed)/3600.0)
 					elapsed = duration
 					if phase == Phase.STOP: continue_trip()
 			KEY_Q:
@@ -393,7 +393,7 @@ func _process(dt: float) -> void:
 	var step := dt
 	if phase in [Phase.RUN,Phase.WAIT,Phase.BOARD]: step *= rate
 	if phase == Phase.BOARD and not onboard: step = 0
-	if world.day_night.running: world.day_night.hour = fposmod(world.day_night.hour+step/3600.0,24)
+	if world.day_night.running: world.day_night.advance_time(step/3600.0)
 	elapsed = minf(duration,elapsed+step)
 	match phase:
 		Phase.SCAN,Phase.PASS:

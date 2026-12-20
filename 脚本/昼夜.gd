@@ -4,6 +4,7 @@ extends Node
 ## 夜里有两副样子：醒着是真实的夜空，地上只有月光、星光和灯；枕河入梦（脚本/枕河.gd）才是星河夜景。
 ## 星河夜景的明暗就是 资源/夜.tres、主场景里的“星光”原来的设置；醒着时压到下面“真实的夜”那一组的数。
 
+signal elapsed_hours(hours: float)
 signal notice(text: String)
 signal flow_changed(on: bool)  ## 按 T 停住或接着走
 
@@ -134,6 +135,10 @@ func refresh_settings() -> void:
 	_probe_at = INF
 	_apply()
 
+func advance_time(hours: float) -> void:
+	hour += hours
+	elapsed_hours.emit(hours)
+
 func set_hour(v: float) -> void:
 	moon_base = fposmod(moon_base + floorf(v / 24.0) * MOON_DAILY, 360.0)
 	hour = fposmod(v, 24.0)
@@ -185,7 +190,7 @@ func _process(dt: float) -> void:
 	if _scrubbing:
 		hour += turn * scrub_speed * dt
 		notice.emit(clock())
-	elif running: hour += dt * 24.0 / (day_minutes * 60.0)
+	elif running: advance_time(dt * 24.0 / (day_minutes * 60.0))
 	_refresh_probes(dt)
 
 ## 现在几点，比如“傍晚 18:40”

@@ -3,6 +3,7 @@ extends RefCounted
 const PATH := "user://village.save"
 const TEMP := PATH + ".tmp"
 const BACKUP := PATH + ".bak"
+const Life := preload("res://脚本/生存.gd")
 const VERSION := 2
 const FASTEST := 1500.0  # 飞行速度最多能调到多快
 static var pending := false
@@ -26,6 +27,7 @@ static func _digest(data: PackedByteArray) -> PackedByteArray:
 	return context.finish()
 
 static func _valid(d: Dictionary) -> bool:
+	if d.has("life") and not Life.valid(d.life): return false
 	for key in ["position", "home", "town_home"]:
 		if not d.get(key) is Vector3 or not d[key].is_finite(): return false
 	for key in ["look", "home_look"]:
@@ -68,7 +70,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	var doors: Dictionary = things.doors
 	var trikes: Dictionary = things.trikes
 	var snapshot := {
-		"version": VERSION, "position": travel.saved_position(),
+		"life": p.life.data, "version": VERSION, "position": travel.saved_position(),
 		"third_person": p.third_person, "look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
 		"speed": p.fly_speed, "flying": p.flying,
 		"hour": day._awake_hour if asleep else day.hour, "running": day.running, "moon": day.moon_base,
@@ -127,6 +129,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		if things.trikes.has(d.riding):
 			things.trikes[d.riding].mount(p, false)
 			things.trikes[d.riding].lamp = d.lamp
+		p.life.restore(d)
 		travel.settle(d)
 		return "已读取存档" if path == PATH else "已恢复上一次的备份"
 	return "没有可用存档，文件可能已损坏或版本不兼容"
