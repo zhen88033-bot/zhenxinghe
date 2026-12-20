@@ -31,6 +31,8 @@ var _buttons := HBoxContainer.new()
 var _labels := {}
 var _warning := ""
 var _city: Vector2
+var _campus: Node3D
+var _campus_origin: Vector2
 
 func flat(p: Vector3) -> Vector2:
 	return Vector2(p.x,p.z)
@@ -51,7 +53,14 @@ func setup(world: Travel) -> void:
 	shortcuts["十九中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
 	school = travel.city.get_node("内蒙古师范大学附属中学")
 	shortcuts["附中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
+	_campus = travel.city.get_node("内蒙古大学南校区")
+	_campus_origin = _city+flat(_campus.position)
+	shortcuts["内大北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
+	var landmarks := {"内大东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
+		"内大图书馆":Vector2(-104,487),"内大体育馆":Vector2(276,379),"交通楼":Vector2(-60,646),
+		"艺术楼":Vector2(137,510),"创业楼":Vector2(-1018,77),"内大西院":Vector2(-396,175)}
+	for title in landmarks: places[title] = _campus_point(landmarks[title])
 	places["天隼起降点"] = flat(world.wild.get_node("天隼").position)
 	for station in Network.DATA.get_meta("stations"):
 		if places.has(station[0]): continue
@@ -62,7 +71,7 @@ func setup(world: Travel) -> void:
 	for i in names.size():
 		if not places.has(names[i]): places[names[i]] = spots[i]
 	add_child(_buttons)
-	_buttons.add_theme_constant_override("separation",10)
+	_buttons.add_theme_constant_override("separation",5)
 	for label in ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航","返回  N"]:
 		var button := Button.new()
 		button.text = "  "+label+"  "
@@ -288,9 +297,23 @@ func _terrain() -> void:
 	for width in batches:
 		draw_multiline(PackedVector2Array(batches[width]),Color("657c8d"),width,true)
 
+func _campus_point(p: Vector2) -> Vector2:
+	return _campus_origin+p.rotated(-_campus.rotation.y)
+
+func _draw_campus() -> void:
+	if zoom<0.13 or not Rect2(origin-size/(2*zoom),size/zoom).grow(1300).has_point(_campus_origin): return
+	const COLORS := {"campus":"334f49","building":"859096","grass":"47654a","water":"367e9e","soccer":"518363"}
+	for item in _campus.get_meta("chart"):
+		var line: bool = item[0] in ["service","cycleway","footway"]
+		var points := PackedVector2Array()
+		for p in item[1]: points.append(screen(_campus_point(p)))
+		if line: draw_polyline(points,Color("9eaaab"),maxf(1,zoom*3))
+		elif points.size()>=3: draw_colored_polygon(points,Color(COLORS.get(item[0],"76665b")))
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("142736"))
 	_terrain()
+	_draw_campus()
 	if not stops.is_empty() and zoom >= 0.028:
 		const Rail := preload("res://脚本/地铁线路.gd")
 		for n in 2:

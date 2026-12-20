@@ -13,11 +13,14 @@ var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _at := Vector2i.MAX
 
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
-func clear_site(at: Transform3D, half: Vector2) -> void:
+func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 	var back := at.affine_inverse()
 	var taken := func(p: Vector3) -> bool:
 		var q := back * p
-		return absf(q.x) < half.x and absf(q.z) < half.y
+		if absf(q.x) >= half.x or absf(q.z) >= half.y: return false
+		for polygon in plots:
+			if Geometry2D.is_point_in_polygon(Vector2(q.x,q.z),polygon): return true
+		return plots.is_empty()
 	for group in ["楼", "平房", "树", "路灯"]:
 		for mi: MultiMeshInstance3D in get_node(group).get_children():
 			var mm := mi.multimesh

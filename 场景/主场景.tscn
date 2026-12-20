@@ -1,5 +1,8 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://场景/内大南校区.scn" id="imu"]
+[ext_resource type="Script" path="res://脚本/内大南校区.gd" id="imu_script"]
+
 [ext_resource type="PackedScene" path="res://物件/天隼.tscn" id="falcon"]
 [ext_resource type="PackedScene" path="res://物件/破晓.tscn" id="dawn"]
 [ext_resource type="PackedScene" path="res://物件/逐日.tscn" id="solar"]
@@ -205,6 +208,15 @@ shape = SubResource("ImnuSouth")
 
 [node name="校门口" type="Marker3D" parent="市区/内蒙古师范大学附属中学"]
 position = Vector3(218, 0.25, -14)
+rotation = Vector3(0, 3.141593, 0)
+
+[node name="内蒙古大学南校区" parent="市区" groups=["地名"] instance=ExtResource("imu")]
+position = Vector3(1378.22, 0, 6611.39)
+rotation = Vector3(0, 0.3005, 0)
+script = ExtResource("imu_script")
+
+[node name="北门" type="Marker3D" parent="市区/内蒙古大学南校区"]
+position = Vector3(0, 0.25, -17)
 rotation = Vector3(0, 3.141593, 0)
 
 [node name="天隼" parent="旷野" instance=ExtResource("falcon")]
