@@ -80,6 +80,7 @@
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_老树_叶子.res" id="94_ajuy1"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_小树_枝干.res" id="95_dp17j"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/照片_东院_小树_叶子.res" id="96_ficsv"]
+[ext_resource type="Script" path="res://脚本/东院生气.gd" id="liveliness"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vh0pg"]
 size = Vector3(18.42, 0.1, 4.08496)
@@ -1569,6 +1570,9 @@ position = Vector3(3.1, 0, 1.6)
 [node name="老家门外" parent="." instance=ExtResource("street")]
 
 [node name="北房与东院" parent="." instance=ExtResource("newyard")]
+
+[node name="生气" type="Node3D" parent="."]
+script = ExtResource("liveliness")
 
 [editable path="北房/灯"]
 [editable path="西间/灯"]
