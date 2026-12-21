@@ -8,6 +8,11 @@ var eyes: Array[MeshInstance3D] = []
 var coat := Color("386984")
 var body := Node3D.new()
 var props := preload("res://脚本/生活道具.gd").new()
+const Gait := preload("res://脚本/步态.gd")
+const NECK := Vector3(0,1.407,0)
+var head := Node3D.new()
+var tail: MeshInstance3D
+var boots: Array[Node3D] = []
 const HIP := Vector3(0,.83,0)
 var legs: Array[Node3D] = []
 
@@ -31,7 +36,17 @@ func _ready() -> void:
 	var navy := Color("243149")
 	var skin := Color("edb58d")
 	var torso := Figure.new()
-	torso.head(skin,Color("382635"),false,true)
+	body.add_child(head)
+	head.position = NECK
+	var face := Figure.new()
+	face.push(Transform3D(Basis.IDENTITY,-NECK))
+	face.head(skin,Color("382635"),false,true)
+	face.pop()
+	_part(head,face.mesh())
+	var fringe := Figure.new()
+	fringe.fringe()
+	tail = _part(body,fringe.mesh())
+	tail.position = Vector3(-.095,1.372,-.154)
 	torso.jacket(coat)
 	torso.pack(Color("a55932"))
 	torso.scarf()
@@ -43,28 +58,30 @@ func _ready() -> void:
 	var thigh := Figure.new()
 	thigh.trousers(navy,true)
 	var calf := Figure.new()
-	calf.shin(navy,0,.43)
+	calf.shin(navy,0,0)
+	var boot := Figure.new()
+	boot.boot(-Gait.ANKLE)
+	var shoes := boot.mesh()
 	var pupil := Figure.new()
-	pupil.ell(Vector3.ZERO,Vector3(.015,.62,.011),12,8,Shaper.PLAIN,Figure.INK)
-	pupil.ell(Vector3(-.004,.22,-.01),Vector3(.004,.125,.003),8,4,Shaper.PLAIN,Color.WHITE)
+	pupil.ell(Vector3.ZERO,Vector3(.016,.62,.011),12,8,Shaper.PLAIN,Figure.INK)
+	pupil.ell(Vector3(0,-.12,-.004),Vector3(.012,.42,.009),10,6,Shaper.PLAIN,Color("804732"))
+	pupil.ell(Vector3(0,.056,-.008),Vector3(.009,.39,.007),10,6,Shaper.PLAIN,Figure.INK)
+	pupil.ell(Vector3(-.004,.22,-.014),Vector3(.004,.125,.003),8,4,Shaper.PLAIN,Color.WHITE)
 	var meshes := [upper.mesh(),lower.mesh(),thigh.mesh(),calf.mesh(),pupil.mesh()]
 	for side in [-1,1]:
 		arms.append(_part(self,meshes[0]))
 		sleeves.append(_part(self,meshes[1]))
 		var palm := Figure.new()
-		palm.ell(Vector3.ZERO,Vector3(.046,.068,.051),12,7,Shaper.PLAIN,skin)
-		palm.ell(Vector3(-side*.028,0,-.038),Vector3(.021,.037,.023),8,5,Shaper.PLAIN,skin)
+		palm.hand(side,skin)
 		hands.append(_part(self,palm.mesh()))
 		var leg := _joint(Vector3(side*.105,.83,0))
 		legs.append(leg)
 		_part(leg,meshes[2])
-		var knee := Node3D.new()
-		leg.add_child(knee)
-		knee.position.y = -.4
+		var knee := Gait.attach(leg,meshes[3],shoes,HIP.y)
 		knees.append(knee)
-		_part(knee,meshes[3])
-		var eye := _part(body,meshes[4])
-		eye.position = Vector3(side*.056,1.553,-.155)
+		boots.append(knee.get_child(0))
+		var eye := _part(head,meshes[4])
+		eye.position = Vector3(side*.056,1.553,-.155)-NECK
 		eye.scale.y = .031
 		eyes.append(eye)
 
@@ -80,8 +97,9 @@ func reach(i: int, target: Vector3) -> void:
 	var pole := Vector3(side*.54,-1,.6).slide(delta.normalized()).normalized()
 	var elbow := shoulder+delta*.5+pole*sqrt(maxf(0,.302*.302-delta.length_squared()*.25))
 	_segment(arms[i],shoulder,elbow,.155)
-	_segment(sleeves[i],elbow,shoulder+delta,.129)
-	hands[i].position = shoulder+delta
+	var wrist := shoulder+delta
+	_segment(sleeves[i],elbow,wrist.move_toward(elbow,.043),.129)
+	hands[i].transform = Transform3D(Basis(Quaternion(Vector3.DOWN,(wrist-elbow).normalized())),wrist)
 
 func bend(angle: float) -> void:
 	body.rotation.x = angle
@@ -90,26 +108,66 @@ func bend(angle: float) -> void:
 func reset_pose(first: bool) -> void:
 	body.visible = not first
 	for eye in eyes: eye.scale.y = .031
-	bend(0)
+	body.transform = Transform3D.IDENTITY
+	head.rotation = Vector3.ZERO
+	tail.rotation = Vector3.ZERO
 	props.clear()
 	for i in 2:
 		legs[i].visible = not first
-		legs[i].rotation.x = 0
+		legs[i].position.y = HIP.y
+		legs[i].basis = Basis.IDENTITY
+		boots[i].basis = Basis.IDENTITY
 		knees[i].rotation.x = 0
 		reach(i,Vector3((i*2-1)*.3,.708,-.07))
 
-func pose(yaw: float, pitch: float, stride: float, airborne: bool, flying: bool, carry := false, weak := false, first := false) -> void:
+func expression(openness: float) -> void:
+	for eye in eyes: eye.scale.y = lerpf(.004,.031,clampf(openness,0,1))
+
+func squat(angle: float) -> void:
+	for i in 2:
+		legs[i].rotation.x = angle
+		knees[i].rotation.x = -angle*2
+		boots[i].rotation.x = angle
+	position.y = -(HIP.y-Gait.ANKLE)*(1-cos(angle))
+
+func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, carry := false, weak := false, first := false, motion := Vector3.ZERO) -> void:
 	reset_pose(first)
 	rotation = Vector3(pitch*.28 if flying else 0.0,yaw,0)
+	var time := Time.get_ticks_msec()*.001+get_instance_id()%113
+	var breath := sin(time*2.48)
+	var speed := motion.length()
+	var run := smoothstep(2.65,5.4,speed)
+	var weight := 0.0 if airborne else smoothstep(0,1.55,speed)
+	var span := weight*lerpf(.29,.424,run)
+	var direction := motion.normalized()
+	# 横移收窄步幅，避免左右脚互穿。
+	direction.x *= .24
+	var dip := Gait.drop_at(phase,span*direction.length(),HIP.y)
+	var twist := cos(phase)*weight
+	var lean := direction.z*weight*(.056+.17*run)
+	body.rotation = Vector3(lean+.012*breath,-.14*twist,.035*weight*sin(phase)-direction.x*.11*weight)
+	body.position = HIP-body.basis*HIP+Vector3.UP*(.005*breath-dip)
+	head.rotation = Vector3(clampf(pitch*.48,-.41,.43)-lean*.74,.087*twist+.075*sin(time*.91)*(1-weight),-body.rotation.z*.62)
+	expression(smoothstep(0,.085,absf(fposmod(time,3.83)-.15)))
+	tail.rotation.x = .08+.045*breath+weight*(.16+.115*sin(phase*2-.6)) + (.52 if flying else 0.0)
+	tail.rotation.z = -.13*twist
 	for i in 2:
 		var side := i*2-1
-		var swing := side * (.26 if airborne else stride)
-		legs[i].rotation.x = swing
-		knees[i].rotation.x = -maxf(0,-swing)*.5
-		var arm := Basis.from_euler(Vector3(-swing*.82,0,side*(1.28 if flying else .52 if airborne else .09)))
-		reach(i,Vector3(side*.247,1.28,0)+arm*Vector3(0,-.59,-.03))
-	if carry: parcel(Vector3(0,1.13+absf(stride)*.028,-.43 if not first else -.56))
-	elif weak: tired(Time.get_ticks_msec()*.006)
+		var cycle := phase+i*PI
+		if airborne:
+			legs[i].rotation.x = -.24+side*.12 if flying else .21+side*.29
+			knees[i].rotation.x = -.19 if flying else -.54+side*.18
+			boots[i].rotation.x = -.18
+		else:
+			legs[i].position.y -= dip
+			Gait.step(legs[i],knees[i],boots[i],cycle,span,HIP.y,direction)
+		var swing := cos(cycle)*weight*(-direction.z)
+		var spread := 1.28+.065*breath if flying else .52 if airborne else .1+.04*weight
+		var arm := Basis.from_euler(Vector3(swing*(.48+.32*run)+.025*breath,0,side*spread))
+		var wrist := arm*Vector3(0,-.582+.17*run*weight,-.04-.19*run*weight)
+		reach(i,body.transform*Vector3(side*.247,1.28,0)+wrist)
+	if carry: parcel(Vector3(0,1.13-dip*.6,-.43 if not first else -.56))
+	elif weak: tired(time*6)
 
 func parcel(at: Vector3) -> void:
 	props.put("包裹",at)
@@ -117,5 +175,7 @@ func parcel(at: Vector3) -> void:
 
 func tired(t: float) -> void:
 	bend(-.32+.055*sin(t))
+	head.rotation.x = -.14+.05*sin(t)
+	expression(.6+.15*sin(t))
 	reach(0,Vector3(.015,1.01,-.28))
 	reach(1,Vector3(.18,.76,-.22))

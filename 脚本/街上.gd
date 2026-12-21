@@ -130,14 +130,15 @@ class Actor extends MeshInstance3D:
 	var speed := 0.0
 	var pace := 1.0
 	var phase := 0.0
+	var drop := 0.0
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
 
 	func walk(distance: float) -> void:
 		phase += distance*4.8
-		var swing := sin(phase)*0.43*minf(speed,1)
-		for i in 4:
-			limbs[i].rotation.x = swing if i in [0,3] else -swing
+		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
+		position.y -= drop
+		for i in [1,3]: limbs[i].position.y += drop
 
 func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 	world = travel
@@ -153,6 +154,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 		var id := net.edges[e]
 		following[e] = first[id]
 		first[id] = e
+	var taxi_body := Models.car(Color("ffbc46"),false)
 	for paint in ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b"]:
 		var wagon := cars.size()%8 == 0
 		var body := Models.car(Color(paint),wagon)
@@ -160,7 +162,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 			var car := Actor.new()
 			car.taxi = i == 1
 			car.kind = "taxi" if car.taxi else "car"
-			car.mesh = Models.car(Color("ffbc46"),false) if car.taxi else body
+			car.mesh = taxi_body if car.taxi else body
 			if car.taxi:
 				builder.box(car,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),"128579")
 				builder.sign_text(car,Vector3(0,1.55,0.17),"TAXI",0.0025)
@@ -231,14 +233,7 @@ func _walkers() -> void:
 		walker.half = 0.3
 		walker.mesh = person[0]
 		walker.scale *= rng.randf_range(0.9,1.06)
-		for side in [-1,1]:
-			for arm in [true,false]:
-				var limb := MeshInstance3D.new()
-				limb.mesh = person[1 if arm else 2]
-				limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
-				limb.visibility_range_end = 80
-				walker.add_child(limb)
-				walker.limbs.append(limb)
+		walker.limbs = Models.pedestrian(walker,person,80)
 		walker.umbrella = MeshInstance3D.new()
 		walker.umbrella.mesh = look[1]
 		walker.umbrella.visibility_range_end = 120
@@ -311,6 +306,10 @@ func _place(a: Actor, distance: float) -> void:
 	var yaw := atan2(-d.x,-d.y)
 	a.rotation.y = yaw if distance == 0 else rotate_toward(a.rotation.y,yaw,distance*0.6)
 	if a.foot: a.walk(distance)
+	elif a.kind!="rider" and distance>0:
+		var radius := 0.48 if a.kind=="bus" else (0.34 if a.kind=="van" else 0.32)
+		a.phase = fposmod(a.phase+distance/radius,TAU)
+		a.set_instance_shader_parameter("wheel_angle",a.phase)
 
 func _cruise(a: Actor) -> float:
 	if a.foot: return 1.32*a.pace
@@ -379,7 +378,7 @@ func _follow(a: Actor, step: float) -> void:
 	a.along = l.along
 	a.speed = l.speed
 	a.offset = l.offset+side*0.62
-	a.position = l.position+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
+	a.position = l.position+Vector3.UP*l.drop+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
 	a.rotation.y = l.rotation.y
 	a.walk(step)
 	a.limbs[2].rotation.x = l.limbs[2].rotation.x if l.rest > 0 else a.limbs[2].rotation.x

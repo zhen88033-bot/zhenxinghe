@@ -34,12 +34,14 @@ func sample(flow, label: String) -> void:
 	for car in flow.cars:
 		if not car.visible: continue
 		car.speed = 0
+		var angle: float = car.phase
 		var before: Vector3 = car.position
 		flow._advance(car,0.1,before-car.basis.z*3)
 		check(car.position == before,label+" 玩家挡路停车")
 		car.speed = 5
 		flow._advance(car,0.1,before-car.basis.z*3)
 		check(car.position == before and car.speed == 0,label+" 近距离急停")
+		if car.kind!="rider": check(car.phase==angle,label+" 停车时轮毂静止")
 		return
 	check(false,label+" 持续车流")
 
@@ -108,7 +110,9 @@ func variety(flow) -> void:
 		bus.along = length-20
 		bus.speed = 8
 		bus.offset = flow._lane(e,false).normalized()*1.7
-		flow._place(bus,0)
+		var initial: float = bus.phase
+		flow._place(bus,0.48)
+		check(is_equal_approx(bus.phase,fposmod(initial+1.0,TAU)),"公交轮毂按路程转动")
 		bus.show()
 		while flow.signal_phase(e)!=2: flow.clock += 1
 		for i in 240: flow._advance(bus,1.0/60,bus.position+Vector3.UP*100)

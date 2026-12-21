@@ -248,7 +248,7 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var bob := 0.0
 	if is_on_floor() and not flying and sp > 0.4:
 		var old := _bob
-		_bob += dt * sp * 2.35
+		_bob += dt * sp * lerpf(3.85,2.35,smoothstep(walk_speed,run_speed,sp))
 		if floori(old / PI) != floori(_bob / PI):
 			steps.pitch_scale = randf_range(0.85, 1.15)
 			steps.play()
@@ -338,8 +338,8 @@ func _follow(dt: float, bob := 0.0) -> void:
 	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < 0.35
 	if _avatar.visible:
 		_avatar.position = Vector3.ZERO
-		var stride := sin(_bob) * minf(0.79, Vector2(velocity.x, velocity.z).length() * 0.19)
-		_avatar.pose(_yaw, _pitch, stride, flying or not is_on_floor(), flying, carry, weak)
+		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
+		_avatar.pose(_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
 
 func _find_target() -> void:
 	if riding is SkyFalcon:

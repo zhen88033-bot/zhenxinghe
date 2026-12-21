@@ -3,102 +3,54 @@ extends RefCounted
 const DARK := Color("252937")
 const Figure := preload("res://脚本/人物造型.gd")
 
+const Vehicle := preload("res://脚本/街车造型.gd")
+
 static func car(paint: Color, wagon: bool) -> Mesh:
-	var s := Shaper.new()
-	var roof := 1.58 if wagon else 1.42
-	var rear := 1.68 if wagon else 1.06
-	s.box(-0.87,0.26,-2.1,0.87,0.87,2.1,Shaper.METAL,paint)
-	s.box(-0.82,0.85,-1.14,0.82,0.94,1.78,Shaper.METAL,paint)
-	var glass := Color("344758")
-	s.box(-0.78,0.93,-0.76,0.78,roof,rear,Shaper.METAL,glass)
-	s.box(-0.8,0.86,-1.34,0.8,0.94,-1.14,Shaper.METAL,paint)
-	s.box(-0.79,roof,-0.77,0.79,roof+0.07,rear,Shaper.METAL,paint)
-	s.box(-0.54,0.39,-2.12,0.54,0.65,-2.1,Shaper.PLAIN,DARK)
-	s.box(-0.21,0.43,2.1,0.21,0.56,2.12,Shaper.PLAIN,Shaper.C.blue)
-	for k: float in [-1.0,1.0]:
-		var x: float = k*0.78
-		var n := Vector3.RIGHT*k
-		var a := Vector3(x,0.94,-1.32)
-		var b := Vector3(x,roof,-0.76)
-		var c := Vector3(x,0.94,-0.76)
-		s.quad(a,b,c,c,n,Shaper.METAL,glass)
-		s.tube(a,b,0.045,0.045,6,Shaper.METAL,paint)
-		s.tube(Vector3(x,0.91,0.24),Vector3(x,roof,0.24),0.052,0.052,6,Shaper.PLAIN,DARK)
-		s.ell(Vector3(k*0.94,1.01,-0.85),Vector3(0.15,0.075,0.085),8,4,Shaper.METAL,paint)
-		for z in [-1.36,1.36]:
-			var hub := Vector3(x,0.32,z)
-			s.tube(hub-n*0.14,hub+n*0.15,0.32,0.32,16,Shaper.PLAIN,DARK,true)
-			s.tube(hub+n*0.15,hub+n*0.16,0.2,0.2,12,Shaper.METAL,Shaper.C.alu,true)
-		for end: int in [-1,1]:
-			var p := Vector3(k*0.61,0.71,end*2.105)
-			var u := Vector3.RIGHT*end*0.2
-			var v := Vector3.UP*0.075
-			var color := Color("fff2ce") if end < 0 else Color("ff3020")
-			s.quad(p-u-v,p+u-v,p+u+v,p-u+v,Vector3.BACK*end,Shaper.GLOW,color,
-				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
-	s.quad(Vector3(-0.78,0.94,-1.32),Vector3(-0.78,roof,-0.76),Vector3(0.78,roof,-0.76),Vector3(0.78,0.94,-1.32),Vector3.ZERO,Shaper.METAL,glass)
-	return s.mesh()
+	return Vehicle.new().sedan(paint,wagon)
 
-# 面包车和小货车：车身更高更方，货车后面是厢体。长 4.6 米。
 static func van(paint: Color, cargo: bool) -> Mesh:
-	var s := Shaper.new()
-	var glass := Color("344758")
-	s.box(-0.9,0.3,-2.3,0.9,0.95,2.3,Shaper.METAL,paint)
-	if cargo:
-		s.box(-0.88,0.95,-2.3,0.88,1.9,-0.7,Shaper.METAL,paint)
-		s.box(-0.8,1.3,-2.32,0.8,1.78,-2.3,Shaper.METAL,glass)
-		s.box(-0.98,0.95,-0.55,0.98,2.35,2.3,Shaper.METAL,Color("e9e6dc"))
-		s.box(-0.99,1.45,-0.3,0.99,1.85,2.0,Shaper.PLAIN,paint)
-	else:
-		s.box(-0.9,0.95,-1.9,0.9,1.95,2.3,Shaper.METAL,paint)
-		s.box(-0.82,1.25,-2.3,0.82,1.85,-1.9,Shaper.METAL,glass)
-		for k in [-1.0,1.0]: s.box(k*0.905-0.01,1.3,-1.6,k*0.905+0.01,1.82,1.7,Shaper.METAL,glass)
-	s.box(-0.6,0.42,-2.32,0.6,0.7,-2.3,Shaper.PLAIN,DARK)
-	for k: float in [-1.0,1.0]:
-		var n := Vector3.RIGHT*k
-		for z in [-1.5,1.5]:
-			var hub := Vector3(k*0.8,0.34,z)
-			s.tube(hub-n*0.14,hub+n*0.15,0.34,0.34,16,Shaper.PLAIN,DARK,true)
-			s.tube(hub+n*0.15,hub+n*0.16,0.2,0.2,12,Shaper.METAL,Shaper.C.alu,true)
-		for end: int in [-1,1]:
-			var p := Vector3(k*0.66,0.8,end*2.305)
-			var u := Vector3.RIGHT*end*0.18
-			var v := Vector3.UP*0.08
-			var color := Color("fff2ce") if end < 0 else Color("ff3020")
-			s.quad(p-u-v,p+u-v,p+u+v,p-u+v,Vector3.BACK*end,Shaper.GLOW,color,
-				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
-	return s.mesh()
+	return Vehicle.new().utility(paint,cargo)
 
-# 街上跑的公交，只作街景。长 11 米。
 static func bus(paint: Color) -> Mesh:
-	var s := Shaper.new()
-	var glass := Color("2d3d4c")
-	s.box(-1.25,0.35,-5.5,1.25,1.15,5.5,Shaper.METAL,paint)
-	s.box(-1.25,1.15,-5.5,1.25,2.95,5.5,Shaper.METAL,Color("eef0ea"))
-	s.box(-1.27,1.3,-4.6,1.27,2.55,5.1,Shaper.METAL,glass)
-	s.box(-1.1,1.0,-5.52,1.1,2.7,-5.5,Shaper.METAL,glass)
-	var sign := Vector3(0,2.82,-5.53)
-	var su := Vector3.LEFT*0.95
-	var sv := Vector3.UP*0.09
-	s.quad(sign-su-sv,sign+su-sv,sign+su+sv,sign-su+sv,Vector3.FORWARD,Shaper.GLOW,Color("ffb347"),
-		PackedVector2Array([Vector2(2,0),Vector2(2,0),Vector2(2,0),Vector2(2,0)]))
-	s.box(-1.2,2.95,-3.5,1.2,3.15,2.5,Shaper.METAL,Shaper.C.alu)
-	s.box(-1.27,0.35,-4.9,-1.25,2.5,-3.9,Shaper.METAL,glass)
-	s.box(-1.27,0.35,0.2,-1.25,2.5,1.2,Shaper.METAL,glass)
-	for k: float in [-1.0,1.0]:
-		var n := Vector3.RIGHT*k
-		for z in [-3.6,3.4]:
-			var hub := Vector3(k*1.1,0.48,z)
-			s.tube(hub-n*0.16,hub+n*0.17,0.48,0.48,16,Shaper.PLAIN,DARK,true)
-			s.tube(hub+n*0.17,hub+n*0.18,0.28,0.28,12,Shaper.METAL,Shaper.C.alu,true)
-		for end: int in [-1,1]:
-			var p := Vector3(k*0.95,0.75,end*5.505)
-			var u := Vector3.RIGHT*end*0.2
-			var v := Vector3.UP*0.1
-			var color := Color("fff2ce") if end < 0 else Color("ff3020")
-			s.quad(p-u-v,p+u-v,p+u+v,p-u+v,Vector3.BACK*end,Shaper.GLOW,color,
-				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
-	return s.mesh()
+	return Vehicle.new().utility(paint,false,true)
+
+const Gait := preload("res://脚本/步态.gd")
+
+static func pedestrian(parent: Node3D, parts: Array, cutoff := 0.0) -> Array[MeshInstance3D]:
+	var limbs: Array[MeshInstance3D] = []
+	for side in [-1,1]:
+		for arm in [true,false]:
+			var limb := MeshInstance3D.new()
+			limb.mesh = parts[1 if arm else 2]
+			limb.position = Vector3(side*.241,1.295,0) if arm else Vector3(side*.1,.846,0)
+			limb.visibility_range_end = cutoff
+			parent.add_child(limb)
+			limbs.append(limb)
+			if parts.size() == 3: continue
+			if arm:
+				var elbow := MeshInstance3D.new()
+				elbow.mesh = parts[5]
+				elbow.position.y = -.29
+				elbow.visibility_range_end = cutoff
+				limb.add_child(elbow)
+			else:
+				Gait.attach(limb,parts[3],parts[4],.846,cutoff)
+	return limbs
+
+static func walk_cycle(limbs: Array[MeshInstance3D], phase: float, weight: float) -> float:
+	var span := .274*weight
+	var drop := Gait.drop_at(phase,span,.846)
+	for i in 2:
+		var leg := limbs[i*2+1]
+		var knee := leg.get_child(0) as Node3D
+		leg.position.y = .846-drop
+		var cycle := phase+i*PI
+		Gait.step(leg,knee,knee.get_child(0),cycle,span,.846)
+		var arm := limbs[i*2]
+		var wave := cos(cycle)*weight
+		arm.rotation = Vector3(.39*wave-.105,0,(i*2-1)*.095)
+		arm.get_child(0).rotation.x = .21+.14*weight+.12*wave
+	return drop
 
 static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> Array[Mesh]:
 	var s := Figure.new()
@@ -109,14 +61,24 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> A
 		s.pack(Color("bb824a") if role == "快递员" else DARK.lightened(.08))
 	_gear(s,role,coat)
 	var arm := Figure.new()
-	arm.form([[-.518,.044,.046,-.045],[-.475,.058,.059,-.036],[-.46,.063,.066,-.035],[-.29,.067,.071,.013],
-		[-.1,.079,.085,0],[0,.073,.072,0],[.047,.046,.049,0],[.055,.001,.001,0]],coat,10)
-	arm.tube(Vector3(0,-.53,-.045),Vector3(0,-.475,-.036),.057,.068,10,Shaper.PLAIN,coat.darkened(.24),true)
-	arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
 	var leg := Figure.new()
-	leg.trousers(pants,false)
-	return [s.mesh(),arm.mesh(),leg.mesh()]
-
+	if role == "外卖骑手":
+		arm.form([[-.518,.044,.046,-.045],[-.29,.067,.071,.013],[-.1,.079,.085,0],[0,.073,.072,0],[.055,.001,.001,0]],coat,10)
+		arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
+		leg.trousers(pants,false)
+		return [s.mesh(),arm.mesh(),leg.mesh()]
+	arm.form([[-.34,.023,.024,0],[-.29,.07,.072,0],[-.1,.079,.085,0],[0,.083,.085,0],[.054,.05,.05,0],[.065,.001,.001,0]],coat,10)
+	var fore := Figure.new()
+	fore.form([[-.245,.052,.055,0],[-.186,.066,.066,0],[0,.07,.072,0],[.05,.024,.024,0]],coat,10)
+	fore.tube(Vector3.DOWN*.25,Vector3.DOWN*.193,.058,.067,10,Shaper.PLAIN,coat.darkened(.24),true)
+	fore.ell(Vector3(0,-.284,-.01),Vector3(.043,.071,.048),8,5,Shaper.PLAIN,skin)
+	fore.ell(Vector3(0,-.27,-.05),Vector3(.021,.038,.021),6,4,Shaper.PLAIN,skin)
+	leg.trousers(pants,true)
+	var calf := Figure.new()
+	calf.shin(pants,0,0)
+	var boot := Figure.new()
+	boot.boot(-Gait.ANKLE)
+	return [s.mesh(),arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
 
 static func _gear(s: Shaper, role: String, coat: Color) -> void:
 	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:

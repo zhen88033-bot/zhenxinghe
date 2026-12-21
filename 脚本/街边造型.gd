@@ -221,18 +221,53 @@ func _gate(s: Shaper) -> void:
 
 func _bike(s: Shaper, motor: bool) -> void:
 	var color := TEAL if motor else GOLD
-	for x in [-0.55,0.55]:
+	var tire := 0.044 if motor else 0.027
+	var r := 0.33-tire
+	var axle := Vector3.BACK
+	var steel := Shaper.C.steel
+	for x: float in [-0.55,0.55]:
 		var c := Vector3(x,0.33,0)
-		for i in 12:
-			var a := Vector2.from_angle(i*PI/6)*0.3
-			var b := Vector2.from_angle((i+1)*PI/6)*0.3
-			var p := c+Vector3(a.x,a.y,0)
-			s.tube(p,c+Vector3(b.x,b.y,0),0.036,0.036,5,METAL,DARK)
-			if i%3==0: s.tube(c,p,0.012,0.012,4,METAL,Shaper.C.steel)
-		s.tube(c,Vector3(x*0.66,0.93,0),0.035,0.035,6,METAL,color)
-		s.tube(c,Vector3(0,0.31,0),0.035,0.035,6,METAL,color)
-	s.tube(Vector3.UP*0.31,Vector3(0.4,0.8,0),0.04,0.04,6,METAL,color)
-	s.tube(Vector3(0.37,0.93,-0.24),Vector3(0.37,0.93,0.24),0.03,0.03,6,METAL,DARK)
-	s.box(-0.49,0.87,-0.12,-0.2,0.96,0.12,METAL,DARK)
-	if motor: s.box(-0.51,0.33,-0.17,-0.04,0.86,0.17,METAL,color)
-
+		var arch := []
+		for i in 24:
+			var a := Vector2.from_angle(i*TAU/24)
+			var b := Vector2.from_angle((i+1)*TAU/24)
+			var v := Vector3(a.x,a.y,0)
+			var u := Vector3(b.x,b.y,0)
+			s.tube(c+v*r,c+u*r,tire,tire,6,Shaper.PLAIN,DARK)
+			s.tube(c+v*(r-tire),c+u*(r-tire),0.012,0.012,5,Shaper.GLOSS,steel)
+			if i%2==0: s.tube(c+axle*(0.02 if i%4 else -0.02),c+v*(r-tire),0.005,0.005,4,Shaper.GLOSS,steel)
+			if i in range(1,13): arch.append(c+v*0.36)
+		s.path(arch,0.023,6,Shaper.GLOSS,color)
+		var hub := 0.115 if motor and x<0 else 0.036
+		s.tube(c-axle*0.077,c+axle*0.077,hub,hub,12,METAL,DARK,true,METAL,steel)
+		for k: float in [-1,1]:
+			var p := c+axle*k*0.061
+			s.tube(p,Vector3(0.39 if x>0 else -0.19,0.78,0),0.023,0.022,6,Shaper.GLOSS,color)
+			if x<0: s.tube(p,Vector3(0,0.31,0),0.022,0.023,6,Shaper.GLOSS,color)
+	s.tube(Vector3.UP*0.31,Vector3(-0.22,0.89,0),0.037,0.028,8,Shaper.GLOSS,color)
+	s.tube(Vector3.UP*0.31,Vector3(0.4,0.76,0),0.044,0.044,8,Shaper.GLOSS,color)
+	s.tube(Vector3(0.4,0.73,0),Vector3(0.34,1.04,0),0.034,0.022,8,METAL,DARK)
+	s.tube(Vector3(0.34,1.04,-0.26),Vector3(0.34,1.04,0.26),0.017,0.017,8,METAL,steel)
+	s.ell(Vector3(-0.23,0.9,0),Vector3(0.15,0.053,0.109),12,6,Shaper.PLAIN,DARK)
+	for k: float in [-1,1]:
+		s.tube(Vector3(0.34,1.04,k*0.15),Vector3(0.31,1.04,k*0.28),0.026,0.026,8,Shaper.PLAIN,DARK,true)
+		s.tube(Vector3(0,0.31,k*0.072),Vector3(k*0.11,0.31+k*0.07,k*0.072),0.016,0.016,6,METAL,steel)
+		s.box(k*0.11-0.036,0.29+k*0.07,k*0.12-0.06,k*0.11+0.036,0.33+k*0.07,k*0.12+0.06,METAL,DARK)
+		for x: float in [0.44,0.69]:
+			s.tube(Vector3(x,0.74,k*0.12),Vector3(x,0.96,k*0.15),0.009,0.009,5,METAL,DARK)
+	for i in 4:
+		var z := 0.12+i*0.01
+		var y := 0.74+i*0.073
+		s.path([Vector3(0.44,y,-z),Vector3(0.69,y,-z),Vector3(0.69,y,z),Vector3(0.44,y,z),Vector3(0.44,y,-z)],0.009,5,METAL,DARK)
+	s.box(0.395,0.72,-0.125,0.7,0.74,0.125,METAL,DARK)
+	s.tube(Vector3(0,0.31,-0.075),Vector3(0,0.31,0.075),0.087,0.087,16,METAL,DARK,true,METAL,steel)
+	s.tube(Vector3(-0.07,0.31,0),Vector3(-0.22,0.008,0.2),0.013,0.013,5,METAL,DARK)
+	if motor:
+		s.box(-0.2,0.33,-0.11,0.09,0.66,0.11,Shaper.GLOSS,color)
+		s.box(-0.21,0.64,-0.12,0.1,0.69,0.12,Shaper.PLAIN,DARK)
+		s.ell(Vector3(-0.53,0.78,0),Vector3(0.18,0.056,0.115),12,5,Shaper.PLAIN,DARK)
+		s.tube(Vector3(-0.55,0.33,0.07),Vector3(-0.55,0.75,0.07),0.019,0.019,6,METAL,DARK)
+		s.tube(Vector3(0.69,0.84,0),Vector3(0.74,0.84,0),0.065,0.057,10,METAL,DARK,true,Shaper.GLOSS,WHITE)
+	else:
+		s.tube(Vector3(-0.18,0.75,0),Vector3(0.41,0.72,0),0.026,0.026,6,Shaper.GLOSS,color)
+		for h in [0.245,0.375]: s.tube(Vector3(0,h,-0.06),Vector3(-0.55,0.33+(h-0.31)*0.45,-0.06),0.008,0.008,5,METAL,DARK)

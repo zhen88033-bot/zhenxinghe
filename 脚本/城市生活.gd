@@ -120,7 +120,7 @@ func _process(dt: float) -> void:
 		var step := minf(diff.length()-1.7,dt*4.3)
 		actor.global_position += diff.normalized()*step
 		stride += step*4.0
-		actor.pose(atan2(-diff.x,-diff.z),0,.44*sin(stride),false,false)
+		actor.pose(atan2(-diff.x,-diff.z),0,stride,false,false,false,false,false,Vector3.FORWARD*1.6)
 		walking = true
 	elif walking:
 		actor.pose(actor.rotation.y,0,0,false,false)

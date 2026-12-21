@@ -9,6 +9,7 @@ var place := ""
 var schedule: Array[Dictionary] = []
 var body := MeshInstance3D.new()
 var limbs: Array[MeshInstance3D] = []
+var details: Array[MeshInstance3D] = []
 var last_chat := -10000
 
 func setup(travel: Travel, title: String, role: String, room: int, color: Color, height: float) -> void:
@@ -29,13 +30,10 @@ func setup(travel: Travel, title: String, role: String, room: int, color: Color,
 	body.mesh = parts[0]
 	body.scale *= height
 	add_child(body)
-	for side in [-1,1]:
-		for arm in [true,false]:
-			var limb := MeshInstance3D.new()
-			limb.mesh = parts[1 if arm else 2]
-			limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
-			body.add_child(limb)
-			limbs.append(limb)
+	limbs = Models.pedestrian(body,parts)
+	for limb in limbs:
+		for child in limb.find_children("*","MeshInstance3D",true,false):
+			details.append(child)
 
 func plan(begin: float, end: float, site: String, action: String, start: Vector2, finish := Vector2.INF, speed := 1.25, delay := 0.0, once := false) -> void:
 	schedule.append({begin=begin,end=end,site=site,action=action,start=start,finish=finish,speed=speed,delay=delay,one_way=once})
@@ -88,6 +86,7 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 		if body.transparency != fade:
 			body.transparency = fade
 			for limb in limbs: limb.transparency = fade
+			for part in details: part.transparency = fade
 		_pose(seconds,moving)
 		if jumped: reset_physics_interpolation()
 		return
@@ -95,24 +94,42 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 
 func _pose(t: float, moving: bool) -> void:
 	var dance := activity == "广场舞"
-	var swing := sin(t*6+name.hash()%7)*0.45 if moving else 0.0
-	body.position.x = sin(t*3)*0.18 if dance else 0.0
-	body.rotation.z = sin(t*3)*0.12 if dance else 0.0
-	for i in 4:
-		var angle := swing if i in [0,3] else -swing
-		var spread := 0.0
-		if i%2 == 0:
-			if dance:
-				var side := -1 if i==0 else 1
-				spread = (1.1+sin(t*3)*0.62)*side+cos(t*3)*0.52
-				angle = 0.5+sin(t*1.5)*0.45
-			elif job == "外卖骑手": angle = 1.12
-			elif job == "环卫工人": angle = 0.48+sin(t*4)*0.26
-			elif job == "交警": spread = 1.48 if i == 2 else 0.0
-			elif activity in ["吃午饭","买夜宵"] and i == 2: angle = 1.45+sin(t*3)*0.74
-		elif dance: angle = sin(t*3)*0.24*(-1 if i==1 else 1)
-		elif job == "外卖骑手": angle = 0.35
-		limbs[i].rotation = Vector3(angle,0,spread)
+	var beat := t*3
+	var phase := t*6+name.hash()%7
+	if job == "外卖骑手":
+		for i in 4: limbs[i].rotation.x = 1.12 if i%2 == 0 else .35
+		return
+	var drop := Models.walk_cycle(limbs,beat if dance else phase,.56 if dance else 1.0 if moving else 0.0)
+	body.position = Vector3(sin(beat)*.14 if dance else 0.0,-drop*body.scale.y,0)
+	for i in [1,3]: limbs[i].position.y += drop
+	body.rotation.z = sin(beat)*.09 if dance else 0.0
+	for i in [0,2]:
+		var arm := limbs[i]
+		var elbow := arm.get_child(0) as Node3D
+		var side: int = i-1
+		if dance:
+			arm.rotation.z = (1.1+sin(beat)*.62)*side+cos(beat)*.52
+			arm.rotation.x = .5+sin(beat*.5)*.45
+			elbow.rotation.x = .46+.31*cos(beat)
+		elif job == "环卫工人":
+			arm.rotation = Vector3(.28+.14*sin(t*4),0,-.74 if i==0 else .07)
+			elbow.rotation.x = .56
+		elif job == "交警" and i == 2:
+			arm.rotation = Vector3(0,0,1.48)
+			elbow.rotation.x = .18+.16*sin(beat)
+		elif activity in ["吃午饭","买夜宵"] and i == 2:
+			var bite := smoothstep(-.5,.75,sin(beat))
+			arm.rotation = Vector3(.43+.59*bite,0,-.29)
+			elbow.rotation.x = .93+1.31*bite
+		elif not moving:
+			arm.rotation.x += .04*sin(t*2+name.hash()%7)
+		if i == 2 and not moving and not dance and Time.get_ticks_msec()-last_chat < 1600:
+			var wave := (Time.get_ticks_msec()-last_chat)*.001
+			var amount := smoothstep(0,.24,wave)*(1-smoothstep(1.24,1.6,wave))
+			arm.rotation.z = lerpf(arm.rotation.z,1.98,amount)
+			elbow.rotation.z = (.88+.33*sin(wave*13))*amount
+		else:
+			elbow.rotation.z = 0
 
 func prompt() -> String:
 	return "和%s聊聊 · %s · %s" % [name,job,activity]
