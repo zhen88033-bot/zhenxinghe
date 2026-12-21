@@ -10,6 +10,7 @@ const BLUE := Color("2f62a0")
 const DARK := Color("26272a")
 const RUBBER := Color("1b1a19")
 const S := preload("res://工具/造型.gd")
+const K := preload("res://脚本/车饰.gd")
 
 const HUB := Vector3(Trike.FRONT, Trike.WHEEL, 0)  # 前轮轴心
 const HEAD := Vector3(0.93, 1.08, 0)               # 车把立管顶上，跟轴心连起来就是转向的轴
@@ -88,13 +89,37 @@ func _body() -> ArrayMesh:
 	var rim := [Vector3(-1.485, 0.985, -0.585), Vector3(0.045, 0.985, -0.585), Vector3(0.045, 0.985, 0.585), Vector3(-1.485, 0.985, 0.585), Vector3(-1.485, 0.985, -0.585)]
 	s.path(rim, 0.02, 8, S.METAL, S.dim(BLUE, 0.85))
 	for z: float in [-0.5, 0.42]: s.box(-1.525, 0.82, z, -1.5, 0.9, z + 0.08, S.METAL, S.C.steel)  # 后挡板的插销
+	# 后挡板的合页、黄牌、反光片、绳钩、挡泥皮
+	for z: float in [-0.4, 0.4]: s.tube(Vector3(-1.51, 0.63, z - 0.06), Vector3(-1.51, 0.63, z + 0.06), 0.015, 0.015, 8, S.METAL, S.C.steel)
+	K.plate(s, Vector3(-1.53, 0.8, 0), -1, Color("f2c230"), false, Color("1a1a1a"))
+	for z: float in [-0.5, 0.5]: _lens(s, Vector3(-1.528, 0.92, z), Vector3.LEFT, 0.025, Color("ff3b20"), 0.05)
+	for d: float in [-1, 1]:
+		for x: float in [-1.3, -0.25]: K.panel(s, Vector3(x, 0.9, d * 0.62), Vector3(0, 0, d), 0.06, 0.03, Color("ffa21c"), S.GLOW, 0.05)
+		for x: float in [-1.4, -1.0, -0.6, -0.2]: s.path([Vector3(x - 0.03, 0.96, d * 0.6), Vector3(x - 0.03, 0.94, d * 0.635), Vector3(x + 0.03, 0.94, d * 0.635), Vector3(x + 0.03, 0.96, d * 0.6)], 0.006, 4, S.METAL, S.C.steel)
+		s.box(-1.17, 0.18, d * 0.5 - 0.09, -1.16, 0.46, d * 0.5 + 0.09, S.PLAIN, RUBBER)
+		s.box(-1.2, 0.44, d * 0.5 - 0.02, -1.1, 0.46, d * 0.5 + 0.02, S.METAL, S.dim(BLUE, 0.7))
 	for z: float in [-0.5, 0.5]:
 		s.box(-1.5, 0.505, z - 0.06, -1.45, 0.575, z + 0.06, S.PLAIN, DARK)
 		_lens(s, Vector3(-1.502, 0.54, z), Vector3.LEFT, 0.03, Color("e0281c"), 0.35)
 	# 座、座箱、发动机、排气管
 	s.box(0.12, 0.5, -0.2, 0.6, 0.76, 0.2, S.METAL, BLUE)
 	s.box(0.1, 0.76, -0.25, 0.58, 0.84, 0.25, S.PLAIN, DARK)
-	s.box(0.13, 0.84, -0.22, 0.55, 0.865, 0.22, S.PLAIN, DARK)
+	s.box(0.13, 0.84, -0.22, 0.55, 0.875, 0.22, S.PAINT, Color("2b2a2c"))
+	var pipe := [Vector3(0.12, 0.845, -0.24), Vector3(0.56, 0.845, -0.24), Vector3(0.56, 0.845, 0.24), Vector3(0.12, 0.845, 0.24), Vector3(0.12, 0.845, -0.24)]
+	s.path(pipe, 0.012, 6, S.PAINT, Color("8a2a22"))
+	for x: float in [0.24, 0.34, 0.44]: s.box(x - 0.003, 0.876, -0.2, x + 0.003, 0.879, 0.2, S.PLAIN, Color("8a8070"))
+	s.path([Vector3(0.1, 0.8, -0.22), Vector3(0.05, 0.95, -0.2), Vector3(0.05, 0.95, 0.2), Vector3(0.1, 0.8, 0.22)], 0.014, 8, S.METAL, S.C.steel)  # 座后扶手
+	# 油箱、电瓶、换挡杆、踩启动杆
+	s.ell(Vector3(0.78, 0.83, 0), Vector3(0.17, 0.09, 0.13), 14, 8, S.GLOSS, BLUE)
+	s.tube(Vector3(0.74, 0.91, 0), Vector3(0.74, 0.94, 0), 0.03, 0.028, 12, S.CHROME, S.C.steel, true)
+	s.box(0.66, 0.79, -0.135, 0.9, 0.8, -0.13, S.PLAIN, Color("f2f2f2"))
+	s.box(0.22, 0.52, -0.3, 0.38, 0.68, -0.2, S.PLAIN, Color("202124"))
+	s.box(0.24, 0.68, -0.28, 0.27, 0.7, -0.25, S.PLAIN, Color("c0302a"))
+	s.box(0.33, 0.68, -0.28, 0.36, 0.7, -0.25, S.PLAIN, DARK)
+	s.path([Vector3(0.42, 0.42, -0.15), Vector3(0.5, 0.6, -0.27), Vector3(0.52, 0.72, -0.3)], 0.01, 6, S.METAL, S.C.steel)
+	s.ell(Vector3(0.52, 0.74, -0.3), Vector3(0.025, 0.025, 0.025), 10, 6, S.PLAIN, RUBBER)
+	s.path([Vector3(0.36, 0.4, 0.15), Vector3(0.24, 0.42, 0.22), Vector3(0.12, 0.38, 0.25)], 0.011, 6, S.METAL, S.C.steel)
+	s.tube(Vector3(0.12, 0.38, 0.22), Vector3(0.12, 0.38, 0.3), 0.012, 0.012, 6, S.PLAIN, RUBBER, true)
 	s.box(0.2, 0.3, -0.13, 0.5, 0.5, 0.13, S.METAL, S.C.steel)
 	for i in 5: s.box(0.5 + i * 0.03, 0.33, -0.1, 0.512 + i * 0.03, 0.5, 0.1, S.METAL, S.C.steel)
 	s.path([Vector3(0.45, 0.36, 0.12), Vector3(0.3, 0.33, 0.2), Vector3(0.0, 0.36, 0.22)], 0.018, 8, S.METAL, S.C.steel)
@@ -137,6 +162,15 @@ func _bar(bar: Transform3D) -> ArrayMesh:
 		s.ell(Vector3(0.86, 1.37, k * 0.46), Vector3(0.018, 0.045, 0.075), 12, 8, S.PLAIN, DARK)
 		s.ell(Vector3(0.848, 1.37, k * 0.46), Vector3(0.01, 0.037, 0.065), 12, 8, S.METAL, S.C.alu)
 	s.tube(HEAD, HEAD + Vector3(-0.015, 0.06, 0), 0.045, 0.05, 14, S.PLAIN, DARK, true, S.PLAIN, Color("cfd2cc"))
+	# 码表、钥匙门、转向灯、喇叭
+	var dial := Vector3(-0.6, 0.8, 0).normalized()
+	s.tube(HEAD + Vector3(0.01, 0.03, 0), HEAD + Vector3(0.03, 0.09, 0), 0.01, 0.01, 6, S.PLAIN, DARK)
+	K.gauge(s, HEAD + Vector3(0.04, 0.12, 0), dial, 0.045, 0.2, Color("fff2d6"))
+	K.disc(s, HEAD + Vector3(0.0, 0.07, 0.07), Vector3.UP, 0.014, S.C.steel, S.CHROME, 0.0, 10)
+	for k: float in [-1, 1]:
+		s.tube(Vector3(1.1, 0.97, k * 0.1), Vector3(1.12, 0.97, k * 0.17), 0.006, 0.006, 5, S.PLAIN, DARK)
+		s.ell(Vector3(1.13, 0.97, k * 0.19), Vector3(0.03, 0.025, 0.025), 10, 6, S.GLOW, Color("ffa21c"), 0.0)
+	s.tube(Vector3(1.03, 0.85, 0), Vector3(1.09, 0.83, 0), 0.035, 0.04, 12, S.PLAIN, DARK, true, S.PLAIN, Color("3b3d40"))
 	# 大灯
 	s.tube(crown + up * 0.22, Vector3(1.1, 0.97, 0), 0.016, 0.016, 6, S.PLAIN, DARK)
 	s.ell(Vector3(1.11, 0.97, 0), Vector3(0.1, 0.1, 0.1), 16, 10, S.METAL, S.C.alu)

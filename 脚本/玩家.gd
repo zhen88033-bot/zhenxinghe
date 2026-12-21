@@ -301,7 +301,7 @@ func _clear_distance(origin: Vector3, offset: Vector3) -> float:
 	_camera_probe.motion = offset
 	return offset.length() * space.cast_motion(_camera_probe)[0]
 
-# 镜头在人或车外面。天隼座舱盖不透明，始终从机外看。
+# 镜头在人或车外面。天隼始终从机外看。
 func _outside() -> bool:
 	return third_person or riding is SkyFalcon
 

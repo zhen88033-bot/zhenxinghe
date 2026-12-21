@@ -7,6 +7,8 @@ var height := 0.0
 var boost := false
 var flames: Array[MeshInstance3D] = []
 var gear := Node3D.new()
+var beacons: Array[MeshInstance3D] = []
+const K := preload("res://脚本/车饰.gd")
 
 func _ready() -> void:
 	super()
@@ -130,6 +132,10 @@ func _build() -> void:
 	var gold := _paint("ffac38", .45)
 	var ice := _paint("41cfff", 4)
 	var glass := _paint("197da2")
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.08, 0.36, 0.5, 0.38)
+	glass.metallic = 0.7
+	glass.roughness = 0.04
 	$车架/车身.mesh = _skin([Vector4(-5,1.4,.01,.01),Vector4(-4.7,1.4,.36,.68),
 		Vector4(-1,1.4,.77,1.42),Vector4(2,1.45,.6,.85),Vector4(4,1.37,.33,.46),
 		Vector4(6.1,1.26,.01,.01)], shell)
@@ -162,3 +168,93 @@ func _build() -> void:
 		tire.height = .22
 		tire.material = carbon
 		_piece(tire,pos,gear).rotation.x = PI / 2
+		# 减震支柱、扭力臂、舱门
+		var piston := CylinderMesh.new()
+		piston.top_radius = .045
+		piston.bottom_radius = .045
+		piston.height = .42
+		piston.material = _paint("c9ced2")
+		_piece(piston,pos + Vector3.UP * .25,gear)
+		var door := BoxMesh.new()
+		door.size = Vector3(.9,.5,.03)
+		door.material = shell
+		_piece(door,pos + Vector3(0,.72,.16),gear)
+	_cabin()
+	_lights(carbon)
+
+# 透过座舱盖看得见的：串列双座、座舱沿、多功能屏、平显、盖框。
+func _cabin() -> void:
+	var s := Shaper.new(77)
+	var ice := Color("41cfff")
+	var deck := Color("1a2230")
+	K.box(s,Vector3(.85,2.04,0),Vector3(2.7,.08,.9),Shaper.PAINT,deck)
+	for z: float in [-.44,.44]: K.box(s,Vector3(.85,2.085,z),Vector3(2.6,.02,.04),Shaper.PAINT,Color("2c3a50"))
+	for x: float in [1.6,.55]:
+		K.seat(s,Vector3(x,2.06,0),.5,Color("263244"),Color("ffac38"),true,.25,.45,.22)
+		s.path([Vector3(x-.32,2.36,-.07),Vector3(x-.1,2.2,-.09),Vector3(x+.05,2.07,-.05)],.012,4,Shaper.CLOTH,Color("e0a93a"))
+		s.path([Vector3(x-.32,2.36,.07),Vector3(x-.1,2.2,.09),Vector3(x+.05,2.07,.05)],.012,4,Shaper.CLOTH,Color("e0a93a"))
+		s.tube(Vector3(x-.29,2.3,-.12),Vector3(x-.31,2.38,-.12),.012,.012,6,Shaper.PAINT,Color("ffd13a"))  # 弹射拉环
+		s.tube(Vector3(x-.31,2.38,-.12),Vector3(x-.31,2.38,.12),.012,.012,6,Shaper.PAINT,Color("ffd13a"))
+	# 前后舱各一道仪表遮光罩和两块屏
+	for q in [[2.1,.5],[1.06,.46]]:
+		var x: float = q[0]
+		K.box(s,Vector3(x,2.1,0),Vector3(.22,.08,q[1]),Shaper.PAINT,deck)
+		K.box(s,Vector3(x-.04,2.145,0),Vector3(.28,.012,q[1]+.04),Shaper.PAINT,Color("10151d"))
+		for z: float in [-.12,.12]: K.screen(s,Vector3(x-.12,2.1,z*q[1]/.5),.16,.1,ice,-.35)
+	s.glass(Vector3(2.16,2.15,-.12),Vector3(2.16,2.15,.12),Vector3(2.11,2.27,.12),Vector3(2.11,2.27,-.12),Vector3(-.92,.38,0).normalized())
+	K.panel(s,Vector3(2.135,2.21,0),Vector3(-.92,.38,0).normalized(),.12,.06,Color("6dff9a"),Shaper.SCREEN,.25)
+	# 盖框：中间一道弓形，两侧窗槛
+	var bow := []
+	for i in 13:
+		var a := PI * (float(i) / 12 - .5)
+		bow.append(Vector3(1.12,1.97 + .6 * cos(a),.58 * sin(a)))
+	s.path(bow,.025,6,Shaper.GLOSS,Color("182d47"))
+	for z: float in [-.56,.56]: s.path([Vector3(-.6,2.0,z*.6),Vector3(.65,2.03,z),Vector3(1.65,2.0,z),Vector3(2.2,1.95,z*.6)],.02,6,Shaper.GLOSS,Color("182d47"))
+	var part := MeshInstance3D.new()
+	part.name = "座舱"
+	part.mesh = s.mesh()
+	_frame.add_child(part)
+
+# 航行灯：左红右绿、尾白；机背、机腹各一盏红色防撞灯一闪一闪。
+func _lights(carbon: StandardMaterial3D) -> void:
+	for q in [[Vector3(-2.88,1.38,-5.5),"ff2a2a"],[Vector3(-2.88,1.38,5.5),"32ff6a"],[Vector3(-5.06,1.4,0),"ffffff"]]:
+		var bulb := SphereMesh.new()
+		bulb.radius = .07
+		bulb.height = .14
+		bulb.material = _paint(q[1],5)
+		_piece(bulb,q[0])
+	for at in [Vector3(-1.8,2.19,0),Vector3(-.5,.66,0)]:
+		var lamp_mesh := SphereMesh.new()
+		lamp_mesh.radius = .085
+		lamp_mesh.height = .1
+		lamp_mesh.material = _paint("ff2010",7)
+		beacons.append(_piece(lamp_mesh,at))
+	# 空速管、刀形天线
+	var pitot := CylinderMesh.new()
+	pitot.top_radius = .008
+	pitot.bottom_radius = .025
+	pitot.height = .7
+	pitot.material = _paint("c9ced2")
+	_piece(pitot,Vector3(6.35,1.26,0)).rotation.z = -PI / 2
+	for at in [Vector3(-2.6,2.2,0),Vector3(1.0,.72,0)]:
+		var blade := BoxMesh.new()
+		blade.size = Vector3(.26,.14,.025)
+		blade.material = carbon
+		_piece(blade,at).rotation.z = .25
+	# 进气口：黑色风扇面、一圈唇口、整流锥
+	for side in [-1.0,1.0]:
+		var s := Shaper.new(78)
+		var at := Vector3(1.36,1.36,side * 1.06)
+		K.disc(s,at,Vector3.RIGHT,.37,Color("0e1219"),Shaper.PLAIN,0.0,28)
+		K.ring(s,at + Vector3.RIGHT * .005,Vector3.RIGHT,.38,.03,Color("c9ced2"),Shaper.CHROME,28)
+		for i in 14:
+			var a := i * TAU / 14
+			s.tube(at + Vector3(.004,cos(a) * .1,sin(a) * .1),at + Vector3(.004,cos(a + .3) * .34,sin(a + .3) * .34),.012,.012,4,Shaper.METAL,Color("3a4250"))
+		s.tube(at,at + Vector3(.16,0,0),.1,.006,14,Shaper.CHROME,Color("d0d5da"))
+		var fan := MeshInstance3D.new()
+		fan.mesh = s.mesh()
+		_frame.add_child(fan)
+
+func _process(_dt: float) -> void:
+	var on := Time.get_ticks_msec() % 1200 < 120
+	for b in beacons: b.visible = on
