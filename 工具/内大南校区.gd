@@ -211,6 +211,7 @@ func avenue() -> void:
 		shape.solid_box(x-0.35,0,335.4,x+0.35,6.1,336.1,Shaper.PLAIN,WHITE)
 
 func _initialize() -> void:
+	root_node.name = "内大南校区"
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/内大南校区.json"))
 	for f in data.features:
 		var p := PackedVector2Array()
