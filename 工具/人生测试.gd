@@ -110,8 +110,26 @@ func run() -> void:
 	check(life.active(), "开始一生")
 	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
 	await frames(330)
-	check(life.childhood.scene=="看城市","出院回家后开启童年绘本")
-	life.close()
+	check(not life.opened and not paused,"出院后自由探索，不自动播放")
+	for actor in life.family:
+		if actor.visible:
+			actor.get_child(-1).use()
+			break
+	check(life.childhood.scene=="看城市" and not paused,"主动和家人互动，世界继续运行")
+	check(p.baby != null and p.crawling and life.childhood.stage.lens.current,"婴儿使用专属模型和演出镜头")
+	var leave := InputEventKey.new()
+	leave.physical_keycode = KEY_W
+	leave.pressed = true
+	life.handle(leave)
+	check(not life.opened and not paused and not p.locked,"移动可中途离开")
+	check(p.cam.current and p.visible,"退出演出恢复玩家和镜头")
+	var old_view: bool = p.third_person
+	p.third_person = true
+	p._follow(.5)
+	check(p.baby.visible and not p._avatar.visible and p.baby.torso.rotation.x < -1,"第三人称能看到宝宝趴着爬")
+	await shot("爬行")
+	p.third_person = old_view
+	p._follow(.5)
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
 	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
@@ -135,9 +153,11 @@ func run() -> void:
 	var book = life.childhood
 	var original: Dictionary = life.s.duplicate(true)
 	life.s.away = [true,true]
-	life._first_view(life.s)
-	check(paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
+	book.begin()
+	check(not paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
 	life.run("灯火")
+	book._process(1.1)
+	check(book.stage.baby.arms[0].rotation.x>1.3,"宝宝伸手够窗外")
 	await shot("肩头的城市")
 	life.run("")
 	check(book.next_scene() == "相伴", "未满八个月不催叫人")
@@ -146,13 +166,21 @@ func run() -> void:
 	life.run("童年")
 	check(book.scene == "叫人" and "爸爸" in life.actions and "妈妈" not in life.actions, "第一次叫在家的大人")
 	life.run("爸爸")
+	book._process(.94)
+	check(book.stage.role=="爸爸" and book.stage.baby.mouth.scale.y>.4,"爸爸回应，宝宝张嘴")
+	await shot("第一声")
 	life.run("")
 	life.s.born -= 110
 	life.run("童年")
 	life.run("迈步")
+	await shot("学步")
 	book._process(1.3)
 	check(book.scene == "摔倒" and book.cry.playing, "漏拍跌坐哭泣")
+	book._process(.67)
+	check(book.stage.baby.tears[0].visible and book.stage.baby.torso.position.y<.1,"坐下流泪")
 	await shot("跌坐")
+	book._process(.9)
+	await shot("安慰")
 	life.run("迈步")
 	book._process(book.BEAT)
 	book.key(KEY_D)
@@ -165,15 +193,23 @@ func run() -> void:
 			if attempt == 0: book.key(KEY_A if j%2 == 0 else KEY_D)
 			else: life.run("左脚" if j%2 == 0 else "右脚")
 		check(book.scene == "抱住" and p.walk_speed > 0.55, "四步走到怀里，提前学会走路")
+		book._process(2.1)
+		check(not p.crawling and book.stage.baby.position.y>.7,"家人把孩子抱起来")
+		await shot("抱住")
 	check(life.s.memories.size() == original.memories.size()+3 and Story.valid(life.s), "三次第一次只记一次")
 	life.close()
 	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == "爸爸", "童年记事随存档保留")
 	life.s.born -= 730
+	life._apply_age()
+	check(p.baby == null,"三岁切换回儿童角色")
 	life.open()
 	check("童年" not in life.actions, "三岁进入幼儿园")
 	life.close()
 	p.life.data.story = original
 	life._restored()
+	if "--childhood" in OS.get_cmdline_user_args():
+		quit(1 if fails else 0)
+		return
 	# 过日子
 	var age0: float = life.years()
 	life.open()
