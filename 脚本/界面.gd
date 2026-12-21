@@ -18,6 +18,7 @@ var _sample_position := Vector3.INF
 var _sample_zone := ""
 var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
+var phone := preload("res://脚本/手机.gd").new()
 var atlas := preload("res://脚本/地图.gd").new()
 var _sample_age := 0.0
 
@@ -37,7 +38,10 @@ func _ready() -> void:
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, daily.get_index())
 		if settings.mobile(): add_child(preload("res://脚本/触屏.gd").new())
+		add_child(phone)
+		phone.setup.call_deferred(atlas)
 	else:
+		phone.free()
 		daily.free()
 		atlas.free()
 		metro.free()
@@ -105,6 +109,9 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool) -> void:
+	if travel and phone.visible:
+		phone.hide()
+		phone.casting = false
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
@@ -167,12 +174,30 @@ func _load_game() -> void:
 	_msg_t = 0
 	$互动.text = ""
 	_report(Saves.restore(get_parent(), dream, travel))
+	if travel:
+		phone.city.sync()
+		if player.life.data.city.route: phone.route(phone.target())
 	if travel and player.life.data.job and dream.state == Dream.AWAKE:
 		daily._route(player.life.data.job,true)
 	settings.change("running", day_night.running)
 
+func open_daily() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	daily.show_menu(true)
+
 func _input(e: InputEvent) -> void:
 	if travel and e is InputEventKey and e.pressed and not e.echo:
+		if phone.visible:
+			if e.physical_keycode in [KEY_P, KEY_ESCAPE]: phone.close()
+			get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode == KEY_P and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
+			get_viewport().set_input_as_handled()
+			if not player.life.data.enabled: say("按 I 开启生存玩法后使用手机")
+			elif player.flying or (player.riding and absf(player.riding.speed) > .3) or (not player.riding and not player.is_on_floor()): say("请先落地或停车")
+			else: phone.open()
+			return
 		if daily.showtime.action and not get_tree().paused and e.physical_keycode == KEY_SPACE:
 			daily.showtime.finish()
 			get_viewport().set_input_as_handled()
@@ -186,9 +211,7 @@ func _input(e: InputEvent) -> void:
 			if player.riding or player.flying or not player.is_on_floor():
 				say("请先下车、落地再打开生活面板")
 				return
-			get_tree().paused = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			daily.show_menu(true)
+			open_daily()
 			return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_F5, KEY_F9]:
 		get_viewport().set_input_as_handled()

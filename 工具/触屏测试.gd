@@ -18,6 +18,15 @@ func run():
 	await physics_frame
 	var hud := current_scene.get_node("界面")
 	var pad = hud.get_node("触控")
+	for i in 40: await physics_frame
+	touch(0,pad.buttons[KEY_P][0].get_center())
+	assert(paused and hud.phone.visible)
+	hud.phone.close()
+	pad._process(0)
+	touch(0,pad.buttons[KEY_I][0].get_center())
+	assert(paused and hud.daily.opened)
+	hud._pause(false)
+	pad._process(0)
 	var p = hud.player
 	var yaw: float = p._yaw
 	touch(0,pad.stick-Vector2(0,115))

@@ -124,7 +124,7 @@ func _refresh() -> void:
 		"买便当   ¥12", "买水   ¥3",
 		"做饭喝茶   ·   饱腹 +65  水分 +60", "在家洗漱   ·   卫生 +80",
 		"睡一觉   ·   8 小时" if home else "就地休息   ·   1 小时", "给朋友打电话   ·   心情 +35",
-		("交付订单   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接单去 " + offer if shop else "到补给点接单"),
+		("送达外卖   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接外卖单去 " + offer if shop else "到补给点接外卖单"),
 		"导航去 " + (d.job if active else nearest),
 		"切回自由探索" if d.enabled else "开启生存玩法", "返回游戏     I / Esc"]
 	var disabled := [d.food <= 0 or n[1]>=100, d.water <= 0 or n[2]>=100,
@@ -142,6 +142,10 @@ func _route(title: String, job: bool) -> void:
 func request(i: int) -> void:
 	if not opened or buttons[i].disabled: return
 	var title: String = {0:"吃饭",1:"喝水",4:"吃饭",5:"洗漱",6:"睡觉" if home else "休息",7:"电话"}.get(i,"")
+	if i == 8 and life.data.city.route:
+		feedback = "正在出车，请先在手机结束本趟"
+		queue_redraw()
+		return
 	if i == 8:
 		if life.data.job == "": title = "取件"
 		elif life.data.job == stop: title = "交付"
@@ -252,8 +256,7 @@ func _draw() -> void:
 		_text(center+Vector2(36,637),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",PAPER,17)
 	else:
 		_card(Vector2(24,66),Vector2(306,186 if d.job or not life.can_run() else 154))
-		_text(Vector2(42,96),"[ I ]  生活     ¥ %d" % d.cash,GOLD)
-		if stop: _text(Vector2(214,96),"可补给",MINT,16)
+		_text(Vector2(42,96),"[I] 生活    [P] 手机    ¥ %d" % d.cash,GOLD)
 		if d.job or not life.can_run(): _text(Vector2(42,235),_order() if d.job else "虚弱  ·  按 I 补给或休息",GOLD,16)
 	for i in Life.NAMES.size():
 		var value: float = d.needs[i]
