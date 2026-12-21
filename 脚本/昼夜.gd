@@ -134,6 +134,22 @@ func unix_time() -> float:
 func _days() -> float:
 	return unix_time() / 86400.0 + 2440587.5 - 2451545.0
 
+## 换到某一季当中那天，时辰不动：0 春，1 夏，2 秋，3 冬。挑离现在最近的那一天
+func set_season(q: int) -> void:
+	var year: int = Time.get_date_dict_from_unix_time(date * 86400).year
+	var target := date
+	for y in [year - 1, year, year + 1]:
+		var d := day_of(y, [4, 7, 10, 1][q], [15, 15, 1, 15][q])
+		if target == date or absi(d - date) < absi(target - date): target = d
+	var jump := target - date
+	date = target
+	moon_base = fposmod(moon_base + jump * MOON_DAILY, 360.0)
+	preview = -1
+	_sky_at = INF
+	_probe_at = INF
+	_apply()
+	notice.emit(clock())
+
 func cycle_weather(next_season: bool) -> void:
 	var q := quarter()
 	if next_season:

@@ -33,6 +33,14 @@ func run() -> void:
 	check(day.weather_mode==4,"雨后预览")
 	day.hour = 24
 	check(day.preview==-1,"跨日恢复")
+	var before := day.moon_phase()
+	var was := day.date
+	day.set_season(3)
+	check(day.quarter()==3 and day.preview==-1 and absi(day.date-was) < 200,"设置里换到冬天")
+	check(is_equal_approx(day.moon_phase(), fposmod(before+(day.date-was)*DayNight.MOON_DAILY,360.0)),"换季月相跟着日子走")
+	for q in 4:
+		day.set_season(q)
+		check(day.quarter()==q,"设置里换季 %d" % q)
 	current_scene.get_node("界面").hide()
 	root.mode = Window.MODE_WINDOWED
 	root.size = Vector2i(800,450)

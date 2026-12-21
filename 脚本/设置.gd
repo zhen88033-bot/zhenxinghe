@@ -9,6 +9,7 @@ static func mobile() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
+const SESSION := ["season"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const PAGES := {
 	"显示": {
@@ -56,6 +57,7 @@ const PAGES := {
 		"boost": ["飞行加速倍率", 2.6, 1, 4, 0.1, "×"],
 	},
 	"昼夜": {
+		"season": ["当前季节（立刻换季）", 0, ["春", "夏", "秋", "冬"]],
 		"start": ["进村日期（下次进村）", 0, ["今天", "春（4月15日）", "夏（7月15日）", "秋（10月1日）", "冬（1月15日）"]],
 		"arrival": ["进村时刻（下次进村）", 1290, 0, 1435, 5, ""],
 		"running": ["时间流动    T", true],
@@ -137,6 +139,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 		day.date = DayNight.day_of(year, [4, 7, 10, 1][v.start - 1], [15, 15, 1, 15][v.start - 1])
 	day.hour = v.arrival / 60.0
 	_set_moon()
+	_sync_season()
 	for bus in ["Doors", "Trike"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -226,10 +229,21 @@ func _apply_world(page := "") -> void:
 func _set_moon() -> void:
 	if day: day.set_moon(MOONS[v.moon] if v.moon > 0 else DayNight.real_moon(day.unix_time()).x)
 
+## 季节跟着眼下的日期走（F6 换季、时间流过都会变）；没进村时不能调
+func _sync_season() -> void:
+	if not _rows.has("season"): return
+	_rows.season[0].disabled = day == null
+	if day: v.season = day.quarter()
+	_sync("season")
+
 func change(key: String, value: Variant) -> void:
 	v[key] = value
 	_sync(key)
 	if key in ["fps", "ms", "corner", "arrival", "start"]: pass
+	elif key == "season":
+		if day:
+			day.set_season(value)
+			if v.moon > 0: _set_moon()  # 定了月相的，换季后月相不变
 	elif key == "moon": _set_moon()
 	elif key in PAGES["显示"]: _apply_display()
 	elif key in PAGES["声音"]: _apply_sound()
@@ -244,7 +258,8 @@ func change(key: String, value: Variant) -> void:
 func _flush() -> void:
 	_save.stop()
 	var cfg := ConfigFile.new()
-	for key in v: cfg.set_value("settings", key, v[key])
+	for key in v:
+		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:
 		_status.text = "无法保存设置"
 		push_warning(_status.text)
@@ -423,11 +438,14 @@ func _sync(key: String) -> void:
 
 func _reset_page() -> void:
 	var page: Dictionary = PAGES[_tabs.get_tab_title(_tabs.current_tab)]
-	for key in page: change(key, MOBILE_DEFAULTS.get(key,page[key][1]) if mobile() else page[key][1])
+	for key in page:
+		if key in SESSION: continue
+		change(key, MOBILE_DEFAULTS.get(key,page[key][1]) if mobile() else page[key][1])
 
 func open_menu(guide := false) -> void:
 	if guide: _tabs.current_tab = _tabs.get_tab_idx_from_control(_guide)
 	panel.show()
+	_sync_season()
 	_status.text = "已暂停  ·  设置自动保存" if mobile() else "已暂停  ·  F1 操作指南"
 	if not day: _status.text = "设置自动保存  ·  进村后生效"
 	_update_stats()
