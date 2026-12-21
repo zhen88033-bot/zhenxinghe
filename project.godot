@@ -16,7 +16,8 @@ config/windows_native_icon="res://资源/图标.ico"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
-window/size/mode=3
+window/size/window_width_override=1280
+window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
