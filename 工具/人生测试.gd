@@ -3,6 +3,7 @@ extends SceneTree
 ## 用法（APPDATA 指向 .godot/test/roaming，不碰真存档）：
 ## $env:APPDATA="$PWD\.godot\test\roaming"; Godot --headless --fixed-fps 60 --script res://工具/人生测试.gd
 ## 去掉 --headless 会在 .godot/人生截图/ 存几张图。
+const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Saves := preload("res://脚本/存档.gd")
 var fails := 0
@@ -95,20 +96,31 @@ func run() -> void:
 	p = ui.player
 	life = ui.life_story
 	await frames(30)
+	var seen_ward := false
 	for i in 400:
+		var ward: Node3D = life.hospital.birth
+		if ward and p.locked and p.global_position.distance_to(ward.global_position)<.1:
+			if not seen_ward and ui.travel._curtain.modulate.a<.05:
+				seen_ward = true
+				await shot("产房")
 		if life.active() and not p.locked: break
 		await physics_frame
 	await frames(60)
+	check(seen_ward, "出生时在附属医院产房看到病床")
 	check(life.active(), "开始一生")
-	check(ui.travel.in_city and p.global_position.distance_to(life.hospital.birth.global_position)<1, "出生在附属医院产房")
-	await frames(120)
-	life.hospital._use("产房")
-	await frames(180)
-	check(life.at_home(),"从产房出院回家")
+	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
+	await frames(330)
 	check(life.childhood.scene=="看城市","出院回家后开启阳台演出")
 	check(p.baby != null and p.crawling and life.childhood.stage.lens.current,"婴儿使用专属模型和演出镜头")
 	life.close()
 	check(p.cam.current and p.visible,"退出演出恢复玩家和镜头")
+	var old_view: bool = p.third_person
+	p.third_person = true
+	p._follow(.5)
+	check(p.baby.visible and not p._avatar.visible and p.baby.torso.rotation.x < -1,"第三人称能看到宝宝趴着爬")
+	await shot("爬行")
+	p.third_person = old_view
+	p._follow(.5)
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
 	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
@@ -128,7 +140,6 @@ func run() -> void:
 	st.change("walk", st._defaults.walk)
 	life._restored()
 	check(st.life_lock and is_equal_approx(p.walk_speed, 0.55), "回到人生又锁住")
-	life._curtain = 0.0
 	await shot("婴儿")
 	var book = life.childhood
 	var original: Dictionary = life.s.duplicate(true)
@@ -159,6 +170,8 @@ func run() -> void:
 	book._process(.67)
 	check(book.stage.baby.tears[0].visible and book.stage.baby.torso.position.y<.1,"坐下流泪")
 	await shot("跌坐")
+	book._process(.9)
+	await shot("安慰")
 	life.run("迈步")
 	book._process(book.BEAT)
 	book.key(KEY_D)
@@ -376,13 +389,58 @@ func run() -> void:
 	check(life.page == "回顾" and life.opened, "一生回顾")
 	await shot("一生回顾")
 	life.run("投胎")
+	seen_ward = false
 	for i in 400:
+		if p.locked and p.global_position.distance_to(life.hospital.birth.global_position)<.1: seen_ward = true
 		if life.active() and life.s.alive and not p.locked: break
 		await physics_frame
-	check(life.s.alive and life.stage() == "婴儿", "重新投胎")
-	await frames(240)
-	check(p.global_position.distance_to(life.hospital.birth.global_position)<1,"重新投胎也在产房")
+	await frames(90)
+	check(seen_ward,"重新投胎也经过产房")
+	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
+	await homes()
 	unload_current_scene()
-	await create_timer(.5).timeout
+	await frames(5)
 	print("人生测试完成，失败 %d 项" % fails)
 	quit(1 if fails else 0)
+
+func homes() -> void:
+	var world: Travel = ui.travel
+	var samples := {}
+	for seed_value in 4000:
+		var st := Story.born(seed_value,ui.day_night.date)
+		var info := Home.describe(st)
+		samples[info.address] = st
+		if samples.size()==Home.LOTS.size()*2: break
+	check(samples.size()==18,"九类家庭各有两处住址")
+	var space := p.get_world_3d().direct_space_state
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(.65,1.75,1)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.exclude = [p.get_rid()]
+	for address in samples:
+		p.life.data.story = samples[address]
+		life._restored()
+		var room := world.birth_home
+		p.global_position = room.entry.global_position
+		world.city.follow(p.global_position)
+		await frames(6)
+		check(life.at_home() and p.is_on_floor() and p.global_position.distance_to(room.entry.global_position)<.2,address+" 落地")
+		var door := room.get_node("家门") as Door
+		door.restore_open(true)
+		await frames(2)
+		var clear := true
+		for n in range(3,ceili(room.plan.d+2)):
+			query.transform = Transform3D(Basis.IDENTITY,room.to_global(Vector3(0,.97,n)))
+			if not space.intersect_shape(query).is_empty(): clear = false
+		check(clear,address+" 从客厅穿过家门")
+		await shot(address)
+	var before := world.birth_home.plan
+	check(Saves.save_game(current_scene,ui.dream,world),"家门开启时存档")
+	p.life.data.erase("story")
+	life._restored()
+	check(world.birth_home==null and not ui.atlas.places.has("出生的家"),"自由模式移除出生住宅")
+	Saves.restore(current_scene,ui.dream,world)
+	await frames(4)
+	check(life.at_home() and world.birth_home.plan==before and world.birth_home.get_node("家门").is_open,"读档重建原址、布置和门状态")

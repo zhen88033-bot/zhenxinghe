@@ -6,13 +6,16 @@ var lens := Camera3D.new()
 var light := OmniLight3D.new()
 var adult: Actor
 var role := ""
-var rug := MeshInstance3D.new()
+var window_room: Node3D
+var lounge: Node3D
 var hidden_nodes: Array[Node] = []
 var previous: Camera3D
 
 func start(life) -> void:
 	name = "小时候"
-	life.world.house.get_node("家").add_child(self)
+	window_room = life.world.house.get_node("家")
+	lounge = life.world.birth_home
+	lounge.add_child(self)
 	for node in life.hud.get_children() + life.family + [life.player]:
 		if node != life and (node is CanvasItem or node is Node3D) and node.visible:
 			hidden_nodes.append(node)
@@ -27,15 +30,6 @@ func start(life) -> void:
 	light.light_energy = .84
 	light.omni_range = 3.7
 	add_child(baby)
-	var s := Shaper.new()
-	s.box(3.62,.001,2.11,6.04,.014,3.25,Shaper.CLOTH,Color("a24c3e"))
-	s.box(3.67,.014,2.16,5.99,.016,3.2,Shaper.CLOTH,Color("f4c885"))
-	s.box(3.7,.016,2.19,5.96,.018,3.17,Shaper.CLOTH,Color("ac5448"))
-	for i in 16:
-		for z in [2.26,3.1]:
-			s.ell(Vector3(3.8+i*.137,.018,z),Vector3(.028,.002,.028),12,4,Shaper.CLOTH,Color("ffdb97"))
-	rug.mesh = s.mesh()
-	add_child(rug)
 
 func finish() -> void:
 	if is_instance_valid(previous): previous.make_current()
@@ -70,7 +64,8 @@ func play(book) -> void:
 	var voice := scene in ["叫人","应声"]
 	var crying := smoothstep(.23,.47,t)*(1-smoothstep(1.5,2.8,t)) if scene == "摔倒" else 0.0
 	var talk := smoothstep(.08,.24,t)*(1-smoothstep(1.1,1.6,t)) if scene == "应声" else 0.0
-	rug.visible = not window
+	# 阳台是看城的独立镜头。其余镜头以各家客厅地毯为中心，朝向沙发。
+	global_transform = window_room.global_transform if window else lounge.global_transform * Transform3D(Basis(Vector3.UP,PI),Vector3(4.86,0,5.3))
 	baby.scale = Vector3.ONE*clampf(book.life.years()*.22+.78,.78,1.12)
 	baby.pose(t,talk,crying)
 	adult.pose(0,0,0,false,false)
@@ -99,7 +94,7 @@ func balcony(scene: String, t: float) -> void:
 	# 一手托臀，一手护住肩背
 	adult.reach(0,adult.to_local(baby.torso.global_position)+Vector3(-.035,-.062,.01))
 	adult.reach(1,adult.to_local(baby.torso.global_position)+Vector3(.082,.131,.056))
-	shot(Vector3(3.13+.21*lift,1.47+.16*lift,-.49+.19*lift),Vector3(4.03,1.02+.29*lift,-1.17),55)
+	shot(Vector3(3.13+.21*lift,1.47+.16*lift,-.49+.19*lift),Vector3(4.03,1.08+.27*lift,-1.17),55)
 
 func first_word(scene: String, t: float) -> void:
 	light.position = Vector3(5.6,1.54,1.96)
@@ -114,11 +109,11 @@ func first_word(scene: String, t: float) -> void:
 	baby.position = Vector3(5.06,.018,2.64)
 	baby.rotation.y = 1.2
 	baby.sit(1)
-	baby.face.rotation += Vector3(.21,.32,0)
+	baby.face.rotation += Vector3(.21,.12,0)
 	for i in 2:
 		baby.arms[i].rotation.x += .46+reply*(.52+.36*sin(12*t+i))
-		adult.reach(i,Vector3((i*2-1)*.175,.97+.06*reply,-.63-.12*reply))
-	shot(Vector3(4.3+.52*reply,.65,1.66),Vector3(4.83-.07*reply,.474,2.66),45-3*reply)
+		adult.reach(i,Vector3((i*2-1)*.175,.78+.044*reply,-.56-.07*reply))
+	shot(Vector3(4.86-.19*reply,.78,1.15),Vector3(4.76,.421,2.66),54-2*reply)
 
 func first_steps(book, t: float) -> void:
 	var fall := smoothstep(.02,.39,t) if book.scene == "摔倒" else 0.0
@@ -134,10 +129,15 @@ func first_steps(book, t: float) -> void:
 	adult.position = Vector3(lerpf(4.25,x-.56,soothe),0,2.65)
 	adult.rotation.y = -PI*.5
 	adult.squat(1.34+.13*soothe-.84*rise)
-	adult.position.y += .018
+	adult.position.y += .018+.06*sin(PI*soothe)
+	# 挪近孩子时轮流提膝，收拢双臂，轻拍肩背。
+	for i in 2:
+		var shift := sin(TAU*soothe+i*PI)
+		adult.legs[i].position.y += .064*maxf(0,shift)
+		adult.legs[i].position.z = .105*shift
 	adult.bend(-.43-.33*soothe+.31*rise)
 	adult.head.rotation.x = .06-.22*rise
-	baby.position = Vector3(x-.216*hug,.018+.73*rise,2.65)
+	baby.position = Vector3(x-.18*hug,.018+.73*rise,2.65)
 	baby.rotation.y = 1.33+.24*hug
 	baby.torso.rotation.z = (.04*sin(5*t)+.1*swing*(1 if count%2 else -1))*(1-fall)
 	baby.torso.position.y -= .021
@@ -157,5 +157,5 @@ func first_steps(book, t: float) -> void:
 		if rise>0 and i==0: target.y -= .147*rise
 		adult.reach(i,open.lerp(target,maxf(hug,soothe)))
 	var zoom := maxf(soothe,hug)
-	shot(Vector3(4.96+.16*progress-.41*hug,.96+.46*rise,1.04+.44*zoom),
-		Vector3(4.98-.067*progress+soothe*(x-5.14),.302-.1*soothe+.67*rise,2.65),52-6*zoom)
+	shot(Vector3(4.95+.09*progress-.43*hug,.84+.53*rise,.8+.36*zoom),
+		Vector3(4.98-.067*progress+soothe*(x-5.14),.39-.045*soothe+.76*rise,2.65),53-5*zoom)

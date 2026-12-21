@@ -1,6 +1,7 @@
 extends Control
 ## 人生模式：投胎、长大、过日子、做决定、一生回顾。Tab 打开人生面板。
 ## 数据放在 生存.gd 的 data.story 里，随 F5 存档。规则在 人生档案.gd。
+const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Survival := preload("res://脚本/生存.gd")
 const Actor := preload("res://脚本/旅人.gd")
@@ -39,8 +40,6 @@ var classroom: Node3D:
 var family: Array = []  # [爸爸, 妈妈] 的 Actor
 var _base := {}
 var _origin := Vector2.ZERO
-var _curtain := 0.0
-var _curtain_text := ""
 var _sign_t := 0.0
 var _busy := false
 var childhood := preload("res://脚本/人生童年.gd").new()
@@ -123,26 +122,15 @@ func start_life(seed: int) -> void:
 	page = ""
 	if opened: close()
 	day.hour = rng.randf_range(0.5, 23.5)
-	var st := s
-	_curtain = 1.0
-	_curtain_text = "%s　%s\n\n你出生在附属医院\n\n%s　·　%s\n爸爸%s，%s　/　妈妈%s，%s\n\n%s" % [
-		Story.date_text(day.date), day.clock().split(" ")[-1], st.name, st.sex + "孩",
-		st.father, st.fjob, st.mother, st.mjob, Story.family_words(st)]
-	queue_redraw()
 	_restored()
-	for b in buttons: b.hide()
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	show()
-	await world.go(true,hospital.birth,"附属医院 · 产房")
-	_restored()
-	var tw := create_tween()
-	tw.tween_interval(0.8)
-	tw.tween_property(self, "_curtain", 0.0, 1.6)
-	await tw.finished
-	if not opened:
-		hide()
-		hud.say("产房 · 对准床尾按 E 出院，或按 Tab 让家人接你回家", 8)
-
+	hospital.parents.show()
+	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
+	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
+	hospital.parents.hide()
+	hud.say("%s　·　%s　按 Tab 查看家庭和成长记录" % [s.name,Story.family_words(s)],6)
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_interval(4.8)
+	tw.tween_callback(_first_view.bind(s))
 
 func _first_view(newborn: Dictionary) -> void:
 	if opened or get_tree().paused or _busy or hud._midway(): return
@@ -151,19 +139,33 @@ func _first_view(newborn: Dictionary) -> void:
 
 func _go_home(words: String) -> void:
 	hospital.parents.hide()
-	var gate := Marker3D.new()
-	world.house.get_node("家").add_child(gate)
-	gate.position = Vector3(7.85, .1, 2.7)
-	gate.rotation.y = PI * 0.5
-	await world.go(true, gate, words)
-	gate.queue_free()
-	if at_home(): _first_view(s)
+	await world.go(true,world.birth_home.entry,words)
+
+func _residence(on: bool) -> void:
+	var info := Home.describe(s) if on else {}
+	var old := world.birth_home
+	if old and old.plan == info: return
+	if old:
+		family.clear()
+		world.city.remove_child(old)
+		old.queue_free()
+		world.birth_home = null
+		hud.atlas.places.erase("出生的家")
+		if hud.atlas.destination == "出生的家": hud.atlas.clear()
+	if not on: return
+	var room := Home.new()
+	room.build(info)
+	world.city.add_child(room)
+	world.birth_home = room
+	var door: Vector3 = room.position + Vector3(0,0,info.d+1)
+	hud.atlas.places["出生的家"] = hud.atlas._city + Vector2(door.x,door.z)
 
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
 	var on := active()
+	_residence(on)
 	hospital.parents.visible = on and years()<1.2 and world.in_city and player.global_position.distance_to(hospital.birth.global_position)<6
-	hud.settings.set_life_lock(on)
+	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on
 	if not on:
@@ -231,14 +233,14 @@ func _make_person(coat: Color, hair: Color, girl: bool, pants := Color("39404f")
 	return p
 
 func _place_family() -> void:
-	var room := world.house.get_node("家") as Node3D
+	var room := world.birth_home
 	if family.is_empty():
 		var looks := [[Color("4b5a6e"), Color("2b2326"), false], [Color("b0565a"), Color("3a2722"), true]]
 		for i in 2:
 			var p := _make_person(looks[i][0], looks[i][1], looks[i][2])
 			room.add_child(p)
-			p.position = [Vector3(4.1, 0.02, 0.55), Vector3(5.6, 0.02, 0.9)][i]
-			p.pose(PI * (0.15 if i == 0 else -0.2), 0, 0, false, false)
+			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i]
+			p.pose(PI * (1.09 if i == 0 else .91), 0, 0, false, false)
 			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
 			family.append(p)
 	for i in 2:
@@ -329,7 +331,6 @@ func _big_sign(school: Node3D, on: bool, words := "星 河 中 学", at := Vecto
 # ---------------------------------------------------------------- 每天
 
 func _process(dt: float) -> void:
-	if _curtain > 0: queue_redraw()
 	if not active() or get_tree().paused or not s.alive or world.dream.state != Dream.AWAKE: return
 	# 过了零点就结算前一天。最近这一天算亲手过的
 	var today := day.date
@@ -428,7 +429,7 @@ func pass_days() -> void:
 # ---------------------------------------------------------------- 出门
 
 func at_home() -> bool:
-	return world.in_city and world.house.at_home(player.global_position)
+	return world.in_city and world.birth_home != null and world.birth_home.contains(player.global_position)
 
 func go_school() -> void:
 	var st := stage()
@@ -639,13 +640,6 @@ func _line(x: float, y: float, words: String, fs := 19, color := Look.INK, font:
 	draw_string(font, _origin + Vector2(x, y), words, HORIZONTAL_ALIGNMENT_LEFT, 720, fs, color)
 
 func _draw() -> void:
-	if _curtain > 0 and not opened:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, _curtain))
-		var lines := _curtain_text.split("\n")
-		for i in lines.size():
-			var w := FONT.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-			draw_string(FONT, Vector2((size.x - w) / 2, size.y * 0.32 + i * 46), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Look.NIGHT_TEXT, _curtain))
-		return
 	if not opened: return
 	if page == "童年":
 		draw_rect(Rect2(0,_origin.y,size.x,188),Color("191525ea"))
@@ -702,6 +696,8 @@ func _lines() -> Array[String]:
 			for i in 2: gone.append("已故" if not s.kin_alive[i] else ("" if Story.at_home(s, i) else "不在身边"))
 			var f := "爸爸%s（%s）%s　妈妈%s（%s）%s" % [s.father, s.fjob, gone[0], s.mother, s.mjob, gone[1]]
 			lines.append(f + "　%s　家里%s" % [Story.family_of(s), WEALTH[s.wealth]])
+			var info := world.birth_home.plan
+			lines.append("%s　%d ㎡　家庭月收入约 ¥%d　爸爸%s，妈妈%s" % [info.address,info.area,info.pay,Home.TRAITS[info.traits[0]],Home.TRAITS[info.traits[1]]])
 			var health := "身体　" + ("没什么毛病" if s.injury == "" and s.ills.is_empty() else "、".join(([s.injury] if s.injury else []) + s.ills))
 			lines.append(health)
 			if a >= 6:
