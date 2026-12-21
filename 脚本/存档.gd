@@ -134,7 +134,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		p.flying = d.flying
 		p.locked = false
 		p.reset_physics_interpolation()
-		dream.day_night.date = int(d.get("date",3))
+		dream.day_night.date = DayNight.from_legacy(int(d.get("date",3)))
 		dream.day_night.preview = clampi(int(d.get("weather_preview",-1)),-1,7)
 		dream.restore_sleep(pillow, d.home, d.home_look, d.hour, d.running)
 		if d.has("moon"): dream.day_night.moon_base = d.moon  # 旧存档没记，就用现在的月相

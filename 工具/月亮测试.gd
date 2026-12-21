@@ -28,6 +28,7 @@ func _run() -> void:
 	root.add_child(scene)
 	var day := scene.get_node("昼夜") as DayNight
 	day.running = false
+	day.date = DayNight.day_of(2026, 8, 15)  # 固定在八月中旬，和改真实日历前的节气一样
 	for reach in [420.0, 72.0]:
 		day.set_shadow_reach(reach)
 		for light: DirectionalLight3D in [day.sunlight, day.starlight]:
@@ -44,8 +45,8 @@ func _run() -> void:
 			var dir := day.sun_direction() if h == 12.0 else day.moon_direction()
 			_check(light.basis.z.angle_to(dir) < 0.001, "投影方向偏离日月")
 		_check(changes > 0 and changes < 10, "一分钟内投影方向更新次数异常 %d" % changes)
-	# 日、月都从同一套坐标来，太阳的两种算法要对得上
-	for h in [3.0, 12.0, 20.0]:
+	# 日、月都从同一套坐标来，太阳的两种算法要对得上（离地平线远的时候没有折射）
+	for h in [1.0, 12.0, 15.0]:
 		day.hour = h
 		_check((day.sky_turn() * day._ecliptic(day._sun_longitude(), 0)).distance_to(day.sun_direction()) < 0.001, "黄道坐标和太阳对不上")
 	day.hour = 0.0
