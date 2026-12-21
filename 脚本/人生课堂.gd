@@ -426,6 +426,7 @@ func _note() -> void:
 func _finish() -> void:
 	var h: float = life.day.hour
 	if period < 0:
+		if small and life.schoolday.participate(self): return
 		for start in Story.PERIODS:
 			if start > h:
 				life.day.advance_time(start - h + 0.01)
@@ -669,7 +670,11 @@ func _draw_ui() -> void:
 	else:
 		if _say_t > 0: _text(Vector2(x, y0 + 112), _say, 19, Look.BLUE)
 		_text(Vector2(x, y0 + 146), "1 听讲　2 举手　3 走神　4 睡觉　" + ("" if small else "5 玩手机　") + "6 传纸条", 18, Look.MUTED)
-	_text(Vector2(x, y0 + 178), "空格 " + ("认真上完这节" if period >= 0 else "等到上课") + "　E 起身离开　鼠标 环顾", 18, Look.MUTED)
+	var action := "认真上完这节" if period >= 0 else "等到上课"
+	if small and period < 0:
+		var activity: String = life.schoolday.recess()
+		if activity != "": action = activity
+	_text(Vector2(x, y0 + 178), "空格 " + action + "　E 起身离开　鼠标 环顾", 18, Look.MUTED)
 
 func _text(at: Vector2, words: String, fs: int, color: Color, font: Font = FONT) -> void:
 	ui.draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, 820, fs, color)
