@@ -69,6 +69,9 @@ func _process(_dt: float) -> void:
 	else:
 		_add(KEY_N,"地图",218,84)
 		_add(MORE,"收起" if more else "更多",336,84)
+		if hud.dream.state == Dream.AWAKE:
+			_add(KEY_Y,"手机",454,84)
+			if not player.riding and not player.flying: _add(KEY_I,"生活",572,84)
 		var air := player.flying or player.riding is SkyFalcon
 		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else "跳跃"),right,bottom,124)
 		_add(KEY_V,"视角",right-294,bottom)
@@ -83,8 +86,6 @@ func _process(_dt: float) -> void:
 				_add(SLOWER,"速－",right-414,bottom-144)
 		if hud.dream.state == Dream.DREAMING:
 			_add(KEY_R,"醒来",454,84)
-		elif not player.riding and not player.flying:
-			_add(KEY_I,"生活",454,84)
 		if more and hud.dream.state != Dream.DREAMING:
 			_add(KEY_G,"回村" if hud.travel.in_city else "进城",100,208)
 			_add(KEY_J,"回家",218,208)

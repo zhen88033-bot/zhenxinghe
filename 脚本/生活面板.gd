@@ -127,7 +127,7 @@ func _refresh() -> void:
 		"买便当   ¥12", "买水   ¥3",
 		"做饭喝茶   ·   饱腹 +65  水分 +60", "在家洗漱   ·   卫生 +80",
 		"睡一觉   ·   8 小时" if home else "就地休息   ·   1 小时", "给朋友打电话   ·   心情 +35",
-		("交付订单   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接单去 " + offer if shop else "到补给点接单"),
+		("送达外卖   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接外卖单去 " + offer if shop else "到补给点接外卖单"),
 		"导航去 " + (d.job if active else nearest),
 		"切回自由探索" if d.enabled else "开启生存玩法", "返回游戏" if touch else "返回游戏     I / Esc"]
 	var disabled := [d.food <= 0 or n[1]>=100, d.water <= 0 or n[2]>=100,
@@ -145,6 +145,10 @@ func _route(title: String, job: bool) -> void:
 func request(i: int) -> void:
 	if not opened or buttons[i].disabled: return
 	var title: String = {0:"吃饭",1:"喝水",4:"吃饭",5:"洗漱",6:"睡觉" if home else "休息",7:"电话"}.get(i,"")
+	if i == 8 and life.data.city.route:
+		feedback = "正在出车，请先在手机结束本趟"
+		queue_redraw()
+		return
 	if i == 8:
 		if life.data.job == "": title = "取件"
 		elif life.data.job == stop: title = "交付"

@@ -1,0 +1,180 @@
+extends SceneTree
+const Saves := preload("res://脚本/存档.gd")
+var ui
+var phone
+var world: Travel
+var p: Player
+var fails := 0
+
+func _initialize() -> void:
+	OS.set_environment("DREAM_TEST","1")
+	run.call_deferred()
+
+func check(value: bool, label: String) -> void:
+	if not value:
+		push_error(label)
+		fails += 1
+
+func tap(code: String) -> void:
+	var i: int = phone.actions.find(code)
+	if i<0 or phone.buttons[i].disabled:
+		check(false,"不可点击 "+code+" "+str(phone.actions))
+		return
+	phone.press(i)
+
+func app(title: String) -> void:
+	if not phone.visible: phone.open()
+	if phone.page: phone.press(10)
+	tap("页"+title)
+
+func arrive(title: String) -> void:
+	var pt: Vector2 = phone.city.point(title)-ui.atlas._city
+	p.global_position = world.city.to_global(Vector3(pt.x,.1,pt.y))
+	if phone.visible: phone.refresh()
+
+func run() -> void:
+	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
+		quit(2)
+		return
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	ui = current_scene.get_node("界面")
+	world = ui.travel
+	p = ui.player
+	phone = ui.phone
+	ui.day_night.running = false
+	for i in 48: await physics_frame
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_Y
+	key.pressed = true
+	ui._input(key)
+	check(phone.visible and paused,"手机入口")
+	await process_frame
+	if DisplayServer.get_name()!="headless":
+		ui.get_node("幕布").hide()
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/手机.png")
+		phone.photo()
+		await RenderingServer.frame_post_draw
+		await process_frame
+		check(FileAccess.file_exists("user://最近.jpg"),"拍照写入")
+		app("地图")
+		tap("相册")
+		check(phone.avatar.texture!=null,"相册")
+	var a: Dictionary = phone.a
+	app("住房与车辆")
+	tap("租")
+	check(a.lease==0 and phone.d.cash==60,"余额不足")
+	phone.close()
+	world.arrange(true)
+	arrive("新华广场")
+	app("求职")
+	tap("聘广场店员")
+	tap("上班")
+	tap("工资")
+	check(a.shifts==1 and a.wages==0 and phone.d.cash==195,"上班与领薪")
+	app("朋友")
+	tap("友0")
+	for i in 4: tap("聊周末")
+	tap("约中山路")
+	arrive("中山路")
+	tap("赴约")
+	check(a.contacts[0]==15 and a.guest==-1,"约饭")
+	tap("友0")
+	tap("约河畔营地")
+	phone.close()
+	arrive("河畔营地")
+	var friend: Node3D = phone.city.friends[0]
+	var before := friend.global_position.distance_to(p.global_position)
+	for i in 5: await process_frame
+	check(friend.global_position.distance_to(p.global_position)<before,"朋友同行")
+	app("朋友")
+	tap("赴约")
+	check(a.contacts[0]==25,"郊游")
+	ui.day_night.hour = 20
+	arrive("中山路")
+	app("休闲")
+	tap("夜")
+	arrive("河畔营地")
+	tap("钓")
+	phone.bite = Time.get_ticks_msec()
+	tap("提")
+	tap("营")
+	check(a.fish==1 and phone.city.tent.visible,"营地")
+	phone.d.needs.fill(100.0)
+	arrive("内大北门")
+	app("学业")
+	tap("入学")
+	for i in 3: tap("上课")
+	tap("考中山路")
+	check(a.exam==0,"错题")
+	tap("考新华广场")
+	tap("毕业")
+	check(a.exam==2 and phone.pay("广场店员")==195,"毕业")
+	app("住房与车辆")
+	tap("租")
+	tap("回家")
+	for i in 150: await physics_frame
+	check(world.house.at_home(p.global_position),"直达城市的家")
+	app("装修")
+	tap("购矮凳")
+	tap("转")
+	tap("色")
+	check(phone.city.decor.get_child_count()==1 and a.items[0][2]==1,"布置")
+	phone.close()
+	a.lease = .01
+	ui.day_night.advance_time(.02)
+	await process_frame
+	check(not phone.city.leased and phone.city.decor.get_child_count()==0,"到期寄存")
+	phone.d.cash = 3000
+	app("住房与车辆")
+	tap("租")
+	check(phone.city.leased and phone.city.decor.get_child_count()==1,"续租")
+	tap("买")
+	tap("车")
+	check(phone.city.cars["私家车"].visible and a.owned and phone.city.decor.get_child_count()==1,"买房买车")
+	phone.close()
+	check(Saves.save_game(current_scene,ui.dream,world),"保存")
+	var saved: Dictionary = a.duplicate(true)
+	p.life.restore({})
+	ui._load_game()
+	check(phone.a==saved,"读档")
+	a = phone.a
+	world._rebase(Vector3.ZERO)
+	arrive("新华广场")
+	for i in 3: await physics_frame
+	for car in phone.city.cars.values():
+		var start: Transform3D = car.transform
+		for i in 45: car.drive(1,0,false,1.0/60)
+		check(car.position.distance_to(start.origin)>.45,"车位可驶出"+car.model)
+		car.park(start)
+	for kind in ["出租","公交"]:
+		var car: DriveVehicle = phone.city.cars[kind]
+		car.mount(p,false)
+		phone.open()
+		tap("接"+kind)
+		for station in phone.Profile.RIDES[kind]:
+			var pt: Vector2 = phone.city.point(station)-ui.atlas._city
+			car.position = Vector3(pt.x,.1,pt.y)
+			arrive(station)
+			phone.open()
+			tap("停靠")
+		phone.close()
+		car.release()
+	check(a.fares==2 and a.route=="","出租和公交")
+	app("过年")
+	tap("年货")
+	tap("返乡")
+	for i in 155: await physics_frame
+	app("过年")
+	tap("拜年")
+	check(a.festival==2 and not world.in_city,"回村过年")
+	phone.close()
+	var legacy: Dictionary = p.life.data.duplicate(true)
+	legacy.erase("city")
+	p.life.restore({"life":legacy})
+	check(p.life.valid(p.life.data) and phone.a.work=="","旧档迁移")
+	phone.a.items.append(["茶几",Vector3.INF,0,0])
+	check(not p.life.valid(p.life.data),"异常家具坐标")
+	print("城市生活失败数 ",fails)
+	quit(int(fails>0))

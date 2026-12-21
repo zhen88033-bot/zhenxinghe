@@ -2,16 +2,19 @@ extends RefCounted
 
 signal collapsed
 signal restored
+signal expired
 signal message(words: String)
 const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
 const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
-const INITIAL := {"needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const Citizen := preload("res://脚本/市民档案.gd")
+const INITIAL := {"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}}
 var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
+	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
@@ -59,6 +62,12 @@ func change(index: int, amount: float) -> void:
 # 只结算实际度过的小时，调天色和读档不会重复扣除。
 func advance(hours: float, running := false, sleeping := false) -> void:
 	if not data.enabled or hours <= 0: return
+	data.city.hours += hours
+	if data.city.lease > 0:
+		data.city.lease = maxf(0, data.city.lease - hours)
+		if data.city.lease == 0:
+			expired.emit()
+			message.emit("租期已满，续租后恢复家具与回家服务")
 	var n: Array = data.needs
 	var before := can_run()
 	var bonus: float = data.bonus

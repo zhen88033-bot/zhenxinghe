@@ -1,0 +1,476 @@
+extends Control
+const CityLife := preload("res://脚本/城市生活.gd")
+const Profile := preload("res://脚本/市民档案.gd")
+const FONT := preload("res://资源/字体.tres")
+const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包"]
+const LESSONS := ["地理课  ·  扎达盖河流经呼和浩特","交通课  ·  新华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
+var city := CityLife.new()
+var world: Travel
+var hud: CanvasLayer
+var page := ""
+var note := ""
+var buttons: Array[Button] = []
+var origin := Vector2.ZERO
+var actions := []
+var info := ""
+var person := 0
+var selected := 0
+var casting := false
+var bite := 0
+var deadline := 0
+var avatar: TextureRect
+var d: Dictionary:
+	get: return world.player.life.data
+var a: Dictionary:
+	get: return d.city
+
+func setup(map: Control) -> void:
+	world = map.travel
+	hud = get_parent()
+	add_child(city)
+	city.setup(map)
+	hide()
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for i in 12:
+		var b := Button.new()
+		b.focus_mode = FOCUS_NONE
+		b.add_theme_font_override("font",FONT)
+		b.add_theme_font_size_override("font_size",20)
+		b.size = Vector2(305,64)
+		for state in ["normal","pressed","hover","disabled"]:
+			var style := StyleBoxFlat.new()
+			style.set_corner_radius_all(15)
+			style.bg_color = Color({"normal":"20465b" if i<10 else "185b5c","hover":"35737b","pressed":"428f85","disabled":"182e40"}[state])
+			b.add_theme_stylebox_override(state,style)
+		add_child(b)
+		buttons.append(b)
+		b.pressed.connect(press.bind(i))
+	avatar = TextureRect.new()
+	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	avatar.size = Vector2(620,310)
+	add_child(avatar)
+	resized.connect(layout)
+	layout()
+
+func layout() -> void:
+	origin = (size-Vector2(690,756))*.5
+	for i in buttons.size():
+		buttons[i].position = origin+Vector2(32+(i%2)*321,192+floori(i/2.0)*78 if i<10 else 656)
+	avatar.position = origin+Vector2(34,218)
+	queue_redraw()
+
+func open() -> void:
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	page = "出车" if world.player.riding else ""
+	note = ""
+	show()
+	refresh()
+
+func close() -> void:
+	hide()
+	casting = false
+	avatar.texture = null
+	hud._pause(false)
+
+func line_at(x: float,y: float,words: String,fs := 19, color := Color("e9f4f8")) -> void:
+	draw_string(FONT,origin+Vector2(x,y),words,HORIZONTAL_ALIGNMENT_LEFT,630,fs,color)
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("05132394"))
+	var card := StyleBoxFlat.new()
+	card.set_corner_radius_all(32)
+	card.bg_color = Color("102637fa")
+	card.set_border_width_all(2)
+	card.border_color = Color("4b7885")
+	draw_style_box(card,Rect2(origin,Vector2(690,756)))
+	line_at(34,47,"青 城    /    "+world.day_night.clock()+"     ·     第 %d 天" % (1+floori(a.hours/24)),18,Color("77dec9"))
+	line_at(492,48,"¥ %d" % d.cash,23,Color("ffd593"))
+	line_at(32,102,page if page else "星河生活",32)
+	for i in info.split("\n").size(): line_at(34,139+i*29,info.split("\n")[i],18)
+	line_at(34,615,note if note else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,Color("ffd593"))
+
+func add(label: String, code: String, ok := true) -> void:
+	var b := buttons[actions.size()]
+	b.text = label
+	b.visible = true
+	b.disabled = not ok
+	actions.append(code)
+
+func nav(title: String) -> void:
+	add("导航  ·  "+title,"去"+title)
+
+func refresh() -> void:
+	actions.clear()
+	for b in buttons: b.hide()
+	avatar.visible = page == "相册"
+	var foot := world.player.riding == null
+	var housed := city.housed()
+	var indoors := world.in_city and world.house.at_home(world.player.global_position)
+	match page:
+		"":
+			info = "呼和浩特   ·   G 往返布袋沟    /    J 回家    /    U 上学"
+			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
+			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
+			else: info += "\n从广场店员开始，或到新华广场认识小满。"
+			for app in APPS: add(app,"页"+app,foot or app in ["出车","地图","钱包"])
+		"求职":
+			info = "当前  ·  %s      完成 %d 班      待领 ¥%d\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得补给。" % [a.work if a.work else "待业",a.shifts,a.wages]
+			for job in Profile.JOBS:
+				add("应聘"+job+"  ¥"+str(pay(job)),"聘"+job,a.work != job)
+				nav(Profile.JOBS[job])
+			if a.work:
+				add("到岗  ·  "+Profile.JOBS[a.work],"上班",city.near(Profile.JOBS[a.work]))
+			add("领取工资","工资",a.wages>0)
+			add("送外卖  ·  打开生活面板","外卖")
+		"出车":
+			info = "车队停在新华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 中山路     公交  医院 → 广场 → 人民会堂"
+			if a.route:
+				info = "%s  ·  第 %d 站     %s    /    已完成 %d 趟\n请驾驶指定车辆，在站点 65 米内停稳。" % [a.route,a.stage+1,target(),a.fares]
+				nav(a.route)
+				nav(target())
+				add("停靠  ·  "+target(),"停靠",world.player.riding == city.cars[a.route] and city.near(target(),65))
+				add("取消本趟","取消")
+			else:
+				for kind in Profile.RIDES:
+					add(kind+"出车  +¥"+str(fare(kind)),"接"+kind,d.job=="")
+					nav(kind)
+				if d.job: info = "送完或放弃手里的外卖后可出车。"
+		"住房与车辆":
+			info = "城市的家  ·  13 层    /    "+("已购" if a.owned else "剩余 %.1f 小时"%a.lease if housed else "借住中")
+			info += "\n签约后可装修、直达家门。租期结束家具自动寄存。"
+			add("续租 72 小时  ¥90" if housed else "租房 72 小时  ¥90","租",not a.owned)
+			add("买下公寓  ¥1800","买",not a.owned)
+			add("私家跑车  ¥680","车",not a.car)
+			if a.car: nav("私家车")
+			nav("城市的家")
+			add("直达 13 层","回家",housed)
+			add("布置房间","页装修",housed)
+		"装修":
+			info = "在 13 层室内购买，家具摆在脚下。走到新位置可移动选中家具。"
+			if not housed or not indoors:
+				add("前往住房与车辆","页住房与车辆")
+			else:
+				for thing in Profile.GOODS: add(thing+"  ¥"+str(Profile.GOODS[thing]),"购"+thing,a.items.size()<40)
+				if a.items:
+					selected = clampi(selected,0,a.items.size()-1)
+					info += "\n已选 %d / %d   %s   ·   %s" % [selected+1,a.items.size(),a.items[selected][0],["赤陶","青绿","麦黄","雾蓝"][a.items[selected][3]]]
+					add("选下一件","下件")
+					add("移到脚下","移")
+					add("转 90°","转")
+					add("换色","色")
+					add("回售  ·  半价","卖")
+		"朋友":
+			info = "到附近打招呼，加好友后可发消息。好感 3 可约饭，5 可出游。"
+			for i in 3:
+				add("%s    ·    %s" % [CityLife.PEOPLE[i],"好感 "+str(a.contacts[i]) if a.contacts[i] else "认识一下"],"友"+str(i),a.contacts[i]>0 or city.near(CityLife.MEET[i]))
+				nav(CityLife.MEET[i])
+			if a.guest>=0:
+				info += "\n"+CityLife.PEOPLE[a.guest]+" 等你去"+a.date
+				nav(a.date)
+				add("一起吃饭  ¥28" if a.date=="中山路" else "一起郊游","赴约",city.near(a.date))
+				add("取消邀约","爽约")
+		"聊天":
+			info = CityLife.PEOPLE[person]+"     好感 %d\n"%a.contacts[person]+a.chat[person]
+			add("最近在忙什么？","聊近况")
+			add("周末去哪儿？","聊周末")
+			add("约饭  ·  中山路","约中山路",a.contacts[person]>=3 and a.guest<0)
+			add("出游  ·  河畔营地","约河畔营地",a.contacts[person]>=5 and a.guest<0)
+			add("查看约定","页朋友")
+		"学业":
+			info = "内大南校区   /   城市研修班      到北门附近办理入学与上课。"
+			nav("内大北门")
+			var school := city.near("内大北门",85)
+			if a.course<0: add("报名入学","入学",school)
+			elif a.exam==2: info += "\n已毕业  ·  城市研修证书    工资每班 +¥60"
+			elif a.course<3:
+				info += "\n已修 %d / 3     每节课 1 小时"%a.course
+				add("上课  ·  "+LESSONS[a.course].split("  ")[0],"上课",school)
+			elif a.exam==0:
+				info += "\n期末考试  ·  哪一站能换乘地铁 1、2 号线？"
+				for ans in ["中山路","新华广场","人民会堂"]: add(ans,"考"+ans,school)
+			else: add("领取毕业证","毕业",school)
+		"休闲":
+			city.update_market()
+			info = "河畔可垂钓和露营   ·   中山路夜市 18:00 至次日 04:00\n鱼篓  %d 尾    等待鱼漂下沉再提竿。"%a.fish
+			nav("河畔营地")
+			nav("中山路")
+			add("抛竿","钓",city.near("河畔营地"))
+			add("露营休息 4 小时","营",city.near("河畔营地"))
+			add("收帐篷","收",a.camp and city.near("河畔营地"))
+			add("夜市烤串  ¥15","夜",city.near("中山路") and city.market.visible)
+			add("卖鱼  ¥25 / 尾","鱼",a.fish>0 and city.near("中山路") and city.market.visible)
+		"过年":
+			info = "每 7 个生活日可过一次年。城里备年货，回布袋沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
+			add("置办年货  ¥50","年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168))
+			add("回布袋沟","返乡",world.in_city and a.festival==1)
+			nav("东院大门")
+			add("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24))
+		"地图":
+			info = "常用目的地    /    拍照保存在本机游戏数据目录"
+			for dest in ["新华广场","中山路","内大北门","河畔营地","城市的家","东院大门"]: nav(dest)
+			add("拍照","拍")
+			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
+		"相册": info = "最近一次拍摄"
+		"钱包":
+			info = "手机支付  ·  最近五笔手机交易"
+			for row in a.ledger: add(row,"",false)
+			add("扫码买便当  ¥12","便当",d.food<9 and world.player.riding==null)
+			add("扫码买水  ¥3","水",d.water<9 and world.player.riding==null)
+	if casting:
+		for b in buttons: b.hide()
+		actions.clear()
+		add("提竿","提")
+	buttons[10].show()
+	buttons[10].text = "返回首页" if page else "拍照"
+	buttons[11].show()
+	buttons[11].text = "收起手机"
+	queue_redraw()
+
+func pay(job: String) -> int:
+	return (135 if job=="广场店员" else 165)+(60 if a.exam==2 else 0)
+
+func fare(kind: String) -> int:
+	return 115 if kind=="出租" else 230
+
+func target() -> String:
+	return Profile.RIDES[a.route][a.stage]
+
+func money(amount: int, what: String) -> bool:
+	if amount+d.cash<0:
+		note = "余额不足，还差 ¥%d"%(-amount-d.cash)
+		return false
+	d.cash += amount
+	note = what+"    "+("+" if amount>0 else "-")+"¥"+str(absi(amount))
+	a.ledger.push_front(note)
+	if a.ledger.size()>5: a.ledger.pop_back()
+	return true
+
+func route(title: String) -> void:
+	close()
+	city.atlas.update_map(1,true)
+	city.atlas.navigate(city.point(title),title)
+
+func press(i: int) -> void:
+	if not visible or buttons[i].disabled or not buttons[i].visible: return
+	note = ""
+	if i==11:
+		close()
+		return
+	if i==10:
+		casting = false
+		if page:
+			page = ""
+			refresh()
+		else: photo()
+		return
+	var code: String = actions[i]
+	if code.begins_with("页"): page = code.substr(1)
+	elif code.begins_with("去"):
+		route(code.substr(1))
+		return
+	else: execute(code)
+	if visible: refresh()
+
+func execute(code: String) -> void:
+	var value := code.substr(1)
+	var life := world.player.life
+	var hours := 0.0
+	match code.left(1):
+		"聘":
+			a.work = value
+			note = "已录用，到"+Profile.JOBS[value]+"打卡上班"
+		"接":
+			a.route = value
+			a.stage = 0
+			route(target() if world.player.riding == city.cars[value] else value)
+		"购":
+			if money(-Profile.GOODS[value],value):
+				a.items.append([value,floor_point(),0,0])
+				selected = a.items.size()-1
+				city.sync()
+		"友":
+			person = int(value)
+			if not a.contacts[person]:
+				a.contacts[person] = 1
+				a.chat[person] = "你好呀，常联系！"
+			page = "聊天"
+		"聊":
+			a.contacts[person] = mini(100,a.contacts[person]+1)
+			a.chat[person] = (["刚下班，想去中山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去扎达盖河吧，记得带帐篷。"])[person]
+			hours = .15
+		"约":
+			a.guest = person
+			a.date = value
+			page = "朋友"
+			city.sync()
+		"考":
+			a.exam = int(value=="新华广场")
+			note = "考试通过！可以办理毕业。" if a.exam else "未通过，复习交通课后再试。"
+			hours = .5
+		_:
+			match code:
+				"上班":
+					if not life.can_run() or d.needs[3]<20: note = "请先吃饭、喝水或休息"
+					else:
+						a.shifts += 1
+						a.wages += pay(a.work)
+						hours = 3
+						note = "下班了，记得领取工资。"
+				"工资":
+					money(a.wages,"工资到账")
+					a.wages = 0
+				"外卖":
+					close()
+					hud.open_daily()
+				"停靠":
+					a.stage += 1
+					if a.stage == Profile.RIDES[a.route].size():
+						money(fare(a.route),a.route+"车费")
+						a.fares += 1
+						end_trip()
+					else:
+						city.sync()
+						route(target())
+				"取消": end_trip()
+				"租":
+					if money(-90,"租金"): a.lease += 72.0
+					city.sync()
+				"买":
+					if money(-1800,"买房"):
+						a.owned = true
+						a.lease = 0.0
+						city.sync()
+				"车":
+					if money(-680,"私家车"):
+						a.car = true
+						city.sync()
+				"回家":
+					var gate := Marker3D.new()
+					world.house.get_node("家").add_child(gate)
+					gate.position = Vector3(7.85,.1,2.7)
+					close()
+					await world.go(true,gate,"城市的家  ·  13 层")
+					gate.queue_free()
+				"返乡":
+					close()
+					world.go(false,null,"布袋沟  ·  去东院吃年夜饭吧")
+				"下件": selected = (selected+1)%a.items.size()
+				"移","转","色","卖":
+					var item: Array = a.items[selected]
+					if code=="移": item[1] = floor_point()
+					if code=="转": item[2] = (item[2]+1)%4
+					if code=="色": item[3] = (item[3]+1)%4
+					if code=="卖":
+						money(floori(Profile.GOODS[item[0]]*.5),"回售")
+						a.items.remove_at(selected)
+					city.sync()
+				"赴约","爽约":
+					if code=="赴约":
+						if a.date=="中山路":
+							if not money(-28,"约饭"): return
+							life.change(1,65)
+							life.change(2,50)
+						a.contacts[a.guest] = mini(100,a.contacts[a.guest]+10)
+						life.change(5,40)
+						hours = 1
+						note = CityLife.PEOPLE[a.guest]+"：今天很开心，下次再约！  好感 +10"
+					a.guest = -1
+					a.date = ""
+					city.sync()
+				"入学": a.course = 0
+				"上课":
+					note = LESSONS[a.course]
+					a.course += 1
+					hours = 1
+				"毕业": a.exam = 2
+				"钓":
+					casting = true
+					bite = Time.get_ticks_msec()+randi_range(1400,3900)
+					deadline = bite+1800
+					note = "水面很静……"
+				"提":
+					casting = false
+					var now := Time.get_ticks_msec()
+					if now>=bite and now<=deadline:
+						a.fish += 1
+						note = "钓到一尾鱼！夜市可以出售。"
+						life.change(5,12)
+					else: note = "鱼跑了，再试一次吧。"
+					hours = .3
+				"营":
+					a.camp = true
+					city.sync()
+					hud.daily.sleeping = true
+					life.change(5,20)
+					hours = 4
+					note = "在帐篷里休息了四小时"
+				"收":
+					a.camp = false
+					city.sync()
+				"夜":
+					if money(-15,"烤串"):
+						life.change(1,48)
+						life.change(5,18)
+				"鱼":
+					money(25*a.fish,"夜市卖鱼")
+					a.fish = 0
+				"年货":
+					if money(-50,"年货"):
+						a.festival = 1
+						city.sync()
+				"拜年":
+					a.festival = 2
+					a.year = floori(a.hours/168)
+					for k in [1,2,3,5]: life.change(k,100)
+					money(88,"压岁钱")
+					hours = 2
+					note = "一家人围桌吃饺子。新年快乐！收到压岁钱 ¥88"
+				"拍": photo()
+				"相册":
+					var img := Image.load_from_file("user://最近.jpg")
+					if img:
+						avatar.texture = ImageTexture.create_from_image(img)
+						page = "相册"
+				"便当":
+					if money(-12,"便当"): d.food += 1
+				"水":
+					if money(-3,"水"): d.water += 1
+	if hours:
+		world.day_night.advance_time(hours)
+		hud.daily.sleeping = false
+		if hud.daily.showtime.pending_fall: close()
+
+func floor_point() -> Vector3:
+	var p := world.house.to_local(world.player.global_position)
+	p.y = world.house.get_node("家").position.y+.008
+	return p
+
+func end_trip() -> void:
+	a.stage = 0
+	a.route = ""
+	city.sync()
+	city.atlas.clear()
+
+func _process(_dt: float) -> void:
+	if not casting: return
+	if Time.get_ticks_msec()>deadline:
+		casting = false
+		note = "错过了，鱼已脱钩。"
+		refresh()
+	elif Time.get_ticks_msec()>=bite:
+		note = "鱼漂下沉！快提竿！"
+		queue_redraw()
+
+func photo() -> void:
+	close()
+	if DisplayServer.get_name()=="headless": return
+	hud.hide()
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	hud.show()
+	var path := "user://星河_%d.jpg"%int(Time.get_unix_time_from_system()*1000)
+	if img and img.save_jpg(path,.93)==OK and DirAccess.copy_absolute(path,"user://最近.jpg")==OK:
+		hud.say("已拍照  ·  手机地图页可查看最近一张")
+	else: hud.say("照片保存失败")
