@@ -1,6 +1,6 @@
 extends SceneTree
 ## 给布袋沟拍一组固定机位的截图，存在 .godot/村子截图/，用来比对改动前后。
-## 不能加 --headless：& Godot_console.exe --path . --audio-driver Dummy --script res://工具/村子截图.gd
+## 不能加 --headless，要加 --windowed：& Godot_console.exe --path . --windowed --resolution 1600x900 --audio-driver Dummy --script res://工具/村子截图.gd
 ## 只拍某几张：-- 巷子 空地
 const SHOTS := [
 	# 名字, 村子坐标, 朝向（度，0 朝 -Z 北，正数往西转）, 俯仰（度）, 时辰, 季节（0 春 1 夏 2 秋 3 冬）, 天气（见 昼夜.gd 的 weather）
