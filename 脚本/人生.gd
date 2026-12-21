@@ -414,7 +414,7 @@ func pass_days() -> void:
 		if d > start + 1 and out.any(func(e): return e[1]): break
 	day.date = d
 	day.preview = -1
-	day.hour = 7.0
+	day.hour = 6.5 if stage() == "小学" and Story.school_day(d) else 7.0
 	var life: Dictionary = player.life.data
 	var hp := 100.0 if s.injury == "" else (55.0 if s.heal > 20 else 80.0)
 	life.needs = [hp, 82.0, 80.0, 90.0, 85.0, clampf(75.0 - s.risks[5] * 0.3, 20, 90)]

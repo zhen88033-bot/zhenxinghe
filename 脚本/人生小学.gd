@@ -122,7 +122,7 @@ func act(item: String) -> void:
 			return
 		"送":
 			d.edge = -1
-			showpiece.play("送")
+			showpiece.play("电动车" if life.s.wealth == 0 else "送")
 			await life.go_school()
 			return
 		"步行":
@@ -172,8 +172,12 @@ func after_school(item: String, d: Dictionary) -> void:
 			gain("社交",0.2)
 			d.note = "在%s家拼完一艘积木船，约好明天一起走。" % friend.n
 		"小区玩":
-			if not life.at_home():
-				await life.world.go(true,life.world.house.get_node("家楼下"),"回到小区")
+			var home = life.world.birth_home
+			var outside := Marker3D.new()
+			home.add_child(outside)
+			outside.position = Vector3(0,.15,home.plan.d+1.8)
+			await life.world.go(true,outside,"回到"+home.plan.address)
+			outside.queue_free()
 			life.day.advance_time(0.65)
 			gain("运动",0.25)
 			life.player.life.change(5,8)

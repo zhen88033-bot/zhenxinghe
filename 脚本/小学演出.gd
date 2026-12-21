@@ -108,7 +108,7 @@ func play(item: String, book := false) -> void:
 	stage.add_child(prop)
 	if not book: position = Vector2((get_viewport_rect().size.x-704)*.5,74)
 	show()
-	background(item in ["升旗","课间操","小区玩","送","步行","放学","偷偷去网吧"])
+	background(item in ["升旗","课间操","小区玩","送","电动车","步行","放学","偷偷去网吧"])
 	match item:
 		"闹钟","起床","赖床","穿衣":
 			person(0,0)
@@ -178,6 +178,17 @@ func play(item: String, book := false) -> void:
 			table(2.48,0)
 			piece(stage,Vector3(2.48,.98,0),Vector3(.77,.54,.1),"202d42")
 			piece(stage,Vector3(2.48,.98,.06),Vector3(.69,.46,.04),"6ec3dc")
+		"电动车":
+			var bike := MeshInstance3D.new()
+			bike.mesh = preload("res://脚本/街边造型.gd").new().model("电动车")
+			prop.add_child(bike)
+			piece(prop,Vector3(-.67,.82,0),Vector3(.45,.09,.33),"274054")
+			for i in 2:
+				var rider := person(-.22-.48*i,0,i==0)
+				rider.reparent(prop,false)
+				rider.position.y = (.95 if i==0 else .88)-.83*rider.scale.y
+				piece(rider.head,Vector3(0,.29,0),Vector3(.45,.3,.44),"ffb931" if i else "2a5c87",true)
+			signboard("星河小学",2.64,1.54,-.62)
 		"送":
 			var car := MeshInstance3D.new()
 			car.mesh = Models.car(Color("5983b9"),false)
@@ -202,6 +213,10 @@ func _process(dt: float) -> void:
 		var a := cast[i]
 		a.pose(PI,0,0,false,false)
 		match scene:
+			"电动车":
+				a.sit(-PI/2,.18)
+				for j in 2:
+					a.reach(j,Vector3((2*j-1)*.23,1.04-a.position.y,-.55))
 			"闹钟","起床","赖床","穿衣":
 				if i==1:
 					a.rotation.y = 1.99
@@ -261,4 +276,4 @@ func _process(dt: float) -> void:
 				var way := -1 if scene=="放学" else 1
 				a.position.x = way*(fmod(t,5.0)*1.15-2.1-i)
 				a.pose(-1.88*way,0,t*6+i,false,false,false,false,false,Vector3.FORWARD*1.5)
-	if scene=="送": prop.position.x = lerpf(-4,1,smoothstep(0,3,t))
+	if scene in ["送","电动车"]: prop.position.x = lerpf(-4,1,smoothstep(0,3,t))

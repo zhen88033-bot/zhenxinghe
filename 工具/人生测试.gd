@@ -287,6 +287,12 @@ func run() -> void:
 		check(routine.hint.contains("红灯"), "机动车放行时提示行人等灯")
 		flow.streets.elapsed += 28
 		for car in flow.cars: car.hide()
+		var passing = flow.cars[0]
+		passing.position = Vector3(center.x,0,center.y)
+		passing.show()
+		routine.check_walk(daily)
+		check(routine.hint.contains("红灯"), "变灯后仍有车占道，继续等候")
+		passing.hide()
 		routine.check_walk(daily)
 		check(routine.hint.contains("绿灯"), "机动车停稳后允许过街")
 		p.global_position += Vector3(across.x,0,across.y)*(flow.net.widths[edge>>1]/2+1.6)
@@ -346,6 +352,10 @@ func run() -> void:
 		await routine.act(item)
 		check(item in daily.done, "放学后 "+item)
 	check(life.at_home() and Story.valid(s), "回家完成作业")
+	day.date += 1
+	day.hour = 7.8
+	check(routine.recess() == "" and routine.today().done.is_empty(), "周二无升旗，前一天进度清空")
+	day.date -= 1
 	await frames(5)
 	check(not small.seated, "离开小学座位")
 	# 长到 12 岁，去上初中
