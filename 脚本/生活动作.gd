@@ -32,7 +32,7 @@ func setup(daily: Control) -> void:
 	var root := world.get_parent()
 	var yard := root.get_node("东院") as Node3D
 	# 北房后厨的双锅灶、城里 13 层的电灶。盒子比原有碰撞稍大，准星先落在这里。
-	_stove(yard,Vector3(5.48,.71,-13.355),Vector3(1.86,1.1,.95))
+	_stove(yard,Vector3(7.91,.71,-12.84),Vector3(.95,1.1,1.86))
 	_stove(world.house.get_node("家"),Vector3(11.275,.96,1.515),Vector3(.47,.3,.73))
 	for title in Life.STOPS:
 		var pt: Vector2 = panel._point(title)

@@ -66,7 +66,11 @@ func route(here: Vector2) -> PackedVector2Array:
 		return []
 	var rooms := in_front and q.y < FRONT.y
 	var kitchen := rooms and q.x >= INNER.x and q.x < 12.45 # 中间屋、后厨和东边的炕屋
-	var bedroom := rooms and q.x < INNER.x
+	var pantry := rooms and q.x < INNER.x and q.y < -12.1
+	if pantry:
+		_via(Vector2(4.45,-12.88), "从后洞洞回厨房")
+		kitchen = true
+	var bedroom := rooms and q.x < INNER.x and not pantry
 	if not bedroom:
 		if not kitchen:
 			if west:
@@ -94,7 +98,7 @@ func route(here: Vector2) -> PackedVector2Array:
 		if kitchen:
 			if q.x > 8.45: turn = clampf(q.x, 9.0, 11.3)
 			elif q.y < -11.6:
-				if absf(q.x - FRONT.x) > 0.15: _via(Vector2(FRONT.x, -12.45), "先从后厨出来")
+				if absf(q.x - FRONT.x) > 0.15: _via(Vector2(FRONT.x, -12.88), "先从后厨出来")
 			else: turn = clampf(q.x, 5.6, 7.1)
 		if not kitchen or absf(q.y - INNER.y) > 0.15:
 			_via(Vector2(turn, INNER.y), "走到隔断前往左转" if turn < 8 else "从炕屋内门出去")

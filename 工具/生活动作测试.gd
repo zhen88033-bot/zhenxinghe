@@ -52,7 +52,7 @@ func run() -> void:
 		await shot("外卖柜"+str(int(third)))
 		var stove: Node3D = acts.stoves[0]
 		var yard: Node3D = current_scene.get_node("东院")
-		await face(stove,yard.to_global(Vector3(5.48,1.05,-13.35)),1.5,Vector3(0,0,1))
+		await face(stove,yard.to_global(Vector3(7.91,1.05,-12.84)),1.5,Vector3.LEFT)
 		check(p.target == stove,"对准北房灶台 %s" % [p.target])
 		p.life.data.needs[1] = 40.0
 		if p.target: p.target.use()
