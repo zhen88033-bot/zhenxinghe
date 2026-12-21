@@ -244,16 +244,335 @@ static func avg_study(s: Dictionary) -> float:
 	for k in SUBJECTS: t += s.skills[k]
 	return t / SUBJECTS.size()
 
-## 认识的同学和老师，进初中、高中、大学时换一批
-static func new_class(s: Dictionary, rng: RandomNumberGenerator) -> void:
+## 认识的同学和老师，进初中、高中、大学时换一批。初中分科，理科、文科拆成几门课，各有各的老师；
+## 语数英里挑一位当班主任。
+static func new_class(s: Dictionary, rng: RandomNumberGenerator, junior := false) -> void:
 	s.mates.clear()
 	for i in 17:
 		var girl := rng.randf() < 0.5
 		s.mates.append({"n":person_name(rng, girl), "s":"女" if girl else "男", "f":rng.randi_range(25,55), "k":rng.randi()})
 	s.teachers.clear()
+	var used := ""
 	for sub in SUBJECTS:
-		var girl := rng.randf() < 0.6
-		s.teachers.append({"n":SURNAMES[rng.randi_range(0,SURNAMES.length()-1)] + ("老师"), "sub":sub, "t":rng.randi_range(0,3), "f":50, "s":"女" if girl else "男"})
+		var list: Array = [sub]
+		if junior and COURSES.has(sub): list = COURSES_ALL[sub]
+		for course in list:
+			var girl := rng.randf() < 0.6
+			var surname: String = SURNAMES[rng.randi_range(0,SURNAMES.length()-1)]
+			while used.contains(surname): surname = SURNAMES[rng.randi_range(0,SURNAMES.length()-1)]
+			used += surname
+			s.teachers.append({"n":surname + "老师", "sub":sub, "k":course, "t":rng.randi_range(0,3), "f":50, "s":"女" if girl else "男"})
+	s.head = rng.randi_range(0, 2 if junior else 1)
+	s.post = ""
+	s.hw = []
+	s.seat = rng.randi_range(1, 3) * 6 + rng.randi_range(0, 5)
+
+# ---------------------------------------------------------------- 初中的班级生活
+
+## 初中分科：理科、文科在初一到初三各分成哪几门
+const COURSES := {"理科":[["生物"],["物理","生物"],["物理","化学"]], "文科":[["历史","地理","道德与法治"],["历史","地理","道德与法治"],["历史","道德与法治"]]}
+const COURSES_ALL := {"理科":["物理","化学","生物"], "文科":["历史","地理","道德与法治"]}
+## 初一到初三，每天大致留几科作业
+const HOMEWORK := [3, 4, 5]
+const REBEL_WORDS := ["还算听话","有点逆反","叛逆期","跟家里顶着干"]
+
+## 初一 0、初二 1、初三（含复读）2
+static func grade_index(s: Dictionary, day: float) -> int:
+	if stage(s, day) == "初三复读": return 2
+	return clampi(int(age(s, day) - 12), 0, 2)
+
+## 这节课实际上的是哪一门：理科、文科按年级分科
+static func course_of(s: Dictionary, sub: String, day: float, n: int) -> String:
+	if not COURSES.has(sub) or stage(s, day) not in ["初中","初三复读"]: return sub
+	var list: Array = COURSES[sub][grade_index(s, day)]
+	return list[n % list.size()]
+
+## 教这门课的老师；老存档里没分科，就按大科找
+static func teacher_of(s: Dictionary, course: String) -> Dictionary:
+	for t in s.teachers:
+		if t.get("k", t.sub) == course: return t
+	for t in s.teachers:
+		if t.sub == course or (COURSES_ALL.has(t.sub) and course in COURSES_ALL[t.sub]): return t
+	return {}
+
+## 一门课算在哪项学业上：物理算理科，历史算文科，小学的科学、道德与法治也一样
+static func skill_of(s: Dictionary, course: String) -> String:
+	if course in SUBJECTS: return course
+	for k in COURSES_ALL:
+		if course in COURSES_ALL[k]: return k
+	if course == "科学": return "理科"
+	if course == "道德与法治": return "文科"
+	var t := teacher_of(s, course)
+	return t.get("sub", "语文") if t.get("sub", "") in SUBJECTS else "语文"
+
+static func head_teacher(s: Dictionary) -> Dictionary:
+	if s.teachers.is_empty(): return {}
+	return s.teachers[clampi(int(s.get("head", 0)), 0, s.teachers.size() - 1)]
+
+## 座位：第几排（0 是讲台边那排）、这一排里第几个
+static func seat_row(s: Dictionary) -> int:
+	return int(s.get("seat", 8)) / 6
+
+static func rebel_word(s: Dictionary) -> String:
+	return REBEL_WORDS[clampi(int(s.get("rebel", 0.0) / 20.0), 0, 3)]
+
+## 同学的底子，跟着种子走，考试时上下浮动
+static func mate_level(m: Dictionary, day: int) -> float:
+	return 38.0 + float(posmod(m.k, 50)) + sin(float(posmod(m.k, 997) + day)) * 7.0
+
+## 开学：九月初和二月二十日之后的头一个上学日
+static func term_start(day: int) -> bool:
+	if not school_day(day): return false
+	var d := Time.get_date_dict_from_unix_time(day * 86400)
+	return day == _first_school(d.year, 9, 1) or day == _first_school(d.year, 2, 20)
+
+static func _first_school(year: int, month: int, dd: int) -> int:
+	var day := int(Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":dd,"hour":12,"minute":0,"second":0}) / 86400)
+	while not school_day(day): day += 1
+	return day
+
+## 中考出分那天
+static func score_day(day: int) -> int:
+	var d := Time.get_date_dict_from_unix_time(day * 86400)
+	return int(Time.get_unix_time_from_datetime_dict({"year":d.year,"month":7,"day":10,"hour":12,"minute":0,"second":0}) / 86400)
+
+## 今天考不考试：「期末」「中考」或 ""。期末在一月中和七月初，中考在六月底
+static func exam_kind(s: Dictionary, day: int) -> String:
+	if not s.alive or s.pending != "" or not school_day(day): return ""
+	var st := stage(s, day)
+	var a := age(s, day)
+	var year: int = Time.get_date_dict_from_unix_time(day * 86400).year
+	var zk: bool = (st == "初中" and a >= 14.5) or (st == "初三复读" and day - s.track_start > 180)
+	if zk and day == _first_school(year, 6, 25): return "中考"
+	if st not in ["小学","初中","初三复读","高中","大学"]: return ""
+	if day == _first_school(year, 1, 15): return "期末"
+	if day == _first_school(year, 7, 5) and not zk: return "期末"
+	return ""
+
+## 有真教室的学段：亲历那天按上了几节课算
+static func room_stage(st: String) -> bool:
+	return st in ["小学","初中","初三复读"]
+
+## 期末、中考要在考场里亲历的学段
+static func exam_room(st: String) -> bool:
+	return st in ["初中","初三复读"]
+
+## 一张卷子的分：底子看这一科的学业，答对的题加分，当天困不困、心情好不好也有影响
+static func paper_score(s: Dictionary, sub: String, full: int, right: int, asked: int, state: float, rng: RandomNumberGenerator) -> int:
+	var k: float = s.skills[sub] / 100.0 * 0.92 + 0.04 + (right * 2 - asked) * 0.025 + state + rng.randfn(0, 0.035)
+	return clampi(roundi(full * k), 0, full)
+
+## 精力、心情对考试的影响
+static func state_bonus(needs: Array) -> float:
+	if needs.size() != 6: return 0.0
+	return ((needs[3] - 60.0) * 0.4 + (needs[5] - 60.0) * 0.3) / 750.0
+
+## 判卷、排名。subs 里 -1 是缺考，-2 是作弊记零分
+static func grade_exam(s: Dictionary, day: int, kind: String, subs: Dictionary) -> Dictionary:
+	var full := 150 if kind == "中考" else 100
+	var total := 0
+	for k in SUBJECTS: total += maxi(0, int(subs.get(k, -1)))
+	var pct := total * 100.0 / (full * SUBJECTS.size())
+	var rank := 1
+	for m in s.mates:
+		if mate_level(m, day) > pct: rank += 1
+	var result := {"kind":kind, "day":day, "subs":subs, "total":total, "full":full, "rank":rank, "n":s.mates.size() + 1, "seen":false}
+	result.words = exam_reaction(s, result)
+	return result
+
+## 家里看到成绩的反应
+static func exam_reaction(s: Dictionary, r: Dictionary) -> String:
+	var who := "妈妈" if at_home(s, 1) else ("爸爸" if at_home(s, 0) else "爷爷奶奶")
+	var family := family_of(s)
+	var top: bool = r.rank <= 3
+	var low: bool = r.rank > r.n * 0.7
+	if r.kind == "中考":
+		if r.total >= 600: return "%s一把抱住你，眼圈都红了" % who
+		if r.total >= 480: return "%s长出了一口气：上普高稳了" % who
+		if r.total >= 420: return "%s皱着眉头算择校费" % who
+		return "%s半天没说话，最后说：没事，路多着呢" % who
+	if top: return "爸爸难得笑了一回，说别骄傲" if family == "体制内" else "%s高兴坏了，晚上加了两个菜" % who
+	if low:
+		match family:
+			"体制内": return "爸爸把成绩单拍在桌上，一个月不许碰手机"
+			"留守": return "爷爷奶奶看不懂成绩单，只问你吃饱了没"
+			"老板": return "爸爸说大不了花钱上私立，你心里却不是滋味"
+			"进城务工","个体户","下岗再就业": return "%s叹了口气：咱家就指望你了" % who
+		return "%s看着成绩单，一晚上没给你好脸色" % who
+	return "%s看了看成绩单，说下回再加把劲" % who
+
+## 考完以后：记下成绩、按名次调座位；中考就等出分
+static func after_exam(s: Dictionary, r: Dictionary, day: int, rng: RandomNumberGenerator) -> Array:
+	s.result = r
+	s.warn = 0
+	var out := []
+	if r.kind == "中考":
+		s.score = r.total
+		s.pending = "中考"
+		s.zk_seen = false
+		remember(s, day, "参加了中考")
+		out.append(["中考考完了。七月十日出分，按 Tab 回家查分", true])
+		return out
+	s.term = r.total * 1.0 / SUBJECTS.size()
+	var line := "期末考试，总分 %d，全班第 %d 名（共 %d 人）。%s" % [r.total, r.rank, r.n, r.words]
+	out.append([line, true])
+	if r.rank == 1: remember(s, day, "期末考了全班第一")
+	elif r.rank == r.n: remember(s, day, "期末考了全班倒数第一")
+	if stage(s, day) in ["初中","初三复读"]:
+		s.seat = (1 + clampi(int((r.rank - 1) * 3.0 / r.n), 0, 2)) * 6 + rng.randi_range(0, 5)
+		out.append(["班主任按名次调了座位，下学期你坐第 %d 排" % (seat_row(s) + 1), false])
+	if r.words.contains("手机") or r.words.contains("脸色"): s.rebel = minf(100, s.get("rebel", 0.0) + 5)
+	return out
+
+## 每学期开学选班干部：看人缘、成绩、体育和班主任喜不喜欢你
+static func elect(s: Dictionary, rng: RandomNumberGenerator, day: int) -> String:
+	var head := head_teacher(s)
+	var fond: int = head.get("f", 50)
+	var best := "语文"
+	for k in SUBJECTS:
+		if s.skills[k] > s.skills[best]: best = k
+	var post := ""
+	if s.skills["社交"] >= 60 and fond >= 50 and rng.randf() < 0.6: post = "班长"
+	elif avg_study(s) >= 70 and rng.randf() < 0.6: post = "学习委员"
+	elif s.skills["运动"] >= 62 and rng.randf() < 0.6: post = "体育委员"
+	elif s.skills[best] >= 66 and rng.randf() < 0.7: post = course_of(s, best, day, 0) + "课代表"
+	var old: String = s.get("post", "")
+	s.post = post
+	if post == old: return ""
+	if post == "": return "新学期改选班干部，这回没你" if old != "" else ""
+	remember(s, day, "当上了%s" % post)
+	return "新学期改选班干部，你当上了%s" % post
+
+## 早上交作业：昨晚没写完的被点名
+static func hand_in(s: Dictionary, day: int) -> Array:
+	var hw: Array = s.get("hw", [])
+	if hw.is_empty() or int(s.get("hw_day", day)) >= day: return []
+	var missed := hw.duplicate()
+	for c in missed:
+		var t := teacher_of(s, c)
+		if not t.is_empty(): t.f = clampi(t.f - 4, 0, 100)
+	s.hw = []
+	return missed
+
+## 这节课老师留作业；初一到初三一天比一天多
+static func assign_hw(s: Dictionary, course: String, day: int) -> bool:
+	if int(s.get("hw_day", -1)) != day:
+		s.hw = []
+		s.hw_day = day
+	var cap: int = 2 if stage(s, day) == "小学" else HOMEWORK[grade_index(s, day)]
+	if course in s.hw or s.hw.size() >= cap: return false
+	s.hw.append(course)
+	return true
+
+## 一科作业要写多久（分钟）
+static func hw_minutes(s: Dictionary, course: String, day: float) -> int:
+	var t := teacher_of(s, course)
+	var strict: bool = TEACHER_TYPES[t.get("t", 1)] == "严厉"
+	if stage(s, day) == "小学": return 20
+	return 25 + grade_index(s, day) * 8 + (12 if strict else 0)
+
+## 同学里最要好的异性
+static func fond_mate(s: Dictionary) -> Dictionary:
+	var pick := {}
+	for m in s.mates:
+		if m.s != s.sex and (pick.is_empty() or m.f > pick.f): pick = m
+	return pick
+
+static func dating(s: Dictionary) -> bool:
+	return s.get("crush", {}).get("st", "") == "在一起"
+
+## 早恋被班主任发现：叫家长，一半的人就此分开
+static func caught_dating(s: Dictionary, day: int, rng: RandomNumberGenerator) -> String:
+	var c: Dictionary = s.crush
+	s.rebel = minf(100, s.get("rebel", 0.0) + 8)
+	remember(s, day, "和%s早恋被班主任发现，叫了家长" % c.n)
+	if rng.randf() < 0.5:
+		c.st = "分手"
+		c.d = day
+		return "早恋被班主任发现，叫了家长。在家里和学校的压力下，你和%s分开了" % c.n
+	return "早恋被班主任发现，叫了家长。你和%s没分开，只是更小心了" % c.n
+
+## 被叫家长：班干部撤掉，调到讲台边那排
+static func punish(s: Dictionary, day: int) -> String:
+	var words := ""
+	if s.get("post", "") != "":
+		words += "，%s也被撤了" % s.post
+		s.post = ""
+	s.seat = int(s.get("seat", 8)) % 6
+	s.rebel = minf(100, s.get("rebel", 0.0) + 6)
+	return words + "，座位调到了讲台边"
+
+## 初中的一天：班干部、早恋、叛逆期
+static func _junior_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived: bool, school: bool) -> Array:
+	var out := []
+	var a := age(s, day)
+	if school and term_start(day):
+		var w := elect(s, rng, day)
+		if w != "": out.append([w, false])
+	var post: String = s.get("post", "")
+	if school and post != "":
+		s.skills["社交"] = minf(100, s.skills["社交"] + 0.015)
+		if post == "班长": s.risks[5] = minf(100, s.risks[5] + 0.004)
+	# 早恋：先是悄悄喜欢，再是传纸条、在一起，可能被发现，也可能自己散了
+	var c: Dictionary = s.get("crush", {})
+	if a >= 12.5 and not lived and (c.is_empty() or (c.st == "分手" and day - int(c.get("d", 0)) > 150)):
+		var m := fond_mate(s)
+		if not m.is_empty() and m.f >= 55 and rng.randf() < 0.0012 + s.skills["社交"] * 0.00002:
+			s.crush = {"n":m.n, "st":"暗恋", "d":day}
+			remember(s, day, "心里悄悄喜欢上了%s" % m.n)
+			out.append(["你发现自己总是偷偷看%s" % m.n, false])
+	elif not c.is_empty() and c.st == "暗恋" and not lived and rng.randf() < 0.0015:
+		confess(s, day, 0.5)
+		if dating(s): out.append(["你和%s在一起了" % c.n, true])
+	elif dating(s):
+		s.risks[5] = maxf(0, s.risks[5] - 0.02)
+		if school and rng.randf() < 0.003: out.append([caught_dating(s, day, rng), true])
+		elif rng.randf() < 0.0015:
+			c.st = "分手"
+			c.d = day
+			remember(s, day, "和%s分手了" % c.n)
+			out.append(["你和%s分手了，难过了好一阵" % c.n, false])
+	# 叛逆期：快进时跟家里起冲突，偶尔翻墙逃课
+	var r: float = s.get("rebel", 0.0)
+	if not lived and r >= 45 and rng.randf() < (r - 35) * 0.0004:
+		var fights := ["嫌爸妈管得多，吵了一架，摔上了房门","偷偷把头发剪成了爸妈看不惯的样子","整晚锁着门不出来，饭也没吃"]
+		s.risks[5] = minf(100, s.risks[5] + 0.5)
+		out.append([_pick(rng, fights), false])
+	if not lived and school and r >= 60 and rng.randf() < 0.002:
+		s.absent += 1
+		out.append(["和同学翻墙出去上网，被班主任逮了回来", s.absent % 3 == 0])
+	return out
+
+## 表白：成不成看对方有多喜欢你
+static func confess(s: Dictionary, day: int, luck: float) -> bool:
+	var c: Dictionary = s.crush
+	var m := {}
+	for x in s.mates:
+		if x.n == c.n: m = x
+	var f: float = m.get("f", 50)
+	if randf() < clampf((f - 40.0) / 60.0, 0.05, 0.95) * (0.6 + luck * 0.8):
+		c.st = "在一起"
+		c.d = day
+		if not s.has("first_love"): s.first_love = c.n
+		remember(s, day, "初恋：和%s在一起了" % c.n if s.first_love == c.n else "和%s在一起了" % c.n)
+		return true
+	if not m.is_empty(): m.f = clampi(m.f - 5, 0, 100)
+	return false
+
+## 叛逆：十二三岁起往上走，家里管得严、爸妈不在身边、被罚的多都会更逆反；长大了慢慢回落
+static func _rebel_drift(s: Dictionary, a: float) -> void:
+	var r: float = s.get("rebel", 0.0)
+	if a >= 12 and a < 18:
+		var up := 0.05 if a < 16 else 0.015
+		if family_of(s) in ["体制内","老板"]: up += 0.02
+		var away: Array = s.get("away", [false, false])
+		if away[0] or away[1]: up += 0.015
+		if s.plan["学习"] == 2: up += 0.01
+		if dating(s): up += 0.01
+		r += up - r * 0.0015
+	elif r > 0:
+		r -= r * 0.01
+	if a >= 12 or s.has("rebel"): s.rebel = clampf(r, 0, 100)
 
 ## 中考、高考成绩，满分 750
 static func exam(s: Dictionary, rng: RandomNumberGenerator) -> int:
@@ -293,6 +612,9 @@ static func choices(s: Dictionary, day: float) -> Array:
 static func choose(s: Dictionary, code: String, day: int, rng: RandomNumberGenerator) -> String:
 	var was: String = s.pending
 	s.pending = ""
+	if was == "中考" and code != "初三复读":
+		s.erase("post")
+		s.hw = []
 	match code:
 		"高中","择校","初三复读","高三复读","中专","大学","大专","研究生","参军":
 			if code == "择校":
@@ -374,7 +696,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 	var effort: float = [1.0, 0.6, 0.2][p["学习"]]
 	# 学业：成绩是在同龄人里的位置，向努力程度对应的目标慢慢靠
 	if school and st not in ["幼儿园"]:
-		var in_class: bool = lived and st in ["小学","初中"]  # 有真教室的学段，亲历那天按上了几节课算
+		var in_class: bool = lived and room_stage(st)  # 有真教室的学段，亲历那天按上了几节课算
 		var attended: bool = not in_class or s.class_today > 0
 		if in_class:
 			effort = clampf(s.class_today / 6.0, 0.0, 1.0)
@@ -387,7 +709,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 		if attended:
 			var mood := 1.0 if s.injury == "" else 0.7
 			for k in SUBJECTS:
-				var target: float = 32.0 + 62.0 * effort + (s.skills[k] - 45.0) * 0.15
+				var target: float = 32.0 + 62.0 * effort + (s.skills[k] - 45.0) * 0.15 - (5.0 if dating(s) else 0.0)
 				var rate := 0.006 * mood * (0.0 if in_class else 1.0)
 				s.skills[k] = clampf(s.skills[k] + (target - s.skills[k]) * rate, 0, 100)
 		if not lived:
@@ -396,6 +718,24 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 		s.skills["社交"] = minf(100, s.skills["社交"] + (0.05 if lived and s.class_today > 0 else 0.02))
 		if not lived and children_day(day):
 			remember(s, day, "六一儿童节，在幼儿园和小朋友一起上台表演了节目")
+	# 初中的班级生活：班干部、早恋、叛逆期
+	if st in ["初中","初三复读"] and not s.mates.is_empty(): out.append_array(_junior_day(s, day, rng, lived, school))
+	_rebel_drift(s, a)
+	# 期末、中考：亲历的那天按考场里的卷面算，快进就按学业估
+	var kind := exam_kind(s, day)
+	if kind != "":
+		var r0: Dictionary = s.get("result", {})
+		if r0.get("day", -1) != day:
+			var subs := {}
+			var live: bool = lived and exam_room(st)
+			var paper: Dictionary = s.get("paper", {})
+			for k in SUBJECTS:
+				if live: subs[k] = int(paper.get("subs", {}).get(k, -1)) if paper.get("day", -1) == day else -1
+				else: subs[k] = paper_score(s, k, 150 if kind == "中考" else 100, 0, 0, state_bonus(s.get("_needs", [])), rng)
+			r0 = grade_exam(s, day, kind, subs)
+		var quiet: bool = not exam_room(st)
+		for e in after_exam(s, r0, day, rng): out.append([e[0], e[1] and not quiet])
+	if not lived and s.has("hw"): s.hw = []
 	# 课余
 	var r: Array = s.risks
 	var g := _age_gain(a)
@@ -499,9 +839,10 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			out.append(["%s走了。葬礼上，亲戚们都来了" % who, true])
 	# 成年后的感情和家庭
 	if a >= 22 and a < 45 and s.partner == "" and rng.randf() < 0.0006 + s.skills["社交"] * 0.000012:
-		s.partner = person_name(rng, s.sex == "男")
-		remember(s, day, "和%s在一起了" % s.partner)
-		out.append(["你和%s在一起了" % s.partner, true])
+		var again: bool = s.has("first_love") and rng.randf() < 0.2  # 很多年后又遇见了初恋
+		s.partner = s.first_love if again else person_name(rng, s.sex == "男")
+		remember(s, day, ("和初恋%s重逢，又走到了一起" if again else "和%s在一起了") % s.partner)
+		out.append([("在街上认出了初恋%s，你们又走到了一起" if again else "你和%s在一起了") % s.partner, true])
 	elif s.partner != "" and not s.married and rng.randf() < 0.0012:
 		s.married = true
 		remember(s, day, "和%s结婚了" % s.partner)
@@ -524,8 +865,8 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			out.append(["你退休了，每天领退休金 ¥%d" % s.income, true])
 	if s.pending == "":
 		var years: float = (day - s.track_start) / 365.25
-		if st == "初中" and a >= 15: s.pending = "中考"
-		elif st == "初三复读" and years >= 1: s.pending = "中考"
+		if st == "初中" and a >= 15.6: s.pending = "中考"  # 赶上中考那天的都在考场里考了，这里只兜底
+		elif st == "初三复读" and years >= 1.3: s.pending = "中考"
 		elif st in ["高中"] and years >= 3: s.pending = "高考"
 		elif st == "高三复读" and years >= 1: s.pending = "高考"
 		elif st == "中专" and years >= 3: s.pending = "中专毕业"
@@ -541,20 +882,15 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 				out.append(["%s出分了：%d 分。按 Tab 打开人生面板选择以后的路" % [s.pending, s.score], true])
 			else:
 				out.append(["毕业了。按 Tab 打开人生面板选择以后的路", true])
-		elif st in ["小学","初中","高中","大学"] and school:
-			var md: int = Time.get_date_dict_from_unix_time(day * 86400).month * 100 + Time.get_date_dict_from_unix_time(day * 86400).day
-			if md == 115 or md == 705:
-				s.term = avg_study(s)
-				s.warn = 0
-				var rank := "名列前茅" if s.term >= 85 else ("中游" if s.term >= 60 else "倒数")
-				out.append(["期末考试，平均 %d 分，在班里%s" % [int(s.term), rank], false])
-				if s.term >= 90 and not (("在%s一直名列前茅" % school_of(st)) in str(s.memories)): remember(s, day, "在%s一直名列前茅" % school_of(st))
 	# 第一天进新学校
 	for pair in [[6.0,"小学"],[3.0,"幼儿园"],[12.0,"初中"]]:
 		if a >= pair[0] and a - 1.0/365.25 < pair[0]:
 			var rng2 := RandomNumberGenerator.new()
 			rng2.seed = s.seed + int(pair[0])
-			new_class(s, rng2)
+			new_class(s, rng2, pair[1] == "初中")
+			if pair[1] == "初中":
+				var w := elect(s, rng2, day)
+				if w != "": out.append([w.replace("新学期改选班干部，", "开学选班干部，"), false])
 			remember(s, day, "第一天去%s，背着新书包" % SCHOOLS[pair[1]])
 			out.append(["你开始上%s了" % SCHOOLS[pair[1]], true])
 	# 寿命
@@ -622,6 +958,23 @@ static func valid(s: Variant) -> bool:
 	if s.has("family") and not (s.family is String and FAMILIES.has(s.family)): return false
 	for key in ["first_view", "first_word", "first_steps"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false
+	# 初中的班级生活也是后加的
+	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,
+		"crush":TYPE_DICTIONARY,"first_love":TYPE_STRING,"paper":TYPE_DICTIONARY,"result":TYPE_DICTIONARY,"zk_seen":TYPE_BOOL}
+	for k in extra:
+		if s.has(k) and typeof(s[k]) != extra[k]: return false
+	if int(s.get("head", 0)) < 0 or int(s.get("seat", 0)) < 0 or int(s.get("seat", 0)) > 47 or s.get("post", "").length() > 10: return false
+	var rebel: float = s.get("rebel", 0.0)
+	if not is_finite(rebel) or rebel < 0 or rebel > 100 or s.get("hw", []).size() > 12 or s.get("first_love", "").length() > 12: return false
+	for c in s.get("hw", []):
+		if not c is String: return false
+	var crush: Dictionary = s.get("crush", {})
+	if not crush.is_empty() and (not crush.get("n") is String or crush.get("st") not in ["暗恋","在一起","分手"]): return false
+	for key in ["paper", "result"]:
+		var subs = s.get(key, {}).get("subs", {})
+		if not subs is Dictionary or subs.size() > 5: return false
+		for k in subs:
+			if not k is String or not subs[k] is int: return false
 	if s.has("away"):
 		if not s.away is Array or s.away.size() != 2 or not s.away[0] is bool or not s.away[1] is bool: return false
 	for x in s.risks:

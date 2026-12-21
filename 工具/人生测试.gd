@@ -89,6 +89,267 @@ func logic() -> void:
 		a.pending = ""
 		b.pending = ""
 	check(b.risks[0] + b.risks[1] > a.risks[0] + a.risks[1] + 20, "重口熬夜攒下更多隐患")
+	junior_logic()
+
+## 初中的规则：分科老师、班主任、座位、班干部、作业、早恋、叛逆、期末和中考
+func junior_logic() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var s := Story.born(21, 20000)
+	Story.new_class(s, rng, true)
+	var courses := []
+	for t in s.teachers: courses.append(t.k)
+	check(s.teachers.size() == 9 and "物理" in courses and "道德与法治" in courses, "初中分科，九门课九位老师")
+	check(Story.head_teacher(s).k in ["语文","数学","英语"], "班主任是语数英老师")
+	var d0 := 20000 + int(13.4 * 365.25)
+	check(Story.course_of(s, "理科", d0, 0) in ["物理","生物"], "初二的理科是物理、生物")
+	check(Story.skill_of(s, "化学") == "理科" and Story.skill_of(s, "历史") == "文科", "分科记在理科、文科学业上")
+	# 作业：留了不写，第二天交不上被点名，老师好感降
+	var day := 20000 + int(12.5 * 365.25)
+	while not Story.school_day(day): day += 1
+	Story.assign_hw(s, "数学", day)
+	Story.assign_hw(s, "英语", day)
+	check(s.hw.size() == 2, "老师留了两科作业")
+	var math := Story.teacher_of(s, "数学")
+	var f0: int = math.f
+	var missed := Story.hand_in(s, day + 1)
+	check(missed.size() == 2 and s.hw.is_empty() and math.f < f0, "没写完的作业第二天被点名")
+	for i in 9: Story.assign_hw(s, "课%d" % i, day + 2)
+	check(s.hw.size() == Story.HOMEWORK[0], "初一一天最多 %d 科作业" % Story.HOMEWORK[0])
+	# 期末和中考的日子
+	var y: int = Time.get_date_dict_from_unix_time(day * 86400).year
+	var finals := -1
+	for d in range(day, day + 400):
+		if Story.exam_kind(s, d) == "期末":
+			finals = d
+			break
+	check(finals > 0 and Story.school_day(finals), "一年里有期末考试日")
+	var r := Story.grade_exam(s, finals, "期末", {"语文":95,"数学":98,"英语":96,"理科":97,"文科":99})
+	check(r.total == 485 and r.rank <= 3, "期末高分排在前头")
+	var out := Story.after_exam(s, r, finals, rng)
+	check(Story.seat_row(s) == 1 and out[0][1], "考得好，调到第二排；期末是要停下来的大事")
+	var low := Story.grade_exam(s, finals, "期末", {"语文":-1,"数学":20,"英语":-2,"理科":30,"文科":10})
+	check(low.total == 60 and low.rank == low.n, "缺考、作弊记零分，排倒数")
+	var z := Story.born(5, 20000)
+	z.born = 20000
+	var zk := -1
+	for d in range(20000 + int(14.4 * 365.25), 20000 + int(15.6 * 365.25)):
+		if Story.exam_kind(z, d) == "中考":
+			zk = d
+			break
+	check(zk > 0 and Time.get_date_dict_from_unix_time(zk * 86400).month == 6, "十五岁那年六月底中考")
+	var zr := Story.grade_exam(z, zk, "中考", {"语文":120,"数学":130,"英语":110,"理科":100,"文科":90})
+	Story.after_exam(z, zr, zk, rng)
+	check(z.pending == "中考" and z.score == 550 and not z.zk_seen, "中考考完等出分")
+	check(Story.score_day(zk) > zk, "七月十日出分")
+	# 班干部、早恋、叛逆
+	s.skills["社交"] = 90.0
+	s.skills["运动"] = 90.0
+	Story.head_teacher(s).f = 70
+	var posts := {}
+	for i in 30:
+		s.post = ""
+		Story.elect(s, rng, day)
+		posts[s.post] = true
+	check(posts.has("班长") and posts.size() >= 2, "人缘好、体育好能当班干部")
+	s.post = "班长"
+	var w := Story.punish(s, day)
+	check(s.post == "" and Story.seat_row(s) == 0 and w.contains("撤"), "叫家长撤了班干部，调到第一排")
+	var m: Dictionary = s.mates[0]
+	for x in s.mates:
+		if x.s != s.sex: m = x
+	m.f = 100
+	s.crush = {"n":m.n, "st":"暗恋", "d":day}
+	check(Story.confess(s, day, 0.6) and Story.dating(s) and s.first_love == m.n, "表白成了，记作初恋")
+	var caught := Story.caught_dating(s, day, rng)
+	check(caught.contains("叫了家长") and s.rebel >= 8, "早恋被发现，叫了家长")
+	var calm := Story.born(30, 20000)
+	var strict := Story.born(30, 20000)
+	strict.family = "体制内"
+	for d in range(20000 + 12 * 365, 20000 + 15 * 365):
+		Story._rebel_drift(calm, Story.age(calm, d))
+		Story._rebel_drift(strict, Story.age(strict, d))
+	check(strict.rebel > calm.rebel and calm.rebel > 15, "十二三岁起逆反，家里管得严更厉害")
+	check(Story.valid(s) and Story.valid(z), "初中的新档案字段合法")
+	var bad := s.duplicate(true)
+	bad.crush = {"n":"某人", "st":"结婚"}
+	check(not Story.valid(bad), "早恋状态乱写的存档不认")
+
+## 初中的演出：起立、分科老师、巡视、班主任在后门、传纸条、留作业、期末考场、回家写作业、查中考成绩、爸妈数落
+func junior_scenes(room: Node3D) -> void:
+	var s: Dictionary = life.s
+	var day: DayNight = ui.day_night
+	s.born = day.date - int(13.4 * 365.25)  # 初二：理科分出物理
+	Story.new_class(s, RandomNumberGenerator.new(), true)
+	s.seat = 7
+	life._restored()
+	await frames(5)
+	check(room.my_seat == 7 and room.chart != null and room.chart.text.contains(s.name), "按班主任排的座位坐，后墙贴着座位表")
+	room.mates.clear()
+	day.hour = 8.9
+	for i in 60:
+		if not room.mates.is_empty(): break
+		await physics_frame
+	room.sit()
+	day.hour = 8.93
+	await frames(3)
+	check(room.period == 1 and room._rise_t > 0, "上课铃响，全班起立")
+	var standing := 0
+	for m in room.mates:
+		if m[0].position.y > -0.05: standing += 1
+	check(standing == room.mates.size(), "同学们都站起来了")
+	await shot("起立")
+	await frames(120)
+	check(room._rise_t <= 0 and room.teacher_info.has("k"), "坐下上课，分科老师来了")
+	room.start_patrol()
+	await frames(90)
+	check(room._teacher_state == "巡视" and room._teacher_pos.x > -room.half + 1.6, "老师下讲台巡视")
+	await shot("巡视")
+	room.teacher_info = {"n":"代课老师", "t":1, "f":50}
+	room._head_peek(30.0)
+	check(room.head_watching() and room.head.visible, "班主任在后门窗外往里看")
+	_turn_to(room, room.head.global_position + Vector3(0, 1.4, 0))  # 坐着扭头往后门看
+	await frames(3)
+	await shot("班主任后门")
+	room._look = Vector2.ZERO
+	room._head_leave()
+	# 传纸条给喜欢的人
+	var love: Array = []
+	for m in room.mates:
+		if m[1].s != s.sex: love = m
+	love[1].f = 100
+	s.crush = {"n":love[1].n, "st":"暗恋", "d":day.date}
+	room._teacher_state = "板书"
+	room._route.clear()
+	room._teacher_t = 99.0
+	room._note()
+	await frames(25)
+	_turn_to(room, room.note.global_position)
+	await frames(2)
+	check(room.note.visible, "纸条在空中飞")
+	await shot("传纸条")
+	room._look = Vector2.ZERO
+	await frames(60)
+	check(Story.dating(s), "纸条传到了，在一起了")
+	room._teacher_t = 0.0
+	# 下课：老师留作业，讲台上摞起作业本
+	s.hw = []
+	room.key(KEY_SPACE)
+	await frames(10)
+	check(not s.hw.is_empty() and s.hw_day == day.date, "下课前老师留了作业")
+	check(room.stacks[0].visible, "讲台上摞起作业本")
+	room.key(KEY_E)
+	await frames(5)
+	# 期末考场
+	var d := day.date + 1
+	while Story.exam_kind(s, d) != "期末": d += 1
+	day.date = d
+	s.last = d - 1
+	day.hour = 7.6
+	life._restored()
+	await frames(5)
+	check(room.exam == "期末", "今天期末考试")
+	var at: Vector3 = room.seats[room.my_seat]
+	p.global_position = room.room.to_global(Vector3(at.x + 0.6, 0.3, at.z + 0.95))
+	day.hour = 7.95
+	await frames(10)
+	room.sit()
+	for k in Story.SUBJECTS.size():
+		day.hour = Story.PERIODS[k] + 0.02
+		await frames(5)
+		if k == 0:
+			check(room._board.text.begins_with("期末考试") and room.papers[room.my_seat].visible, "黑板写着期末考试，桌上摆着卷子")
+			await shot("期末考场")
+		for q in room.EXAM_Q["期末"]:
+			await frames(2)
+			if not room.question.is_empty(): room.key(KEY_1 + room.question.answer)
+		room.key(KEY_SPACE)
+		await frames(5)
+	check(s.result.get("day", -1) == d and s.result.total > 0, "五科考完当场判卷")
+	check(room._board.text.begins_with("期末成绩") and room.head.visible, "班主任进来念名次")
+	await look_at(room.room.to_global(Vector3(-room.half + 0.2, 1.7, room.mid)))
+	await shot("期末成绩")
+	room.stand_up()
+	p.life.data.needs = [100.0, 90.0, 90.0, 95.0, 90.0, 80.0]  # 考了一整天，补足精力，免得回家路上睡着
+	day.date += 1
+	day.hour = 7.0
+	await frames(10)
+	check(s.term > 0 and s.result.kind == "期末", "期末成绩记下了")
+	# 拿成绩单给爸妈看
+	for i in 1500:  # 考了一整天累倒了，先等爬起来
+		if not p.locked: break
+		await physics_frame
+	await life.go_home()
+	for i in 300:
+		if life.at_home() and not p.locked: break
+		await physics_frame
+	await frames(10)
+	check(life.at_home() and life.home_scenes.visible, "回到家，床尾摆着书桌")
+	var who := 1 if life.family[1].visible else 0
+	life._talk(who)
+	check(s.result.seen and life.home_scenes._gesture != "", "把成绩单递给爸妈，爸妈有反应")
+	await frames(200)
+	# 自己坐到书桌前写作业，一题一题落笔
+	s.hw = ["数学","物理"]
+	s.hw_day = day.date
+	day.hour = 18.0
+	life.home_scenes.refresh()
+	check(life.home_scenes.books[1].visible and life.home_scenes.desk_spot.collision_layer == 2, "桌上摞着两本作业，能坐下写")
+	await look_at(life.home_scenes.to_global(Vector3(0, 0.75, 0)))
+	await shot("书桌")
+	life.home_scenes._sit_homework()
+	check(life.home_scenes.busy == "作业" and p.locked and not life.home_scenes.question.is_empty(), "坐到书桌前，本子上是一道题")
+	var hour0: float = day.hour
+	for k in 2:
+		life.handle(_key(KEY_1 + life.home_scenes.question.answer))
+		await frames(20)
+		if k == 0: await shot("写作业")
+		for i in 300:
+			if life.home_scenes._write_t < 0 or life.home_scenes.busy == "": break
+			await physics_frame
+	check(s.hw.is_empty() and not p.locked and day.hour > hour0 + 0.5, "两科作业写完，时间也过去了")
+	# 叛逆：爸妈数落
+	await frames(200)
+	s.rebel = 50.0
+	s.injury = ""
+	life._talk(who)
+	check(life.home_scenes._gesture == "数落" and s.rebel < 50, "叛逆期，说两句爸妈就数落起来")
+	await frames(200)
+	# 中考出分：快进到七月十日，自己走到书桌前用电脑查
+	var zk := day.date
+	var zr := Story.grade_exam(s, zk, "中考", {"语文":120,"数学":130,"英语":118,"理科":125,"文科":110})
+	Story.after_exam(s, zr, zk, RandomNumberGenerator.new())
+	life.open()
+	check("查分" in life.actions, "面板里能等到出分那天")
+	life.run("查分")
+	await frames(30)
+	check(day.date >= Story.score_day(zk) and life.home_scenes.score_ready() and life.home_scenes.laptop_spot.collision_layer == 2, "七月十日，书桌上的电脑能查分")
+	life.home_scenes._sit_score()
+	for i in 7: life.handle(_key(KEY_SPACE))
+	await frames(5)
+	await shot("查分")
+	check(s.zk_seen and life.home_scenes.screen.text.contains("603"), "一科一科查到总分 603")
+	life.handle(_key(KEY_E))
+	check(not p.locked and life.home_scenes.busy == "", "查完起身，自己走开")
+	life._talk(who)
+	check(s.result.told and life.home_scenes._gesture == "欢呼", "告诉爸妈考了 603，爸妈举起手来")
+	await frames(200)
+	s.result = {}
+	s.erase("crush")
+	s.rebel = 0.0
+
+## 坐在座位上扭头看某处
+func _turn_to(room: Node3D, target: Vector3) -> void:
+	var to := target - p.eye()
+	room._look.x = clampf(wrapf(atan2(-to.x, -to.z) - room._yaw, -PI, PI), -1.95, 1.95)
+	room._look.y = clampf(atan2(to.y, Vector2(to.x, to.z).length()) + 0.06, -0.6, 0.5)
+	room._camera()
+
+func _key(code: int) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
 
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
@@ -556,6 +817,7 @@ func run() -> void:
 	room.key(KEY_E)
 	await frames(5)
 	check(not room.seated and not p.locked, "起身离开座位")
+	await junior_scenes(room)
 	# 中考分流
 	s.pending = "中考"
 	s.score = 600
