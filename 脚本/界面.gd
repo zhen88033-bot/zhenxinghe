@@ -69,6 +69,7 @@ func _ready() -> void:
 	_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feedback.anchor_top = 0.12
 	_feedback.anchor_bottom = 0.12
+	_feedback.modulate.a = 1.0
 	_feedback.hide()
 	var resume := Saves.pending
 	if resume:
@@ -147,6 +148,7 @@ func _pillow_navigation() -> void:
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
+	_fit($地名)
 	_msg_t = sec
 
 func toggle_map() -> void:
@@ -189,11 +191,18 @@ func _notification(what: int) -> void:
 		else: _pause(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused: _pause(true)
 
+## 字条按字数收放，始终居中
+func _fit(label: Label) -> void:
+	var half := ceilf(label.get_minimum_size().x * 0.5)
+	label.offset_left = -half
+	label.offset_right = half
+
 func _report(message: String) -> void:
 	if get_tree().paused:
 		settings.tell(message)
 	else:
 		_feedback.text = message
+		_fit(_feedback)
 		_feedback.show()
 		_feedback_time = 3.0
 
@@ -353,6 +362,7 @@ func _process(dt: float) -> void:
 			if not car.pedal: $仪表.text += ("电量" if car.model == "共享电动车" else "油量")+" %d%%　"%ceili(car.fuel)
 			$仪表.text += "O 救援／停车"
 			if car is DawnJet: $仪表.text += "\n" + car.jet_display()
+		_fit($仪表)
 	_help_t -= dt
 	_msg_t -= dt
 	var k := 1 - exp(-dt * 4)
