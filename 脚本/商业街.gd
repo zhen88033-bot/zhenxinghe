@@ -5,7 +5,7 @@ const STORES := {
 	"便利店":["13756b","零食","饮料","洗漱包"],
 	"超市":["b34937","选便当","选矿泉水","结账","推车"],
 	"饭店":["a64329","点菜","用餐"],
-	"医院":["247d94","诊疗","买药","服药"],
+	"便民药房":["247d94","医院导航","买药","服药"],
 	"加油站":["23659c","加油","补给"],
 	"汽修店":["80502c","修车","喷漆","改装"],
 	"银行":["22566a","存钱","取钱","余额"],
@@ -15,7 +15,7 @@ const STORES := {
 	"商场":["963f68","购物","上楼"],
 	"火车站":["385277","买票","候车","乘车"]
 }
-const PRICE := {"零食":6,"饮料":3,"洗漱包":5,"点菜":16,"诊疗":25,"买药":8,
+const PRICE := {"零食":6,"饮料":3,"洗漱包":5,"点菜":16,"买药":8,
 	"加油":12,"补给":14,"修车":15,"喷漆":10,"改装":45,"开房":20,"购物":12,
 	"美食街":18,"上网":3,"游戏":6,"存钱":10,"租房":30,"买房":300,"装修":40,"买票":8}
 const PanelScript := preload("res://脚本/生活面板.gd")
@@ -114,6 +114,9 @@ func use_service(action: String) -> void:
 func transact(action: String) -> String:
 	var life := player.life
 	var d := life.data
+	if action == "医院导航":
+		daily.atlas.navigate(daily.atlas.places["附属医院"],"附属医院")
+		return "已导航至附属医院门诊"
 	if action in ["上楼","下楼"]:
 		escalator(action == "上楼")
 		return "商场 · "+action
@@ -168,12 +171,12 @@ func transact(action: String) -> String:
 			life.change(2,35)
 			life.change(3,25)
 			hours = 0.5
-		"诊疗","服药":
+		"服药":
+			if d.get("story",{}).get("injury","") != "" or not d.get("visit",{}).is_empty(): return "请到附属医院完成诊疗"
 			if d.needs[0] >= 100: return "身体健康，无需治疗"
-			if action == "服药":
-				if not d.medicine: return "请先买药"
-				d.medicine -= 1
-			life.change(0,100 if action == "诊疗" else 30)
+			if not d.medicine: return "请先买药"
+			d.medicine -= 1
+			life.change(0,30)
 			message = "健康恢复至 %d" % d.needs[0]
 		"买药":
 			if d.medicine >= 9: return "药盒已满"
