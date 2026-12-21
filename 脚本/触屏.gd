@@ -48,7 +48,7 @@ func _process(_dt: float) -> void:
 			_reset()
 		return
 	show()
-	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, _acting()]
+	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, hud.daily.showtime.action, player.life.data.enabled]
 	if state == next: return
 	if _acting(): _reset()
 	state = next
@@ -57,7 +57,9 @@ func _process(_dt: float) -> void:
 	var right := size.x-135
 	var bottom := size.y-130
 	if _acting():
-		_add(SKIP,"跳过",right,bottom,124)
+		var fishing: bool = hud.daily.showtime.action == "钓鱼"
+		_add(SKIP,"收竿" if fishing else "跳过",right,bottom,124)
+		if fishing: _add(KEY_E,"提竿",right-150,bottom,124)
 		queue_redraw()
 		return
 	_add(KEY_ESCAPE,"设置",100,84)
@@ -71,7 +73,11 @@ func _process(_dt: float) -> void:
 		_add(MORE,"收起" if more else "更多",336,84)
 		if hud.dream.state == Dream.AWAKE:
 			_add(KEY_Y,"手机",454,84)
-			if not player.riding and not player.flying: _add(KEY_I,"生活",572,84)
+			if not player.riding and not player.flying:
+				_add(KEY_I,"生活",572,84)
+				if player.life.data.enabled:
+					_add(KEY_1,"吃饭",690,84)
+					_add(KEY_2,"喝水",808,84)
 		var air := player.flying or player.riding is SkyFalcon
 		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else "跳跃"),right,bottom,124)
 		_add(KEY_V,"视角",right-294,bottom)

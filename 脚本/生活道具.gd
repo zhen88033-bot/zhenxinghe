@@ -70,3 +70,47 @@ func _ready() -> void:
 	var drops := _item("水花")
 	for i in 10:
 		_piece(drops,Vector3(sin(i*4.1)*.14,-.025*i,cos(i*2.7)*.06),Vector3(.012,.029,.012),"80e6eb",true)
+	# 做饭：锅铲、手里的炒锅、茶杯和热气
+	var spatula := _item("锅铲")
+	_piece(spatula,Vector3(0,.12,0),Vector3(.022,.24,.022),"6a4630",true)
+	_piece(spatula,Vector3(0,-.03,0),Vector3(.012,.1,.012),"b4b8bb",true)
+	_piece(spatula,Vector3(0,-.1,.015),Vector3(.085,.07,.006),"b4b8bb").rotation.x = .5
+	var wok := _item("炒锅")
+	_piece(wok,Vector3.ZERO,Vector3(.32,.07,.32),"26241f",true)
+	_piece(wok,Vector3(0,.038,0),Vector3(.25,.012,.25),"d8963d",true)
+	for i in 5:
+		_piece(wok,Vector3(sin(i*2.3)*.07,.05,cos(i*1.7)*.07),Vector3(.035,.02,.035),"72ac51" if i%2 else "eb863d",true)
+	_piece(wok,Vector3(.26,.03,0),Vector3(.2,.025,.03),"3a2a20").rotation.z = .2
+	var cup := _item("茶杯")
+	_piece(cup,Vector3.ZERO,Vector3(.07,.085,.07),"f2ead8",true)
+	_piece(cup,Vector3(0,.037,0),Vector3(.058,.006,.058),"b5732d",true)
+	_piece(cup,Vector3(.045,0,0),Vector3(.02,.05,.012),"f2ead8")
+	var steam := _item("热气")
+	for i in 7:
+		_piece(steam,Vector3(sin(i*2.1)*.06,.06*i,cos(i*1.3)*.05),Vector3(.03+.006*i,.03,.03+.006*i),"f4f6f8",true)
+	# 钓鱼：竿沿 +Y 伸出，原点在握把。线是单位长度，按需拉伸。
+	var rod := _item("鱼竿")
+	_piece(rod,Vector3(0,.1,0),Vector3(.034,.26,.034),"a8643a",true)
+	_piece(rod,Vector3(0,.02,0),Vector3(.06,.05,.06),"2f3438",true)
+	_piece(rod,Vector3(0,1.15,0),Vector3(.014,1.9,.014),"283a46",true)
+	_piece(rod,Vector3(.03,.05,0),Vector3(.05,.05,.05),"b4b8bb",true).rotation.z = PI/2
+	var line := _item("鱼线")
+	_piece(line,Vector3(0,.5,0),Vector3(.004,1,.004),"e9eef0",true)
+	var float_ := _item("浮漂")
+	_piece(float_,Vector3(0,.04,0),Vector3(.07,.08,.07),"f0f0e8",true)
+	_piece(float_,Vector3(0,.11,0),Vector3(.045,.07,.045),"e3402e",true)
+	var fish := _item("鱼")
+	_piece(fish,Vector3.ZERO,Vector3(.06,.24,.035),"9fb6c0",true)
+	_piece(fish,Vector3(0,-.14,0),Vector3(.075,.05,.012),"7c949f").rotation.z = PI/4
+	_piece(fish,Vector3(0,.06,.016),Vector3(.012,.012,.006),"1b2231",true).rotation.x = PI/2
+
+## 线从 a 拉到 b，两点都在旅人的局部坐标里。
+func stretch(title: String, a: Vector3, b: Vector3) -> void:
+	var n: Node3D = items[title]
+	var dir := b - a
+	if dir.length() < .001:
+		n.hide()
+		return
+	n.show()
+	n.position = a
+	n.basis = Basis(Quaternion(Vector3.UP,dir.normalized()))*Basis.from_scale(Vector3(1,dir.length(),1))
