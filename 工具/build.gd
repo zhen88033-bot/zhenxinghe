@@ -562,14 +562,14 @@ func _ui() -> void:
 		row.offset_bottom = 20
 		u.add_child(row)
 	u.add_child(_label("仪表", 21, 0.78, 40, f))
-	for k in [["暂停", Color(0.02, 0.024, 0.05, 0.6), "已暂停", "点击继续　　按 Q 退出"], ["幕布", Color(0.02, 0.024, 0.05), "布 袋 沟 村", "呼和浩特市 · 和林格尔县 · 舍必崖乡"]]:
+	for k in [["暂停", Color(0.02, 0.024, 0.05, 0.6), "已暂停", "点击继续　　按 Q 退出"]]:
 		var r := ColorRect.new()
 		r.name = k[0]
 		r.color = k[1]
 		r.anchor_right = 1
 		r.anchor_bottom = 1
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r.visible = k[0] == "幕布"
+		r.visible = false
 		r.add_child(_label("大字", 46, 0.46, 80, f))
 		r.add_child(_label("小字", 18, 0.54, 40, f))
 		r.get_child(0).text = k[2]

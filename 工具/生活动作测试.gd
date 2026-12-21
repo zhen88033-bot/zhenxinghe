@@ -42,7 +42,6 @@ func run() -> void:
 	var day: DayNight = ui.day_night
 	day.running = false
 	day.hour = 13
-	ui.get_node("幕布").hide()
 	for i in 40: await physics_frame
 	for third in [false,true]:
 		p.third_person = third

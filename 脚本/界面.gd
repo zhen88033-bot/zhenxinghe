@@ -38,7 +38,6 @@ func _ready() -> void:
 		add_child(daily)
 		daily.setup(atlas)
 		daily.closed.connect(_pause.bind(false))
-		move_child(daily, $幕布.get_index())
 		add_child(metro)
 		metro.setup(travel,atlas)
 		var shops := preload("res://脚本/商业街.gd").new()
@@ -50,7 +49,7 @@ func _ready() -> void:
 		transport.setup(travel,atlas,traffic)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
-		move_child(atlas, $幕布.get_index())
+		move_child(atlas, -1)
 		move_child(atlas.guide, atlas.get_index())
 		if settings.mobile(): add_child(preload("res://脚本/触屏.gd").new())
 		add_child(phone)
@@ -102,14 +101,10 @@ func _ready() -> void:
 			_autosave_due = true)
 	_help(12)
 	_pause(false)
-	$幕布.visible = true
-	var tw := create_tween()
-	tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	tw.tween_interval(0.35 if resume else 0.8)
-	tw.tween_property($幕布, "modulate:a", 0.0, 1.25)
-	tw.tween_callback($幕布.hide)
 	if not resume:
-		tw.tween_interval(1.8)
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+		tw.tween_interval(3.85)
 		tw.tween_callback(_first_night)
 
 func _first_night() -> void:
@@ -288,16 +283,6 @@ func _load_game() -> void:
 		daily._route(player.life.data.job,true)
 	settings.change("running", day_night.running)
 	_help(8)
-	if $幕布.visible:
-		if dream.state == Dream.DREAMING:
-			$幕布/大字.text = "梦 里"
-			$幕布/小字.text = "布袋沟村"
-		elif travel and travel.in_city:
-			$幕布/大字.text = "呼 和 浩 特"
-			$幕布/小字.text = day_night.clock()
-		elif travel and player.global_position.length() > 1500:
-			$幕布/大字.text = "旷 野"
-			$幕布/小字.text = day_night.clock()
 
 func open_daily() -> void:
 	get_tree().paused = true

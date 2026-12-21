@@ -44,7 +44,6 @@ func run() -> void:
 	var shop: Node3D = s.rooms["便利店"]
 	if OS.has_environment("STREET_CAPTURE"):
 		ui.day_night.hour = 12
-		ui.get_node("幕布").hide()
 		for place in ["广场","便利店"]:
 			var at := Vector3(16,0.1,9) if place=="广场" else Vector3(0,0.1,3.8)
 			p.global_position = shop.to_global(at)

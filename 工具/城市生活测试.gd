@@ -51,7 +51,6 @@ func run() -> void:
 	check(phone.visible and paused,"手机入口")
 	await process_frame
 	if DisplayServer.get_name()!="headless":
-		ui.get_node("幕布").hide()
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://.godot/手机.png")
 		phone.photo()

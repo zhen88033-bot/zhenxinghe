@@ -33,7 +33,6 @@ func run() -> void:
 	check(paused and panel.opened and panel.home and panel.stop == "东院大门","开局在家打开生活面板")
 	print("出生点 ",p.position," 补给点 ", panel.stop, " 画布 ", panel.size)
 	if OS.has_environment("LIFE_CAPTURE"):
-		ui.get_node("幕布").hide()
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://.godot/life.png")
 	var acts = panel.actions

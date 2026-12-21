@@ -26,7 +26,6 @@ func run() -> void:
 	var day: DayNight = ui.day_night
 	day.running = false
 	day.hour = 12
-	ui.get_node("幕布").hide()
 	for k in 12: await physics_frame
 	var start := p.position
 	var key := InputEventKey.new()

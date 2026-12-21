@@ -21,7 +21,6 @@ func run():
 	await scene_changed
 	await physics_frame
 	var hud = current_scene.get_node("界面")
-	hud.get_node("幕布").hide()
 	var m = hud.metro
 	var t: Travel = hud.travel
 	var p := t.player
