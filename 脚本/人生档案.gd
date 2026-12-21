@@ -597,6 +597,13 @@ static func valid(s: Variant) -> bool:
 	if s.name.length() > 12 or s.wealth < 0 or s.wealth > 2 or s.body < 0 or s.body > 100: return false
 	if s.risks.size() != 7 or s.kin.size() != 2 or s.kin_alive.size() != 2: return false
 	# 家庭类型和不在身边的家人是后加的，老存档里可以没有
+	if s.has("primary"):
+		var primary = s.primary
+		if not primary is Dictionary or not primary.get("date") is int or not primary.get("edge") is int: return false
+		if not primary.get("done") is Array or not primary.get("note") is String: return false
+		if primary.done.size() > 32 or primary.note.length() > 120: return false
+		for task in primary.done:
+			if not task is String: return false
 	if s.has("family") and not (s.family is String and FAMILIES.has(s.family)): return false
 	for key in ["first_view", "first_word", "first_steps"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false

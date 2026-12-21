@@ -242,15 +242,50 @@ func run() -> void:
 		await physics_frame
 	check(life.at_home(), "四点半家长接回了家")
 	# 7 岁上小学二年级
+	await frames(100)
 	day.date += 1
-	while not Story.school_day(day.date): day.date += 1
+	while not Story.school_day(day.date) or not life.schoolday.monday(): day.date += 1
 	s.born = day.date - int(7.3 * 365.25)
 	s.last = day.date - 1
-	day.hour = 7.6
+	day.hour = 6.5
 	life._restored()
-	await frames(5)
+	await frames(12)
 	check(life.stage() == "小学", "7 岁上小学")
-	await go_school()
+	var routine = life.schoolday
+	var daily: Dictionary = routine.today()
+	check("铃响" in daily.done, "在家听见上学闹钟")
+	p.life.data.needs[1] = 30.0
+	life.open()
+	life.run("上学日")
+	for action in ["起床","穿衣","早饭"]:
+		check("学"+action in life.actions, "早晨 "+action)
+		life.run("学"+action)
+	check(p.life.data.needs[1]>60 and Story.valid(s), "吃完早饭，档案有效")
+	await routine.act("步行")
+	await frames(10)
+	var flow = ui.travel.get_node("街上")
+	var edge: int = daily.edge
+	check(edge>=0 and flow.streets.lights.has(edge), "步行到有倒计时信号的斑马线")
+	if edge>=0 and flow.streets.lights.has(edge):
+		var light: Dictionary = flow.streets.lights[edge]
+		var center: Vector2 = flow._start(edge^1)-flow._direction(edge)*11
+		var across: Vector2 = flow._direction(edge).orthogonal()
+		across *= signf(across.dot(routine.gate_pos(flow)-center))
+		var start: Vector3 = p.global_position
+		flow.streets.elapsed = light.axis*24
+		routine.check_walk(daily)
+		check(routine.hint.contains("红灯"), "机动车放行时提示行人等灯")
+		flow.streets.elapsed += 28
+		for car in flow.cars: car.hide()
+		routine.check_walk(daily)
+		check(routine.hint.contains("绿灯"), "机动车停稳后允许过街")
+		p.global_position += Vector3(across.x,0,across.y)*(flow.net.widths[edge>>1]/2+1.6)
+		routine.check_walk(daily)
+		p.global_position += p.global_position-start
+		routine.check_walk(daily)
+		check(daily.edge == -1 and daily.note.contains("安全过街"), "走完斑马线")
+	await routine.act("送")
+	await frames(10)
 	var small: Node3D = life.classroom
 	check(small.small and small.enabled, "小学教室挂出来了")
 	check(small.class_title() == "二年级（1）班" and small._sign and small._sign.text == "二年级（1）班", "二年级（1）班的门牌")
@@ -261,12 +296,16 @@ func run() -> void:
 	p.global_position = small.room.to_global(Vector3(at.x + 0.6, 0.3, at.z + 0.95))
 	await frames(5)
 	check(small.inside(), "走进了教室")
-	day.hour = 7.95
+	day.hour = 7.4
 	for i in 60:
 		if not small.mates.is_empty(): break
 		await physics_frame
 	check(small.mates.size() == 17, "17 个同学坐在小学教室里")
 	small.sit()
+	small.key(KEY_SPACE)
+	check("早读" in daily.done and routine.recess()=="升旗", "周一早读接升旗")
+	small.key(KEY_SPACE)
+	check("升旗" in daily.done, "参加升旗")
 	day.hour = 8.02
 	await frames(10)
 	check(small.period == 0 and small.teacher != null, "小学第一节课，老师来了")
@@ -280,7 +319,23 @@ func run() -> void:
 	small.key(KEY_SPACE)
 	await frames(5)
 	check(s.class_today >= 1, "小学上完一节记出勤")
-	small.key(KEY_E)
+	var first_count: int = s.class_today
+	for i in range(1,6):
+		small.key(KEY_SPACE)
+		await frames(4)
+		check(small.period == i, "按课表进入第 %d 节" % (i+1))
+		small.key(KEY_SPACE)
+		await frames(4)
+		if i in [1,3]:
+			small.key(KEY_SPACE)
+			check(("课间操" if i==1 else "午饭") in daily.done, "课间操或午饭")
+	check(s.class_today == first_count+5, "上午四节下午两节出勤")
+	small.key(KEY_SPACE)
+	check(life.opened and life.page=="上学日", "放学选择去处")
+	for item in ["去同学家","小区玩","偷偷去网吧","写作业"]:
+		await routine.act(item)
+		check(item in daily.done, "放学后 "+item)
+	check(life.at_home() and Story.valid(s), "回家完成作业")
 	await frames(5)
 	check(not small.seated, "离开小学座位")
 	# 长到 12 岁，去上初中

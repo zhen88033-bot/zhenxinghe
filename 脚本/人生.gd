@@ -42,6 +42,7 @@ var _curtain := 0.0
 var _curtain_text := ""
 var _sign_t := 0.0
 var _busy := false
+var schoolday := preload("res://脚本/人生小学.gd").new()
 var childhood := preload("res://脚本/人生童年.gd").new()
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
@@ -72,6 +73,8 @@ func setup(ui: CanvasLayer) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 	childhood.life = self
+	schoolday.life = self
+	hud.add_child(schoolday.showpiece)
 	add_child(childhood)
 	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
@@ -326,6 +329,7 @@ func _process(dt: float) -> void:
 			events.append_array(_settle(s.last, s.last == today - 1))
 			if not s.alive: break
 		_after(events, false)
+	schoolday.tick(dt)
 	_sign_t -= dt
 	if _sign_t <= 0:
 		_sign_t = 50.0
@@ -425,9 +429,9 @@ func go_school() -> void:
 	var parent := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
 	var ride := "爸爸开车送你到了" if years() < 12 or s.wealth == 2 else ("坐公交到了" if years() < 18 else "骑车到了")
 	if st == "幼儿园": ride = "%s牵着你走到了" % parent
-	elif st == "小学" and s.wealth == 0: ride = "%s骑电动车送你到了" % parent
+	elif st == "小学": ride = schoolday.carer() + ("骑电动车送你到了" if s.wealth == 0 else "开车送你到了")
 	close()
-	day.advance_time(0.5)
+	day.advance_time(0.12 if st == "小学" else 0.5)
 	if gate == null:
 		# 还没盖出来的学校：在学校过完这一天
 		day.hour = 16.5
@@ -499,6 +503,7 @@ func open() -> void:
 
 func close() -> void:
 	if not opened: return
+	if schoolday.showpiece.in_book: schoolday.showpiece.hide()
 	childhood.finish()
 	opened = false
 	if page != "回顾": page = ""
@@ -507,6 +512,7 @@ func close() -> void:
 
 func _layout() -> void:
 	_origin = ((size - Vector2(780, _height)) * 0.5).round()
+	if page == "上学日": schoolday.showpiece.position = _origin + Vector2(38,326)
 	childhood.position = _origin + Vector2(30,90)
 	for i in buttons.size():
 		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
@@ -525,6 +531,9 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
+	if page == "上学日" and code.begins_with("学"):
+		schoolday.act(code.substr(1))
+		return
 	if page == "童年":
 		childhood.act(code)
 		return
@@ -538,7 +547,7 @@ func run(code: String) -> void:
 			report = [Story.find_job(s, day.date, rng)]
 			page = "报告"
 			refresh()
-		"方针","记事","路口","":
+		"上学日","方针","记事","路口","":
 			page = code
 			refresh()
 		"收起": close()
@@ -563,6 +572,7 @@ func run(code: String) -> void:
 				refresh()
 
 func refresh() -> void:
+	schoolday.showpiece.hide()
 	childhood.visible = page == "童年"
 	actions.clear()
 	for b in buttons: b.hide()
@@ -570,6 +580,8 @@ func refresh() -> void:
 	var st := stage()
 	var adult := a >= 16
 	match page:
+		"上学日":
+			schoolday.menu()
 		"童年":
 			childhood.menu()
 		"方针":
@@ -591,7 +603,9 @@ func refresh() -> void:
 			add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
 			if a < 3: add("小时候  ·  " + childhood.next_scene(), "童年")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
-			if Story.studying(st):
+			if st == "小学":
+				add("上学日  ·  "+("放学后" if day.hour >= schoolday.END else "星河小学"), "上学日", Story.school_day(day.date) and day.hour >= 5.5)
+			elif Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
 			if not at_home(): add("回家", "回家", a >= 1.2)
 			add("日常方针", "方针", a >= 3)
@@ -600,6 +614,7 @@ func refresh() -> void:
 			add("体检  ¥80", "体检", adult and player.life.data.cash >= 80)
 			add("收起  Tab", "收起")
 	_top = 530 if page == "童年" else 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
+	if page == "上学日": _top = 514
 	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
 	_layout()
 	queue_redraw()
@@ -646,6 +661,8 @@ func _lines() -> Array[String]:
 	var a := years()
 	var st := stage()
 	match page:
+		"上学日":
+			return schoolday.lines()
 		"报告":
 			lines = report.slice(-11)
 		"记事":
