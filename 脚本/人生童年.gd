@@ -1,11 +1,12 @@
 extends Control
-## 暂停世界时播放的童年绘本。只把已经完成的第一次写入人生档案。
+## 暂停世界时播放的三维童年演出。只把已经完成的第一次写入人生档案。
 const Story := preload("res://脚本/人生档案.gd")
 const FONT := preload("res://资源/字体.tres")
 const BEAT := 0.92
 const WINDOW := 0.24
 const STEPS := 4
-const SKIN := Color("ffdbb0")
+const Stage := preload("res://脚本/童年演出.gd")
+var stage: Stage
 const INK := Color("362638")
 const HONEY := Color("ffdc89")
 var life
@@ -21,7 +22,7 @@ var hint := ""
 var cry := AudioStreamPlayer.new()
 
 func _ready() -> void:
-	size = Vector2(720, 310)
+	size = Vector2(720, 48)
 	clip_contents = true
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(cry)
@@ -42,6 +43,9 @@ func next_scene() -> String:
 	return "相伴"
 
 func begin(parent := "") -> void:
+	if not stage:
+		stage = Stage.new()
+		stage.start(life)
 	var names := carers()
 	who = parent if parent in names else names.back()
 	life.page = "童年"
@@ -50,6 +54,9 @@ func begin(parent := "") -> void:
 	life.open()
 
 func finish() -> void:
+	if stage:
+		stage.finish()
+		stage = null
 	cry.stop()
 	scene = ""
 	hide()
@@ -101,6 +108,7 @@ func switch_to(state: String) -> void:
 			title = "再抱一会儿"
 			words = "你揪着%s的衣领，把脸埋进暖烘烘的肩窝。" % who
 			hint = "满八个月，可以试着叫人。" if life.years() < 8.0/12 else ("满一岁，可以试着走路。" if life.years() < 1 else "“长大了，也能回来抱抱。”")
+	stage.play(self)
 	if life.opened: life.refresh()
 	queue_redraw()
 
@@ -152,6 +160,7 @@ func _process(dt: float) -> void:
 	if scene == "迈步":
 		beat -= dt
 		if beat < -WINDOW: switch_to("摔倒")
+	stage.play(self)
 	queue_redraw()
 
 ## 两声短促的哭腔，音高先上扬再下滑。
@@ -170,74 +179,9 @@ func make_cry() -> AudioStreamWAV:
 	return wave
 
 func _draw() -> void:
-	var lift := smoothstep(0, 1.4, t) if scene == "看城市" else 1.0
-	var dusk := smoothstep(0, 1.1, t) if scene == "灯火" else 0.0
-	for y in 31:
-		var sky := Color("686495").lerp(Color("252849"), dusk)
-		draw_rect(Rect2(0,y*10,720,10), sky.lerp(Color("ffb480"), y/31.0))
-	draw_circle(Vector2(521,69+30*dusk), 33, HONEY)
-	var horizon := 60*(lift-1)
-	draw_set_transform(Vector2(0,horizon))
-	draw_colored_polygon(PackedVector2Array([Vector2(0,120),Vector2(98,71),Vector2(234,113),Vector2(350,83),Vector2(498,128),Vector2(640,78),Vector2(720,106),Vector2(720,310),Vector2(0,310)]),Color("66638a"))
-	for i in 21:
-		var y := 120 + (i*37)%77
-		draw_rect(Rect2(i*36,y,35,200),Color("444269"))
-		for j in 5:
-			for k in 3:
-				if (i+j*7+k*3)%5 <= 1+int(dusk*2):
-					draw_rect(Rect2(i*36+5+k*10,y+8+j*14,5,7), HONEY)
-	draw_set_transform(Vector2.ZERO)
-	draw_rect(Rect2(0,231,720,79),Color("926057"))
-	draw_rect(Rect2(0,225,720,9),Color("ffcd97"))
-	for x in [60,654]: draw_rect(Rect2(x,0,7,228),Color("573848"))
-	var walking := scene in ["学走路","迈步","摔倒","抱住"]
-	var bob := 3*sin(3*t)
-	var adult := Vector2(566,128+bob) if walking else Vector2(300,80+bob+76*(1-lift))
-	var child := adult + Vector2(96,58)
-	var swing := sin(PI*stride)
-	if walking:
-		child = Vector2(134+(steps-smoothstep(0,1,stride))*90,162+bob-12*swing)
-		if scene == "摔倒": child.y = 201+absf(sin(21*t))*4
-		elif scene == "抱住": child = child.lerp(adult + Vector2(-78,27),1.0-stride)
-	var coat := Color("ad5052") if who in ["妈妈","奶奶"] else Color("385376")
-	var hair := Color("d1beba") if who in ["爷爷","奶奶"] else INK
-	draw_circle(adult+Vector2(0,141),99,coat)
-	draw_circle(adult,64,hair)
-	draw_circle(adult+Vector2(0,9),56,SKIN)
-	draw_circle(adult+Vector2(-10,-36),33,hair)
-	var side := -1 if walking else 1
-	for x in [-14,14]:
-		draw_arc(adult+Vector2(x+14*side,15),6,PI,TAU,12,INK,3,true)
-	draw_arc(adult+Vector2(14*side,28),10,0,PI,12,INK,3,true)
-	var hugging := not walking or (scene == "抱住" and stride < 0.35)
-	for d in [-1,1]:
-		var foot := child+Vector2(d*19,89)
-		if swing > 0:
-			foot += Vector2(22,-11)*swing if d == (1 if steps%2 == 0 else -1) else Vector2(-22,12)*swing
-		if scene == "摔倒": foot += Vector2(d*18,-22)
-		draw_line(child+Vector2(0,42),foot,Color("664460"),21,true)
-		draw_circle(foot,11,SKIN)
-		var hand := child+Vector2(d*53,35+d*5*sin(t*5))
-		if scene == "灯火" and d == 1: hand.y -= 68
-		draw_line(child+Vector2(0,40),hand,HONEY,16,true)
-		draw_circle(hand,9,SKIN)
-	draw_circle(child+Vector2(0,47),34,HONEY)
-	draw_circle(child,39,SKIN)
-	draw_arc(child+Vector2(0,-34),9,PI,TAU*1.2,20,INK,5,true)
-	for d in [-1,1]:
-		draw_circle(child+Vector2(d*24,11),7,Color("f49982"))
-		draw_circle(child+Vector2(d*14,2),4,INK)
-		if scene == "摔倒": draw_circle(child+Vector2(d*14,9+fmod(t*65,23)),5,Color("94e4ff"))
-	if scene in ["摔倒","应声"]:
-		draw_circle(child+Vector2(0,18),8+2*sin(t*18),INK)
-	else: draw_arc(child+Vector2(0,12),7,0,PI,12,INK,3,true)
-	for d in [-1,1]:
-		var hand := child+Vector2(d*25,56) if hugging else adult+Vector2(-124,65+d*34)
-		draw_line(adult+Vector2(d*45,110),hand,coat,32,true)
-		draw_circle(hand,16,SKIN)
-	if scene == "迈步":
-		draw_rect(Rect2(0,262,720,48),INK)
-		draw_string(FONT,Vector2(25,294),"%d / 4   %s" % [steps+1, ["A 左脚","D 右脚"][steps%2]],0,-1,21,HONEY)
-		draw_line(Vector2(203,286),Vector2(682,286),Color("907b94"),5)
-		draw_rect(Rect2(565-WINDOW*420,276,WINDOW*840,20),HONEY)
-		draw_circle(Vector2(565-beat*420,286),12,Color.WHITE)
+	if scene != "迈步": return
+	draw_rect(Rect2(0,0,720,48),INK)
+	draw_string(FONT,Vector2(25,32),"%d / 4   %s" % [steps+1, ["A 左脚","D 右脚"][steps%2]],0,-1,21,HONEY)
+	draw_line(Vector2(203,24),Vector2(682,24),Color("907b94"),5)
+	draw_rect(Rect2(565-WINDOW*420,14,WINDOW*840,20),HONEY)
+	draw_circle(Vector2(565-beat*420,24),12,Color.WHITE)

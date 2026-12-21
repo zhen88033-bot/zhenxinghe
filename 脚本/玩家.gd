@@ -31,6 +31,25 @@ var third_person := false
 var can_fly := true  ## 人生模式里不能飞
 var can_drive := true  ## 人生模式里不满 18 岁不能开车
 var _avatar := preload("res://脚本/旅人.gd").new()
+const Baby := preload("res://脚本/小宝宝.gd")
+var baby: Baby
+var crawling := false
+
+func set_baby(height: float, crawl: bool) -> void:
+	crawling = crawl
+	if height <= 0:
+		if baby:
+			baby.hide()
+			baby.queue_free()
+			baby = null
+		return
+	if not baby:
+		baby = Baby.new()
+		add_child(baby)
+		baby.hide()
+	baby.scale = Vector3.ONE * height/.75
+	_avatar.hide()
+
 var _camera_probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 0.0
 var flying := false
@@ -127,6 +146,7 @@ func set_locked(v: bool) -> void:
 	velocity = Vector3.ZERO
 	if v:
 		_avatar.hide()
+		if baby: baby.hide()
 		_boom = 0.0
 		if riding: riding.release()
 		target = null
@@ -317,7 +337,8 @@ func _follow(dt: float, bob := 0.0) -> void:
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop + breath, 0) + _slip
-		_avatar.visible = carry or weak
+		if baby: baby.hide()
+		_avatar.visible = not baby and (carry or weak)
 		if _avatar.visible:
 			_avatar.pose(_yaw,0,0,false,false,carry,weak,true)
 			_avatar.transform = cam.transform.translated_local(Vector3(0,-1.47,0))
@@ -340,6 +361,16 @@ func _follow(dt: float, bob := 0.0) -> void:
 	# 从准星线上与眼睛齐平的位置查找目标，镜头后退不改变交互距离。
 	ray.position.z = -_boom
 	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < 0.35
+	if baby:
+		baby.visible = _avatar.visible
+		_avatar.hide()
+		if baby.visible:
+			baby.rotation.y = _yaw
+			baby.pose(Time.get_ticks_msec()*.001)
+			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
+			if crawling: baby.crawl(_bob*3,weight)
+			else: baby.walk(_bob*2,weight)
+		return
 	if _avatar.visible:
 		_avatar.position = Vector3.ZERO
 		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
