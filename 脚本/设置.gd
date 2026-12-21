@@ -102,6 +102,14 @@ var _started := Time.get_ticks_msec()
 var _wind: AudioStreamPlayer
 var _wind_db: float
 var _step_db: float
+const PAPER := Color("efe6d2")
+const SLIP := Color("f7f0e0")
+const INK := Color("23201c")
+const MUTED := Color("5c5347")
+const BLUE := Color("1f3e7a")
+const RED := Color("b8322a")
+var _kang: StyleBox = preload("res://脚本/炕围框.gd").new()
+var _on: Dictionary = {}  # “开启”时的搪瓷牌：蓝底白字
 
 func _ready() -> void:
 	layer = 100
@@ -297,6 +305,105 @@ func _box(color: Color, radius := 8) -> StyleBoxFlat:
 	box.set_content_margin_all(8)
 	return box
 
+## 设置面板的样子：在界面主题上加纸面分页、滑块、下拉菜单和滚动条。
+func _paper_theme() -> Theme:
+	var theme: Theme = preload("res://资源/界面主题.tres").duplicate()
+	theme.set_font_size("font_size", "Button", 20)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var style: StyleBox = theme.get_stylebox(state, "Button").duplicate()
+		style.content_margin_left = 16
+		style.content_margin_right = 16
+		if state == "disabled": style.chipped = false
+		theme.set_stylebox(state, "Button", style)
+	for state in ["normal", "hover", "focus"]: _on[state] = theme.get_stylebox("hover", "Button")
+	# 分页像一摞纸条：当前页白纸墨边，其余页旧麻纸。
+	var tab := _box(SLIP, 0)
+	tab.set_border_width_all(2)
+	tab.border_width_bottom = 0
+	tab.border_color = INK
+	tab.content_margin_left = 16
+	tab.content_margin_right = 16
+	var old := tab.duplicate()
+	old.bg_color = Color("e2d5b8")
+	old.border_color = Color("8a7e68")
+	var hover := old.duplicate()
+	hover.border_color = BLUE
+	theme.set_stylebox("tab_selected", "TabContainer", tab)
+	theme.set_stylebox("tab_unselected", "TabContainer", old)
+	theme.set_stylebox("tab_hovered", "TabContainer", hover)
+	theme.set_stylebox("tab_focus", "TabContainer", StyleBoxEmpty.new())
+	var sheet := _box(SLIP, 0)
+	sheet.set_border_width_all(2)
+	sheet.border_color = INK
+	sheet.set_content_margin_all(14)
+	theme.set_stylebox("panel", "TabContainer", sheet)
+	theme.set_color("font_selected_color", "TabContainer", INK)
+	theme.set_color("font_unselected_color", "TabContainer", MUTED)
+	theme.set_color("font_hovered_color", "TabContainer", BLUE)
+	# 滑块：一道墨线，走过的部分是搪瓷蓝，捏手是一粒蓝边白瓷。
+	var track := _box(INK, 2)
+	track.set_content_margin_all(0)
+	track.content_margin_top = 2
+	track.content_margin_bottom = 2
+	var filled := _box(BLUE, 2)
+	filled.set_content_margin_all(0)
+	theme.set_stylebox("slider", "HSlider", track)
+	theme.set_stylebox("grabber_area", "HSlider", filled)
+	theme.set_stylebox("grabber_area_highlight", "HSlider", filled)
+	theme.set_icon("grabber", "HSlider", _knob(BLUE))
+	theme.set_icon("grabber_highlight", "HSlider", _knob(RED))
+	# 下拉菜单：一张字条，悬停的一行反成搪瓷蓝。
+	var menu := _box(SLIP, 0)
+	menu.set_border_width_all(2)
+	menu.border_color = INK
+	theme.set_stylebox("panel", "PopupMenu", menu)
+	theme.set_stylebox("hover", "PopupMenu", _box(BLUE, 4))
+	theme.set_color("font_color", "PopupMenu", INK)
+	theme.set_color("font_hover_color", "PopupMenu", SLIP)
+	theme.set_color("font_color", "OptionButton", BLUE)
+	theme.set_font("font", "OptionButton", theme.get_font("font", "Button"))
+	theme.set_icon("arrow", "OptionButton", _arrow())
+	theme.set_constant("arrow_margin", "OptionButton", 18)
+	for c in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
+		theme.set_color(c, "OptionButton", SLIP)
+	var bar := _box(Color("e2d5b8"), 4)
+	bar.set_content_margin_all(4)
+	theme.set_stylebox("scroll", "VScrollBar", bar)
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(state, "VScrollBar", _box(BLUE if state != "grabber" else Color("8a7e68"), 4))
+	var line := StyleBoxLine.new()
+	line.color = INK
+	line.thickness = 1
+	theme.set_stylebox("separator", "HSeparator", line)
+	return theme
+
+## 滑块捏手：蓝（或红）边的一粒白瓷，中间一个点。
+func _knob(rim: Color) -> ImageTexture:
+	var n := 26
+	var image := Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
+	for x in n:
+		for y in n:
+			var r := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(n, n) * 0.5)
+			var c := Color(0, 0, 0, 0)
+			if r < 12.5: c = rim
+			if r < 8.5: c = SLIP
+			if r < 3: c = rim
+			c.a *= clampf(12.5 - r + 0.5, 0, 1)
+			image.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(image)
+
+## 下拉框的小三角：蓝色，描一圈纸色边，悬停变蓝底时也看得清。
+func _arrow() -> ImageTexture:
+	var image := Image.create_empty(20, 14, false, Image.FORMAT_RGBA8)
+	for x in 20:
+		for y in 14:
+			var edge := 8.0 - (y - 2 + 0.5) * 0.8 - absf(x + 0.5 - 10)  # 到三角斜边的距离，正数在里面
+			var c := Color(0, 0, 0, 0)
+			if y >= 1 and edge > -1.6: c = SLIP
+			if y >= 2 and y <= 11 and edge > 0: c = BLUE
+			image.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(image)
+
 func _button(parent: Control, title: String, action: Callable) -> Button:
 	var b := Button.new()
 	parent.add_child(b)
@@ -317,23 +424,15 @@ func _build() -> void:
 	add_child(panel)
 	panel.hide()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.color = Color(0.01, 0.02, 0.06, 0.62)
-	var theme := Theme.new()
-	theme.default_font = preload("res://资源/字体.tres")
-	theme.default_font_size = 20
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		theme.set_stylebox(state, "Button", _box(Color("233052" if state == "normal" else "405581")))
-	theme.set_stylebox("panel", "TabContainer", _box(Color("121b32")))
-	theme.set_stylebox("tab_selected", "TabContainer", _box(Color("405581")))
-	theme.set_stylebox("tab_unselected", "TabContainer", _box(Color("1c2846")))
+	panel.color = Color(INK, 0.55)
+	var theme := _paper_theme()
 	panel.theme = theme
 	var card := PanelContainer.new()
 	panel.add_child(card)
 	card.size = Vector2(870, 760)
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
-	var bg := _box(Color("0e162a"), 16)
-	bg.set_content_margin_all(26)
-	card.add_theme_stylebox_override("panel", bg)
+	_kang.set_content_margin_all(34)
+	card.add_theme_stylebox_override("panel", _kang)
 	var layout := VBoxContainer.new()
 	card.add_child(layout)
 	layout.add_theme_constant_override("separation", 16)
@@ -349,7 +448,10 @@ func _build() -> void:
 	_button(_saves, "读档" if mobile() else "读档  F9", load_asked.emit)
 	title.text = "枕星河   /   设置"
 	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color("f1dfba"))
+	var heavy := FontVariation.new()
+	heavy.base_font = preload("res://资源/字体.tres")
+	heavy.variation_embolden = 0.9
+	title.add_theme_font_override("font", heavy)
 	layout.add_child(_tabs)
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.tab_alignment = TabBar.ALIGNMENT_CENTER
@@ -371,7 +473,7 @@ func _build() -> void:
 	footer.add_theme_constant_override("separation", 12)
 	footer.add_child(_status)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_status.add_theme_color_override("font_color", Color("afbfdf"))
+	_status.add_theme_color_override("font_color", MUTED)
 	_reset = _button(footer, "本页恢复默认", _reset_page)
 	_tabs.tab_changed.connect(func(index: int):
 		_reset.visible = _tabs.get_tab_control(index) != _guide
@@ -381,7 +483,10 @@ func _build() -> void:
 	add_child(stats)
 	stats.theme = theme
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stats.add_theme_stylebox_override("normal", _box(Color(0.02, 0.04, 0.09, 0.76)))
+	var slip := _box(SLIP, 0)
+	slip.set_border_width_all(2)
+	slip.border_color = INK
+	stats.add_theme_stylebox_override("normal", slip)
 
 func _add_row(parent: Control, key: String, spec: Array) -> void:
 	var row := HBoxContainer.new()
@@ -418,7 +523,7 @@ func _add_row(parent: Control, key: String, spec: Array) -> void:
 	row.add_child(readout)
 	readout.custom_minimum_size.x = 160
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	readout.add_theme_color_override("font_color", Color("f1dfba"))
+	readout.add_theme_color_override("font_color", BLUE)
 	_rows[key] = [control, readout, spec]
 	_sync(key)
 
@@ -427,7 +532,12 @@ func _sync(key: String) -> void:
 	match row[2].size():
 		2:
 			row[0].text = "开启" if v[key] else "关闭"
-			row[0].modulate = Color("b6f2e8" if v[key] else "afb9d0")
+			for state in _on:
+				if v[key]: row[0].add_theme_stylebox_override(state, _on[state])
+				else: row[0].remove_theme_stylebox_override(state)
+			for c in ["font_color", "font_focus_color"]:
+				if v[key]: row[0].add_theme_color_override(c, SLIP)
+				else: row[0].remove_theme_color_override(c)
 		3: row[0].select(v[key])
 		_:
 			row[0].set_value_no_signal(v[key])
@@ -445,6 +555,7 @@ func _reset_page() -> void:
 func open_menu(guide := false) -> void:
 	if guide: _tabs.current_tab = _tabs.get_tab_idx_from_control(_guide)
 	panel.show()
+	if day: _kang.season(day.quarter())
 	_sync_season()
 	_status.text = "已暂停  ·  设置自动保存" if mobile() else "已暂停  ·  F1 操作指南"
 	if not day: _status.text = "设置自动保存  ·  进村后生效"

@@ -57,16 +57,17 @@ func _ready() -> void:
 		var box := VBoxContainer.new()
 		box.size_flags_horizontal = SIZE_EXPAND_FILL
 		grid.add_child(box)
-		var heading := _label(box, group[0], Color("f6d69c"))
+		var heading := _label(box, group[0], Color("b8322a"))
 		heading.add_theme_font_size_override("font_size", 21)
 		var line := HSeparator.new()
 		box.add_child(line)
 		for binding in group[1]:
 			var row := HBoxContainer.new()
 			box.add_child(row)
-			var key := _label(row, binding[0], Color("9edfdc"))
+			var key := _label(row, binding[0], Color("1f3e7a"))
 			key.custom_minimum_size.x = 119
-			_label(row, binding[1], Color("e7ebf5"))
+			key.add_theme_font_override("font", preload("res://资源/界面主题.tres").get_font("font", "KeyCap"))
+			_label(row, binding[1], Color("23201c"))
 
 func _label(parent: Control, words: String, tint: Color) -> Label:
 	var label := Label.new()
