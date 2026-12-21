@@ -44,6 +44,7 @@ const PAGES := {
 		"steps": ["脚步", 100, 0, 100, 1, "%"],
 		"doors": ["开关门", 100, 0, 100, 1, "%"],
 		"trike": ["车辆", 100, 0, 100, 1, "%"],
+		"yard": ["院里", 100, 0, 100, 1, "%"],
 	},
 	"操控": {
 		"fov": ["垂直视野", 72, 45, 110, 1, "°"],
@@ -140,7 +141,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 	day.hour = v.arrival / 60.0
 	_set_moon()
 	_sync_season()
-	for bus in ["Doors", "Trike"]:
+	for bus in ["Doors", "Trike", "Yard"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
@@ -181,6 +182,7 @@ func _apply_sound() -> void:
 	player.steps.volume_db = _step_db + _gain(v.steps)
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Doors"), _gain(v.doors))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Trike"), _gain(v.trike))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Yard"), _gain(v.yard))
 	day.cricket_gain_db = _gain(v.bugs)
 	day.refresh_crickets()
 
