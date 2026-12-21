@@ -213,9 +213,11 @@ func _render(t: float) -> void:
 			actor.reach(1,hand)
 			actor.props.put("筷子",hand,Vector3(0,0,.37*(1-bite)))
 			actor.bend(-.11*bite)
+			actor.head.rotation.x = -.12*bite
 			angle = -.54+.28*bite
 		"喝水":
 			var sip := smoothstep(.2,.43,t)*(1-smoothstep(.65,.86,t))
+			actor.head.rotation.x = .14*sip
 			var tilt := .12+1.87*sip+.05*wave
 			var grip := Vector3(.29,.78,-.18).lerp(Vector3(.18,1.24,-.48),lift)
 			grip = grip.lerp(Vector3(.028,1.49,-.20)-Basis(Vector3.RIGHT,tilt)*Vector3.UP*.15,sip)
@@ -224,6 +226,7 @@ func _render(t: float) -> void:
 			angle = -.38+.29*sip
 		"电话":
 			var listen := smoothstep(.24,.42,t)*(1-smoothstep(.69,.84,t))
+			actor.head.rotation.z = -.13*listen
 			var phone := Vector3(.28,.83,-.13).lerp(Vector3(.14,1.34,-.45),lift).lerp(Vector3(.196,1.54+.01*wave,-.055),listen)
 			actor.props.put("手机",phone,Vector3(-.35*(1-listen),-1.53*listen,0))
 			actor.reach(1,phone+Vector3(.04,-.048,-.015))
@@ -232,6 +235,7 @@ func _render(t: float) -> void:
 		"洗漱":
 			var wipe := smoothstep(.08,.28,t)*(1-smoothstep(.8,.98,t))
 			actor.bend(-.42*lift)
+			actor.expression(1-wipe)
 			var face := actor.body.transform*Vector3(.038*wave,1.51+.043*sin(t*32),-.245)
 			for i in 2:
 				var side := i*2-1
@@ -243,20 +247,16 @@ func _render(t: float) -> void:
 			var u := t if action == "取件" else 1-t
 			var lower := 1-smoothstep(.27,.91,u)
 			actor.bend(-.72*lower)
-			actor.position.y = -.32*lower
-			for i in 2:
-				actor.legs[i].rotation.x = .92*lower
-				actor.knees[i].rotation.x = -1.84*lower
+			actor.squat(.92*lower)
 			actor.parcel(Vector3(0,1.13-.61*lower,-.54))
 			angle = -.5-.59*lower
 		"休息","倒地":
 			actor.tired(t*18)
 			var fall := smoothstep(.18,.38,t)*(1-smoothstep(.6,.91,t)) if action == "倒地" else 0.0
 			var fold := lift*(1-fall)
-			for i in 2:
-				actor.legs[i].rotation.x = 1.14*fold
-				actor.knees[i].rotation.x = -2.28*fold
-			actor.position = Vector3(.1*wave*lift,-.45*fold+.19*fall,0)
+			actor.squat(1.14*fold)
+			actor.position += Vector3(.1*wave*lift,.19*fall,0)
+			actor.expression(1-fall)
 			actor.rotation.z = .1*wave*lift+1.53*fall
 			shade.modulate.a = .84*fall
 		"做饭":

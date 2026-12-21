@@ -100,6 +100,44 @@ static func bus(paint: Color) -> Mesh:
 				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
 	return s.mesh()
 
+const Gait := preload("res://脚本/步态.gd")
+
+static func pedestrian(parent: Node3D, parts: Array, cutoff := 0.0) -> Array[MeshInstance3D]:
+	var limbs: Array[MeshInstance3D] = []
+	for side in [-1,1]:
+		for arm in [true,false]:
+			var limb := MeshInstance3D.new()
+			limb.mesh = parts[1 if arm else 2]
+			limb.position = Vector3(side*.241,1.295,0) if arm else Vector3(side*.1,.846,0)
+			limb.visibility_range_end = cutoff
+			parent.add_child(limb)
+			limbs.append(limb)
+			if parts.size() == 3: continue
+			if arm:
+				var elbow := MeshInstance3D.new()
+				elbow.mesh = parts[5]
+				elbow.position.y = -.29
+				elbow.visibility_range_end = cutoff
+				limb.add_child(elbow)
+			else:
+				Gait.attach(limb,parts[3],parts[4],.846,cutoff)
+	return limbs
+
+static func walk_cycle(limbs: Array[MeshInstance3D], phase: float, weight: float) -> float:
+	var span := .274*weight
+	var drop := Gait.drop_at(phase,span,.846)
+	for i in 2:
+		var leg := limbs[i*2+1]
+		var knee := leg.get_child(0) as Node3D
+		leg.position.y = .846-drop
+		var cycle := phase+i*PI
+		Gait.step(leg,knee,knee.get_child(0),cycle,span,.846)
+		var arm := limbs[i*2]
+		var wave := cos(cycle)*weight
+		arm.rotation = Vector3(.39*wave-.105,0,(i*2-1)*.095)
+		arm.get_child(0).rotation.x = .21+.14*weight+.12*wave
+	return drop
+
 static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> Array[Mesh]:
 	var s := Figure.new()
 	var skin := Color("eab18a").lerp(Color("bc795c"),coat.r*.57)
@@ -109,14 +147,24 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> A
 		s.pack(Color("bb824a") if role == "快递员" else DARK.lightened(.08))
 	_gear(s,role,coat)
 	var arm := Figure.new()
-	arm.form([[-.518,.044,.046,-.045],[-.475,.058,.059,-.036],[-.46,.063,.066,-.035],[-.29,.067,.071,.013],
-		[-.1,.079,.085,0],[0,.073,.072,0],[.047,.046,.049,0],[.055,.001,.001,0]],coat,10)
-	arm.tube(Vector3(0,-.53,-.045),Vector3(0,-.475,-.036),.057,.068,10,Shaper.PLAIN,coat.darkened(.24),true)
-	arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
 	var leg := Figure.new()
-	leg.trousers(pants,false)
-	return [s.mesh(),arm.mesh(),leg.mesh()]
-
+	if role == "外卖骑手":
+		arm.form([[-.518,.044,.046,-.045],[-.29,.067,.071,.013],[-.1,.079,.085,0],[0,.073,.072,0],[.055,.001,.001,0]],coat,10)
+		arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
+		leg.trousers(pants,false)
+		return [s.mesh(),arm.mesh(),leg.mesh()]
+	arm.form([[-.34,.023,.024,0],[-.29,.07,.072,0],[-.1,.079,.085,0],[0,.083,.085,0],[.054,.05,.05,0],[.065,.001,.001,0]],coat,10)
+	var fore := Figure.new()
+	fore.form([[-.245,.052,.055,0],[-.186,.066,.066,0],[0,.07,.072,0],[.05,.024,.024,0]],coat,10)
+	fore.tube(Vector3.DOWN*.25,Vector3.DOWN*.193,.058,.067,10,Shaper.PLAIN,coat.darkened(.24),true)
+	fore.ell(Vector3(0,-.284,-.01),Vector3(.043,.071,.048),8,5,Shaper.PLAIN,skin)
+	fore.ell(Vector3(0,-.27,-.05),Vector3(.021,.038,.021),6,4,Shaper.PLAIN,skin)
+	leg.trousers(pants,true)
+	var calf := Figure.new()
+	calf.shin(pants,0,0)
+	var boot := Figure.new()
+	boot.boot(-Gait.ANKLE)
+	return [s.mesh(),arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
 
 static func _gear(s: Shaper, role: String, coat: Color) -> void:
 	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:

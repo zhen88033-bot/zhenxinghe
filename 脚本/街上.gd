@@ -130,14 +130,15 @@ class Actor extends MeshInstance3D:
 	var speed := 0.0
 	var pace := 1.0
 	var phase := 0.0
+	var drop := 0.0
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
 
 	func walk(distance: float) -> void:
 		phase += distance*4.8
-		var swing := sin(phase)*0.43*minf(speed,1)
-		for i in 4:
-			limbs[i].rotation.x = swing if i in [0,3] else -swing
+		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
+		position.y -= drop
+		for i in [1,3]: limbs[i].position.y += drop
 
 func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 	world = travel
@@ -231,14 +232,7 @@ func _walkers() -> void:
 		walker.half = 0.3
 		walker.mesh = person[0]
 		walker.scale *= rng.randf_range(0.9,1.06)
-		for side in [-1,1]:
-			for arm in [true,false]:
-				var limb := MeshInstance3D.new()
-				limb.mesh = person[1 if arm else 2]
-				limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
-				limb.visibility_range_end = 80
-				walker.add_child(limb)
-				walker.limbs.append(limb)
+		walker.limbs = Models.pedestrian(walker,person,80)
 		walker.umbrella = MeshInstance3D.new()
 		walker.umbrella.mesh = look[1]
 		walker.umbrella.visibility_range_end = 120
@@ -379,7 +373,7 @@ func _follow(a: Actor, step: float) -> void:
 	a.along = l.along
 	a.speed = l.speed
 	a.offset = l.offset+side*0.62
-	a.position = l.position+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
+	a.position = l.position+Vector3.UP*l.drop+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
 	a.rotation.y = l.rotation.y
 	a.walk(step)
 	a.limbs[2].rotation.x = l.limbs[2].rotation.x if l.rest > 0 else a.limbs[2].rotation.x

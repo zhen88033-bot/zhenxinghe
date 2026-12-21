@@ -43,6 +43,7 @@ func head(skin: Color, hair: Color, long_hair: bool, hero: bool) -> void:
 		if not hero:
 			ell(Vector3(x,1.553,-.155),Vector3(.014,.019,.01),8,5,PLAIN,INK)
 			ell(Vector3(x-.004,1.56,-.164),Vector3.ONE*.004,6,3,PLAIN,Color.WHITE)
+		path([Vector3(x-.016,1.562,-.157-side*.006),Vector3(x,1.571,-.158),Vector3(x+.016,1.562,-.157+side*.006)],.003,5,PLAIN,hair)
 		path([Vector3(x*.64,1.59,-.163),Vector3(x,1.596,-.156),Vector3(x*1.4,1.591,-.144)],.005,6,PLAIN,hair)
 		ell(Vector3(side*.084,1.512,-.136),Vector3(.022,.009,.005),8,4,PLAIN,skin.lerp(Color("d57060"),.48))
 		ell(Vector3(side*.133,1.602,-.061),Vector3(.024,.067,.047),8,5,PLAIN,hair)
@@ -78,13 +79,25 @@ func jacket(coat: Color) -> void:
 	for side in [-1,1]:
 		tube(Vector3(.097*side,.895,-.132),Vector3(.17*side,.994,-.078),.012,.012,7,PLAIN,trim,true)
 
+		var seam := coat.lightened(.11)
+		path([Vector3(side*.112,.82,.138),Vector3(side*.092,.97,.123),Vector3(side*.126,1.16,.13),Vector3(side*.159,1.275,.114)],.004,5,PLAIN,seam)
+		tube(Vector3(side*.097,.9,-.142),Vector3(side*.167,.994,-.086),.004,.004,5,PLAIN,seam)
+	for i in 5:
+		ell(Vector3(.022,.838+i*.024,-.157+i*.003),Vector3(.004,.005,.004),5,3,PLAIN,GOLD)
+
 func boot(base: float) -> void:
 	at(0,base,0)
 	form([[0,.001,.001,-.05],[.002,.084,.149,-.05],[.036,.089,.155,-.05],[.047,.085,.15,-.05]],SOLE)
 	form([[.036,.087,.153,-.05],[.075,.085,.15,-.05],[.103,.077,.125,-.031],[.15,.072,.084,0],[.179,.077,.087,0],[.18,.001,.001,0]],Color("493639"))
+	form([[.012,.086,.153,-.05],[.021,.09,.156,-.05]],Color("78534a"))
+	form([[.152,.073,.086,0],[.164,.079,.09,0],[.18,.077,.088,0]],Color("765248"))
+	box(-.02,.094,.079,.02,.186,.092,PLAIN,Color("ac6941"))
 	for i in 3:
-		var p := Vector3(0,.105+.015*i,-.157+.016*i)
-		tube(p+Vector3.LEFT*.038,p+Vector3.RIGHT*.038,.006,.006,6,PLAIN,SOLE)
+		var p := Vector3(0,.101+.014*i,-.163+.021*i)
+		for side in [-1,1]:
+			var end := p+Vector3(.039*side,0,.016)
+			tube(end,p+Vector3(-.039*side,.014,.037),.005,.005,5,PLAIN,SOLE)
+			ell(end,Vector3.ONE*.008,6,3,PLAIN,GOLD)
 	pop()
 
 func trousers(pants: Color, split: bool) -> void:
@@ -95,7 +108,7 @@ func shin(pants: Color, offset: float, height: float) -> void:
 	at(0,offset,0)
 	form([[-.32,.061,.072,0],[-.286,.079,.088,0],[-.24,.069,.079,0],[-.107,.082,.092,.009],[0,.081,.091,0],[.052,.046,.056,0]],pants)
 	pop()
-	boot(-height)
+	if height > 0: boot(-height)
 
 func pack(leather: Color) -> void:
 	var edge := leather.darkened(.36)
@@ -116,11 +129,25 @@ func pack(leather: Color) -> void:
 		box(x-.022,1.09,.31,x+.022,1.128,.324,PLAIN,GOLD)
 		box(x-.012,1.099,.321,x+.012,1.12,.327,PLAIN,edge)
 
+	# 后袋滚边、提手和星形布章。
+	path([Vector3(-.063,1.26,.227),Vector3(-.047,1.329,.227),Vector3(.047,1.329,.227),Vector3(.063,1.26,.227)],.013,7,PLAIN,edge)
+	path([Vector3(-.108,1.007,.343),Vector3(-.108,.923,.343),Vector3(.108,.923,.343),Vector3(.108,1.007,.343)],.004,6,PLAIN,leather.lightened(.34))
+	ell(Vector3(0,1.19,.324),Vector3(.049,.049,.009),16,5,PLAIN,INK)
+	for i in 4:
+		var d := Vector3(cos(i*PI/2),sin(i*PI/2),0)
+		var p := Vector3(0,1.19,.334)
+		tube(p,p+d*.039,.012,.001,7,PLAIN,GOLD)
+
 func scarf() -> void:
 	var orange := Color("e76735")
 	form([[1.297,.112,.111,0],[1.322,.182,.164,0],[1.378,.201,.177,0],[1.409,.149,.139,0]],orange.darkened(.13),20)
 	form([[1.343,.178,.17,0],[1.375,.2,.186,0],[1.427,.178,.165,0],[1.433,.093,.081,0]],orange,20)
-	push(Transform3D(Basis(Vector3.BACK,-.24),Vector3(-.108,1.372,-.143)))
+	form([[1.386,.2,.185,0],[1.395,.196,.182,0]],orange.lightened(.19),20)
+
+func fringe() -> void:
+	var orange := Color("e76735")
+	push(Transform3D(Basis(Vector3.BACK,-.24),Vector3.ZERO))
+	ell(Vector3(0,0,.016),Vector3(.061,.042,.046),12,6,PLAIN,orange)
 	box(-.045,-.28,-.023,.045,0,.012,PLAIN,orange)
 	for y in [-.262,-.238]:
 		box(-.046,y,-.027,.046,y+.011,.013,PLAIN,GOLD)
@@ -134,3 +161,15 @@ func sleeve(coat: Color, lower: bool) -> void:
 	form([[-.5,.02,.02,0],[-.43,.47,.47,0],[-.31,.55,.55,0],[.17,.48,.48,0],[.36,.44,.44,0],[.46,.24,.24,0],[.48,.01,.01,0]],coat)
 	if lower:
 		tube(Vector3.UP*.23,Vector3.UP*.397,.476,.446,12,PLAIN,coat.darkened(.31),true)
+		for y in [.258,.355]:
+			tube(Vector3.UP*y,Vector3.UP*(y+.018),.48,.48,12,PLAIN,coat.lightened(.14))
+
+func hand(side: int, skin: Color) -> void:
+	ell(Vector3(0,.013,0),Vector3(.039,.049,.048),12,7,PLAIN,skin)
+	for j in 4:
+		var p := Vector3(0,-.012,(j-1.5)*.021)
+		var tip := p+Vector3(-side*.009,-.042+absf(j-1.2)*.007,.002)
+		tube(p,tip,.014,.011,7,PLAIN,skin)
+		ell(tip,Vector3.ONE*.011,7,4,PLAIN,skin)
+	tube(Vector3(-side*.014,.033,-.024),Vector3(-side*.032,-.008,-.048),.02,.015,8,PLAIN,skin,true)
+	ell(Vector3(-side*.032,-.008,-.048),Vector3.ONE*.015,8,4,PLAIN,skin)
