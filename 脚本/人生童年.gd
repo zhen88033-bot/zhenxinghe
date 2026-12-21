@@ -13,6 +13,7 @@ var scene := ""
 var who := ""
 var t := 0.0
 var steps := 0
+var stride := 0.0
 var beat := 0.0
 var title := ""
 var words := ""
@@ -82,6 +83,7 @@ func switch_to(state: String) -> void:
 		"学走路","迈步":
 			title = "从这头，到怀里"
 			steps = 0
+			stride = 0.0
 			beat = BEAT
 			words = "%s蹲下来张开双臂。“慢慢来，我接着你。”" % who
 			hint = "光点进入金色区时按 A / D 或点左右脚，左脚先走，共四步。"
@@ -130,6 +132,7 @@ func act(code: String) -> void:
 			switch_to("摔倒")
 			return
 		steps += 1
+		stride = 1.0
 		beat += BEAT
 		if steps == STEPS: switch_to("抱住")
 	else:
@@ -145,6 +148,7 @@ func key(k: int) -> void:
 func _process(dt: float) -> void:
 	if not is_visible_in_tree(): return
 	t += dt
+	stride = maxf(0, stride - dt / 0.36)
 	if scene == "迈步":
 		beat -= dt
 		if beat < -WINDOW: switch_to("摔倒")
@@ -190,11 +194,11 @@ func _draw() -> void:
 	var bob := 3*sin(3*t)
 	var adult := Vector2(566,128+bob) if walking else Vector2(300,80+bob+76*(1-lift))
 	var child := adult + Vector2(96,58)
+	var swing := sin(PI*stride)
 	if walking:
-		child = Vector2(134+steps*90,162+bob)
+		child = Vector2(134+(steps-smoothstep(0,1,stride))*90,162+bob-12*swing)
 		if scene == "摔倒": child.y = 201+absf(sin(21*t))*4
-		elif scene == "抱住": child = adult + Vector2(-78,27)
-		elif scene == "迈步": child.y -= 9*absf(sin(PI*beat/BEAT))
+		elif scene == "抱住": child = child.lerp(adult + Vector2(-78,27),1.0-stride)
 	var coat := Color("ad5052") if who in ["妈妈","奶奶"] else Color("385376")
 	var hair := Color("d1beba") if who in ["爷爷","奶奶"] else INK
 	draw_circle(adult+Vector2(0,141),99,coat)
@@ -205,9 +209,11 @@ func _draw() -> void:
 	for x in [-14,14]:
 		draw_arc(adult+Vector2(x+14*side,15),6,PI,TAU,12,INK,3,true)
 	draw_arc(adult+Vector2(14*side,28),10,0,PI,12,INK,3,true)
-	var hugging := not walking or scene == "抱住"
+	var hugging := not walking or (scene == "抱住" and stride < 0.35)
 	for d in [-1,1]:
 		var foot := child+Vector2(d*19,89)
+		if swing > 0:
+			foot += Vector2(22,-11)*swing if d == (1 if steps%2 == 0 else -1) else Vector2(-22,12)*swing
 		if scene == "摔倒": foot += Vector2(d*18,-22)
 		draw_line(child+Vector2(0,42),foot,Color("664460"),21,true)
 		draw_circle(foot,11,SKIN)
