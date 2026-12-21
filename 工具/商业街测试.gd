@@ -88,8 +88,7 @@ func run() -> void:
 	s.transact("买药")
 	s.transact("服药")
 	check(d.needs[0]==70 and d.medicine==0,"药品")
-	s.transact("诊疗")
-	check(d.needs[0]==100,"看病")
+	check(s.transact("医院导航").contains("附属医院") and d.needs[0]==70,"药房指路，不代替诊疗")
 	check(s.cars.size()>0,"车辆")
 	var car: DriveVehicle = s.cars[0]
 	d.car = car.model

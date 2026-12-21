@@ -129,9 +129,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		travel.arrange(d.in_city)
 		p.global_position = d.position
 		if travel.house: travel.house.lift.restore(d.get("lift", Vector3(0, 0, -1)))
-		p.third_person = d.get("third_person", false) == true
 		p.look_to(d.look.x, d.look.y)
-		p.fly_speed = d.speed
 		p.flying = d.flying
 		p.locked = false
 		p.reset_physics_interpolation()
@@ -143,6 +141,16 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 			things.trikes[d.riding].mount(p, false)
 			things.trikes[d.riding].lamp = d.lamp
 		p.life.restore(d)
+		# 切换人生模式会重新应用设置，随后恢复存档中允许玩家调整的项目。
+		p.third_person = d.get("third_person", false) == true
+		if not p.life.data.has("story"):
+			p.fly_speed = d.speed
+			dream.day_night.running = d.running
+		# 人生住宅由 life.restore 按本次档案重建，初次从封面读档时此前还没有家门。
+		if travel.birth_home:
+			var door := travel.birth_home.get_node("家门") as Door
+			var key := "%s/%s" % [travel.city.name,travel.city.get_path_to(door)]
+			door.restore_open(d.doors.get(key,false))
 		travel.settle(d)
 		return "已读取存档" if path == PATH else "已恢复上一次的备份"
 	return "没有可用存档，文件可能已损坏或版本不兼容"

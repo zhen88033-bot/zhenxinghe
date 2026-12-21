@@ -9,13 +9,14 @@ const BLUE := Color("1f3e7a")  # 搪瓷蓝边
 var settings := preload("res://脚本/设置.gd").new()
 var _loading := false
 var _setup: Button
+var _quit: Button
 var _items: Array[Button] = []
 var _selected: Button
 var _phase := 0.0
 
 func _ready() -> void:
 	add_child(settings)
-	for n in [$大字, $印, $小字]:  # 竖排：一字一行
+	for n in [$大字]:  # 竖排：一字一行
 		var column := PackedStringArray()
 		for c in n.text: column.append(c)
 		n.text = "\n".join(column)
@@ -37,6 +38,12 @@ func _ready() -> void:
 	_items.append($进入)
 	_items.append(free)
 	_items.append(_setup)
+	if not settings.mobile():  # 安卓用返回键退出
+		_quit = $进入.duplicate(0)
+		_quit.text = "退出"
+		add_child(_quit)
+		_quit.pressed.connect(get_tree().quit)
+		_items.append(_quit)
 	for i in _items.size():
 		var b := _items[i]
 		b.offset_top += 73 * i
@@ -50,6 +57,30 @@ func _ready() -> void:
 	_selected = _items[0]
 	$题花.draw.connect(_ornaments)
 	_enable(true)
+	_arrive()
+
+func _arrive() -> void:
+	# 进封面时红条从上面垂下来，按钮一块块挂上去。挪 offset，不碰 position，免得锚点把尺寸算歪。
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var strip: Control = $大字
+	_slide(tw, strip, "offset_top", "offset_bottom", -120, 0.0, 0.7)
+	strip.modulate.a = 0
+	tw.tween_property(strip, "modulate:a", 1.0, 0.45)
+	for n in [$按键]:
+		n.modulate.a = 0
+		tw.tween_property(n, "modulate:a", 1.0, 0.8).set_delay(0.35)
+	for i in _items.size():
+		var b := _items[i]
+		var wait := 0.25 + 0.07 * i
+		_slide(tw, b, "offset_left", "offset_right", -36, wait, 0.45)
+		b.modulate.a = 0
+		tw.tween_property(b, "modulate:a", 1.0, 0.35).set_delay(wait)
+
+func _slide(tw: Tween, n: Control, a: String, b: String, by: float, wait: float, time: float) -> void:
+	for side in [a, b]:
+		var end: float = n.get(side)
+		n.set(side, end + by)
+		tw.tween_property(n, side, end, time).set_delay(wait)
 
 func _hints(pairs: Array) -> void:
 	# 按键做成小搪瓷牌，后面跟一句说明。
@@ -85,19 +116,20 @@ func _ornaments() -> void:
 	if _loading: return
 	for b in _items:
 		var center := b.position + Vector2(28, b.size.y / 2)
+		var a := b.modulate.a  # 进场时跟着按钮一起显出来
 		if b.is_pressed(): center.y += 4
 		if b != _selected or b.disabled:
 			# 没选中：一粒小菱形。
 			var d := 4.5
 			art.draw_colored_polygon(PackedVector2Array([center + Vector2(0, -d), center + Vector2(d, 0),
-				center + Vector2(0, d), center + Vector2(-d, 0)]), BLUE)
+				center + Vector2(0, d), center + Vector2(-d, 0)]), Color(BLUE, a))
 			continue
 		# 选中：一朵剪纸八角花，两块方纸错开 45 度叠起来，中间剪个圆孔。
 		for turn in [0.0, PI / 4]:
 			var square := PackedVector2Array()
 			for j in 4: square.append(center + Vector2(10, 10).rotated(turn + j * PI / 2))
-			art.draw_colored_polygon(square, RED)
-		art.draw_circle(center, 3.4, BLUE, true, -1, true)
+			art.draw_colored_polygon(square, Color(RED, a))
+		art.draw_circle(center, 3.4, Color(BLUE, a), true, -1, true)
 
 func _enter(free := false) -> void:
 	if _loading: return

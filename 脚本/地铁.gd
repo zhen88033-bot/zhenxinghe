@@ -1,6 +1,7 @@
 extends Control
 const Rail := preload("res://脚本/地铁线路.gd")
 const Car := preload("res://脚本/地铁站.gd")
+const Look := preload("res://脚本/界面样式.gd")
 enum Phase { STREET, CHOOSE, HALL, SCAN, PASS, LIFT, WAIT, BOARD, RUN, STOP, PLATFORM }
 var rail := Rail.new()
 var world: Travel
@@ -73,22 +74,20 @@ func setup(travel: Travel, atlas: Control) -> void:
 	atlas.shortcuts["呼和浩特东站"] = atlas.stops["呼和浩特东站"]
 	add_child(menu)
 	menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	menu.color = Color("081827f5")
+	menu.color = Look.SHADE
+	theme = Look.THEME
 	add_child(status)
 	status.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	status.grow_horizontal = GROW_DIRECTION_BOTH
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.grow_vertical = GROW_DIRECTION_BEGIN
 	status.offset_bottom = -36
-	status.add_theme_font_size_override("font_size",23)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("091f32ed")
-	bg.set_content_margin_all(14)
-	status.add_theme_stylebox_override("normal",bg)
+	status.add_theme_font_size_override("font_size",21)
+	status.theme_type_variation = &"PaperSlip"
 	status.mouse_filter = MOUSE_FILTER_IGNORE
 	hide()
 
-func label(parent: Control, words: String, size_px: int, tint := Color.WHITE) -> Label:
+func label(parent: Control, words: String, size_px: int, tint := Look.INK) -> Label:
 	var item := Label.new()
 	item.text = words
 	item.add_theme_font_size_override("font_size",size_px)
@@ -133,38 +132,42 @@ func choose() -> void:
 	var center := CenterContainer.new()
 	menu.add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"KangPanel"
+	center.add_child(panel)
 	var list := VBoxContainer.new()
-	center.add_child(list)
+	panel.add_child(list)
 	list.add_theme_constant_override("separation",10)
-	label(list,"呼和浩特地铁    /    "+station+"     "+world.day_night.clock(),30)
-	label(list,"选择目的站　 ·　 新华广场可换乘　 ·　 模拟运营 06:00 – 22:00",19,Color("92cfda"))
+	label(list,"呼和浩特地铁　/　"+station+"　　"+world.day_night.clock(),28).add_theme_font_override("font",Look.bold())
+	label(list,"选择目的站　 ·　 新华广场可换乘　 ·　 模拟运营 06:00 – 22:00",18,Look.MUTED)
 	for n in 2:
 		var line: Array = Rail.LINES[n]
-		var header := label(list,"   %d 号线     %s   →   %s"%[n+1,line[0],line[-1]],21)
+		var header := label(list,"   %d 号线     %s   →   %s"%[n+1,line[0],line[-1]],21,Look.SLIP)
 		var stripe := StyleBoxFlat.new()
 		stripe.bg_color = Rail.COLORS[n]
 		stripe.set_content_margin_all(6)
 		header.add_theme_stylebox_override("normal",stripe)
 		var grid := GridContainer.new()
 		grid.columns = 6
+		grid.add_theme_constant_override("h_separation",8)
+		grid.add_theme_constant_override("v_separation",9)
 		list.add_child(grid)
 		for stop in line:
-			var button := Button.new()
+			var button := Look.enamel(Button.new(),17,6)
 			button.text = stop if stop != station else "● "+stop
-			button.custom_minimum_size = Vector2(171,42)
-			button.add_theme_font_size_override("font_size",18)
+			button.custom_minimum_size = Vector2(171,40)
 			button.disabled = stop == station
 			button.pressed.connect(select.bind(stop))
 			grid.add_child(button)
-	info = label(list,"请选择下车站",21,Color("ffd491"))
+	info = label(list,"请选择下车站",20,Look.BLUE)
 	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation",14)
 	list.add_child(actions)
 	for words in ["确认车票","返回站厅" if preload("res://脚本/设置.gd").mobile() else "返回站厅  Esc"]:
-		var button := Button.new()
+		var button := Look.enamel(Button.new(),20)
 		actions.add_child(button)
 		button.text = words
 		button.custom_minimum_size = Vector2(220,46)
-		button.add_theme_font_size_override("font_size",21)
 		if actions.get_child_count()==1:
 			confirm = button
 			confirm.disabled = true

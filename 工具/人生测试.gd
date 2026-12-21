@@ -3,6 +3,7 @@ extends SceneTree
 ## 用法（APPDATA 指向 .godot/test/roaming，不碰真存档）：
 ## $env:APPDATA="$PWD\.godot\test\roaming"; Godot --headless --fixed-fps 60 --script res://工具/人生测试.gd
 ## 去掉 --headless 会在 .godot/人生截图/ 存几张图。
+const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Saves := preload("res://脚本/存档.gd")
 var fails := 0
@@ -39,12 +40,12 @@ func go_school() -> void:
 		await physics_frame
 	await frames(30)
 
-## 等幼儿园里玩家自己的演出（滑滑梯、挖沙、哭、上台）演完
+## 等滑梯滑到底
 func idle(kg: Node3D) -> void:
 	for i in 900:
 		if not kg.busy: break
 		await physics_frame
-	check(not kg.busy and not p.locked, "演完把操作还给玩家")
+	check(not kg.busy and not p.locked, "滑到底就能自己走")
 
 func look_at(target: Vector3) -> void:
 	var to := target - p.eye()
@@ -102,12 +103,22 @@ func run() -> void:
 	p = ui.player
 	life = ui.life_story
 	await frames(30)
+	var seen_ward := false
 	for i in 400:
+		var ward: Node3D = life.hospital.birth
+		if ward and p.locked and p.global_position.distance_to(ward.global_position)<.1:
+			if not seen_ward and ui.travel._curtain.modulate.a<.05:
+				seen_ward = true
+				await shot("产房")
 		if life.active() and not p.locked: break
 		await physics_frame
 	await frames(60)
+	check(seen_ward, "出生时在附属医院产房看到病床")
 	check(life.active(), "开始一生")
-	check(ui.travel.in_city and life.at_home(), "出生后在城里的家")
+	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
+	await frames(330)
+	check(life.childhood.scene=="看城市","出院回家后开启童年绘本")
+	life.close()
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
 	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
@@ -127,8 +138,49 @@ func run() -> void:
 	st.change("walk", st._defaults.walk)
 	life._restored()
 	check(st.life_lock and is_equal_approx(p.walk_speed, 0.55), "回到人生又锁住")
-	life._curtain = 0.0
 	await shot("婴儿")
+	var book = life.childhood
+	var original: Dictionary = life.s.duplicate(true)
+	life.s.away = [true,true]
+	life._first_view(life.s)
+	check(paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
+	life.run("灯火")
+	await shot("肩头的城市")
+	life.run("")
+	check(book.next_scene() == "相伴", "未满八个月不催叫人")
+	life.s.born -= 265
+	life.s.away = [false,true]
+	life.run("童年")
+	check(book.scene == "叫人" and "爸爸" in life.actions and "妈妈" not in life.actions, "第一次叫在家的大人")
+	life.run("爸爸")
+	life.run("")
+	life.s.born -= 110
+	life.run("童年")
+	life.run("迈步")
+	book._process(1.3)
+	check(book.scene == "摔倒" and book.cry.playing, "漏拍跌坐哭泣")
+	await shot("跌坐")
+	life.run("迈步")
+	book._process(book.BEAT)
+	book.key(KEY_D)
+	check(book.scene == "摔倒" and not life.s.has("first_steps"), "错脚也会摔倒")
+	for attempt in 2:
+		life.run("迈步" if attempt == 0 else "学走路")
+		if attempt == 1: life.run("迈步")
+		for j in 4:
+			book._process(book.BEAT)
+			if attempt == 0: book.key(KEY_A if j%2 == 0 else KEY_D)
+			else: life.run("左脚" if j%2 == 0 else "右脚")
+		check(book.scene == "抱住" and p.walk_speed > 0.55, "四步走到怀里，提前学会走路")
+	check(life.s.memories.size() == original.memories.size()+3 and Story.valid(life.s), "三次第一次只记一次")
+	life.close()
+	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == "爸爸", "童年记事随存档保留")
+	life.s.born -= 730
+	life.open()
+	check("童年" not in life.actions, "三岁进入幼儿园")
+	life.close()
+	p.life.data.story = original
+	life._restored()
 	# 过日子
 	var age0: float = life.years()
 	life.open()
@@ -139,7 +191,7 @@ func run() -> void:
 	for i in 400:
 		if not life._busy: break
 		await physics_frame
-	check(life.years() > age0 + 0.1, "过日子长大了")
+	check(life.years() > age0 and (life.years() > age0 + 0.1 or life.s.injury != ""), "过日子长大，生病时提前停下")
 	check(life.opened and life.page == "报告", "过日子带回报告")
 	await shot("过日子报告")
 	life.close()
@@ -191,27 +243,37 @@ func run() -> void:
 	var social: float = s.skills["社交"]
 	kg._play(0)
 	check(s.skills["社交"] > social, "和小朋友玩，社交涨了")
+	# 滑梯：自己走上梯子，在顶上坐下滑下去
+	p.global_position = kg.to_global(Vector3(29.6, 0.3, 9))
+	await frames(5)
 	kg._slide()
-	check(kg.busy and p.locked, "爬上滑梯时锁住操作")
-	for i in 200:
+	check(not p.locked, "在地上按滑梯只提示先爬上去")
+	p.look_to(PI / 2 + kg.global_rotation.y, 0)
+	p.touch_keys[KEY_W] = 1.0
+	for i in 240:
 		if kg.to_local(p.global_position).y > 1.2: break
 		await physics_frame
-	check(kg.to_local(p.global_position).y > 1.2, "爬到了滑梯顶上")
+	p.touch_keys.erase(KEY_W)
+	check(kg.to_local(p.global_position).y > 1.2, "自己顺着梯子爬到了滑梯顶上")
 	await look_at(kg.to_global(Vector3(18, 0.3, 9)))
 	await shot("幼儿园滑梯顶上")
+	kg._slide()
+	check(kg.busy, "坐上滑道往下滑")
 	await idle(kg)
 	check(p.global_position.distance_to(kg.to_global(kg.SLIDE_END)) < 0.5, "从滑梯上滑下来")
+	# 沙坑：按一下挖一下，沙堡慢慢堆高
 	var clean: float = p.life.data.needs[4]
 	kg.kids[4][0].position = Vector3(15, 0.06, 9)
 	kg.kids[4][2] = kg.kids[4][0].position
 	p.global_position = kg.to_global(Vector3(16.5, 0.3, 12.0))
 	await frames(3)
-	kg._play_sand()
+	for i in 3: kg._play_sand()
 	check(p.life.data.needs[4] < clean, "玩沙子弄脏了手")
-	await frames(90)
-	check(kg._castles.size() == 1, "沙坑里堆起一座沙堡")
+	check(kg._castles.size() == 1 and kg._castles[0].scale.x > 0.99, "挖了三下，沙坑里堆起一座沙堡")
+	check(not p.locked and kg.kids.any(func(k): return kg._acts.has(k[0])), "挖沙不锁人，旁边的小朋友过来一起挖")
+	await frames(120)
+	await look_at(kg._castles[0].global_position)
 	await shot("幼儿园沙坑")
-	await idle(kg)
 	kg.kids[2][1].f = 68
 	kg.kids[2][1].erase("好")
 	kg._play(2)
@@ -228,13 +290,14 @@ func run() -> void:
 	f = kg.kids[3][1].f
 	kg._play(3)
 	check(kg._grab == -1 and kg.kids[3][1].f < f, "自己抢回来，关系变差了")
-	await idle(kg)
 	p.global_position = kg.to_global(Vector3(1.2, 0.3, 0))
 	await frames(3)
 	kg._cry()
 	check(s.memories.any(func(m): return "哭着找" in m[1]), "在园门口哭着找妈妈")
-	check(kg._acts.has(kg.teacher), "老师跑过来蹲下哄你")
-	await idle(kg)
+	check(kg._acts.has(kg.teacher) and not p.locked, "老师跑过来蹲下哄你，你想走随时能走")
+	await frames(60)
+	await look_at(kg.teacher.global_position + Vector3.UP * 0.6)
+	await shot("幼儿园哭着找妈妈")
 	p.global_position = kg.to_global(Vector3(-3, 0.3, 0))
 	await frames(5)
 	check(kg.inside(), "溜出园门被老师领回来")
@@ -280,12 +343,17 @@ func run() -> void:
 	check(kg.activity == "六一" and kg.parents.size() == 7 and kg.parents[0].visible, "六一上午操场上演节目，家长来看")
 	await look_at(kg.to_global(Vector3(17, 0.8, 7)))
 	await shot("幼儿园六一")
+	p.global_position = kg.to_global(kg.STAGE + Vector3(0, 0.25, 0))
+	p.look_to(PI + kg.global_rotation.y, 0)
+	await frames(5)
 	kg._perform()
-	check(s.memories.any(func(m): return "六一儿童节在幼儿园" in m[1]), "上台表演记进人生记事")
-	await frames(150)
+	check(kg._perf >= 0 and not p.locked, "站到台前开始表演，不锁人")
+	await frames(90)
 	await shot("幼儿园六一上台")
-	await idle(kg)
-	check(kg.to_local(p.global_position).distance_to(Vector3(16.4, 0.06, 6.6)) < 0.3, "走到台前表演")
+	for i in 300:
+		if kg._perf < 0: break
+		await physics_frame
+	check(s.memories.any(func(m): return "六一儿童节在幼儿园" in m[1] and "跑下" not in m[1]), "演完记进人生记事")
 	check(Time.get_ticks_msec() * 0.001 < kg._clap_until, "演完台下鼓掌")
 	day.hour = 11.05
 	await frames(10)
@@ -295,15 +363,56 @@ func run() -> void:
 		if life.at_home() and not p.locked: break
 		await physics_frame
 	# 7 岁上小学二年级
+	await frames(100)
 	day.date += 1
-	while not Story.school_day(day.date): day.date += 1
+	while not Story.school_day(day.date) or not life.schoolday.monday(): day.date += 1
 	s.born = day.date - int(7.3 * 365.25)
 	s.last = day.date - 1
-	day.hour = 7.6
+	day.hour = 6.5
 	life._restored()
-	await frames(5)
+	await frames(12)
 	check(life.stage() == "小学", "7 岁上小学")
-	await go_school()
+	var routine = life.schoolday
+	var daily: Dictionary = routine.today()
+	check("铃响" in daily.done, "在家听见上学闹钟")
+	p.life.data.needs[1] = 30.0
+	life.open()
+	life.run("上学日")
+	for action in ["起床","穿衣","早饭"]:
+		check("学"+action in life.actions, "早晨 "+action)
+		life.run("学"+action)
+	check(p.life.data.needs[1]>60 and Story.valid(s), "吃完早饭，档案有效")
+	await routine.act("步行")
+	await frames(10)
+	var flow = ui.travel.get_node("街上")
+	var edge: int = daily.edge
+	check(edge>=0 and flow.streets.lights.has(edge), "步行到有倒计时信号的斑马线")
+	if edge>=0 and flow.streets.lights.has(edge):
+		var light: Dictionary = flow.streets.lights[edge]
+		var center: Vector2 = flow._start(edge^1)-flow._direction(edge)*11
+		var across: Vector2 = flow._direction(edge).orthogonal()
+		across *= signf(across.dot(routine.gate_pos(flow)-center))
+		var start: Vector3 = p.global_position
+		flow.streets.elapsed = light.axis*24
+		routine.check_walk(daily)
+		check(routine.hint.contains("红灯"), "机动车放行时提示行人等灯")
+		flow.streets.elapsed += 28
+		for car in flow.cars: car.hide()
+		var passing = flow.cars[0]
+		passing.position = Vector3(center.x,0,center.y)
+		passing.show()
+		routine.check_walk(daily)
+		check(routine.hint.contains("红灯"), "变灯后仍有车占道，继续等候")
+		passing.hide()
+		routine.check_walk(daily)
+		check(routine.hint.contains("绿灯"), "机动车停稳后允许过街")
+		p.global_position += Vector3(across.x,0,across.y)*(flow.net.widths[edge>>1]/2+1.6)
+		routine.check_walk(daily)
+		p.global_position += p.global_position-start
+		routine.check_walk(daily)
+		check(daily.edge == -1 and daily.note.contains("安全过街"), "走完斑马线")
+	await routine.act("送")
+	await frames(10)
 	var small: Node3D = life.classroom
 	check(small.small and small.enabled, "小学教室挂出来了")
 	check(small.class_title() == "二年级（1）班" and small._sign and small._sign.text == "二年级（1）班", "二年级（1）班的门牌")
@@ -314,12 +423,16 @@ func run() -> void:
 	p.global_position = small.room.to_global(Vector3(at.x + 0.6, 0.3, at.z + 0.95))
 	await frames(5)
 	check(small.inside(), "走进了教室")
-	day.hour = 7.95
+	day.hour = 7.4
 	for i in 60:
 		if not small.mates.is_empty(): break
 		await physics_frame
 	check(small.mates.size() == 17, "17 个同学坐在小学教室里")
 	small.sit()
+	small.key(KEY_SPACE)
+	check("早读" in daily.done and routine.recess()=="升旗", "周一早读接升旗")
+	small.key(KEY_SPACE)
+	check("升旗" in daily.done, "参加升旗")
 	day.hour = 8.02
 	await frames(10)
 	check(small.period == 0 and small.teacher != null, "小学第一节课，老师来了")
@@ -333,7 +446,27 @@ func run() -> void:
 	small.key(KEY_SPACE)
 	await frames(5)
 	check(s.class_today >= 1, "小学上完一节记出勤")
-	small.key(KEY_E)
+	var first_count: int = s.class_today
+	for i in range(1,6):
+		small.key(KEY_SPACE)
+		await frames(4)
+		check(small.period == i, "按课表进入第 %d 节" % (i+1))
+		small.key(KEY_SPACE)
+		await frames(4)
+		if i in [1,3]:
+			small.key(KEY_SPACE)
+			check(("课间操" if i==1 else "午饭") in daily.done, "课间操或午饭")
+	check(s.class_today == first_count+5, "上午四节下午两节出勤")
+	small.key(KEY_SPACE)
+	check(life.opened and life.page=="上学日", "放学选择去处")
+	for item in ["去同学家","小区玩","偷偷去网吧","写作业"]:
+		await routine.act(item)
+		check(item in daily.done, "放学后 "+item)
+	check(life.at_home() and Story.valid(s), "回家完成作业")
+	day.date += 1
+	day.hour = 7.8
+	check(routine.recess() == "" and routine.today().done.is_empty(), "周二无升旗，前一天进度清空")
+	day.date -= 1
 	await frames(5)
 	check(not small.seated, "离开小学座位")
 	# 长到 12 岁，去上初中
@@ -405,9 +538,58 @@ func run() -> void:
 	check(life.page == "回顾" and life.opened, "一生回顾")
 	await shot("一生回顾")
 	life.run("投胎")
+	seen_ward = false
 	for i in 400:
+		if p.locked and p.global_position.distance_to(life.hospital.birth.global_position)<.1: seen_ward = true
 		if life.active() and life.s.alive and not p.locked: break
 		await physics_frame
-	check(life.s.alive and life.stage() == "婴儿", "重新投胎")
+	await frames(90)
+	check(seen_ward,"重新投胎也经过产房")
+	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
+	await homes()
+	unload_current_scene()
+	await frames(5)
 	print("人生测试完成，失败 %d 项" % fails)
 	quit(1 if fails else 0)
+
+func homes() -> void:
+	var world: Travel = ui.travel
+	var samples := {}
+	for seed_value in 4000:
+		var st := Story.born(seed_value,ui.day_night.date)
+		var info := Home.describe(st)
+		samples[info.address] = st
+		if samples.size()==Home.LOTS.size()*2: break
+	check(samples.size()==18,"九类家庭各有两处住址")
+	var space := p.get_world_3d().direct_space_state
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(.65,1.75,1)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	query.exclude = [p.get_rid()]
+	for address in samples:
+		p.life.data.story = samples[address]
+		life._restored()
+		var room := world.birth_home
+		p.global_position = room.entry.global_position
+		world.city.follow(p.global_position)
+		await frames(6)
+		check(life.at_home() and p.is_on_floor() and p.global_position.distance_to(room.entry.global_position)<.2,address+" 落地")
+		var door := room.get_node("家门") as Door
+		door.restore_open(true)
+		await frames(2)
+		var clear := true
+		for n in range(3,ceili(room.plan.d+2)):
+			query.transform = Transform3D(Basis.IDENTITY,room.to_global(Vector3(0,.97,n)))
+			if not space.intersect_shape(query).is_empty(): clear = false
+		check(clear,address+" 从客厅穿过家门")
+		await shot(address)
+	var before := world.birth_home.plan
+	check(Saves.save_game(current_scene,ui.dream,world),"家门开启时存档")
+	p.life.data.erase("story")
+	life._restored()
+	check(world.birth_home==null and not ui.atlas.places.has("出生的家"),"自由模式移除出生住宅")
+	Saves.restore(current_scene,ui.dream,world)
+	await frames(4)
+	check(life.at_home() and world.birth_home.plan==before and world.birth_home.get_node("家门").is_open,"读档重建原址、布置和门状态")
