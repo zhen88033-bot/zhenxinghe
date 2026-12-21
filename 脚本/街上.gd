@@ -117,6 +117,13 @@ var streets := preload("res://脚本/街道设施.gd").new()
 
 class Actor extends MeshInstance3D:
 	var taxi := false
+	## car、van、bus、rider；行人为空。half 是半个车长，跟车和停线都按它算。
+	var kind := ""
+	var half := 2.1
+	## 结伴的行人跟着 lead 走，自己不找路。
+	var lead: Actor
+	## 行人偶尔停下看手机，剩余秒数。
+	var rest := 0.0
 	var outer := false
 	var cooldown := 0.0
 	var umbrella: MeshInstance3D
@@ -152,11 +159,10 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 	for paint in ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b"]:
 		var wagon := cars.size()%8 == 0
 		var body := Models.car(Color(paint),wagon)
-		var canopy := Models.umbrella(Color(paint))
-		var person := Models.walker(Color(paint).lightened(0.12),wagon)
 		for i in 7:
 			var car := Actor.new()
 			car.taxi = i == 1
+			car.kind = "taxi" if car.taxi else "car"
 			car.mesh = Models.car(Color("ffbc46"),false) if car.taxi else body
 			if car.taxi:
 				builder.box(car,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),"128579")
@@ -165,22 +171,82 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 			car.add_child(blades)
 			blades.fit(Vector3(0,.98,-1.318),Vector3(0,.64 if wagon and not car.taxi else .48,.56),Vector3.RIGHT)
 			_pool(car,cars)
-			if i >= 4: continue
-			var walker := Actor.new()
-			walker.foot = true
-			walker.mesh = person[0]
-			walker.scale *= rng.randf_range(0.9,1.06)
-			for side in [-1,1]:
-				for arm in [true,false]:
-					var limb := MeshInstance3D.new()
-					limb.mesh = person[1 if arm else 2]
-					limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
-					walker.add_child(limb)
-					walker.limbs.append(limb)
-			walker.umbrella = MeshInstance3D.new()
-			walker.umbrella.mesh = canopy
-			walker.add_child(walker.umbrella)
-			_pool(walker,people)
+	_vehicles()
+	_walkers()
+
+# 面包车、小货车、公交和骑电动车送外卖的，混进车流里。前三辆保持轿车，测试要用。
+func _vehicles() -> void:
+	var extra: Array[Actor] = []
+	for i in 6:
+		var van := Actor.new()
+		van.kind = "van"
+		van.half = 2.3
+		van.mesh = Models.van(Color(["f0efe8","2e5d8a","c7c2b5","8a2f2a","e8e4d8","4c6b52"][i]),i%2==1)
+		extra.append(van)
+	for paint in ["1d8a5a","2a6fb0","c6452f"]:
+		var bus := Actor.new()
+		bus.kind = "bus"
+		bus.half = 5.5
+		bus.mesh = Models.bus(Color(paint))
+		extra.append(bus)
+	for i in 8:
+		var coat := Color(["f2b51d","1f8fe0","f2b51d","2fa86a","1f8fe0","e0643a","f2b51d","1f8fe0"][i])
+		var rider := Actor.new()
+		rider.kind = "rider"
+		rider.half = 0.9
+		var parts := Models.walker(coat,i%3==2,"外卖骑手",Color("2b2e36"))
+		rider.mesh = parts[0]
+		for side in [-1,1]:
+			var arm := MeshInstance3D.new()
+			arm.mesh = parts[1]
+			arm.position = Vector3(side*0.226,1.35,0)
+			arm.rotation.x = 1.1
+			rider.add_child(arm)
+			var leg := MeshInstance3D.new()
+			leg.mesh = parts[2]
+			leg.position = Vector3(side*0.1,0.846,0)
+			rider.add_child(leg)
+		extra.append(rider)
+	for a in extra: _pool(a,cars)
+	# 固定种子打散，避免少车时全是同一种。
+	var shuffle := RandomNumberGenerator.new()
+	shuffle.seed = 9071
+	for i in range(cars.size()-1,3,-1):
+		var j := shuffle.randi_range(3,i)
+		var t := cars[i]
+		cars[i] = cars[j]
+		cars[j] = t
+
+# 外套、裤子、发型和背包各不相同，下雨时各撑各的伞。
+func _walkers() -> void:
+	var coats := ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b","c9894a","6d4f7c","2f6f8f","b8a07a","8c2f3f","476b3a","e0c9a6","1f2c3a"]
+	var pants := [Models.DARK,Color("3a4a63"),Color("5a4a3c"),Color("26221f"),Color("6b6f75")]
+	var roles := ["","上班族","","学生","","上班族",""]
+	var looks := []
+	for v in coats.size():
+		var coat := Color(coats[v])
+		looks.append([Models.walker(coat.lightened(0.08),v%3==1,roles[v%roles.size()],pants[v%pants.size()]),Models.umbrella(Color(coats[(v+5)%coats.size()]))])
+	for i in 52:
+		var look: Array = looks[i%looks.size()]
+		var person: Array = look[0]
+		var walker := Actor.new()
+		walker.foot = true
+		walker.half = 0.3
+		walker.mesh = person[0]
+		walker.scale *= rng.randf_range(0.9,1.06)
+		for side in [-1,1]:
+			for arm in [true,false]:
+				var limb := MeshInstance3D.new()
+				limb.mesh = person[1 if arm else 2]
+				limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
+				limb.visibility_range_end = 80
+				walker.add_child(limb)
+				walker.limbs.append(limb)
+		walker.umbrella = MeshInstance3D.new()
+		walker.umbrella.mesh = look[1]
+		walker.umbrella.visibility_range_end = 120
+		walker.add_child(walker.umbrella)
+		_pool(walker,people)
 
 func _pool(actor: Actor, pool: Array[Actor]) -> void:
 	actor.hide()
@@ -211,13 +277,20 @@ func _lane(e: int, foot: bool) -> Vector2:
 	elif foot and streets.active.has(e^1): shift = -w*0.5-1.35
 	return -_direction(e).orthogonal()*shift
 
+# 骑手不上高架，公交不进窄路。
+func _fits(a: Actor, e: int) -> bool:
+	if not _allowed(e,a.foot): return false
+	if a.kind == "rider": return maxf(levels[e>>1].x,levels[e>>1].y) < 1.0
+	if a.kind == "bus": return net.widths[e>>1] >= 7
+	return true
+
 func _next(a: Actor) -> int:
 	var e := first[net.edges[a.edge^1]]
 	var best := -1
 	var score := -0.65
 	var forward := _direction(a.edge)
 	while e >= 0:
-		if e != (a.edge^1) and _allowed(e,a.foot) and absf(levels[e>>1][e%2]-levels[a.edge>>1][1-a.edge%2]) < 0.9:
+		if e != (a.edge^1) and _fits(a,e) and absf(levels[e>>1][e%2]-levels[a.edge>>1][1-a.edge%2]) < 0.9:
 			var value := forward.dot(_direction(e))+rng.randf_range(0,1.6 if not a.foot else 0.22)
 			if value > score:
 				score = value
@@ -231,6 +304,8 @@ func _place(a: Actor, distance: float) -> void:
 	var lane := _lane(e,a.foot)
 	if not a.foot and net.widths[e>>1] >= 13:
 		lane = lane.normalized()*(4.9 if a.outer else 1.7)
+	if a.kind == "rider":
+		lane = lane.normalized()*maxf(net.widths[e>>1]*0.5-1.1,1.2)
 	a.offset = a.offset.move_toward(lane,distance*0.32)
 	var p := _start(e)+d*a.along+a.offset
 	var y := levels[e>>1]
@@ -242,10 +317,16 @@ func _place(a: Actor, distance: float) -> void:
 
 func _cruise(a: Actor) -> float:
 	if a.foot: return 1.32*a.pace
-	return (0.55 if rush() else 1.0)*a.pace*[20.0,16.0,12.0,10.0,8.0,6.0][kinds[a.edge>>1]&7]
+	var road: float = (0.55 if rush() else 1.0)*a.pace*[20.0,16.0,12.0,10.0,8.0,6.0][kinds[a.edge>>1]&7]
+	match a.kind:
+		"rider": return minf(road,7.5*a.pace)
+		"bus": return road*0.78
+		"van": return road*0.92
+	return road
 
 func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: bool, cap: int) -> void:
 	for i in range(cap,pool.size()):
+		if pool[i].lead and pool[i].lead.visible: continue
 		var p := pool[i].position
 		if center.distance_to(Vector2(p.x,p.z)) > 65: pool[i].hide()
 	if near.is_empty(): return
@@ -254,13 +335,15 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 		if a.visible: continue
 		for attempt in 14:
 			var e := near[rng.randi_range(0,near.size()-1)]*2
-			if rng.randf() < 0.5 and _allowed(e+1,a.foot): e += 1
-			if not _allowed(e,a.foot): continue
+			if rng.randf() < 0.5 and _fits(a,e+1): e += 1
+			if not _fits(a,e): continue
 			var length := _start(e).distance_to(_start(e^1))
 			if length < 1: continue
 			a.edge = e
 			a.outer = false
 			a.cooldown = 0
+			a.lead = null
+			a.rest = 0
 			a.along = rng.randf()*length
 			a.offset = _lane(e,a.foot)
 			if not a.foot and net.widths[e>>1]>=13: a.offset = a.offset.normalized()*1.7
@@ -275,7 +358,43 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 			if clear:
 				a.speed = _cruise(a)
 				a.show()
+				if a.foot and rng.randf() < 0.3: _pair(a,pool,cap)
 				break
+
+# 从名额外的空闲行人里找一个陪着走。
+func _pair(a: Actor, pool: Array[Actor], cap: int) -> void:
+	for i in range(cap,pool.size()):
+		var b := pool[i]
+		if b.visible: continue
+		b.lead = a
+		b.rest = 0
+		b.edge = a.edge
+		b.along = a.along
+		b.speed = a.speed
+		_follow(b,0)
+		b.show()
+		return
+
+func _follow(a: Actor, step: float) -> void:
+	var l := a.lead
+	var side := l.offset.normalized() if l.offset.length_squared() > 0.01 else -_direction(l.edge).orthogonal()
+	a.edge = l.edge
+	a.along = l.along
+	a.speed = l.speed
+	a.offset = l.offset+side*0.62
+	a.position = l.position+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
+	a.rotation.y = l.rotation.y
+	a.walk(step)
+	a.limbs[2].rotation.x = l.limbs[2].rotation.x if l.rest > 0 else a.limbs[2].rotation.x
+
+# 按钟点估人车多少：早晚高峰最多，午饭和傍晚街上人多，深夜减半。
+func _crowd(urban: bool) -> Vector2i:
+	if not urban: return Vector2i(6,10)
+	var hour := world.day_night.hour
+	if rush(): return Vector2i(48,40)
+	var people_cap := 38 if (hour >= 11.5 and hour < 14) or (hour >= 18 and hour < 21.5) else 32
+	var car_cap := 30 if hour >= 6 and hour < 21 else 22
+	return Vector2i(car_cap,people_cap)
 
 func _populate(center: Vector2, initial: bool) -> void:
 	var near: Array[int] = []
@@ -285,10 +404,10 @@ func _populate(center: Vector2, initial: bool) -> void:
 			for i in net.tiles.get(tile+Vector2i(x,z),[]):
 				if center.distance_squared_to(_start(2*i)) < 300*300: near.append(i)
 	signals(near,center)
-	var urban := world.in_city
 	var late := world.day_night.hour < 5 or world.day_night.hour >= 23
-	_seed_pool(cars,near,center,initial,((42 if rush() else 22) if urban else 6) >> int(late))
-	_seed_pool(people,near,center,initial,(24 if urban else 10) >> int(late))
+	var crowd := _crowd(world.in_city)
+	_seed_pool(cars,near,center,initial,crowd.x >> int(late))
+	_seed_pool(people,near,center,initial,crowd.y >> int(late))
 
 func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
 	var v := obstacle-a.position
@@ -299,34 +418,39 @@ func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
 func _advance(a: Actor, dt: float, player: Vector3) -> void:
 	var target := _cruise(a)
 	var driving := world.player.riding != null
-	var gap := _gap(a,player,2.4 if driving else (0.75 if a.foot else 1.45)) - (3 if driving else 1)
+	# 车长超出轿车的部分，跟车、停线和让人都要多留出来。
+	var extra := 0.0 if a.foot else a.half-2.1
+	var gap := _gap(a,player,2.4 if driving else (0.75 if a.foot else 1.45)) - (3 if driving else 1) - extra
+	if a.foot and a.rest > 0:
+		a.rest -= dt
+		target = 0
 	if not a.foot:
-		gap = minf(gap,streets.stop_gap(a.edge,a.along)+2.5)
-		gap = minf(gap,neighborhood.stop_distance(a))
+		gap = minf(gap,streets.stop_gap(a.edge,a.along)+2.5-extra)
+		gap = minf(gap,neighborhood.stop_distance(a)-extra)
 		for other in cars:
-			if other != a and other.visible and a.position.distance_squared_to(other.position) < 1600:
-				gap = minf(gap,_gap(a,other.position,1.95)-2.6)
+			if other != a and other.visible and a.position.distance_squared_to(other.position) < 1600+other.half*other.half*4:
+				gap = minf(gap,_gap(a,other.position,1.95)-(a.half+other.half-1.6))
 		a.cooldown -= dt
 		var left := _start(a.edge^1).distance_to(_start(a.edge))-a.along
-		if gap < 17 and left > 23 and net.widths[a.edge>>1] >= 13 and a.cooldown <= 0:
+		if gap < 17 and left > 23+extra and net.widths[a.edge>>1] >= 13 and a.cooldown <= 0 and a.kind != "rider":
 			var side := a.basis.x*(-3.2 if a.outer else 3.2)
 			var safe := player.distance_to(a.position+side) > 10
 			for other in cars:
 				if other == a or not other.visible: continue
 				var relative := other.position-a.position-side
-				if absf(relative.dot(a.basis.x)) < 2.4 and relative.length() < 16: safe = false
+				if absf(relative.dot(a.basis.x)) < 2.4 and relative.length() < 16+other.half+extra: safe = false
 			if safe:
 				a.outer = not a.outer
 				a.cooldown = 5
 		if signal_phase(a.edge) > 0 and left > 2.5:
 			# 按剩余刹车距离限速，到线后保持静止，绿灯时重新加速。
-			var free := maxf(0,left-5)
+			var free := maxf(0,left-5-extra)
 			target = minf(target,sqrt(12*free))
 			if free < 0.04: target = 0
 			if free < a.speed*dt: gap = minf(gap,free+2.5)
 		for walker in people:
 			if walker.visible and a.position.distance_squared_to(walker.position) < 625:
-				gap = minf(gap,_gap(a,walker.position,1.28)-0.6)
+				gap = minf(gap,_gap(a,walker.position,1.28)-0.6-extra)
 	target = clampf((gap-(0.45 if a.foot else 3.0))*1.3,0,target)
 	a.speed = move_toward(a.speed,target,dt*(12 if target < a.speed else 3))
 	var step := minf(a.speed*dt,maxf(0,gap-(0.3 if a.foot else 2.5)))
@@ -340,7 +464,9 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 		if a.edge < 0:
 			a.hide()
 			return
+		if a.foot and rng.randf() < 0.07: a.rest = rng.randf_range(2.5,7)
 	_place(a,step)
+	if a.rest > 0: a.limbs[2].rotation.x = 1.25
 	if not a.foot: a.set_instance_shader_parameter("glow",1.0 if world.day_night.sun_height < 4 else 0.05)
 
 func _physics_process(dt: float) -> void:
@@ -358,10 +484,16 @@ func _physics_process(dt: float) -> void:
 	streets.update(center,dt)
 	for pool in [cars,people]:
 		for a: Actor in pool:
-			if not a.visible: continue
+			if not a.visible or a.lead: continue
 			if initial or center.distance_to(Vector2(a.position.x,a.position.z)) > (175 if a.foot else 275):
 				a.hide()
 			else: _advance(a,dt,player)
+	for a in people:
+		if not a.visible or not a.lead: continue
+		if a.lead.visible: _follow(a,a.lead.speed*dt)
+		else:
+			a.hide()
+			a.lead = null
 	timer -= dt
 	if initial or timer <= 0:
 		_populate(center,initial)
