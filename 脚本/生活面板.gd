@@ -3,11 +3,19 @@ extends Control
 ## 吃喝、做饭、接单交付和钓鱼都在世界里直接做，见 生活动作.gd；面板只管买补给、洗漱、睡觉、电话和订单。
 const Life := preload("res://脚本/生存.gd")
 const MapView := preload("res://脚本/地图.gd")
-const GOLD := Color("ffcf83")
-const MINT := Color("71efdb")
-const PAPER := Color("ecf5fa")
-const RED := Color("ff967d")
+const PAPER := Color("efe6d2")  # 麻纸
+const SLIP := Color("f7f0e0")  # 字条
+const INK := Color("23201c")
+const MUTED := Color("5c5347")
+const WORN := Color("8a7e68")
+const RED := Color("b8322a")  # 窗花红，只在告急和提醒时用
+const BLUE := Color("1f3e7a")  # 搪瓷蓝
+const TINTS := [Color("b8322a"), Color("a8642a"), Color("1f3e7a"), Color("6e8b3d"), Color("5c5347"), Color("e0a43a")]  # 健康 饱腹 水分 精力 卫生 心情
 const FONT := preload("res://资源/字体.tres")
+const THEME := preload("res://资源/界面主题.tres")
+const Kang := preload("res://脚本/炕围框.gd")
+var bold := FontVariation.new()
+var kang := Kang.new()
 signal closed
 var life: Life
 var atlas: MapView
@@ -43,16 +51,19 @@ func setup(map: MapView) -> void:
 	world.day_night.elapsed_hours.connect(_elapsed)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	theme = THEME
+	bold.base_font = FONT
+	bold.variation_embolden = 0.9
 	for i in ACTIONS.size():
 		var b := Button.new()
 		b.size = Vector2(342, 49)
 		b.focus_mode = FOCUS_NONE
-		b.add_theme_font_override("font", FONT)
-		b.add_theme_font_size_override("font_size", 18)
-		for state in ["normal","hover","pressed","disabled"]:
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(8)
-			style.bg_color = Color({"normal":"243b4c","hover":"376260","pressed":"407977","disabled":"182a38"}[state])
+		b.add_theme_font_size_override("font_size", 19)
+		# 面板里的搪瓷牌不画窗花，左边距收窄；暂时不能用的只褪色，不磕角。
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			var style: StyleBox = THEME.get_stylebox(state, "Button").duplicate()
+			style.content_margin_left = 18
+			if state == "disabled": style.chipped = false
 			b.add_theme_stylebox_override(state,style)
 		b.pressed.connect(request.bind(i))
 		b.hide()
@@ -64,7 +75,7 @@ func setup(map: MapView) -> void:
 func _layout() -> void:
 	center = (size - Vector2(780,680)) * 0.5
 	for i in buttons.size():
-		buttons[i].position = center + Vector2(36 + (i%2)*366, 220 + floori(i/2.0)*58)
+		buttons[i].position = center + Vector2(36 + (i%2)*366, 228 + floori(i/2.0)*57)
 
 func _notice(words: String) -> void:
 	if opened: feedback = words
@@ -206,40 +217,68 @@ func _apply(i: int) -> void:
 	sleeping = false
 	_refresh()
 
-func _text(p: Vector2, words: String, color := PAPER, fs := 18) -> void:
-	draw_string(FONT,p,words,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
+func _text(p: Vector2, words: String, color := INK, fs := 18, font: Font = FONT) -> void:
+	draw_string(font,p,words,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
 
-func _card(p: Vector2, extent: Vector2) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("101e2cf5")
-	style.set_corner_radius_all(16)
-	draw_style_box(style,Rect2(p,extent))
+func _slip(p: Vector2, extent: Vector2) -> void:
+	# 平时左上角那张：歪不了，就用一张有墨边和落影的字条。
+	draw_rect(Rect2(p + Vector2(3,4), extent), Color(INK, 0.22))
+	draw_rect(Rect2(p, extent), SLIP)
+	draw_rect(Rect2(p, extent), INK, false, 2)
+
+func _cells(p: Vector2, value: float, tint: Color, cell: float, gap: float) -> void:
+	# 格子本上的十个方格，一格十分。告急时空格换成浅色虚边。
+	var low := value < 30
+	var full := roundi(value / 10.0)
+	for j in 10:
+		var box := Rect2(p + Vector2(j * (cell + gap), 0), Vector2(cell, cell))
+		if j < full: draw_rect(box, tint)
+		draw_rect(box.grow(-0.75), WORN if low and j >= full else INK, false, 1.5)
 
 func _draw() -> void:
 	var d := life.data
 	if opened:
-		draw_rect(Rect2(Vector2.ZERO,size),Color(0.01,0.035,0.065,0.68))
-		_card(center,Vector2(780,680))
-		_text(center+Vector2(36,52),"日常生活     " + world.day_night.clock(),PAPER,25)
-		_text(center+Vector2(495,50),"¥ %d     已送 %d 单" % [d.cash,d.orders],GOLD,21)
+		draw_rect(Rect2(Vector2.ZERO,size),Color(INK,0.55))
+		kang.season(world.day_night.quarter())
+		draw_style_box(kang,Rect2(center,Vector2(780,680)))
+		# 压在框上的签条，两头削尖。
+		var tag := center + Vector2(390,0)
+		var tip := PackedVector2Array([tag+Vector2(-70,-20),tag+Vector2(58,-20),tag+Vector2(70,0),tag+Vector2(58,20),tag+Vector2(-58,20),tag+Vector2(-70,0)])
+		draw_colored_polygon(tip,PAPER)
+		tip.append(tip[0])
+		draw_polyline(tip,INK,2,true)
+		_text(tag+Vector2(-30,9),"生 活",INK,24,bold)
+		_text(center+Vector2(36,62),world.day_night.clock(),MUTED,19)
+		_text(center+Vector2(560,64),"¥ %d" % d.cash,INK,26,bold)
+		_text(center+Vector2(650,62),"已送 %d 单" % d.orders,MUTED,17)
 		var place := ("家中  ·  " if home else "") + (stop+"补给点" if stop else "最近补给点  %s   %d m" % [nearest,near_distance])
-		_text(center+Vector2(36,199),place,MINT)
-		_text(center+Vector2(36,559),("点「吃饭」「喝水」随时吃喝" if touch else "按 1 吃便当，按 2 喝水") + "。对准灶台做饭，对准外卖柜接单、交付。",MINT,17)
-		_text(center+Vector2(36,599),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",GOLD)
-		_text(center+Vector2(36,637),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",PAPER,17)
+		_text(center+Vector2(36,206),place,BLUE)
+		draw_line(center+Vector2(36,534),center+Vector2(744,534),INK,1.5)
+		_text(center+Vector2(36,564),("点「吃饭」「喝水」随时吃喝" if touch else "按 1 吃便当，按 2 喝水") + "。对准灶台做饭，对准外卖柜接单、交付。",BLUE,17)
+		_text(center+Vector2(36,602),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",RED if feedback else MUTED,17)
+		_text(center+Vector2(36,640),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",INK,17)
 	else:
-		_card(corner,Vector2(306,186 if d.job or not life.can_run() else 154))
-		_text(corner+Vector2(18,30),("生活     ¥ %d" if touch else "[ I ]  生活     ¥ %d") % d.cash,GOLD)
-		if stop: _text(corner+Vector2(190,30),"可补给",MINT,16)
-		if d.job or not life.can_run(): _text(corner+Vector2(18,169),_order() if d.job else ("虚弱  ·  点「吃饭」「喝水」或休息" if touch else "虚弱  ·  按 1 / 2 吃喝或休息"),GOLD,16)
+		_slip(corner,Vector2(306,196 if d.job or not life.can_run() else 166))
+		_text(corner+Vector2(16,30),"生活",INK,18,bold)
+		if not touch:  # 小搪瓷按键牌
+			var cap := Rect2(corner+Vector2(60,12),Vector2(24,24))
+			draw_rect(cap,PAPER)
+			draw_rect(cap.grow(-1),BLUE,false,2)
+			_text(cap.position+Vector2(8,18),"I",BLUE,15,bold)
+		_text(corner+Vector2(112,30),"¥ %d" % d.cash,INK,18,bold)
+		if stop: _text(corner+Vector2(222,30),"可补给",BLUE,16)
+		draw_line(corner+Vector2(14,42),corner+Vector2(292,42),WORN,1)
+		if d.job or not life.can_run(): _text(corner+Vector2(16,182),_order() if d.job else ("虚弱  ·  点「吃饭」「喝水」或休息" if touch else "虚弱  ·  按 1 / 2 吃喝或休息"),RED,15)
 	for i in Life.NAMES.size():
 		var value: float = d.needs[i]
-		var pos := center+Vector2(36+i%3*244,97+floori(i/3.0)*48) if opened else corner+Vector2(18+i%2*142,62+floori(i/2.0)*34)
-		var width := 218 if opened else 126
-		var tint := RED if value < 25 else GOLD if value < 45 else MINT
-		_text(pos,"%s   %d" % [Life.NAMES[i],roundi(value)],tint,16)
-		draw_rect(Rect2(pos+Vector2(0,7),Vector2(width,4)),Color("365065"))
-		draw_rect(Rect2(pos+Vector2(0,7),Vector2(width*value/100.0,4)),tint)
+		var pos := center+Vector2(36+i%3*244,100+floori(i/3.0)*48) if opened else corner+Vector2(16+i%2*144,64+floori(i/2.0)*36)
+		var low := value < 30
+		var fs := 17 if opened else 14
+		_text(pos,Life.NAMES[i],RED if low else INK,fs,bold if low else FONT)
+		var num := str(roundi(value))
+		var right := 207.0 if opened else 118.0
+		_text(pos+Vector2(right-FONT.get_string_size(num,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x,0),num,RED if low else MUTED,fs)
+		_cells(pos+Vector2(0,8),value,TINTS[i],18.0 if opened else 10.0,3.0 if opened else 1.8)
 
 func _order() -> String:
 	var d := life.data

@@ -3,23 +3,26 @@
 [ext_resource type="Script" path="res://脚本/界面.gd" id="1_vkkva"]
 [ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_nf436"]
 [ext_resource type="Script" path="res://脚本/快捷提示.gd" id="3_keys"]
+[ext_resource type="Theme" path="res://资源/界面主题.tres" id="4_theme"]
 
 [node name="界面" type="CanvasLayer" unique_id=747141003]
 process_mode = 3
 script = ExtResource("1_vkkva")
 
 [node name="地名" type="Label" parent="." unique_id=1099662678]
+modulate = Color(1, 1, 1, 0)
 anchors_preset = -1
+anchor_left = 0.5
 anchor_top = 0.05
-anchor_right = 1.0
+anchor_right = 0.5
 anchor_bottom = 0.05
 offset_top = -20.0
 offset_bottom = 20.0
+grow_horizontal = 2
+theme = ExtResource("4_theme")
+theme_type_variation = &"PaperSlip"
 theme_override_fonts/font = ExtResource("2_nf436")
-theme_override_font_sizes/font_size = 24
-theme_override_colors/font_color = Color(0.91, 0.89, 0.84, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 22
 horizontal_alignment = 1
 vertical_alignment = 1
 
@@ -45,15 +48,16 @@ script = ExtResource("3_keys")
 
 [node name="仪表" type="Label" parent="."]
 visible = false
+anchor_left = 0.5
 anchor_top = 0.78
-anchor_right = 1.0
+anchor_right = 0.5
 anchor_bottom = 0.78
+grow_horizontal = 2
 mouse_filter = 2
+theme = ExtResource("4_theme")
+theme_type_variation = &"PaperSlip"
 theme_override_fonts/font = ExtResource("2_nf436")
-theme_override_font_sizes/font_size = 21
-theme_override_colors/font_color = Color(1, 0.91, 0.73, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
-theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
 [node name="幕布" type="ColorRect" parent="." unique_id=810832623]

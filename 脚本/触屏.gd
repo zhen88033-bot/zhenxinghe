@@ -1,6 +1,11 @@
 extends Control
 ## 各手指只控制按下时命中的区域。菜单沿用 Godot 的触摸转鼠标。
-const FONT := preload("res://资源/字体.tres")
+var SIGN: Font = preload("res://资源/界面主题.tres").get_font("font","KeyCap")  # 庆科黄油体，缺字回退雅黑
+const SLIP := Color("f7f4ec")  # 搪瓷白
+const BLUE := Color("1f3e7a")  # 搪瓷蓝边
+const BASE := Color("14284f")  # 搪瓷底下的厚度
+const INDIGO := Color("1b2340")  # 蓝印花布
+const THREAD := Color("e9e4d6")  # 白线
 const STICK := -1
 const LOOK := -2
 const MORE := -3
@@ -109,19 +114,43 @@ func _add(code: int, title: String, x: float, y: float, width := 104) -> void:
 	buttons[code] = [Rect2(Vector2(x,y)-Vector2(width,width)*0.5,Vector2(width,width)),title]
 
 func _draw() -> void:
-	var ink := Color("102039b8")
-	var rim := Color("d3e6ff99")
+	# 醒着：圆搪瓷盘，白瓷蓝边，按下反成蓝底并沉下去。梦里：蓝印花布圆片，一圈白线针脚。
+	var dreaming: bool = hud.dream.state == Dream.DREAMING
 	if not _acting():
-		draw_circle(stick,124,ink)
-		draw_arc(stick,124,0,TAU,64,rim,2,true)
-		draw_circle(stick+axis*87,44,Color("dceaffbb"))
+		draw_circle(stick,124,Color(INDIGO if dreaming else SLIP,0.5))
+		if dreaming: _stitch(stick,116)
+		else:
+			draw_arc(stick,124,0,TAU,64,BLUE,3,true)
+			draw_arc(stick,114,0,TAU,64,Color(BLUE,0.5),1.5,true)
+		var knob := stick+axis*87
+		draw_circle(knob+Vector2(0,4),44,Color(INDIGO if dreaming else BASE,0.9))
+		draw_circle(knob,44,THREAD if dreaming else BLUE)
+		draw_arc(knob,36,0,TAU,48,INDIGO if dreaming else SLIP,2,true)
 	for code in buttons:
 		var rect: Rect2 = buttons[code][0]
 		var center := rect.get_center()
 		var radius := rect.size.x*0.5
-		draw_circle(center,radius,Color("467394da") if fingers.values().has(code) else ink)
-		draw_arc(center,radius,0,TAU,48,rim,2,true)
-		draw_string(FONT,rect.position+Vector2(0,radius+9),buttons[code][1],HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,26,Color("fff1d3"))
+		var down: bool = fingers.values().has(code)
+		if dreaming:
+			draw_circle(center,radius,THREAD if down else Color(INDIGO,0.92))
+			_stitch(center,radius-7,INDIGO if down else THREAD)
+		else:
+			if down: center.y += 4
+			else: draw_circle(center+Vector2(0,4),radius,BASE)
+			draw_circle(center,radius,BLUE)
+			draw_circle(center,radius-4,BLUE if down else SLIP)
+			draw_arc(center,radius-8,0,TAU,48,SLIP if down else BLUE,2,true)
+		var ink := (INDIGO if down else THREAD) if dreaming else (SLIP if down else BLUE)
+		var size_px := 26 if buttons[code][1].length() <= 2 else 20
+		var line := center.y+(SIGN.get_ascent(size_px)-SIGN.get_descent(size_px))*0.5
+		draw_string(SIGN,Vector2(rect.position.x,line),buttons[code][1],HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,size_px,ink)
+
+## 一圈白线针脚
+func _stitch(center: Vector2, radius: float, color := THREAD) -> void:
+	var count := maxi(12,roundi(TAU*radius/10))
+	for i in count:
+		var a := TAU*i/count
+		draw_arc(center,radius,a,a+TAU/count*0.6,4,color,1.6,true)
 
 func _sync() -> void:
 	var held := fingers.values()

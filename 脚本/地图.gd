@@ -4,10 +4,15 @@ signal closed
 signal arrived(message: String)
 const Network := preload("res://脚本/路网.gd")
 const PillowGuide := preload("res://脚本/寻枕.gd")
-const INK := Color("101e2c")
-const GOLD := Color("ffcf83")
-const MINT := Color("71efdb")
-const PAPER := Color("ecf5fa")
+# 纸本地图：麻纸底、土色路、墨字；路线用搪瓷蓝，目标和虚线用压暗的灯泡黄，“我”是一枚红箭头。
+const INK := Color("23201c")
+const GOLD := Color("b8780f")
+const MINT := Color("1f3e7a")
+const PAPER := Color("efe6d2")
+const SLIP := Color("f7f0e0")
+const RED := Color("b8322a")
+const MUTED := Color("5c5347")
+const THEME := preload("res://资源/界面主题.tres")
 const MINI := Vector2(248,248)
 var network := Network.new()
 var travel: Travel
@@ -67,6 +72,8 @@ func setup(world: Travel) -> void:
 	_campus_origin = _city+flat(_campus.position)
 	shortcuts["内大北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
+	var garden: Node3D = travel.city.get_node("祥泰幼儿园")
+	places["祥泰幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
 	var landmarks := {"内大东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
@@ -82,6 +89,7 @@ func setup(world: Travel) -> void:
 	var spots: PackedVector2Array = world.wild.get_meta("spots")
 	for i in names.size():
 		if not places.has(names[i]): places[names[i]] = spots[i]
+	theme = THEME
 	add_child(_buttons)
 	_buttons.add_theme_constant_override("separation",5)
 	var labels := ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航"]
@@ -92,7 +100,15 @@ func setup(world: Travel) -> void:
 		if touch: button.custom_minimum_size = Vector2(70,55)
 		button.focus_mode = FOCUS_NONE
 		button.add_theme_font_size_override("font_size",19)
-		button.add_theme_color_override("font_color",GOLD if label == "取消导航" else PAPER)
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
+			style.content_margin_left = 12
+			style.content_margin_right = 12
+			style.content_margin_top += 4
+			style.content_margin_bottom += 4
+			if state == "disabled": style.chipped = false
+			button.add_theme_stylebox_override(state,style)
+		if label == "取消导航": button.add_theme_color_override("font_color",RED)
 		button.pressed.connect(_action.bind(label))
 		_buttons.add_child(button)
 	resized.connect(_layout)
@@ -304,15 +320,15 @@ func _input(e: InputEvent) -> void:
 func distance_text(d: float) -> String:
 	return "%.1f 公里" % (d/1000) if d >= 1000 else "%d 米" % roundi(d)
 
-func caption(p: Vector2, s: String, color := PAPER, font_size := 16) -> void:
+func caption(p: Vector2, s: String, color := INK, font_size := 16) -> void:
 	var font := ThemeDB.fallback_font
-	draw_string_outline(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,4,INK)
+	draw_string_outline(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,4,SLIP)
 	draw_string(font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
 
 func _terrain() -> void:
 	var area := Rect2(origin-size/(2*zoom),size/zoom)
 	var step := pow(10,round(log(90/zoom)/log(10)))
-	var grid := Color("233748") if preferences.get("grid", true) else Color.TRANSPARENT
+	var grid := Color("e2d5b8") if preferences.get("grid", true) else Color.TRANSPARENT
 	for x in range(ceili(area.position.x/step),ceili(area.end.x/step)):
 		draw_line(screen(Vector2(x*step,area.position.y)),screen(Vector2(x*step,area.end.y)),grid)
 	for y in range(ceili(area.position.y/step),ceili(area.end.y/step)):
@@ -321,14 +337,14 @@ func _terrain() -> void:
 		var roofs := network.roofs
 		for i in range(0,roofs.size(),4):
 			if area.grow(45).has_point(roofs[i]):
-				draw_colored_polygon([screen(roofs[i]),screen(roofs[i+1]),screen(roofs[i+2]),screen(roofs[i+3])],Color("435363"))
+				draw_colored_polygon([screen(roofs[i]),screen(roofs[i+1]),screen(roofs[i+2]),screen(roofs[i+3])],Color("d6c8aa"))
 		var home := travel.get_node_or_null("../东院")
 		if home:
 			for r in [Rect2(-20,-14,38,29),Rect2(-6.5,-14,24.5,6),Rect2(0,10,18,4)]:
 				var corners := PackedVector2Array()
 				for v in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
 					corners.append(screen(flat(home.to_global(Vector3(v.x,0,v.y)))))
-				draw_colored_polygon(corners,Color("354e50") if r.size.y > 10 else Color("697783"))
+				draw_colored_polygon(corners,Color("dccfb2") if r.size.y > 10 else Color("a8977a"))
 			if zoom >= 6 and area.grow(30).has_point(guide.entry):
 				_draw_house(home)
 	var bounds := area.grow(65)
@@ -352,7 +368,7 @@ func _terrain() -> void:
 			batch.append(screen(a))
 			batch.append(screen(network.points[network.edges[i*2+1]]))
 	for width in batches:
-		draw_multiline(PackedVector2Array(batches[width]),Color("657c8d"),width,true)
+		draw_multiline(PackedVector2Array(batches[width]),Color("b09e7c"),width,true)
 
 # 近看东院时，在离地半米处切一张平面图。跟随真实墙体、门洞和家具，不把屋顶当成路面。
 func _draw_house(home: Node3D) -> void:
@@ -365,23 +381,23 @@ func _draw_house(home: Node3D) -> void:
 			corners.append(screen(flat(box.to_global(half * sign_xz))))
 		# 墙和窗下矮墙都属于门脸，室内隔断则高过两米半，其余是家具。
 		var wall := str(box.get_path()).contains("瓷砖门脸") or box.global_position.y + half.y > 2.6
-		draw_colored_polygon(corners, Color("c6d6d8") if wall else Color("435463"))
+		draw_colored_polygon(corners, INK if wall else Color("c9b99a"))
 
 func _campus_point(p: Vector2) -> Vector2:
 	return _campus_origin+p.rotated(-_campus.rotation.y)
 
 func _draw_campus() -> void:
 	if zoom<0.13 or not Rect2(origin-size/(2*zoom),size/zoom).grow(1300).has_point(_campus_origin): return
-	const COLORS := {"campus":"334f49","building":"859096","grass":"47654a","water":"367e9e","soccer":"518363"}
+	const COLORS := {"campus":"e4dac2","building":"a89c86","grass":"c7cfa3","water":"9fb5c9","soccer":"b7c79a"}
 	for item in _campus.get_meta("chart"):
 		var line: bool = item[0] in ["service","cycleway","footway"]
 		var points := PackedVector2Array()
 		for p in item[1]: points.append(screen(_campus_point(p)))
-		if line: draw_polyline(points,Color("9eaaab"),maxf(1,zoom*3))
-		elif points.size()>=3: draw_colored_polygon(points,Color(COLORS.get(item[0],"76665b")))
+		if line: draw_polyline(points,Color("b5a68a"),maxf(1,zoom*3))
+		elif points.size()>=3: draw_colored_polygon(points,Color(COLORS.get(item[0],"cbb79a")))
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("142736"))
+	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
 	_terrain()
 	_draw_campus()
 	if preferences.get("rail", true) and not stops.is_empty() and zoom >= 0.028:
@@ -402,7 +418,7 @@ func _draw() -> void:
 		var line := PackedVector2Array()
 		for p in path: line.append(screen(p))
 		if line.size() >= 2:
-			draw_polyline(line,INK,7,true)
+			draw_polyline(line,SLIP,8,true)
 			draw_polyline(line,GOLD if _indoors else MINT,4,true)
 		# 只画可见的虚线，远距离高倍率时避免生成数万段。
 		var rect := Rect2(Vector2.ZERO,size)
@@ -426,7 +442,7 @@ func _draw() -> void:
 		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
 		if _labels.values().any(func(other): return other.intersects(box)): continue
 		_labels[key] = box
-		if not stops.has(key): draw_circle(pos,4,GOLD)
+		if not stops.has(key): draw_circle(pos,4,RED)
 		caption(pos+Vector2(9+indent,6),key)
 	if active:
 		var pin := end
@@ -439,28 +455,33 @@ func _draw() -> void:
 	var arrow := PackedVector2Array()
 	for q in [Vector2(0,-14),Vector2(10,11),Vector2(0,6),Vector2(-10,11)]:
 		arrow.append(screen(here)+q.rotated(yaw))
-	draw_circle(screen(here),16,INK)
-	draw_colored_polygon(arrow,MINT)
-	draw_rect(Rect2(0,0,size.x,pad),INK)
-	draw_rect(Rect2(0,size.y-pad,size.x,pad),INK)
+	draw_circle(screen(here),16,SLIP)
+	draw_arc(screen(here),15,0,TAU,40,INK,2,true)
+	draw_colored_polygon(arrow,RED)
+	draw_rect(Rect2(0,0,size.x,pad),SLIP)
+	draw_rect(Rect2(0,size.y-pad,size.x,pad),SLIP)
+	draw_line(Vector2(0,pad),Vector2(size.x,pad),INK,1.5)
+	draw_line(Vector2(0,size.y-pad),Vector2(size.x,size.y-pad),INK,1.5)
 	var name_on_map := "东院大门" if seeking_pillow() and not _indoors else destination
 	var status := name_on_map+" · "+distance_text(remaining) if active else ("地图与导航" if touch else "N  地图与导航")
 	if expanded:
-		caption(Vector2(180,size.y-26),_warning if _warning else status, GOLD,20)
-		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 青线沿路"
-		if touch: hint = "点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 青线沿路"
+		caption(Vector2(180,size.y-26),_warning if _warning else status, RED if _warning else MINT,20)
+		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 蓝线沿路"
+		if touch: hint = "点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 蓝线沿路"
 		if seeking_pillow():
 			hint = "星河枕在东院西间　 从北房中间屋进，到隔断前左转　 " + ("点取消导航结束" if touch else "P 取消寻枕")
-		caption(Vector2(530,size.y-26),hint,PAPER,18)
+		caption(Vector2(530,size.y-26),hint,MUTED,18)
 	else:
-		caption(Vector2(12,21),"↑ 北",MINT)
+		caption(Vector2(12,21),"↑ 北",RED)
 		var mode := "寻枕" if seeking_pillow() else ("沿路" if not path.is_empty() else "直线")
 		caption(Vector2(82,21),mode if active else ("地图" if touch else "N  地图"))
-		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),GOLD)
-	if expanded: caption(Vector2(22,106),"↑ 北",MINT,20)
+		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),MINT)
+	if expanded: caption(Vector2(22,106),"↑ 北",RED,20)
 	var length := pow(10,floor(log(85/zoom)/log(10)))
 	if length*zoom < 17: length *= 5
 	var bar := Vector2(size.x-14,pad-6 if not expanded else 110)
-	draw_line(bar-Vector2(length*zoom,0),bar,PAPER,2)
-	caption(bar-Vector2(57,5),distance_text(length),PAPER,13)
-	draw_rect(Rect2(Vector2.ONE,size-Vector2.ONE*2),Color("769598"),false,2)
+	draw_line(bar-Vector2(length*zoom,0),bar,INK,2)
+	caption(bar-Vector2(57,5),distance_text(length),INK,13)
+	# 搪瓷蓝的厚边，里面再一道细线。
+	draw_rect(Rect2(Vector2.ONE*3,size-Vector2.ONE*6),MINT,false,6)
+	draw_rect(Rect2(Vector2.ONE*9,size-Vector2.ONE*18),MINT,false,1.5)
