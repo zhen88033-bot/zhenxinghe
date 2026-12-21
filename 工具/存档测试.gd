@@ -137,13 +137,16 @@ func run() -> void:
 	check(Saves.read_file(Saves.PATH).get("flying", false), "过渡保护")
 	change_scene_to_file("res://场景/封面.tscn")
 	await scene_changed
-	current_scene._resume.pressed.emit()
+	current_scene._enter(true)  # 现在从封面进入自由探索，再按 F9 读档
 	await scene_changed
 	await process_frame
+	ui = current_scene.get_node("界面")
+	press(ui, KEY_F9)
+	press(ui, KEY_F9)
 	dream = current_scene.get_node("枕河")
 	p = dream.player
 	day = dream.day_night
-	check(dream.state == Dream.DREAMING and day.dream == 1 and day.hour == 0, "从封面继续梦境")
+	check(dream.state == Dream.DREAMING and day.dream == 1 and day.hour == 0, "从封面进入自由探索后读回梦境")
 	check(p.flying and p.fly_speed == 34 and p.global_position.is_equal_approx(home + Vector3.UP * 22), "飞行")
 	check(p.third_person, "第三人称存档")
 	check(is_equal_approx(p.cam.rotation.x, 0.5), "视角")
