@@ -34,7 +34,9 @@ func toggle(lead := true) -> void:
 	set_physics_process(true)
 	if lead:
 		var s := get_node_or_null("声音") as AudioStreamPlayer3D
-		if s: s.play()
+		if s:
+			s.bus = "Doors"
+			s.play()
 		if other_leaf: other_leaf.toggle(false)
 
 func _physics_process(dt: float) -> void:

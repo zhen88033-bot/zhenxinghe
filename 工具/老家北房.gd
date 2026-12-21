@@ -20,6 +20,10 @@ func _initialize() -> void:
 	_kang()
 	_lounge()
 	_yard()
+	var west_builder := s
+	s = S.new(53289)
+	_pantry()
+	s = west_builder
 	var err := _save("北房与东院")
 	if err == OK:
 		_west()
@@ -50,7 +54,7 @@ func _rod(a: Vector3, b: Vector3, r := 0.022, c := WHITE) -> void:
 	s.tube(a,b,r,r,10,S.METAL,c,true)
 
 func _pot(p: Vector3, r: float, h: float, c: Color) -> void:
-	s.lathe(p,[[0,0],[r*0.75,0],[r,h],[r*0.89,h],[r*0.68,0.015],[0,0.015]],16,S.CERAMIC,c)
+	s.lathe(p,[[0,0],[r*0.75,0],[r,h],[r*0.89,h],[r*0.68,0.015],[0,0.015]],20,S.GLOSS,c)
 
 func _radiator(x: float, z: float, count: int) -> void:
 	for y in [0.33,0.79]:
@@ -96,7 +100,10 @@ func _shell() -> void:
 		s.ell(Vector3(x,3.04,-7.32),Vector3(0.076,0.095,0.043),8,4,S.CERAMIC,GOLD)
 	# 西卧室与灶房相隔玻璃，另一侧是炕屋的白墙。
 	s.at(4.45,0,0,-PI/2)
-	_screen(-13.85,-11.5,0,3)
+	_screen(-13.85,-13.36,0,1,0.82)
+	_screen(-12.4,-11.5,0,2)
+	s.solid_box(-13.36,2.19,-0.03,-12.4,2.24,0.03,S.PAINT,WHITE)
+	s.glass(Vector3(-13.36,2.24,0),Vector3(-12.4,2.24,0),Vector3(-12.4,2.85,0),Vector3(-13.36,2.85,0),Vector3.BACK)
 	_screen(-10.6,-8.15,0,3)
 	s.solid_box(-11.5,2.2,-0.03,-10.6,2.85,0.03,S.PAINT,WHITE)
 	s.pop()
@@ -143,17 +150,17 @@ func _bedroom() -> void:
 	_table(3.62,-9.28,1.12,0.91,0.94,TEAL)
 	_pot(Vector3(3.51,0.94,-9.36),0.19,0.11,WHITE)
 	_table(3.6,-10.02,0.37,0.37,0.6,GOLD)
-	s.solid_box(0.28,0.18,-13.78,3.97,2.17,-13.08,S.WOOD,WOOD)
+	s.solid_box(0.28,0.18,-12.04,3.97,2.17,-11.54,S.WOOD,WOOD)
 	for i in 6:
 		var x := 0.3+i*0.61
-		s.box(x,0.23,-13.09,x+0.59,2.14,-13.04,S.WOOD,Color("c49763"))
+		s.box(x,0.23,-11.55,x+0.59,2.14,-11.49,S.WOOD,Color("c49763"))
 		var a := x+(0.51 if i%2==0 else 0.08)
-		_rod(Vector3(a,0.98,-13),Vector3(a,1.23,-13),0.016,IRON)
+		_rod(Vector3(a,0.98,-11.46),Vector3(a,1.23,-11.46),0.016,IRON)
 	for i in 4:
-		s.box(0.42+i*0.57,2.17,-13.67,0.94+i*0.57,s.rnd(2.35,2.58),-13.16,S.PLAIN,Color("b19875"))
-	_pot(Vector3(3.35,2.17,-13.38),0.32,0.2,RED)
+		s.box(0.42+i*0.57,2.17,-12.01,0.94+i*0.57,s.rnd(2.35,2.58),-11.58,S.PLAIN,Color("b19875"))
+	_pot(Vector3(3.35,2.17,-11.78),0.32,0.2,RED)
 	s.decal(Vector3(0.158,1.76,-10.64),1.15,0.77,S.AT.picture,"e")
-	s.decal(Vector3(0.158,1.85,-11.75),0.45,0.6,S.AT.calendar,"e")
+	s.decal(Vector3(0.158,1.85,-11.23),0.45,0.6,S.AT.calendar,"e")
 	_rod(Vector3(0.2,2.45,-8.63),Vector3(4.48,2.45,-8.63),0.064,FRAME)
 	for i in 3:
 		s.ell(Vector3(2.51,0.85+i*0.066,-9.1),Vector3(0.29,0.067,0.4),10,6,S.CLOTH,[FRAME,Color("323949"),IRON][i],0.17)
@@ -166,6 +173,8 @@ func _kitchen() -> void:
 	_screen(7.02,8.38,-11.78,2)
 	s.solid_box(5.97,2.24,-11.82,7.02,2.85,-11.75,S.PAINT,WHITE)
 	# 双锅灶、灶眼、铁锅盖和排烟弯管
+	s.at(7.91,0,-12.84,-PI/2)
+	s.at(-5.48,0,13.355)
 	s.solid_box(4.58,0.18,-13.8,6.38,0.99,-12.91,S.WALL_TILE,WHITE)
 	for x in [5.04,5.9]:
 		s.box(x-0.15,0.32,-12.91,x+0.15,0.67,-12.88,S.METAL,IRON)
@@ -174,10 +183,15 @@ func _kitchen() -> void:
 		_rod(p+Vector3.UP*0.17,p+Vector3.UP*0.22,0.049,IRON)
 	s.box(5.13,1.64,-13.84,5.91,1.77,-13.36,S.METAL,S.C.steel)
 	s.path([Vector3(5.52,1.77,-13.6),Vector3(5.52,1.97,-13.6),Vector3(5.32,2.13,-13.6),Vector3(5.14,2.22,-13.6),Vector3(5.14,2.86,-13.6)],0.085,12,S.METAL,S.C.steel)
-	s.solid_box(6.72,0.18,-13.8,8.36,0.95,-13.18,S.PAINT,Color("92c4a0"))
-	s.box(6.69,0.95,-13.82,8.37,1,-13.15,S.QUARTZ,FRAME)
-	_bottles(6.84,1,-13.62,11)
-	_pot(Vector3(7.71,1,-13.34),0.17,0.13,WHITE)
+	s.pop()
+	s.pop()
+	# 北墙切菜台，靠门留出侧窗
+	s.solid_box(4.55,0.18,-13.82,7.38,0.92,-13.43,S.WOOD,WOOD)
+	s.box(4.54,0.92,-13.84,7.4,0.96,-13.41,S.QUARTZ,WHITE)
+	s.box(5.18,0.96,-13.79,5.92,0.99,-13.42,S.WOOD,GOLD)
+	_pot(Vector3(5.56,0.99,-13.61),0.19,0.09,S.C.steel)
+	_pot(Vector3(6.12,0.96,-13.61),0.18,0.12,PINK)
+	_pot(Vector3(4.79,0.96,-13.65),0.11,0.08,Color("ffcb46"))
 	# 前屋的黑铁炉和通到隔壁的炉筒
 	s.solid_box(7.44,0.18,-11.72,8.08,0.83,-11.31,S.METAL,IRON)
 	s.box(7.38,0.83,-11.73,8.14,0.88,-11.29,S.METAL,FRAME)
@@ -209,6 +223,15 @@ func _kitchen() -> void:
 	_rod(Vector3(5.18,0.74,-11.44),Vector3(5.75,0.74,-11.44),0.018,FRAME)
 	for x in [5.21,5.72]: _rod(Vector3(x,0.18,-11.44),Vector3(x,0.76,-11.44),0.018,FRAME)
 	_pot(Vector3(5.46,0.74,-11.44),0.26,0.12,PINK)
+	# 南侧绿柜朝北，给门边暖气留空
+	s.col(4.96,0.18,-12.32,5.93,1,-11.84)
+	s.at(5.93,0,-11.84,PI)
+	s.push(Transform3D(Basis.from_scale(Vector3(0.58,1,0.72)),Vector3.ZERO))
+	s.at(-6.69,0,13.82)
+	s.box(6.72,0.18,-13.8,8.36,0.95,-13.18,S.PAINT,Color("92c4a0"))
+	s.box(6.69,0.95,-13.82,8.37,1,-13.15,S.QUARTZ,FRAME)
+	_bottles(6.84,1,-13.62,11)
+	_pot(Vector3(7.71,1,-13.34),0.17,0.13,WHITE)
 	for i in 3:
 		var a := 6.75+i*0.53
 		s.box(a,0.23,-13.18,a+0.5,0.91,-13.155,S.PAINT,Color("b0d7bd"))
@@ -218,6 +241,9 @@ func _kitchen() -> void:
 		var p := Vector3(7.11+i*0.115,1.06,-13.27)
 		_pot(p-Vector3.UP*0.06,0.056,0.13,TEAL if i%2 else GOLD)
 		_rod(p+Vector3.UP*0.07,p+Vector3.UP*0.094,0.057,IRON)
+	s.pop()
+	s.pop()
+	s.pop()
 	_part("前屋铁炉与后厨双锅灶")
 
 func _kang() -> void:
@@ -415,3 +441,91 @@ func _west() -> void:
 		s.tube(a,a+Vector3(-0.76,s.rnd(1.34,2.2),0.16),0.048,0.036,6,S.WOOD,s.vary(WOOD,0.27))
 	s.col(-16.91,0,0,-16,1.6,1.93)
 	_part("黄框柴棚与锯马鸡棚")
+
+func _pantry() -> void:
+	# 门轴在南边，朝后洞洞内开，门扇贴着左手的隔墙。
+	var leaf := S.new()
+	var paint := Color("d9d1bc")
+	leaf.box(0,0,-0.03,0.96,1.36,0.03,S.PAINT,paint)
+	for x in [0,0.89]:
+		leaf.box(x,1.36,-0.03,x+0.07,2,0.03,S.PAINT,paint)
+	leaf.box(0.07,1.92,-0.03,0.89,2,0.03,S.PAINT,paint)
+	leaf.glass(Vector3(0.07,1.36,0),Vector3(0.89,1.36,0),Vector3(0.89,1.92,0),Vector3(0.07,1.92,0),Vector3.BACK)
+	for side in [-1,1]:
+		leaf.path([Vector3(0.87,0.91,0),Vector3(0.87,0.91,side*0.085),Vector3(0.73,0.91,side*0.085)],0.018,8,S.CHROME,IRON)
+	var door := leaf.build_door("后洞洞门",0.96,2,90)
+	door.position = Vector3(4.45,0.18,-12.4)
+	door.rotation.y = PI/2
+	house.add_child(door)
+	s.at(4.45,0,0,-PI/2)
+	_radiator(-12.34,0.125,6)
+	for i in 14:
+		var z := -12.395+i*0.041
+		s.box(z,0.86,0.05,z+0.041,1.43,0.066,S.CLOTH,paint if i%2 else WHITE)
+	for i in 4:
+		s.decal(Vector3(-12.32+i*0.134,1.06,0.068),0.12,0.12,S.AT.flower)
+	_bottles(-12.24,0.83,0.13,3)
+	s.pop()
+	for i in 6:
+		s.ell(Vector3(4.68,1.07,-12.36+i*0.023),Vector3(0.046,0.46,0.024),8,6,S.CLOTH,Color("c85628"),0.1)
+	# 高窗下的灰墙，错缝旧砖地面与顶上的小检修口
+	s.solid_box(0.15,0.18,-12.16,4.42,2.28,-12.06,S.PLASTER,Color("aaa9a3"))
+	s.glass(Vector3(0.15,2.28,-12.11),Vector3(4.41,2.28,-12.11),Vector3(4.41,2.85,-12.11),Vector3(0.15,2.85,-12.11),Vector3.BACK)
+	s.col(0.15,2.28,-12.14,4.41,2.85,-12.08)
+	for i in 6:
+		var post := 0.15+i*0.845
+		s.box(post,2.28,-12.14,post+0.03,2.85,-12.08,S.METAL,FRAME)
+	s.box(0.16,0.18,-13.849,4.41,2.85,-13.835,S.PLASTER,Color("9c9da3"))
+	s.box(0.15,0.18,-13.84,0.16,2.85,-12.16,S.PLASTER,Color("969592"))
+	for i in 11:
+		for j in 11+i%2:
+			var x := 0.16+j*0.39-(i%2)*0.195
+			var z := -13.835+i*0.152
+			s.box(maxf(0.16,x),0.18,z,minf(4.41,x+0.386),0.19,z+0.149,S.CONCRETE,s.vary(Color("796958"),0.14))
+	s.box(0.16,2.83,-13.84,4.42,2.85,-12.15,S.PLASTER,Color("797775"))
+	s.box(1.19,2.789,-13.51,1.75,2.83,-12.96,S.WOOD,FRAME)
+	s.box(1.23,2.787,-13.47,1.71,2.79,-13,S.PLAIN,Color("191717"))
+	# 尽头三门冰箱，蓝色能效贴、指示灯、明线
+	s.solid_box(0.18,0.19,-13.24,0.85,1.99,-12.5,S.METAL,S.C.steel)
+	for span in [[0.23,0.7],[0.715,1.01],[1.025,1.98]]:
+		s.box(0.85,span[0],-13.24,0.91,span[1],-12.5,S.GLOSS,Color("d7e5e6"))
+	s.box(0.91,1.69,-13.23,0.915,1.975,-13.11,S.PAINT,WHITE)
+	for y in [1.79,1.93]:
+		s.box(0.915,y,-13.23,0.918,y+0.04,-13.11,S.PAINT,S.C.blue)
+	s.ell(Vector3(0.89,1.85,-13.25),Vector3.ONE*0.012,8,4,S.GLOW,RED)
+	s.path([Vector3(3.95,2.32,-12.17),Vector3(2.3,2.15,-12.18),Vector3(1.18,2.12,-12.47),Vector3(0.84,2.08,-13.23),Vector3(0.83,0.25,-13.28)],0.008,5,S.METAL,IRON)
+	s.ell(Vector3(0.55,2.06,-12.89),Vector3(0.23,0.08,0.3),12,6,S.CLOTH,paint,0.19)
+	# 左边木挂板、毛巾和成袋的粮菜
+	s.box(1.06,0.61,-12.21,2.5,1.77,-12.16,S.WOOD,WOOD)
+	for i in 18:
+		var y := 0.7+i*0.057
+		s.box(1.12,y,-12.24,2.44,y+0.023,-12.21,S.WOOD,FRAME)
+	for i in 7:
+		s.ell(Vector3(1.65+i*0.041,1.13,-12.28),Vector3(0.04,0.31,0.05),8,6,S.CLOTH,GOLD,0.12)
+	for i in 7:
+		var x := 1.19+i*0.34
+		var h := s.rnd(0.17,0.31)
+		var c: Color = [paint,WHITE,RED,GOLD,Color("797046"),paint,Color("ad926c")][i]
+		s.ell(Vector3(x,0.19+h,-12.39),Vector3(0.19,h,0.21),11,8,S.CLOTH,c,0.16)
+		s.ell(Vector3(x,0.19+2*h,-12.39),Vector3(0.066,0.07,0.061),7,5,S.CLOTH,c,0.27)
+	s.col(1,0.19,-12.6,3.42,0.66,-12.16)
+	# 右手陶缸上搭白案板，搪瓷盘、蓝盆、碗和擀面杖
+	for x in [1.82,2.56,3.24,3.92]:
+		s.lathe(Vector3(x,0.19,-13.53),[[0.2,0],[0.29,0.45],[0.27,0.62],[0.29,0.66],[0.25,0.66],[0.24,0.45],[0,0.45]],24,S.GLOSS,Color("493328"))
+		_rod(Vector3(x,0.84,-13.53),Vector3(x,0.856,-13.53),0.29,WOOD)
+		_rod(Vector3(x,0.857,-13.53),Vector3(x,0.859,-13.53),0.25,Color("201e14"))
+	s.col(1.54,0.19,-13.83,4.21,0.86,-13.24)
+	s.box(2.19,0.86,-13.79,3.69,0.893,-13.24,S.QUARTZ,paint)
+	_pot(Vector3(2.67,0.893,-13.5),0.282,0.04,TEAL)
+	_pot(Vector3(2.68,0.911,-13.39),0.139,0.112,Color("1048ed"))
+	for x in [2.53,2.79,3.09]:
+		_pot(Vector3(x,0.913 if x<3 else 0.893,-13.6),0.1,0.064,WHITE)
+	_rod(Vector3(3.23,0.92,-13.47),Vector3(3.68,0.92,-13.58),0.026,WOOD)
+	for i in 3:
+		s.ell(Vector3(0.6,0.37+i*0.32,-13.54),Vector3(0.29,0.18,0.23),11,6,S.CLOTH,RED if i==1 else paint,0.16)
+	s.at(1.33,0.49,-13.59)
+	s.push(Transform3D(Basis(Vector3.RIGHT,1.34),Vector3.ZERO))
+	s.lathe(Vector3.ZERO,[[0,0],[0.22,0],[0.31,0.14],[0.296,0.14],[0.21,0.012],[0,0.012]],24,S.CHROME,S.C.steel)
+	s.pop()
+	s.pop()
+	_part("后洞洞")

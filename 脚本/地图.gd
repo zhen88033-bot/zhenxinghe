@@ -25,6 +25,7 @@ var destination := ""
 var path := PackedVector2Array()
 var origin := Vector2.ZERO
 var here := Vector2.ZERO
+var preferences := {}
 var zoom := 1.0
 var yaw := 0.0
 var remaining := 0.0
@@ -71,6 +72,8 @@ func setup(world: Travel) -> void:
 	_campus_origin = _city+flat(_campus.position)
 	shortcuts["内大北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
+	var garden: Node3D = travel.city.get_node("祥泰幼儿园")
+	places["祥泰幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
 	var landmarks := {"内大东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
@@ -120,6 +123,8 @@ func set_expanded(value: bool) -> void:
 	_press = Vector2.INF
 	_buttons.visible = value
 	if expanded:
+		show()
+		modulate.a = 1.0
 		guide.hide()
 		set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		_action("我的位置")
@@ -246,7 +251,8 @@ func _follow_path() -> bool:
 	return true
 
 func update_map(dt: float, hud: bool) -> void:
-	visible = hud
+	visible = expanded or (hud and preferences.get("minimap", true))
+	modulate.a = 1.0 if expanded else preferences.get("map_opacity", 100) / 100.0
 	if not hud: guide.hide()
 	_age += dt
 	if _age < 0.08: return
@@ -260,10 +266,11 @@ func update_map(dt: float, hud: bool) -> void:
 	zoom = 1.65 if here.length() < 1000 else 0.47
 	if travel.player.riding: zoom = minf(zoom,100/(110+absf(travel.player.riding.speed)*5))
 	if travel.player.flying: zoom = minf(zoom,100/(80+absf(travel.player.position.y)))
+	zoom *= preferences.get("map_zoom", 100) / 100.0
 	if dt < 1 and previous == here and angle == yaw and scale_before == zoom and not target.is_finite(): return
 	_route()
-	guide.visible = hud and not expanded and guide.point.is_finite() and not travel.player.locked
-	if _indoors: zoom = clampf(105 / maxf(1, remaining), 3.5, 14.0)
+	guide.visible = preferences.get("marker", true) and hud and not expanded and guide.point.is_finite() and not travel.player.locked
+	if _indoors: zoom = clampf(105 / maxf(1, remaining), 3.5, 14.0) * preferences.get("map_zoom", 100) / 100.0
 	if visible: queue_redraw()
 
 func screen(p: Vector2) -> Vector2:
@@ -291,7 +298,7 @@ func _input(e: InputEvent) -> void:
 	match e.button_index:
 		MOUSE_BUTTON_RIGHT: clear()
 		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
-			zoom = clampf(zoom*(1.4 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1/1.4),0.005,18)
+			zoom = clampf(zoom*(1.4 if (e.button_index == MOUSE_BUTTON_WHEEL_UP) != preferences.get("map_scroll", false) else 1/1.4),0.005,18)
 			origin = p-cursor/zoom
 		MOUSE_BUTTON_LEFT:
 			if e.pressed:
@@ -321,7 +328,7 @@ func caption(p: Vector2, s: String, color := INK, font_size := 16) -> void:
 func _terrain() -> void:
 	var area := Rect2(origin-size/(2*zoom),size/zoom)
 	var step := pow(10,round(log(90/zoom)/log(10)))
-	var grid := Color("e2d5b8")
+	var grid := Color("e2d5b8") if preferences.get("grid", true) else Color.TRANSPARENT
 	for x in range(ceili(area.position.x/step),ceili(area.end.x/step)):
 		draw_line(screen(Vector2(x*step,area.position.y)),screen(Vector2(x*step,area.end.y)),grid)
 	for y in range(ceili(area.position.y/step),ceili(area.end.y/step)):
@@ -393,7 +400,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
 	_terrain()
 	_draw_campus()
-	if not stops.is_empty() and zoom >= 0.028:
+	if preferences.get("rail", true) and not stops.is_empty() and zoom >= 0.028:
 		const Rail := preload("res://脚本/地铁线路.gd")
 		for n in 2:
 			var line := PackedVector2Array()
@@ -427,6 +434,7 @@ func _draw() -> void:
 			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
 	for key in places:
+		if not expanded and not preferences.get("map_labels", true): break
 		if not expanded and _indoors and key == "星河枕": continue
 		var pos := screen(stops.get(key,places[key]))
 		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0

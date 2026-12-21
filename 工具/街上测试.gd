@@ -86,6 +86,50 @@ func intersections(flow) -> void:
 	flow._advance(car,0.1,outside)
 	check(car.outer and car.cooldown>0,"宽路检查空隙后变道")
 
+# 车流里混着面包车、公交和骑手；长车停线时车头不越线；结伴的行人贴着同伴走。
+func variety(flow) -> void:
+	var kinds := {}
+	for a in flow.cars: kinds[a.kind] = true
+	check(kinds.has("van") and kinds.has("bus") and kinds.has("rider"),"车型齐全 %s" % [kinds.keys()])
+	var bus = null
+	for a in flow.cars:
+		a.hide()
+		if a.kind == "bus" and not bus: bus = a
+	var e := -1
+	for i in flow.net.edges.size():
+		if flow.net.widths[i>>1]<13 or not flow._fits(bus,i): continue
+		if flow._start(i).distance_to(flow._start(i^1))<40 or flow.signal_phase(i)<0: continue
+		e = i
+		break
+	if e >= 0:
+		var length: float = flow._start(e).distance_to(flow._start(e^1))
+		bus.edge = e
+		bus.outer = false
+		bus.along = length-20
+		bus.speed = 8
+		bus.offset = flow._lane(e,false).normalized()*1.7
+		flow._place(bus,0)
+		bus.show()
+		while flow.signal_phase(e)!=2: flow.clock += 1
+		for i in 240: flow._advance(bus,1.0/60,bus.position+Vector3.UP*100)
+		check(bus.edge==e and bus.along+bus.half<length-2.5 and bus.speed<0.1,"公交车头停在线前")
+		bus.hide()
+	flow.timer = 0
+	flow._physics_process(0.05)
+	var lead = null
+	for a in flow.people:
+		if a.visible and not a.lead:
+			lead = a
+			break
+	check(lead != null,"重新铺人")
+	if lead:
+		flow._pair(lead,flow.people,0)
+		var mate = null
+		for a in flow.people:
+			if a.lead == lead: mate = a
+		for i in 40: flow._physics_process(0.05)
+		check(mate != null and (not lead.visible or (mate.visible and mate.position.distance_to(lead.position)<1.0)),"结伴同行")
+
 func run() -> void:
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -100,6 +144,7 @@ func run() -> void:
 	sample(flow,"新华广场")
 	check(flow.global_position.is_equal_approx(-travel.origin()),"浮动原点")
 	intersections(flow)
+	variety(flow)
 	travel.arrange(false)
 	travel.player.global_position = before
 	await process_frame

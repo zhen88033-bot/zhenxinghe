@@ -1,7 +1,7 @@
 extends RefCounted
 ## 模型面朝 -Z，原点在脚底。相同款式共用网格。
 const DARK := Color("252937")
-const SKIN := Color("d99c75")
+const Figure := preload("res://脚本/人物造型.gd")
 
 static func car(paint: Color, wagon: bool) -> Mesh:
 	var s := Shaper.new()
@@ -39,42 +39,98 @@ static func car(paint: Color, wagon: bool) -> Mesh:
 	s.quad(Vector3(-0.78,0.94,-1.32),Vector3(-0.78,roof,-0.76),Vector3(0.78,roof,-0.76),Vector3(0.78,0.94,-1.32),Vector3.ZERO,Shaper.METAL,glass)
 	return s.mesh()
 
-static func walker(coat: Color, long_hair: bool, role := "") -> Array[Mesh]:
+# 面包车和小货车：车身更高更方，货车后面是厢体。长 4.6 米。
+static func van(paint: Color, cargo: bool) -> Mesh:
 	var s := Shaper.new()
-	s.tube(Vector3(0,0.79,0),Vector3(0,1.38,0),0.2,0.22,10,Shaper.CLOTH,coat,true)
-	s.ell(Vector3(0,1.36,0),Vector3(0.26,0.1,0.18),10,5,Shaper.CLOTH,coat)
-	s.ell(Vector3(0,1.57,-0.025),Vector3(0.135,0.18,0.14),12,8,Shaper.PLAIN,SKIN)
-	s.ell(Vector3(0,1.66,0),Vector3(0.15,0.115,0.16),12,6,Shaper.PLAIN,DARK)
-	if long_hair: s.ell(Vector3(0,1.51,0.09),Vector3(0.15,0.24,0.09),10,6,Shaper.PLAIN,DARK)
-	for x in [-0.054,0.054]:
-		s.ell(Vector3(x,1.58,-0.153),Vector3(0.013,0.012,0.01),6,4,Shaper.PLAIN,DARK)
+	var glass := Color("344758")
+	s.box(-0.9,0.3,-2.3,0.9,0.95,2.3,Shaper.METAL,paint)
+	if cargo:
+		s.box(-0.88,0.95,-2.3,0.88,1.9,-0.7,Shaper.METAL,paint)
+		s.box(-0.8,1.3,-2.32,0.8,1.78,-2.3,Shaper.METAL,glass)
+		s.box(-0.98,0.95,-0.55,0.98,2.35,2.3,Shaper.METAL,Color("e9e6dc"))
+		s.box(-0.99,1.45,-0.3,0.99,1.85,2.0,Shaper.PLAIN,paint)
+	else:
+		s.box(-0.9,0.95,-1.9,0.9,1.95,2.3,Shaper.METAL,paint)
+		s.box(-0.82,1.25,-2.3,0.82,1.85,-1.9,Shaper.METAL,glass)
+		for k in [-1.0,1.0]: s.box(k*0.905-0.01,1.3,-1.6,k*0.905+0.01,1.82,1.7,Shaper.METAL,glass)
+	s.box(-0.6,0.42,-2.32,0.6,0.7,-2.3,Shaper.PLAIN,DARK)
+	for k: float in [-1.0,1.0]:
+		var n := Vector3.RIGHT*k
+		for z in [-1.5,1.5]:
+			var hub := Vector3(k*0.8,0.34,z)
+			s.tube(hub-n*0.14,hub+n*0.15,0.34,0.34,16,Shaper.PLAIN,DARK,true)
+			s.tube(hub+n*0.15,hub+n*0.16,0.2,0.2,12,Shaper.METAL,Shaper.C.alu,true)
+		for end: int in [-1,1]:
+			var p := Vector3(k*0.66,0.8,end*2.305)
+			var u := Vector3.RIGHT*end*0.18
+			var v := Vector3.UP*0.08
+			var color := Color("fff2ce") if end < 0 else Color("ff3020")
+			s.quad(p-u-v,p+u-v,p+u+v,p-u+v,Vector3.BACK*end,Shaper.GLOW,color,
+				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
+	return s.mesh()
+
+# 街上跑的公交，只作街景。长 11 米。
+static func bus(paint: Color) -> Mesh:
+	var s := Shaper.new()
+	var glass := Color("2d3d4c")
+	s.box(-1.25,0.35,-5.5,1.25,1.15,5.5,Shaper.METAL,paint)
+	s.box(-1.25,1.15,-5.5,1.25,2.95,5.5,Shaper.METAL,Color("eef0ea"))
+	s.box(-1.27,1.3,-4.6,1.27,2.55,5.1,Shaper.METAL,glass)
+	s.box(-1.1,1.0,-5.52,1.1,2.7,-5.5,Shaper.METAL,glass)
+	var sign := Vector3(0,2.82,-5.53)
+	var su := Vector3.LEFT*0.95
+	var sv := Vector3.UP*0.09
+	s.quad(sign-su-sv,sign+su-sv,sign+su+sv,sign-su+sv,Vector3.FORWARD,Shaper.GLOW,Color("ffb347"),
+		PackedVector2Array([Vector2(2,0),Vector2(2,0),Vector2(2,0),Vector2(2,0)]))
+	s.box(-1.2,2.95,-3.5,1.2,3.15,2.5,Shaper.METAL,Shaper.C.alu)
+	s.box(-1.27,0.35,-4.9,-1.25,2.5,-3.9,Shaper.METAL,glass)
+	s.box(-1.27,0.35,0.2,-1.25,2.5,1.2,Shaper.METAL,glass)
+	for k: float in [-1.0,1.0]:
+		var n := Vector3.RIGHT*k
+		for z in [-3.6,3.4]:
+			var hub := Vector3(k*1.1,0.48,z)
+			s.tube(hub-n*0.16,hub+n*0.17,0.48,0.48,16,Shaper.PLAIN,DARK,true)
+			s.tube(hub+n*0.17,hub+n*0.18,0.28,0.28,12,Shaper.METAL,Shaper.C.alu,true)
+		for end: int in [-1,1]:
+			var p := Vector3(k*0.95,0.75,end*5.505)
+			var u := Vector3.RIGHT*end*0.2
+			var v := Vector3.UP*0.1
+			var color := Color("fff2ce") if end < 0 else Color("ff3020")
+			s.quad(p-u-v,p+u-v,p+u+v,p-u+v,Vector3.BACK*end,Shaper.GLOW,color,
+				PackedVector2Array([Vector2(3,0),Vector2(3,0),Vector2(3,0),Vector2(3,0)]))
+	return s.mesh()
+
+static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> Array[Mesh]:
+	var s := Figure.new()
+	var skin := Color("eab18a").lerp(Color("bc795c"),coat.r*.57)
+	s.head(skin,Color("47302f") if long_hair else DARK,long_hair,false)
+	s.jacket(coat)
+	if role in ["学生","快递员","上班族"]:
+		s.pack(Color("bb824a") if role == "快递员" else DARK.lightened(.08))
 	_gear(s,role,coat)
-	var arm := Shaper.new()
-	arm.tube(Vector3.ZERO,Vector3(0,-0.51,-0.045),0.079,0.055,8,Shaper.CLOTH,coat,true)
-	arm.ell(Vector3(0,-0.56,-0.05),Vector3(0.055,0.09,0.05),8,5,Shaper.PLAIN,SKIN)
-	var leg := Shaper.new()
-	leg.tube(Vector3.ZERO,Vector3(0,-0.76,0),0.096,0.067,8,Shaper.CLOTH,DARK,true)
-	leg.ell(Vector3(0,-0.78,-0.055),Vector3(0.085,0.066,0.15),8,5,Shaper.PLAIN,Shaper.C.black)
+	var arm := Figure.new()
+	arm.form([[-.518,.044,.046,-.045],[-.475,.058,.059,-.036],[-.46,.063,.066,-.035],[-.29,.067,.071,.013],
+		[-.1,.079,.085,0],[0,.073,.072,0],[.047,.046,.049,0],[.055,.001,.001,0]],coat,10)
+	arm.tube(Vector3(0,-.53,-.045),Vector3(0,-.475,-.036),.057,.068,10,Shaper.PLAIN,coat.darkened(.24),true)
+	arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
+	var leg := Figure.new()
+	leg.trousers(pants,false)
 	return [s.mesh(),arm.mesh(),leg.mesh()]
 
 
 static func _gear(s: Shaper, role: String, coat: Color) -> void:
-	if role in ["学生","快递员","上班族"]:
-		var bag := Color("bb824a") if role == "快递员" else DARK.lightened(0.08)
-		s.box(-0.185,0.87,0.15,0.185,1.36,0.37,Shaper.CLOTH,bag)
-		s.box(-0.14,0.94,0.37,0.14,1.12,0.4,Shaper.CLOTH,coat)
-		for x in [-0.13,0.13]:
-			s.box(x-0.022,1.06,-0.188,x+0.022,1.43,0.2,Shaper.CLOTH,bag)
 	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:
 		var cap := Color.WHITE if role == "交警" else coat
 		s.ell(Vector3(0,1.72,0),Vector3(0.18,0.125,0.19),12,6,Shaper.PLAIN,cap)
-		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap)
+		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap.darkened(.32))
 	if role in ["交警","环卫工人","外卖骑手","学生"]:
-		for y in [1.01,1.24]:
-			s.tube(Vector3.UP*y,Vector3.UP*(y+0.04),0.222,0.222,10,Shaper.CLOTH,Color.WHITE)
+		s.push(Transform3D(Basis.from_scale(Vector3(1,1,.71)),Vector3.ZERO))
+		s.tube(Vector3.UP*1.01,Vector3.UP*1.05,.208,.214,16,Shaper.CLOTH,Color.WHITE)
+		s.tube(Vector3.UP*1.24,Vector3.UP*1.28,.239,.239,16,Shaper.CLOTH,Color.WHITE)
+		s.pop()
 	if role == "医生":
-		s.box(0.045,1.17,-0.223,0.15,1.3,-0.2,Shaper.PLAIN,Color("39aea9"))
-		s.box(-0.115,1.49,-0.165,0.115,1.55,-0.106,Shaper.PLAIN,Color("99d7ee"))
+		s.box(0.045,1.17,-0.16,0.15,1.3,-0.095,Shaper.PLAIN,Color("39aea9"))
+		s.box(-0.115,1.444,-0.18,0.115,1.536,-0.106,Shaper.PLAIN,Color("99d7ee"))
 	if role == "环卫工人":
 		s.tube(Vector3(0.21,1.29,-0.08),Vector3(0.32,0.17,-0.61),0.021,0.021,6,Shaper.PLAIN,DARK)
 		s.box(0.09,0,-0.69,0.55,0.18,-0.56,Shaper.PLAIN,Color("b88643"))

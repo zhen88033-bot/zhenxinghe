@@ -53,7 +53,8 @@ func _process(_dt: float) -> void:
 			_reset()
 		return
 	show()
-	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, _acting()]
+	modulate.a = hud.settings.v.pad_opacity / 100.0
+	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, hud.daily.showtime.action, player.life.data.enabled]
 	if state == next: return
 	if _acting(): _reset()
 	state = next
@@ -62,7 +63,9 @@ func _process(_dt: float) -> void:
 	var right := size.x-135
 	var bottom := size.y-130
 	if _acting():
-		_add(SKIP,"跳过",right,bottom,124)
+		var fishing: bool = hud.daily.showtime.action == "钓鱼"
+		_add(SKIP,"收竿" if fishing else "跳过",right,bottom,124)
+		if fishing: _add(KEY_E,"提竿",right-150,bottom,124)
 		queue_redraw()
 		return
 	_add(KEY_ESCAPE,"设置",100,84)
@@ -76,7 +79,11 @@ func _process(_dt: float) -> void:
 		_add(MORE,"收起" if more else "更多",336,84)
 		if hud.dream.state == Dream.AWAKE:
 			_add(KEY_Y,"手机",454,84)
-			if not player.riding and not player.flying: _add(KEY_I,"生活",572,84)
+			if not player.riding and not player.flying:
+				_add(KEY_I,"生活",572,84)
+				if player.life.data.enabled:
+					_add(KEY_1,"吃饭",690,84)
+					_add(KEY_2,"喝水",808,84)
 		var air := player.flying or player.riding is SkyFalcon
 		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else "跳跃"),right,bottom,124)
 		_add(KEY_V,"视角",right-294,bottom)
@@ -154,7 +161,7 @@ func _sync() -> void:
 	keys[KEY_S] = maxf(0,axis.y)
 	keys[KEY_A] = maxf(0,-axis.x)
 	keys[KEY_D] = maxf(0,axis.x)
-	if axis.length() >= 0.96: keys[KEY_SHIFT] = 1.0
+	if axis.length() >= hud.settings.v.sprint / 100.0 - 0.00001: keys[KEY_SHIFT] = 1.0
 	for code in [KEY_SPACE,KEY_C]:
 		if code in held: keys[code] = 1.0
 	hud.day_night.touch_turn = float(KEY_X in held)-float(KEY_Z in held)
@@ -204,12 +211,12 @@ func _input(event: InputEvent) -> void:
 		elif pos.x > size.x*0.34 and not fingers.values().has(LOOK):
 			fingers[id] = LOOK
 	if fingers.get(id) == STICK:
-		axis = ((pos-stick)/114).limit_length()
-		if axis.length() < 0.1: axis = Vector2.ZERO
+		axis = ((pos-stick)/(1.14 * hud.settings.v.stick_range)).limit_length()
+		if axis.length() < hud.settings.v.deadzone / 100.0: axis = Vector2.ZERO
 		_sync()
 	elif fingers.get(id) == LOOK and event is InputEventScreenDrag:
 		if hud.metro.visible:
 			var motion := InputEventMouseMotion.new()
-			motion.relative = event.relative
+			motion.relative = event.relative * hud.settings.v.swipe / 100.0
 			hud.metro._unhandled_input(motion)
-		else: player._mouse_look(event.relative)
+		else: player._mouse_look(event.relative * hud.settings.v.swipe / 100.0)

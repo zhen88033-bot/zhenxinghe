@@ -2,6 +2,7 @@ extends Node3D
 ## 粒子只覆盖观察者附近，浮动原点切换时清空旧发射位置。
 @onready var world: Travel = get_parent()
 @onready var day := world.day_night
+const DENSITY := {0:"pollen",1:"dust",3:"rain",5:"leaves",6:"snow"}
 var layers := {}
 var breath: CPUParticles3D
 var bed := AudioStreamPlayer.new()
@@ -19,6 +20,9 @@ var last := Vector3.INF
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	bed.bus = "Weather"
+	speech.bus = "Announcements"
+	thunder.bus = "Thunder"
 	for audio in [bed,speech,thunder]: add_child(audio)
 	layers[0] = _layer(205,Vector3(6,-0.7,1),Vector2(.042,.042),Color(1,1,.94,.82))
 	layers[1] = _layer(360,Vector3(14,-1,2),Vector2(.065,.028),Color(.82,.57,.31,.6))
@@ -39,6 +43,7 @@ func _ready() -> void:
 func _layer(count: int, speed: Vector3, size: Vector2, tint: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false
+	p.set_meta("base_amount", count)
 	p.amount = count
 	p.lifetime = 1.45 if speed.y < -10 else 3.8
 	p.preprocess = p.lifetime*.75 if count != 26 else 0.0
@@ -86,6 +91,7 @@ func announce() -> void:
 
 func _street_sound(clip: AudioStream, pos: Vector3, gain: float) -> void:
 	var voice := AudioStreamPlayer3D.new()
+	voice.bus = "Street"
 	voice.stream = clip
 	voice.volume_db = gain
 	voice.unit_size = 14
@@ -109,7 +115,11 @@ func _physics_process(dt: float) -> void:
 	gust += dt
 	for mode: int in layers:
 		var p: CPUParticles3D = layers[mode]
-		var active := air and day.weather_mode == mode
+		var density := float(world.player.preferences.get(DENSITY[mode], 100))
+		var active := air and day.weather_mode == mode and density > 0
+		if active:
+			var count := maxi(1, roundi(p.get_meta("base_amount") * density / 100.0))
+			if p.amount != count: p.amount = count
 		p.visible = active
 		if active:
 			p.local_coords = world.player.riding != null or world.player.flying
@@ -118,7 +128,7 @@ func _physics_process(dt: float) -> void:
 			if not p.emitting or eye.distance_to(last)>15: p.restart()
 		p.emitting = active
 	last = eye
-	breath.visible = air and day.climate.w>0 and not world.player.riding
+	breath.visible = world.player.preferences.get("breath", true) and air and day.climate.w>0 and not world.player.riding
 	breath.emitting = breath.visible and fmod(gust,3.2)<.83
 	if breath.visible:
 		breath.global_transform = cam.global_transform.translated_local(Vector3(0,-.095,-.16))
@@ -143,7 +153,7 @@ func _sounds(dt: float, air: bool) -> void:
 		if storm_wait<=0:
 			storm_wait = rng.randf_range(12,27)
 			rumble = rng.randf_range(.8,2.4)
-			day.flash = .85
+			day.flash = .85 * world.player.preferences.get("flash", 100) / 100.0
 			day.refresh_settings()
 		if rumble>0:
 			rumble -= dt

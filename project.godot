@@ -59,6 +59,14 @@ environment/ssao/quality=2
 
 [shader_globals]
 
+detail_noise={
+"type": "sampler2D",
+"value": "res://资源/贴图/噪声.res"
+}
+detail_origin={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 climate={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

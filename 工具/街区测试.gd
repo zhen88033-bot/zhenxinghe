@@ -13,6 +13,7 @@ func check(ok: bool,title: String) -> void:
 func run() -> void:
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
+	await physics_frame  # 等手机和车辆完成初始化，再切换到市区
 	var hud = current_scene.get_node("界面")
 	var t: Travel = hud.travel
 	t.arrange(true)

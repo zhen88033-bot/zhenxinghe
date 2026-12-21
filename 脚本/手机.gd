@@ -21,9 +21,6 @@ var actions := []
 var info := ""
 var person := 0
 var selected := 0
-var casting := false
-var bite := 0
-var deadline := 0
 var avatar: TextureRect
 var seals := Control.new()  # 首页每个应用前面的一方印章，画在按钮上面
 var bold := FontVariation.new()
@@ -37,6 +34,7 @@ func setup(map: Control) -> void:
 	hud = get_parent()
 	add_child(city)
 	city.setup(map)
+	hud.daily.actions.attach_city(city)
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	theme = THEME
@@ -81,7 +79,6 @@ func open() -> void:
 
 func close() -> void:
 	hide()
-	casting = false
 	avatar.texture = null
 	hud._pause(false)
 
@@ -122,7 +119,7 @@ func _draw() -> void:
 	line_at(34,615,note if note else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,RED if note else MUTED)
 
 func _seals() -> void:
-	if page != "" or casting: return
+	if page != "": return
 	for i in APPS.size():
 		var b := buttons[i]
 		if not b.visible: continue
@@ -169,7 +166,7 @@ func refresh() -> void:
 			if a.work:
 				add("到岗  ·  "+Profile.JOBS[a.work],"上班",city.near(Profile.JOBS[a.work]))
 			add("领取工资","工资",a.wages>0)
-			add("送外卖  ·  打开生活面板","外卖")
+			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
 		"出车":
 			info = "车队停在新华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 中山路     公交  医院 → 广场 → 人民会堂"
 			if a.route:
@@ -239,14 +236,11 @@ func refresh() -> void:
 			else: add("领取毕业证","毕业",school)
 		"休闲":
 			city.update_market()
-			info = "河畔可垂钓和露营   ·   中山路夜市 18:00 至次日 04:00\n鱼篓  %d 尾    等待鱼漂下沉再提竿。"%a.fish
+			info = "河畔营地的钓位按 E 抛竿，鱼漂下沉再按 E 提竿。\n中山路夜市 18:00 至次日 04:00，对准摊位吃烤串、卖鱼。  鱼篓  %d 尾"%a.fish
 			nav("河畔营地")
 			nav("中山路")
-			add("抛竿","钓",city.near("河畔营地"))
 			add("露营休息 4 小时","营",city.near("河畔营地"))
 			add("收帐篷","收",a.camp and city.near("河畔营地"))
-			add("夜市烤串  ¥15","夜",city.near("中山路") and city.market.visible)
-			add("卖鱼  ¥25 / 尾","鱼",a.fish>0 and city.near("中山路") and city.market.visible)
 		"过年":
 			info = "每 7 个生活日可过一次年。城里备年货，回布袋沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
 			add("置办年货  ¥50","年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168))
@@ -264,15 +258,11 @@ func refresh() -> void:
 			for row in a.ledger: add(row,"",false)
 			add("扫码买便当  ¥12","便当",d.food<9 and world.player.riding==null)
 			add("扫码买水  ¥3","水",d.water<9 and world.player.riding==null)
-	if casting:
-		for b in buttons: b.hide()
-		actions.clear()
-		add("提竿","提")
 	buttons[10].show()
 	buttons[10].text = "返回首页" if page else "拍照"
 	buttons[11].show()
 	buttons[11].text = "收起手机"
-	var home := page == "" and not casting
+	var home := page == ""
 	for i in 10:
 		buttons[i].alignment = HORIZONTAL_ALIGNMENT_LEFT if home else HORIZONTAL_ALIGNMENT_CENTER
 		_indent(buttons[i],74 if home else 18)
@@ -310,7 +300,6 @@ func press(i: int) -> void:
 		close()
 		return
 	if i==10:
-		casting = false
 		if page:
 			page = ""
 			refresh()
@@ -374,7 +363,8 @@ func execute(code: String) -> void:
 					a.wages = 0
 				"外卖":
 					close()
-					hud.open_daily()
+					hud.daily._locate()
+					hud.daily._route(d.job if d.job else hud.daily.nearest,d.job != "")
 				"停靠":
 					a.stage += 1
 					if a.stage == Profile.RIDES[a.route].size():
@@ -436,20 +426,6 @@ func execute(code: String) -> void:
 					a.course += 1
 					hours = 1
 				"毕业": a.exam = 2
-				"钓":
-					casting = true
-					bite = Time.get_ticks_msec()+randi_range(1400,3900)
-					deadline = bite+1800
-					note = "水面很静……"
-				"提":
-					casting = false
-					var now := Time.get_ticks_msec()
-					if now>=bite and now<=deadline:
-						a.fish += 1
-						note = "钓到一尾鱼！夜市可以出售。"
-						life.change(5,12)
-					else: note = "鱼跑了，再试一次吧。"
-					hours = .3
 				"营":
 					a.camp = true
 					city.sync()
@@ -460,13 +436,6 @@ func execute(code: String) -> void:
 				"收":
 					a.camp = false
 					city.sync()
-				"夜":
-					if money(-15,"烤串"):
-						life.change(1,48)
-						life.change(5,18)
-				"鱼":
-					money(25*a.fish,"夜市卖鱼")
-					a.fish = 0
 				"年货":
 					if money(-50,"年货"):
 						a.festival = 1
@@ -503,16 +472,6 @@ func end_trip() -> void:
 	a.route = ""
 	city.sync()
 	city.atlas.clear()
-
-func _process(_dt: float) -> void:
-	if not casting: return
-	if Time.get_ticks_msec()>deadline:
-		casting = false
-		note = "错过了，鱼已脱钩。"
-		refresh()
-	elif Time.get_ticks_msec()>=bite:
-		note = "鱼漂下沉！快提竿！"
-		queue_redraw()
 
 func photo() -> void:
 	close()

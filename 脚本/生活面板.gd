@@ -1,5 +1,6 @@
 extends Control
 ## 随身生活面板。配送、补给点统一用地图的全局坐标，跨区后仍可追踪。
+## 吃喝、做饭、接单交付和钓鱼都在世界里直接做，见 生活动作.gd；面板只管买补给、洗漱、睡觉、电话和订单。
 const Life := preload("res://脚本/生存.gd")
 const MapView := preload("res://脚本/地图.gd")
 const PAPER := Color("efe6d2")  # 麻纸
@@ -30,6 +31,8 @@ var nearest := ""
 var near_distance := INF
 var center := Vector2.ZERO
 var showtime := preload("res://脚本/生活演出.gd").new()
+var actions := preload("res://脚本/生活动作.gd").new()
+const ACTIONS := ["买便当","买水","洗漱","睡觉","电话","放弃配送","导航","切换","返回"]
 var sleeping := false
 var cancel_pending := false
 var touch := preload("res://脚本/设置.gd").mobile()
@@ -42,6 +45,8 @@ func setup(map: MapView) -> void:
 	life = world.player.life
 	add_child(showtime)
 	showtime.setup(world)
+	add_child(actions)
+	actions.setup(self)
 	life.message.connect(_notice)
 	world.day_night.elapsed_hours.connect(_elapsed)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -49,7 +54,7 @@ func setup(map: MapView) -> void:
 	theme = THEME
 	bold.base_font = FONT
 	bold.variation_embolden = 0.9
-	for i in 12:
+	for i in ACTIONS.size():
 		var b := Button.new()
 		b.size = Vector2(342, 49)
 		b.focus_mode = FOCUS_NONE
@@ -102,10 +107,7 @@ func _locate() -> void:
 			near_distance = dist
 			nearest = title
 	stop = nearest if near_distance <= (35 if world.in_city else 16) and absf(p.global_position.y) < 6 else ""
-	offer = ""
-	if stop != "":
-		var index := Life.STOPS.find(stop)
-		offer = Life.STOPS[1-index if index < 2 else 2+(index-2+1+life.data.orders%3)%4]
+	offer = actions.offer(stop) if stop else ""
 
 func show_menu(value: bool) -> void:
 	opened = value
@@ -132,21 +134,18 @@ func _refresh() -> void:
 	var n: Array = d.needs
 	var shop := stop != ""
 	var active: bool = d.job != ""
-	var arrived: bool = active and stop == d.job
 	var labels := [
-		"吃便当  ×%d   ·   饱腹 +45" % d.food, "喝水  ×%d   ·   水分 +50" % d.water,
-		"买便当   ¥12", "买水   ¥3",
-		"做饭喝茶   ·   饱腹 +65  水分 +60", "在家洗漱   ·   卫生 +80",
-		"睡一觉   ·   8 小时" if home else "就地休息   ·   1 小时", "给朋友打电话   ·   心情 +35",
-		("送达外卖   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接外卖单去 " + offer if shop else "到补给点接外卖单"),
+		"买便当   ¥12   ·   有 %d 份" % d.food, "买水   ¥3   ·   有 %d 瓶" % d.water,
+		"在家洗漱   ·   卫生 +80", "睡一觉   ·   8 小时" if home else "就地休息   ·   1 小时",
+		"给朋友打电话   ·   心情 +35",
+		("确认放弃" if cancel_pending else "放弃配送") if active else "到外卖柜按 E 接单",
 		"导航去 " + (d.job if active else nearest),
 		"切回自由探索" if d.enabled else "开启生存玩法", "返回游戏" if touch else "返回游戏     I / Esc"]
-	var disabled := [d.food <= 0 or n[1]>=100, d.water <= 0 or n[2]>=100,
-		not shop or d.cash<12 or d.food>=9, not shop or d.cash<3 or d.water>=9,
-		not home or (n[1]>=100 and n[2]>=100), not home or n[4]>=100, false, n[5]>=100, not active and not shop, false, false, false]
+	var disabled := [not shop or d.cash<12 or d.food>=9, not shop or d.cash<3 or d.water>=9,
+		not home or n[4]>=100, false, n[5]>=100, not active, false, false, false]
 	for i in buttons.size():
 		buttons[i].text = labels[i]
-		buttons[i].disabled = disabled[i] or (i<10 and not d.enabled)
+		buttons[i].disabled = disabled[i] or (i<7 and not d.enabled)
 	queue_redraw()
 
 func _route(title: String, job: bool) -> void:
@@ -155,14 +154,7 @@ func _route(title: String, job: bool) -> void:
 
 func request(i: int) -> void:
 	if not opened or buttons[i].disabled: return
-	var title: String = {0:"吃饭",1:"喝水",4:"吃饭",5:"洗漱",6:"睡觉" if home else "休息",7:"电话"}.get(i,"")
-	if i == 8 and life.data.city.route:
-		feedback = "正在出车，请先在手机结束本趟"
-		queue_redraw()
-		return
-	if i == 8:
-		if life.data.job == "": title = "取件"
-		elif life.data.job == stop: title = "交付"
+	var title: String = {2:"洗漱",3:"睡觉" if home else "休息",4:"电话"}.get(i,"")
 	if not title:
 		act(i)
 		return
@@ -179,69 +171,46 @@ func act(i: int) -> void:
 
 func _apply(i: int) -> void:
 	var d := life.data
-	if i != 8: cancel_pending = false
+	if i != 5: cancel_pending = false
 	var hours := 0.0
 	feedback = ""
 	match i:
 		0:
-			d.food -= 1
-			life.change(1,45)
-		1:
-			d.water -= 1
-			life.change(2,50)
-		2:
 			d.cash -= 12
 			d.food += 1
-		3:
+		1:
 			d.cash -= 3
 			d.water += 1
-		4:
-			hours = 0.5
-			life.change(1,65)
-			life.change(2,60)
-			feedback = "热饭和茶水都备好了"
-		5:
+		2:
 			hours = 0.25
 			life.change(4,80)
 			life.change(5,10)
-		6:
+		3:
 			sleeping = true
 			hours = 8 if home else 1
 			feedback = "休息了 %d 小时" % hours
-		7:
+		4:
 			hours = 0.5
 			life.change(5,35)
-		8:
-			if d.job == "":
-				d.job = offer
-				d.bonus = 3.0
-				_route(offer,true)
-				feedback = "已接单，到%s附近下车%s交付" % [offer,key]
-			else:
-				if stop == d.job:
-					var pay := life.reward()
-					d.cash += pay
-					d.orders += 1
-					life.change(5,10)
-					feedback = "送达%s，收入 ¥%d" % [stop,pay]
-				elif not cancel_pending:
-					cancel_pending = true
-					feedback = "再按一次确认放弃，关闭面板可保留订单"
-					_refresh()
-					return
-				else: feedback = "已放弃配送"
-				cancel_pending = false
-				d.job = ""
-				d.bonus = 0.0
-				if atlas.destination.begins_with("配送 · "): atlas.clear()
-		9:
+		5:
+			if not cancel_pending:
+				cancel_pending = true
+				feedback = "再按一次确认放弃，关闭面板可保留订单"
+				_refresh()
+				return
+			feedback = "已放弃配送"
+			cancel_pending = false
+			d.job = ""
+			d.bonus = 0.0
+			if atlas.destination.begins_with("配送 · "): atlas.clear()
+		6:
 			_route(d.job if d.job else nearest, d.job != "")
 			closed.emit()
 			return
-		10:
+		7:
 			d.enabled = not d.enabled
 			feedback = "生存已开启" if d.enabled else "自由探索中，需求和订单计时已暂停"
-		11:
+		8:
 			closed.emit()
 			return
 	if hours > 0: world.day_night.advance_time(hours)
@@ -284,8 +253,9 @@ func _draw() -> void:
 		_text(center+Vector2(650,62),"已送 %d 单" % d.orders,MUTED,17)
 		var place := ("家中  ·  " if home else "") + (stop+"补给点" if stop else "最近补给点  %s   %d m" % [nearest,near_distance])
 		_text(center+Vector2(36,206),place,BLUE)
-		draw_line(center+Vector2(36,576),center+Vector2(744,576),INK,1.5)
-		_text(center+Vector2(36,607),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",RED if feedback else MUTED,17)
+		draw_line(center+Vector2(36,534),center+Vector2(744,534),INK,1.5)
+		_text(center+Vector2(36,564),("点「吃饭」「喝水」随时吃喝" if touch else "按 1 吃便当，按 2 喝水") + "。对准灶台做饭，对准外卖柜接单、交付。",BLUE,17)
+		_text(center+Vector2(36,602),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",RED if feedback else MUTED,17)
 		_text(center+Vector2(36,640),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",INK,17)
 	else:
 		_slip(corner,Vector2(306,196 if d.job or not life.can_run() else 166))
@@ -298,7 +268,7 @@ func _draw() -> void:
 		_text(corner+Vector2(112,30),"¥ %d" % d.cash,INK,18,bold)
 		if stop: _text(corner+Vector2(222,30),"可补给",BLUE,16)
 		draw_line(corner+Vector2(14,42),corner+Vector2(292,42),WORN,1)
-		if d.job or not life.can_run(): _text(corner+Vector2(16,182),_order() if d.job else "虚弱  ·  %s补给或休息" % key,RED,15)
+		if d.job or not life.can_run(): _text(corner+Vector2(16,182),_order() if d.job else ("虚弱  ·  点「吃饭」「喝水」或休息" if touch else "虚弱  ·  按 1 / 2 吃喝或休息"),RED,15)
 	for i in Life.NAMES.size():
 		var value: float = d.needs[i]
 		var pos := center+Vector2(36+i%3*244,100+floori(i/3.0)*48) if opened else corner+Vector2(16+i%2*144,64+floori(i/2.0)*36)
@@ -312,4 +282,4 @@ func _draw() -> void:
 
 func _order() -> String:
 	var d := life.data
-	return "送往%s  ·  ¥%d  %s" % [d.job,life.reward(),"可交付" if stop == d.job else "加急 %d 分" % ceili(d.bonus*60) if d.bonus > 0 else "普通单"]
+	return "送往%s  ·  ¥%d  %s" % [d.job,life.reward(),"到外卖柜交付" if stop == d.job else "加急 %d 分" % ceili(d.bonus*60) if d.bonus > 0 else "普通单"]

@@ -28,6 +28,7 @@ func _ready() -> void:
 	add_child(settings)
 	if travel:
 		add_child(atlas)
+		atlas.preferences = settings.v
 		atlas.setup(travel)
 		add_child(daily)
 		daily.setup(atlas)
@@ -56,6 +57,7 @@ func _ready() -> void:
 		metro.free()
 		transport.free()
 	settings.closed.connect(_pause.bind(false))
+	if travel: settings.closed.connect(func(): atlas.update_map(1, settings.v.hud and not player.locked))
 	if day_night.is_node_ready():
 		settings.bind_world(player, day_night)
 	else:
@@ -107,7 +109,7 @@ func _first_night() -> void:
 	else: say("按住 X 拨到天黑，再去西间枕河入梦", 5)
 
 func _help(sec: float) -> void:
-	_help_t = sec
+	_help_t = sec * settings.v.tips_time / 100.0
 	if settings.mobile():
 		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向", "地图":"寻枕"})
 		return
@@ -122,7 +124,9 @@ func _help(sec: float) -> void:
 		keys = {"WASD":"走动", "Shift":"跑", "空格":"跳", "E":"互动", "V":"视角", "F":"飞行"}
 	if dream and dream.state == Dream.DREAMING: keys["R"] = "醒来"
 	elif travel:
-		if not player.riding and not player.flying: keys["I"] = "生活"
+		if not player.riding and not player.flying:
+			keys["I"] = "生活"
+			if player.life.data.enabled: keys["1 2"] = "吃喝"
 		if player.life.data.enabled: keys["Y"] = "手机"
 		if travel.in_city: keys["G"] = "回村"
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
@@ -149,7 +153,7 @@ func _pillow_navigation() -> void:
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
 	_fit($地名)
-	_msg_t = sec
+	_msg_t = sec * settings.v.message_time / 100.0
 
 func toggle_map() -> void:
 	if not atlas.expanded and (get_tree().paused or _midway()): return
@@ -163,9 +167,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool, guide := false) -> void:
-	if travel and phone.visible:
-		phone.hide()
-		phone.casting = false
+	if travel and phone.visible: phone.hide()
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
@@ -189,7 +191,7 @@ func _notification(what: int) -> void:
 		elif travel and atlas.expanded: toggle_map()
 		elif travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
 		else: _pause(true)
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused: _pause(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused and settings.v.pause_background: _pause(true)
 
 ## 醒着是麻纸字条，梦里换成蓝印花布
 var _dreaming := false
@@ -301,6 +303,13 @@ func _input(e: InputEvent) -> void:
 			daily.showtime.finish()
 			get_viewport().set_input_as_handled()
 			return
+		if daily.showtime.action and not get_tree().paused and e.physical_keycode == KEY_E and daily.showtime.reel():
+			get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode in [KEY_1,KEY_2] and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
+			get_viewport().set_input_as_handled()
+			daily.actions.quick(1 if e.physical_keycode == KEY_1 else 2)
+			return
 		if daily.opened:
 			if e.physical_keycode in [KEY_I,KEY_ESCAPE]: _pause(false)
 			get_viewport().set_input_as_handled()
@@ -341,20 +350,28 @@ func _process(dt: float) -> void:
 	$互动.visible = settings.v.hud and settings.v.interaction and not player.locked
 	if travel and daily.showtime.action:
 		daily.hide()
-		$地名.hide()
 		atlas.hide()
 		atlas.guide.hide()
-		if not _showing_skip:
+		# 钓鱼要看提示等咬钩，其他动作收起地名
+		var fishing: bool = daily.showtime.action == "钓鱼"
+		_msg_t -= dt
+		$地名.visible = fishing and settings.v.hud
+		$地名.modulate.a = 1.0 if _msg_t > 0 else 0.0
+		var skip := "钓鱼" if fishing else "跳过"
+		if fishing and daily.showtime.biting(): skip = "咬钩"
+		if $按键.get_meta("skip","") != skip:
 			_showing_skip = true
-			$按键.set_items({"空格":"跳过"})
+			$按键.set_meta("skip",skip)
+			$按键.set_items({"E":"提竿！","空格":"收竿"} if skip == "咬钩" else {"E":"提竿","空格":"收竿"} if fishing else {"空格":"跳过"})
 		$按键.visible = settings.v.hud and settings.v.keys and not settings.mobile()
 		$按键.modulate.a = 1.0
 		return
 	if _showing_skip:
 		_showing_skip = false
+		$按键.set_meta("skip","")
 		$按键.modulate.a = 0.0
 		_help(0)
-	if travel: daily.tick(dt,settings.v.hud and not player.locked and not metro.visible)
+	if travel: daily.tick(dt,settings.v.hud and settings.v.needs_hud and not player.locked and not metro.visible)
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	if travel:
 		var passenger := metro.visible or transport.riding
@@ -364,11 +381,14 @@ func _process(dt: float) -> void:
 			$仪表.hide()
 			return
 	var car := player.riding
-	$仪表.visible = car != null and settings.v.hud and not asleep
+	$仪表.visible = car != null and settings.v.dashboard and settings.v.hud and not asleep
 	if $仪表.visible:
 		var gear := "倒车" if car.speed < -0.05 else ("前进" if car.speed > 0.05 else "静止")
-		$仪表.text = "%s　%s　%03d km/h　%s" % [car.model, gear, roundi(absf(car.speed) * 3.6), "灯亮" if car.lamp else "灯灭"]
-		if car is SkyFalcon: $仪表.text = car.display()
+		var unit: int = settings.v.units
+		var speed := roundi(absf(car.speed) * [3.6, 2.236936, 1.0][unit])
+		var speed_text := "%03d %s" % [speed, ["km/h", "mph", "m/s"][unit]]
+		$仪表.text = "%s　%s　%s　%s" % [car.model, gear, speed_text, "灯亮" if car.lamp else "灯灭"]
+		if car is SkyFalcon: $仪表.text = car.display(speed_text)
 		else:
 			$仪表.text += "\n车况 %d%%　"%ceili(car.condition)
 			if not car.pedal: $仪表.text += ("电量" if car.model == "共享电动车" else "油量")+" %d%%　"%ceili(car.fuel)

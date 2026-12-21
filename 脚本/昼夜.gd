@@ -177,6 +177,8 @@ var _star_basis: Basis
 var _star_color: Color
 var _moon_node := 0.0  # 月亮的轨道从哪儿穿过太阳走的那条路，弧度
 var _ambient_energy := 0.0
+var fog_scale := 1.0
+var volume_scale := 1.0
 var _fog_density := 0.0
 var _cricket_db := 0.0
 var _lamps := []   # [灯, 原来的亮度, 发光的网格, 原来的 glow, 这盏灯亮起来时的太阳高度, 现在的开度]
@@ -467,7 +469,7 @@ func _apply() -> void:
 	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
 	_env.ambient_light_energy *= lerpf(0.58,1.0,shade)
 	_env.ambient_light_energy += flash
-	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day)
+	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day) * volume_scale
 
 	for q in _lamps:
 		var on := 1.0 - smoothstep(q[4] - 0.2, q[4] + 0.2, sun_height)

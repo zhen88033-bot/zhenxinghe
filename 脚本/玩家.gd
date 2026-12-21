@@ -18,7 +18,7 @@ signal speed_changed(speed: float)  ## 滚轮调了飞行速度
 @export var center := Vector2(110, 85)  ## 活动范围的圆心，在村子中间
 
 const STEP := 0.42
-const FREE_LOOK_TIME := 1.2
+var preferences := {}  # 与设置面板共享，单独加载角色时沿用原值
 ## 这几样由 设置.gd 调
 var invert_y := false
 var bob_scale := 1.0
@@ -70,10 +70,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_mouse_look(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
-		if e.button_index == MOUSE_BUTTON_LEFT and target: target.use()
+		if e.button_index == MOUSE_BUTTON_LEFT and preferences.get("mouse_use", true) and target: target.use()
 		elif riding and e.button_index == MOUSE_BUTTON_MIDDLE: _center_view()
 		elif flying and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
+			var up: bool = (e.button_index == MOUSE_BUTTON_WHEEL_UP) != preferences.get("wheel_reverse", false)
 			var step := 1.4 if fly_speed > (70.0 if up else 100.0) else 1.15  # 慢的时候细调，快的时候大步调
 			fly_speed = clampf(fly_speed * (step if up else 1 / step), 2, max_fly_speed)
 			speed_changed.emit(fly_speed)
@@ -84,7 +84,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				if riding is SkyFalcon: notice.emit("天隼只有机外视角")
 				else:
 					third_person = not third_person
-					_free_look_left = FREE_LOOK_TIME
+					_free_look_left = preferences.get("delay", 1.2)
 					target = null
 					notice.emit("第三人称" if third_person else "第一人称")
 			KEY_F: if riding == null: set_flying(not flying)
@@ -94,13 +94,19 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_L: if riding: riding.lamp = not riding.lamp
 			KEY_SPACE: if not flying and riding == null and is_on_floor(): velocity.y = jump_speed
 
+func look_delta(delta: Vector2) -> Vector2:
+	var x := -1.0 if preferences.get("invert_x", false) else 1.0
+	var y := float(preferences.get("pitch_gain", 100)) / 100.0
+	return delta * mouse_sense * Vector2(x, -y if invert_y else y)
+
 func _mouse_look(delta: Vector2) -> void:
 	if delta.is_zero_approx(): return
 	if riding and _outside():
-		_free_look_left = FREE_LOOK_TIME
+		_free_look_left = preferences.get("delay", 1.2)
 		_swing = Vector2.ZERO
-	_yaw -= delta.x * mouse_sense
-	_pitch = clampf(_pitch - delta.y * mouse_sense * (-1 if invert_y else 1), -1.55, 1.55)
+	var turn := look_delta(delta)
+	_yaw -= turn.x
+	_pitch = clampf(_pitch - turn.y, -1.55, 1.55)
 	_look()
 
 func set_flying(v: bool) -> void:
@@ -130,7 +136,7 @@ func set_locked(v: bool) -> void:
 func ride(t: DriveVehicle, smooth := true) -> void:
 	if flying: set_flying(false)
 	riding = t
-	_free_look_left = FREE_LOOK_TIME
+	_free_look_left = preferences.get("delay", 1.2)
 	target = null
 	velocity = Vector3.ZERO
 	_drop = 0.0
@@ -164,10 +170,10 @@ func get_off(to: Vector3) -> void:
 
 func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> void:
 	var y := riding.yaw()
-	if riding is SkyFalcon: riding.touch_down = touch_keys.has(KEY_C)
+	if riding is SkyFalcon: riding.touch_down = _key(KEY_C) > 0
 	riding.drive(f, s, brake, dt, jet)
 	if riding is DawnJet:
-		var extra := 9.0 if riding.boosting else 0.0
+		var extra := float(preferences.get("jet_fov", 9)) if riding.boosting else 0.0
 		cam.fov = lerpf(cam.fov, base_fov + extra, 1 - exp(-dt * 5))
 	var k := 1 - exp(-dt * 7)
 	_yaw += angle_difference(y, riding.yaw()) + _swing.x * k
@@ -176,9 +182,9 @@ func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> voi
 	# 停车时可一直环顾。自动回正不写入中键的剩余转角，切回第一人称就停止。
 	if _outside():
 		_free_look_left = maxf(0.0, _free_look_left - dt)
-		if _free_look_left == 0.0 and absf(riding.speed) > 0.3 and _swing.length_squared() < 0.000001:
+		if preferences.get("recenter", true) and _free_look_left == 0.0 and absf(riding.speed) > 0.3 and _swing.length_squared() < 0.000001:
 			_swing = Vector2.ZERO
-			var correction := _view_offset() * (1.0 - exp(-dt * 4.5))
+			var correction := _view_offset() * (1.0 - exp(-dt * 4.5 * preferences.get("center_rate", 100) / 100.0))
 			_yaw += correction.x
 			_pitch += correction.y
 	_slip -= _slip * k
@@ -202,22 +208,30 @@ func _look(dt := 0.0) -> void:
 	if not locked and (_outside() or dt > 0.0):
 		_follow(dt)
 
+var secondary_keys := {}
 var touch_keys := {}
 
 func _key(k: Key) -> float:
-	return 1.0 if Input.is_physical_key_pressed(k) else touch_keys.get(k, 0.0)
+	if Input.is_physical_key_pressed(k): return 1.0
+	if not secondary_keys.is_empty():
+		var alternate = secondary_keys.find_key(k)
+		if alternate != null and Input.is_physical_key_pressed(alternate): return 1.0
+	return touch_keys.get(k, 0.0)
+
+func running_input() -> bool:
+	return (_key(KEY_SHIFT) > 0) != preferences.get("auto_run", false)
 
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
 	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt, _key(KEY_SHIFT) > 0)
-	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0, dt)
+	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0 if flying else running_input(), dt)
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var b := cam.basis
 	if flying:
 		var w := (-b.z * f + b.x * s + Vector3.UP * up).limit_length()
-		velocity = velocity.lerp(w * fly_speed * (boost if run else 1.0), 1 - exp(-dt * 4.5))
+		velocity = velocity.lerp(w * fly_speed * (boost if run else 1.0), 1 - exp(-dt * 4.5 * preferences.get("fly_response", 100) / 100.0))
 		motion_mode = MOTION_MODE_FLOATING
 		move_and_slide()
 	else:
@@ -297,7 +311,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	var carry: bool = life.data.enabled and life.data.job != "" and not riding and not flying
 	var weak := not life.can_run() and not riding and not flying
 	if not _outside():
-		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak else 0.0
+		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop + breath, 0) + _slip
 		_avatar.visible = carry or weak
 		if _avatar.visible:
@@ -307,12 +321,17 @@ func _follow(dt: float, bob := 0.0) -> void:
 		return
 	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
 	var b := cam.global_basis
-	var offset := b.y * 0.88 if riding else b.x * 0.52
+	var side: float = [0.52, -0.52, 0.0][preferences.get("shoulder", 0)]
+	var offset := b.y * 0.88 if riding else b.x * side
 	var start := eye() + _slip - Vector3.UP * _drop
-	var pivot := start + offset.normalized() * _clear_distance(start, offset)
-	var length := 15.0 if riding is SkyFalcon else 8.0 if riding is DawnJet else (6.0 if riding else 3.25)
+	var pivot := start
+	if not offset.is_zero_approx(): pivot += offset.normalized() * _clear_distance(start, offset)
+	var length: float = preferences.get("follow", 3.25)
+	if riding is SkyFalcon: length = preferences.get("sky_distance", 15)
+	elif riding is DawnJet: length = preferences.get("dawn_distance", 8)
+	elif riding: length = preferences.get("car_distance", 6)
 	var limit := _clear_distance(pivot, b.z * length)
-	_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10)))
+	_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10 * preferences.get("pullback", 100) / 100.0)))
 	cam.global_position = pivot + b.z * _boom
 	# 从准星线上与眼睛齐平的位置查找目标，镜头后退不改变交互距离。
 	ray.position.z = -_boom

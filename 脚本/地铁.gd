@@ -344,10 +344,11 @@ func interact() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if phase <= Phase.CHOOSE or (event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION): return
 	if event is InputEventMouseMotion:
-		view.x -= event.relative.x*world.player.mouse_sense
-		view.y = clampf(view.y-event.relative.y*world.player.mouse_sense*(-1 if world.player.invert_y else 1),-1.45,1.45)
+		var turn := world.player.look_delta(event.relative)
+		view.x -= turn.x
+		view.y = clampf(view.y-turn.y,-1.45,1.45)
 		car.camera.rotation = Vector3(view.y,view.x,0)
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and world.player.preferences.get("mouse_use", true):
 		interact()
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
@@ -407,7 +408,7 @@ func _process(dt: float) -> void:
 	var f := player._key(KEY_W)-player._key(KEY_S)+player._key(KEY_UP)-player._key(KEY_DOWN)
 	var s := player._key(KEY_D)-player._key(KEY_A)+player._key(KEY_RIGHT)-player._key(KEY_LEFT)
 	var move := Basis(Vector3.UP,view.x)*Vector3(s,0,-f).limit_length()
-	walk(move*minf(dt,0.08)*(player.run_speed if player._key(KEY_SHIFT) > 0 else player.walk_speed))
+	walk(move*minf(dt,0.08)*(player.run_speed if player.running_input() else player.walk_speed))
 	var step := dt
 	if phase in [Phase.RUN,Phase.WAIT,Phase.BOARD]: step *= rate
 	if phase == Phase.BOARD and not onboard: step = 0

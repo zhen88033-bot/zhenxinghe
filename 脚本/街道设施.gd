@@ -155,6 +155,9 @@ func _build(e: int, near: Array[int]) -> void:
 	if length >= (30 if start and end else 19):
 		if end: _cross(root,e,length,w,one,true)
 		if start and one: _cross(root,e,length,w,one,false)
+		# 斑马线口的路沿立一排石墩，挡车不挡人。
+		for x in ([9.4] if start else [])+([length-9.4] if end else []):
+			for k in 3: _prop(root,"石墩",Vector3(x+k*1.6*signf(length*0.5-x),0,w/2+0.35))
 	var edge := w/2
 	var walk := _put(root,"步道",Vector3(lo,0,edge))
 	walk.scale.x = hi-lo
@@ -176,8 +179,9 @@ func _build(e: int, near: Array[int]) -> void:
 		if p.distance_to(q)<net.widths[other>>1]/2+4: return
 	if end or seed_id%5==0: _sign(root,hi-2,edge,a+d*(hi-2)-base,d)
 	_put(root,["垃圾桶","配电箱","消防栓"][seed_id%3],Vector3(lo+2,0.06,edge+3.39))
-	if hi-lo<16: return
 	var choice := seed_id%6
+	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0)
+	if hi-lo<16: return
 	if choice==0:
 		# 留出正对店门的视线，长街段把站棚放在靠近下游的位置。
 		var shelter := _put(root,"站台",Vector3(minf(hi-5.6,mid+10.5),0.0,edge+5.2))
@@ -186,6 +190,46 @@ func _build(e: int, near: Array[int]) -> void:
 	elif choice in [1,2]:
 		for j in 4: _put(root,"电动车" if j==3 else "单车",Vector3(mid+j*0.87-1.3,0.07,edge+3.46),1.13)
 	_frontage(root,p-base,d,mid,edge,choice,seed_id,near)
+
+func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
+	var node := _put(parent,key,pos,yaw)
+	node.visibility_range_end = 95
+	return node
+
+# 步道靠店一侧每隔六七米摆一件：长椅、花箱、灯箱，偶尔有邮筒和报刊亭。
+# 让开垃圾桶、路牌、站棚、单车、小区门和停车位，门口留出进出的路。
+const SLOGANS := ["青城欢迎您","文明出行","草原文化节","乳都呼和浩特","绿色青城","敕勒川"]
+func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choice: int, seed_id: int, signed: bool) -> void:
+	var long := hi-lo>=16
+	var busy: Array[Vector2] = [Vector2(lo+0.8,lo+3.2)]
+	if signed: busy.append(Vector2(hi-3,hi-1))
+	if long:
+		match choice:
+			0: busy.append(Vector2(minf(hi-5.6,mid+10.5)-4,minf(hi-5.6,mid+10.5)+4))
+			1,2: busy.append(Vector2(mid-2.4,mid+2.4))
+			_: busy.append(Vector2(mid-3.6,mid+3.6))
+	var kiosk := false
+	var x := lo+5.5
+	var k := 0
+	while x<hi-2:
+		var free := true
+		for r in busy:
+			if x>r.x-1.2 and x<r.y+1.2: free = false
+		if free:
+			var roll := absi(hash(seed_id*31+k))%100
+			if roll<30: _prop(root,"长椅",Vector3(x,0.06,edge+3.55))
+			elif roll<58: _prop(root,"花箱",Vector3(x,0.06,edge+3.5))
+			elif roll<70:
+				var board := _prop(root,"灯箱",Vector3(x,0.06,edge+3.6),PI/2)
+				_label(board,SLOGANS[(seed_id+k)%SLOGANS.size()],Vector3(0,1.6,-0.12),0.2).visibility_range_end = 60
+			elif roll<77: _label(_prop(root,"邮筒",Vector3(x,0.06,edge+3.6)),"邮政",Vector3(0,0.64,-0.23),0.14).visibility_range_end = 40
+			elif roll<84 and not kiosk and hi-x>4:
+				kiosk = true
+				var stand := _prop(root,"报刊亭",Vector3(x+0.6,0.06,edge+3.55))
+				_label(stand,"报刊",Vector3(0,2.1,-0.83),0.32)
+				x += 2
+		x += 6.5
+		k += 1
 
 func _sign(root: Node3D, x: float, edge: float, p: Vector2, d: Vector2) -> void:
 	var signpost := _put(root,"路牌",Vector3(x,0,edge+0.66))
@@ -207,6 +251,8 @@ func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
 	var key: String = Models.SHOPS[index%Models.SHOPS.size()]
 	var shop := _put(parent,key,pos,yaw)
 	_label(shop,key,Vector3(0,3.2,-0.39),0.72)
+	# 吃食铺子门口撑一把遮阳伞，摆两只凳子。
+	if key in ["青城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.3))
 	_label(shop,"营业中",Vector3(2.2,1.5,-0.19),0.28)
 	_label(shop,"今日特惠",Vector3(-2.2,1.5,-0.19),0.23)
 

@@ -77,10 +77,11 @@ func fly(gas: float, turn: float, lift: float, dt: float, afterburner: bool) -> 
 		flame.scale.x = (3.5 if boost else .35 + speed / CRUISE) * (1 + .07 * sin(Time.get_ticks_msec() * .05))
 	_hum(float(boost))
 
-func display() -> String:
+func display(speed_text := "") -> String:
 	var mode := "加力" if boost else ("巡航" if speed > 12 else ("悬停" if height > .16 else "地面"))
 	if absf(climb) > 0.2: mode = "爬升" if climb > 0 else "下降"
-	return "天隼  %s  %d km/h  离地 %d 米" % [mode, roundi(speed * 3.6), roundi(height)]
+	if speed_text.is_empty(): speed_text = "%d km/h" % roundi(speed * 3.6)
+	return "天隼  %s  %s  离地 %d 米" % [mode, speed_text, roundi(height)]
 
 # 截面依次是纵向位置、中心高度、半高、半宽。翼面也用同一套截面沿翼展放样。
 func _skin(sections: Array, mat: Material, side := 0.0) -> ArrayMesh:

@@ -71,11 +71,9 @@ func setup(map: Control) -> void:
 		_sign(market,["烤羊肉","烧 麦","奶 茶"][i],spot+Vector3.UP*2)
 	for i in PEOPLE.size():
 		var actor := Actor.new()
+		actor.coat = Color(["a75543","48837a","796395"][i])
 		world.city.add_child(actor)
 		actor.pose(0,0,0,false,false)
-		for part in actor.body.get_children():
-			if part is MeshInstance3D and part.mesh.material.albedo_color.is_equal_approx(Color("386984")):
-				part.mesh.material.albedo_color = Color(["a75543","48837a","796395"][i])
 		_sign(actor,PEOPLE[i],Vector3.UP*2)
 		friends.append(actor)
 	sync()
@@ -132,12 +130,9 @@ func _box(parent: Node3D, at: Vector3, extent: Vector3, tint: String, glow := fa
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = extent
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint)
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = Color(tint)
-	mesh.material = mat
+	# 家里的家具不积雪；街上的摊子、帐篷、大巴会
+	var outdoor := not (decor and decor.is_ancestor_of(parent))
+	mesh.material = DetailMat.paint(tint,DetailMat.guess(tint,extent),outdoor,0.0,1.0 if glow else 0.0)
 	part.mesh = mesh
 	part.visibility_range_end = 150
 	parent.add_child(part)

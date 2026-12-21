@@ -50,6 +50,7 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	_city_at = city.position
+	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 	_home = player.position
 	_home_yaw = player.cam.rotation.y
 	_env = day_night.world.environment  # 昼夜 已经换成了副本，改它不动资源文件
@@ -204,6 +205,7 @@ func _rebase(to: Vector3) -> void:
 	_base = to
 	city.position = -to
 	wild.position = -_city_at - to
+	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 
 ## 存档记市区坐标，跟原点挪没挪过无关
 func saved_position() -> Vector3:
@@ -214,8 +216,10 @@ func _shift(v: bool) -> void:
 	if v == in_city: return
 	_rebase(Vector3.ZERO)
 	in_city = v
+	if not v: city.unload_details()
 	player.global_position += -_city_at if v else _city_at
 	city.position = Vector3.ZERO if v else _city_at
+	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 	wild.position = -_city_at if v else Vector3.ZERO
 	for n in village:
 		if v: get_parent().remove_child(n)
@@ -234,6 +238,7 @@ func _surround(now: bool) -> void:
 	var up := clampf(player.global_position.y / 2500.0, 0, 1)  # 飞得高，空气清
 	_env.fog_density = lerpf(_fog, open_fog * (1.0 - 0.55 * up), away)
 	_env.fog_density += 0.009*day_night.sky_state.x + 0.002*day_night.sky_state.y + 0.0006*day_night.climate.w
+	_env.fog_density *= day_night.fog_scale
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())

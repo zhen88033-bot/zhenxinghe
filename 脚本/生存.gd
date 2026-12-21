@@ -59,6 +59,11 @@ func can_run() -> bool:
 func change(index: int, amount: float) -> void:
 	data.needs[index] = clampf(data.needs[index] + amount, 0, 100)
 
+var preferences := {}
+
+func _rate(key: String) -> float:
+	return preferences.get(key, 100) / 100.0
+
 # 只结算实际度过的小时，调天色和读档不会重复扣除。
 func advance(hours: float, running := false, sleeping := false) -> void:
 	if not data.enabled or hours <= 0: return
@@ -76,15 +81,15 @@ func advance(hours: float, running := false, sleeping := false) -> void:
 	while hours > 0:
 		var h := minf(hours, 0.1)
 		hours -= h
-		change(1, -h * (3 if sleeping else 11 if running else 7))
-		change(2, -h * (4 if sleeping else 16 if running else 10))
-		change(3, h * (13 if sleeping else -11 if running else -5))
-		change(4, -h * (7 if running else 3))
-		change(5, h * (2 if sleeping else -8 if n[4] < 25 else -2))
+		change(1, -h * _rate("hunger") * (3 if sleeping else 11 if running else 7))
+		change(2, -h * _rate("thirst") * (4 if sleeping else 16 if running else 10))
+		change(3, h * (13 * _rate("rest") if sleeping else (-11 if running else -5) * _rate("energy")))
+		change(4, -h * _rate("hygiene") * (7 if running else 3))
+		change(5, h * (2 if sleeping else (-8 if n[4] < 25 else -2) * _rate("mood")))
 		if minf(n[1], minf(n[2], n[3])) <= 0:
-			change(0, -22 * h)
+			change(0, -22 * h * _rate("health_loss"))
 		elif minf(n[1], minf(n[2], n[3])) >= 40:
-			change(0, h * (7 if sleeping else 2))
+			change(0, h * _rate("recovery") * (7 if sleeping else 2))
 		if n[0] <= 0:
 			var bill := mini(50, data.cash)
 			data.cash -= bill

@@ -1,0 +1,122 @@
+extends SceneTree
+## 使用隔离的 APPDATA（.godot/test/ 下），避免覆盖玩家偏好。
+const Settings := preload("res://脚本/设置.gd")
+var failed := false
+
+func _initialize() -> void:
+	OS.set_environment("DREAM_TEST", "1")
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		push_error(message)
+
+func press(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+func check_pages(s: Settings) -> void:
+	s.open_menu()
+	await process_frame
+	var count := 0
+	for i in s._tabs.get_tab_count() - 1:
+		s._tabs.current_tab = i
+		await process_frame
+		await process_frame
+		var page := s._tabs.get_current_tab_control()
+		for key in Settings.PAGES[page.name]:
+			var row: Control = s._rows[key][0].get_parent()
+			if not row.visible: continue
+			count += 1
+			check(row.size.x <= page.size.x + 1, "选项超宽 " + key)
+		check(page.size.y > 300, "页面高度 " + str(page.name))
+	print("可见设置 ", count, "  分类 ", s._tabs.get_tab_count() - 1)
+	s._tabs.current_tab = 0
+
+func run() -> void:
+	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
+		quit(2)
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("settings", "shoulder", 888)
+	cfg.set_value("settings", "fov", "bad")
+	cfg.save(Settings.FILE)
+	var menu := Settings.new()
+	root.add_child(menu)
+	check(menu.v.shoulder == 2 and menu.v.fov == 72, "旧配置容错")
+	await check_pages(menu)
+	menu.change("follow", 4.75)
+	menu.change("camera_key", 1)
+	menu.change("use_key", 1)
+	check(menu.v.use_key == 0, "禁止备用键冲突")
+	menu.change("map_key", 2)
+	menu.change("brightness", 120)
+	menu.change("thunder", 30)
+	menu.change("third", true)
+	menu.close_menu()
+	menu.free()
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	await physics_frame
+	var hud = current_scene.get_node("界面")
+	var s: Settings = hud.settings
+	var p: Player = hud.player
+	check(p.third_person and p.preferences.follow == 4.75, "重载视角")
+	check(is_equal_approx(s.day.world.environment.adjustment_brightness, 1.2), "重载亮度")
+	check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Thunder"))), .3), "雷声总线")
+	press(KEY_3)
+	check(not p.third_person, "备用视角键")
+	s.change("minimap", false)
+	hud.atlas.update_map(1, true)
+	check(not hud.atlas.visible, "关闭小地图")
+	press(KEY_4)
+	check(hud.atlas.visible and hud.atlas.expanded, "备用地图键")
+	press(KEY_4)
+	check(not hud.atlas.expanded and not paused, "备用键关闭地图")
+	s.change("weather", 4)
+	check(s.day.quarter() == 1 and s.day.weather_mode == 3, "天气联动")
+	s.change("flash", 0)
+	s.change("rain", 0)
+	var air = hud.travel.get_node("气象")
+	check(air.thunder.bus == "Thunder" and air.bed.bus == "Weather", "天气声音路由")
+	check(hud.daily.showtime.sound.bus == "Actions", "生活声音路由")
+	air.storm_wait = 0
+	air._physics_process(.1)
+	check(s.day.flash == 0 and not air.layers[3].emitting, "关闭闪电和雨滴")
+	s.change("hunger", 0)
+	var food: float = p.life.data.needs[1]
+	p.life.advance(1)
+	check(food == p.life.data.needs[1], "饱腹消耗")
+	s.change("invert_x", true)
+	check(p.look_delta(Vector2.ONE).x < 0, "反转水平")
+	s._rows.invert_x[3].pressed.emit()
+	check(p.look_delta(Vector2.ONE).x > 0, "单项还原")
+	hud._pause(true)
+	for i in s._tabs.get_tab_count() - 1:
+		s._tabs.current_tab = i
+		s._reset_page()
+	for key in s._rows:
+		if key not in Settings.SESSION: check(s.v[key] == s._defaults[key], "整页还原 " + key)
+	s.close_menu()
+	cfg.load(Settings.FILE)
+	check(not cfg.has_section_key("settings", "weather"), "天气不写入全局偏好")
+	current_scene.free()
+	await process_frame
+	OS.set_environment("DREAM_TOUCH", "1")
+	menu = Settings.new()
+	root.add_child(menu)
+	await check_pages(menu)
+	check(not menu._rows.has("forward") and menu._rows.has("swipe"), "触屏选项")
+	menu.change("swipe", 150)
+	menu.change("pad_opacity", 60)
+	menu._tabs.current_tab = menu._tabs.get_tab_idx_from_control(menu._tabs.get_node("触屏"))
+	menu._reset_page()
+	check(menu.v.swipe == 100 and menu.v.pad_opacity == 100, "触屏还原")
+	menu.free()
+	print("设置测试 ", "FAIL" if failed else "PASS")
+	quit(int(failed))
