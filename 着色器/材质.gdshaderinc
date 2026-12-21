@@ -82,7 +82,8 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 	else if(m==9){vec2 b=bond(uv,vec2(.25,.125),.010,f);a=mix(vec3(.10,.085,.07),a*(.6+.6*b.y)*(.75+.5*nM.x),b.x);a=mix(a,vec3(.16,.125,.09),smoothstep(.5,.75,nB.x*.6+nM.y*.4)*.6);gl=.1;}
 	else if(m==10){vec2 b=bond(uv,vec2(.20,.10),.0035,f);a=mix(vec3(.50,.475,.43),a*(.92+.12*b.y),b.x);a*=.86+.2*nB.x;a=mix(a,a*vec3(.66,.57,.47),smoothstep(.95,.1,v_local.y+nM.x*.3)*.55);gl=.75*b.x;}
 	else if(m==11){em=a*tuv.x*glow;a=mix(vec3(.13,.135,.14),a*.3,lamp_night);gl=.9*(1.-lamp_night);}
-	else if(m==13){float s=max(nS.x,nS2.y);a*=.45+.75*sk.x*sk.x+.45*s*s;}
+	else if(m==13){float s=max(nS.x,nS2.y);a*=.45+.75*sk.x*sk.x+.45*s*s;
+		a=mix(a,vec3(.31,.185,.045)*(.4+2.*a.g),climate.z*.76);}
 	else if(m==14){vec2 ce=cell(uv*27.+tn1(uv*.06+.7,fwv.x*vec2(.06,0.),fwv.y*vec2(0.,.06)).xy*1.5);a*=mix(1.08-.50*ce.x*ce.x,.9,clamp(f*60.,0.,1.))*(.82+.3*nM.x);}
 	else if(m==15){a*=.80+.20*nM.x+.2*nB.y;a*=1.-.10*smoothstep(.55,.75,nF.y);gl=.1;}
 	else if(m==16){a*=.55+.6*nM.x+.35*nF.x;}
@@ -100,12 +101,17 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 		// 草地
 		float bl=.5+.5*sk.x;vec3 grass=mix(vec3(.046,.070,.024),vec3(.120,.112,.046),smoothstep(.3,.7,gM.y))*(.50+.45*nM.x+.40*nF.y*bl);
 		grass=mix(grass,dirt*.62,smoothstep(.56,.74,gM.x*.55+nM.z*.5)*.55);
+		float straw=smoothstep(.39,.65,nB.z*.62+nM.w*.38);
+		grass=mix(grass,vec3(.19,.124,.038)*(.64+.62*nF.y),climate.z*(.48+.45*straw));
+		grass*=1.+(max(sk.y,nS2.z)-.62)*.5*clamp(1.-f*9.,0.,1.);
 		// 田：东西向的长条田，各有各的庄稼，田埂长草
 		vec2 fw=w+(gM.zw-.5)*9.;vec2 cs=vec2(190.,27.);fw.x+=h21(vec2(floor(fw.y/cs.y+.5),7.))*190.;vec2 fi=floor(fw/cs+.5),fp=(fract(fw/cs+.5)-.5)*cs;float fh=h21(fi+3.);
 		vec3 fl=fh<.30?vec3(.048,.078,.026):fh<.55?vec3(.128,.108,.050):fh<.78?vec3(.098,.070,.044):vec3(.066,.084,.038);
 		float rx=h21(fi+11.)<.12?w.x:w.y,rf=fwidth(rx);float rows=sin(rx*7.5+nM.x*1.2)*clamp(1.-rf*2.2,0.,1.);
 		fl*=.74+.30*rows+.22*(nM.x-.5)+.34*gM.x;
+		fl=mix(fl,fl*vec3(1.8,1.12,.72),climate.z*(.42+.58*straw));
 		vec2 be=cs*.5-abs(fp);fl=mix(fl,vec3(.030,.044,.018)*(.6+.8*nM.y),smoothstep(1.9,.7,min(be.x,be.y)+(nM.y-.5)*1.1)*.8);
+		fl=mix(fl,grass*.8,1.-smoothstep(.25,.95,min(be.x,be.y)+(nF.z-.5)*.28));
 		vec4 mk=(texture(village_mask,(w-village_rect.xy)/village_rect.zw)-.5)*16.;
 		vec2 mo=abs((w-village_rect.xy)/village_rect.zw-.5);if(max(mo.x,mo.y)>.499)mk=vec4(-8.);  // 村庄图以外没有村路，不然边上的路会一直拖出去
 		float field=1.-smoothstep(-3.,1.5,mk.a+(nM.x-.5)*5.);
