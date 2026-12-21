@@ -8,7 +8,6 @@ const VERSION := 2
 const FASTEST := 1500.0  # 飞行速度最多能调到多快
 static var pending := false
 static var fresh_life := false  ## 封面点了「开始一生」
-static var free_explore := false  ## 封面点了「自由探索」
 
 static func read_file(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)

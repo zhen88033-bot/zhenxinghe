@@ -103,13 +103,12 @@ func _enter(free := false) -> void:
 	if _loading: return
 	if ResourceLoader.load_threaded_request(VILLAGE) != OK: return _fail()
 	Saves.pending = false
-	Saves.fresh_life = true  # 开始游戏就是开始一生
-	Saves.free_explore = free  # 自由探索：同样进村，但标记为自由模式
+	Saves.fresh_life = not free  # 开始游戏就是开始一生；自由探索不走人生，直接在村里自由活动
 	_loading = true
 	_enable(false)
 	for b in _items: b.hide()
 	$按键.hide()
-	$状态.text = "正在投胎…"
+	$状态.text = "正在进入村子…" if free else "正在投胎…"
 	$状态.show()
 	$进度.value = 0
 	$进度.show()
@@ -134,7 +133,6 @@ func _process(dt: float) -> void:
 func _fail() -> void:
 	Saves.pending = false
 	Saves.fresh_life = false
-	Saves.free_explore = false
 	set_process(true)
 	_loading = false
 	for b in _items: b.show()
