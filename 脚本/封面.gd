@@ -4,6 +4,9 @@ extends Control
 const VILLAGE := "res://场景/主场景.tscn"
 const Saves := preload("res://脚本/存档.gd")
 const GOLD := Color("ffdb96")
+const RED := Color("b8322a")  # 窗花红
+const BLUE := Color("1f3e7a")  # 搪瓷蓝边
+const WORN := Color("8a8272")  # 褪了色的瓷
 var settings := preload("res://脚本/设置.gd").new()
 var _loading := false
 var _resume: Button
@@ -15,7 +18,12 @@ var _phase := 0.0
 
 func _ready() -> void:
 	add_child(settings)
-	if settings.mobile(): $按键.text = "左手移动　·　右手滑动转向　·　对准物品后点互动"
+	for n in [$大字, $印, $小字]:  # 竖排：一字一行
+		var column := PackedStringArray()
+		for c in n.text: column.append(c)
+		n.text = "\n".join(column)
+	if settings.mobile(): _hints([["", "左手移动　·　右手滑动转向　·　对准物品后点互动"]])
+	else: _hints([["↑", ""], ["↓", "选择"], ["回车", "确认"], ["F11", "全屏"], ["Q", "退出"]])
 	if FileAccess.file_exists(Saves.PATH) or FileAccess.file_exists(Saves.BACKUP):
 		var data := Saves.read_file(Saves.PATH)
 		_resume = $进入.duplicate(0)
@@ -42,10 +50,15 @@ func _ready() -> void:
 	_items.append(_setup)
 	for i in _items.size():
 		var b := _items[i]
-		b.offset_top += 73 * i + (28 if _resume and i > 0 else 0)
+		b.offset_top += 73 * i + (36 if _resume and i > 0 else 0)
 		b.offset_bottom = b.offset_top + 65
 		b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
 		b.focus_entered.connect(func(): _selected = b)
+		# 打开设置时按钮只是暂时停用，照常显示；只有读不了的存档才露出磕痕。
+		if not (b == _resume and _broken):
+			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
+			b.add_theme_color_override("font_disabled_color", BLUE)
+	move_child($题花, -1)  # 选中的窗花画在按钮上面
 	_selected = $进入 if _broken else _items[0]
 	$题花.draw.connect(_ornaments)
 	_enable(true)
@@ -57,6 +70,22 @@ func _summary(d: Dictionary) -> String:
 	var minutes := int(d.hour * 60.0)
 	var mode := "驾驶中" if d.riding else ("飞行中" if d.flying else "步行")
 	return "%s　·　%02d:%02d　·　%s" % [place, minutes / 60, minutes % 60, mode]
+
+func _hints(pairs: Array) -> void:
+	# 按键做成小搪瓷牌，后面跟一句说明。
+	for pair in pairs:
+		if pair[0] != "":
+			var cap := Label.new()
+			cap.theme_type_variation = &"KeyCap"
+			cap.text = pair[0]
+			cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			$按键.add_child(cap)
+		if pair[1] != "":
+			var words := Label.new()
+			words.text = pair[1] + "　"
+			words.add_theme_font_size_override("font_size", 17)
+			words.add_theme_color_override("font_color", Color("efe6d2", 0.9))
+			$按键.add_child(words)
 
 func _enable(v: bool) -> void:
 	for b in _items: b.disabled = not v or (b == _resume and _broken)
@@ -75,15 +104,20 @@ func _ornaments() -> void:
 		art.draw_circle(p, 1.6, Color(GOLD, light * 0.93), true, -1, true)
 	if _loading: return
 	for b in _items:
-		var center := b.position + Vector2(16, b.size.y / 2)
-		if b != _selected:
-			art.draw_circle(center, 2.5, Color("c4d0e0"), true, -1, true)
+		var center := b.position + Vector2(28, b.size.y / 2)
+		if b.is_pressed(): center.y += 4
+		if b != _selected or b.disabled:
+			# 没选中：一粒小菱形。
+			var d := 4.5
+			art.draw_colored_polygon(PackedVector2Array([center + Vector2(0, -d), center + Vector2(d, 0),
+				center + Vector2(0, d), center + Vector2(-d, 0)]), WORN if b.disabled and b == _resume and _broken else BLUE)
 			continue
-		var r := 11.0 + 1.1 * sin(_phase * 2.0)
-		var star := PackedVector2Array()
-		for j in 8: star.append(center + Vector2.UP.rotated(j * PI / 4) * (r if j % 2 == 0 else 3.5))
-		art.draw_colored_polygon(star, GOLD)
-		art.draw_arc(center, 15, 0, TAU, 44, Color(GOLD, 0.46), 1, true)
+		# 选中：一朵剪纸八角花，两块方纸错开 45 度叠起来，中间剪个圆孔。
+		for turn in [0.0, PI / 4]:
+			var square := PackedVector2Array()
+			for j in 4: square.append(center + Vector2(10, 10).rotated(turn + j * PI / 2))
+			art.draw_colored_polygon(square, RED)
+		art.draw_circle(center, 3.4, BLUE, true, -1, true)
 
 func _enter(resume := false) -> void:
 	if _loading: return
@@ -124,9 +158,10 @@ func _fail() -> void:
 	$存档.visible = _resume != null
 	$按键.show()
 	$进度.hide()
-	$状态.hide()
 	_enable(true)
-	$小字.text = "没能打开村子，请重新启动游戏" if settings.mobile() else "没能打开村子，请先用“导入并进入.bat”导入资源"
+	$状态.text = "没能打开村子，请重新启动游戏" if settings.mobile() else "没能打开村子，请先用“导入并进入.bat”导入资源"
+	$状态.position.y = _items[-1].position.y + 84
+	$状态.show()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
