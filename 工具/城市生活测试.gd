@@ -92,15 +92,33 @@ func run() -> void:
 	tap("赴约")
 	check(a.contacts[0]==25,"郊游")
 	ui.day_night.hour = 20
+	if phone.visible: phone.close()
+	var acts = ui.daily.actions
+	var show = ui.daily.showtime
+	var cash: int = phone.d.cash
 	arrive("中山路")
-	app("休闲")
-	tap("夜")
+	for i in 6: await physics_frame
+	check(acts.stall_spots[0].collision_layer == 1,"夜市摊开张")
+	acts.use(acts.stall_spots[0])
+	check(show.action == "吃饭","夜市烤串动作")
+	show.finish()
+	check(phone.d.cash == cash-15,"夜市烤串")
 	arrive("河畔营地")
-	tap("钓")
-	phone.bite = Time.get_ticks_msec()
-	tap("提")
+	for i in 6: await physics_frame
+	acts.use(acts.fishing_spot)
+	check(show.action == "钓鱼","河边抛竿")
+	show.seconds = show.bite
+	show.reel()
+	show.finish()
+	check(a.fish==1,"钓到鱼")
+	arrive("中山路")
+	for i in 6: await physics_frame
+	acts.use(acts.stall_spots[1])
+	check(a.fish==0 and phone.d.cash == cash-15+25,"夜市卖鱼")
+	arrive("河畔营地")
+	app("休闲")
 	tap("营")
-	check(a.fish==1 and phone.city.tent.visible,"营地")
+	check(phone.city.tent.visible,"营地")
 	phone.d.needs.fill(100.0)
 	arrive("内大北门")
 	app("学业")

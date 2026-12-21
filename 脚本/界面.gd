@@ -121,7 +121,9 @@ func _help(sec: float) -> void:
 		keys = {"WASD":"走动", "Shift":"跑", "空格":"跳", "E":"互动", "V":"视角", "F":"飞行"}
 	if dream and dream.state == Dream.DREAMING: keys["R"] = "醒来"
 	elif travel:
-		if not player.riding and not player.flying: keys["I"] = "生活"
+		if not player.riding and not player.flying:
+			keys["I"] = "生活"
+			if player.life.data.enabled: keys["1 2"] = "吃喝"
 		if player.life.data.enabled: keys["Y"] = "手机"
 		if travel.in_city: keys["G"] = "回村"
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
@@ -161,9 +163,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool, guide := false) -> void:
-	if travel and phone.visible:
-		phone.hide()
-		phone.casting = false
+	if travel and phone.visible: phone.hide()
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
@@ -281,6 +281,13 @@ func _input(e: InputEvent) -> void:
 			daily.showtime.finish()
 			get_viewport().set_input_as_handled()
 			return
+		if daily.showtime.action and not get_tree().paused and e.physical_keycode == KEY_E and daily.showtime.reel():
+			get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode in [KEY_1,KEY_2] and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
+			get_viewport().set_input_as_handled()
+			daily.actions.quick(1 if e.physical_keycode == KEY_1 else 2)
+			return
 		if daily.opened:
 			if e.physical_keycode in [KEY_I,KEY_ESCAPE]: _pause(false)
 			get_viewport().set_input_as_handled()
@@ -320,17 +327,25 @@ func _process(dt: float) -> void:
 	$互动.visible = settings.v.hud and settings.v.interaction and not player.locked
 	if travel and daily.showtime.action:
 		daily.hide()
-		$地名.hide()
 		atlas.hide()
 		atlas.guide.hide()
-		if not _showing_skip:
+		# 钓鱼要看提示等咬钩，其他动作收起地名
+		var fishing: bool = daily.showtime.action == "钓鱼"
+		_msg_t -= dt
+		$地名.visible = fishing and settings.v.hud
+		$地名.modulate.a = 1.0 if _msg_t > 0 else 0.0
+		var skip := "钓鱼" if fishing else "跳过"
+		if fishing and daily.showtime.biting(): skip = "咬钩"
+		if $按键.get_meta("skip","") != skip:
 			_showing_skip = true
-			$按键.set_items({"空格":"跳过"})
+			$按键.set_meta("skip",skip)
+			$按键.set_items({"E":"提竿！","空格":"收竿"} if skip == "咬钩" else {"E":"提竿","空格":"收竿"} if fishing else {"空格":"跳过"})
 		$按键.visible = settings.v.hud and settings.v.keys and not settings.mobile()
 		$按键.modulate.a = 1.0
 		return
 	if _showing_skip:
 		_showing_skip = false
+		$按键.set_meta("skip","")
 		$按键.modulate.a = 0.0
 		_help(0)
 	if travel: daily.tick(dt,settings.v.hud and not player.locked and not metro.visible)

@@ -83,9 +83,10 @@ func run():
 	hud.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	if not check(not hud.daily.opened and not paused,"返回键关闭面板"): return
 	pad._process(0)
-	touch(1,pad.buttons[KEY_I][0].get_center())
+	p.life.data.needs[1] = 50.0
+	if not check(pad.buttons.has(KEY_1) and pad.buttons.has(KEY_2),"吃饭喝水按钮"): return
+	touch(1,pad.buttons[KEY_1][0].get_center())
 	touch(1,pos,false)
-	hud.daily.request(0)
 	await physics_frame
 	pad._process(0)
 	if not check(hud.daily.showtime.action == "吃饭" and pad.visible and pad.buttons.keys() == [pad.SKIP],"动画中只有跳过"): return
