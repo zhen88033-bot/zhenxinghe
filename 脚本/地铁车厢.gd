@@ -5,6 +5,7 @@ const INK := "142c43"
 const BLUE := "12689e"
 const SILVER := "a9bdc6"
 var materials := {}
+var lit := true  # 在街上；乘车视角和站厅里是 false
 var camera: Camera3D
 var carriage: Node3D
 var skyline: Node3D
@@ -25,11 +26,19 @@ func box(parent: Node3D, p: Vector3, size: Vector3, tint: String) -> MeshInstanc
 	part.mesh = mesh
 	part.position = p
 	part.visibility_range_end = 185
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 街上的东西受光、投影子；小零件不投，省阴影
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lit and maxf(size.x,maxf(size.y,size.z)) > 0.4 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part)
 	return part
 
-func finish(tint: String) -> StandardMaterial3D:
+## 街上的地铁口、站牌、单车、大巴用受光的细节材质；乘车视角和地下站厅没有真的灯，保留不受光的平涂
+func finish(tint: String) -> Material:
+	if lit:
+		var kind := DetailMat.guess(tint)
+		if tint in ["214459","1c364333"]: kind = DetailMat.GLASS
+		if tint in ["31edbb","32e7bb","7bfbce","fffbe8","fffdeb","fffada"]:
+			return DetailMat.paint(tint,DetailMat.PAINT,true,1.0)  # 灯条、灯箱自己亮
+		return DetailMat.paint(tint,kind,true)
 	if not materials.has(tint):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(tint)
@@ -88,6 +97,7 @@ func entrance(gate: StaticBody3D, title: String, letter := "A") -> void:
 	sign_text(gate,Vector3(0,1.87,0.02),"↓  进站    ENTRANCE",0.004)
 
 func build() -> void:
+	lit = false
 	position.y = -1200
 	camera = Camera3D.new()
 	add_child(camera)

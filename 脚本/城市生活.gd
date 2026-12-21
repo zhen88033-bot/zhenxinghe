@@ -132,12 +132,9 @@ func _box(parent: Node3D, at: Vector3, extent: Vector3, tint: String, glow := fa
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = extent
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint)
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = Color(tint)
-	mesh.material = mat
+	# 家里的家具不积雪；街上的摊子、帐篷、大巴会
+	var outdoor := not (decor and decor.is_ancestor_of(parent))
+	mesh.material = DetailMat.paint(tint,DetailMat.guess(tint,extent),outdoor,0.0,1.0 if glow else 0.0)
 	part.mesh = mesh
 	part.visibility_range_end = 150
 	parent.add_child(part)

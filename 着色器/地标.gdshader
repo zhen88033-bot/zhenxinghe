@@ -7,8 +7,12 @@ varying flat float v_a;
 varying flat float foliage;
 varying vec3 v_p;
 varying vec3 v_n;
+varying vec3 v_w;
+varying vec3 v_wn;
+#include "res://着色器/细节.gdshaderinc"
+float bar1(float d,float w,float f){return clamp((w-d)/max(f,1e-4)+.5,0.,1.);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-void vertex(){v_a=COLOR.a;v_p=VERTEX;v_n=NORMAL;
+void vertex(){v_a=COLOR.a;v_p=VERTEX;v_n=NORMAL;v_w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-detail_origin;v_wn=normalize(mat3(MODEL_MATRIX)*NORMAL);
 	foliage=float(COLOR.g>COLOR.r*1.15 && COLOR.g>COLOR.b*1.3 && VERTEX.y>2.);
 	if(foliage>.5){
 		VERTEX.x+=climate.x*.034*(VERTEX.y-2.)*sin(TIME*3.+MODEL_MATRIX[3].z);
@@ -17,9 +21,25 @@ void vertex(){v_a=COLOR.a;v_p=VERTEX;v_n=NORMAL;
 	}
 	COLOR.rgb=pow(COLOR.rgb,vec3(2.2));}
 void fragment(){
-	// 平着的面铺成石板，别的面有点深浅
-	vec2 g=abs(v_n.y)>.9?v_p.xz/1.2:vec2(v_p.x+v_p.z,v_p.y)/vec2(1.6,.8),w=fwidth(g),q=abs(fract(g)-.5);float k=clamp(1.2-max(w.x,w.y)*2.,0.,1.);
-	float seam=max(smoothstep(.49-w.x,.5,q.x),smoothstep(.49-w.y,.5,q.y));
-	vec3 c=COLOR.rgb*.58*(1.+k*((h21(floor(g))-.5)*.16-.22*seam*(1.-foliage)));
-	ALBEDO=c;ROUGHNESS=.85;SPECULAR=.25;
+	vec3 c=COLOR.rgb*.58;float dr=0.,gl=0.;
+	if(foliage>.5){
+		// 树冠：叶团的明暗
+		c*=.8+.4*texture(detail_noise,v_w.xz*.7+v_w.y*.3).x;
+	}else if(abs(v_n.y)>.9){
+		// 广场的石板：60 厘米见方，错缝；每隔 6 米压一条深色的长条石；石面有细麻点、斑驳的潮印
+		vec2 p=v_w.xz,fp=fwidth(p);float f=max(fp.x,fp.y)+1e-4;
+		vec2 t=drun(p,vec2(.6,.6),.008,f);
+		vec2 band=abs(fract(p/6.+.5)-.5)*6.;float strip=bar1(min(band.x,band.y),.3,fwidth(band.x));
+		vec4 grain=texture(detail_noise,p*1.7);
+		c*=(.86+.22*t.y)*mix(.95,1.,grain.x*dfade(f,.04));
+		c=mix(c,c*vec3(.80,.79,.78),strip*dfade(f,.4));
+		c=mix(c*vec3(.55,.53,.50),c,t.x);
+		gl=.15*t.x;
+	}else{
+		// 立面：石材挂板
+		vec2 t=dtiles(vec2(v_w.x+v_w.z,v_w.y),vec2(1.2,.6),.01,fwidth(v_w.y));
+		c*=mix(.8,1.,t.x)*(.92+.14*t.y);
+	}
+	if(foliage<.5)c=dwear(c,v_w,v_wn,1.,dr);
+	ALBEDO=c;ROUGHNESS=clamp(.85-gl+dr,.1,1.);SPECULAR=.25;
 	EMISSION=COLOR.rgb*lamp_night*(v_a>.99?vec3(5.):vec3(1.,.66,.34)*max(v_a*255.-40.,0.)/180.*1.3);}

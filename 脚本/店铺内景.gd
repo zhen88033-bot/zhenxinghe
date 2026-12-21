@@ -3,7 +3,6 @@ extends RefCounted
 const INK := "233846"
 const OAK := "bd865c"
 const CREAM := "f2e8d6"
-var materials := {}
 
 class Counter extends StaticBody3D:
 	var service: String
@@ -14,17 +13,12 @@ class Counter extends StaticBody3D:
 		street.use_service(service)
 
 func box(root: Node3D,p: Vector3,size: Vector3,tint: String,solid := false) -> void:
-	if not materials.has(tint):
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(tint)
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		mat.emission_enabled = true
-		mat.emission = Color(tint)
-		mat.emission_energy_multiplier = 0.32
-		materials[tint] = mat
+	var kind := DetailMat.guess(tint,size)
+	if tint == INK and size.y <= 0.2 and size.x > 10: kind = DetailMat.CEILING
+	elif tint == "526e79": kind = DetailMat.GLASS
 	var mesh := BoxMesh.new()
 	mesh.size = size
-	mesh.material = materials[tint]
+	mesh.material = DetailMat.paint(tint,kind,false,0.32)
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
 	part.position = p
@@ -108,7 +102,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 			tire.mesh = TorusMesh.new()
 			tire.mesh.inner_radius = 0.24
 			tire.mesh.outer_radius = 0.46
-			tire.mesh.material = materials[INK]
+			tire.mesh.material = DetailMat.paint(INK,DetailMat.PAINT,false,0.32)
 			tire.position = Vector3(-4.4,1.85,j)
 			tire.rotation.z = PI/2
 			tire.visibility_range_end = 100
