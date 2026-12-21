@@ -126,7 +126,7 @@ func _help(sec: float) -> void:
 	elif travel:
 		if not player.riding and not player.flying:
 			keys["I"] = "生活"
-			if player.life.data.enabled: keys["1 2"] = "吃喝"
+			if player.life.data.enabled: keys["1/2"] = "吃喝"
 		if player.life.data.enabled: keys["Y"] = "手机"
 		if travel.in_city: keys["G"] = "回村"
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
