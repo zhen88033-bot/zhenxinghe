@@ -2,7 +2,7 @@ extends Node3D
 ## 平面图以北墙中点为原点，向南是入户门。地块取自市区路网和现有楼体之间的空地。
 const Story := preload("res://脚本/人生档案.gd")
 const LOTS := {
-	"进城务工":["孔家营·合租小屋", -5215,2286, 6.8,5.5,"b17752"],
+	"进城务工":["孔家营·出租小屋", -5215,2286, 6.8,5.5,"b17752"],
 	"单亲":["公主府·南窗小居", -512,-1501, 7.2,6.0,"bd8382"],
 	"下岗再就业":["乌兰夫纪念馆·老厂家属房", -2354,682, 7.8,6.2,"77918a"],
 	"留守":["帅家营·爷奶老屋",3431,7353, 9.0,6.4,"af5141"],
@@ -11,6 +11,12 @@ const LOTS := {
 	"体制内":["人民会堂·单位家属院",684,-65, 9.6,7.2,"537568"],
 	"专业技术":["东影路·书香里",3513,-908, 10.4,7.6,"52618b"],
 	"老板":["大剧院·花园独栋",5799,-1792, 13.6,9.6,"825568"]
+}
+# 每个街区另留一块更远离站口的地，给偏爱清静、需要更多空间的家庭。
+const SIDE := {
+	"进城务工":Vector2(-5005,2276),"单亲":Vector2(-282,-1371),"下岗再就业":Vector2(-2044,392),
+	"留守":Vector2(3621,7303),"工薪双职工":Vector2(-3981,1713),"个体户":Vector2(-2901,1444),
+	"体制内":Vector2(1054,-205),"专业技术":Vector2(3563,-728),"老板":Vector2(6019,-1732)
 }
 const TRAITS := ["爱花草","好客","爱读书","爱整洁"]
 const CREAM := Color("f9edd7")
@@ -31,16 +37,27 @@ static func describe(st: Dictionary) -> Dictionary:
 	rng.seed = st.seed
 	var traits := [rng.randi_range(0,3),rng.randi_range(0,3)]
 	var jobs := [st.fjob,st.mjob]
+	# 游戏内估算月收入。单亲只算共同生活的一方，留守家庭计入在外务工的收入。
 	var pay := 0
+	var commute := false
 	for i in 2:
-		if kind == "单亲" and st.away[i]: continue
+		if kind == "单亲" and st.get("away",[false,false])[i]: continue
 		var base: int = [2300,4200,8500][st.wealth]
-		pay += base + (hash(jobs[i]) % 9)*100
+		var job: String = jobs[i]
+		if job == "在家照顾你": continue
+		if job in ["工程师","医生","律师","程序员","大学老师"]: base += 2200
+		elif job in ["建材公司老板","开连锁饭店的","做煤炭生意的","开车行的"]: base += 9500
+		elif job.contains("师") or job.contains("司机") or job in ["会计","电工","护士"]: base += 800
+		elif job.contains("店") or job.contains("摊"): base += 400
+		commute = commute or job in ["公交司机","外卖骑手","护士","商场导购","开早点摊的"]
+		pay += base
 	var extra := clampf((pay-4500)/5000.0,0,3)
 	var w := snappedf(lot[3]+extra,.1)
 	var d := snappedf(lot[4]+extra*.6,.1)
-	var site := Vector3(lot[1]+(hash(st.fjob)%3)-1,.12,lot[2]+(hash(st.mjob)%3)-1)
-	return {"kind":kind,"address":lot[0],"site":site,"pay":pay,"traits":traits,"jobs":jobs,
+	var quiet := (0 in traits or 2 in traits) and (not commute or pay>=10000)
+	var plot: Vector2 = SIDE[kind] if quiet else Vector2(lot[1],lot[2])
+	var site := Vector3(plot.x,.09,plot.y)
+	return {"kind":kind,"address":lot[0]+("东巷" if quiet else "站前"),"site":site,"pay":pay,"traits":traits,"jobs":jobs,
 		"w":w,"d":d,"area":roundi(w*d),"level":st.wealth,"color":Color(lot[5])}
 
 func contains(p: Vector3) -> bool:
@@ -89,7 +106,7 @@ func build(info: Dictionary) -> void:
 			var x: float = side*(1.02+i*.055)
 			art.tube(Vector3(x,.9,.19),Vector3(x,2.65,.19),.057,.04,8,Shaper.CLOTH,fabric.lightened(.18 if i%2 else .08))
 		art.box(side*r-.1,.02,0,side*r+.1,.13,d,Shaper.WOOD,wood)
-	art.wall_x(-r,r,d,.18,0,3,[[-.72,.72,0,2.26],[-r+.5,-r+2.3,1,2.4],[r-2.3,r-.5,1,2.4]],Shaper.BRICK,wall)
+	art.wall_x(-r,r,d,.18,0,3,[[-r+.5,-r+2.3,1,2.4],[-.72,.72,0,2.26],[r-2.3,r-.5,1,2.4]],Shaper.BRICK,wall)
 	for x in [-r+.5,r-2.3]: art.window_s(x,x+1.8,1,2.4,d,wood)
 	art.box(-1.6,2.32,d+.1,1.6,2.76,d+.16,Shaper.WOOD,wood)
 	_sign(plan.address,Vector3(0,2.54,d+.18),.21)
@@ -120,12 +137,12 @@ func _bedroom(r: float,d: float,wall: Color) -> void:
 	art.box(x-.9,.38,.18,x+.9,.48,2.34,Shaper.CLOTH,CREAM)
 	art.box(x-.92,.48,.87,x+.92,.56,2.36,Shaper.QUILT,plan.color)
 	for u in [-.45,.45]: art.ell(Vector3(x+u,.54,.55),Vector3(.4,.1,.24),16,8,Shaper.CLOTH,CREAM)
-	if r>=4.3:
+	if r>=4.3 and plan.kind!="下岗再就业":
 		art.wall_z(0,3.65,-r+2.72,.11,0,2.95,[[2.1,3.55,0,2.22]],Shaper.PLASTER,wall)
 		art.wall_x(-r,-r+2.72,3.65,.11,0,2.95,[],Shaper.PLASTER,wall)
 		_light(x,1.7,CREAM)
 	# 摇篮、木栏、软垫
-	var z := d-.62
+	var z := d-.55
 	art.solid_box(-r+.35,.08,z-.4,-r+1.77,.42,z+.4,Shaper.WOOD,wood)
 	art.box(-r+.39,.42,z-.36,-r+1.73,.51,z+.36,Shaper.QUILT,CREAM)
 	for side in [-.38,.38]:
@@ -135,6 +152,20 @@ func _bedroom(r: float,d: float,wall: Color) -> void:
 			art.box(u-.02,.4,z+side-.02,u+.02,.81,z+side+.02,Shaper.WOOD,wood)
 
 func _lounge(r: float,d: float) -> void:
+	if r>5.65:
+		# 客厅两侧布置矮柜和挂画，给中间的爬行区留出通道。
+		for side in [-1,1]:
+			var x: float = side*minf(3.25,(r-1.12)*.5)
+			art.solid_box(x-.61,0,.15,x+.61,.64,.61,Shaper.PLANK,wood)
+			for i in 3:
+				art.box(x-.56+i*.38,.08,.61,x-.20+i*.38,.59,.63,Shaper.PAINT,wood.lightened(.12))
+				art.box(x-.44+i*.38,.45,.63,x-.32+i*.38,.48,.65,Shaper.METAL,BRASS)
+			art.box(x-.64,1.14,.11,x+.64,2.36,.15,Shaper.WOOD,wood)
+			art.box(x-.58,1.2,.15,x+.58,2.3,.16,Shaper.PLAIN,CREAM)
+			art.ell(Vector3(x+.26,2.02,.17),Vector3(.15,.15,.01),24,10,Shaper.PLAIN,BRASS)
+			for i in 3:
+				var u := x-.33+i*.32
+				art.ell(Vector3(u,1.52,.18+i*.02),Vector3(.21,.3-i*.06,.01),16,8,Shaper.PLAIN,fabric.lightened(i*.19))
 	art.solid_box(-1.18,0,.26,1.18,.38,1.09,Shaper.CLOTH,fabric.darkened(.2))
 	for i in 3:
 		var x := (i-1)*.76
@@ -145,9 +176,11 @@ func _lounge(r: float,d: float) -> void:
 	for z in [1.41,1.51,3.65,3.75]: art.box(-1.31,.012,z,1.31,.016,z+.035,Shaper.CLOTH,CREAM)
 	for i in 2:
 		var side := -1 if i==0 else 1
-		art.at(side*1.57,0,d-1.15,side*-PI/2)
+		art.at(side*1.37,0,d-1.13,side*-PI/2)
 		art.solid_box(-.63,0,-.24,.63,.75,.24,Shaper.WOOD,wood)
 		_job(plan.jobs[i])
+		if plan.kind=="专业技术":
+			art.box(-.55,.75,-.18,-.29,1.24,.12,Shaper.METAL,INK)
 		art.pop()
 		art.at(side*1.36,0,.68)
 		_personal(plan.traits[i])
@@ -216,8 +249,8 @@ func _special(r: float,d: float) -> void:
 		"留守":
 			art.gable(-r-.3,r+.3,d+.35,3.18,d*.5,4.4,-.35,3.18,Color("595552"))
 			art.couplets(-.72,.72,d+.11,2.26)
-			art.solid_box(-r+.2,0,3,-r+1,.86,3.8,Shaper.METAL,INK)
-			art.tube(Vector3(-r+.5,.86,3.5),Vector3(-r+.5,3.4,3.5),.09,.09,12,Shaper.METAL,INK)
+			art.solid_box(-r+.2,0,3.85,-r+1,.86,4.65,Shaper.METAL,INK)
+			art.tube(Vector3(-r+.5,.86,4.35),Vector3(-r+.5,3.4,4.35),.09,.09,12,Shaper.METAL,INK)
 		"下岗再就业":
 			art.solid_box(-r+.12,0,2.82,-r+.85,.75,4.25,Shaper.WOOD,wood)
 			for i in 3: art.tube(Vector3(-r+.5,.75+i*.15,3.55),Vector3(-r+.5,.89+i*.15,3.55),.32,.32,24,Shaper.WOOD,BRASS,true)
@@ -225,9 +258,9 @@ func _special(r: float,d: float) -> void:
 			art.solid_box(-r+.12,0,3.86,-r+.68,1.95,d-1.21,Shaper.PLANK,wood)
 			for i in 2: art.box(-r+.68,.84,4.45+i*.2,-r+.72,1.12,4.48+i*.2,Shaper.METAL,BRASS)
 		"个体户":
-			art.solid_box(2,0,d-2.7,r-.2,.98,d-2.08,Shaper.WOOD,wood)
+			art.solid_box(1.14,0,d-2.7,r-1.65,.98,d-2.08,Shaper.WOOD,wood)
 			for i in 6:
-				var x := 2.24+i*.32
+				var x := 1.31+i*.30
 				art.tube(Vector3(x,.98,d-2.36),Vector3(x,1.25,d-2.36),.11,.11,12,Shaper.CERAMIC,BRASS if i%2 else fabric,true)
 			for i in 14: art.box(-2.8+i*.4,2.8,d, -2.4+i*.4,2.93,d+1.4,Shaper.CLOTH,CREAM if i%2 else fabric)
 		"专业技术","体制内":
@@ -240,11 +273,29 @@ func _special(r: float,d: float) -> void:
 						var z := 3.86+k*.108
 						art.box(x-.27,.08+i*.43,z,x+.27,.38+i*.43+(k%3)*.034,z+.097,Shaper.PLAIN,[INK,fabric,BRASS,CREAM][k%4])
 		"老板":
-			art.solid_box(-r+1,0,5,-r+3.6,.78,6.25,Shaper.QUARTZ,CREAM)
+			art.col(-r+1,0,5,-r+3.6,.78,6.25)
+			art.box(-r+1,.7,5,-r+3.6,.78,6.25,Shaper.QUARTZ,CREAM)
+			for x in [-r+1.2,-r+3.4]:
+				for z in [5.2,6.05]: art.box(x-.06,0,z-.06,x+.06,.7,z+.06,Shaper.WOOD,wood)
+			for side in [-1,1]:
+				art.at(side*2.45,0,2.58,-side*PI/2)
+				art.solid_box(-1.08,0,-.52,1.08,.4,.5,Shaper.CLOTH,fabric)
+				art.box(-1.08,.4,-.52,1.08,.94,-.26,Shaper.CLOTH,fabric)
+				for u in [-.95,.95]: art.box(u-.12,.4,-.26,u+.12,.68,.5,Shaper.CLOTH,fabric.lightened(.12))
+				art.pop()
+			art.solid_box(r-1.3,0,4,r-.4,.57,7.4,Shaper.WOOD,wood)
+			art.box(r-.52,.57,4.34,r-.43,2.15,7,Shaper.METAL,INK)
+			art.box(r-.54,.61,4.38,r-.52,2.11,6.96,Shaper.GLOSS,Color("172832"))
+			for i in 8:
+				var x := -r+1.38+(i%4)*.6
+				var z := 5.28+int(i/4)*.67
+				art.tube(Vector3(x,.78,z),Vector3(x,.81,z),.15,.18,16,Shaper.GLOSS,CREAM,true)
 			for i in 3:
 				for z in [4.55,6.7]:
 					var x := -r+1.48+i*.8
 					art.solid_box(x-.27,0,z-.26,x+.27,.49,z+.26,Shaper.CLOTH,fabric)
+					var back: float = z+signf(z-5.6)*.22
+					art.box(x-.27,.49,back-.04,x+.27,1.06,back+.04,Shaper.CLOTH,fabric)
 			for i in 8:
 				var p := Vector3(cos(i*PI/4)*.67,2.38,4.5+sin(i*PI/4)*.67)
 				art.tube(Vector3(0,2.95,4.5),p,.014,.014,8,Shaper.METAL,BRASS)
@@ -267,6 +318,10 @@ func delivery() -> Marker3D:
 	for x in [-2.68,2.68]:
 		for i in 24:
 			art.tube(Vector3(x,.25,-2.66+i*.15),Vector3(x,2.8,-2.66+i*.15),.1,.1,10,Shaper.CLOTH,mint.lightened(.25 if i%2 else .1))
+	for x in [-.59,.59]:
+		for z in [-2.35,-.09]:
+			art.box(x-.04,.09,z-.04,x+.04,.32,z+.04,Shaper.METAL,INK)
+			art.tube(Vector3(x-.04,.08,z),Vector3(x+.04,.08,z),.08,.08,16,Shaper.METAL,INK,true)
 	art.box(-.75,.28,-2.55,.75,.68,.12,Shaper.METAL,mint)
 	art.box(-.78,.68,-2.59,.78,.83,.14,Shaper.CLOTH,Color.WHITE)
 	art.ell(Vector3(0,.9,-2.14),Vector3(.58,.14,.32),18,8,Shaper.CLOTH,CREAM)
@@ -274,7 +329,7 @@ func delivery() -> Marker3D:
 	for x in [-.8,.8]:
 		art.path([Vector3(x,.56,-1.65),Vector3(x,1.12,-1.65),Vector3(x,1.12,-.15),Vector3(x,.56,-.15)],.035,10,Shaper.CHROME,CREAM)
 	art.tube(Vector3(1.63,0,-1.5),Vector3(1.63,2.42,-1.5),.024,.024,10,Shaper.METAL,INK)
-	art.box(1.49,1.88,-1.59,1.76,2.32,-1.42,Shaper.CERAMIC,Color("e5fbfa"))
+	art.box(1.49,1.88,-1.59,1.76,2.32,-1.42,Shaper.GLOSS,Color("e5fbfa"))
 	art.box(-2.2,0,-1.72,-1.16,.96,-.99,Shaper.PAINT,mint)
 	art.box(-2.15,.96,-1.61,-1.21,1.68,-1.15,Shaper.PAINT,CREAM)
 	art.box(-2.09,1.03,-1.15,-1.27,1.61,-1.14,Shaper.PLAIN,INK)
@@ -286,4 +341,3 @@ func delivery() -> Marker3D:
 	entry.position = Vector3(0,1.23,2.3)
 	add_child(entry)
 	return entry
-

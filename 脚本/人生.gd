@@ -39,8 +39,6 @@ var classroom: Node3D:
 var family: Array = []  # [爸爸, 妈妈] 的 Actor
 var _base := {}
 var _origin := Vector2.ZERO
-var _curtain := 0.0
-var _curtain_text := ""
 var _sign_t := 0.0
 var _busy := false
 var _bold := Look.bold()
@@ -125,7 +123,7 @@ func start_life(seed: int) -> void:
 	var nurse := _make_person(Color("65b7b1"),Color("30292b"),true,Color("e1f3ef"))
 	ward.add_child(nurse)
 	nurse.position = Vector3(1.22,0,-.28)
-	nurse.pose(-.55,0,0,false,false)
+	nurse.pose(PI-.55,0,0,false,false)
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
 	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,stop,caption)
 	ward.queue_free()
@@ -230,7 +228,7 @@ func _place_family() -> void:
 			var p := _make_person(looks[i][0], looks[i][1], looks[i][2])
 			room.add_child(p)
 			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i]
-			p.pose(PI * (0.15 if i == 0 else -0.2), 0, 0, false, false)
+			p.pose(PI * (1.09 if i == 0 else .91), 0, 0, false, false)
 			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
 			family.append(p)
 	for i in 2:
@@ -320,7 +318,6 @@ func _big_sign(school: Node3D, on: bool, words := "星 河 中 学", at := Vecto
 # ---------------------------------------------------------------- 每天
 
 func _process(dt: float) -> void:
-	if _curtain > 0: queue_redraw()
 	if not active() or get_tree().paused or not s.alive or world.dream.state != Dream.AWAKE: return
 	# 过了零点就结算前一天。最近这一天算亲手过的
 	var today := day.date
@@ -602,13 +599,6 @@ func _line(x: float, y: float, words: String, fs := 19, color := Look.INK, font:
 	draw_string(font, _origin + Vector2(x, y), words, HORIZONTAL_ALIGNMENT_LEFT, 720, fs, color)
 
 func _draw() -> void:
-	if _curtain > 0 and not opened:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, _curtain))
-		var lines := _curtain_text.split("\n")
-		for i in lines.size():
-			var w := FONT.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-			draw_string(FONT, Vector2((size.x - w) / 2, size.y * 0.32 + i * 46), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Look.NIGHT_TEXT, _curtain))
-		return
 	if not opened: return
 	draw_rect(Rect2(Vector2.ZERO, size), Look.SHADE)
 	draw_style_box(Look.kang(day.quarter()), Rect2(_origin, Vector2(780, _height)))
