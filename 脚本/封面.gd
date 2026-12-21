@@ -23,6 +23,10 @@ func _ready() -> void:
 	else: _hints([["↑", ""], ["↓", "选择"], ["回车", "确认"], ["F11", "全屏"], ["Q", "退出"]])
 	$进入.text = "开始游戏"
 	$进入.pressed.connect(_enter)
+	var free := $进入.duplicate(0)
+	free.text = "自由探索"
+	add_child(free)
+	free.pressed.connect(_enter.bind(true))
 	_setup = $进入.duplicate(0)
 	_setup.text = "设置"
 	add_child(_setup)
@@ -31,6 +35,7 @@ func _ready() -> void:
 		settings.open_menu())
 	settings.closed.connect(_enable.bind(true))
 	_items.append($进入)
+	_items.append(free)
 	_items.append(_setup)
 	for i in _items.size():
 		var b := _items[i]
@@ -94,11 +99,12 @@ func _ornaments() -> void:
 			art.draw_colored_polygon(square, RED)
 		art.draw_circle(center, 3.4, BLUE, true, -1, true)
 
-func _enter() -> void:
+func _enter(free := false) -> void:
 	if _loading: return
 	if ResourceLoader.load_threaded_request(VILLAGE) != OK: return _fail()
 	Saves.pending = false
 	Saves.fresh_life = true  # 开始游戏就是开始一生
+	Saves.free_explore = free  # 自由探索：同样进村，但标记为自由模式
 	_loading = true
 	_enable(false)
 	for b in _items: b.hide()
@@ -128,6 +134,7 @@ func _process(dt: float) -> void:
 func _fail() -> void:
 	Saves.pending = false
 	Saves.fresh_life = false
+	Saves.free_explore = false
 	set_process(true)
 	_loading = false
 	for b in _items: b.show()
