@@ -10,10 +10,20 @@ void fragment(){
 	vec2 p=v_local.xz;float f=max(fwidth(p.x),fwidth(p.y));
 	vec4 n=tn(p*.0031),m=tn(p*.021+.3),b=texture(noise_tex,p*.00071),t=texture(noise_tex,p*.23);
 	vec3 grass=mix(vec3(.040,.066,.022),vec3(.088,.092,.038),n.y)*(.6+.5*m.x+.3*t.y);
+	float dry=smoothstep(.36,.72,.52*n.w+.32*m.z+.16*t.x);
+	grass=mix(grass,vec3(.19,.141,.052)*(.55+.8*t.z),dry*.33+climate.z*.56);
+	grass*=.82+.36*t.w;
 	// 山：阴坡长草木，陡处露石头
 	float up=normalize(v_lnormal).y,big=texture(noise_tex,p*.00023+.4).x*.6+b.y*.4;
 	vec3 hill=mix(vec3(.066,.078,.034),vec3(.125,.108,.066),smoothstep(.35,.65,big))*(.65+.5*n.x+.2*m.y);
-	hill=mix(hill,vec3(.150,.135,.118)*(.6+.6*n.z),smoothstep(.93,.74,up+(n.x-.5)*.2));
+	// 迎光坡干黄，背坡草密。沿等高线露出断续的岩层。
+	float sunny=smoothstep(-.25,.32,v_lnormal.z+(m.z-.5)*.18);
+	hill=mix(hill,grass*1.15,(1.-sunny)*.64);
+	hill*=mix(vec3(1.),vec3(1.52,1.09,.75),sunny*.38+climate.z*.56);
+	float stone=1.-smoothstep(.75,.96,up+(n.x-.5)*.22+(m.w-.5)*.075);
+	float seam=sin(v_local.y*2.7+n.z*11.+m.x*2.);
+	vec3 rock=vec3(.158,.136,.111)*(.56+.51*n.z+.32*t.x-.18*smoothstep(.6,.94,seam));
+	hill=mix(hill,rock,stone);
 	a=mix(a,hill,COLOR.g);
 	// 城里：方砖地，夹着草坪和土
 	vec2 q=abs(fract(p/.6)-.5);float gap=smoothstep(.5-.02-f*.8,.5,max(q.x,q.y))*clamp(1.-f*4.,0.,1.);
@@ -22,8 +32,12 @@ void fragment(){
 	float c=smoothstep(.25,.6,COLOR.r+(n.x-.5)*.35+(b.x-.5)*.3);
 	a=mix(a,town,c);a=mix(a,grass,COLOR.b);
 	float snow=climate.w*smoothstep(.42,.92,up)*(.65+.29*m.x);
-	float wet=climate.y*c*smoothstep(.48,.6,t.y*.32+m.x*.68);
+	float paved=c*(1.-COLOR.b);
+	float wet=climate.y*mix(.34+.19*m.x,smoothstep(.48,.6,t.y*.32+m.x*.68),paved);
 	ALBEDO=mix(a*(1.-wet*.48),vec3(.71,.79,.87),snow);
 	ROUGHNESS=mix(.95,.09,wet);SPECULAR=.15+.5*wet;
 	EMISSION=a*vec3(1.,.62,.32)*.09*c*lamp_night;
-	NORMAL=bump(normalize(NORMAL),VERTEX,h.x*(1.-c)*(1.-COLOR.g),h.y*(1.-c)*(1.-COLOR.g));}
+	float relief=(t.z-.5)*.008+stone*COLOR.g*(.013*seam+.027*m.y);
+	vec2 slope=h*(1.-COLOR.g)+vec2(dFdx(relief),dFdy(relief))*(1.-smoothstep(.035,.28,f));
+	slope*=(1.-paved)*(1.-snow*.7);
+	NORMAL=bump(normalize(NORMAL),VERTEX,slope.x,slope.y);}
