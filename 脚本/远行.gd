@@ -216,6 +216,7 @@ func _shift(v: bool) -> void:
 	if v == in_city: return
 	_rebase(Vector3.ZERO)
 	in_city = v
+	if not v: city.unload_details()
 	player.global_position += -_city_at if v else _city_at
 	city.position = Vector3.ZERO if v else _city_at
 	RenderingServer.global_shader_parameter_set("detail_origin", city.position)

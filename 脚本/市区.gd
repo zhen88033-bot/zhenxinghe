@@ -10,10 +10,12 @@ const REACH := 2    # 人周围几小格。楼按中心归格，最长的楼半�
 var _grid := {}     # 小格 -> [[片, 第几个数], ...]
 var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
+var _details := preload("res://脚本/市区近景.gd").new()
 var _at := Vector2i.MAX
 
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
 func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
+	_details.reset()
 	var back := at.affine_inverse()
 	var taken := func(p: Vector3) -> bool:
 		var q := back * p
@@ -42,6 +44,7 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 ## 脚本/远行.gd 每个物理帧告诉它人在哪
 func follow(p: Vector3) -> void:
 	var q := to_local(p)
+	_details.update(self,q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
 	if k == _at: return
@@ -56,6 +59,9 @@ func follow(p: Vector3) -> void:
 		_live.erase(c)
 	for c in want:
 		if not _live.has(c): _live[c] = _build(c)
+
+func unload_details() -> void:
+	_details.reset()
 
 func _build(c: Vector2i) -> StaticBody3D:
 	# 小格可能跨着两片，四个角所在的片都要先分好
