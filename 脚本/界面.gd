@@ -7,6 +7,10 @@ extends CanvasLayer
 @export var travel: Travel
 const Saves := preload("res://脚本/存档.gd")
 var _confirm_load := false
+const AUTOSAVE_EVERY := 180.0  ## 玩着的时候每隔几秒自动存一次，暂停时不计
+var autosave := not OS.has_environment("DREAM_TEST")  ## 测试里默认关掉，免得盖掉测试自己存的档
+var _autosave_t := 0.0
+var _autosave_due := false  ## 入梦、醒来、进城回村后要存；半道上存不了，等落定了再存
 var _feedback: Label  # 存读档的回话，关了提示也要看得见
 var _feedback_time := 0.0
 var _help_t := 14.0
@@ -70,6 +74,7 @@ func _ready() -> void:
 	player.hint.connect($互动.prompt)
 	settings.save_asked.connect(_save_game)
 	settings.load_asked.connect(_ask_load)
+	settings.quitting.connect(_autosave_now)
 	_feedback = $地名.duplicate()
 	add_child(_feedback)
 	_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,10 +92,14 @@ func _ready() -> void:
 	player.ride_changed.connect(func(v): _help(12 if v else 6))
 	if dream:
 		dream.notice.connect(say)
-		dream.changed.connect(func(_d): _help(12))
+		dream.changed.connect(func(_d):
+			_help(12)
+			_autosave_due = true)
 	if travel:
 		travel.notice.connect(say)
-		travel.moved.connect(func(_c): _help(8))
+		travel.moved.connect(func(_c):
+			_help(8)
+			_autosave_due = true)
 	_help(12)
 	_pause(false)
 	$幕布.visible = true
@@ -199,6 +208,8 @@ func _notification(what: int) -> void:
 		elif travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
 		else: _pause(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused and settings.v.pause_background: _pause(true)
+	# 点窗口右上角关掉，或者手机切到后台（随时可能被系统杀掉），都先存一下
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready(): _autosave_now()
 
 ## 醒着是麻纸字条，梦里换成蓝印花布
 var _dreaming := false
@@ -233,7 +244,19 @@ func _midway() -> bool:
 func _save_game() -> void:
 	_confirm_load = false
 	if _midway(): _report("请等出站或场景切换结束后再存档")
-	else: _report("已存档" if Saves.save_game(get_parent(), dream, travel) else "存档失败，请检查磁盘空间")
+	elif Saves.save_game(get_parent(), dream, travel):
+		_autosave_t = 0
+		_report("已存档")
+	else: _report("存档失败，请检查磁盘空间")
+
+## 自动存档：不打扰，只在角落提一句。入梦醒来的半道上存不了，返回 false 留到下回。
+func _autosave_now() -> bool:
+	if not autosave or _midway(): return false
+	_autosave_due = false
+	_autosave_t = 0
+	if not Saves.save_game(get_parent(), dream, travel): return false
+	if not get_tree().paused: _report("已自动存档")
+	return true
 
 # 第一次问一声，再来一次才读
 func _ask_load() -> void:
@@ -352,6 +375,9 @@ func _input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if get_tree().paused: return
+	_autosave_t += dt
+	if _autosave_t >= AUTOSAVE_EVERY: _autosave_due = true
+	if _autosave_due and autosave and not _midway(): _autosave_now()
 	if _feedback.visible:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()

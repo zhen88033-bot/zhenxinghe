@@ -12,6 +12,8 @@ var _setup: Button
 var _quit: Button
 var _items: Array[Button] = []
 var _selected: Button
+var _confirm: Button  ## 已有存档时，新开要再按一次确认
+var _has_save := false
 var _phase := 0.0
 
 func _ready() -> void:
@@ -22,12 +24,19 @@ func _ready() -> void:
 		n.text = "\n".join(column)
 	if settings.mobile(): _hints([["", "左手移动　·　右手滑动转向　·　对准物品后点互动"]])
 	else: _hints([["↑", ""], ["↓", "选择"], ["回车", "确认"], ["F11", "全屏"], ["Q", "退出"]])
-	$进入.text = "开始游戏"
-	$进入.pressed.connect(_enter)
+	_has_save = Saves.has_save()
+	if _has_save:
+		var resume := $进入.duplicate(0)
+		resume.text = "继续游戏"
+		add_child(resume)
+		resume.pressed.connect(_enter.bind(false, true))
+		_items.append(resume)
+	$进入.text = "新游戏"
+	$进入.pressed.connect(_start.bind($进入, false))
 	var free := $进入.duplicate(0)
 	free.text = "自由探索"
 	add_child(free)
-	free.pressed.connect(_enter.bind(true))
+	free.pressed.connect(_start.bind(free, true))
 	_setup = $进入.duplicate(0)
 	_setup.text = "设置"
 	add_child(_setup)
@@ -44,12 +53,17 @@ func _ready() -> void:
 		add_child(_quit)
 		_quit.pressed.connect(get_tree().quit)
 		_items.append(_quit)
+	# 五个按钮时收紧一点、往上提，免得压到底下的按键说明
+	var step := 68 if _items.size() > 4 else 73
+	var lift := -30 if _items.size() > 4 else 0
 	for i in _items.size():
 		var b := _items[i]
-		b.offset_top += 73 * i
+		b.offset_top += step * i + lift
 		b.offset_bottom = b.offset_top + 65
 		b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
-		b.focus_entered.connect(func(): _selected = b)
+		b.focus_entered.connect(func():
+			_selected = b
+			if _confirm and b != _confirm: _cancel_confirm())
 		# 打开设置时按钮只是暂时停用，照常显示。
 		b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
 		b.add_theme_color_override("font_disabled_color", BLUE)
@@ -131,16 +145,31 @@ func _ornaments() -> void:
 			art.draw_colored_polygon(square, Color(RED, a))
 		art.draw_circle(center, 3.4, Color(BLUE, a), true, -1, true)
 
-func _enter(free := false) -> void:
+# 新游戏和自由探索玩一会儿就会自动存档，把原来的存档盖掉，所以有存档时先问一句
+func _start(b: Button, free: bool) -> void:
+	if _loading: return
+	if not _has_save or _confirm == b: return _enter(free)
+	_confirm = b
+	$状态.text = "已有存档，新开后自动存档会把它盖掉。再按一次确认"
+	$状态.position.y = _items[-1].position.y + 84
+	$状态.show()
+
+func _cancel_confirm() -> void:
+	_confirm = null
+	$状态.hide()
+
+func _enter(free := false, resume := false) -> void:
 	if _loading: return
 	if ResourceLoader.load_threaded_request(VILLAGE) != OK: return _fail()
-	Saves.pending = false
-	Saves.fresh_life = not free  # 开始游戏就是开始一生；自由探索不走人生，直接在村里自由活动
+	_confirm = null
+	Saves.pending = resume  # 进村以后由界面读档
+	Saves.fresh_life = not free and not resume  # 新游戏就是开始一生；自由探索不走人生，直接在村里自由活动
 	_loading = true
 	_enable(false)
 	for b in _items: b.hide()
 	$按键.hide()
-	$状态.text = "正在进入村子…" if free else "正在投胎…"
+	$状态.text = "正在回到上次…" if resume else "正在进入村子…" if free else "正在投胎…"
+	$状态.position.y = _items[0].position.y  # 确认提示挪过位置，这里放回第一个按钮处
 	$状态.show()
 	$进度.value = 0
 	$进度.show()

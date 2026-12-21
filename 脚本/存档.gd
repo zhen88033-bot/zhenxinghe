@@ -1,5 +1,5 @@
 extends RefCounted
-## 单个手动存档。先完整写入临时文件，读回校验后再替换。
+## 单个存档位，手动存档和自动存档共用。先完整写入临时文件，读回校验后再替换。
 const PATH := "user://village.save"
 const TEMP := PATH + ".tmp"
 const BACKUP := PATH + ".bak"
@@ -8,6 +8,10 @@ const VERSION := 2
 const FASTEST := 1500.0  # 飞行速度最多能调到多快
 static var pending := false
 static var fresh_life := false  ## 封面点了「开始一生」
+
+## 封面据此决定显不显示「继续游戏」：正档坏了还有备份也算。
+static func has_save() -> bool:
+	return not read_file(PATH).is_empty() or not read_file(BACKUP).is_empty()
 
 static func read_file(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)

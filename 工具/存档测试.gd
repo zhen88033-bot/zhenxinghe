@@ -164,6 +164,54 @@ func run() -> void:
 	var before := p.global_position
 	check(Saves.restore(current_scene, dream, current_scene.get_node("远行")).contains("没有可用存档") and p.global_position == before, "无可用存档")
 	check(Saves.save_game(current_scene, dream, current_scene.get_node("远行")), "损坏后重存")
+	# 自动存档：到点存、半道上等落定再存、退出前存
+	Engine.time_scale = 1
+	ui.autosave = true
+	p.flying = false
+	var spot := p.global_position + Vector3(3, 0, 0)
+	p.global_position = spot
+	ui._autosave_t = ui.AUTOSAVE_EVERY
+	await process_frame
+	await process_frame
+	check(Saves.read_file(Saves.PATH).position.distance_to(spot) < 0.5, "定时自动存档")
+	dream.state = Dream.BUSY
+	p.global_position = spot + Vector3(0, 0, 3)
+	ui._autosave_due = true
+	await process_frame
+	check(Saves.read_file(Saves.PATH).position.distance_to(spot) < 0.5, "半道上不自动存")
+	dream.state = Dream.AWAKE
+	await process_frame
+	await process_frame
+	check(Saves.read_file(Saves.PATH).position.distance_to(spot + Vector3(0, 0, 3)) < 0.5, "落定后补存")
+	spot += Vector3(0, 0, 6)
+	p.global_position = spot
+	ui.settings.quitting.emit()
+	check(Saves.read_file(Saves.PATH).position.is_equal_approx(spot), "退出前自动存档")
+	# 封面：有存档时多出「继续游戏」，新开要确认一次
+	change_scene_to_file("res://场景/封面.tscn")
+	await scene_changed
+	await process_frame
+	var cover := current_scene
+	var titles: Array = cover._items.map(func(b): return b.text)
+	check(titles.slice(0, 3) == ["继续游戏", "新游戏", "自由探索"], "封面菜单 %s" % [titles])
+	cover._items[1].pressed.emit()
+	check(not cover._loading and cover.get_node("状态").visible, "新游戏先确认")
+	cover._items[0].pressed.emit()
+	check(cover._loading and Saves.pending and not Saves.fresh_life, "继续游戏")
+	await scene_changed
+	for i in 5: await process_frame
+	p = current_scene.get_node("枕河").player
+	check(p.global_position.distance_to(spot) < 0.5, "继续游戏回到上次位置")
+	DirAccess.remove_absolute(Saves.PATH)
+	DirAccess.remove_absolute(Saves.BACKUP)
+	change_scene_to_file("res://场景/封面.tscn")
+	await scene_changed
+	await process_frame
+	check(current_scene._items[0].text == "新游戏", "没存档时不显示继续游戏")
+	current_scene._items[0].pressed.emit()
+	check(current_scene._loading, "没存档时新游戏不用确认")
+	await scene_changed
+	await process_frame
 	print("存档测试失败数 ", failures)
 	Engine.time_scale = 1
 	unload_current_scene()

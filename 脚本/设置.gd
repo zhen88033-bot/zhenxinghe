@@ -3,6 +3,7 @@ extends CanvasLayer
 signal closed
 signal save_asked
 signal load_asked
+signal quitting  ## 退出前通知一声，村里借此自动存档
 static func mobile() -> bool:
 	return OS.has_feature("android") or OS.has_environment("DREAM_TOUCH")
 
@@ -644,6 +645,10 @@ func _arrow() -> ImageTexture:
 			image.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(image)
 
+func quit_game() -> void:
+	quitting.emit()
+	get_tree().quit()
+
 func _button(parent: Control, title: String, action: Callable) -> Button:
 	var b := Button.new()
 	parent.add_child(b)
@@ -720,7 +725,7 @@ func _build() -> void:
 	_tabs.tab_changed.connect(func(index: int):
 		_reset.visible = _tabs.get_tab_control(index) != _guide
 		if _reset.visible: _last_page = index)
-	_button(footer, "退出游戏" if mobile() else "退出游戏  Q", func(): get_tree().quit())
+	_button(footer, "退出游戏" if mobile() else "退出游戏  Q", quit_game)
 	_button(footer, "返回" if mobile() else "返回  Esc", close_menu)
 	add_child(stats)
 	stats.theme = theme
@@ -847,6 +852,6 @@ func _input(event: InputEvent) -> void:
 			close_menu()
 		KEY_Q:
 			if not panel.visible: return
-			get_tree().quit()
+			quit_game()
 		_: return
 	get_viewport().set_input_as_handled()
