@@ -84,6 +84,13 @@ func _play(s: Shaper) -> void:
 		s.box(x-0.44,0.075,z-0.44,x+0.44,0.09,z+0.44,Shaper.PLAIN,PAINT[i%4])
 		_label(self,Vector3(x,0.1,z),str(i+1),0.46)
 		(get_child(-1) as Label3D).rotation = Vector3(-PI/2,-PI/2,0)
+	# 沙坑：矮木边框围一池沙，小朋友能直接走进去
+	s.box(14,0.075,10,19.4,0.13,13.4,Shaper.PLAIN,Color("e2cd96"))
+	for e in [[13.8,9.8,19.6,10.05],[13.8,13.35,19.6,13.6],[13.8,9.8,14.05,13.6],[19.35,9.8,19.6,13.6]]:
+		s.box(e[0],0.075,e[1],e[2],0.24,e[3],Shaper.PLAIN,PAINT[1])
+	for i in 3:
+		var x := 15.2+i*1.6
+		s.box(x-0.18,0.13,11.5+i*0.4,x+0.18,0.36,11.86+i*0.4,Shaper.PLAIN,PAINT[(i+2)%4])
 	s.at(25,0,9)
 	for x in [-0.8,0.8]:
 		for z in [-0.8,0.8]:
