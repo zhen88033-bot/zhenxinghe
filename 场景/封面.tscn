@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" path="res://脚本/封面.gd" id="1_cover"]
 [ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_font"]
-[ext_resource type="Texture2D" path="res://资源/贴图/东院星夜.webp" id="3_yard"]
 [ext_resource type="Shader" path="res://着色器/封面.gdshader" id="4_sky"]
 [ext_resource type="Theme" path="res://资源/界面主题.tres" id="5_theme"]
 
@@ -28,15 +27,13 @@ anchor_bottom = 1.0
 theme = ExtResource("5_theme")
 script = ExtResource("1_cover")
 
-[node name="星夜" type="TextureRect" parent="."]
+[node name="星夜" type="ColorRect" parent="."]
 material = SubResource("sky")
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-texture = ExtResource("3_yard")
-expand_mode = 1
 
 [node name="大字" type="Label" parent="."]
 layout_mode = 1

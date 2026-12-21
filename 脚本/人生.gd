@@ -31,6 +31,7 @@ var opened := false
 var classrooms: Array[Node3D] = []  # 初中、小学
 var hospital := preload("res://脚本/附属医院.gd").new()
 var kinder: Node3D
+var home_scenes := preload("res://脚本/人生家中.gd").new()  # 写作业、查分、爸妈数落
 ## 正在用的那间教室；都没开就给初中那间
 var classroom: Node3D:
 	get:
@@ -97,6 +98,7 @@ func setup(ui: CanvasLayer) -> void:
 	kinder = Kindergarten.new()
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
+	home_scenes.setup(self)
 	world.city.add_child(hospital)
 	hospital.setup(self)
 	player.life.restored.connect(_restored)
@@ -130,25 +132,19 @@ func start_life(seed: int) -> void:
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
 	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
 	hospital.parents.hide()
-	hud.say("%s　·　%s　按 Tab 查看家庭和成长记录" % [s.name,Story.family_words(s)],6)
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	tw.tween_interval(4.8)
-	tw.tween_callback(_first_view.bind(s))
-
-func _first_view(newborn: Dictionary) -> void:
-	if opened or get_tree().paused or _busy or hud._midway(): return
-	if active() and is_same(s, newborn) and s.alive and years() < 3 and not s.has("first_view"):
-		childhood.begin()
+	hud.say("%s　·　%s　靠近家人按 E 看城市，V 看自己爬行，Tab 查看人生" % [s.name,Story.family_words(s)],8)
 
 func _go_home(words: String) -> void:
 	hospital.parents.hide()
 	await world.go(true,world.birth_home.entry,words)
+	home_scenes.refresh()
 
 func _residence(on: bool) -> void:
 	var info := Home.describe(s) if on else {}
 	var old := world.birth_home
 	if old and old.plan == info: return
 	if old:
+		if home_scenes.get_parent() == old: old.remove_child(home_scenes)
 		family.clear()
 		world.city.remove_child(old)
 		old.queue_free()
@@ -187,8 +183,10 @@ func _restored() -> void:
 func _refresh_rooms() -> void:
 	for c in classrooms: c.refresh()
 	kinder.refresh()
+	home_scenes.refresh()
 
 func _reset_body() -> void:
+	player.set_baby(0,false)
 	player._cam_y = _base.cam
 	player.walk_speed = hud.settings.eff.walk
 	player.run_speed = hud.settings.eff.run
@@ -219,6 +217,7 @@ func _apply_age() -> void:
 		player.run_speed = player.walk_speed
 		player.jump_speed = 0.0
 	player._avatar.scale = Vector3.ONE * k
+	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
 	player.can_drive = a >= 18 and s.alive
 	if not player.locked: player.cam.position.y = player._cam_y
 
@@ -235,31 +234,67 @@ func _make_person(coat: Color, hair: Color, girl: bool, pants := Color("39404f")
 
 func _place_family() -> void:
 	var room := world.birth_home
+	var elders := not Story.at_home(s,0) and not Story.at_home(s,1) and years()<3
 	if family.is_empty():
 		var looks := [[Color("4b5a6e"), Color("2b2326"), false], [Color("b0565a"), Color("3a2722"), true]]
-		for i in 2:
-			var p := _make_person(looks[i][0], looks[i][1], looks[i][2])
+		for i in (4 if elders else 2):
+			var look: Array = looks[i%2]
+			var p := _make_person(look[0], Color("aaa09a") if i>=2 else look[1], look[2])
 			room.add_child(p)
-			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i]
-			p.pose(PI * (1.09 if i == 0 else .91), 0, 0, false, false)
+			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i%2]
+			p.pose(PI * (1.09 if i%2 == 0 else .91), 0, 0, false, false)
 			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
 			family.append(p)
-	for i in 2:
-		var alive: bool = active() and Story.at_home(s, i) and s.alive
+	for i in family.size():
+		var alive: bool = active() and s.alive and (elders if i>=2 else Story.at_home(s,i))
 		family[i].visible = alive
 		var spot: StaticBody3D = family[i].get_child(-1)
-		spot.label = "和%s说话" % ["爸爸","妈妈"][i]
+		spot.label = "和%s说话" % ["爸爸","妈妈","爷爷","奶奶"][i]
+		if years()<3: spot.label += " · "+childhood.next_scene()
 		spot.collision_layer = 2 if alive else 0
 		family[i].scale = Vector3.ONE * (1.0 if years() < 50 else 0.97)
 
 ## 和爸妈说话：按年龄、成绩、身体说不同的话
 func _talk(i: int) -> void:
-	var who: String = ["爸爸","妈妈"][i]
+	var who: String = ["爸爸","妈妈","爷爷","奶奶"][i]
 	var a := years()
 	var st := stage()
 	var line := ""
 	if a < 3:
 		childhood.begin(who)
+		return
+	# 拿成绩给爸妈看：期末成绩单、刚查到的中考分
+	var result: Dictionary = s.get("result", {})
+	if result.get("kind", "") == "期末" and not result.get("seen", true) and day.date - int(result.day) <= 20:
+		result.seen = true
+		var good: bool = result.rank <= 3
+		var bad: bool = result.rank > result.n * 0.7 and not result.words.contains("吃饱")
+		home_scenes.gesture("欢呼" if good else ("数落" if bad else "拍肩"), i)
+		hud.say("你把成绩单递给%s：总分 %d，全班第 %d 名。%s" % [who, result.total, result.rank, result.words], 5)
+		return
+	if result.get("kind", "") == "中考" and s.get("zk_seen", false) and not result.get("told", false):
+		result.told = true
+		home_scenes.gesture("欢呼" if result.total >= 480 else ("拍肩" if i == 1 else "叹气"), i)
+		hud.say("「中考 %d 分。」%s" % [result.total, result.words], 5)
+		return
+	# 叛逆期：说不了两句就数落起来，顶嘴顶急了摔门
+	var r: float = s.get("rebel", 0.0)
+	if a >= 12 and a < 18 and r >= 40 and s.injury == "" and s.pending == "":
+		var c: Dictionary = s.get("crush", {})
+		var nag := "%s：头发留这么长像什么样子？" % who
+		if not s.get("hw", []).is_empty(): nag = "%s：一回来就抱着手机，作业写完了吗？" % who
+		elif Story.dating(s): nag = "%s：听说你跟%s走得挺近？现在是想这个的时候吗？" % [who, c.n]
+		elif s.term > 0 and s.term < 65: nag = "%s：这次又考成这样，你自己说怎么办？" % who
+		var slam := r >= 60 and rng.randf() < 0.5
+		home_scenes.gesture("摔门" if slam else "数落", i)
+		if slam:
+			s.rebel = minf(100, r + 1.5)
+			player.life.change(5, -6)
+			hud.say("%s　你：「要你管！」扭头冲回卧室，砰地摔上了门" % nag, 5)
+		else:
+			s.rebel = maxf(0, r - 3)
+			player.life.change(5, 1)
+			hud.say("%s　你嘟囔了一句「知道了」，心里其实软了一点" % nag, 5)
 		return
 	if s.injury != "": line = "%s：好好歇着，%s快点好起来" % [who, s.injury]
 	elif s.pending != "": line = "%s：这条路你自己想清楚，我们都支持你" % who
@@ -381,6 +416,24 @@ func _after(events: Array, quiet: bool) -> void:
 		elif not events.is_empty(): hud.say(events[-1][0], 4)
 	_refresh_rooms()
 
+## 中考出分：快进到七月十日，回家在电脑上查
+func check_score() -> void:
+	close()
+	var r: Dictionary = s.get("result", {})
+	var out_day := Story.score_day(int(r.get("day", day.date)))
+	var events := []
+	if day.date < out_day:
+		s.last = maxi(s.last, day.date - 1)
+		while s.last < out_day - 1:
+			s.last += 1
+			events.append_array(_settle(s.last, false))
+			if not s.alive: break
+		day.date = out_day
+		day.preview = -1
+		day.hour = 10.0
+	if s.alive and not at_home(): await _go_home("%s　·　中考出分了，床尾书桌上的电脑能查分" % Story.date_text(day.date))
+	_after(events, true)
+
 # ---------------------------------------------------------------- 过日子
 
 ## 下一个亲历日隔多少天
@@ -402,6 +455,8 @@ func pass_days() -> void:
 	s.last = start - 1
 	var events := []
 	while d < stop:
+		# 期末、中考那天一定要亲历，快进停在考试那天早上
+		if d > start and Story.exam_room(Story.stage(s, d)) and Story.exam_kind(s, d) != "": break
 		var lived := d == start
 		var out := _settle(d, lived)
 		s.last = d
@@ -456,9 +511,11 @@ func go_school() -> void:
 		hud.say("在%s上了一天学，%s" % [Story.school_of(st), _school_line()], 5)
 		return
 	var hint := ""
+	var exam_today := Story.exam_kind(s, day.date)
 	if st.begins_with("初"): hint = "8:00 上课，进教学楼找教室"
 	elif st == "小学": hint = "8:00 上课，去%s" % classroom.class_title()
 	elif st == "幼儿园": hint = "老师在门口接你，去%s" % kinder.class_name_text()
+	if exam_today != "" and Story.exam_room(st): hint = "今天%s，8:00 开考，进%s坐好" % [exam_today, classroom.class_title()]
 	await world.go(true, gate, "%s%s　%s" % [ride, Story.school_of(st), hint])
 	if st.begins_with("初") or st == "小学": classroom.guide()
 	elif st == "幼儿园": kinder.guide()
@@ -508,8 +565,13 @@ func handle(e: InputEvent) -> bool:
 	if page == "回顾" and opened: return true
 	if opened:
 		if e.physical_keycode in [KEY_TAB, KEY_ESCAPE]: close()
-		elif page == "童年": childhood.key(e.physical_keycode)
+		elif page == "童年":
+			if e.physical_keycode in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]:
+				close()
+			else: childhood.key(e.physical_keycode)
 		return true
+	if home_scenes.busy != "":
+		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
@@ -524,7 +586,7 @@ func open() -> void:
 	if not active(): return
 	opened = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	get_tree().paused = true
+	get_tree().paused = page != "童年"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()
 	refresh()
@@ -539,10 +601,18 @@ func close() -> void:
 	hud._pause(false)
 
 func _layout() -> void:
+	if page == "童年":
+		_origin = Vector2(roundf((size.x-780)/2),size.y-188)
+		childhood.position = _origin + Vector2(30,77)
+		for i in actions.size():
+			var width := 714.0/actions.size()
+			buttons[i].size.x = width-8
+			buttons[i].position = _origin + Vector2(36+width*i,126)
+		return
 	_origin = ((size - Vector2(780, _height)) * 0.5).round()
 	if page == "上学日": schoolday.showpiece.position = _origin + Vector2(38,326)
-	childhood.position = _origin + Vector2(30,90)
 	for i in buttons.size():
+		buttons[i].size.x = 352
 		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
 
 func add(label: String, code: String, ok := true) -> void:
@@ -568,6 +638,7 @@ func run(code: String) -> void:
 	match code:
 		"童年": childhood.begin()
 		"过日子": pass_days()
+		"查分": check_score()
 		"上学": go_school()
 		"请假": ask_leave()
 		"回家": go_home()
@@ -630,9 +701,12 @@ func refresh() -> void:
 			add("重新投胎", "投胎")
 			add("回到封面", "封面")
 		_:
-			if s.pending != "": add("做决定：%s" % s.pending, "路口")
-			add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
-			if a < 3: add("小时候  ·  " + childhood.next_scene(), "童年")
+			if s.pending == "中考" and not s.get("zk_seen", true): add("等到出分  ·  7 月 10 日" if not home_scenes.score_ready() else "回家用电脑查分", "查分", not home_scenes.score_ready() or not at_home())
+			elif s.pending != "": add("做决定：%s" % s.pending, "路口")
+			var exam_today := Story.exam_kind(s, day.date) if Story.exam_room(st) and day.hour < 16.5 else ""
+			if exam_today != "": add("今天%s，先去考场" % exam_today, "过日子", false)
+			else: add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
+			if a < 3 and at_home(): add("小时候  ·  " + childhood.next_scene(), "童年")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if st == "幼儿园" and Story.sick(s) and Story.school_day(day.date):
 				if kinder.leave_day == day.date: add("今天请了假  ·  在家养病", "请假", false)
@@ -649,7 +723,7 @@ func refresh() -> void:
 			var dest := "看病 / 体检" if visit.is_empty() else "继续 · " + hospital.Care.next(visit)
 			add("附属医院  " + dest, "医院")
 			add("收起  Tab", "收起")
-	_top = 530 if page == "童年" else 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
+	_top = 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
 	if page == "上学日": _top = 514
 	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
 	_layout()
@@ -660,14 +734,16 @@ func _line(x: float, y: float, words: String, fs := 19, color := Look.INK, font:
 
 func _draw() -> void:
 	if not opened: return
+	if page == "童年":
+		draw_rect(Rect2(0,_origin.y,size.x,188),Color("191525ea"))
+		_line(36,34,childhood.words,22,Color.WHITE,_bold)
+		_line(36,67,childhood.hint,19,Look.NIGHT_TEXT)
+		if childhood.scene != "迈步":
+			_line(36,106,childhood.title,18,Color("ffcd91"))
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), Look.SHADE)
 	draw_style_box(Look.kang(day.quarter()), Rect2(_origin, Vector2(780, _height)))
 	Look.tag(self, _origin + Vector2(390, 0), "一 生" if page == "回顾" else "人 生", _bold)
-	if page == "童年":
-		_line(36,66,childhood.title,30,Look.INK,_bold)
-		_line(36,451,childhood.words,22)
-		_line(36,494,childhood.hint,19,Look.BLUE)
-		return
 	var a := years()
 	var st := stage()
 	var date := Time.get_date_dict_from_unix_time(day.date * 86400)
@@ -707,6 +783,11 @@ func _lines() -> Array[String]:
 			lines = ["%s　%s" % [s.pending, ("%d 分（满分 750）" % s.score) if s.pending in ["中考","高考"] else ""],
 				"普高线 480 分；本科线 450 分，大专线 200 分。" if s.pending in ["中考","高考"] else "毕业了，接下来去哪儿？",
 				"选一条路，没有对错。"]
+			var r: Dictionary = s.get("result", {})
+			if s.pending == "中考" and r.get("kind", "") == "中考":
+				var subs := []
+				for k in Story.SUBJECTS: subs.append("%s %d" % [k, maxi(0, int(r.subs.get(k, 0)))])
+				lines.insert(1, "  ".join(subs) + "　全班第 %d 名" % r.rank)
 		"回顾":
 			lines = ["", Story.epitaph(s, s.last + 1), ""]
 			for m in s.memories.slice(-10): lines.append("%s　%s" % [Story.date_text(m[0]).substr(0, 5), m[1]])
@@ -731,6 +812,17 @@ func _lines() -> Array[String]:
 				for m in s.mates:
 					if m.f > best.f: best = m
 				lines.append("最要好的同学　%s　旷课 %d 次" % [best.n, s.absent])
+			# 初中：班主任、座位、班干部、叛逆、作业、喜欢的人、上回期末
+			if st in ["初中","初三复读"] and not s.teachers.is_empty():
+				var h := Story.head_teacher(s)
+				var post: String = s.get("post", "")
+				lines.append("班主任 %s（教%s，%s）　座位 第 %d 排　%s" % [h.n, h.get("k", h.sub), Story.TEACHER_TYPES[h.get("t", 1)], Story.seat_row(s) + 1, ("当" + post) if post else "没当班干部"])
+				var hw: Array = s.get("hw", [])
+				var c: Dictionary = s.get("crush", {})
+				var love := "" if c.is_empty() else "　%s %s" % [{"暗恋":"偷偷喜欢","在一起":"在一起了：","分手":"和这个人分开了："}[c.st], c.n]
+				lines.append("性子　%s　今晚作业 %s%s" % [Story.rebel_word(s), ("%d 科" % hw.size()) if not hw.is_empty() else "没有", love])
+				var r: Dictionary = s.get("result", {})
+				if r.get("kind", "") == "期末": lines.append("上次期末　总分 %d　全班第 %d 名（共 %d 人）" % [r.total, r.rank, r.n])
 			var signs := Story.symptoms(s)
 			if not signs.is_empty(): lines.append("最近　" + signs[0])
 			if s.pending: lines.append("等你决定：%s" % s.pending)

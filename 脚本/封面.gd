@@ -1,11 +1,11 @@
 extends Control
-## 点击后才加载主场景。封面只用一张东院实景，菜单不会提前跑村庄物理。
+## 点击后才加载主场景。封面背景是着色器画的雾中星河，不露实景，菜单不会提前跑村庄物理。
 
 const VILLAGE := "res://场景/主场景.tscn"
 const Saves := preload("res://脚本/存档.gd")
-const GOLD := Color("ffdb96")
 const RED := Color("b8322a")  # 窗花红
 const BLUE := Color("1f3e7a")  # 搪瓷蓝边
+const MOTE := Color("cdd8ff")  # 雾里浮起的微光
 var settings := preload("res://脚本/设置.gd").new()
 var _loading := false
 var _setup: Button
@@ -118,15 +118,16 @@ func _enable(v: bool) -> void:
 
 func _ornaments() -> void:
 	var art: Control = $题花
-	# 地面几点萤火，和菜单选择用的四角星。
-	for i in 15:
-		var t := _phase * (0.33 + 0.02 * i) + 4.2 * i
-		var p := art.size * Vector2(0.42 + fmod(i * 0.347, 0.57), 0.8 + 0.14 * sin(i * 3.7))
-		p += Vector2(sin(t) * 31, cos(t * 1.4) * 19)
-		var light := pow(maxf(0, sin(t * 2.1)), 3)
-		for r in [10, 7, 4]:
-			art.draw_circle(p, r, Color(GOLD, light * 0.42 / r), true, -1, true)
-		art.draw_circle(p, 1.6, Color(GOLD, light * 0.93), true, -1, true)
+	# 几粒微光从雾里慢慢浮上去，说不清是星屑还是别的什么。
+	for i in 12:
+		var t := _phase * (0.05 + 0.006 * i) + 0.37 * i
+		var rise := fmod(t, 1.0)
+		var p := art.size * Vector2(0.4 + fmod(i * 0.347, 0.56), 0.95 - 0.55 * rise)
+		p.x += sin(_phase * 0.4 + i * 2.3) * 22
+		var light := sin(rise * PI) * (0.6 + 0.4 * sin(_phase * 1.3 + i))
+		for r in [9, 5]:
+			art.draw_circle(p, r, Color(MOTE, light * 0.22 / r), true, -1, true)
+		art.draw_circle(p, 1.3, Color(MOTE, light * 0.7), true, -1, true)
 	if _loading: return
 	for b in _items:
 		var center := b.position + Vector2(28, b.size.y / 2)

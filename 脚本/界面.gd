@@ -374,6 +374,7 @@ func _input(e: InputEvent) -> void:
 				if settings.v.hud: _help(12)
 
 func _process(dt: float) -> void:
+	if life_story and life_story.page == "童年": return
 	if get_tree().paused: return
 	_autosave_t += dt
 	if _autosave_t >= AUTOSAVE_EVERY: _autosave_due = true
