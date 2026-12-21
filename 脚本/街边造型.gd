@@ -82,6 +82,56 @@ func model(key: String) -> Mesh:
 			s.box(-0.65,1.5,-0.35,0.65,1.57,0.35,METAL,DARK)
 			for i in 6: s.box(-0.45,0.22+i*0.06,-0.33,0.45,0.24+i*0.06,-0.31,METAL,DARK)
 			s.box(-0.18,0.92,-0.33,0.18,1.21,-0.31,METAL,GOLD)
+		"长椅":
+			for x in [-0.75,0.75]:
+				s.box(x-0.04,0,-0.22,x+0.04,0.44,0.22,METAL,DARK)
+				s.box(x-0.04,0.44,0.18,x+0.04,0.92,0.24,METAL,DARK)
+			for i in 4: s.box(-0.95,0.44,-0.25+i*0.11,0.95,0.48,-0.16+i*0.11,Shaper.WOOD,Shaper.C.wood_light)
+			for i in 3: s.box(-0.95,0.55+i*0.12,0.21,0.95,0.63+i*0.12,0.25,Shaper.WOOD,Shaper.C.wood_light)
+		"花箱":
+			s.box(-0.8,0,-0.3,0.8,0.55,0.3,Shaper.CONCRETE,Color("b9b2a4"))
+			s.box(-0.84,0.5,-0.34,0.84,0.58,0.34,Shaper.CONCRETE,Color("cfc8b9"))
+			s.box(-0.72,0.5,-0.22,0.72,0.6,0.22,Shaper.SOIL,Shaper.C.soil)
+			for i in 3:
+				s.ell(Vector3(-0.48+i*0.48,0.78,0),Vector3(0.27,0.24,0.22),10,6,Shaper.LEAF,Shaper.C.leaf_dark if i%2 else Shaper.C.leaf)
+		"石墩":
+			s.tube(Vector3.ZERO,Vector3.UP*0.55,0.16,0.14,12,Shaper.CONCRETE,Color("c9c4b8"),true)
+			s.ell(Vector3.UP*0.55,Vector3(0.14,0.1,0.14),12,5,Shaper.CONCRETE,Color("c9c4b8"))
+			s.tube(Vector3.UP*0.4,Vector3.UP*0.46,0.152,0.152,12,Shaper.PLAIN,GOLD)
+		"邮筒":
+			var green := Color("1f6b3a")
+			s.box(-0.27,0,-0.23,0.27,0.18,0.23,METAL,DARK)
+			s.box(-0.25,0.18,-0.21,0.25,1.18,0.21,METAL,green)
+			s.ell(Vector3.UP*1.18,Vector3(0.25,0.12,0.21),12,5,METAL,green)
+			s.box(-0.16,0.96,-0.225,0.16,1.0,-0.21,METAL,DARK)
+			s.box(-0.2,0.5,-0.218,0.2,0.78,-0.21,METAL,GOLD)
+		"报刊亭":
+			var green := Color("2a6d55")
+			s.box(-1.2,0,-0.8,1.2,2.3,0.8,METAL,green)
+			s.box(-1.1,0.9,-0.82,1.1,2.0,-0.8,METAL,GLASS)
+			s.box(-1.35,2.3,-1.05,1.35,2.45,0.95,METAL,DARK)
+			s.box(-1.12,0.86,-1.1,1.12,0.92,-0.8,METAL,Shaper.C.alu)
+			for i in 6:
+				var x := -1.0+i*0.36
+				s.box(x,0.92,-1.04,x+0.3,1.3,-1.0,Shaper.PLAIN,[RED,WHITE,BLUE,GOLD,WHITE,TEAL][i])
+		"灯箱":
+			s.box(-0.06,0,-0.06,0.06,0.4,0.06,METAL,Shaper.C.steel)
+			s.box(-0.68,0.4,-0.1,0.68,2.4,0.1,METAL,Shaper.C.alu)
+			s.box(-0.6,0.5,-0.11,0.6,2.3,-0.1,Shaper.PLAIN,WHITE)
+			s.box(-0.6,0.5,0.1,0.6,2.3,0.11,Shaper.PLAIN,WHITE)
+			s.box(-0.6,0.5,-0.115,0.6,0.95,-0.11,Shaper.PLAIN,TEAL)
+		"外摆":
+			s.tube(Vector3.ZERO,Vector3.UP*2.3,0.03,0.03,6,METAL,Shaper.C.alu)
+			for i in 8:
+				var a := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/8)*1.25
+				var b := Vector3.RIGHT.rotated(Vector3.UP,(i+1)*TAU/8)*1.25
+				var tip := Vector3.UP*2.45
+				s.quad(tip,a+Vector3.UP*2.05,b+Vector3.UP*2.05,tip,Vector3.UP,Shaper.CLOTH,RED if i%2 else WHITE)
+			s.tube(Vector3.UP*0.72,Vector3.UP*0.75,0.45,0.45,16,Shaper.PLAIN,WHITE,true)
+			s.tube(Vector3.ZERO,Vector3.UP*0.72,0.05,0.05,6,METAL,DARK)
+			for x in [-0.8,0.8]:
+				s.tube(Vector3(x,0,0),Vector3(x,0.44,0),0.03,0.03,6,METAL,DARK)
+				s.tube(Vector3(x,0.44,0),Vector3(x,0.47,0),0.2,0.2,12,Shaper.PLAIN,Color("e07a3a"),true)
 		_: _shop(s,SHOPS.find(key))
 	cache[key] = s.mesh()
 	return cache[key]
