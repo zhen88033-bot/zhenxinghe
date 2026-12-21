@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://物件/破晓.tscn" id="dawn"]
 [ext_resource type="PackedScene" path="res://物件/逐日.tscn" id="solar"]
 [ext_resource type="Script" path="res://脚本/十九中.gd" id="21_school"]
+[ext_resource type="Script" path="res://脚本/光华小学.gd" id="guanghua"]
 [ext_resource type="Script" path="res://脚本/祥泰幼儿园.gd" id="kindergarten"]
 [ext_resource type="PackedScene" path="res://物件/流星.tscn" id="19_comet"]
 [ext_resource type="PackedScene" path="res://物件/跑车.tscn" id="18_sport"]
@@ -176,6 +177,19 @@ transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002
 
 [node name="城市的家" parent="市区" instance=ExtResource("20_chengjia")]
 transform = Transform3D(0.9982398, 0, 0.0593064, 0, 1, 0, -0.0593064, 0, 0.9982398, 4723.1, 0, -4399.3)
+
+[node name="新城区光华小学" type="Area3D" parent="市区" groups=["地名"]]
+position = Vector3(3158, 0, -1496)
+rotation = Vector3(0, 0.285, 0)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("guanghua")
+
+[node name="校门口" type="Marker3D" parent="市区/新城区光华小学"]
+position = Vector3(-56, 0.25, -6)
+rotation = Vector3(0, -1.570796, 0)
 
 [node name="祥泰幼儿园" type="Area3D" parent="市区" groups=["地名"]]
 position = Vector3(3406, 0, -1214)
