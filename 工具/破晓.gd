@@ -1,6 +1,8 @@
 extends SceneTree
 ## godot --headless --script res://工具/破晓.gd
 const S := preload("res://工具/造型.gd")
+const K := preload("res://脚本/车饰.gd")
+const CARBON := Color("1a2230")
 const WHITE := Color("b7ccdf")
 const DARK := Color("121c2b")
 const STEEL := Color("536582")
@@ -39,9 +41,6 @@ func _initialize() -> void:
 		shell(sections[i],sections[i+1],.68 if arch else .21,.53 if i==3 else 0.0,WHITE)
 	box(.05,.2,0,5.95,.12,1.16,DARK)
 	box(.97,.69,0,.75,.16,1.1,DARK)
-	box(-.43,.85,0,.17,.92,.68,DARK)
-	box(-.34,.91,0,.04,.61,.4,STEEL)
-	box(-.04,.42,0,.72,.15,.65,DARK)
 	box(3.12,.2,0,.36,.07,1.42,DARK)
 	box(-2.81,.26,0,.45,.14,1.83,DARK)
 	# 单座弧形风挡，中心留出无遮挡的前视视野。
@@ -78,6 +77,8 @@ func _initialize() -> void:
 		for q in [0,1,2,0,2,3]:
 			s.v(Vector3(x+signf(x)*.022,.36+(.024 if q<2 else -.024),(-.5 if q in [0,3] else .5)*w),
 				Vector3.RIGHT*signf(x),Color("ff283a") if x<0 else Color("cefaff"),S.GLOW,1)
+	cockpit()
+	details()
 	save_part("车身")
 	for d: float in [-1,1]: box(0,-.15,d*.61,.08,.3,.045,STEEL)
 	box(0,0,0,.44,.055,2.08,DARK)
@@ -92,6 +93,8 @@ func _initialize() -> void:
 			var v := Vector3.UP.rotated(Vector3.BACK,i*TAU/9)
 			s.tube(hub+v*.046,hub+v.rotated(Vector3.BACK,.32)*.237,.034,.012,6,S.GLOSS,WHITE)
 		s.tube(hub,hub+Vector3.BACK*.03*d,.068,.068,12,S.GLOSS,STEEL,true)
+		K.ring(s,Vector3(0,0,d*.148),Vector3.BACK*d,.25,.006,ICE,S.GLOSS,36)
+		K.hub_bolts(s,d,.042,.18,5)
 	save_part("轮")
 	# 冷光饰条与头灯独立。
 	for d: float in [-1,1]:
@@ -100,6 +103,64 @@ func _initialize() -> void:
 	save_part("灯带")
 	jet_audio()
 	quit()
+
+# 单座座舱：赛车座椅和五点式安全带、曲面屏、HUD、两侧控制台。
+func cockpit() -> void:
+	var strap := Color("1aa7d6")
+	box(.3,.268,0,1.95,.012,1.02,Color("161b24"))
+	K.seat(s,Vector3(-.05,.5,0),.62,Color("1b2433"),ICE,true,.3,.6,.55)
+	for z: float in [-.08,.08]:
+		s.path([Vector3(-.42,1.02,z*1.1),Vector3(-.2,.86,z*1.3),Vector3(.12,.57,z*.5)],.014,4,S.CLOTH,strap)
+	for z: float in [-.27,.27]:
+		s.path([Vector3(-.28,.5,z),Vector3(-.02,.53,z*.7),Vector3(.12,.56,z*.15)],.014,4,S.CLOTH,strap)
+	s.tube(Vector3(.12,.5,0),Vector3(.14,.57,0),.012,.012,4,S.CLOTH,strap)
+	K.disc(s,Vector3(.13,.575,0),Vector3(.4,1,0).normalized(),.045,STEEL,S.CHROME,0.0,16)
+	K.ring(s,Vector3(.132,.58,0),Vector3(.4,1,0).normalized(),.03,.006,ICE,S.GLOW,16)
+	# 两侧碳纤内壁和饰条
+	for d: float in [-1,1]:
+		box(.3,.5,d*.515,2.0,.46,.025,CARBON)
+		box(.3,.62,d*.5,1.9,.008,.006,ICE)
+		# 控制台：左边一排拨动开关，右边推力杆
+		box(.12,.55,d*.42,.84,.12,.14,CARBON)
+		box(.12,.612,d*.42,.8,.004,.12,Color("232c3b"))
+		if d < 0:
+			for i in 6:
+				var at := Vector3(-.12+i*.08,.614,-.42)
+				box(at.x,at.y+.008,at.z,.05,.016,.05,DARK)
+				s.tube(at+Vector3(0,.012,0),at+Vector3(.015,.05,0),.004,.004,4,S.CHROME,K.CHROME)
+				K.panel(s,at+Vector3(-.03,.017,0),Vector3.UP,.008,.008,Color("ff3a3a") if i%3==0 else ICE,S.GLOW,.6)
+		else:
+			box(.18,.625,.42,.24,.02,.03,DARK)
+			s.tube(Vector3(.18,.63,.42),Vector3(.1,.8,.42),.012,.012,8,S.CHROME,K.CHROME)
+			s.ell(Vector3(.095,.82,.42),Vector3(.04,.035,.03),12,8,S.GLOSS,DARK)
+			K.panel(s,Vector3(.06,.82,.42),Vector3.LEFT,.02,.02,Color("ff5a2a"),S.GLOW,.8)
+			K.disc(s,Vector3(-.12,.614,.42),Vector3.UP,.035,DARK,S.PLAIN,0.0,16)
+			K.ring(s,Vector3(-.12,.618,.42),Vector3.UP,.035,.006,ICE,S.GLOW,16)
+	# 仪表台上的曲面屏，两侧各斜一块
+	K.screen(s,Vector3(.66,.84,0),.3,.11,ICE,-.3)
+	for d: float in [-1,1]:
+		s.push(Transform3D(Basis(Vector3.UP,d*.35),Vector3(.69,.83,d*.25)))
+		K.screen(s,Vector3.ZERO,.2,.1,ICE,-.3)
+		s.pop()
+	box(.62,.772,0,.06,.008,1.0,ICE)
+	# HUD 投影镜
+	s.glass(Vector3(.8,.9,-.16),Vector3(.8,.9,.16),Vector3(.74,1.02,.16),Vector3(.74,1.02,-.16),Vector3(-.9,.45,0).normalized())
+	box(.8,.895,0,.04,.015,.34,DARK)
+	K.column(s,Vector3(.52,.84,0))
+	K.pedals(s,1.0,.27,0)
+
+func details() -> void:
+	for d: float in [-1,1]:
+		# 摄像头后视镜
+		s.tube(Vector3(1.15,.72,d*.92),Vector3(1.15,.84,d*1.02),.012,.012,6,S.GLOSS,DARK)
+		box(1.15,.85,d*1.04,.13,.05,.07,WHITE)
+		K.disc(s,Vector3(1.084,.85,d*1.04),Vector3.LEFT,.016,ICE,S.GLOW,1.0,12)
+		K.panel(s,Vector3(1.2,.85,d*1.077),Vector3.BACK*d,.07,.01,Color("ffa21c"),S.GLOW,.5)
+		# 门槛前的小翼片
+		box(2.2,.29,d*.98,.28,.012,.12,DARK)
+	K.badge(s,Vector3(2.98,.55,0),Vector3(.32,.68,0).normalized(),.045,STEEL)
+	K.plate(s,Vector3(-3.01,.5,0),-1,K.PLATE_GREEN,true)
+	for i in 7: box(-2.94,.23,-.6+i*.2,.3,.07,.02,DARK)
 
 func jet_audio() -> void:
 	var wav := AudioStreamWAV.new()
