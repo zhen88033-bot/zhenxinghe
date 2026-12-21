@@ -31,6 +31,19 @@ func shot(title: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/人生截图")
 	root.get_texture().get_image().save_png("res://.godot/人生截图/%s.png" % title)
 
+func go_school() -> void:
+	life.open()
+	life.run("上学")
+	for i in 400:
+		if not p.locked and not life.opened: break
+		await physics_frame
+	await frames(30)
+
+func look_at(target: Vector3) -> void:
+	var to := target - p.eye()
+	p.look_to(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+	await frames(5)
+
 func logic() -> void:
 	var s := Story.born(7, 20800)
 	check(Story.valid(s), "出生档案合法")
@@ -134,9 +147,104 @@ func run() -> void:
 	check(Saves.save_game(current_scene, ui.dream, ui.travel), "存档")
 	var saved := Saves.read_file(Saves.PATH)
 	check(saved.get("life", {}).has("story"), "存档里有人生")
-	# 长到 12 岁，去上初中
 	var s: Dictionary = life.s
 	var day: DayNight = ui.day_night
+	# 4 岁上幼儿园
+	while not Story.school_day(day.date): day.date += 1
+	s.born = day.date - int(4.3 * 365.25)
+	s.last = day.date - 1
+	day.hour = 7.6
+	life._restored()
+	await frames(5)
+	check(life.stage() == "幼儿园", "4 岁上幼儿园")
+	await go_school()
+	var kg: Node3D = life.kinder
+	check(kg.enabled, "幼儿园挂出来了")
+	check(p.global_position.distance_to(ui.travel.city.get_node("祥泰幼儿园/园门口").global_position) < 3, "家长送到园门口")
+	var garden_sign := false
+	for label: Label3D in kg.get_parent().find_children("*", "Label3D", false, false):
+		if label.text == "星 河 幼 儿 园": garden_sign = true
+	check(garden_sign, "园门挂星河幼儿园的牌子")
+	p.global_position = kg.to_global(Vector3(kg.room_x, 0.3, -2.0))
+	day.hour = 8.0
+	await frames(10)
+	check(kg.kids.size() == 9 and kg.activity == "早饭", "九个小朋友坐着吃早饭")
+	await look_at(kg.to_global(Vector3(kg.room_x, 0.6, -8)))
+	await shot("幼儿园早饭")
+	p.life.data.needs[1] = 20.0
+	kg._eat()
+	check(p.life.data.needs[1] > 60, "在幼儿园吃了早饭")
+	day.hour = 9.1
+	await frames(60)
+	check(kg.activity == "户外", "去操场玩")
+	p.global_position = kg.to_global(Vector3(18, 0.3, 2.0))
+	await look_at(kg.to_global(Vector3(18, 0.6, 9)))
+	await shot("幼儿园户外")
+	var social: float = s.skills["社交"]
+	kg._play(0)
+	check(s.skills["社交"] > social, "和小朋友玩，社交涨了")
+	p.global_position = kg.to_global(Vector3(-3, 0.3, 0))
+	await frames(5)
+	check(kg.inside(), "溜出园门被老师领回来")
+	day.hour = 12.1
+	await frames(10)
+	check(kg.activity == "午睡", "午睡时间")
+	p.global_position = kg.to_global(Vector3(kg.room_x + 0.9, 0.3, -8.0))
+	await look_at(kg.to_global(Vector3(kg.room_x, 0.3, -12.5)))
+	await shot("幼儿园午睡")
+	kg._nap()
+	check(day.hour >= 14.5, "睡完午觉到了下午")
+	day.hour = 16.55
+	for i in 400:
+		if life.at_home() and not p.locked: break
+		await physics_frame
+	check(life.at_home(), "四点半家长接回了家")
+	# 7 岁上小学二年级
+	day.date += 1
+	while not Story.school_day(day.date): day.date += 1
+	s.born = day.date - int(7.3 * 365.25)
+	s.last = day.date - 1
+	day.hour = 7.6
+	life._restored()
+	await frames(5)
+	check(life.stage() == "小学", "7 岁上小学")
+	await go_school()
+	var small: Node3D = life.classroom
+	check(small.small and small.enabled, "小学教室挂出来了")
+	check(small.class_title() == "二年级（1）班" and small._sign and small._sign.text == "二年级（1）班", "二年级（1）班的门牌")
+	check(small._board != null and small.half > 4.5, "找到了光华小学教学楼二层的教室")
+	var big: Label3D = ui.travel.city.get_node("新城区光华小学/人生校名")
+	check(big.visible and big.text == "星 河 小 学", "教学楼顶挂星河小学")
+	var at: Vector3 = small.seats[small.my_seat]
+	p.global_position = small.room.to_global(Vector3(at.x + 0.6, 0.3, at.z + 0.95))
+	await frames(5)
+	check(small.inside(), "走进了教室")
+	day.hour = 7.95
+	for i in 60:
+		if not small.mates.is_empty(): break
+		await physics_frame
+	check(small.mates.size() == 17, "17 个同学坐在小学教室里")
+	small.sit()
+	day.hour = 8.02
+	await frames(10)
+	check(small.period == 0 and small.teacher != null, "小学第一节课，老师来了")
+	await frames(60)
+	await shot("小学上课")
+	small.key(KEY_5)
+	check(small.mode != "玩手机", "小学生没有手机")
+	small._ask()
+	if small.question.me:
+		small.key(KEY_1 + small.question.answer)
+	small.key(KEY_SPACE)
+	await frames(5)
+	check(s.class_today >= 1, "小学上完一节记出勤")
+	small.key(KEY_E)
+	await frames(5)
+	check(not small.seated, "离开小学座位")
+	# 长到 12 岁，去上初中
+	day.hour = 23.9
+	await frames(5)
+	day.date += 1
 	while not Story.school_day(day.date): day.date += 1
 	s.born = day.date - int(12.3 * 365.25)
 	s.last = day.date - 1

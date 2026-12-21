@@ -1,25 +1,38 @@
 extends Node3D
-## 人生模式的初中课堂：十九中博学楼一层东头那间教室，挂星河中学的牌子。
+## 人生模式的课堂。初中在十九中博学楼一层东头那间教室，挂星河中学的牌子；
+## 小学在光华小学（星河小学），几年级就去教学楼几层西头那间，六年级在综合楼一层。
 ## 同学坐满座位，老师按课表来上课。坐下以后可以听讲、举手、走神、睡觉、玩手机、传纸条。
-## 节点挂在十九中下面，坐标和 十九中.gd 一致：一层楼板在 (0, 1.51, -59)，教室在其中 (15, 0, -12)，转了半圈。
+## 十九中的坐标和 十九中.gd 一致：一层楼板在 (0, 1.51, -59)，教室在其中 (15, 0, -12)，转了半圈。
+## 光华小学的教室是 校园.gd 的 _room，原点在走廊侧墙中点，黑板在局部 -X。
 const Story := preload("res://脚本/人生档案.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const FONT := preload("res://资源/字体.tres")
 const ROOM := Transform3D(Basis(Vector3.UP, PI), Vector3(15, 1.51, -71))
-const HALF := 4.0   # 教室半宽
-const MID := -6.0   # 讲台、黑板正对的那一排
 const MODES := ["听讲","举手","走神","睡觉","玩手机","传纸条"]
+const SMALL_NAMES := {"理科":"科学", "文科":"道德与法治"}
+const SMALL_TOPICS := {"语文":["《小蝌蚪找妈妈》","古诗二首：《咏鹅》《静夜思》","识字：日月水火","《坐井观天》"],
+	"数学":["20 以内的进位加法","认识钟表","两位数乘一位数","长方形和正方形的周长"],
+	"英语":["Unit 1  Hello!","Unit 3  Look at me!","Unit 5  Let's eat!"],
+	"理科":["植物的一生","我们周围的空气","磁铁有磁性"],
+	"文科":["我是小学生啦","我们的校园","上学路上要注意安全"]}
 const CATCH := {"严厉":0.11, "温和":0.035, "幽默":0.06, "偏心":0.07}
 const TOPICS := {"语文":["《春》 朱自清","古诗四首","《背影》","文言文：《论语》十二章"],
 	"数学":["一元一次方程","有理数的乘方","平行线的性质","一次函数"],
 	"英语":["Unit 3  My School","Unit 5  Do you have a soccer ball?","Unit 7  How much are these socks?"],
 	"理科":["生物：细胞是生命活动的基本单位","物理：声音的产生与传播","化学：物质的变化和性质"],
 	"文科":["地理：中国的疆域","历史：秦统一中国","道德与法治：珍爱生命"]}
+const SMALL_LINES := ["下课去操场跳绳吧！","你带橡皮了吗？借我用用","我家养了只小狗，叫豆豆","今天中午吃什么呀？",
+	"我们玩老鹰捉小鸡吧","你会背乘法口诀了吗？","我新买的自动铅笔，好看吧","放学你妈妈来接你吗？"]
 const LINES := ["你看昨天那集了吗？","下节课要小测，你复习了吗？","放学一起去小卖部？","借我抄一下数学作业呗",
 	"听说下周要开运动会","这次月考你考了多少？","你那橡皮能借我用一下吗","食堂今天中午有烩菜"]
 
 var life: Control  # 人生.gd
+var small := false         # 小学课堂
+var stages: Array = ["初中","初三复读"]
+var half := 4.0            # 教室半宽
+var mid := -6.0            # 讲台、黑板正对的那一排
+var depth := 12.5          # 教室进深
 var room := Node3D.new()
 var ui := Control.new()
 var mates: Array = []      # [Actor, 档案, 座位号]
@@ -39,8 +52,8 @@ var question := {}         # 老师在问的题
 var hand_t := 0.0
 var _teacher_state := "讲课"
 var _teacher_t := 0.0
-var _teacher_z := MID
-var _teacher_goal := MID
+var _teacher_z := mid
+var _teacher_goal := mid
 var _ask_t := 12.0
 var _idle_t := 0.0
 var _look := Vector2.ZERO
@@ -53,17 +66,15 @@ var _sign: Label3D
 var _say_t := 0.0
 var _say := ""
 
-func setup(owner_life: Control) -> void:
+func setup(owner_life: Control, primary := false) -> void:
 	life = owner_life
+	small = primary
+	if small: stages = ["小学"]
 	room.transform = ROOM
 	room.name = "人生教室"
 	add_child(room)
-	# 3 排 × 3 列课桌，每张两个座位，学生面朝黑板（教室局部 -X）
-	for row in 3:
-		for col in 3:
-			for side in [-1, 1]:
-				seats.append(Vector3(-HALF + 2.55 + row * 1.3 + 0.51, 0, MID + (col - 1) * 2.65 + side * 0.34))
 	seat_spot = Spot.make(room, Vector3.ZERO, Vector3(0.5, 1.0, 0.5), "坐到自己的座位上", sit)
+	_make_seats()
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.draw.connect(_draw_ui)
@@ -77,9 +88,10 @@ func story() -> Dictionary:
 
 ## 年龄、日期变了以后，看要不要摆出这间教室
 func refresh() -> void:
-	var on: bool = life.active() and life.s.alive and life.stage() in ["初中","初三复读"]
+	var on: bool = life.active() and life.s.alive and life.stage() in stages
 	enabled = on
 	visible = on
+	if on and small: _place_small()
 	seat_spot.collision_layer = 2 if on and not seated else 0
 	_relabel(on)
 	if not on:
@@ -98,18 +110,74 @@ func refresh() -> void:
 		Story.new_class(s, rng)
 	my_seat = 6 + posmod(s.seed, seats.size() - 6)  # 坐中间或后排，看得见前面的同学
 	seat_spot.position = seats[my_seat] + Vector3(0, 0, 0)
-	var key: String = s.mates[0].n + str(s.seed)
+	var key: String = s.mates[0].n + str(s.seed) + str(room.position)
 	if key != _built_for:
 		for m in mates: m[0].queue_free()
 		mates.clear()
 		_built_for = key
 
+func _make_seats() -> void:
+	# 每排 3 张课桌，每张两个座位，学生面朝黑板（教室局部 -X）。最多坐 4 排
+	seats.clear()
+	var rows := mini(floori((half * 2 - 4.5) / 1.3) + 1, 4)
+	for row in rows:
+		for col in 3:
+			for side in [-1, 1]:
+				seats.append(Vector3(-half + 2.55 + row * 1.3 + 0.51, 0, mid + (col - 1) * 2.65 + side * 0.34))
+
+## 小学：几年级就坐到几年级（1）班。一到五年级在教学楼一到五层西头，六年级在综合楼一层西头
+func _place_small() -> void:
+	var g := clampi(int(Story.age(life.s, life.now()) - 6), 0, 5)
+	var block := get_parent().get_node_or_null("教学楼" if g < 5 else "综合楼") as Node3D
+	if block == null: return
+	var level := g if g < 5 else 0
+	var pick: Node3D
+	for child in block.get_children():
+		# 复制出来的教室节点名字是自动起的，按位置认：房间原点贴着走廊墙（z = -3.3）
+		if child is MeshInstance3D and absf(child.position.z + 3.3) < 0.01 and absf(child.position.y - level * 3.6) < 0.1:
+			if pick == null or child.position.x < pick.position.x: pick = child
+	if pick == null: return
+	var xf: Transform3D = block.transform * pick.transform
+	if xf.is_equal_approx(room.transform) and _board: return
+	if seated: stand_up()
+	_relabel(false)
+	room.transform = xf
+	_board = null
+	_sign = null
+	for label: Label3D in pick.find_children("*", "Label3D", false, false):
+		if label.text.begins_with("静夜思") or label.has_meta("原文"):
+			_board = label
+			if not label.has_meta("原文"): label.set_meta("原文", label.text)
+	if _board:
+		half = 0.19 - _board.position.x
+		mid = _board.position.z
+		depth = -2.0 * mid
+	for label: Label3D in block.find_children("*", "Label3D", false, false):
+		if label.position.distance_to(pick.position + Vector3(0, 2.12, 0.14)) < 0.05: _sign = label
+	_make_seats()
+
+## 门口班牌上写的班级
+func class_title() -> String:
+	var g := Story.grade(story(), life.now())
+	return (g if small else g.substr(0, 2)) + "（1）班"
+
+## 小学把理科、文科叫科学、道德与法治
+func sub_label(sub: String) -> String:
+	return SMALL_NAMES.get(sub, sub) if small else sub
+
 func _relabel(on: bool) -> void:
+	if _sign and not _sign.has_meta("原文"): _sign.set_meta("原文", _sign.text)
+	if _sign: _sign.text = class_title() if on else _sign.get_meta("原文")
+	if _board and not on: _board.text = _board.get_meta("原文")
+	if small: return
 	var floor_node := get_parent().get_node_or_null("博学楼1层")
 	if floor_node == null: return
 	if _sign == null:
 		for label: Label3D in floor_node.find_children("*", "Label3D", false, false):
-			if label.text == "初一（1）班": _sign = label
+			if label.text == "初一（1）班":
+				_sign = label
+				_sign.set_meta("原文", label.text)
+				if on: _sign.text = class_title()
 	if _board == null:
 		# 教室模板在黑板上写了一首诗，上课时换成这节课的内容
 		for child in floor_node.get_children():
@@ -118,8 +186,6 @@ func _relabel(on: bool) -> void:
 					if label.text.begins_with("静夜思"):
 						_board = label
 						_board.set_meta("原文", label.text)
-	if _board and not on: _board.text = _board.get_meta("原文")
-	if _sign: _sign.text = (Story.grade(life.s, life.now()).substr(0, 2) + "（1）班") if on else "初一（1）班"
 
 ## 现在第几节课，没在上课返回 -1
 func period_at(hour: float) -> int:
@@ -148,7 +214,7 @@ func school_time() -> bool:
 func inside() -> bool:
 	if not enabled: return false
 	var p := room.to_local(life.player.global_position)
-	return absf(p.x) < HALF and p.z < 0.3 and p.z > -12.5 and absf(p.y) < 2
+	return absf(p.x) < half and p.z < 0.3 and p.z > -depth and absf(p.y) < 2
 
 func near() -> bool:
 	return enabled and life.world.in_city and room.global_position.distance_to(life.player.global_position) < 90
@@ -156,8 +222,8 @@ func near() -> bool:
 ## 导航到教室门口
 func guide() -> void:
 	var atlas: Control = life.hud.atlas
-	var door := room.to_global(Vector3(HALF - 1.2, 0, -0.5))
-	atlas.navigate(atlas._city + atlas.flat(life.world.city.to_local(door)), "%s（1）班" % Story.grade(story(), life.now()).substr(0, 2))
+	var door := room.to_global(Vector3(half - 1.2, 0, -0.5))
+	atlas.navigate(atlas._city + atlas.flat(life.world.city.to_local(door)), class_title())
 
 # ---------------------------------------------------------------- 人
 
@@ -200,7 +266,7 @@ func _recess() -> void:
 		var a: Actor = m[0]
 		var at: Vector3 = seats[m[2]]
 		if m[4] < 0.5:
-			a.position = Vector3(at.x + 0.45, 0.0, at.z + (0.95 if at.z < MID else -0.95))
+			a.position = Vector3(at.x + 0.45, 0.0, at.z + (0.95 if at.z < mid else -0.95))
 			a.pose(randf() * TAU, 0, 0, false, false)
 		else:
 			a.position = Vector3(at.x, 0.47 - 0.83 * a.scale.y, at.z)
@@ -217,7 +283,8 @@ func _chat(i: int) -> void:
 	info.f = clampi(info.f + 4 + int(story().skills["社交"] / 25), 0, 100)
 	story().skills["社交"] = minf(100, story().skills["社交"] + 0.3)
 	life.player.life.change(5, 4)
-	var line: String = LINES[(i + life.day.date) % LINES.size()]
+	var lines: Array = SMALL_LINES if small else LINES
+	var line: String = lines[(i + life.day.date) % lines.size()]
 	var close := "（你们越来越熟了）" if info.f >= 70 else ""
 	life.hud.say("%s：%s%s" % [info.n, line, close], 4)
 
@@ -231,7 +298,7 @@ func _make_teacher(info: Dictionary) -> void:
 	teacher.hair = Color("1f1a1c") if rng.randf() < 0.7 else Color("6a6460")
 	teacher.gear = false
 	room.add_child(teacher)
-	teacher.position = Vector3(-HALF + 1.1, 0, MID)
+	teacher.position = Vector3(-half + 1.1, 0, mid)
 	teacher.pose(-PI / 2, 0, 0, false, false)
 	teacher_info = info
 
@@ -271,7 +338,7 @@ func stand_up() -> void:
 	ui.hide()
 	var p: Player = life.player
 	var at: Vector3 = seats[my_seat]
-	p.global_position = room.to_global(Vector3(at.x + 0.6, 0.05, at.z + (0.95 if at.z < MID else -0.95)))
+	p.global_position = room.to_global(Vector3(at.x + 0.6, 0.05, at.z + (0.95 if at.z < mid else -0.95)))
 	p.locked = false
 	p.look_to(_yaw, 0)
 	seat_spot.collision_layer = 2 if enabled else 0
@@ -307,7 +374,8 @@ func key(code: int) -> bool:
 		KEY_3: _set_mode("走神")
 		KEY_4: _set_mode("睡觉")
 		KEY_5:
-			if phone_taken: _tell("手机被没收了，放学才还")
+			if small: _tell("你还小，没有自己的手机")
+			elif phone_taken: _tell("手机被没收了，放学才还")
 			else: _set_mode("玩手机")
 		KEY_6: _note()
 		KEY_SPACE: _finish()
@@ -405,16 +473,16 @@ func _bell(old: int, now_period: int) -> void:
 	if now_period >= 0:
 		var sub := subject_of(now_period)
 		_make_teacher(_teacher_for(sub))
-		var topics: Array = TOPICS[sub]
-		if _board: _board.text = "%s\n%s" % [sub, topics[(now_period + life.day.date) % topics.size()]]
+		var topics: Array = (SMALL_TOPICS if small else TOPICS)[sub]
+		if _board: _board.text = "%s\n%s" % [sub_label(sub), topics[(now_period + life.day.date) % topics.size()]]
 		_teacher_state = "讲课"
 		_teacher_t = 5.0
 		_ask_t = randf_range(8, 14)
 		if not mates.is_empty(): _seat_all()
 		if seated: attended = now_period
-		if near() and not seated: life.hud.say("上课铃响了，第 %d 节%s课" % [now_period + 1, sub], 3)
+		if near() and not seated: life.hud.say("上课铃响了，第 %d 节%s课" % [now_period + 1, sub_label(sub)], 3)
 	elif _board:
-		_board.text = "值日生：%s\n%s" % [story().mates[life.day.date % story().mates.size()].n, "下节课  " + subject_of(_next_period())] if _next_period() >= 0 else "放学了"
+		_board.text = "值日生：%s\n%s" % [story().mates[life.day.date % story().mates.size()].n, "下节课  " + sub_label(subject_of(_next_period()))] if _next_period() >= 0 else "放学了"
 
 func _lesson(dt: float) -> void:
 	var t: Dictionary = teacher_info
@@ -424,11 +492,11 @@ func _lesson(dt: float) -> void:
 	if _teacher_t <= 0:
 		_teacher_state = "板书" if _teacher_state == "讲课" else "讲课"
 		_teacher_t = randf_range(3, 6) if _teacher_state == "板书" else randf_range(4, 8)
-		_teacher_goal = MID + randf_range(-1.8, 1.8)
+		_teacher_goal = mid + randf_range(-1.8, 1.8)
 	if teacher:
 		var step := clampf(_teacher_goal - _teacher_z, -dt * 0.8, dt * 0.8)
 		_teacher_z += step
-		teacher.position = Vector3(-HALF + (0.55 if _teacher_state == "板书" else 1.15), 0, _teacher_z)
+		teacher.position = Vector3(-half + (0.55 if _teacher_state == "板书" else 1.15), 0, _teacher_z)
 		var stride := sin(Time.get_ticks_msec() * 0.008) * 0.35 if absf(step) > 0.0001 else 0.0
 		teacher.pose(PI / 2 if _teacher_state == "板书" else -PI / 2, 0, stride, false, false)
 		if _teacher_state == "板书": teacher.reach(1, Vector3(0.25, 1.75, -0.45))
@@ -505,6 +573,26 @@ func _make_question(sub: String) -> Dictionary:
 	var answer := ""
 	var wrong := []
 	match sub:
+		"数学" when small:
+			var a := rng.randi_range(2, 9)
+			var b := rng.randi_range(2, 9)
+			var times := rng.randf() < 0.5
+			text = "%d %s %d = ?" % [a, "×" if times else "+", b]
+			var right := a * b if times else a + b
+			answer = str(right)
+			wrong = [str(right + rng.randi_range(1, 3)), str(right - rng.randi_range(1, 2))]
+		"理科" when small:
+			var pick: Array = [["植物长大需要什么？","阳光和水","可乐","黑暗"],["磁铁能吸住什么？","铁钉","木块","塑料尺"],
+				["一年有几个季节？","四个","三个","五个"]][rng.randi_range(0, 2)]
+			text = pick[0]
+			answer = pick[1]
+			wrong = [pick[2], pick[3]]
+		"文科" when small:
+			var pick: Array = [["过马路要走哪里？","斑马线","哪儿近走哪儿","翻护栏"],["路口红灯亮了应该？","停下来等","快跑过去","低头看手机走"],
+				["在学校受了欺负应该？","告诉老师和爸妈","憋在心里","偷偷报复"]][rng.randi_range(0, 2)]
+			text = pick[0]
+			answer = pick[1]
+			wrong = [pick[2], pick[3]]
 		"数学":
 			var a := rng.randi_range(3, 15)
 			var b := rng.randi_range(2, 9)
@@ -561,13 +649,13 @@ func _draw_ui() -> void:
 	var y0 := ui.size.y - 210
 	ui.draw_rect(Rect2(Vector2(w * 0.5 - 430, y0), Vector2(860, 196)), Color("120f1dd8"))
 	var t: Dictionary = teacher_info
-	var head := "课间休息" if period < 0 else "第 %d 节  %s课  ·  %s（%s）" % [period + 1, subject_of(period), t.get("n", ""), Story.TEACHER_TYPES[t.get("t", 1)]]
+	var head := "课间休息" if period < 0 else "第 %d 节  %s课  ·  %s（%s）" % [period + 1, sub_label(subject_of(period)), t.get("n", ""), Story.TEACHER_TYPES[t.get("t", 1)]]
 	var state := "" if period < 0 else ("老师背对着大家写板书" if _teacher_state == "板书" else "老师正看着大家")
 	_text(Vector2(w * 0.5 - 410, y0 + 34), head, 22, Color("ffd593"))
 	_text(Vector2(w * 0.5 + 120, y0 + 34), state, 19, Color("ff9d7a") if _teacher_state == "讲课" and period >= 0 else Color("9fe3c7"))
 	var me := "罚站中" if standing else mode
 	_text(Vector2(w * 0.5 - 410, y0 + 70), "你：%s　精力 %d　心情 %d　%s %d" % [me, life.player.life.data.needs[3], life.player.life.data.needs[5],
-		subject_of(period) if period >= 0 else "学业", story().skills[subject_of(period)] if period >= 0 else int(Story.avg_study(story()))], 19, Color("ece6f6"))
+		sub_label(subject_of(period)) if period >= 0 else "学业", story().skills[subject_of(period)] if period >= 0 else int(Story.avg_study(story()))], 19, Color("ece6f6"))
 	if not question.is_empty() and question.me:
 		_text(Vector2(w * 0.5 - 410, y0 + 108), question.text, 21, Color("ffe8a8"))
 		var opts := ""
@@ -575,7 +663,7 @@ func _draw_ui() -> void:
 		_text(Vector2(w * 0.5 - 410, y0 + 144), opts, 20, Color("ffe8a8"))
 	else:
 		if _say_t > 0: _text(Vector2(w * 0.5 - 410, y0 + 108), _say, 19, Color("c9bdf0"))
-		_text(Vector2(w * 0.5 - 410, y0 + 144), "1 听讲　2 举手　3 走神　4 睡觉　5 玩手机　6 传纸条", 18, Color("a99ccf"))
+		_text(Vector2(w * 0.5 - 410, y0 + 144), "1 听讲　2 举手　3 走神　4 睡觉　" + ("" if small else "5 玩手机　") + "6 传纸条", 18, Color("a99ccf"))
 	_text(Vector2(w * 0.5 - 410, y0 + 176), "空格 " + ("认真上完这节" if period >= 0 else "等到上课") + "　E 起身离开　鼠标 环顾", 18, Color("a99ccf"))
 
 func _text(at: Vector2, words: String, fs: int, color: Color) -> void:

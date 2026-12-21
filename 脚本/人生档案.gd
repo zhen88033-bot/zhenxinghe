@@ -361,8 +361,9 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 	var effort: float = [1.0, 0.6, 0.2][p["学习"]]
 	# 学业：成绩是在同龄人里的位置，向努力程度对应的目标慢慢靠
 	if school and st not in ["幼儿园"]:
-		var attended: bool = not lived or st != "初中" or s.class_today > 0
-		if lived and st == "初中":
+		var in_class: bool = lived and st in ["小学","初中"]  # 有真教室的学段，亲历那天按上了几节课算
+		var attended: bool = not in_class or s.class_today > 0
+		if in_class:
 			effort = clampf(s.class_today / 6.0, 0.0, 1.0)
 			if s.class_today == 0:
 				s.absent += 1
@@ -374,12 +375,12 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			var mood := 1.0 if s.injury == "" else 0.7
 			for k in SUBJECTS:
 				var target: float = 32.0 + 62.0 * effort + (s.skills[k] - 45.0) * 0.15
-				var rate := 0.006 * mood * (0.0 if lived and st == "初中" else 1.0)
+				var rate := 0.006 * mood * (0.0 if in_class else 1.0)
 				s.skills[k] = clampf(s.skills[k] + (target - s.skills[k]) * rate, 0, 100)
 		if not lived:
 			for m in s.mates: m.f = clampi(m.f + (1 if rng.randf() < 0.04 + s.skills["社交"]*0.0006 else 0), 0, 100)
 	elif school and st == "幼儿园":
-		s.skills["社交"] = minf(100, s.skills["社交"] + 0.02)
+		s.skills["社交"] = minf(100, s.skills["社交"] + (0.05 if lived and s.class_today > 0 else 0.02))
 	# 课余
 	var r: Array = s.risks
 	var g := _age_gain(a)
