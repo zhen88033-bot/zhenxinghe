@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec4 climate;
 // 市区和旷野里的路。UV=(离路中心多远, 沿路走了多远)，UV2=(半宽, 1 单行 0 双向)，顶点色 r=有没有路灯，g=1 是桥的侧面
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float lamp_night;
@@ -21,4 +22,11 @@ void fragment(){
 	float s=x>0.?0.:.5,z=(fract(l/40.+s)-.5)*40.;vec2 e=vec2((hw-1.5-abs(x))/7.5,z/14.);
 	float pool=mix(exp(-dot(e,e)),.42,clamp(fl*.06-.15,0.,1.));
 	EMISSION=(a+.015)*vec3(1.,.60,.28)*(.12+1.25*pool)*COLOR.r*lamp_night;
-	ALBEDO=a;ROUGHNESS=.88;SPECULAR=.25;}
+	float basin=.84*n.x+.16*m.y+.065*smoothstep(.45,.9,abs(x)/hw);
+	float wet=climate.y*(.13+.87*smoothstep(.53,.61,basin));
+	float ice=climate.w*smoothstep(.48,.62,m.x);
+	float snow=climate.w*smoothstep(.35,.74,n.y*.45+.18*m.x+.38*abs(x)/hw);
+	a=mix(a,a*.52+vec3(.009,.014,.023),wet);
+	a=mix(a,vec3(.24,.315,.38),ice*.65);
+	ALBEDO=mix(a,vec3(.67,.74,.81),snow);
+	ROUGHNESS=mix(.88,.06,max(wet,ice)*(1.-snow));SPECULAR=.25+.45*max(wet,ice);}

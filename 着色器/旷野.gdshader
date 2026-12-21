@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform vec4 climate;
 // 村子以外的大地：田、山、城里的地面。田的画法和村子周围是同一套，接得上
 // 顶点色 r=城里 g=山 b=公园
 #include "res://着色器/材质.gdshaderinc"
@@ -20,6 +21,9 @@ void fragment(){
 	vec3 town=mix(pave,grass*.95,smoothstep(.54,.60,m.z*.55+n.w*.45));
 	float c=smoothstep(.25,.6,COLOR.r+(n.x-.5)*.35+(b.x-.5)*.3);
 	a=mix(a,town,c);a=mix(a,grass,COLOR.b);
-	ALBEDO=a;ROUGHNESS=.95;SPECULAR=.15;
+	float snow=climate.w*smoothstep(.42,.92,up)*(.65+.29*m.x);
+	float wet=climate.y*c*smoothstep(.48,.6,t.y*.32+m.x*.68);
+	ALBEDO=mix(a*(1.-wet*.48),vec3(.71,.79,.87),snow);
+	ROUGHNESS=mix(.95,.09,wet);SPECULAR=.15+.5*wet;
 	EMISSION=a*vec3(1.,.62,.32)*.09*c*lamp_night;
 	NORMAL=bump(normalize(NORMAL),VERTEX,h.x*(1.-c)*(1.-COLOR.g),h.y*(1.-c)*(1.-COLOR.g));}

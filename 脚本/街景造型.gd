@@ -55,3 +55,20 @@ static func walker(coat: Color, long_hair: bool) -> Array[Mesh]:
 	leg.tube(Vector3.ZERO,Vector3(0,-0.76,0),0.096,0.067,8,Shaper.CLOTH,DARK,true)
 	leg.ell(Vector3(0,-0.78,-0.055),Vector3(0.085,0.066,0.15),8,5,Shaper.PLAIN,Shaper.C.black)
 	return [s.mesh(),arm.mesh(),leg.mesh()]
+
+static func umbrella(color: Color) -> Mesh:
+	var s := Shaper.new()
+	var pole := Vector3(-.226,0,-.32)
+	var tip := pole+Vector3.UP*2.12
+	s.tube(pole+Vector3.UP*.78,tip,.013,.012,7,Shaper.METAL,DARK,true)
+	for i in 12:
+		var a := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)
+		var b := Vector3.RIGHT.rotated(Vector3.UP,(i+1)*TAU/12)
+		var l := tip+a*.43-Vector3.UP*.09
+		var r := tip+b*.43-Vector3.UP*.09
+		var edge := tip+a*.76-Vector3.UP*.29
+		var paint := color if i%2 else color.lightened(.23)
+		s.quad(tip,l,r,tip,Vector3.UP,Shaper.CLOTH,paint)
+		s.quad(l,edge,tip+b*.76-Vector3.UP*.29,r,Vector3.UP,Shaper.CLOTH,paint)
+		s.tube(l,edge,.009,.006,5,Shaper.PLAIN,DARK)
+	return s.mesh()

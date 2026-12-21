@@ -36,6 +36,8 @@ func run() -> void:
 	var door := current_scene.get_node("东院/大门/大门") as Door
 	var home := p.global_position
 	day.running = false
+	day.date = 9
+	day.preview = 6
 	day.hour = 22.25
 	day.set_moon(123)
 	p.look_to(0.6, -0.3)
@@ -45,6 +47,8 @@ func run() -> void:
 	check(paused and not Saves.read_file(Saves.PATH).is_empty(), "暂停存档")
 	press(ui, KEY_ESCAPE)
 	door.restore_open(false)
+	day.date = 3
+	day.preview = -1
 	day.hour = 7
 	day.set_moon(10)
 	p.global_position += Vector3.UP * 10
@@ -55,6 +59,7 @@ func run() -> void:
 	press(ui, KEY_F9)
 	press(ui, KEY_F9)
 	check(not paused and p.global_position == home and day.hour == 22.25, "位置和时间")
+	check(day.date==9 and day.preview==6 and day.weather_mode==6,"季节和天气")
 	check(absf(day.moon_phase() - 123) < 0.01, "月相")
 	check(door.is_open and not door.get_collision_layer_value(1), "门状态")
 	# 三轮车：停在哪、骑没骑着

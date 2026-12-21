@@ -1,0 +1,174 @@
+extends Node3D
+## 粒子只覆盖观察者附近，浮动原点切换时清空旧发射位置。
+@onready var world: Travel = get_parent()
+@onready var day := world.day_night
+var layers := {}
+var breath: CPUParticles3D
+var bed := AudioStreamPlayer.new()
+var speech := AudioStreamPlayer.new()
+var thunder := AudioStreamPlayer.new()
+var sheltered := false
+var probe := 0.0
+var storm_wait := 3.0
+var rumble := -1.0
+var horn_wait := 9.0
+var train_wait := 27.0
+var vendor_wait := 15.0
+var gust := 0.0
+var last := Vector3.INF
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	for audio in [bed,speech,thunder]: add_child(audio)
+	layers[0] = _layer(205,Vector3(6,-0.7,1),Vector2(.042,.042),Color(1,1,.94,.82))
+	layers[1] = _layer(360,Vector3(14,-1,2),Vector2(.065,.028),Color(.82,.57,.31,.6))
+	layers[3] = _layer(1750,Vector3(2,-19,0),Vector2(.013,.48),Color(.72,.84,.98,.52))
+	layers[5] = _layer(115,Vector3(2,-1.9,.35),Vector2(.085,.14),Color("ef9d26"))
+	layers[6] = _layer(780,Vector3(1,-2.4,.3),Vector2(.049,.049),Color.WHITE)
+	breath = _layer(26,Vector3(0,.13,-.45),Vector2(.18,.14),Color(.94,.98,1,.19))
+	breath.emission_box_extents = Vector3.ONE*.017
+	breath.lifetime = .96
+	breath.local_coords = true
+	breath.spread = 17
+	breath.scale_amount_curve = Curve.new()
+	breath.scale_amount_curve.add_point(Vector2(0,.19))
+	breath.scale_amount_curve.add_point(Vector2(1,1))
+	breath.color_ramp = Gradient.new()
+	breath.color_ramp.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+
+func _layer(count: int, speed: Vector3, size: Vector2, tint: Color) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.amount = count
+	p.lifetime = 1.45 if speed.y < -10 else 3.8
+	p.preprocess = p.lifetime*.75 if count != 26 else 0.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(10,5,10)
+	p.gravity = Vector3.ZERO
+	p.direction = speed.normalized()
+	p.spread = 2 if speed.y < -10 else 14
+	p.initial_velocity_min = speed.length()*.82
+	p.initial_velocity_max = speed.length()
+	p.scale_amount_min = .55
+	p.scale_amount_max = 1.25
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var quad := QuadMesh.new()
+	quad.size = size
+	var mat := StandardMaterial3D.new()
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = tint
+	if speed.y > -10:
+		var texture := GradientTexture2D.new()
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(.5,.5)
+		texture.fill_to = Vector2(1,.5)
+		texture.gradient = Gradient.new()
+		texture.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+		texture.gradient.offsets = PackedFloat32Array([.08 if count == 26 else .69,1])
+		mat.albedo_texture = texture
+		p.angle_min = -180
+		p.angle_max = 180
+		p.angular_velocity_min = -190
+		p.angular_velocity_max = 190
+		p.hue_variation_max = .068 if count == 115 else 0.0
+	quad.material = mat
+	p.mesh = quad
+	add_child(p)
+	return p
+
+func announce() -> void:
+	speech.stream = preload("res://资源/街声/到站.wav")
+	speech.volume_db = -7
+	speech.play()
+
+func _street_sound(clip: AudioStream, pos: Vector3, gain: float) -> void:
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = clip
+	voice.volume_db = gain
+	voice.unit_size = 14
+	voice.max_distance = 155
+	voice.finished.connect(voice.queue_free)
+	add_child(voice)
+	voice.global_position = pos
+	voice.play()
+
+func _physics_process(dt: float) -> void:
+	var cam := world.player.cam
+	var eye := cam.global_position
+	var outside := not day.on_metro and day.dream == 0.0
+	probe -= dt
+	if probe <= 0 or last.distance_to(eye)>15:
+		probe = .25
+		var ray := PhysicsRayQueryParameters3D.create(eye,eye+Vector3.UP*45,1)
+		if world.player.riding: ray.exclude = [world.player.riding.get_rid()]
+		sheltered = not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	var air := outside and not sheltered
+	gust += dt
+	for mode: int in layers:
+		var p: CPUParticles3D = layers[mode]
+		var active := air and day.weather_mode == mode
+		p.visible = active
+		if active:
+			p.local_coords = world.player.riding != null or world.player.flying
+			p.global_position = eye + Vector3(0,3,0)-p.direction*p.initial_velocity_min*p.lifetime*.33
+			if mode in [0,1,5,6]: p.gravity = Vector3(sin(gust*1.6),0,cos(gust*2.1))*.85
+			if not p.emitting or eye.distance_to(last)>15: p.restart()
+		p.emitting = active
+	last = eye
+	breath.visible = air and day.climate.w>0 and not world.player.riding
+	breath.emitting = breath.visible and fmod(gust,3.2)<.83
+	if breath.visible:
+		breath.global_transform = cam.global_transform.translated_local(Vector3(0,-.095,-.16))
+		if world.player.third_person:
+			breath.global_position = world.player.global_position+Vector3.UP*1.55-cam.global_basis.z*.16
+	_sounds(dt,air)
+
+func _sounds(dt: float, air: bool) -> void:
+	var rain := day.sky_state.y>0
+	var loop := preload("res://资源/街声/雨.wav") if rain else preload("res://资源/街声/风.wav")
+	if (rain or day.climate.x>0) and not day.on_metro:
+		bed.volume_db = -16 if air else -31
+		if bed.stream != loop or not bed.playing:
+			bed.stream = loop
+			bed.play()
+	else: bed.stop()
+	if day.flash>0:
+		day.flash = maxf(0,day.flash-dt*6)
+		day.refresh_settings()
+	if rain and not day.on_metro:
+		storm_wait -= dt
+		if storm_wait<=0:
+			storm_wait = rng.randf_range(12,27)
+			rumble = rng.randf_range(.8,2.4)
+			day.flash = .85
+			day.refresh_settings()
+		if rumble>0:
+			rumble -= dt
+			if rumble<=0:
+				thunder.stream = preload("res://资源/街声/雷声.wav")
+				thunder.volume_db = -4 if air else -14
+				thunder.play()
+	else:
+		rumble = -1
+		storm_wait = 3
+	if not air or not world.in_city: return
+	train_wait -= dt
+	if train_wait<=0:
+		train_wait = rng.randf_range(65,125)
+		_street_sound(preload("res://资源/街声/汽笛.wav"),last+Vector3(30,4,-67),-9)
+	horn_wait -= dt
+	if horn_wait<=0:
+		horn_wait = rng.randf_range(12,32)
+		for car in world.get_node("街上").cars:
+			if car.visible and car.global_position.distance_to(last)<85:
+				_street_sound(preload("res://资源/街声/鸣笛.wav"),car.global_position,-10)
+				break
+	if day.hour>=7 and day.hour<19 and not rain and day.sky_state.x==0:
+		vendor_wait -= dt
+		if vendor_wait<=0:
+			vendor_wait = rng.randf_range(45,85)
+			var clip := preload("res://资源/街声/叫卖.wav") if rng.randf()<.5 else preload("res://资源/街声/叫卖二.wav")
+			_street_sound(clip,last+Vector3(rng.randf_range(-16,16),0,-12),-9)

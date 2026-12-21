@@ -1,8 +1,10 @@
 shader_type spatial;
+global uniform vec4 climate;
 // 市区的楼：一个方块画出一栋楼，窗格、楼层都是算出来的。由 工具/市区.gd 批量摆放
 // 实例颜色 = 墙色；实例数据 = (种类, 层高, 随机数, 晚上亮灯的比例)
 // 种类：0 住宅 1 玻璃幕墙 2 临街商铺 3 平房 4 厂房 5 水泥（桥墩） 6 机关、学校、车站
 #include "res://着色器/昼夜.gdshaderinc"
+global uniform vec4 weather_sky;
 global uniform float lamp_night;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
 varying vec3 v_p;
@@ -27,6 +29,7 @@ void fragment(){
 	if(abs(v_n.y)>.4){  // 屋顶
 		if(k==3)a*=.78+.2*step(.5,fract(v_p.x/.4))*clamp(1.-fwidth(v_p.x)*3.,0.,1.);
 		else a=k==4?v_c:mix(vec3(.17,.165,.155),v_c,.25);
+		a=mix(a,vec3(.65,.72,.81),climate.w*.92);
 	}else if(k==5||y>H*1.001){a*=.9;  // 桥墩、楼顶的机房
 		if(y>H*1.02&&H>88.&&k<2)em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H*1.04,y);  // 高楼顶上的红灯
 	}else{
@@ -56,7 +59,14 @@ void fragment(){
 		if(k==2){  // 门头招牌
 			float s=bar(q.y,.70,.95,fw.y)*step(y,fh),c=h21(vec2(floor(u/W*nb),seed*77.+face));
 			vec3 sc=c<.4?vec3(.62,.05,.03):c<.6?vec3(.04,.12,.42):c<.8?vec3(.05,.28,.12):vec3(.55,.36,.06);
-			a=mix(a,sc,s);em+=(sc+.03)*s*2.2*lamp_night*step(.18,city_lights*fract(c*13.)+.1);}
+			float hour=weather_sky.w;
+			float open=smoothstep(6.+c*3.,6.2+c*3.,hour)*(1.-smoothstep(20.+c*3.6,20.2+c*3.6,hour));
+			float shutter=win*step(y,fh)*(1.-open);
+			a=mix(a,vec3(.13,.14,.16)*(.87+.13*cos(y*72.)*(1.-far)),shutter);
+			em*=1.-shutter;
+			a=mix(a,sc,s);
+			float rim=bar(q.y,.72,.743,fw.y)+bar(q.y,.90,.925,fw.y);
+			em+=(sc+.04)*s*(1.9+rim*4.)*lamp_night*open;}
 		if(k==1&&seed>.45){  // 高楼顶上的灯带
 			vec3 lc=seed<.65?vec3(1.,.62,.25):seed<.85?vec3(.35,.55,1.):vec3(1.,.25,.20);
 			em+=lc*1.6*bar(y,H-1.6,H-.7,fwidth(y))*lamp_night*step(.3,city_lights);}

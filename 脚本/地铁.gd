@@ -441,6 +441,7 @@ func _process(dt: float) -> void:
 					Phase.BOARD: depart()
 					Phase.RUN:
 						station = legs[index].end
+						world.get_node("气象").announce()
 						phase = Phase.STOP
 						duration = 8
 						elapsed = 0
