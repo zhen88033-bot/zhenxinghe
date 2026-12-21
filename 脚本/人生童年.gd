@@ -79,11 +79,11 @@ func switch_to(state: String) -> void:
 		"看城市":
 			title = "肩头的呼和浩特"
 			words = "%s托住你的后脑勺，把你抱到窗前。" % who
-			hint = "窗玻璃凉凉的。远处的大青山，像一床蓝被子。"
+			hint = "窗外的楼一栋挨着一栋。耳朵贴在肩头，能听见咚咚的心跳。"
 		"灯火":
-			remember("first_view", "%s抱我看呼和浩特，窗上印着我的小手。" % who)
-			words = "你伸出手，想把那排小灯攥在手心里。"
-			hint = "“够不着呀？”%s笑了，呼出的白雾里印着你的小手。" % who
+			remember("first_view", "%s抱我看呼和浩特，我伸手去抓窗外的光。" % who)
+			words = "你伸出手，想把窗外的光攥在手心里。"
+			hint = "“够不着呀？”%s笑了，把你往怀里拢了拢。" % who
 		"叫人":
 			title = "第一声"
 			words = "你盯着%s的嘴，跟着动了动小嘴。" % who
@@ -119,7 +119,7 @@ func switch_to(state: String) -> void:
 
 func menu() -> void:
 	match scene:
-		"看城市": life.add("伸手够一够灯光", "灯火")
+		"看城市": life.add("伸手够一够", "灯火")
 		"叫人":
 			for name in carers(): life.add("叫%s" % name, name)
 		"学走路","摔倒": life.add("扶好，站起来" if scene == "摔倒" else "松开手，开始", "迈步")
