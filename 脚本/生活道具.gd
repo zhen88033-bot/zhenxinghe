@@ -11,13 +11,7 @@ func _piece(parent: Node3D, at: Vector3, size: Vector3, tint: String, round_shap
 		part.mesh = cylinder
 	else:
 		part.mesh = BoxMesh.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(tint)
-	material.roughness = .62
-	if tint in ["80e6eb","fff3b0"]:
-		material.emission_enabled = true
-		material.emission = Color(tint)
-	part.material_override = material
+	part.material_override = DetailMat.paint(tint,DetailMat.PAINT,false,0.0,1.0 if tint in ["80e6eb","fff3b0"] else 0.0)
 	parent.add_child(part)
 	part.position = at
 	part.scale = size

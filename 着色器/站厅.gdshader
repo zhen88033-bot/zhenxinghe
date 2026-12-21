@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, fog_disabled;
 uniform vec4 paint : source_color;
 uniform bool stone = false;
+global uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
 varying vec3 local_pos;
 varying vec3 facing;
 
@@ -25,5 +26,11 @@ void fragment() {
 		light += 0.18*pow(1.-abs(VIEW.z),2.);
 		light += 0.22*exp(-d*d*4.);
 	}
-	ALBEDO = paint.rgb * light;
+	// 石材地面和墙：大块深浅、细麻点，远处淡掉
+	vec2 uv = abs(facing.y) > .6 ? p : (abs(facing.x) > abs(facing.z) ? local_pos.zy : local_pos.xy);
+	float f = max(fwidth(uv.x), fwidth(uv.y)) + 1e-4;
+	vec4 big = texture(detail_noise, uv*.06+.2), fine = texture(detail_noise, uv*1.3+.5);
+	float wear = (.93 + .12*big.x) * mix(1., .96 + .08*fine.y, clamp(1.4 - f/.04, 0., 1.));
+	if (stone) wear *= .95 + .1*texture(detail_noise, uv*.37).z;
+	ALBEDO = paint.rgb * light * wear;
 }

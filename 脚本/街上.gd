@@ -56,10 +56,7 @@ func signals(near: Array[int], center: Vector2) -> void:
 			builder.box(pole,Vector3(0,3.6,0),Vector3(0.52,1.4,0.3),"18222a")
 			for n in 3:
 				var tint: String = ["20ff91","ffc637","ff3535"][n]
-				var mat := builder.finish(tint)
-				mat.emission_enabled = true
-				mat.emission = Color(tint)
-				builder.box(pole,Vector3(0,3.18+n*0.42,0.17),Vector3(0.32,0.32,0.05),tint)
+				builder.box(pole,Vector3(0,3.18+n*0.42,0.17),Vector3(0.32,0.32,0.05),tint).mesh.material = DetailMat.paint(tint,DetailMat.PAINT,true,1.0)
 			lamps[e] = pole
 	for e in lamps.keys():
 		if not keep.has(e):
