@@ -39,6 +39,13 @@ func go_school() -> void:
 		await physics_frame
 	await frames(30)
 
+## 等幼儿园里玩家自己的演出（滑滑梯、挖沙、哭、上台）演完
+func idle(kg: Node3D) -> void:
+	for i in 900:
+		if not kg.busy: break
+		await physics_frame
+	check(not kg.busy and not p.locked, "演完把操作还给玩家")
+
 func look_at(target: Vector3) -> void:
 	var to := target - p.eye()
 	p.look_to(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
@@ -180,9 +187,54 @@ func run() -> void:
 	p.global_position = kg.to_global(Vector3(18, 0.3, 2.0))
 	await look_at(kg.to_global(Vector3(18, 0.6, 9)))
 	await shot("幼儿园户外")
+	kg._end_grab()
 	var social: float = s.skills["社交"]
 	kg._play(0)
 	check(s.skills["社交"] > social, "和小朋友玩，社交涨了")
+	kg._slide()
+	check(kg.busy and p.locked, "爬上滑梯时锁住操作")
+	for i in 200:
+		if kg.to_local(p.global_position).y > 1.2: break
+		await physics_frame
+	check(kg.to_local(p.global_position).y > 1.2, "爬到了滑梯顶上")
+	await look_at(kg.to_global(Vector3(18, 0.3, 9)))
+	await shot("幼儿园滑梯顶上")
+	await idle(kg)
+	check(p.global_position.distance_to(kg.to_global(kg.SLIDE_END)) < 0.5, "从滑梯上滑下来")
+	var clean: float = p.life.data.needs[4]
+	kg.kids[4][0].position = Vector3(15, 0.06, 9)
+	kg.kids[4][2] = kg.kids[4][0].position
+	p.global_position = kg.to_global(Vector3(16.5, 0.3, 12.0))
+	await frames(3)
+	kg._play_sand()
+	check(p.life.data.needs[4] < clean, "玩沙子弄脏了手")
+	await frames(90)
+	check(kg._castles.size() == 1, "沙坑里堆起一座沙堡")
+	await shot("幼儿园沙坑")
+	await idle(kg)
+	kg.kids[2][1].f = 68
+	kg.kids[2][1].erase("好")
+	kg._play(2)
+	check(s.memories.any(func(m): return "第一个好朋友" in m[1] or "好朋友" in m[1]), "结识了第一批朋友，记进人生记事")
+	kg.start_grab(1)
+	check(kg.kids[1][4].label.begins_with("把") and kg.teacher_spot.label.begins_with("告诉"), "小朋友抢了玩具：能抢回来，也能告诉老师")
+	check(kg._acts.has(kg.kids[1][0]), "抢玩具的小朋友跑过来抢了就跑")
+	await frames(60)
+	await shot("幼儿园抢玩具")
+	var f: int = kg.kids[1][1].f
+	kg._teacher_talk()
+	check(kg._grab == -1 and kg.kids[1][1].f > f, "老师让他还了玩具，还说了对不起")
+	kg.start_grab(3)
+	f = kg.kids[3][1].f
+	kg._play(3)
+	check(kg._grab == -1 and kg.kids[3][1].f < f, "自己抢回来，关系变差了")
+	await idle(kg)
+	p.global_position = kg.to_global(Vector3(1.2, 0.3, 0))
+	await frames(3)
+	kg._cry()
+	check(s.memories.any(func(m): return "哭着找" in m[1]), "在园门口哭着找妈妈")
+	check(kg._acts.has(kg.teacher), "老师跑过来蹲下哄你")
+	await idle(kg)
 	p.global_position = kg.to_global(Vector3(-3, 0.3, 0))
 	await frames(5)
 	check(kg.inside(), "溜出园门被老师领回来")
@@ -199,6 +251,49 @@ func run() -> void:
 		if life.at_home() and not p.locked: break
 		await physics_frame
 	check(life.at_home(), "四点半家长接回了家")
+	# 生病请假
+	day.date += 1
+	while not Story.school_day(day.date): day.date += 1
+	s.last = day.date - 1
+	s.injury = "发烧"
+	s.heal = 3.0
+	day.hour = 7.6
+	life.open()
+	check(life.actions.has("请假") and not life.actions.has("上学"), "发烧了，菜单里是请假不是上学")
+	life.run("请假")
+	check(life.at_home() and kg.leave_day == day.date, "请了假在家歇着")
+	check(s.memories.any(func(m): return "请了假" in m[1]), "请假记进人生记事")
+	s.injury = ""
+	s.heal = 0.0
+	# 六一表演
+	while not Story.children_day(day.date): day.date += 1
+	var june := Time.get_date_dict_from_unix_time(day.date * 86400)
+	check((june.month == 6 and june.day == 1) or (june.month == 5 and june.weekday == 5), "六一赶上周末就提前到周五")
+	s.born = day.date - int(4.6 * 365.25)
+	s.last = day.date - 1
+	day.hour = 8.9
+	life._restored()
+	p.global_position = kg.to_global(Vector3(16, 0.3, 3.0))
+	await frames(10)
+	day.hour = 9.2
+	await frames(10)
+	check(kg.activity == "六一" and kg.parents.size() == 7 and kg.parents[0].visible, "六一上午操场上演节目，家长来看")
+	await look_at(kg.to_global(Vector3(17, 0.8, 7)))
+	await shot("幼儿园六一")
+	kg._perform()
+	check(s.memories.any(func(m): return "六一儿童节在幼儿园" in m[1]), "上台表演记进人生记事")
+	await frames(150)
+	await shot("幼儿园六一上台")
+	await idle(kg)
+	check(kg.to_local(p.global_position).distance_to(Vector3(16.4, 0.06, 6.6)) < 0.3, "走到台前表演")
+	check(Time.get_ticks_msec() * 0.001 < kg._clap_until, "演完台下鼓掌")
+	day.hour = 11.05
+	await frames(10)
+	check(kg.activity == "午饭" and not kg.parents[0].visible, "演完吃午饭，家长走了")
+	day.hour = 16.55
+	for i in 400:
+		if life.at_home() and not p.locked: break
+		await physics_frame
 	# 7 岁上小学二年级
 	day.date += 1
 	while not Story.school_day(day.date): day.date += 1
