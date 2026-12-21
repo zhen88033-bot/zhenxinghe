@@ -8,6 +8,7 @@ const Story := preload("res://脚本/人生档案.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const FONT := preload("res://资源/字体.tres")
+const Look := preload("res://脚本/界面样式.gd")
 const ROOM := Transform3D(Basis(Vector3.UP, PI), Vector3(15, 1.51, -71))
 const MODES := ["听讲","举手","走神","睡觉","玩手机","传纸条"]
 const SMALL_NAMES := {"理科":"科学", "文科":"道德与法治"}
@@ -35,6 +36,7 @@ var mid := -6.0            # 讲台、黑板正对的那一排
 var depth := 12.5          # 教室进深
 var room := Node3D.new()
 var ui := Control.new()
+var _bold := Look.bold()
 var mates: Array = []      # [Actor, 档案, 座位号]
 var teacher: Actor
 var teacher_info := {}
@@ -645,26 +647,29 @@ func _answer(i: int) -> void:
 # ---------------------------------------------------------------- 画面
 
 func _draw_ui() -> void:
+	# 课桌上的一张作业纸：墨字，老师在看你时用窗花红提醒。
 	var w := ui.size.x
-	var y0 := ui.size.y - 210
-	ui.draw_rect(Rect2(Vector2(w * 0.5 - 430, y0), Vector2(860, 196)), Color("120f1dd8"))
+	var y0 := ui.size.y - 214
+	var x := w * 0.5 - 404
+	Look.slip(ui, Rect2(Vector2(w * 0.5 - 430, y0), Vector2(860, 196)))
 	var t: Dictionary = teacher_info
 	var head := "课间休息" if period < 0 else "第 %d 节  %s课  ·  %s（%s）" % [period + 1, sub_label(subject_of(period)), t.get("n", ""), Story.TEACHER_TYPES[t.get("t", 1)]]
 	var state := "" if period < 0 else ("老师背对着大家写板书" if _teacher_state == "板书" else "老师正看着大家")
-	_text(Vector2(w * 0.5 - 410, y0 + 34), head, 22, Color("ffd593"))
-	_text(Vector2(w * 0.5 + 120, y0 + 34), state, 19, Color("ff9d7a") if _teacher_state == "讲课" and period >= 0 else Color("9fe3c7"))
+	_text(Vector2(x, y0 + 34), head, 22, Look.INK, _bold)
+	_text(Vector2(w * 0.5 + 120, y0 + 34), state, 19, Look.RED if _teacher_state == "讲课" and period >= 0 else Look.BLUE)
+	ui.draw_line(Vector2(x, y0 + 48), Vector2(w * 0.5 + 404, y0 + 48), Look.WORN, 1.5)
 	var me := "罚站中" if standing else mode
-	_text(Vector2(w * 0.5 - 410, y0 + 70), "你：%s　精力 %d　心情 %d　%s %d" % [me, life.player.life.data.needs[3], life.player.life.data.needs[5],
-		sub_label(subject_of(period)) if period >= 0 else "学业", story().skills[subject_of(period)] if period >= 0 else int(Story.avg_study(story()))], 19, Color("ece6f6"))
+	_text(Vector2(x, y0 + 78), "你：%s　精力 %d　心情 %d　%s %d" % [me, life.player.life.data.needs[3], life.player.life.data.needs[5],
+		sub_label(subject_of(period)) if period >= 0 else "学业", story().skills[subject_of(period)] if period >= 0 else int(Story.avg_study(story()))], 19, Look.INK)
 	if not question.is_empty() and question.me:
-		_text(Vector2(w * 0.5 - 410, y0 + 108), question.text, 21, Color("ffe8a8"))
+		_text(Vector2(x, y0 + 112), question.text, 21, Look.RED, _bold)
 		var opts := ""
 		for i in question.options.size(): opts += "%d  %s　　" % [i + 1, question.options[i]]
-		_text(Vector2(w * 0.5 - 410, y0 + 144), opts, 20, Color("ffe8a8"))
+		_text(Vector2(x, y0 + 146), opts, 20, Look.BLUE)
 	else:
-		if _say_t > 0: _text(Vector2(w * 0.5 - 410, y0 + 108), _say, 19, Color("c9bdf0"))
-		_text(Vector2(w * 0.5 - 410, y0 + 144), "1 听讲　2 举手　3 走神　4 睡觉　" + ("" if small else "5 玩手机　") + "6 传纸条", 18, Color("a99ccf"))
-	_text(Vector2(w * 0.5 - 410, y0 + 176), "空格 " + ("认真上完这节" if period >= 0 else "等到上课") + "　E 起身离开　鼠标 环顾", 18, Color("a99ccf"))
+		if _say_t > 0: _text(Vector2(x, y0 + 112), _say, 19, Look.BLUE)
+		_text(Vector2(x, y0 + 146), "1 听讲　2 举手　3 走神　4 睡觉　" + ("" if small else "5 玩手机　") + "6 传纸条", 18, Look.MUTED)
+	_text(Vector2(x, y0 + 178), "空格 " + ("认真上完这节" if period >= 0 else "等到上课") + "　E 起身离开　鼠标 环顾", 18, Look.MUTED)
 
-func _text(at: Vector2, words: String, fs: int, color: Color) -> void:
-	ui.draw_string(FONT, at, words, HORIZONTAL_ALIGNMENT_LEFT, 840, fs, color)
+func _text(at: Vector2, words: String, fs: int, color: Color, font: Font = FONT) -> void:
+	ui.draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, 820, fs, color)

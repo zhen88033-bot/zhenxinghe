@@ -1,6 +1,7 @@
 extends Control
 ## 站牌、车站和行程使用市区局部坐标。只在查询路网和导航时转换到村庄坐标。
 const Models := preload("res://脚本/交通设施.gd")
+const Look := preload("res://脚本/界面样式.gd")
 const GARAGE := Vector3(213,0.18,-127)
 const AIR := Vector3(12950,0.16,-3870)
 const WEST := Vector3(-185,0.16,-1030)
@@ -61,41 +62,42 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	camera.far = 12000
 	camera.current = false
 	build_stops()
-	shade.color = Color("061425b8")
+	theme = Look.THEME
+	shade.color = Look.SHADE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	shade.add_child(center)
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("102738")
-	style.set_corner_radius_all(22)
-	style.set_content_margin_all(22)
-	panel.add_theme_stylebox_override("panel",style)
+	panel.theme_type_variation = &"KangPanel"
 	center.add_child(panel)
 	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation",12)
 	panel.add_child(layout)
 	var heading := Label.new()
-	heading.text = "青城出行     /     呼和浩特"
-	heading.add_theme_color_override("font_color",Color("77e9ce"))
+	heading.text = "青城出行　/　呼和浩特"
+	heading.add_theme_font_override("font",Look.bold())
 	heading.add_theme_font_size_override("font_size",26)
 	layout.add_child(heading)
+	var rule := HSeparator.new()
+	rule.add_theme_stylebox_override("separator",_rule())
+	layout.add_child(rule)
 	layout.add_child(scroll)
 	scroll.add_child(list)
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation",7)
-	var back := Button.new()
+	list.add_theme_constant_override("separation",8)
+	var back := Look.enamel(Button.new(),19)
 	back.text = "关闭     P"
 	back.custom_minimum_size.y = 48
 	back.pressed.connect(close)
 	layout.add_child(back)
 	add_child(status)
+	Look.enamel(status,20,22)
 	status.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	status.grow_horizontal = GROW_DIRECTION_BOTH
 	status.grow_vertical = GROW_DIRECTION_BEGIN
 	status.offset_bottom = -36
-	status.add_theme_font_size_override("font_size",22)
 	status.pressed.connect(skip)
 
 func flat(p: Vector3) -> Vector2:
@@ -104,20 +106,21 @@ func flat(p: Vector3) -> Vector2:
 func here() -> Vector3:
 	return world.city.to_local(world.player.global_position)
 
+func _rule() -> StyleBoxLine:
+	var line := StyleBoxLine.new()
+	line.color = Look.WORN
+	line.thickness = 2
+	return line
+
 func action(words: String, callback: Callable) -> void:
-	var button := Button.new()
+	var button := Look.enamel(Button.new(),19)
 	button.text = words
-	button.custom_minimum_size.y = 48
-	button.add_theme_font_size_override("font_size",19)
+	button.custom_minimum_size.y = 46
 	button.pressed.connect(callback)
 	list.add_child(button)
 
 func section(words: String) -> void:
-	var label := Label.new()
-	label.text = words
-	label.add_theme_color_override("font_color",Color("ffcf83"))
-	label.add_theme_font_size_override("font_size",18)
-	list.add_child(label)
+	list.add_child(Look.section(words,Look.BLUE))
 
 func reset_list() -> void:
 	for child in list.get_children():
