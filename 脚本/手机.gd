@@ -2,6 +2,12 @@ extends Control
 const CityLife := preload("res://脚本/城市生活.gd")
 const Profile := preload("res://脚本/市民档案.gd")
 const FONT := preload("res://资源/字体.tres")
+const THEME := preload("res://资源/界面主题.tres")
+const PAPER := Color("efe6d2")
+const INK := Color("23201c")
+const MUTED := Color("5c5347")
+const RED := Color("b8322a")
+const BLUE := Color("1f3e7a")
 const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包"]
 const LESSONS := ["地理课  ·  扎达盖河流经呼和浩特","交通课  ·  新华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
 var city := CityLife.new()
@@ -19,6 +25,8 @@ var casting := false
 var bite := 0
 var deadline := 0
 var avatar: TextureRect
+var seals := Control.new()  # 首页每个应用前面的一方印章，画在按钮上面
+var bold := FontVariation.new()
 var d: Dictionary:
 	get: return world.player.life.data
 var a: Dictionary:
@@ -31,17 +39,16 @@ func setup(map: Control) -> void:
 	city.setup(map)
 	hide()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	theme = THEME
+	bold.base_font = FONT
+	bold.variation_embolden = 0.9
 	for i in 12:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
-		b.add_theme_font_override("font",FONT)
 		b.add_theme_font_size_override("font_size",20)
 		b.size = Vector2(305,64)
-		for state in ["normal","pressed","hover","disabled"]:
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(15)
-			style.bg_color = Color({"normal":"20465b" if i<10 else "185b5c","hover":"35737b","pressed":"428f85","disabled":"182e40"}[state])
-			b.add_theme_stylebox_override(state,style)
+		if i == 11: b.add_theme_color_override("font_color",RED)
+		_indent(b,18)
 		add_child(b)
 		buttons.append(b)
 		b.pressed.connect(press.bind(i))
@@ -50,6 +57,10 @@ func setup(map: Control) -> void:
 	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	avatar.size = Vector2(620,310)
 	add_child(avatar)
+	seals.mouse_filter = MOUSE_FILTER_IGNORE
+	seals.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	seals.draw.connect(_seals)
+	add_child(seals)
 	resized.connect(layout)
 	layout()
 
@@ -74,22 +85,57 @@ func close() -> void:
 	avatar.texture = null
 	hud._pause(false)
 
-func line_at(x: float,y: float,words: String,fs := 19, color := Color("e9f4f8")) -> void:
-	draw_string(FONT,origin+Vector2(x,y),words,HORIZONTAL_ALIGNMENT_LEFT,630,fs,color)
+## 搪瓷牌的左边距：首页给印章留位，其余页窄一些。暂时不能点的只褪色，不磕角。
+var _styles := {}
+func _indent(b: Button, left: int) -> void:
+	if not _styles.has(left):
+		var group := {}
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
+			style.content_margin_left = left
+			if state == "disabled": style.chipped = false
+			group[state] = style
+		_styles[left] = group
+	for state in _styles[left]: b.add_theme_stylebox_override(state,_styles[left][state])
+
+func line_at(x: float,y: float,words: String,fs := 19, color := INK, font: Font = FONT) -> void:
+	draw_string(font,origin+Vector2(x,y),words,HORIZONTAL_ALIGNMENT_LEFT,630,fs,color)
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color("05132394"))
-	var card := StyleBoxFlat.new()
-	card.set_corner_radius_all(32)
-	card.bg_color = Color("102637fa")
-	card.set_border_width_all(2)
-	card.border_color = Color("4b7885")
-	draw_style_box(card,Rect2(origin,Vector2(690,756)))
-	line_at(34,47,"青 城    /    "+world.day_night.clock()+"     ·     第 %d 天" % (1+floori(a.hours/24)),18,Color("77dec9"))
-	line_at(492,48,"¥ %d" % d.cash,23,Color("ffd593"))
-	line_at(32,102,page if page else "星河生活",32)
-	for i in info.split("\n").size(): line_at(34,139+i*29,info.split("\n")[i],18)
-	line_at(34,615,note if note else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,Color("ffd593"))
+	draw_rect(Rect2(Vector2.ZERO,size),Color(INK,0.55))
+	# 黑色机身，里面一块麻纸屏。
+	var body := StyleBoxFlat.new()
+	body.set_corner_radius_all(46)
+	body.bg_color = Color("1a1a1c")
+	body.set_border_width_all(2)
+	body.border_color = Color("3a3a3e")
+	draw_style_box(body,Rect2(origin-Vector2(16,16),Vector2(722,788)))
+	var screen := StyleBoxFlat.new()
+	screen.set_corner_radius_all(32)
+	screen.bg_color = PAPER
+	draw_style_box(screen,Rect2(origin,Vector2(690,756)))
+	line_at(34,46,"青城  ·  "+world.day_night.clock()+"  ·  生活第 %d 天" % (1+floori(a.hours/24)),17,MUTED)
+	line_at(560,50,"¥ %d" % d.cash,26,INK,bold)
+	draw_line(origin+Vector2(28,66),origin+Vector2(662,66),INK,1.5)
+	line_at(32,108,page if page else "星河生活",32,INK,bold)
+	for i in info.split("\n").size(): line_at(34,142+i*29,info.split("\n")[i],18)
+	line_at(34,615,note if note else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,RED if note else MUTED)
+
+func _seals() -> void:
+	if page != "" or casting: return
+	for i in APPS.size():
+		var b := buttons[i]
+		if not b.visible: continue
+		var box := Rect2(b.position+Vector2(14,(b.size.y-4-44)/2),Vector2(44,44))
+		var fade := 1.0 if not b.disabled else 0.45
+		var white := (i + floori(i / 2.0)) % 2 == 0  # 白文红底白字、朱文红框红字，棋盘式交错像一页印谱
+		if white: seals.draw_rect(box,Color(RED,fade))
+		else:
+			seals.draw_rect(box,PAPER)
+			seals.draw_rect(box.grow(-1.5),Color(RED,fade),false,3)
+		var name: String = APPS[i]
+		for j in 2:
+			seals.draw_string(bold,box.position+Vector2(0,20+j*19),name[j],HORIZONTAL_ALIGNMENT_CENTER,44,17,Color(PAPER if white else RED,fade))
 
 func add(label: String, code: String, ok := true) -> void:
 	var b := buttons[actions.size()]
@@ -226,7 +272,12 @@ func refresh() -> void:
 	buttons[10].text = "返回首页" if page else "拍照"
 	buttons[11].show()
 	buttons[11].text = "收起手机"
+	var home := page == "" and not casting
+	for i in 10:
+		buttons[i].alignment = HORIZONTAL_ALIGNMENT_LEFT if home else HORIZONTAL_ALIGNMENT_CENTER
+		_indent(buttons[i],74 if home else 18)
 	queue_redraw()
+	seals.queue_redraw()
 
 func pay(job: String) -> int:
 	return (135 if job=="广场店员" else 165)+(60 if a.exam==2 else 0)
