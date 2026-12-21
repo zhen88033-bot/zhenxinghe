@@ -12,6 +12,7 @@ signal flow_changed(on: bool)  ## 按 T 停住或接着走
 @export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
 @export var running := true  ## 时间走不走
 @export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
+var locked_time := false  ## 人生里时间不能停、不能拨，天气不能换
 @export_range(-66, 66) var latitude := 40.84  ## 呼和浩特的纬度，北纬
 @export_range(-180, 180) var longitude := 111.75  ## 呼和浩特的经度，东经：比北京时间的 120 度靠西，正午约在 12:33
 @export var altitude := 1050.0  ## 呼和浩特的海拔，米：气压只有海边的九成，日出日落时大气把太阳抬得少一些
@@ -290,6 +291,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if performing or on_metro or dream_transition or not e.pressed or e.echo: return
 	if dream > 0:
 		if e.physical_keycode in [KEY_T, KEY_X, KEY_Z]: notice.emit("梦里没有时辰")
+	elif locked_time and e.physical_keycode in [KEY_T, KEY_X, KEY_Z, KEY_F6, KEY_F7]:
+		notice.emit("人生里时间照常走，天气随季节")
 	elif e.physical_keycode in [KEY_F6, KEY_F7]:
 		cycle_weather(e.physical_keycode == KEY_F6)
 	elif e.physical_keycode == KEY_T:
@@ -303,7 +306,7 @@ func _process(dt: float) -> void:
 	if performing or on_metro or dream_transition or dream > 0:
 		_scrubbing = false
 		return _refresh_probes(dt)
-	var turn := touch_turn + float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
+	var turn := 0.0 if locked_time else touch_turn + float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 	_scrubbing = turn != 0
 	if _scrubbing:
 		hour += turn * scrub_speed * dt

@@ -56,7 +56,7 @@ func setup(ui: CanvasLayer) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
-	_base = {"cam":player._cam_y, "walk":player.walk_speed, "run":player.run_speed, "jump":player.jump_speed}
+	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
 	for i in 16:
 		var b := Button.new()
@@ -129,6 +129,7 @@ func _go_home(words: String) -> void:
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
 	var on := active()
+	hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on
 	if not on:
@@ -146,9 +147,9 @@ func _restored() -> void:
 
 func _reset_body() -> void:
 	player._cam_y = _base.cam
-	player.walk_speed = _base.walk
-	player.run_speed = _base.run
-	player.jump_speed = _base.jump
+	player.walk_speed = hud.settings.eff.walk
+	player.run_speed = hud.settings.eff.run
+	player.jump_speed = hud.settings.eff.jump
 	player._avatar.scale = Vector3.ONE
 
 ## 身高、视线、步速随年龄变；婴儿只能爬，老人走得慢，伤病跑不动
@@ -157,9 +158,10 @@ func _apply_age() -> void:
 	var h := Story.height(s, now())
 	var k := h / 1.7
 	player._cam_y = _base.cam * k
-	player.walk_speed = _base.walk * clampf(0.45 + 0.6 * k, 0.5, 1.0)
-	player.run_speed = _base.run * clampf(k, 0.5, 1.0)
-	player.jump_speed = _base.jump * clampf(k, 0.4, 1.0)
+	var base: Dictionary = hud.settings.eff  # 人生里锁成默认值
+	player.walk_speed = base.walk * clampf(0.45 + 0.6 * k, 0.5, 1.0)
+	player.run_speed = base.run * clampf(k, 0.5, 1.0)
+	player.jump_speed = base.jump * clampf(k, 0.4, 1.0)
 	if a < 1.2:  # 爬
 		player._cam_y = 0.32
 		player.walk_speed = 0.55

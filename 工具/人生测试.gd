@@ -90,6 +90,23 @@ func run() -> void:
 	check(ui.travel.in_city and life.at_home(), "出生后在城里的家")
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
+	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
+	var st = ui.settings
+	check(st.life_lock and ui.day_night.locked_time and ui.day_night.running, "人生里锁住影响平衡的设置")
+	var hunger0 = st.v.hunger
+	st.change("hunger", 200)
+	check(st.v.hunger == hunger0 and st.eff.hunger == 100 and p.life.preferences.hunger == 100, "人生里改不了饱腹消耗")
+	st.change("running", false)
+	check(ui.day_night.running, "人生里停不了时间")
+	st.change("fov", 80)
+	check(is_equal_approx(p.walk_speed, 0.55), "改别的操控项不会冲掉婴儿的爬速")
+	st.change("fov", st._defaults.fov)
+	st.set_life_lock(false)
+	st.change("walk", 3.5)
+	check(is_equal_approx(p.walk_speed, 3.5), "自由探索照旧能调步速")
+	st.change("walk", st._defaults.walk)
+	life._restored()
+	check(st.life_lock and is_equal_approx(p.walk_speed, 0.55), "回到人生又锁住")
 	life._curtain = 0.0
 	await shot("婴儿")
 	# 过日子

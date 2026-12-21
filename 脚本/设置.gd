@@ -15,6 +15,9 @@ const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weat
 	"Thunder":"thunder", "Street":"street", "Announcements":"speech", "Metro":"metro", "Actions":"actions"}
 const DESKTOP_ONLY := ["fullscreen", "vsync", "taa", "ao", "ao_strength", "volume_fog", "volume_density",
 	"ssil", "ssr", "window_size", "borderless", "always_top", "pause_background", "background_mute", "mouse_use", "wheel_reverse", "map_scroll", "auto_run"]
+## 人生里锁成默认值的项：速度、需求、车损、时间和天气都关系到平衡。自由探索照旧能调
+const LIFE_LOCKED := ["walk", "run", "jump", "fly", "boost", "hunger", "thirst", "energy", "hygiene", "mood",
+	"health_loss", "recovery", "rest", "fuel_rate", "wear", "damage", "running", "minutes", "scrub", "season", "weather"]
 const WINDOWS := [Vector2i.ZERO, Vector2i(960,540), Vector2i(1280,720), Vector2i(1600,900), Vector2i(1920,1080), Vector2i(2560,1440)]
 # 备用键只使用没有游戏快捷键的物理键，保留原按键及指南。
 const ALT_KEYS := [KEY_NONE, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0,
@@ -214,6 +217,8 @@ const PAGES := {
 var _background := false
 var _defaults := {}
 var v := {}
+var eff := {}  ## 实际生效的值：人生里 LIFE_LOCKED 换成默认值，其余同 v
+var life_lock := false
 var panel := ColorRect.new()
 var stats := Label.new()
 var dot := Panel.new()
@@ -256,6 +261,7 @@ func _ready() -> void:
 			else:
 				if not (value is float or value is int) or not is_finite(value): value = _defaults[key]
 				v[key] = clampi(int(value), 0, spec[2].size()-1) if spec.size() == 3 else clampf(value, spec[2], spec[3])
+	_refresh_eff()
 	_bind_keys()
 	add_child(_save)
 	_save.one_shot = true
@@ -291,7 +297,9 @@ func bind_world(p: Player, d: DayNight) -> void:
 	day.flow_changed.connect(func(on): change("running", on))
 	# 滚轮能调到每秒 1500 米，这里只记住起飞时用得上的部分，不去改正在飞的速度
 	player.speed_changed.connect(func(speed):
+		if life_lock: return
 		v.fly = minf(speed, PAGES["操控"].fly[3])
+		_refresh_eff()
 		_sync("fly")
 		_save.start(0.35))
 	_apply_sound()
@@ -349,20 +357,21 @@ func _apply_world(page := "") -> void:
 	if not day: return
 	if page == "":
 		player.secondary_keys = _secondary
-		player.preferences = v
+		player.preferences = eff
 		player.third_person = v.third
-		player.life.preferences = v
+		player.life.preferences = eff
 	if page == "" or page == "操控":
 		player.base_fov = v.fov
 		player.cam.fov = v.fov
 		player.mouse_sense = 0.00215 * v.sense / 100.0
 		player.invert_y = v.invert
 		player.bob_scale = v.bob / 100.0
-		player.walk_speed = v.walk
-		player.run_speed = v.run
-		player.jump_speed = v.jump
-		if page == "": player.fly_speed = v.fly
-		player.boost = v.boost
+		if not life_lock:  # 人生里步速、起跳按年龄算，由 人生.gd 摆
+			player.walk_speed = eff.walk
+			player.run_speed = eff.run
+			player.jump_speed = eff.jump
+		if page == "": player.fly_speed = eff.fly
+		player.boost = eff.boost
 	if page == "" or page == "光影":
 		var env := day.world.environment
 		env.ssao_enabled = v.ao and not mobile()
@@ -388,9 +397,9 @@ func _apply_world(page := "") -> void:
 		day.set_shadow_reach(v.distance)
 		day.lamp_scale = v.lamp / 100.0
 	if page == "" or page == "昼夜":
-		day.running = v.running
-		day.day_minutes = v.minutes
-		day.scrub_speed = v.scrub
+		day.running = eff.running
+		day.day_minutes = eff.minutes
+		day.scrub_speed = eff.scrub
 		day.night_ambient = v.ambient / 100.0
 		day.night_starlight = v.star / 100.0
 		day.night_moonlight = v.moonlight / 100.0
@@ -406,8 +415,8 @@ func _set_moon() -> void:
 ## 季节跟着眼下的日期走（F6 换季、时间流过都会变）；没进村时不能调
 func _sync_season() -> void:
 	if not _rows.has("season"): return
-	_rows.season[0].disabled = day == null
-	_rows.weather[0].disabled = day == null
+	_rows.season[0].disabled = day == null or life_lock
+	_rows.weather[0].disabled = day == null or life_lock
 	if day:
 		v.season = day.quarter()
 		v.weather = day.preview + 1
@@ -427,7 +436,28 @@ func _bind_keys() -> void:
 			continue
 		_secondary[code] = PRIMARY[name_key]
 
+## 人生开始或结束时调用：锁住或放开 LIFE_LOCKED 里的项
+func set_life_lock(on: bool) -> void:
+	life_lock = on
+	_refresh_eff()
+	if day:
+		day.locked_time = on
+		if on and day.preview != -1:  # 人生里天气照季节自然变
+			day.preview = -1
+			_sync_season()
+		_apply_world()
+	if player: player.fly_speed = eff.fly
+	for key in LIFE_LOCKED: _sync(key)
+	_sync_season()
+
+func _refresh_eff() -> void:
+	for key in v: eff[key] = _defaults[key] if life_lock and key in LIFE_LOCKED and key not in SESSION else v[key]
+
 func change(key: String, value: Variant) -> void:
+	if life_lock and key in LIFE_LOCKED:
+		if panel.visible: tell("人生里这一项固定为默认值")
+		_sync(key)
+		return
 	if key in PRIMARY and value != 0:
 		for old in PRIMARY:
 			if old != key and v[old] == value:
@@ -438,6 +468,7 @@ func change(key: String, value: Variant) -> void:
 	if key in PRIMARY:
 		_bind_keys()
 		tell("备用键已更新，原按键仍可用")
+	_refresh_eff()
 	_sync(key)
 	if key in ["fps", "ms", "corner", "arrival", "start"]: pass
 	elif key == "season":
@@ -462,7 +493,7 @@ func change(key: String, value: Variant) -> void:
 	elif key in PAGES["显示"]: _apply_display(key in ["fullscreen", "window_size"])
 	elif key in PAGES["声音"]: _apply_sound()
 	elif key in PAGES["操控"]:
-		if key == "fly" and player: player.fly_speed = value
+		if key == "fly" and player: player.fly_speed = eff.fly
 		_apply_world("操控")
 	elif key in PAGES["光影"]: _apply_world("光影")
 	elif key in PAGES["昼夜"]: _apply_world("昼夜")
@@ -745,29 +776,33 @@ func _add_row(parent: Control, key: String, spec: Array) -> void:
 func _sync(key: String) -> void:
 	if not _rows.has(key): return
 	var row: Array = _rows[key]
-	row[3].disabled = v[key] == _defaults[key]
+	var locked := life_lock and key in LIFE_LOCKED
+	row[3].disabled = locked or v[key] == _defaults[key]
 	row[3].modulate.a = 0.55 if row[3].disabled else 1.0  # 已是默认值时淡一些
 	match row[2].size():
 		2:
-			row[0].text = "开启" if v[key] else "关闭"
+			var on: bool = eff[key]
+			row[0].disabled = locked
+			row[0].text = "开启" if on else "关闭"
 			for state in _on:
-				if v[key]: row[0].add_theme_stylebox_override(state, _on[state])
+				if on: row[0].add_theme_stylebox_override(state, _on[state])
 				else: row[0].remove_theme_stylebox_override(state)
 			for c in ["font_color", "font_focus_color"]:
-				if v[key]: row[0].add_theme_color_override(c, SLIP)
+				if on: row[0].add_theme_color_override(c, SLIP)
 				else: row[0].remove_theme_color_override(c)
 		3: row[0].select(v[key])
 		_:
-			row[0].set_value_no_signal(v[key])
+			row[0].editable = not locked
+			row[0].set_value_no_signal(eff[key])
 			if key == "arrival":
 				row[1].text = "%02d:%02d" % [int(v[key] / 60.0), int(v[key]) % 60]
 				return
-			row[1].text = (("%.2f" if row[2][4] == 0.25 else "%.1f" if row[2][4] < 1 else "%d") % v[key]) + row[2][5]
+			row[1].text = (("%.2f" if row[2][4] == 0.25 else "%.1f" if row[2][4] < 1 else "%d") % eff[key]) + row[2][5]
 
 func _reset_page() -> void:
 	var page: Dictionary = PAGES[_tabs.get_tab_title(_tabs.current_tab)]
 	for key in page:
-		if key in SESSION or not _rows[key][0].get_parent().visible or v[key] == _defaults[key]: continue
+		if key in SESSION or (life_lock and key in LIFE_LOCKED) or not _rows[key][0].get_parent().visible or v[key] == _defaults[key]: continue
 		change(key, _defaults[key])
 
 func open_menu(guide := false) -> void:
@@ -777,6 +812,7 @@ func open_menu(guide := false) -> void:
 	_sync_season()
 	_status.text = "已暂停  ·  设置自动保存" if mobile() else "已暂停  ·  F1 操作指南"
 	if not day: _status.text = "设置自动保存  ·  场景选项进村后生效"
+	elif life_lock: _status.text += "  ·  人生里速度、需求、车损、时间和天气固定为默认值"
 	_update_stats()
 
 func tell(message: String) -> void:
