@@ -122,6 +122,48 @@ func run() -> void:
 	check(st.life_lock and is_equal_approx(p.walk_speed, 0.55), "回到人生又锁住")
 	life._curtain = 0.0
 	await shot("婴儿")
+	var book = life.childhood
+	var original: Dictionary = life.s.duplicate(true)
+	life.s.away = [true,true]
+	life._first_view(life.s)
+	check(paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
+	life.run("灯火")
+	await shot("肩头的城市")
+	life.run("")
+	check(book.next_scene() == "相伴", "未满八个月不催叫人")
+	life.s.born -= 265
+	life.s.away = [false,true]
+	life.run("童年")
+	check(book.scene == "叫人" and "爸爸" in life.actions and "妈妈" not in life.actions, "第一次叫在家的大人")
+	life.run("爸爸")
+	life.run("")
+	life.s.born -= 110
+	life.run("童年")
+	life.run("迈步")
+	book._process(1.3)
+	check(book.scene == "摔倒" and book.cry.playing, "漏拍跌坐哭泣")
+	await shot("跌坐")
+	life.run("迈步")
+	book._process(book.BEAT)
+	book.key(KEY_D)
+	check(book.scene == "摔倒" and not life.s.has("first_steps"), "错脚也会摔倒")
+	for attempt in 2:
+		life.run("迈步" if attempt == 0 else "学走路")
+		if attempt == 1: life.run("迈步")
+		for j in 4:
+			book._process(book.BEAT)
+			if attempt == 0: book.key(KEY_A if j%2 == 0 else KEY_D)
+			else: life.run("左脚" if j%2 == 0 else "右脚")
+		check(book.scene == "抱住" and p.walk_speed > 0.55, "四步走到怀里，提前学会走路")
+	check(life.s.memories.size() == original.memories.size()+3 and Story.valid(life.s), "三次第一次只记一次")
+	life.close()
+	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == "爸爸", "童年记事随存档保留")
+	life.s.born -= 730
+	life.open()
+	check("童年" not in life.actions, "三岁进入幼儿园")
+	life.close()
+	p.life.data.story = original
+	life._restored()
 	# 过日子
 	var age0: float = life.years()
 	life.open()
