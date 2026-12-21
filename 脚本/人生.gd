@@ -12,7 +12,7 @@ const PRIMARY := "新城区光华小学"
 const GARDEN := "祥泰幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
-const GOLD := Color("ffd593")
+const Look := preload("res://脚本/界面样式.gd")
 const WEEK := "日一二三四五六"
 const WEALTH := ["紧巴巴","普通","宽裕"]
 
@@ -43,6 +43,9 @@ var _curtain_text := ""
 var _sign_t := 0.0
 var _busy := false
 var childhood := preload("res://脚本/人生童年.gd").new()
+var _bold := Look.bold()
+var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
+var _height := 800.0
 
 var s: Dictionary:
 	get: return player.life.data.get("story", {})
@@ -72,18 +75,12 @@ func setup(ui: CanvasLayer) -> void:
 	add_child(childhood)
 	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
+	theme = Look.THEME
 	for i in 16:
-		var b := Button.new()
+		var b := Look.enamel(Button.new())
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_override("font", FONT)
-		b.add_theme_font_size_override("font_size", 19)
-		b.size = Vector2(352, 52)
+		b.size = Vector2(352, 50)
 		b.clip_text = true
-		for state in ["normal","pressed","hover","disabled"]:
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(14)
-			style.bg_color = Color({"normal":"3b3354","hover":"5a4c7c","pressed":"6f5f98","disabled":"262236"}[state])
-			b.add_theme_stylebox_override(state, style)
 		add_child(b)
 		buttons.append(b)
 		b.pressed.connect(press.bind(i))
@@ -509,11 +506,10 @@ func close() -> void:
 	hud._pause(false)
 
 func _layout() -> void:
-	_origin = (size - Vector2(780, 800)) * 0.5
+	_origin = ((size - Vector2(780, _height)) * 0.5).round()
 	childhood.position = _origin + Vector2(30,90)
-	var row := 540 if page == "童年" else 420
 	for i in buttons.size():
-		buttons[i].position = _origin + Vector2(30 + (i % 2) * 370, row + floori(i / 2.0) * 60)
+		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
 
 func add(label: String, code: String, ok := true) -> void:
 	if actions.size() >= buttons.size(): return
@@ -567,7 +563,6 @@ func run(code: String) -> void:
 				refresh()
 
 func refresh() -> void:
-	_layout()
 	childhood.visible = page == "童年"
 	actions.clear()
 	for b in buttons: b.hide()
@@ -604,43 +599,52 @@ func refresh() -> void:
 			if st == "待业": add("找工作", "找工作", adult)
 			add("体检  ¥80", "体检", adult and player.life.data.cash >= 80)
 			add("收起  Tab", "收起")
+	_top = 530 if page == "童年" else 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
+	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
+	_layout()
 	queue_redraw()
 
-func _line(x: float, y: float, words: String, fs := 19, color := Color("ece6f6")) -> void:
-	draw_string(FONT, _origin + Vector2(x, y), words, HORIZONTAL_ALIGNMENT_LEFT, 720, fs, color)
+func _line(x: float, y: float, words: String, fs := 19, color := Look.INK, font: Font = FONT) -> void:
+	draw_string(font, _origin + Vector2(x, y), words, HORIZONTAL_ALIGNMENT_LEFT, 720, fs, color)
 
 func _draw() -> void:
 	if _curtain > 0 and not opened:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.02, 0.05, _curtain))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, _curtain))
 		var lines := _curtain_text.split("\n")
 		for i in lines.size():
 			var w := FONT.get_string_size(lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-			draw_string(FONT, Vector2((size.x - w) / 2, size.y * 0.32 + i * 46), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(GOLD, _curtain))
+			draw_string(FONT, Vector2((size.x - w) / 2, size.y * 0.32 + i * 46), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(Look.NIGHT_TEXT, _curtain))
 		return
 	if not opened: return
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0a081499"))
-	var card := StyleBoxFlat.new()
-	card.set_corner_radius_all(30)
-	card.bg_color = Color("191428f6")
-	card.set_border_width_all(2)
-	card.border_color = Color("6a5b8e")
-	draw_style_box(card, Rect2(_origin, Vector2(780, 800)))
+	draw_rect(Rect2(Vector2.ZERO, size), Look.SHADE)
+	draw_style_box(Look.kang(day.quarter()), Rect2(_origin, Vector2(780, _height)))
+	Look.tag(self, _origin + Vector2(390, 0), "一 生" if page == "回顾" else "人 生", _bold)
 	if page == "童年":
-		_line(30,60,childhood.title,30,GOLD)
-		_line(30,451,childhood.words,22)
-		_line(30,494,childhood.hint,19,GOLD)
+		_line(36,66,childhood.title,30,Look.INK,_bold)
+		_line(36,451,childhood.words,22)
+		_line(36,494,childhood.hint,19,Look.BLUE)
 		return
 	var a := years()
 	var st := stage()
 	var date := Time.get_date_dict_from_unix_time(day.date * 86400)
-	_line(30, 46, "%s  星期%s  %s" % [Story.date_text(day.date), WEEK[date.weekday], "上学日" if Story.school_day(day.date) else "休息"], 18, Color("b9a6ea"))
-	_line(560, 46, "¥ %d" % player.life.data.cash, 22, GOLD)
+	_line(36, 50, "%s  星期%s  %s" % [Story.date_text(day.date), WEEK[date.weekday], "上学日" if Story.school_day(day.date) else "休息"], 18, Look.MUTED)
+	_line(600, 50, "¥ %d" % player.life.data.cash, 26, Look.INK, _bold)
 	var title := "%s　%d 岁%s" % [s.name, int(a), (" %d 个月" % int(fmod(a, 1.0) * 12)) if a < 6 else ""]
-	_line(30, 96, title, 32)
+	_line(36, 100, title, 32, Look.INK, _bold)
 	var where := Story.school_of(st)
 	var grade := Story.grade(s, now())
-	_line(30, 130, "%s　%s%s" % [st, where, ("　" + grade) if grade else "", ], 20, Color("d8cdf2"))
+	_line(36, 134, "%s　%s%s" % [st, where, ("　" + grade) if grade else "", ], 20, Look.BLUE)
+	draw_line(_origin + Vector2(36, 150), _origin + Vector2(744, 150), Look.WORN, 1.5)
+	var lines := _lines()
+	for i in lines.size():
+		var epitaph := page == "回顾" and i == 1
+		_line(36, 184 + i * 29, lines[i], 21 if epitaph else 18, Look.RED if epitaph else Look.INK, _bold if epitaph else FONT)
+
+## 面板正文，每页几行字；refresh 按行数摆按钮，_draw 照着画。
+func _lines() -> Array[String]:
 	var lines: Array[String] = []
+	var a := years()
+	var st := stage()
 	match page:
 		"报告":
 			lines = report.slice(-11)
@@ -682,8 +686,7 @@ func _draw() -> void:
 			var signs := Story.symptoms(s)
 			if not signs.is_empty(): lines.append("最近　" + signs[0])
 			if s.pending: lines.append("等你决定：%s" % s.pending)
-	for i in lines.size():
-		_line(30, 176 + i * 29, lines[i], 18 if page != "回顾" or i != 1 else 21, GOLD if page == "回顾" and i == 1 else Color("ece6f6"))
+	return lines
 
 # ---------------------------------------------------------------- 一生回顾
 
