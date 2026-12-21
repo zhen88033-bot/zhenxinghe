@@ -96,6 +96,9 @@ func prompt() -> String:
 func use() -> void:
 	var p := get_tree().get_first_node_in_group("玩家") as Player
 	if p == null or p.riding: return
+	if not p.can_drive:
+		p.notice.emit("还没到能开车的年纪，可以按 O 坐车")
+		return
 	mount(p)
 	var dream := get_tree().get_first_node_in_group("枕河") as Dream
 	lamp = dream == null or dream.day_night.sun_height < 2.0  # 天黑了顺手开灯

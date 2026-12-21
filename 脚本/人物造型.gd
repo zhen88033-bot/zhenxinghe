@@ -32,7 +32,7 @@ func form(rows: Array, color: Color, count := 12) -> void:
 		prev = points
 		normals = next
 
-func head(skin: Color, hair: Color, long_hair: bool, hero: bool) -> void:
+func head(skin: Color, hair: Color, long_hair: bool, hero: bool, hat := true) -> void:
 	tube(Vector3.UP*1.32,Vector3.UP*1.51,.076,.067,10,PLAIN,skin,true)
 	form([[1.401,.018,.03,-.07],[1.422,.077,.085,-.053],[1.477,.123,.123,-.032],
 		[1.535,.146,.141,-.024],[1.62,.15,.146,-.018],[1.7,.119,.116,0],[1.74,.012,.01,0]],skin,20)
@@ -57,7 +57,7 @@ func head(skin: Color, hair: Color, long_hair: bool, hero: bool) -> void:
 		pop()
 	if long_hair:
 		ell(Vector3(0,1.48,.102),Vector3(.161,.207,.096),12,7,PLAIN,hair)
-	if hero:
+	if hero and hat:
 		var wool := Color("233c55")
 		form([[1.636,.17,.183,0],[1.705,.176,.183,.005],[1.777,.144,.154,.018],[1.817,.083,.086,.033],[1.824,.001,.001,.04]],wool,24)
 		form([[1.624,.162,.17,0],[1.631,.183,.193,0],[1.688,.184,.195,0],[1.7,.169,.179,0]],Color("345571"),24)

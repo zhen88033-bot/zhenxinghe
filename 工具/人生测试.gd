@@ -1,0 +1,193 @@
+extends SceneTree
+## 人生模式：投胎、长大、过日子、上课、分流、存档、一生回顾。
+## 用法（APPDATA 指向 .godot/test/roaming，不碰真存档）：
+## $env:APPDATA="$PWD\.godot\test\roaming"; Godot --headless --fixed-fps 60 --script res://工具/人生测试.gd
+## 去掉 --headless 会在 .godot/人生截图/ 存几张图。
+const Story := preload("res://脚本/人生档案.gd")
+const Saves := preload("res://脚本/存档.gd")
+var fails := 0
+var ui
+var life
+var p: Player
+var shots := DisplayServer.get_name() != "headless"
+
+func _initialize() -> void:
+	OS.set_environment("DREAM_TEST", "1")
+	run.call_deferred()
+
+func check(value: bool, label: String) -> void:
+	print(("通过  " if value else "失败  ") + label)
+	if not value:
+		push_error(label)
+		fails += 1
+
+func frames(n: int) -> void:
+	for i in n: await physics_frame
+
+func shot(title: String) -> void:
+	if not shots: return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute("res://.godot/人生截图")
+	root.get_texture().get_image().save_png("res://.godot/人生截图/%s.png" % title)
+
+func logic() -> void:
+	var s := Story.born(7, 20800)
+	check(Story.valid(s), "出生档案合法")
+	check(Story.stage(s, 20800) == "婴儿", "刚出生是婴儿")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var d := 20800
+	var stages := {}
+	while s.alive and d < 20800 + 365 * 100:
+		d += 1
+		Story.live_day(s, d, rng, false)
+		stages[Story.stage(s, d)] = true
+		if s.pending != "":
+			var ch := Story.choices(s, d)
+			check(not ch.is_empty(), "%s 有路可选" % s.pending)
+			for c in ch:
+				if c[2] and not c[1].ends_with("复读"):
+					Story.choose(s, c[1], d, rng)
+					break
+	for st in ["婴儿","幼儿","幼儿园","小学","初中"]:
+		check(stages.has(st), "经历了" + st)
+	check(not s.alive, "一生会走完")
+	check(Story.valid(s), "走完一生的档案仍合法")
+	check(s.memories.size() >= 5, "留下了人生记事")
+	# 坏习惯会攒出隐患
+	var a := Story.born(9, 20800)
+	var b := Story.born(9, 20800)
+	b.plan["饮食"] = 2
+	b.plan["作息"] = 2
+	for i in 365 * 30:
+		Story.live_day(a, 20800 + i, rng, false)
+		Story.live_day(b, 20800 + i, rng, false)
+		a.alive = true
+		b.alive = true
+		a.pending = ""
+		b.pending = ""
+	check(b.risks[0] + b.risks[1] > a.risks[0] + a.risks[1] + 20, "重口熬夜攒下更多隐患")
+
+func run() -> void:
+	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
+		print("请把 APPDATA 指向 .godot/test/roaming 再跑，免得碰到真存档")
+		quit(2)
+		return
+	logic()
+	Saves.fresh_life = true
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	ui = current_scene.get_node("界面")
+	p = ui.player
+	life = ui.life_story
+	await frames(30)
+	for i in 400:
+		if life.active() and not p.locked: break
+		await physics_frame
+	await frames(60)
+	check(life.active(), "开始一生")
+	check(ui.travel.in_city and life.at_home(), "出生后在城里的家")
+	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
+	check(life.stage() == "婴儿", "婴儿阶段")
+	life._curtain = 0.0
+	await shot("婴儿")
+	# 过日子
+	var age0: float = life.years()
+	life.open()
+	await process_frame
+	check(life.opened and paused, "Tab 面板打开")
+	await shot("人生面板")
+	life.run("过日子")
+	for i in 400:
+		if not life._busy: break
+		await physics_frame
+	check(life.years() > age0 + 0.1, "过日子长大了")
+	check(life.opened and life.page == "报告", "过日子带回报告")
+	await shot("过日子报告")
+	life.close()
+	await frames(10)
+	var mom: Node3D = life.family[1]
+	var to := mom.global_position + Vector3.UP * 0.9 - p.eye()
+	p.look_to(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+	await frames(5)
+	check(mom.visible == Story.at_home(life.s, 1), "妈妈在家才看得见（%s）" % Story.family_of(life.s))
+	await shot("爸妈")
+	# 存档读档
+	check(Saves.save_game(current_scene, ui.dream, ui.travel), "存档")
+	var saved := Saves.read_file(Saves.PATH)
+	check(saved.get("life", {}).has("story"), "存档里有人生")
+	# 长到 12 岁，去上初中
+	var s: Dictionary = life.s
+	var day: DayNight = ui.day_night
+	while not Story.school_day(day.date): day.date += 1
+	s.born = day.date - int(12.3 * 365.25)
+	s.last = day.date - 1
+	day.hour = 7.6
+	life._restored()
+	await frames(5)
+	check(life.stage() == "初中", "12 岁上初中")
+	check(not s.mates.is_empty(), "有一班同学")
+	check(life._gap() == 45, "上学的年纪每隔一阵亲历一天")
+	life.open()
+	life.run("上学")
+	for i in 400:
+		if not p.locked and not life.opened: break
+		await physics_frame
+	await frames(30)
+	var room: Node3D = life.classroom
+	check(room.enabled, "教室挂出来了")
+	day.hour = 7.95
+	for i in 60:
+		if not room.mates.is_empty(): break
+		await physics_frame
+	check(room.mates.size() == 17, "17 个同学坐在教室里")
+	room.sit()
+	await frames(5)
+	check(room.seated and p.locked, "坐到座位上")
+	day.hour = 8.02
+	await frames(10)
+	check(room.period == 0 and room.teacher != null, "第一节课，老师来了")
+	var sub: String = room.subject_of(0)
+	var before: float = s.skills[sub]
+	await frames(240)
+	check(s.skills[sub] > before, "听讲涨了%s" % sub)
+	await shot("上课")
+	room.key(KEY_4)
+	check(room.mode == "睡觉", "趴下睡觉")
+	room.key(KEY_2)
+	check(room.mode == "听讲" and room.hand_t > 0, "举手")
+	room._ask()
+	if room.question.me:
+		room.key(KEY_1 + room.question.answer)
+		check(room.question.is_empty(), "回答了老师的问题")
+	room.key(KEY_SPACE)
+	await frames(5)
+	check(s.class_today >= 1, "上完一节记出勤")
+	room.key(KEY_E)
+	await frames(5)
+	check(not room.seated and not p.locked, "起身离开座位")
+	# 中考分流
+	s.pending = "中考"
+	s.score = 600
+	life.open()
+	life.run("路口")
+	check(life.actions.has("选高中"), "中考 600 分可以上普高")
+	life.run("选高中")
+	check(s.track == "高中" and s.edu == "初中", "进了高中")
+	life.close()
+	await frames(5)
+	check(not room.enabled, "上了高中，初中教室收起来")
+	# 一生走完
+	Story._die(s, day.date, "测试")
+	life._after([], true)
+	await frames(3)
+	check(life.page == "回顾" and life.opened, "一生回顾")
+	await shot("一生回顾")
+	life.run("投胎")
+	for i in 400:
+		if life.active() and life.s.alive and not p.locked: break
+		await physics_frame
+	check(life.s.alive and life.stage() == "婴儿", "重新投胎")
+	print("人生测试完成，失败 %d 项" % fails)
+	quit(1 if fails else 0)

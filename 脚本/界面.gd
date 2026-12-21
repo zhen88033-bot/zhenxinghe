@@ -21,6 +21,7 @@ var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
 var atlas := preload("res://脚本/地图.gd").new()
+var life_story: Control  ## 人生模式，Tab 打开
 var _sample_age := 0.0
 var _showing_skip := false
 
@@ -50,6 +51,9 @@ func _ready() -> void:
 		if settings.mobile(): add_child(preload("res://脚本/触屏.gd").new())
 		add_child(phone)
 		phone.setup.call_deferred(atlas)
+		life_story = preload("res://脚本/人生.gd").new()
+		add_child(life_story)
+		life_story.setup(self)
 	else:
 		phone.free()
 		daily.free()
@@ -131,6 +135,9 @@ func _help(sec: float) -> void:
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
 		keys["O"] = "救援停车" if player.riding else "出行"
 	if travel: keys["N"] = "地图"
+	if life_story and life_story.active():
+		for k in ["F","G","P"]: keys.erase(k)
+		keys["Tab"] = "人生"
 	keys["F1"] = "指南"
 	keys["Esc"] = "设置"
 	$按键.set_items(keys)
@@ -256,6 +263,9 @@ func open_daily() -> void:
 	daily.show_menu(true)
 
 func _input(e: InputEvent) -> void:
+	if life_story and life_story.handle(e):
+		get_viewport().set_input_as_handled()
+		return
 	if travel and e is InputEventKey and e.pressed and not e.echo:
 		if transport.visible and not transport.riding:
 			if e.physical_keycode in [KEY_O,KEY_ESCAPE]: transport.close()

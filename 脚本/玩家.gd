@@ -28,6 +28,8 @@ var base_fov := 72.0
 
 var life := preload("res://脚本/生存.gd").new()
 var third_person := false
+var can_fly := true  ## 人生模式里不能飞
+var can_drive := true  ## 人生模式里不满 18 岁不能开车
 var _avatar := preload("res://脚本/旅人.gd").new()
 var _camera_probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 0.0
@@ -87,7 +89,9 @@ func _unhandled_input(e: InputEvent) -> void:
 					_free_look_left = preferences.get("delay", 1.2)
 					target = null
 					notice.emit("第三人称" if third_person else "第一人称")
-			KEY_F: if riding == null: set_flying(not flying)
+			KEY_F:
+				if not can_fly and not flying: notice.emit("人不会飞")
+				elif riding == null: set_flying(not flying)
 			KEY_E:
 				if target: target.use()
 				elif riding: riding.leave()

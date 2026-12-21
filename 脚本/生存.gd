@@ -7,6 +7,7 @@ signal message(words: String)
 const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
 const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
 const Citizen := preload("res://脚本/市民档案.gd")
+const Story := preload("res://脚本/人生档案.gd")
 const INITIAL := {"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
@@ -15,6 +16,7 @@ var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
+	if d is Dictionary and d.has("story") and not Story.valid(d.story): return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false

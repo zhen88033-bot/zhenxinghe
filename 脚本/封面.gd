@@ -8,6 +8,7 @@ var settings := preload("res://脚本/设置.gd").new()
 var _loading := false
 var _resume: Button
 var _setup: Button
+var _life: Button
 var _broken := false
 var _items: Array[Button] = []
 var _selected: Button
@@ -31,6 +32,10 @@ func _ready() -> void:
 		$存档.text = "存档和备份均不可用" if _broken else _summary(data)
 		$存档.show()
 	$进入.pressed.connect(_enter)
+	_life = $进入.duplicate(0)
+	_life.text = "开始一生"
+	add_child(_life)
+	_life.pressed.connect(_enter.bind(false, true))
 	_setup = $进入.duplicate(0)
 	_setup.text = "设置"
 	add_child(_setup)
@@ -39,6 +44,7 @@ func _ready() -> void:
 		settings.open_menu())
 	settings.closed.connect(_enable.bind(true))
 	_items.append($进入)
+	_items.append(_life)
 	_items.append(_setup)
 	for i in _items.size():
 		var b := _items[i]
@@ -51,6 +57,10 @@ func _ready() -> void:
 	_enable(true)
 
 func _summary(d: Dictionary) -> String:
+	var story: Dictionary = d.get("life", {}).get("story", {})
+	if not story.is_empty():
+		var years: float = (DayNight.from_legacy(int(d.get("date", 3))) + d.hour / 24.0 - story.born) / 365.25
+		return "人生　·　%s　·　%d 岁" % [story.name, int(years)] if story.alive else "人生　·　%s 的一生已经走完" % story.name
 	var place := "呼和浩特" if d.in_city else "布袋沟村"
 	if not d.in_city and Vector2(d.position.x, d.position.z).length() > 1500: place = "旷野"
 	if d.pillow: return "梦里的布袋沟　·　点醒来" if settings.mobile() else "梦里的布袋沟　·　R 醒来"
@@ -85,16 +95,17 @@ func _ornaments() -> void:
 		art.draw_colored_polygon(star, GOLD)
 		art.draw_arc(center, 15, 0, TAU, 44, Color(GOLD, 0.46), 1, true)
 
-func _enter(resume := false) -> void:
+func _enter(resume := false, life := false) -> void:
 	if _loading: return
 	if ResourceLoader.load_threaded_request(VILLAGE) != OK: return _fail()
 	Saves.pending = resume
+	Saves.fresh_life = life
 	_loading = true
 	_enable(false)
 	for b in _items: b.hide()
 	$存档.hide()
 	$按键.hide()
-	$状态.text = "正在读取存档…" if resume else "正在走进村子…"
+	$状态.text = "正在读取存档…" if resume else ("正在投胎…" if life else "正在走进村子…")
 	$状态.show()
 	$进度.value = 0
 	$进度.show()
@@ -118,6 +129,7 @@ func _process(dt: float) -> void:
 
 func _fail() -> void:
 	Saves.pending = false
+	Saves.fresh_life = false
 	set_process(true)
 	_loading = false
 	for b in _items: b.show()
