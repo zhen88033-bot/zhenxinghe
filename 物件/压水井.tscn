@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_压水井.res" id="1_r47wr"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wsuww"]
+size = Vector3(0.24, 1, 0.24000001)
+
+[node name="压水井" type="MeshInstance3D" unique_id=1812164612]
+mesh = ExtResource("1_r47wr")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=897461215]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1788154302]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -0.15)
+shape = SubResource("BoxShape3D_wsuww")

@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_鸡窝.res" id="1_lgg8m"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cnn3s"]
+size = Vector3(1.4, 0.88, 0.9)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_qxgwo"]
+size = Vector3(1.64, 0.1, 1.2165525)
+
+[node name="鸡窝" type="MeshInstance3D" unique_id=27259771]
+mesh = ExtResource("1_lgg8m")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1213737109]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=1712992090]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.33999997, 0)
+shape = SubResource("BoxShape3D_cnn3s")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="碰撞" unique_id=880876576]
+transform = Transform3D(1, 0, 0, 0, 0.9863939, -0.16439898, 0, 0.16439898, 0.9863939, 0, 0.85068035, 0.011780032)
+shape = SubResource("BoxShape3D_qxgwo")

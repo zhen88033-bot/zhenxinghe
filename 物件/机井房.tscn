@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_机井房.res" id="1_8yxc1"]
+[ext_resource type="SystemFont" path="res://资源/字体.tres" id="2_81uf3"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mgvis"]
+size = Vector3(2.6, 2.7, 2.4)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_axpqn"]
+size = Vector3(2.84, 0.16000009, 2.64)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_obpg7"]
+size = Vector3(1.2, 0.45, 1.0500001)
+
+[node name="机井房" type="MeshInstance3D" unique_id=1830962295]
+mesh = ExtResource("1_8yxc1")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=882646588]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=680343582]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+shape = SubResource("BoxShape3D_mgvis")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="碰撞" unique_id=542447242]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.58, 0)
+shape = SubResource("BoxShape3D_axpqn")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="碰撞" unique_id=1332552640]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.15, 0.125, 0.575)
+shape = SubResource("BoxShape3D_obpg7")
+
+[node name="字" type="Label3D" parent="." unique_id=1683298570]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 1.212)
+pixel_size = 0.004
+shaded = true
+double_sided = false
+modulate = Color(0.7019608, 0.14901961, 0.11764706, 1)
+text = "机井"
+font = ExtResource("2_81uf3")
+font_size = 96
+outline_size = 0

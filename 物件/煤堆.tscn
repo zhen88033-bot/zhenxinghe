@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_煤堆.res" id="1_clrxe"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3hoq5"]
+size = Vector3(1.3, 0.42, 1.3)
+
+[node name="煤堆" type="MeshInstance3D" unique_id=1488998434]
+mesh = ExtResource("1_clrxe")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1450911792]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=349229171]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21, 0)
+shape = SubResource("BoxShape3D_3hoq5")
