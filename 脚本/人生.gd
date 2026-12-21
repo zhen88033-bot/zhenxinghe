@@ -42,6 +42,7 @@ var _curtain := 0.0
 var _curtain_text := ""
 var _sign_t := 0.0
 var _busy := false
+var childhood := preload("res://脚本/人生童年.gd").new()
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
 var _height := 800.0
@@ -70,6 +71,8 @@ func setup(ui: CanvasLayer) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
+	childhood.life = self
+	add_child(childhood)
 	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
 	theme = Look.THEME
@@ -129,7 +132,13 @@ func start_life(seed: int) -> void:
 	var tw := create_tween()
 	tw.tween_interval(3.2)
 	tw.tween_property(self, "_curtain", 0.0, 1.6)
+	tw.tween_callback(_first_view.bind(st))
 	hud.say("你还小，只能慢慢爬。按 Tab 打开人生面板过日子", 6)
+
+func _first_view(newborn: Dictionary) -> void:
+	if opened or get_tree().paused or _busy or hud._midway(): return
+	if active() and is_same(s, newborn) and s.alive and years() < 3 and not s.has("first_view"):
+		childhood.begin()
 
 func _go_home(words: String) -> void:
 	var gate := Marker3D.new()
@@ -179,7 +188,7 @@ func _apply_age() -> void:
 	player.walk_speed = base.walk * clampf(0.45 + 0.6 * k, 0.5, 1.0)
 	player.run_speed = base.run * clampf(k, 0.5, 1.0)
 	player.jump_speed = base.jump * clampf(k, 0.4, 1.0)
-	if a < 1.2:  # 爬
+	if a < 1.2 and not s.has("first_steps"):  # 爬
 		player._cam_y = 0.32
 		player.walk_speed = 0.55
 		player.run_speed = 0.8
@@ -232,9 +241,10 @@ func _talk(i: int) -> void:
 	var a := years()
 	var st := stage()
 	var line := ""
-	if a < 1.2: line = "%s把你抱起来转了一圈，你咯咯直笑" % who
-	elif a < 3: line = "%s：来，叫%s！" % [who, who]
-	elif s.injury != "": line = "%s：好好歇着，%s快点好起来" % [who, s.injury]
+	if a < 3:
+		childhood.begin(who)
+		return
+	if s.injury != "": line = "%s：好好歇着，%s快点好起来" % [who, s.injury]
 	elif s.pending != "": line = "%s：这条路你自己想清楚，我们都支持你" % who
 	elif Story.studying(st):
 		if s.absent >= 3 and i == 0: line = "爸爸：老师又打电话来了，你是不是又逃课了？"
@@ -467,6 +477,7 @@ func handle(e: InputEvent) -> bool:
 	if page == "回顾" and opened: return true
 	if opened:
 		if e.physical_keycode in [KEY_TAB, KEY_ESCAPE]: close()
+		elif page == "童年": childhood.key(e.physical_keycode)
 		return true
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
@@ -488,6 +499,7 @@ func open() -> void:
 
 func close() -> void:
 	if not opened: return
+	childhood.finish()
 	opened = false
 	if page != "回顾": page = ""
 	hide()
@@ -495,6 +507,7 @@ func close() -> void:
 
 func _layout() -> void:
 	_origin = ((size - Vector2(780, _height)) * 0.5).round()
+	childhood.position = _origin + Vector2(30,90)
 	for i in buttons.size():
 		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
 
@@ -512,7 +525,11 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
+	if page == "童年":
+		childhood.act(code)
+		return
 	match code:
+		"童年": childhood.begin()
 		"过日子": pass_days()
 		"上学": go_school()
 		"回家": go_home()
@@ -546,12 +563,15 @@ func run(code: String) -> void:
 				refresh()
 
 func refresh() -> void:
+	childhood.visible = page == "童年"
 	actions.clear()
 	for b in buttons: b.hide()
 	var a := years()
 	var st := stage()
 	var adult := a >= 16
 	match page:
+		"童年":
+			childhood.menu()
 		"方针":
 			for key in Story.PLANS:
 				if key == "烟酒" and not adult: continue
@@ -569,6 +589,7 @@ func refresh() -> void:
 		_:
 			if s.pending != "": add("做决定：%s" % s.pending, "路口")
 			add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
+			if a < 3: add("小时候  ·  " + childhood.next_scene(), "童年")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
@@ -578,7 +599,7 @@ func refresh() -> void:
 			if st == "待业": add("找工作", "找工作", adult)
 			add("体检  ¥80", "体检", adult and player.life.data.cash >= 80)
 			add("收起  Tab", "收起")
-	_top = 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
+	_top = 530 if page == "童年" else 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
 	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
 	_layout()
 	queue_redraw()
@@ -598,6 +619,11 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Look.SHADE)
 	draw_style_box(Look.kang(day.quarter()), Rect2(_origin, Vector2(780, _height)))
 	Look.tag(self, _origin + Vector2(390, 0), "一 生" if page == "回顾" else "人 生", _bold)
+	if page == "童年":
+		_line(36,66,childhood.title,30,Look.INK,_bold)
+		_line(36,451,childhood.words,22)
+		_line(36,494,childhood.hint,19,Look.BLUE)
+		return
 	var a := years()
 	var st := stage()
 	var date := Time.get_date_dict_from_unix_time(day.date * 86400)
