@@ -3,10 +3,15 @@
 [ext_resource type="SystemFont" path="res://资源/字体.tres" id="1_body"]
 [ext_resource type="Script" path="res://脚本/搪瓷牌.gd" id="2_enamel"]
 [ext_resource type="Script" path="res://脚本/炕围框.gd" id="3_kang"]
+[ext_resource type="FontFile" path="res://资源/庆科黄油体.ttf" id="4_sign"]
 
-[sub_resource type="SystemFont" id="sign"]
-font_names = PackedStringArray("ZCOOL QingKe HuangYou", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC")
+[sub_resource type="SystemFont" id="sign_fallback"]
+font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC")
 font_weight = 700
+
+[sub_resource type="FontVariation" id="sign"]
+base_font = ExtResource("4_sign")
+fallbacks = Array[Font]([SubResource("sign_fallback")])
 
 [sub_resource type="StyleBox" id="enamel"]
 content_margin_left = 52.0
@@ -110,7 +115,7 @@ Button/colors/font_focus_color = Color(0.969, 0.957, 0.925, 1)
 Button/colors/font_hover_color = Color(0.969, 0.957, 0.925, 1)
 Button/colors/font_hover_pressed_color = Color(0.969, 0.957, 0.925, 1)
 Button/colors/font_pressed_color = Color(0.969, 0.957, 0.925, 1)
-Button/font_sizes/font_size = 26
+Button/font_sizes/font_size = 28
 Button/fonts/font = SubResource("sign")
 Button/styles/disabled = SubResource("enamel_off")
 Button/styles/focus = SubResource("enamel_on")
