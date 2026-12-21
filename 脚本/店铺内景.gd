@@ -81,11 +81,11 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 		box(art,Vector3(5.3,1.8,0),Vector3(0.1,1.7,2.5),INK)
 		box(art,Vector3(5.23,1.8,0),Vector3(0.05,1.45,2.25),"5697ae")
 		box(art,Vector3(5.19,2.1,0.5),Vector3(0.04,0.45,0.45),"ffcf73")
-	if title in ["医院","饭店","火车站","银行","酒店","网吧"]:
+	if title in ["便民药房","饭店","火车站","银行","酒店","网吧"]:
 		for side in [-1,1]:
 			box(room,Vector3(4.7*side,0.32,1),Vector3(1,0.55,3),tint,true)
 			box(room,Vector3(5.1*side,0.78,1),Vector3(0.2,0.8,3),OAK,true)
-	if title == "医院":
+	if title == "便民药房":
 		for size in [Vector3(0.3,1.2,0.1),Vector3(1.2,0.3,0.1)]:
 			box(room,Vector3(-3.4,1.8,5.25),size,"ea534c")
 	if title in ["便利店","超市","商场","加油站"]:

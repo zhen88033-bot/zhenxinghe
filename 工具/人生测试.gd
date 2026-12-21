@@ -100,7 +100,11 @@ func run() -> void:
 		await physics_frame
 	await frames(60)
 	check(life.active(), "开始一生")
-	check(ui.travel.in_city and life.at_home(), "出生后在城里的家")
+	check(ui.travel.in_city and p.global_position.distance_to(life.hospital.birth.global_position)<1, "出生在附属医院产房")
+	await frames(120)
+	life.hospital._use("产房")
+	await frames(180)
+	check(life.at_home(),"从产房出院回家")
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
 	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
@@ -132,7 +136,7 @@ func run() -> void:
 	for i in 400:
 		if not life._busy: break
 		await physics_frame
-	check(life.years() > age0 + 0.1, "过日子长大了")
+	check(life.years() > age0 and (life.years() > age0 + 0.1 or life.s.injury != ""), "过日子长大，生病时提前停下")
 	check(life.opened and life.page == "报告", "过日子带回报告")
 	await shot("过日子报告")
 	life.close()
