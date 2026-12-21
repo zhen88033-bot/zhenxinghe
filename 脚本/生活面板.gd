@@ -96,6 +96,7 @@ func _locate() -> void:
 	var p := world.player
 	var here := atlas.flat(world.where())
 	home = world.house != null and world.in_city and world.house.at_home(p.global_position)
+	if world.in_city and world.birth_home and world.birth_home.contains(p.global_position): home = true
 	if not world.in_city:
 		var yard := world.get_parent().get_node("东院") as Node3D
 		var local := yard.to_local(p.global_position)
@@ -255,7 +256,7 @@ func _draw() -> void:
 		_text(center+Vector2(36,206),place,BLUE)
 		draw_line(center+Vector2(36,534),center+Vector2(744,534),INK,1.5)
 		_text(center+Vector2(36,564),("点「吃饭」「喝水」随时吃喝" if touch else "按 1 吃便当，按 2 喝水") + "。对准灶台做饭，对准外卖柜接单、交付。",BLUE,17)
-		_text(center+Vector2(36,602),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",RED if feedback else MUTED,17)
+		_text(center+Vector2(36,602),feedback if feedback else "在家里可免费做饭、洗漱和睡觉。背包每种限带 9 份。",RED if feedback else MUTED,17)
 		_text(center+Vector2(36,640),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",INK,17)
 	else:
 		_slip(corner,Vector2(306,196 if d.job or not life.can_run() else 166))

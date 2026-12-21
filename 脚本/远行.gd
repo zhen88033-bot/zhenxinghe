@@ -25,6 +25,8 @@ const TO_CITY := 24000.0    # 离新华广场这么近，就换成城里的原�
 const TO_VILLAGE := 29000.0 # 离新华广场这么远，就换回村里的原点
 const TO_HOUSE := 900.0     # 离家这么近，原点挪到家楼下
 const OFF_HOUSE := 1500.0   # 离家这么远，挪回新华广场
+const Home := preload("res://脚本/人生住宅.gd")
+var birth_home: Home
 var in_city := false
 var _city_at: Vector3       # 新华广场在村子坐标里的位置，就是主场景里“市区”摆的地方
 var _base := Vector3.ZERO   # 人在城里时，原点在市区坐标里的哪儿：新华广场或家楼下
@@ -107,7 +109,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	elif e.physical_keycode == KEY_U: go(true, city.get_node("内蒙古大学南校区/北门"), "内蒙古大学南校区　北门")
 
 ## 一下子进城（true）或回村（false）。spot 是进城落在哪，不给就是新华广场
-func go(to_city: bool, spot: Node3D = null, words := "") -> void:
+func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, caption := "") -> void:
 	if _busy or player.locked: return
 	if dream.state != Dream.AWAKE:
 		notice.emit("梦里走不到城里")
@@ -121,6 +123,18 @@ func go(to_city: bool, spot: Node3D = null, words := "") -> void:
 			_home = player.global_position
 			_home_yaw = player.cam.rotation.y
 		_shift(true)
+		if stop:
+			_rebase(_base_for(city.to_local(stop.global_position)))
+			player.global_position = stop.global_position
+			player.cam.position = Vector3.ZERO
+			player.look_to(stop.global_rotation.y,0.04)
+			_bound()
+			_surround(true)
+			city.follow(player.global_position)
+			notice.emit(caption)
+			await _fade(0.0,.45)
+			await get_tree().create_timer(1.65,false).timeout
+			await _fade(1.0,.35)
 		if spot == null: spot = city.get_node("进城的地方") as Node3D
 		_rebase(_base_for(city.to_local(spot.global_position)))
 		player.global_position = spot.global_position
@@ -252,6 +266,7 @@ func _surround(now: bool) -> void:
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
 	var indoors := in_city and house != null and house.indoors(player.global_position)
+	if in_city and birth_home and birth_home.contains(player.global_position): indoors = true
 	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5

@@ -101,7 +101,9 @@ func start(title: String, commit := Callable()) -> void:
 	light.show()
 	shade.show()
 	if action == "睡觉":
-		if world.in_city:
+		if world.in_city and world.birth_home and world.birth_home.contains(p.global_position):
+			bed = world.birth_home.bed.global_transform
+		elif world.in_city:
 			var room := world.house.get_node("家") as Node3D
 			bed = room.global_transform.translated_local(Vector3(1.35,.48,.24))
 		else:
