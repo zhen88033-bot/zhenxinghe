@@ -67,6 +67,8 @@ func setup(world: Travel) -> void:
 	_campus_origin = _city+flat(_campus.position)
 	shortcuts["内大北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
+	var garden: Node3D = travel.city.get_node("祥泰幼儿园")
+	places["祥泰幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
 	var landmarks := {"内大东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
