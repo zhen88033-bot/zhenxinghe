@@ -12,8 +12,9 @@ signal flow_changed(on: bool)  ## 按 T 停住或接着走
 @export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
 @export var running := true  ## 时间走不走
 @export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
-@export_range(-66, 66) var latitude := 40.4  ## 布袋沟的纬度
-@export_range(-23.4, 23.4) var season := 14.0  ## 太阳直射的纬度：八月中旬 14，夏至 23.4，冬至 -23.4
+@export_range(-66, 66) var latitude := 40.84  ## 呼和浩特的纬度，北纬
+@export_range(-180, 180) var longitude := 111.75  ## 呼和浩特的经度，东经：比北京时间的 120 度靠西，正午约在 12:33
+@export var altitude := 1050.0  ## 呼和浩特的海拔，米：气压只有海边的九成，日出日落时大气把太阳抬得少一些
 @export_group("真实的夜")
 @export_range(0, 1, 0.01) var night_starlight := 0.15  ## 醒着时星光有多亮
 @export_range(0, 1, 0.01) var night_moonlight := 0.7  ## 满月高挂时月光有多亮
@@ -43,6 +44,11 @@ const LAMP_LOW := -5.0   # 太阳落到这么低，最后一盏灯也亮了
 const LAMP_HIGH := -1.0  # 太阳落到这么低，第一盏灯亮
 const MOON_DAILY := 12.1907  # 月亮每天比太阳落后多少度，29.53 天一个盈亏
 const MOON_COLOR := Color(.70, .79, 1.0)
+const ZONE := 8.0  # 钟表走北京时间
+## 呼和浩特的四季：冬长夏短。春分入春，六月入夏，九月入秋，十一月入冬
+const SEASON_START := [[3, 21], [6, 1], [9, 1], [11, 1]]
+
+var season := 0.0  ## 今天太阳直射的纬度，由日期算出：夏至 23.4，冬至 -23.4
 
 ## 今天零点月亮在太阳东边多少度：0 新月，90 上弦，180 满月，270 下弦。每过一天自己往后走，存档记的就是它
 var moon_base := 0.0: set = set_moon_base
@@ -57,8 +63,8 @@ var cricket_gain_db := 0.0
 var show_fireflies := true
 var shadow_distance := 72.0  ## 在村里影子画到多远；进了城由 远行.gd 按比例放大
 
-# 每季三天，从夏日开始。气象由日期和时刻决定，倒拨和读档也能重现。
-var date := 3
+# 真实的日历：date 是北京时间 1970-01-01 以来第几天，从今天开始。气象由日期和时刻决定，倒拨和读档也能重现。
+var date := today()
 var preview := -1
 var climate := Vector4.ZERO # 风、湿度、秋叶、积雪
 var sky_state := Vector4.ZERO # 沙尘、雷雨、虹、时刻
@@ -67,20 +73,19 @@ var weather := ""
 var flash := 0.0
 
 func _forecast() -> void:
-	var quarter := posmod(date,12) / 3
+	var now_q := quarter()
 	var local_day := posmod(date,3)
 	var start: float = [14.0, 8.0, 16.5][local_day]
 	var t := hour - start
 	var mode := preview
 	if mode < 0:
-		match quarter:
+		match now_q:
 			0: mode = 1 if t >= 0 and t < 3 else 0
 			1: mode = 3 if t >= 0 and t < 2 else (4 if t >= 2 and t < 4 else 2)
 			2: mode = 5
 			3: mode = 6 if t >= -3 and t < 3 else 7
 	if weather_mode != mode: _sky_at = INF
 	weather_mode = mode
-	season = [6.0,14.0,-6.0,-21.0][quarter]
 	weather = ["春 · 风起杨柳絮","春 · 沙尘","夏 · 晴","夏 · 雷雨","夏 · 雨后","秋 · 落叶","冬 · 降雪","冬 · 晴雪"][mode]
 	var wet := 1.0 if mode == 3 else 0.0
 	if mode == 4: wet = 0.85 if preview >= 0 else 1.0-smoothstep(2.0,4.0,t)
@@ -90,10 +95,51 @@ func _forecast() -> void:
 	RenderingServer.global_shader_parameter_set("climate",climate)
 	RenderingServer.global_shader_parameter_set("weather_sky",sky_state)
 
+## 北京时间今天是 1970-01-01 以来第几天
+static func today() -> int:
+	return floori((Time.get_unix_time_from_system() + ZONE * 3600.0) / 86400.0)
+
+## 某年某月某日是第几天
+static func day_of(year: int, month: int, day: int) -> int:
+	return floori(Time.get_unix_time_from_datetime_dict({year = year, month = month, day = day, hour = 0, minute = 0, second = 0}) / 86400.0)
+
+## 旧存档的日期：每季三天、从夏日数起。换成今年那一季里的某天
+static func from_legacy(old: int) -> int:
+	if old >= 3650: return old
+	var q := posmod(old, 12) / 3
+	var year: int = Time.get_date_dict_from_unix_time(today() * 86400).year
+	return day_of(year, [4, 7, 10, 1][q], 15) + posmod(old, 3)
+
+## 今天是第几季：0 春，1 夏，2 秋，3 冬
+func quarter() -> int:
+	var d := Time.get_date_dict_from_unix_time(date * 86400)
+	var md: int = d.month * 100 + d.day
+	var q := 3
+	for i in 4:
+		if md >= SEASON_START[i][0] * 100 + SEASON_START[i][1]: q = i
+	return q
+
+## 下一季开头那天
+func next_season_day() -> int:
+	var start: Array = SEASON_START[(quarter() + 1) % 4]
+	var year: int = Time.get_date_dict_from_unix_time(date * 86400).year
+	var day := day_of(year, start[0], start[1])
+	return day if day > date else day_of(year + 1, start[0], start[1])
+
+## 此刻的世界时，unix 秒
+func unix_time() -> float:
+	return (date * 24.0 + hour - ZONE) * 3600.0
+
+# 从 2000 年 1 月 1 日正午（世界时）数起的日数
+func _days() -> float:
+	return unix_time() / 86400.0 + 2440587.5 - 2451545.0
+
 func cycle_weather(next_season: bool) -> void:
-	var q := posmod(date,12)/3
+	var q := quarter()
 	if next_season:
-		date += 3
+		var jump := next_season_day() - date
+		date += jump
+		moon_base = fposmod(moon_base + jump * MOON_DAILY, 360.0)
 		preview = [0,3,5,6][(q+1)%4]
 	else:
 		var choices: Array = [[0,1],[2,3,4],[5],[6,7]][q]
@@ -247,7 +293,7 @@ func _process(dt: float) -> void:
 	elif running: advance_time(dt * 24.0 / (day_minutes * 60.0))
 	_refresh_probes(dt)
 
-## 现在几点，比如“傍晚 18:40”
+## 现在几点，比如“12月21日 傍晚 18:40”
 func clock() -> String:
 	var m := int(hour * 60.0)
 	var part := "夜里"
@@ -255,16 +301,24 @@ func clock() -> String:
 		if hour < q[0]:
 			part = q[1]
 			break
-	return weather+"  "+"%s %d:%02d" % [part, m / 60, m % 60]
+	var d := Time.get_date_dict_from_unix_time(date * 86400)
+	return weather+"  "+"%d月%d日 %s %d:%02d" % [d.month, d.day, part, m / 60, m % 60]
 
-## 指向太阳的方向。x 向东，z 向南
+## 指向太阳的方向，人眼看到的：贴着地平线时被大气抬高一点。x 向东，z 向南
 func sun_direction() -> Vector3:
-	var h := deg_to_rad((hour - 12.0) * 15.0)
-	var lat := deg_to_rad(latitude)
-	var dec := deg_to_rad(season)
-	return Vector3(-cos(dec) * sin(h),
-		sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(h),
-		sin(lat) * cos(dec) * cos(h) - cos(lat) * sin(dec)).normalized()
+	var d := sky_turn() * _ecliptic(_sun_longitude(), 0)
+	var h := rad_to_deg(asin(clampf(d.y, -1, 1)))
+	var flat := Vector2(d.x, d.z).normalized()
+	var a := deg_to_rad(h + _refraction(h))
+	return Vector3(flat.x * cos(a), sin(a), flat.y * cos(a))
+
+# 大气折射把太阳抬高多少度（Sæmundsson 公式）。地平线上约半度，所以太阳中心还在地平线下 0.8 度时就“日出”了。
+# 呼和浩特海拔高、气压低，空气稀，抬得比海边少一成多
+func _refraction(h: float) -> float:
+	if h < -5.0: return 0.0
+	var at := maxf(h, -1.9)
+	var r := maxf(1.02 / tan(deg_to_rad(at + 10.3 / (at + 5.11))) / 60.0, 0.0)
+	return r * pow(1.0 - 2.25577e-5 * altitude, 5.25588) * smoothstep(-5.0, -1.9, h)
 
 ## 某个真实时刻的月相（度）和升交点黄经（度）。只取最大的几项，误差不到半度
 static func real_moon(unix: float) -> Vector2:
@@ -276,9 +330,11 @@ static func real_moon(unix: float) -> Vector2:
 	return Vector2(fposmod(d + 6.289 * sin(m) + 1.274 * sin(dd - m) + 0.658 * sin(dd) - 2.100 * sin(s) + 0.214 * sin(2.0 * m) - 0.110 * sin(deg_to_rad(d)), 360.0),
 		fposmod(125.0445 - 1934.1363 * t, 360.0))
 
-# 由节气推出太阳在黄道上走到哪（season 按夏至到冬至那半年算）
+# 太阳在黄道上走到哪（视黄经，弧度）。按日期和时刻现算，2000–2050 年误差约 0.01 度
 func _sun_longitude() -> float:
-	return PI - asin(clampf(sin(deg_to_rad(season)) / sin(TILT), -1, 1))
+	var n := _days()
+	var g := deg_to_rad(357.528 + 0.9856003 * n)  # 地球离近日点
+	return deg_to_rad(280.460 + 0.9856474 * n + 1.915 * sin(g) + 0.020 * sin(2.0 * g))
 
 # 黄道坐标转到赤道坐标
 func _ecliptic(lon: float, lat: float) -> Vector3:
@@ -292,9 +348,8 @@ func moon_direction() -> Vector3:
 
 ## 赤道坐标（Z 指北天极）转到地面上看的方向：星空整晚绕着北极星转
 func sky_turn() -> Basis:
-	# 由太阳走到哪，再由时辰，推出哪片天在头顶
-	var along := _sun_longitude()
-	var t := deg_to_rad((hour - 12.0) * 15.0) + atan2(cos(TILT) * sin(along), cos(along))
+	# 呼和浩特的地方恒星时：哪片天在头顶
+	var t := deg_to_rad(fposmod(280.46061837 + 360.98564736629 * _days() + longitude, 360.0))
 	var lat := deg_to_rad(latitude)
 	return Basis(Vector3(-sin(t), cos(lat) * cos(t), sin(lat) * cos(t)),
 		Vector3(cos(t), cos(lat) * sin(t), sin(lat) * sin(t)),
@@ -339,6 +394,7 @@ func set_shadow_reach(reach: float) -> void:
 func _apply() -> void:
 	_forecast()
 	var shade := 1.0-0.72*sky_state.y-0.53*sky_state.x
+	season = rad_to_deg(asin(sin(TILT) * sin(_sun_longitude())))
 	var dir := sun_direction()
 	sun_height = rad_to_deg(asin(dir.y))
 	var night := 1.0 - smoothstep(-13.0, -4.0, sun_height)  # 星星看得见多少

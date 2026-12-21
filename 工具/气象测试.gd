@@ -20,11 +20,12 @@ func run() -> void:
 	var air = world.get_node("气象")
 	var flow = world.get_node("街上")
 	day.running = false
-	day.date = 2
+	var may31 := DayNight.day_of(2026,5,31)
+	day.date = may31
 	day.hour = 24.5
-	check(day.date==3 and day.weather_mode==2,"春夏跨日")
+	check(day.date==may31+1 and day.weather_mode==2,"春夏跨日")
 	day.hour = -.5
-	check(day.date==2 and day.weather_mode==0,"倒拨")
+	check(day.date==may31 and day.weather_mode==0,"倒拨")
 	day.hour = 15
 	day.cycle_weather(true)
 	check(day.weather_mode==3,"切季")
@@ -40,7 +41,7 @@ func run() -> void:
 	world.player.global_position = Vector3(0,2,0)
 	world.player.flying = true
 	for mode in 8:
-		day.date = [0,0,3,3,3,6,9,9][mode]
+		day.date = DayNight.day_of(2026,[4,4,7,7,7,10,1,1][mode],15)
 		day.preview = mode
 		day.hour = 17 if mode!=2 else 22
 		await physics_frame
@@ -57,7 +58,8 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("res://.godot/season%d.png"%mode)
 	day.preview = -1
-	day.date = 3
+	day.date = DayNight.day_of(2026,7,15)
+	day.date -= posmod(day.date,3)  # 这天下午两点起雷雨
 	day.hour = 15
 	check(day.sky_state.y==1 and day.climate.y==1,"雷雨")
 	air.storm_wait = 0
@@ -72,7 +74,7 @@ func run() -> void:
 	day.hour = 19
 	check(day.climate.y==0,"地面干燥")
 	day.preview = 6
-	day.date = 9
+	day.date = DayNight.day_of(2027,1,15)
 	day.hour = 12
 	await physics_frame
 	await physics_frame

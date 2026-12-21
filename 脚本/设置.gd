@@ -56,9 +56,10 @@ const PAGES := {
 		"boost": ["飞行加速倍率", 2.6, 1, 4, 0.1, "×"],
 	},
 	"昼夜": {
+		"start": ["进村日期（下次进村）", 0, ["今天", "春（4月15日）", "夏（7月15日）", "秋（10月1日）", "冬（1月15日）"]],
 		"arrival": ["进村时刻（下次进村）", 1290, 0, 1435, 5, ""],
 		"running": ["时间流动    T", true],
-		"minutes": ["昼夜周期", 24, 1, 240, 1, " 分钟"],
+		"minutes": ["昼夜周期（1440 与现实同速）", 24, 1, 1440, 1, " 分钟"],
 		"scrub": ["拨时速度    Z / X", 1.5, 0.1, 6, 0.1, " 小时/秒"],
 		"ambient": ["清醒时夜间亮度", 34, 0, 100, 1, "%"],
 		"star": ["清醒时星光强度", 15, 0, 100, 1, "%"],
@@ -66,7 +67,6 @@ const PAGES := {
 		"moonlight": ["清醒时月光强度", 70, 0, 100, 1, "%"],
 		"moon_size": ["月亮大小（真实为 1）", 3, 1, 8, 0.1, " 倍"],
 		"galaxy": ["清醒时银河亮度", 100, 0, 250, 5, "%"],
-		"season": ["太阳直射纬度", 14, -23.4, 23.4, 0.1, "°"],
 		"flies": ["萤火虫", true],
 		"smoke": ["炊烟", true],
 	},
@@ -132,6 +132,9 @@ func bind_world(p: Player, d: DayNight) -> void:
 	_wind = day.get_node("../夜风")
 	_wind_db = _wind.volume_db
 	_step_db = player.steps.volume_db
+	if v.start > 0:
+		var year: int = Time.get_date_dict_from_unix_time(DayNight.today() * 86400).year
+		day.date = DayNight.day_of(year, [4, 7, 10, 1][v.start - 1], [15, 15, 1, 15][v.start - 1])
 	day.hour = v.arrival / 60.0
 	_set_moon()
 	for bus in ["Doors", "Trike"]:
@@ -215,19 +218,18 @@ func _apply_world(page := "") -> void:
 		day.night_starlight = v.star / 100.0
 		day.night_moonlight = v.moonlight / 100.0
 		day.moon_scale = v.moon_size
-		day.season = v.season
 		day.show_fireflies = v.flies
 		if day.smoke: day.smoke.visible = v.smoke
 		day.world.environment.sky.sky_material.set_shader_parameter("milky_light", 2.1 * v.galaxy / 100.0)
 	if page != "操控": day.refresh_settings()
 
 func _set_moon() -> void:
-	if day: day.set_moon(MOONS[v.moon] if v.moon > 0 else DayNight.real_moon(Time.get_unix_time_from_system()).x)
+	if day: day.set_moon(MOONS[v.moon] if v.moon > 0 else DayNight.real_moon(day.unix_time()).x)
 
 func change(key: String, value: Variant) -> void:
 	v[key] = value
 	_sync(key)
-	if key in ["fps", "ms", "corner", "arrival"]: pass
+	if key in ["fps", "ms", "corner", "arrival", "start"]: pass
 	elif key == "moon": _set_moon()
 	elif key in PAGES["显示"]: _apply_display()
 	elif key in PAGES["声音"]: _apply_sound()
