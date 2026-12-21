@@ -58,6 +58,10 @@ func _ready() -> void:
 	var air := preload("res://脚本/气象.gd").new()
 	air.name = "气象"
 	add_child(air)
+	var meadow := preload("res://脚本/草甸.gd").new()
+	meadow.name = "草甸"
+	wild.add_child(meadow)
+	meadow.setup(self)
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
 	_bound()
