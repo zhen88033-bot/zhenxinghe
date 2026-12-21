@@ -6,6 +6,10 @@ const Survival := preload("res://脚本/生存.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Classroom := preload("res://脚本/人生课堂.gd")
+const Kindergarten := preload("res://脚本/人生幼儿园.gd")
+## 小学、幼儿园在场景里的节点名（人生模式里挂星河小学、星河幼儿园的牌子）
+const PRIMARY := "新城区光华小学"
+const GARDEN := "祥泰幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
 const GOLD := Color("ffd593")
@@ -23,7 +27,14 @@ var actions := []
 var page := ""
 var report: Array[String] = []
 var opened := false
-var classroom: Node3D
+var classrooms: Array[Node3D] = []  # 初中、小学
+var kinder: Node3D
+## 正在用的那间教室；都没开就给初中那间
+var classroom: Node3D:
+	get:
+		for c in classrooms:
+			if c.enabled: return c
+		return classrooms[0]
 var family: Array = []  # [爸爸, 妈妈] 的 Actor
 var _base := {}
 var _origin := Vector2.ZERO
@@ -75,9 +86,14 @@ func setup(ui: CanvasLayer) -> void:
 		b.pressed.connect(press.bind(i))
 	resized.connect(_layout)
 	_layout()
-	classroom = Classroom.new()
-	world.city.get_node("呼和浩特市第十九中学").add_child(classroom)
-	classroom.setup(self)
+	for primary in [false, true]:
+		var room := Classroom.new()
+		world.city.get_node(PRIMARY if primary else "呼和浩特市第十九中学").add_child(room)
+		room.setup(self, primary)
+		classrooms.append(room)
+	kinder = Kindergarten.new()
+	world.city.get_node(GARDEN).add_child(kinder)
+	kinder.setup(self)
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
@@ -136,14 +152,18 @@ func _restored() -> void:
 		player.can_drive = true
 		_reset_body()
 		for f in family: f.hide()
-		classroom.refresh()
+		_refresh_rooms()
 		return
 	if s.memories.is_empty(): return
 	_apply_age()
 	_place_family()
 	_rename_school()
-	classroom.refresh()
+	_refresh_rooms()
 	if not s.alive: _show_review.call_deferred()
+
+func _refresh_rooms() -> void:
+	for c in classrooms: c.refresh()
+	kinder.refresh()
 
 func _reset_body() -> void:
 	player._cam_y = _base.cam
@@ -252,20 +272,37 @@ func _rename_school() -> void:
 		var old: String = label.get_meta("原文")
 		label.text = old if not active() else (old.replace("内蒙古师范大学附属中学", "星河高级中学").replace("内 蒙 古 师 范 大 学 附 属 中 学", "星 河 高 级 中 学"))
 
-func _big_sign(school: Node3D, on: bool) -> void:
+	# 小学：教学楼顶上一字一块的红字换成一块「星河小学」，校门横匾也换
+	var primary: Node3D = world.city.get_node(PRIMARY)
+	for label: Label3D in primary.find_children("*", "Label3D", false, false):
+		if not label.has_meta("原文"): label.set_meta("原文", label.text)
+		var old: String = label.get_meta("原文")
+		var text := old
+		if active():
+			if old == "呼和浩特市新城区光华小学": text = "星河小学"
+			elif old.length() == 1 and PRIMARY.contains(old) and label.position.y > 19: text = ""
+		label.text = text
+	_big_sign(primary, active(), "星 河 小 学", Vector3(-4.5, 20.35, -12.21), 2.2, Color("bb263b"), 0)
+	var garden: Node3D = world.city.get_node(GARDEN)
+	for label: Label3D in garden.find_children("*", "Label3D", false, false):
+		if not label.has_meta("原文"): label.set_meta("原文", label.text)
+		var old: String = label.get_meta("原文")
+		label.text = old.replace("祥 泰", "星 河") if active() else old
+
+func _big_sign(school: Node3D, on: bool, words := "星 河 中 学", at := Vector3(0, 21.65, -59.1), size_m := 2.08, ink := Color("ffc571"), outline := 5) -> void:
 	var sign := school.get_node_or_null("人生校名") as Label3D
 	if sign == null:
 		sign = Label3D.new()
 		sign.name = "人生校名"
 		sign.font_size = 96
-		sign.pixel_size = 2.08 / 96
-		sign.modulate = Color("ffc571")
-		sign.outline_size = 5
+		sign.pixel_size = size_m / 96
+		sign.modulate = ink
+		sign.outline_size = outline
 		sign.outline_modulate = Color("664725")
 		sign.visibility_range_end = 220
 		school.add_child(sign)
-		sign.position = Vector3(0, 21.65, -59.1)
-	sign.text = "星 河 中 学"
+		sign.position = at
+	sign.text = words
 	sign.visible = on
 
 # ---------------------------------------------------------------- 每天
@@ -316,7 +353,7 @@ func _after(events: Array, quiet: bool) -> void:
 	if not quiet:
 		if important: hud.say(important, 6)
 		elif not events.is_empty(): hud.say(events[-1][0], 4)
-	classroom.refresh()
+	_refresh_rooms()
 
 # ---------------------------------------------------------------- 过日子
 
@@ -373,10 +410,15 @@ func go_school() -> void:
 	var st := stage()
 	var gate: Node3D
 	match st:
+		"幼儿园": gate = world.city.get_node(GARDEN + "/园门口")
+		"小学": gate = world.city.get_node(PRIMARY + "/校门口")
 		"初中","初三复读": gate = world.city.get_node("呼和浩特市第十九中学/校门口")
 		"高中","高三复读": gate = world.city.get_node("内蒙古师范大学附属中学/校门口")
 		"大学","研究生": gate = world.city.get_node("内蒙古大学南校区/北门")
+	var parent := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
 	var ride := "爸爸开车送你到了" if years() < 12 or s.wealth == 2 else ("坐公交到了" if years() < 18 else "骑车到了")
+	if st == "幼儿园": ride = "%s牵着你走到了" % parent
+	elif st == "小学" and s.wealth == 0: ride = "%s骑电动车送你到了" % parent
 	close()
 	day.advance_time(0.5)
 	if gate == null:
@@ -386,8 +428,13 @@ func go_school() -> void:
 		await _go_home("%s放学回家了" % Story.school_of(st))
 		hud.say("在%s上了一天学，%s" % [Story.school_of(st), _school_line()], 5)
 		return
-	await world.go(true, gate, "%s%s　%s" % [ride, Story.school_of(st), "8:00 上课，进教学楼找教室" if st.begins_with("初") else ""])
-	if st.begins_with("初"): classroom.guide()
+	var hint := ""
+	if st.begins_with("初"): hint = "8:00 上课，进教学楼找教室"
+	elif st == "小学": hint = "8:00 上课，去%s" % classroom.class_title()
+	elif st == "幼儿园": hint = "老师在门口接你，去%s" % kinder.class_name_text()
+	await world.go(true, gate, "%s%s　%s" % [ride, Story.school_of(st), hint])
+	if st.begins_with("初") or st == "小学": classroom.guide()
+	elif st == "幼儿园": kinder.guide()
 
 func _school_line() -> String:
 	var lines := ["课间和同桌聊了会儿天","体育课跑了八百米","午饭吃的是食堂的烩菜","老师表扬了你的作业","下课铃一响大家都冲出了教室"]
@@ -397,6 +444,12 @@ func go_home() -> void:
 	close()
 	day.advance_time(0.6)
 	await _go_home("回到家了")
+
+## 幼儿园放学：家长接回家
+func go_home_with(words: String) -> void:
+	close()
+	day.advance_time(0.4)
+	await _go_home(words)
 
 func check_up() -> void:
 	player.life.data.cash -= 80
@@ -521,7 +574,7 @@ func refresh() -> void:
 			add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if Story.studying(st):
-				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside())
+				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
 			if not at_home(): add("回家", "回家", a >= 1.2)
 			add("日常方针", "方针", a >= 3)
 			add("人生记事", "记事")
