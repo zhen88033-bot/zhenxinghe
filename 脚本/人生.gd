@@ -469,6 +469,16 @@ func go_home() -> void:
 	day.advance_time(0.6)
 	await _go_home("回到家了")
 
+## 幼儿园的小朋友生病了：家长给老师打电话请假，在家歇着
+func ask_leave() -> void:
+	close()
+	kinder.leave_day = day.date
+	var who := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
+	var first: bool = not s.memories.any(func(m): return "请了假" in m[1])
+	if first: Story.remember(s, day.date, "%s了，%s给幼儿园请了假，在家喝了好几天稀粥" % [s.injury, who])
+	player.life.change(3, 10)
+	hud.say("%s给%s打电话请了假。今天不去幼儿园，在家盖着被子歇着" % [who, kinder.teacher_name()], 5)
+
 ## 幼儿园放学：家长接回家
 func go_home_with(words: String) -> void:
 	close()
@@ -567,6 +577,7 @@ func run(code: String) -> void:
 		"童年": childhood.begin()
 		"过日子": pass_days()
 		"上学": go_school()
+		"请假": ask_leave()
 		"回家": go_home()
 		"医院":
 			close()
@@ -631,7 +642,10 @@ func refresh() -> void:
 			add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
 			if a < 3 and at_home(): add("小时候  ·  " + childhood.next_scene(), "童年")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
-			if st == "小学":
+			if st == "幼儿园" and Story.sick(s) and Story.school_day(day.date):
+				if kinder.leave_day == day.date: add("今天请了假  ·  在家养病", "请假", false)
+				else: add("%s了  ·  给幼儿园请假" % s.injury, "请假", day.hour < 16.5 and not kinder.inside())
+			elif st == "小学":
 				add("上学日  ·  "+("放学后" if day.hour >= schoolday.END else "星河小学"), "上学日", Story.school_day(day.date) and day.hour >= 5.5)
 			elif Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())

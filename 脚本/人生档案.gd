@@ -226,6 +226,19 @@ static func school_day(day: int) -> bool:
 	if md >= 120 and md < 220: return false
 	return true
 
+## 幼儿园过六一的那天：6 月 1 日赶上周末就提前到周五
+static func children_day(day: int) -> bool:
+	if not school_day(day): return false
+	var weekday: int = Time.get_date_dict_from_unix_time(day * 86400).weekday
+	for ahead in 3:
+		var d := Time.get_date_dict_from_unix_time((day + ahead) * 86400)
+		if d.month == 6 and d.day == 1: return ahead == 0 or weekday == 5
+	return false
+
+## 头疼脑热的小病，小孩得了要请假在家
+static func sick(s: Dictionary) -> bool:
+	return s.injury in ["感冒","发烧","肠胃炎","咳嗽"]
+
 static func avg_study(s: Dictionary) -> float:
 	var t := 0.0
 	for k in SUBJECTS: t += s.skills[k]
@@ -379,8 +392,10 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 				s.skills[k] = clampf(s.skills[k] + (target - s.skills[k]) * rate, 0, 100)
 		if not lived:
 			for m in s.mates: m.f = clampi(m.f + (1 if rng.randf() < 0.04 + s.skills["社交"]*0.0006 else 0), 0, 100)
-	elif school and st == "幼儿园":
+	elif school and st == "幼儿园" and not sick(s):
 		s.skills["社交"] = minf(100, s.skills["社交"] + (0.05 if lived and s.class_today > 0 else 0.02))
+		if not lived and children_day(day):
+			remember(s, day, "六一儿童节，在幼儿园和小朋友一起上台表演了节目")
 	# 课余
 	var r: Array = s.risks
 	var g := _age_gain(a)
