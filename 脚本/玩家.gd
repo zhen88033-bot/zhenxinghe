@@ -34,6 +34,7 @@ var _avatar := preload("res://脚本/旅人.gd").new()
 const Baby := preload("res://脚本/小宝宝.gd")
 var baby: Baby
 var crawling := false
+var stepping := false  # 学步时左右键由节奏判定接收，前后仍能走开
 
 func set_baby(height: float, crawl: bool) -> void:
 	crawling = crawl
@@ -248,6 +249,7 @@ func running_input() -> bool:
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
+	if stepping: s = 0
 	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt, _key(KEY_SHIFT) > 0)
 	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0 if flying else running_input(), dt)
 

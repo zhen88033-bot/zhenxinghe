@@ -6,14 +6,12 @@ var lens := Camera3D.new()
 var light := OmniLight3D.new()
 var adult: Actor
 var role := ""
-var window_room: Node3D
 var lounge: Node3D
 var hidden_nodes: Array[Node] = []
 var previous: Camera3D
 
 func start(life) -> void:
 	name = "小时候"
-	window_room = life.world.house.get_node("家")
 	lounge = life.world.birth_home
 	lounge.add_child(self)
 	for node in life.hud.get_children() + life.family + [life.player]:
@@ -64,19 +62,19 @@ func play(book) -> void:
 	var voice := scene in ["叫人","应声"]
 	var crying := smoothstep(.23,.47,t)*(1-smoothstep(1.5,2.8,t)) if scene == "摔倒" else 0.0
 	var talk := smoothstep(.08,.24,t)*(1-smoothstep(1.1,1.6,t)) if scene == "应声" else 0.0
-	# 阳台是看城的独立镜头。其余镜头以各家客厅地毯为中心，朝向沙发。
-	global_transform = window_room.global_transform if window else lounge.global_transform * Transform3D(Basis(Vector3.UP,PI),Vector3(4.86,0,5.3))
+	# 各户以北窗和地毯中心为锚点，镜头在同一间客厅里反打。
+	transform = Transform3D(Basis.IDENTITY,Vector3(-4.11,0,2.13)) if window else Transform3D(Basis(Vector3.UP,PI),Vector3(4.86,0,5.3))
 	baby.scale = Vector3.ONE*clampf(book.life.years()*.22+.78,.78,1.12)
 	baby.pose(t,talk,crying)
 	adult.pose(0,0,0,false,false)
 	if window:
-		balcony(scene,t)
+		at_window(scene,t)
 	elif voice:
 		first_word(scene,t)
 	else:
 		first_steps(book,t)
 
-func balcony(scene: String, t: float) -> void:
+func at_window(scene: String, t: float) -> void:
 	var lift := smoothstep(0,1.7,t) if scene == "看城市" else 1.0
 	var reach := smoothstep(0,.85,t) if scene == "灯火" else 0.0
 	var sway := .024*sin(2.3*t)

@@ -127,15 +127,7 @@ func start_life(seed: int) -> void:
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
 	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
 	hospital.parents.hide()
-	hud.say("%s　·　%s　按 Tab 查看家庭和成长记录" % [s.name,Story.family_words(s)],6)
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-	tw.tween_interval(4.8)
-	tw.tween_callback(_first_view.bind(s))
-
-func _first_view(newborn: Dictionary) -> void:
-	if opened or get_tree().paused or _busy or hud._midway(): return
-	if active() and is_same(s, newborn) and s.alive and years() < 3 and not s.has("first_view"):
-		childhood.begin()
+	hud.say("%s　·　%s　靠近家人按 E 看城市，V 看自己爬行，Tab 查看人生" % [s.name,Story.family_words(s)],8)
 
 func _go_home(words: String) -> void:
 	hospital.parents.hide()
@@ -234,26 +226,29 @@ func _make_person(coat: Color, hair: Color, girl: bool, pants := Color("39404f")
 
 func _place_family() -> void:
 	var room := world.birth_home
+	var elders := not Story.at_home(s,0) and not Story.at_home(s,1) and years()<3
 	if family.is_empty():
 		var looks := [[Color("4b5a6e"), Color("2b2326"), false], [Color("b0565a"), Color("3a2722"), true]]
-		for i in 2:
-			var p := _make_person(looks[i][0], looks[i][1], looks[i][2])
+		for i in (4 if elders else 2):
+			var look: Array = looks[i%2]
+			var p := _make_person(look[0], Color("aaa09a") if i>=2 else look[1], look[2])
 			room.add_child(p)
-			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i]
-			p.pose(PI * (1.09 if i == 0 else .91), 0, 0, false, false)
+			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i%2]
+			p.pose(PI * (1.09 if i%2 == 0 else .91), 0, 0, false, false)
 			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
 			family.append(p)
-	for i in 2:
-		var alive: bool = active() and Story.at_home(s, i) and s.alive
+	for i in family.size():
+		var alive: bool = active() and s.alive and (elders if i>=2 else Story.at_home(s,i))
 		family[i].visible = alive
 		var spot: StaticBody3D = family[i].get_child(-1)
-		spot.label = "和%s说话" % ["爸爸","妈妈"][i]
+		spot.label = "和%s说话" % ["爸爸","妈妈","爷爷","奶奶"][i]
+		if years()<3: spot.label += " · "+childhood.next_scene()
 		spot.collision_layer = 2 if alive else 0
 		family[i].scale = Vector3.ONE * (1.0 if years() < 50 else 0.97)
 
 ## 和爸妈说话：按年龄、成绩、身体说不同的话
 func _talk(i: int) -> void:
-	var who: String = ["爸爸","妈妈"][i]
+	var who: String = ["爸爸","妈妈","爷爷","奶奶"][i]
 	var a := years()
 	var st := stage()
 	var line := ""
@@ -496,7 +491,10 @@ func handle(e: InputEvent) -> bool:
 	if page == "回顾" and opened: return true
 	if opened:
 		if e.physical_keycode in [KEY_TAB, KEY_ESCAPE]: close()
-		elif page == "童年": childhood.key(e.physical_keycode)
+		elif page == "童年":
+			if e.physical_keycode in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]:
+				close()
+			else: childhood.key(e.physical_keycode)
 		return true
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
@@ -512,7 +510,7 @@ func open() -> void:
 	if not active(): return
 	opened = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	get_tree().paused = true
+	get_tree().paused = page != "童年"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()
 	refresh()

@@ -1,5 +1,5 @@
 extends Control
-## 暂停世界时播放的三维童年演出。只把已经完成的第一次写入人生档案。
+## 家人互动不暂停世界，移动即可离开。只记录已经完成的第一次。
 const Story := preload("res://脚本/人生档案.gd")
 const FONT := preload("res://资源/字体.tres")
 const BEAT := 0.92
@@ -7,6 +7,7 @@ const WINDOW := 0.24
 const STEPS := 4
 const Stage := preload("res://脚本/童年演出.gd")
 var stage: Stage
+var start_at := Vector3.ZERO
 const INK := Color("362638")
 const HONEY := Color("ffdc89")
 var life
@@ -46,6 +47,7 @@ func begin(parent := "") -> void:
 	if not stage:
 		stage = Stage.new()
 		stage.start(life)
+		start_at = life.player.global_position
 	var names := carers()
 	who = parent if parent in names else names.back()
 	life.page = "童年"
@@ -54,9 +56,11 @@ func begin(parent := "") -> void:
 	life.open()
 
 func finish() -> void:
+	life.player.stepping = false
 	if stage:
 		stage.finish()
 		stage = null
+		life._place_family()
 	cry.stop()
 	scene = ""
 	hide()
@@ -68,6 +72,7 @@ func remember(key: String, text: String) -> void:
 
 func switch_to(state: String) -> void:
 	scene = state
+	life.player.stepping = scene == "迈步"
 	t = 0
 	cry.stop()
 	match scene:
@@ -125,13 +130,15 @@ func menu() -> void:
 			var next := next_scene()
 			if next != "相伴": life.add("试试" + next, next)
 			elif life.s.has("first_steps"): life.add("再走一次", "学走路")
-	life.add("回到人生", "")
+	life.add("离开  W / S", "离开")
 
 func act(code: String) -> void:
-	if code == "":
+	if code == "离开":
+		life.close()
+	elif code == "":
 		finish()
 		life.page = ""
-		life.refresh()
+		life.open()
 	elif scene == "叫人" and code in carers():
 		who = code
 		switch_to("应声")
@@ -155,6 +162,9 @@ func key(k: int) -> void:
 
 func _process(dt: float) -> void:
 	if not is_visible_in_tree(): return
+	if life.player.global_position.distance_to(start_at) > .13:
+		life.close()
+		return
 	t += dt
 	stride = maxf(0, stride - dt / 0.36)
 	if scene == "迈步":

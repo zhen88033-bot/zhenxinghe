@@ -351,6 +351,7 @@ func _input(e: InputEvent) -> void:
 				if settings.v.hud: _help(12)
 
 func _process(dt: float) -> void:
+	if life_story and life_story.page == "童年": return
 	if get_tree().paused: return
 	if _feedback.visible:
 		_feedback_time -= dt

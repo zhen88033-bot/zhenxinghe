@@ -110,9 +110,18 @@ func run() -> void:
 	check(life.active(), "开始一生")
 	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
 	await frames(330)
-	check(life.childhood.scene=="看城市","出院回家后开启阳台演出")
+	check(not life.opened and not paused,"出院后自由探索，不自动播放")
+	for actor in life.family:
+		if actor.visible:
+			actor.get_child(-1).use()
+			break
+	check(life.childhood.scene=="看城市" and not paused,"主动和家人互动，世界继续运行")
 	check(p.baby != null and p.crawling and life.childhood.stage.lens.current,"婴儿使用专属模型和演出镜头")
-	life.close()
+	var leave := InputEventKey.new()
+	leave.physical_keycode = KEY_W
+	leave.pressed = true
+	life.handle(leave)
+	check(not life.opened and not paused and not p.locked,"移动可中途离开")
 	check(p.cam.current and p.visible,"退出演出恢复玩家和镜头")
 	var old_view: bool = p.third_person
 	p.third_person = true
@@ -144,8 +153,8 @@ func run() -> void:
 	var book = life.childhood
 	var original: Dictionary = life.s.duplicate(true)
 	life.s.away = [true,true]
-	life._first_view(life.s)
-	check(paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
+	book.begin()
+	check(not paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
 	life.run("灯火")
 	book._process(1.1)
 	check(book.stage.baby.arms[0].rotation.x>1.3,"宝宝伸手够窗外")
