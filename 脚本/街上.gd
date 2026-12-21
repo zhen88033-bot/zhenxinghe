@@ -154,6 +154,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 		var id := net.edges[e]
 		following[e] = first[id]
 		first[id] = e
+	var taxi_body := Models.car(Color("ffbc46"),false)
 	for paint in ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b"]:
 		var wagon := cars.size()%8 == 0
 		var body := Models.car(Color(paint),wagon)
@@ -161,7 +162,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 			var car := Actor.new()
 			car.taxi = i == 1
 			car.kind = "taxi" if car.taxi else "car"
-			car.mesh = Models.car(Color("ffbc46"),false) if car.taxi else body
+			car.mesh = taxi_body if car.taxi else body
 			if car.taxi:
 				builder.box(car,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),"128579")
 				builder.sign_text(car,Vector3(0,1.55,0.17),"TAXI",0.0025)
@@ -305,6 +306,10 @@ func _place(a: Actor, distance: float) -> void:
 	var yaw := atan2(-d.x,-d.y)
 	a.rotation.y = yaw if distance == 0 else rotate_toward(a.rotation.y,yaw,distance*0.6)
 	if a.foot: a.walk(distance)
+	elif a.kind!="rider" and distance>0:
+		var radius := 0.48 if a.kind=="bus" else (0.34 if a.kind=="van" else 0.32)
+		a.phase = fposmod(a.phase+distance/radius,TAU)
+		a.set_instance_shader_parameter("wheel_angle",a.phase)
 
 func _cruise(a: Actor) -> float:
 	if a.foot: return 1.32*a.pace
