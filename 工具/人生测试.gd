@@ -365,6 +365,8 @@ func run() -> void:
 	await frames(90)
 	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
 	await homes()
+	unload_current_scene()
+	await frames(5)
 	print("人生测试完成，失败 %d 项" % fails)
 	quit(1 if fails else 0)
 

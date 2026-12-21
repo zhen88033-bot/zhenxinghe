@@ -131,7 +131,9 @@ func start_life(seed: int) -> void:
 	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,stop,caption)
 	ward.queue_free()
 	hud.say("%s　·　%s　按 Tab 查看家庭和成长记录" % [s.name,Story.family_words(s)],6)
-	get_tree().create_timer(4.8,false).timeout.connect(_first_view.bind(s))
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_interval(4.8)
+	tw.tween_callback(_first_view.bind(s))
 
 func _first_view(newborn: Dictionary) -> void:
 	if opened or get_tree().paused or _busy or hud._midway(): return
@@ -164,7 +166,7 @@ func _residence(on: bool) -> void:
 func _restored() -> void:
 	var on := active()
 	_residence(on)
-	hud.settings.set_life_lock(on)
+	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on
 	if not on:
