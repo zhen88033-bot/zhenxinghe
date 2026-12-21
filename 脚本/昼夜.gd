@@ -57,6 +57,51 @@ var cricket_gain_db := 0.0
 var show_fireflies := true
 var shadow_distance := 72.0  ## 在村里影子画到多远；进了城由 远行.gd 按比例放大
 
+# 每季三天，从夏日开始。气象由日期和时刻决定，倒拨和读档也能重现。
+var date := 3
+var preview := -1
+var climate := Vector4.ZERO # 风、湿度、秋叶、积雪
+var sky_state := Vector4.ZERO # 沙尘、雷雨、虹、时刻
+var weather_mode := 2
+var weather := ""
+var flash := 0.0
+
+func _forecast() -> void:
+	var quarter := posmod(date,12) / 3
+	var local_day := posmod(date,3)
+	var start: float = [14.0, 8.0, 16.5][local_day]
+	var t := hour - start
+	var mode := preview
+	if mode < 0:
+		match quarter:
+			0: mode = 1 if t >= 0 and t < 3 else 0
+			1: mode = 3 if t >= 0 and t < 2 else (4 if t >= 2 and t < 4 else 2)
+			2: mode = 5
+			3: mode = 6 if t >= -3 and t < 3 else 7
+	if weather_mode != mode: _sky_at = INF
+	weather_mode = mode
+	season = [6.0,14.0,-6.0,-21.0][quarter]
+	weather = ["春 · 风起杨柳絮","春 · 沙尘","夏 · 晴","夏 · 雷雨","夏 · 雨后","秋 · 落叶","冬 · 降雪","冬 · 晴雪"][mode]
+	var wet := 1.0 if mode == 3 else 0.0
+	if mode == 4: wet = 0.85 if preview >= 0 else 1.0-smoothstep(2.0,4.0,t)
+	var awake := 1.0-dream
+	climate = Vector4(2.0 if mode == 1 else float(mode in [0,3]),wet,float(mode == 5),float(mode >= 6))*awake
+	sky_state = Vector4(float(mode == 1)*awake,float(mode == 3)*awake,float(mode == 4)*wet*awake,hour)
+	RenderingServer.global_shader_parameter_set("climate",climate)
+	RenderingServer.global_shader_parameter_set("weather_sky",sky_state)
+
+func cycle_weather(next_season: bool) -> void:
+	var q := posmod(date,12)/3
+	if next_season:
+		date += 3
+		preview = [0,3,5,6][(q+1)%4]
+	else:
+		var choices: Array = [[0,1],[2,3,4],[5],[6,7]][q]
+		preview = -1 if preview == choices.back() else choices[choices.find(preview)+1]
+	_sky_at = INF
+	_apply()
+	notice.emit(("自动  " if preview < 0 else "")+clock())
+
 var sun_height := 0.0  ## 太阳高度角，度
 var dream := 0.0: set = set_dream  ## 1 在梦里，0 醒着
 var performing := false
@@ -85,6 +130,7 @@ var _probe_wait := 0.0
 var _scrubbing := false
 
 func _ready() -> void:
+	add_to_group("天气时钟")
 	var now := real_moon(Time.get_unix_time_from_system())
 	_moon_node = deg_to_rad(now.y)
 	set_moon(now.x)
@@ -129,7 +175,7 @@ func _copy_smoke() -> void:
 
 func refresh_crickets() -> void:
 	var daylight := smoothstep(-6.0, 12.0, sun_height)
-	crickets.volume_db = _cricket_db + cricket_gain_db + linear_to_db(maxf(1.0 - daylight, 0.001))
+	crickets.volume_db = (-55.0 if climate.w>0 or sky_state.y>0 else 0.0) + _cricket_db + cricket_gain_db + linear_to_db(maxf(1.0 - daylight, 0.001))
 
 func refresh_settings() -> void:
 	_sky_at = INF
@@ -141,6 +187,9 @@ func advance_time(hours: float) -> void:
 	elapsed_hours.emit(hours)
 
 func set_hour(v: float) -> void:
+	if _env and (v < 0 or v >= 24):
+		date += floori(v/24.0)
+		preview = -1
 	moon_base = fposmod(moon_base + floorf(v / 24.0) * MOON_DAILY, 360.0)
 	hour = fposmod(v, 24.0)
 	if _env: _apply()
@@ -177,6 +226,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if performing or on_metro or dream_transition or not e.pressed or e.echo: return
 	if dream > 0:
 		if e.physical_keycode in [KEY_T, KEY_X, KEY_Z]: notice.emit("梦里没有时辰")
+	elif e.physical_keycode in [KEY_F6, KEY_F7]:
+		cycle_weather(e.physical_keycode == KEY_F6)
 	elif e.physical_keycode == KEY_T:
 		running = not running
 		flow_changed.emit(running)
@@ -204,7 +255,7 @@ func clock() -> String:
 		if hour < q[0]:
 			part = q[1]
 			break
-	return "%s %d:%02d" % [part, m / 60, m % 60]
+	return weather+"  "+"%s %d:%02d" % [part, m / 60, m % 60]
 
 ## 指向太阳的方向。x 向东，z 向南
 func sun_direction() -> Vector3:
@@ -286,6 +337,8 @@ func set_shadow_reach(reach: float) -> void:
 			light.directional_shadow_split_3 = 0.45
 
 func _apply() -> void:
+	_forecast()
+	var shade := 1.0-0.72*sky_state.y-0.53*sky_state.x
 	var dir := sun_direction()
 	sun_height = rad_to_deg(asin(dir.y))
 	var night := 1.0 - smoothstep(-13.0, -4.0, sun_height)  # 星星看得见多少
@@ -311,7 +364,7 @@ func _apply() -> void:
 	if sun > 0:
 		_aim_light(sunlight, dir)
 		sunlight.light_color = _color("sun").linear_to_srgb()
-		sunlight.light_energy = 1.9 * sun
+		sunlight.light_energy = 1.9 * sun * shade
 	sunlight.visible = sun > 0
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
@@ -324,7 +377,7 @@ func _apply() -> void:
 	RenderingServer.global_shader_parameter_set("moon_light", moon)
 	RenderingServer.global_shader_parameter_set("lamp_night", 1.0 - smoothstep(LAMP_LOW, LAMP_HIGH, sun_height))
 	RenderingServer.global_shader_parameter_set("city_lights", _city_lights())
-	_send("day_sun", _color("sun") * smoothstep(-2.5, 6.0, sun_height))
+	_send("day_sun", _color("sun") * shade * smoothstep(-2.5, 6.0, sun_height))
 	var cloud := _color("cloud")
 	_send("day_cloud", cloud)
 	for k in ["zenith", "horizon", "glow"]: _send("day_" + k, _color(k))
@@ -340,6 +393,8 @@ func _apply() -> void:
 	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
 	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
 	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
+	_env.ambient_light_energy *= lerpf(0.58,1.0,shade)
+	_env.ambient_light_energy += flash
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day)
 
 	for q in _lamps:
@@ -358,7 +413,7 @@ func _apply() -> void:
 	refresh_crickets()
 	var dark := 1.0 - smoothstep(-7.0, -3.0, sun_height)
 	if fireflies:
-		fireflies.visible = show_fireflies and dark > 0
+		fireflies.visible = show_fireflies and dark > 0 and climate.w==0 and sky_state.y==0
 		for p: GeometryInstance3D in fireflies.get_children(): p.transparency = 1.0 - dark
 	for n in stars.get_children():
 		if n.name == &"真实的星": n.visible = night > 0 and dream < 1

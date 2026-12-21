@@ -54,6 +54,9 @@ func _ready() -> void:
 	_home_yaw = player.cam.rotation.y
 	_env = day_night.world.environment  # 昼夜 已经换成了副本，改它不动资源文件
 	_fog = _env.fog_density
+	var air := preload("res://脚本/气象.gd").new()
+	air.name = "气象"
+	add_child(air)
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
 	_bound()
@@ -230,6 +233,7 @@ func _surround(now: bool) -> void:
 	var away := smoothstep(700, 4500, p.length())
 	var up := clampf(player.global_position.y / 2500.0, 0, 1)  # 飞得高，空气清
 	_env.fog_density = lerpf(_fog, open_fog * (1.0 - 0.55 * up), away)
+	_env.fog_density += 0.009*day_night.sky_state.x + 0.002*day_night.sky_state.y + 0.0006*day_night.climate.w
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())

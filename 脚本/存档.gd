@@ -27,6 +27,7 @@ static func _digest(data: PackedByteArray) -> PackedByteArray:
 	return context.finish()
 
 static func _valid(d: Dictionary) -> bool:
+	if not d.get("date",3) is int or not d.get("weather_preview",-1) is int: return false
 	if d.has("life") and not Life.valid(d.life): return false
 	for key in ["position", "home", "town_home"]:
 		if not d.get(key) is Vector3 or not d[key].is_finite(): return false
@@ -74,6 +75,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 		"life": p.life.data, "version": VERSION, "position": travel.saved_position(),
 		"third_person": p.third_person, "look": Vector2(p.cam.rotation.y, p.cam.rotation.x),
 		"speed": p.fly_speed, "flying": p.flying,
+		"date": day.date, "weather_preview": day.preview,
 		"hour": day._awake_hour if asleep else day.hour, "running": day.running, "moon": day.moon_base,
 		"pillow": str(scene.get_path_to(dream._pillow)) if asleep else "",
 		"home": dream._from, "home_look": Vector2(dream._yaw, dream._pitch),
@@ -132,6 +134,8 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		p.flying = d.flying
 		p.locked = false
 		p.reset_physics_interpolation()
+		dream.day_night.date = int(d.get("date",3))
+		dream.day_night.preview = clampi(int(d.get("weather_preview",-1)),-1,7)
 		dream.restore_sleep(pillow, d.home, d.home_look, d.hour, d.running)
 		if d.has("moon"): dream.day_night.moon_base = d.moon  # 旧存档没记，就用现在的月相
 		if things.trikes.has(d.riding):

@@ -119,6 +119,7 @@ class Actor extends MeshInstance3D:
 	var taxi := false
 	var outer := false
 	var cooldown := 0.0
+	var umbrella: MeshInstance3D
 	var foot := false
 	var edge := 0
 	var along := 0.0
@@ -151,6 +152,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 	for paint in ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b"]:
 		var wagon := cars.size()%8 == 0
 		var body := Models.car(Color(paint),wagon)
+		var canopy := Models.umbrella(Color(paint))
 		var person := Models.walker(Color(paint).lightened(0.12),wagon)
 		for i in 7:
 			var car := Actor.new()
@@ -159,6 +161,9 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 			if car.taxi:
 				builder.box(car,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),"128579")
 				builder.sign_text(car,Vector3(0,1.55,0.17),"TAXI",0.0025)
+			var blades := preload("res://脚本/雨刷.gd").new()
+			car.add_child(blades)
+			blades.fit(Vector3(0,.98,-1.318),Vector3(0,.64 if wagon and not car.taxi else .48,.56),Vector3.RIGHT)
 			_pool(car,cars)
 			if i >= 4: continue
 			var walker := Actor.new()
@@ -172,6 +177,9 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 					limb.position = Vector3(side*0.226,1.35,0) if arm else Vector3(side*0.1,0.846,0)
 					walker.add_child(limb)
 					walker.limbs.append(limb)
+			walker.umbrella = MeshInstance3D.new()
+			walker.umbrella.mesh = canopy
+			walker.add_child(walker.umbrella)
 			_pool(walker,people)
 
 func _pool(actor: Actor, pool: Array[Actor]) -> void:
@@ -358,4 +366,7 @@ func _physics_process(dt: float) -> void:
 	if initial or timer <= 0:
 		_populate(center,initial)
 		timer = 1.0
+	for person in people:
+		person.umbrella.visible = world.day_night.sky_state.y > 0
+		if person.umbrella.visible: person.limbs[0].rotation.x = .52
 	last = center

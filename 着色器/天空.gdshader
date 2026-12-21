@@ -46,6 +46,7 @@ vec3 real_sky(vec3 d,float hidden){
 	c+=vec3(.0200,.0138,.0084)*(exp(-h*11.)*pow(toward,5.)*(1.+1.5*city_near)*(1.-city_near)+1.5*exp(-h*3.2)*city_near);  // 进了城，四面天边都被灯火映亮
 	return c*mix(1.,.35,smoothstep(0.,.2,-d.y));
 }
+global uniform vec4 weather_sky;
 void sky(){
 	COLOR=vec3(0.);vec4 m=vec4(0.);
 	if(!AT_CUBEMAP_PASS&&moon_size>0.&&star_dream<1.)m=moon(EYEDIR,length(fwidth(EYEDIR))*.7);
@@ -57,4 +58,12 @@ void sky(){
 		COLOR+=day_sky(EYEDIR,!AT_CUBEMAP_PASS);
 		COLOR*=1.+(fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5)*.012;}  // 打散霞光里的色带
 	COLOR+=m.rgb*(1.-star_dream);
+	float daylight=1.-star_night;
+	COLOR=mix(COLOR,vec3(.49,.292,.126)*(.038+daylight),weather_sky.x*.83);
+	COLOR=mix(COLOR,vec3(.115,.142,.185)*(.08+daylight),weather_sky.y*.86);
+	if(!AT_CUBEMAP_PASS && weather_sky.z>0.){
+		float arc=(dot(EYEDIR,-day_sun_dir)-.743)*42.;
+		vec3 spectrum=.5+.5*cos(4.6*arc+vec3(0.,2.1,4.2));
+		COLOR+=spectrum*.32*exp(-arc*arc*2.)*weather_sky.z*smoothstep(.01,.1,day_sun_dir.y)*smoothstep(0.,.08,EYEDIR.y);
+	}
 	if(AT_CUBEMAP_PASS)COLOR*=ambient_gain;}
