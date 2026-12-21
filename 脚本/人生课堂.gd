@@ -2,6 +2,8 @@ extends Node3D
 ## 人生模式的课堂。初中在十九中博学楼一层东头那间教室，挂星河中学的牌子；
 ## 小学在光华小学（星河小学），几年级就去教学楼几层西头那间，六年级在综合楼一层。
 ## 同学坐满座位，老师按课表来上课。坐下以后可以听讲、举手、走神、睡觉、玩手机、传纸条。
+## 初中分科，每门课一位老师；班主任时不时在后门窗外看一眼，课间会进来。上课铃响全班起立，
+## 老师会下来巡视；放学前各科留作业，讲台上摞起作业本。期末、中考那天教室当考场，课桌上摆着卷子。
 ## 十九中的坐标和 十九中.gd 一致：一层楼板在 (0, 1.51, -59)，教室在其中 (15, 0, -12)，转了半圈。
 ## 光华小学的教室是 校园.gd 的 _room，原点在走廊侧墙中点，黑板在局部 -X。
 const Story := preload("res://脚本/人生档案.gd")
@@ -23,6 +25,21 @@ const TOPICS := {"语文":["《春》 朱自清","古诗四首","《背影》","
 	"英语":["Unit 3  My School","Unit 5  Do you have a soccer ball?","Unit 7  How much are these socks?"],
 	"理科":["生物：细胞是生命活动的基本单位","物理：声音的产生与传播","化学：物质的变化和性质"],
 	"文科":["地理：中国的疆域","历史：秦统一中国","道德与法治：珍爱生命"]}
+## 初中分科以后各门课讲什么
+const COURSE_TOPICS := {"物理":["声音的产生与传播","光的反射","牛顿第一定律","欧姆定律"],"化学":["物质的变化和性质","空气的组成","质量守恒定律"],
+	"生物":["细胞是生命活动的基本单位","绿色植物的光合作用","人体的消化与吸收"],"历史":["秦统一中国","丝绸之路","辛亥革命"],
+	"地理":["中国的疆域","黄河与长江","内蒙古高原"],"道德与法治":["珍爱生命","做守法的公民","青春的心弦"]}
+## 各种脾气的老师进门第一句
+const OPENERS := {"严厉":"上课！手机都收起来，谁再让我看见就没收","温和":"同学们好，咱们接着上回讲","幽默":"昨天谁的作业把我逗乐了，自己心里清楚啊",
+	"偏心":"课代表先把作业发下去，前几排的认真听"}
+const HW_WORDS := ["练习册第 %d 页","一张卷子","课后题 %d 道","背课文、抄生字","错题本订正"]
+## 巡视的概率，按老师脾气
+const PATROL := {"严厉":0.45, "温和":0.15, "幽默":0.2, "偏心":0.25}
+## 每科卷子出几道题
+const EXAM_Q := {"期末":3, "中考":4}
+## 第一排最容易被发现，也最听得进去
+const ROW_CATCH := [1.6, 1.1, 0.9, 0.7]
+const ROW_FOCUS := [1.12, 1.05, 1.0, 0.92]
 const SMALL_LINES := ["下课去操场跳绳吧！","你带橡皮了吗？借我用用","我家养了只小狗，叫豆豆","今天中午吃什么呀？",
 	"我们玩老鹰捉小鸡吧","你会背乘法口诀了吗？","我新买的自动铅笔，好看吧","放学你妈妈来接你吗？"]
 const LINES := ["你看昨天那集了吗？","下节课要小测，你复习了吗？","放学一起去小卖部？","借我抄一下数学作业呗",
@@ -67,6 +84,31 @@ var _board: Label3D
 var _sign: Label3D
 var _say_t := 0.0
 var _say := ""
+var _rng := RandomNumberGenerator.new()
+var _route: Array[Vector3] = []  # 老师要走过的点
+var _teacher_pos := Vector3.ZERO
+var _phase := 0.0
+var exam := ""             # 今天是考场：期末、中考
+var _exam_date := -1
+var exam_q := 0            # 这一科答到第几题
+var exam_right := 0
+var exam_cheat := false
+var papers: Array[MeshInstance3D] = []  # 课桌上的卷子
+var stacks: Array[MeshInstance3D] = []  # 讲台上的作业本
+var head: Actor            # 班主任
+var head_spot: StaticBody3D
+var head_info := {}
+var _head_t := 0.0         # 班主任在后门还待多久
+var _head_in := false      # 课间进了教室
+var _head_talked := -1
+var _rise_t := 0.0         # 起立
+var _opener := ""
+var note: MeshInstance3D   # 飞过去的纸条
+var _note_busy := false
+var chart: Label3D         # 后墙上的座位表
+var _chart_paper: MeshInstance3D
+var _crush_near := false
+var _caught_day := -1
 
 func setup(owner_life: Control, primary := false) -> void:
 	life = owner_life
@@ -104,15 +146,20 @@ func refresh() -> void:
 		if teacher:
 			teacher.queue_free()
 			teacher = null
+		if head: _head_leave()
 		return
 	var s := story()
 	if s.mates.is_empty():
 		var rng := RandomNumberGenerator.new()
 		rng.seed = s.seed + 12
-		Story.new_class(s, rng)
-	my_seat = 6 + posmod(s.seed, seats.size() - 6)  # 坐中间或后排，看得见前面的同学
+		Story.new_class(s, rng, not small)
+	# 初中按班主任排的座位坐；小学和老存档坐中间或后排，看得见前面的同学
+	my_seat = posmod(int(s.seat), seats.size()) if s.has("seat") and not small else 6 + posmod(s.seed, seats.size() - 6)
 	seat_spot.position = seats[my_seat] + Vector3(0, 0, 0)
-	var key: String = s.mates[0].n + str(s.seed) + str(room.position)
+	_rng.randomize()
+	_make_props()
+	_update_chart()
+	var key: String = s.mates[0].n + str(s.seed) + str(room.position) + str(my_seat)
 	if key != _built_for:
 		for m in mates: m[0].queue_free()
 		mates.clear()
@@ -201,13 +248,20 @@ func _next_period() -> int:
 	return -1
 
 func subject_of(p: int) -> String:
+	if exam != "" and p >= 0 and p < Story.SUBJECTS.size(): return Story.SUBJECTS[p]
 	var weekday: int = Time.get_date_dict_from_unix_time(life.day.date * 86400).weekday
 	return Story.SUBJECTS[(p + weekday * 2) % Story.SUBJECTS.size()]
 
-func _teacher_for(sub: String) -> Dictionary:
-	for t in story().teachers:
-		if t.sub == sub: return t
-	return {"n":"王老师","sub":sub,"t":1,"f":50,"s":"女"}
+## 这节实际上的课：小学叫科学、道德与法治，初中按年级分成物理、化学、历史……
+func course_of(p: int) -> String:
+	var sub := subject_of(p)
+	if small: return sub_label(sub)
+	return Story.course_of(story(), sub, life.now(), p + life.day.date)
+
+func _teacher_for(course: String) -> Dictionary:
+	var t := Story.teacher_of(story(), course)
+	if not t.is_empty(): return t
+	return {"n":"王老师","sub":course,"t":1,"f":50,"s":"女"}
 
 func school_time() -> bool:
 	var h: float = life.day.hour
@@ -232,9 +286,7 @@ func guide() -> void:
 func _build() -> void:
 	var s := story()
 	var k: float = Story.height(s, life.now()) / 1.7
-	var free := []
-	for i in seats.size():
-		if i != my_seat: free.append(i)
+	var free := _free_seats()
 	for i in mini(s.mates.size(), free.size()):
 		var info: Dictionary = s.mates[i]
 		var rng := RandomNumberGenerator.new()
@@ -253,8 +305,17 @@ func _build() -> void:
 		spot.collision_layer = 0
 		mates.append([a, info, free[i], spot, rng.randf()])
 	_seat_all()
+	_update_chart()
+
+## 除了自己的座位，同学按顺序坐
+func _free_seats() -> Array:
+	var free := []
+	for i in seats.size():
+		if i != my_seat: free.append(i)
+	return free
 
 func _seat_all() -> void:
+	_crush_near = false
 	for m in mates:
 		var a: Actor = m[0]
 		var at: Vector3 = seats[m[2]]
@@ -262,7 +323,29 @@ func _seat_all() -> void:
 		a.sit(PI / 2, 0.0)
 		m[3].collision_layer = 0
 
-## 下课了：一半人站起来在过道里说话，可以过去聊天
+## 起立：全班站在座位边上，班长喊口令
+func _stand_all() -> void:
+	for m in mates:
+		var a: Actor = m[0]
+		var at: Vector3 = seats[m[2]]
+		a.position = Vector3(at.x + 0.12, 0.0, at.z)
+		a.pose(PI / 2, 0, 0, false, false)
+
+## 同桌：同一张课桌另一边的人
+func deskmate() -> Array:
+	for m in mates:
+		if m[2] == (my_seat ^ 1): return m
+	return []
+
+## 喜欢的那个人，要在这个班里才算
+func crush_mate() -> Array:
+	var c: Dictionary = story().get("crush", {})
+	if small or c.is_empty() or c.st == "分手": return []
+	for m in mates:
+		if m[1].n == c.n: return m
+	return []
+
+## 下课了：一半人站起来在过道里说话，可以过去聊天；在一起的那个人会走到你桌边
 func _recess() -> void:
 	for m in mates:
 		var a: Actor = m[0]
@@ -274,35 +357,243 @@ func _recess() -> void:
 			a.position = Vector3(at.x, 0.47 - 0.83 * a.scale.y, at.z)
 			a.sit(PI / 2, 0.15)
 		m[3].collision_layer = 2
+	var love := crush_mate()
+	if not love.is_empty() and Story.dating(story()) and _rng.randf() < 0.7:
+		var mine: Vector3 = seats[my_seat]
+		var a: Actor = love[0]
+		a.position = Vector3(mine.x + 0.35, 0.0, mine.z + (0.75 if mine.z < mid else -0.75))
+		var to := mine - a.position
+		a.pose(atan2(-to.x, -to.z), 0, 0, false, false)
+		_crush_near = true
 
 func _chat(i: int) -> void:
 	var m: Array = mates[i]
 	var info: Dictionary = m[1]
+	var s := story()
 	if _chatted.has(i):
 		life.hud.say("%s：快上课了，回头再聊" % info.n)
 		return
 	_chatted[i] = true
-	info.f = clampi(info.f + 4 + int(story().skills["社交"] / 25), 0, 100)
-	story().skills["社交"] = minf(100, story().skills["社交"] + 0.3)
+	info.f = clampi(info.f + 4 + int(s.skills["社交"] / 25), 0, 100)
+	s.skills["社交"] = minf(100, s.skills["社交"] + 0.3)
 	life.player.life.change(5, 4)
+	_face(m, life.player.global_position)
+	var c: Dictionary = s.get("crush", {})
+	if not small and c.get("n", "") == info.n and c.st != "分手":
+		life.player.life.change(5, 6)
+		var words := "%s冲你笑了笑，你们说着说着都不说话了" % info.n if c.st == "在一起" else "你和%s说了几句话，心怦怦直跳" % info.n
+		life.hud.say(words, 4)
+		if c.st == "在一起" and _head_in and _caught_day != life.day.date: _caught_dating()
+		return
+	# 很要好的异性同学：说着说着就动了心
+	if not small and info.s != s.sex and info.f >= 75 and Story.age(s, life.now()) >= 12.5 and (c.is_empty() or c.st == "分手"):
+		s.crush = {"n":info.n, "st":"暗恋", "d":life.day.date}
+		Story.remember(s, life.day.date, "心里悄悄喜欢上了%s" % info.n)
+		life.hud.say("%s笑起来真好看……你突然有点不敢看%s的眼睛了" % [info.n, "她" if info.s == "女" else "他"], 5)
+		return
 	var lines: Array = SMALL_LINES if small else LINES
 	var line: String = lines[(i + life.day.date) % lines.size()]
 	var close := "（你们越来越熟了）" if info.f >= 70 else ""
 	life.hud.say("%s：%s%s" % [info.n, line, close], 4)
 
-func _make_teacher(info: Dictionary) -> void:
-	if teacher: teacher.queue_free()
+## 让一个同学转过身看着某处
+func _face(m: Array, target: Vector3) -> void:
+	var a: Actor = m[0]
+	var to := room.to_local(target) - a.position
+	if a.position.y < -0.05: a.sit(atan2(-to.x, -to.z), 0.05)
+	else: a.pose(atan2(-to.x, -to.z), 0, 0, false, false)
+
+func _person(info: Dictionary) -> Actor:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = info.n.hash()
-	teacher = Actor.new()
-	teacher.coat = [Color("6b4e3d"), Color("3f5163"), Color("7d3f4f"), Color("4f6b4a")][rng.randi_range(0, 3)]
-	teacher.long_hair = info.get("s", "女") == "女"
-	teacher.hair = Color("1f1a1c") if rng.randf() < 0.7 else Color("6a6460")
-	teacher.gear = false
-	room.add_child(teacher)
-	teacher.position = Vector3(-half + 1.1, 0, mid)
+	var a := Actor.new()
+	a.coat = [Color("6b4e3d"), Color("3f5163"), Color("7d3f4f"), Color("4f6b4a")][rng.randi_range(0, 3)]
+	a.long_hair = info.get("s", "女") == "女"
+	a.hair = Color("1f1a1c") if rng.randf() < 0.7 else Color("6a6460")
+	a.gear = false
+	room.add_child(a)
+	return a
+
+func _make_teacher(info: Dictionary) -> void:
+	if teacher: teacher.queue_free()
+	teacher = _person(info)
+	_teacher_pos = Vector3(-half + 1.15, 0, mid)
+	_route.clear()
+	teacher.position = _teacher_pos
 	teacher.pose(-PI / 2, 0, 0, false, false)
 	teacher_info = info
+
+# ---------------------------------------------------------------- 班主任
+
+func _ensure_head() -> void:
+	var info := Story.head_teacher(story())
+	if info.is_empty(): return
+	if head == null or head_info.get("n") != info.n:
+		if head: head.queue_free()
+		head = _person(info)
+		head_spot = Spot.make(head, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk_head)
+		head.hide()
+		head_spot.collision_layer = 0
+	head_info = info
+	head_spot.label = "和班主任%s说话" % info.n
+
+func head_watching() -> bool:
+	return head != null and head.visible and not _head_in
+
+## 上课时在后门窗户外面站一会儿，往里看
+func _head_peek(sec: float) -> void:
+	_ensure_head()
+	if head == null or teacher_info.get("n") == head_info.n: return
+	head.show()
+	_head_in = false
+	_head_t = sec
+	head.position = Vector3(half - 1.15, 0, 0.45)
+	head.pose(0, 0, 0, false, false)
+	head_spot.collision_layer = 0
+
+## 课间从后门进来，站在教室后头
+func _head_enter() -> void:
+	_ensure_head()
+	if head == null: return
+	head.show()
+	_head_in = true
+	_head_t = 0.0
+	head.position = Vector3(half - 1.0, 0, -1.3)
+	head.pose(PI / 2, 0, 0, false, false)
+	head_spot.collision_layer = 2
+
+func _head_leave() -> void:
+	if head == null: return
+	head.hide()
+	_head_in = false
+	_head_t = 0.0
+	head_spot.collision_layer = 0
+
+func _talk_head() -> void:
+	var s := story()
+	var t := head_info
+	head.reach(1, Vector3(0.3, 1.32, -0.4))  # 边说边比划
+	var r: Dictionary = s.get("result", {})
+	var c: Dictionary = s.get("crush", {})
+	var line := "好好学，有什么难处跟我说"
+	if s.warn >= 2: line = "最近上课老开小差，再这样我可要给你家里打电话了"
+	elif not c.is_empty() and c.st == "在一起": line = "听说你跟%s走得挺近？这个年纪，心思要放在学习上" % c.n
+	elif s.get("rebel", 0.0) >= 55: line = "我知道你心里有不服气，有话可以跟我说，别跟家里硬顶"
+	elif r.get("kind", "") == "期末" and r.get("rank", 99) <= 5: line = "这回考了第 %d 名，别骄傲，保持住" % r.rank
+	elif r.get("kind", "") == "期末" and r.get("rank", 0) > r.get("n", 18) * 0.7: line = "这回第 %d 名，哪科拉了分自己心里要有数" % r.rank
+	elif s.get("post", "") != "": line = "%s的事你多操心，大家都看着你呢" % s.post
+	if _head_talked != life.day.date:
+		_head_talked = life.day.date
+		t.f = clampi(t.f + 2, 0, 100)
+		s.rebel = maxf(0, s.get("rebel", 0.0) - 1.5)
+	life.hud.say("班主任%s：%s" % [t.n, line], 5)
+
+## 早恋被班主任撞见：叫到办公室，叫家长
+func _caught_dating() -> void:
+	_caught_day = life.day.date
+	var words := Story.caught_dating(story(), life.day.date, _rng)
+	if _head_in and head:
+		var love := crush_mate()
+		if not love.is_empty(): head.reach(1, Vector3(0.25, 1.4, -0.55))  # 指着你们俩
+	_warn("班主任%s把你和%s叫到了办公室。%s" % [head_info.get("n", ""), story().crush.n, words.split("。")[-1]])
+
+# ---------------------------------------------------------------- 卷子、作业本、座位表
+
+func _make_props() -> void:
+	if not papers.is_empty(): return
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color("f4f1e6")
+	white.roughness = 0.95
+	for i in seats.size():
+		var sheet := MeshInstance3D.new()
+		var m := BoxMesh.new()
+		m.size = Vector3(0.21, 0.003, 0.29)
+		m.material = white
+		sheet.mesh = m
+		room.add_child(sheet)
+		sheet.hide()
+		papers.append(sheet)
+	var covers := [Color("3d6fb0"), Color("c0453b"), Color("3f8a55"), Color("d0a03a"), Color("7a4f9a")]
+	for i in 5:
+		var pile := MeshInstance3D.new()
+		var m := BoxMesh.new()
+		m.size = Vector3(0.2, 0.16, 0.27)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = covers[i]
+		mat.roughness = 0.9
+		m.material = mat
+		pile.mesh = m
+		room.add_child(pile)
+		pile.hide()
+		stacks.append(pile)
+	note = MeshInstance3D.new()
+	var nm := BoxMesh.new()
+	nm.size = Vector3(0.06, 0.012, 0.045)
+	nm.material = white
+	note.mesh = nm
+	room.add_child(note)
+	note.hide()
+	_chart_paper = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1.5, 0.95)
+	q.material = white
+	_chart_paper.mesh = q
+	room.add_child(_chart_paper)
+	chart = Label3D.new()
+	chart.font = FONT
+	chart.font_size = 40
+	chart.pixel_size = 0.0021
+	chart.modulate = Color("2a2a2a")
+	chart.outline_size = 0
+	chart.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	room.add_child(chart)
+
+## 课桌上的卷子跟着座位摆
+func _lay_papers(on: bool) -> void:
+	for i in papers.size():
+		var at := seats[i] if i < seats.size() else Vector3.ZERO
+		papers[i].position = Vector3(at.x - 0.62, 0.785, at.z)
+		papers[i].visible = on and i < seats.size() and (i == my_seat or mates.any(func(m): return m[2] == i))
+
+## 讲台上一摞摞作业本：今天留了几科就摞几摞
+func _lay_stacks() -> void:
+	var hw: Array = story().get("hw", [])
+	var today: bool = int(story().get("hw_day", -1)) == life.day.date
+	for i in stacks.size():
+		var on: bool = today and i < hw.size() and school_time()
+		if on and not stacks[i].visible:
+			stacks[i].position = Vector3(-half + 1.25, 1.6, mid - 0.8 + i * 0.32)
+			create_tween().tween_property(stacks[i], "position:y", 1.05 + 0.08, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		stacks[i].visible = on
+
+## 后墙边贴的座位表和班委名单
+func _update_chart() -> void:
+	if chart == null: return
+	var s := story()
+	var at := Vector3(half - 3.3, 1.45, -0.09)
+	_chart_paper.position = at + Vector3(0, 0, -0.004)
+	_chart_paper.rotation.y = PI
+	chart.position = at + Vector3(0, 0, -0.008)
+	chart.rotation.y = PI
+	var names := {}
+	names[my_seat] = s.name
+	var free := _free_seats()
+	for i in mini(s.mates.size(), free.size()): names[free[i]] = s.mates[i].n
+	var text := "%s　座位表\n讲　台\n" % class_title()
+	for row in seats.size() / 6:
+		var line := "第%d排 " % (row + 1)
+		for i in 6:
+			line += String(names.get(row * 6 + i, "　　")).substr(0, 3).rpad(3, "　") + ("　" if i % 2 == 1 else "")
+		text += line + "\n"
+	if not small and not s.mates.is_empty():
+		var posts := []
+		for i in 3:
+			var post: String = ["班长","学习委员","体育委员"][i]
+			posts.append("%s %s" % [post, s.name if s.get("post", "") == post else s.mates[posmod(s.seed + i * 5, s.mates.size())].n])
+		var mine: String = s.get("post", "")
+		if mine.ends_with("课代表"): posts.append("%s %s" % [mine, s.name])
+		text += "班委　" + "　".join(posts)
+	chart.text = text
 
 # ---------------------------------------------------------------- 坐下、起身
 
@@ -322,15 +613,18 @@ func sit() -> void:
 	_camera()
 	ui.show()
 	if period >= 0: attended = period
+	elif exam != "": life.hud.say("今天%s，空格等到开考" % exam, 3)
 	else: life.hud.say("还没上课，空格等到上课铃", 3)
 
 func _camera() -> void:
 	var p: Player = life.player
 	var k: float = Story.height(story(), life.now()) / 1.7
-	var eye := (0.47 + 0.72 * k) if not standing else 1.55 * k
-	if mode == "睡觉" and not standing: eye -= 0.3 * k
+	var up := standing or _rise_t > 0
+	var eye := (0.47 + 0.72 * k) if not up else 1.55 * k
+	if mode == "睡觉" and not up: eye -= 0.3 * k
 	p.cam.position = Vector3(0, eye, 0)
-	p.look_to(_yaw + _look.x, -0.06 + _look.y + (-0.5 if mode == "玩手机" or mode == "睡觉" else 0.0))
+	var down := -0.5 if mode == "玩手机" or mode == "睡觉" else (-0.38 if exam != "" and period >= 0 and not up else 0.0)
+	p.look_to(_yaw + _look.x, -0.06 + _look.y + down)
 
 func stand_up() -> void:
 	if not seated: return
@@ -345,17 +639,23 @@ func stand_up() -> void:
 	p.look_to(_yaw, 0)
 	seat_spot.collision_layer = 2 if enabled else 0
 	if period >= 0 and life.active() and story().alive:
-		_warn("逃课被%s抓了个正着" % teacher_info.get("n", "老师"))
+		_warn(("考到一半离开了考场，%s记下了你的名字" if exam != "" else "逃课被%s抓了个正着") % teacher_info.get("n", "老师"))
 
 func _warn(words: String) -> void:
 	var s := story()
 	s.warn += 1
 	if teacher_info: teacher_info.f = clampi(teacher_info.f - 6, 0, 100)
 	life.player.life.change(5, -8)
+	# 叛逆的时候忍不住顶嘴
+	if not small and s.get("rebel", 0.0) >= 55 and _rng.randf() < 0.35:
+		words += "　·　你顶了一句嘴，老师脸都青了"
+		s.rebel = minf(100, s.rebel + 2)
+		if teacher_info: teacher_info.f = clampi(teacher_info.f - 4, 0, 100)
 	if s.warn >= 3:
 		s.warn = 0
+		var more := "" if small else Story.punish(s, life.day.date)
 		Story.remember(s, life.day.date, "上课%s，被叫了家长" % words.substr(0, 8))
-		words += "　·　被叫了家长"
+		words += "　·　被叫了家长" + more
 	_tell(words)
 
 func _tell(words: String) -> void:
@@ -378,6 +678,7 @@ func key(code: int) -> bool:
 		KEY_5:
 			if small: _tell("你还小，没有自己的手机")
 			elif phone_taken: _tell("手机被没收了，放学才还")
+			elif exam != "" and period >= 0: _tell("考场里不许碰手机，被看见就按作弊算")
 			else: _set_mode("玩手机")
 		KEY_6: _note()
 		KEY_SPACE: _finish()
@@ -392,7 +693,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func handle_mouse(relative: Vector2) -> void:
 	if not seated: return
 	var turn: Vector2 = life.player.look_delta(relative)
-	_look.x = clampf(_look.x - turn.x, -1.3, 1.3)
+	_look.x = clampf(_look.x - turn.x, -1.95, 1.95)  # 能扭头看到后门窗外
 	_look.y = clampf(_look.y - turn.y, -0.6, 0.5)
 	_camera()
 
@@ -405,36 +706,99 @@ func _set_mode(m: String) -> void:
 
 func _raise() -> void:
 	if standing or period < 0: return
+	if exam != "":
+		_tell("%s：考试期间不许说话，有事举手——哦，那你说吧？……没事就好好答" % teacher_info.get("n", "监考老师"))
+		return
 	mode = "听讲"
 	hand_t = 4.0
 	_camera()
 
+## 传纸条：喜欢的人在班里就传给那个人，不然传给同桌。纸条真的从桌上飞过去
 func _note() -> void:
-	if period < 0 or standing: return
-	var near_mate: Array = []
-	for m in mates:
-		if seats[m[2]].distance_to(seats[my_seat]) < 1.5: near_mate = m
-	if near_mate.is_empty() and not mates.is_empty(): near_mate = mates[0]
-	if near_mate.is_empty(): return
-	near_mate[1].f = clampi(near_mate[1].f + 5, 0, 100)
-	if _teacher_state == "讲课" and randf() < 0.35:
-		_warn("传纸条被%s发现了" % teacher_info.n)
-	else:
-		_tell("你给%s传了张纸条，%s偷偷笑了" % [near_mate[1].n, "她" if near_mate[1].s == "女" else "他"])
+	if period < 0 or standing or _note_busy: return
+	if exam != "":
+		_peek()
+		return
+	var target := crush_mate()
+	var love := not target.is_empty()
+	if not love: target = deskmate()
+	if target.is_empty():
+		for m in mates:
+			if target.is_empty() or seats[m[2]].distance_to(seats[my_seat]) < seats[target[2]].distance_to(seats[my_seat]): target = m
+	if target.is_empty(): return
+	var watched := _teacher_state != "板书" or head_watching()
+	var caught := watched and _rng.randf() < (0.5 if head_watching() else 0.35)
+	var from: Vector3 = seats[my_seat] + Vector3(-0.5, 0.8, 0)
+	var to: Vector3 = seats[target[2]] + Vector3(-0.5, 0.8, 0)
+	if caught and teacher: to = _teacher_pos + Vector3(0.3, 1.1, 0)
+	note.position = from
+	note.show()
+	_note_busy = true
+	var tw := create_tween()
+	tw.tween_method(_note_at.bind(from, to), 0.0, 1.0, 1.0)
+	tw.tween_callback(_note_done.bind(target, love, caught))
 
-## 空格：认真上完这节；下课时等到下一节
+func _note_at(t: float, from: Vector3, to: Vector3) -> void:
+	note.position = from.lerp(to, t) + Vector3.UP * sin(t * PI) * 0.3
+	note.rotation.y = t * 7.0
+
+func _note_done(target: Array, love: bool, caught: bool) -> void:
+	note.hide()
+	_note_busy = false
+	var s := story()
+	var info: Dictionary = target[1]
+	if caught:
+		if teacher: teacher.reach(1, Vector3(0.2, 1.45, -0.45))  # 举着纸条
+		if love and Story.dating(s):
+			_caught_dating()
+		elif love:
+			_warn("纸条被%s截住了，当着全班念了出来，你的脸红到了耳根" % teacher_info.n)
+		else:
+			_warn("传纸条被%s发现了" % teacher_info.n)
+		return
+	_face(target, life.player.global_position)
+	var c: Dictionary = s.get("crush", {})
+	if love and c.st == "暗恋":
+		if Story.confess(s, life.day.date, 0.6):
+			info.f = clampi(info.f + 8, 0, 100)
+			life.player.life.change(5, 15)
+			_tell("%s回过头看了你一眼，传回来一张纸条：「好。」" % info.n)
+		else:
+			life.player.life.change(5, -8)
+			_tell("%s把纸条夹进了书里，一直没回" % info.n)
+		return
+	info.f = clampi(info.f + (3 if love else 5), 0, 100)
+	life.player.life.change(5, 6 if love else 2)
+	_tell(("你和%s传了一节课的纸条" if love else "你给%s传了张纸条，%s偷偷笑了") % ([info.n] if love else [info.n, "她" if info.s == "女" else "他"]))
+
+## 考场上偷看同桌的卷子：可能瞄到答案，也可能被监考抓住
+func _peek() -> void:
+	if question.is_empty() or not question.get("exam", false): return
+	if _rng.randf() < (0.3 if exam == "期末" else 0.45):
+		exam_cheat = true
+		question = {}
+		_warn("%s：%s，眼睛往哪儿看？这科卷子收了，按作弊算" % [teacher_info.get("n", "监考老师"), story().name])
+		return
+	var dm := deskmate()
+	var lv := Story.mate_level(dm[1], life.day.date) / 100.0 if not dm.is_empty() else 0.4
+	var pick: int = question.answer if _rng.randf() < lv else (question.answer + 1 + _rng.randi_range(0, 1)) % 3
+	_tell("你斜着眼瞄到%s选的是「%s」" % [dm[1].n if not dm.is_empty() else "旁边的人", question.options[pick]])
+
+## 空格：认真上完这节，考试就交卷；下课时等到下一节
 func _finish() -> void:
 	var h: float = life.day.hour
 	if period < 0:
 		if small and life.schoolday.participate(self): return
-		for start in Story.PERIODS:
-			if start > h:
-				life.day.advance_time(start - h + 0.01)
+		for i in Story.PERIODS.size():
+			if exam != "" and i >= Story.SUBJECTS.size(): break
+			if Story.PERIODS[i] > h:
+				life.day.advance_time(Story.PERIODS[i] - h + 0.01)
 				return
-		_tell("今天的课都上完了")
+		_tell("今天的%s都完了" % ("考试" if exam != "" else "课"))
 		return
 	var left: float = Story.PERIODS[period] + Story.PERIOD_HOURS - h
-	if mode == "听讲" and not standing: _study(left * 3600.0 / 60.0)
+	if exam == "" and mode == "听讲" and not standing: _study(left * 3600.0 / 60.0)
+	if exam != "": question = {}
 	life.day.advance_time(left + 0.005)
 
 # ---------------------------------------------------------------- 上课
@@ -443,97 +807,213 @@ func _process(dt: float) -> void:
 	if not enabled or get_tree().paused: return
 	var close := near()
 	var h: float = life.day.hour
+	if _exam_date != life.day.date:
+		_exam_date = life.day.date
+		exam = "" if small else Story.exam_kind(story(), life.day.date)
+		exam_q = 0
+		exam_right = 0
+		exam_cheat = false
 	var now_period := period_at(h) if Story.school_day(life.day.date) else -1
+	if exam != "" and now_period >= Story.SUBJECTS.size(): now_period = -1  # 考完就放学
 	if now_period != period:
 		_bell(period, now_period)
 		period = now_period
 	if close and school_time() and mates.is_empty(): _build()
 	for m in mates: m[0].visible = school_time()
 	if teacher: teacher.visible = period >= 0
+	if head and head.visible:
+		if not school_time(): _head_leave()
+		elif not _head_in:
+			_head_t -= dt
+			if _head_t <= 0: _head_leave()
+	elif close and head and period >= 0 and exam == "" and _rng.randf() < dt * 0.012:
+		_head_peek(_rng.randf_range(5.0, 9.0))
+	if _rise_t > 0:
+		_rise_t -= dt
+		if _rise_t <= 0:
+			if not mates.is_empty(): _seat_all()
+			if seated or close: _tell("%s：%s" % [teacher_info.get("n", "老师"), _opener])
 	if seated:
 		_camera()
 		if period >= 0: _lesson(dt)
 		if not school_time() and h >= 16.3: stand_up()
 	elif close and period >= 0: _lesson(dt)
+	if period < 0 and _head_in and _crush_near and Story.dating(story()) and _caught_day != life.day.date and _rng.randf() < dt * 0.2:
+		_caught_dating()
+	if close and papers.size() > 0 and not stacks.is_empty(): _lay_stacks()
 	if _say_t > 0: _say_t -= dt
 	if ui.visible: ui.queue_redraw()
 
 func _bell(old: int, now_period: int) -> void:
 	var s := story()
 	if old >= 0:
+		if exam != "": _hand_paper(old)
+		elif not small or old == Story.PERIODS.size() - 1:
+			var course := course_of(old)
+			if Story.assign_hw(s, course, life.day.date) and (seated or near()):
+				var words: String = HW_WORDS[(old + life.day.date) % HW_WORDS.size()]
+				if words.contains("%d"): words = words % (12 + (old * 7 + life.day.date) % 60)
+				life.hud.say("%s：今天的%s作业，%s" % [teacher_info.get("n", "老师"), course, words], 3)
 		if attended == old:
 			s.class_today += 1
 			attended = -1
 		standing = false
 		question = {}
 		_chatted.clear()
-		if near(): life.hud.say("下课铃响了" + ("　·　放学了" if old == Story.PERIODS.size() - 1 else ""), 3)
+		if near() and exam == "": life.hud.say("下课铃响了" + ("　·　放学了" if old == Story.PERIODS.size() - 1 else ""), 3)
 		if not mates.is_empty(): _recess()
 		if teacher:
 			teacher.queue_free()
 			teacher = null
 		if old == Story.PERIODS.size() - 1: phone_taken = false
+		if head and not _head_in: _head_leave()
+		if not small and exam == "" and school_time() and _rng.randf() < 0.45: _head_enter()
 	if now_period >= 0:
-		var sub := subject_of(now_period)
-		_make_teacher(_teacher_for(sub))
-		var topics: Array = (SMALL_TOPICS if small else TOPICS)[sub]
-		if _board: _board.text = "%s\n%s" % [sub_label(sub), topics[(now_period + life.day.date) % topics.size()]]
-		_teacher_state = "讲课"
-		_teacher_t = 5.0
-		_ask_t = randf_range(8, 14)
-		if not mates.is_empty(): _seat_all()
+		if head: _head_leave()
+		# 早上第一次打铃时交作业，昨晚没写完的被点名
+		var missed := Story.hand_in(s, life.day.date)
+		if not missed.is_empty():
+			life.player.life.change(5, -5)
+			if seated or near(): _tell("%s作业没交，被老师当着全班点了名" % "、".join(missed))
+		if exam != "":
+			_start_exam(now_period)
+		else:
+			var course := course_of(now_period)
+			_make_teacher(_teacher_for(course))
+			var topics: Array = SMALL_TOPICS[subject_of(now_period)] if small else COURSE_TOPICS.get(course, TOPICS[subject_of(now_period)])
+			if _board: _board.text = "%s\n%s" % [course, topics[(now_period + life.day.date) % topics.size()]]
+			_teacher_state = "讲课"
+			_teacher_t = 5.0
+			_ask_t = randf_range(8, 14)
+			_opener = OPENERS[Story.TEACHER_TYPES[teacher_info.get("t", 1)]]
+			# 上课铃：全班起立，班长喊口令
+			if not mates.is_empty():
+				_stand_all()
+				_rise_t = 1.6
+				var cry := "你喊：「起立！」全班：「老师好——」" if s.get("post", "") == "班长" else "班长：「起立！」全班：「老师好——」"
+				if seated or near(): life.hud.say(cry, 2)
+			if near() and not seated: life.hud.say("上课铃响了，第 %d 节%s课" % [now_period + 1, course], 3)
+		if not mates.is_empty() and _rise_t <= 0: _seat_all()
 		if seated: attended = now_period
-		if near() and not seated: life.hud.say("上课铃响了，第 %d 节%s课" % [now_period + 1, sub_label(sub)], 3)
-	elif _board:
-		_board.text = "值日生：%s\n%s" % [story().mates[life.day.date % story().mates.size()].n, "下节课  " + sub_label(subject_of(_next_period()))] if _next_period() >= 0 else "放学了"
+	elif _board and exam == "":
+		_board.text = "值日生：%s\n%s" % [s.mates[life.day.date % s.mates.size()].n, "下节课  " + course_of(_next_period())] if _next_period() >= 0 else "放学了"
+	_lay_papers(exam != "" and now_period >= 0)
+
+## 开考：老师换成监考，黑板写上科目，每张桌上一份卷子
+func _start_exam(p: int) -> void:
+	var s := story()
+	var sub: String = Story.SUBJECTS[p]
+	var t: Dictionary = s.teachers[(p + 2) % s.teachers.size()] if not s.teachers.is_empty() else {"n":"监考老师","t":0}
+	if exam == "中考": t = {"n":"监考老师", "t":0, "s":"男" if p % 2 else "女", "f":50}
+	_make_teacher(t)
+	_teacher_state = "讲课"
+	_teacher_t = 4.0
+	exam_q = 0
+	exam_right = 0
+	exam_cheat = false
+	question = {}
+	var name := sub_label(sub) if small else sub
+	if _board: _board.text = ("中考　第 07 考场\n%s　%s" if exam == "中考" else "期末考试\n%s　%s") % [name, "%d:%02d 开考" % [int(Story.PERIODS[p]), roundi(fmod(Story.PERIODS[p], 1.0) * 60)]]
+	if seated or near(): _tell("%s：开始答题。把书包放到前面去，别交头接耳" % t.n)
+
+## 收卷：按答对几题算这一科的分
+func _hand_paper(old: int) -> void:
+	var s := story()
+	var sub: String = Story.SUBJECTS[old]
+	var full := 150 if exam == "中考" else 100
+	if s.get("paper", {}).get("day", -1) != life.day.date: s.paper = {"day":life.day.date, "subs":{}}
+	if attended == old:
+		s.paper.subs[sub] = -2 if exam_cheat else Story.paper_score(s, sub, full, exam_right, EXAM_Q[exam], Story.state_bonus(life.player.life.data.needs), _rng)
+	question = {}
+	exam_q = 0
+	exam_right = 0
+	exam_cheat = false
+	if old < Story.SUBJECTS.size() - 1:
+		if seated or near(): life.hud.say("交卷铃响了，下一科 %s" % (sub_label(Story.SUBJECTS[old + 1]) if small else Story.SUBJECTS[old + 1]), 3)
+		return
+	# 最后一科：期末当场判出来，班主任进来念名次；中考等七月十号出分
+	var subs := {}
+	for k in Story.SUBJECTS: subs[k] = int(s.paper.subs.get(k, -1))
+	var r := Story.grade_exam(s, life.day.date, exam, subs)
+	s.result = r
+	if exam == "中考":
+		if _board: _board.text = "中考结束\n七月十日出分"
+		if seated or near(): _tell("最后一科交卷了。走出考场，三年初中就这么过完了")
+		return
+	if _board: _board.text = _rank_board(r)
+	_head_enter()
+	if seated or near(): _tell("班主任%s：成绩出来了。%s，总分 %d，第 %d 名" % [head_info.get("n", ""), s.name, r.total, r.rank])
+
+## 黑板上的名次：前三名和你
+func _rank_board(r: Dictionary) -> String:
+	var s := story()
+	var list := []
+	for m in s.mates: list.append([Story.mate_level(m, life.day.date) * Story.SUBJECTS.size(), m.n])
+	list.append([r.total * 100.0 / r.full, s.name])
+	list.sort_custom(func(x, y): return x[0] > y[0])
+	var text := "期末成绩"
+	for i in 3: text += "\n%d. %s　%d" % [i + 1, list[i][1], roundi(list[i][0] * r.full / 100.0)]
+	if r.rank > 3: text += "\n……\n%d. %s　%d" % [r.rank, s.name, r.total]
+	return text
 
 func _lesson(dt: float) -> void:
 	var t: Dictionary = teacher_info
 	var kind: String = Story.TEACHER_TYPES[t.get("t", 1)]
-	# 老师在讲台上走走，时不时转身写板书。背对着的时候走神、睡觉没人管
+	# 老师在讲台上走走，时不时转身写板书，也会下来在过道里巡视。背对着的时候走神、睡觉没人管
 	_teacher_t -= dt
-	if _teacher_t <= 0:
-		_teacher_state = "板书" if _teacher_state == "讲课" else "讲课"
-		_teacher_t = randf_range(3, 6) if _teacher_state == "板书" else randf_range(4, 8)
-		_teacher_goal = mid + randf_range(-1.8, 1.8)
-	if teacher:
-		var step := clampf(_teacher_goal - _teacher_z, -dt * 0.8, dt * 0.8)
-		_teacher_z += step
-		teacher.position = Vector3(-half + (0.55 if _teacher_state == "板书" else 1.15), 0, _teacher_z)
-		var stride := sin(Time.get_ticks_msec() * 0.008) * 0.35 if absf(step) > 0.0001 else 0.0
-		teacher.pose(PI / 2 if _teacher_state == "板书" else -PI / 2, 0, stride, false, false)
-		if _teacher_state == "板书": teacher.reach(1, Vector3(0.25, 1.75, -0.45))
+	if _teacher_t <= 0 and _route.is_empty():
+		var was := _teacher_state
+		if was != "讲课": _teacher_state = "讲课"
+		elif exam != "" or _rng.randf() < PATROL[kind]: _teacher_state = "巡视"
+		else: _teacher_state = "板书"
+		_route.clear()
+		match _teacher_state:
+			"讲课":
+				_teacher_t = randf_range(4, 8)
+				_route.append(Vector3(-half + 1.15, 0, mid + randf_range(-1.8, 1.8)))
+			"板书":
+				_teacher_t = randf_range(3, 6)
+				_route.append(Vector3(-half + 0.55, 0, mid + randf_range(-1.8, 1.8)))
+			"巡视": start_patrol()
+	_walk_teacher(dt)
 	_idle_t -= dt
-	if _idle_t <= 0 and not mates.is_empty():
+	if _idle_t <= 0 and not mates.is_empty() and _rise_t <= 0:
 		_idle_t = 0.7
 		var m: Array = mates[randi() % mates.size()]
-		var lazy: bool = m[4] > 0.85
-		m[0].sit(PI / 2, (1.0 if lazy and randf() < 0.6 else randf() * 0.25), (1 if not question.is_empty() and m[4] < 0.4 else -1))
+		var lazy: bool = m[4] > 0.85 and exam == ""
+		m[0].sit(PI / 2, (1.0 if lazy and randf() < 0.6 else (0.35 if exam != "" else randf() * 0.25)), (1 if not question.is_empty() and m[4] < 0.4 and exam == "" else -1))
 	if not seated: return
-	var life_data: Dictionary = life.player.life.data
 	hand_t = maxf(0, hand_t - dt)
-	if standing: return
-	match mode:
-		"听讲": _study(dt)
-		"走神": life.player.life.change(5, dt * 0.05)
-		"睡觉": life.player.life.change(3, dt * 0.25)
-		"玩手机":
-			life.player.life.change(5, dt * 0.1)
-			story().risks[4] = minf(100, story().risks[4] + dt * 0.004)
-	# 老师面向大家时，开小差有可能被抓
-	if _teacher_state == "讲课" and mode in ["走神","睡觉","玩手机"]:
-		var p: float = CATCH[kind] * (2.0 if mode != "走神" else 1.0)
+	if standing or _rise_t > 0: return
+	if exam != "":
+		_exam_tick()
+	else:
+		match mode:
+			"听讲": _study(dt)
+			"走神": life.player.life.change(5, dt * 0.05)
+			"睡觉": life.player.life.change(3, dt * 0.25)
+			"玩手机":
+				life.player.life.change(5, dt * 0.1)
+				story().risks[4] = minf(100, story().risks[4] + dt * 0.004)
+	# 老师面向大家、在过道里走到你旁边，或者班主任在后门窗外时，开小差有可能被抓。坐得越靠前越容易
+	var seen := _teacher_state != "板书" or head_watching()
+	if seen and mode in ["走神","睡觉","玩手机"]:
+		var p: float = CATCH[kind] * (2.0 if mode != "走神" else 1.0) * ROW_CATCH[clampi(my_seat / 6, 0, 3)]
+		if _teacher_state == "巡视" and _teacher_pos.distance_to(seats[my_seat]) < 2.2: p *= 3.0
+		if head_watching(): p = maxf(p, 0.18)
 		if kind == "偏心" and t.get("f", 50) >= 70: p *= 0.3
 		if randf() < p * dt:
+			var who: String = ("班主任" + head_info.n) if head_watching() else t.n
 			match mode:
-				"睡觉": _warn("%s：%s，站起来！上课睡觉，站到下课" % [t.n, story().name])
+				"睡觉": _warn("%s：%s，站起来！上课睡觉，站到下课" % [who, story().name])
 				"玩手机":
 					phone_taken = true
-					_warn("%s把你的手机没收了，罚站到下课" % t.n)
-				_: _warn("%s：%s，看哪儿呢？站着听" % [t.n, story().name])
+					_warn("%s把你的手机没收了，罚站到下课" % who)
+				_: _warn("%s：%s，看哪儿呢？站着听" % [who, story().name])
 			standing = true
 			mode = "听讲"
 			_camera()
+	if exam != "": return
 	# 提问
 	_ask_t -= dt
 	if question.is_empty() and _ask_t <= 0 and _teacher_state == "讲课":
@@ -545,19 +1025,58 @@ func _lesson(dt: float) -> void:
 			question = {}
 			_ask_t = randf_range(10, 16)
 
+## 下讲台，顺着一条过道走到教室后头再走回来
+func start_patrol() -> void:
+	_teacher_state = "巡视"
+	_teacher_t = 0.5
+	var aisle := mid + (1.32 if _rng.randf() < 0.5 else -1.32)
+	var back := -half + 2.55 + (seats.size() / 6 - 1) * 1.3 + 0.9
+	_route.clear()
+	_route.append_array([Vector3(-half + 1.9, 0, aisle), Vector3(back, 0, aisle), Vector3(-half + 1.9, 0, aisle), Vector3(-half + 1.15, 0, mid)])
+
+## 老师沿着路线走，走路时摆腿；停下来就面对大家或者黑板
+func _walk_teacher(dt: float) -> void:
+	if teacher == null: return
+	var moving := false
+	var yaw := PI / 2 if _teacher_state == "板书" else -PI / 2
+	if not _route.is_empty():
+		var to := _route[0] - _teacher_pos
+		var step := dt * 0.9
+		if to.length() <= step:
+			_teacher_pos = _route[0]
+			_route.remove_at(0)
+		else:
+			_teacher_pos += to.normalized() * step
+			moving = true
+			yaw = atan2(-to.x, -to.z)
+	_phase += dt * 6.5 if moving else 0.0
+	teacher.position = _teacher_pos
+	teacher.pose(yaw, 0, _phase, false, false, false, false, false, Vector3(0, 0, -0.9) if moving else Vector3.ZERO)
+	if _teacher_state == "板书" and not moving: teacher.reach(1, Vector3(0.25, 1.75, -0.45))
+	elif exam != "" and not moving: teacher.reach(0, Vector3(-0.15, 1.0, -0.2))  # 背着手看考场
+
+## 考场：一题一题出在卷子上，答完就等收卷
+func _exam_tick() -> void:
+	if exam_cheat or exam_q >= EXAM_Q[exam] or not question.is_empty(): return
+	var q := _make_question(subject_of(period))
+	q.me = true
+	q.t = 9999.0
+	q.exam = true
+	question = q
+
 func _study(seconds: float) -> void:
 	if period < 0: return
 	var sub := subject_of(period)
 	var s := story()
 	var energy: float = life.player.life.data.needs[3]
-	var focus := clampf(0.4 + energy / 120.0, 0.3, 1.0)
+	var focus: float = clampf(0.4 + energy / 120.0, 0.3, 1.0) * (1.0 if small else ROW_FOCUS[clampi(my_seat / 6, 0, 3)])
 	s.skills[sub] = clampf(s.skills[sub] + (98.0 - s.skills[sub]) * 0.0007 * seconds * focus, 0, 100)
 	life.player.life.change(3, -seconds * 0.02)
 	_gain += seconds
 
 func _ask() -> void:
 	var t: Dictionary = teacher_info
-	var sub: String = t.sub
+	var sub: String = subject_of(period)
 	var q := _make_question(sub)
 	var picked_me := (hand_t > 0 and randf() < 0.65) or randf() < (0.15 if Story.TEACHER_TYPES[t.get("t", 1)] == "严厉" else 0.06)
 	q.me = picked_me
@@ -633,6 +1152,13 @@ func _make_question(sub: String) -> Dictionary:
 func _answer(i: int) -> void:
 	var s := story()
 	var sub: String = question.sub
+	if question.get("exam", false):
+		# 考场上不说对错，落笔就算
+		if i == question.answer: exam_right += 1
+		exam_q += 1
+		question = {}
+		if exam_q >= EXAM_Q[exam]: _tell("卷子答完了。可以再检查检查，空格交卷")
+		return
 	if i == question.answer:
 		s.skills[sub] = minf(100, s.skills[sub] + 1.2)
 		teacher_info.f = clampi(teacher_info.f + 5, 0, 100)
@@ -648,29 +1174,50 @@ func _answer(i: int) -> void:
 # ---------------------------------------------------------------- 画面
 
 func _draw_ui() -> void:
-	# 课桌上的一张作业纸：墨字，老师在看你时用窗花红提醒。
+	# 课桌上的一张作业纸：墨字，老师在看你时用窗花红提醒。考试时是一张卷子
 	var w := ui.size.x
 	var y0 := ui.size.y - 214
 	var x := w * 0.5 - 404
 	Look.slip(ui, Rect2(Vector2(w * 0.5 - 430, y0), Vector2(860, 196)))
 	var t: Dictionary = teacher_info
-	var head := "课间休息" if period < 0 else "第 %d 节  %s课  ·  %s（%s）" % [period + 1, sub_label(subject_of(period)), t.get("n", ""), Story.TEACHER_TYPES[t.get("t", 1)]]
-	var state := "" if period < 0 else ("老师背对着大家写板书" if _teacher_state == "板书" else "老师正看着大家")
-	_text(Vector2(x, y0 + 34), head, 22, Look.INK, _bold)
-	_text(Vector2(w * 0.5 + 120, y0 + 34), state, 19, Look.RED if _teacher_state == "讲课" and period >= 0 else Look.BLUE)
+	var s := story()
+	var boss := "，班主任" if not small and t.get("n") == Story.head_teacher(s).get("n") else ""
+	var head_line := "课间休息" if period < 0 else "第 %d 节  %s课  ·  %s（%s%s）" % [period + 1, course_of(period), t.get("n", ""), Story.TEACHER_TYPES[t.get("t", 1)], boss]
+	if exam != "" and period >= 0:
+		head_line = "%s · %s  第 %d / %d 题  ·  监考 %s" % [exam, course_of(period), mini(exam_q + 1, EXAM_Q[exam]), EXAM_Q[exam], t.get("n", "")]
+	var state := ""
+	var alarm := false
+	if period >= 0:
+		match _teacher_state:
+			"板书": state = "老师背对着大家写板书"
+			"巡视": state = "老师在过道里来回走"
+			_: state = "老师正看着大家"
+		alarm = _teacher_state != "板书"
+	if head_watching():
+		state = "班主任在后门窗外看着！"
+		alarm = true
+	elif _head_in and period < 0:
+		state = "班主任站在教室后头"
+	_text(Vector2(x, y0 + 34), head_line, 22, Look.INK, _bold)
+	_text(Vector2(w * 0.5 + 150, y0 + 34), state, 19, Look.RED if alarm else Look.BLUE)
 	ui.draw_line(Vector2(x, y0 + 48), Vector2(w * 0.5 + 404, y0 + 48), Look.WORN, 1.5)
-	var me := "罚站中" if standing else mode
-	_text(Vector2(x, y0 + 78), "你：%s　精力 %d　心情 %d　%s %d" % [me, life.player.life.data.needs[3], life.player.life.data.needs[5],
-		sub_label(subject_of(period)) if period >= 0 else "学业", story().skills[subject_of(period)] if period >= 0 else int(Story.avg_study(story()))], 19, Look.INK)
+	var me := "罚站中" if standing else ("起立" if _rise_t > 0 else mode)
+	var dm := deskmate()
+	var mate_word: String = ("　同桌 " + dm[1].n) if not dm.is_empty() and not small else ""
+	_text(Vector2(x, y0 + 78), "你：%s　精力 %d　心情 %d　%s %d%s" % [me, life.player.life.data.needs[3], life.player.life.data.needs[5],
+		course_of(period) if period >= 0 else "学业", s.skills[subject_of(period)] if period >= 0 else int(Story.avg_study(s)), mate_word], 19, Look.INK)
 	if not question.is_empty() and question.me:
 		_text(Vector2(x, y0 + 112), question.text, 21, Look.RED, _bold)
 		var opts := ""
 		for i in question.options.size(): opts += "%d  %s　　" % [i + 1, question.options[i]]
 		_text(Vector2(x, y0 + 146), opts, 20, Look.BLUE)
+	elif exam != "" and period >= 0:
+		_text(Vector2(x, y0 + 112), _say if _say_t > 0 else ("这科卷子被收走了" if exam_cheat else "卷子答完了，等收卷"), 19, Look.BLUE)
+		_text(Vector2(x, y0 + 146), "1–3 作答　6 偷看同桌　3 发呆　4 趴着", 18, Look.MUTED)
 	else:
 		if _say_t > 0: _text(Vector2(x, y0 + 112), _say, 19, Look.BLUE)
 		_text(Vector2(x, y0 + 146), "1 听讲　2 举手　3 走神　4 睡觉　" + ("" if small else "5 玩手机　") + "6 传纸条", 18, Look.MUTED)
-	var action := "认真上完这节" if period >= 0 else "等到上课"
+	var action := "等到上课" if period < 0 else ("交卷" if exam != "" else "认真上完这节")
 	if small and period < 0:
 		var activity: String = life.schoolday.recess()
 		if activity != "": action = activity
