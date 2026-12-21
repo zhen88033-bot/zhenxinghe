@@ -28,7 +28,15 @@ func run() -> void:
 		if not door.is_open: door.toggle()
 	for i in 50: await physics_frame
 	route([[6.5,-7],[6.5,-11],[1.8,-11],[1.8,-10.8]])
-	route([[6.5,-11],[6.5,-12.47],[5.3,-12.47]])
+	var pantry := east.get_node("北房与东院/后洞洞门") as Door
+	var start := east.to_global(Vector3(5.3,0.2,-12.88))
+	var hit := KinematicCollision3D.new()
+	if not player.test_move(Transform3D(east.global_basis,start),east.global_basis*Vector3.LEFT*1.6,hit) or hit.get_collider()!=pantry:
+		failures += 1
+		push_error("后洞洞关门碰撞异常")
+	pantry.toggle()
+	for i in 48: await physics_frame
+	route([[6.5,-11],[6.5,-12.88],[4.45,-12.88],[1.3,-12.88],[6.94,-12.88]])
 	route([[6.5,-11],[10.5,-11],[10.5,-11.59]])
 	route([[13.35,-7],[13.35,-10.79],[16.43,-10.79]])
 	for x in [12.99,14.69,16.43]:
