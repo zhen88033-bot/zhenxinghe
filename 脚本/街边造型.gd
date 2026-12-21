@@ -1,0 +1,131 @@
+extends RefCounted
+## 共用局部坐标，X 沿街，Z 从车道指向店铺，正面朝 -Z。
+const DARK := Color("24303b")
+const WHITE := Color("f2f0de")
+const GOLD := Color("edb335")
+const BLUE := Color("1162ae")
+const GLASS := Color("385769")
+const TEAL := Color("127c76")
+const RED := Color("c23729")
+const METAL := Shaper.METAL
+const SHOPS := ["青城烧麦","草原奶食","星河便利","北疆书屋","焙子铺","青山药房"]
+var cache := {}
+
+func model(key: String) -> Mesh:
+	if cache.has(key): return cache[key]
+	var s := Shaper.new()
+	match key:
+		"商铺":
+			s.box(-7,-0.12,0,7,3.83,5,Shaper.BRICK,Color("c7b395"))
+			s.box(-7.12,3.82,-0.43,7.12,4.06,5.12,METAL,DARK)
+			s.box(-6,4.06,1,-4,4.78,2.6,METAL,Shaper.C.alu)
+		"步道":
+			s.box(0,-0.16,0,1,0.058,4.4,Shaper.PAVE,Color("aaa397"))
+			s.box(0,-0.1,0,1,0.075,0.21,Shaper.CONCRETE,WHITE)
+			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.PLAIN,GOLD)
+			for i in 4:
+				var z := 1.69+i*0.1
+				s.box(0,0.065,z,1,0.078,z+0.04,Shaper.PLAIN,Color("ffcf61"))
+		"护栏":
+			for x in [-2,0,2]:
+				s.box(x-0.05,0,-0.06,x+0.05,0.99,0.06,METAL,BLUE)
+				s.box(x-0.07,0.92,-0.08,x+0.07,1.02,0.08,METAL,WHITE)
+			for y in [0.19,0.83]: s.box(-2,y,-0.03,2,y+0.06,0.03,METAL,WHITE)
+			for i in 16: s.box(-1.89+i*0.25,0.2,-0.02,-1.86+i*0.25,0.84,0.02,METAL,WHITE)
+		"井盖":
+			for r in [0.38,0.33,0.28]:
+				s.tube(Vector3.ZERO,Vector3.UP*(0.06-r*0.1),r,r,24,METAL,DARK if r!=0.33 else Shaper.C.steel,true)
+			for x in [-0.14,0,0.14]: s.box(x-0.02,0.032,-0.18,x+0.02,0.038,0.18,METAL,Shaper.C.steel)
+		"站台":
+			for x in [-3,0,3]: s.box(x-0.07,0,0,x+0.07,2.85,0.14,METAL,DARK)
+			s.box(-3.3,2.68,-1.42,3.3,2.88,0.42,METAL,TEAL)
+			s.box(-3.3,2.66,-1.46,3.3,2.72,-1.42,METAL,WHITE)
+			s.box(-3,0.7,0.04,3,2.68,0.12,METAL,GLASS)
+			s.box(-2.85,0.78,-0.02,-0.18,2.53,0,METAL,WHITE)
+			for i in 5:
+				s.box(-2.65,1+i*0.28,-0.04,-0.4,1.06+i*0.28,-0.02,METAL,BLUE if i%2 else RED)
+			s.box(0.15,0.78,-0.03,2.85,2.54,0,METAL,TEAL)
+			s.box(-2.5,0.47,-0.84,2.5,0.56,-0.32,Shaper.WOOD,Shaper.C.wood)
+			for x in [-2,2]: s.box(x,0,-0.72,x+0.12,0.47,-0.44,METAL,DARK)
+		"路牌":
+			s.box(-0.055,0,0,0.055,3.5,0.11,METAL,Shaper.C.alu)
+			s.box(-1.94,2.36,-0.1,1.94,3.6,0,METAL,WHITE)
+			s.box(-1.89,2.41,-0.12,1.89,3.55,-0.1,METAL,BLUE)
+		"信号":
+			s.box(-0.09,0,-0.09,0.09,6.3,0.09,METAL,Shaper.C.steel)
+			s.box(-0.08,6.1,-4.8,0.08,6.27,0,METAL,Shaper.C.alu)
+			s.box(-0.22,5.24,-4.83,0.05,6.13,-2.11,METAL,DARK)
+			for i in 3:
+				var p := Vector3(-0.22,5.68,-4.52+i*0.49)
+				s.tube(p,p-Vector3.RIGHT*0.04,0.2,0.2,18,METAL,Color("101319"),true)
+		"停车位":
+			for z in [-1.14,1.14]: s.box(-3,0,z-0.045,3,0.02,z+0.045,Shaper.PLAIN,WHITE)
+			for x in [-3,3]: s.box(x-0.045,0,-1.14,x+0.045,0.02,1.14,Shaper.PLAIN,WHITE)
+		"出租车","轿车":
+			cache[key] = preload("res://脚本/街景造型.gd").car(Color("19a792") if key=="出租车" else Color("dadbdc"),false)
+			return cache[key]
+		"顶灯":
+			s.box(-0.36,0,-0.12,0.36,0.24,0.12,METAL,GOLD)
+		"单车","电动车": _bike(s,key=="电动车")
+		"小区": _gate(s)
+		"垃圾桶":
+			for x in [-0.32,0.32]:
+				s.box(x-0.29,0,-0.26,x+0.29,0.94,0.26,METAL,TEAL if x<0 else BLUE)
+				s.box(x-0.23,0.68,-0.28,x+0.23,0.84,-0.26,METAL,DARK)
+			s.box(-0.69,0.95,-0.32,0.69,1.03,0.32,METAL,Shaper.C.alu)
+		"消防栓":
+			s.tube(Vector3.ZERO,Vector3.UP*0.82,0.14,0.13,12,METAL,RED,true)
+			s.tube(Vector3.UP*0.82,Vector3.UP*0.96,0.18,0.06,12,METAL,RED,true)
+			s.tube(Vector3(-0.24,0.58,0),Vector3(0.24,0.58,0),0.084,0.084,12,METAL,RED,true,METAL,WHITE)
+		"配电箱":
+			s.box(-0.61,0,-0.31,0.61,1.5,0.31,METAL,Color("859695"))
+			s.box(-0.65,1.5,-0.35,0.65,1.57,0.35,METAL,DARK)
+			for i in 6: s.box(-0.45,0.22+i*0.06,-0.33,0.45,0.24+i*0.06,-0.31,METAL,DARK)
+			s.box(-0.18,0.92,-0.33,0.18,1.21,-0.31,METAL,GOLD)
+		_: _shop(s,SHOPS.find(key))
+	cache[key] = s.mesh()
+	return cache[key]
+
+func _shop(s: Shaper, i: int) -> void:
+	var color: Color = [RED,BLUE,TEAL,DARK,Shaper.C.iron,Shaper.C.green][i]
+	s.box(-3.46,0,-0.14,3.46,2.76,0.06,METAL,GLASS)
+	for x in [-3.44,-1.04,0,1.04,3.44]:
+		s.box(x-0.045,0,-0.19,x+0.045,2.73,-0.14,METAL,Shaper.C.alu)
+	for side in [-1,1]:
+		s.box(side*2.2-1.14,0,-0.22,side*2.2+1.14,0.42,0,METAL,color)
+		s.box(side*0.12-0.03,0.92,-0.25,side*0.12+0.03,1.46,-0.19,METAL,WHITE)
+		s.box(side*2.2-0.57,0.89,-0.16,side*2.2+0.57,2.15,-0.14,METAL,color)
+	s.box(-3.5,2.71,-0.36,3.5,3.74,0,METAL,color)
+	for j in 14:
+		s.box(-3.5+j*0.5,2.56,-0.86,-3+j*0.5,2.71,-0.15,METAL,WHITE if j%2 else color)
+
+func _gate(s: Shaper) -> void:
+	for side in [-1,1]:
+		var x: float = side*5.6
+		s.box(x-2.6,0,0,x+2.6,0.58,0.28,Shaper.BRICK,Shaper.C.brick)
+		for i in 21: s.box(x-2.5+i*0.25,0.58,0.1,x-2.46+i*0.25,1.74,0.16,METAL,DARK)
+		s.box(x-2.6,1.5,0.08,x+2.6,1.58,0.18,METAL,DARK)
+		s.box(side*3-0.29,0,-0.2,side*3+0.29,2.45,0.44,Shaper.CONCRETE,Shaper.C.conc)
+	s.box(3.36,0,0.4,5.6,2.64,2.6,METAL,WHITE)
+	s.box(3.44,1.04,0.36,5.52,2.22,0.4,METAL,GLASS)
+	s.box(3.14,2.56,0.16,5.82,2.91,2.84,METAL,BLUE)
+	s.box(-2.74,0,0,-2.27,1.16,0.42,METAL,GOLD)
+	for i in 12: s.box(-2.5+i*0.42,1,0,-2.08+i*0.42,1.14,0.12,METAL,RED if i%2 else WHITE)
+
+func _bike(s: Shaper, motor: bool) -> void:
+	var color := TEAL if motor else GOLD
+	for x in [-0.55,0.55]:
+		var c := Vector3(x,0.33,0)
+		for i in 12:
+			var a := Vector2.from_angle(i*PI/6)*0.3
+			var b := Vector2.from_angle((i+1)*PI/6)*0.3
+			var p := c+Vector3(a.x,a.y,0)
+			s.tube(p,c+Vector3(b.x,b.y,0),0.036,0.036,5,METAL,DARK)
+			if i%3==0: s.tube(c,p,0.012,0.012,4,METAL,Shaper.C.steel)
+		s.tube(c,Vector3(x*0.66,0.93,0),0.035,0.035,6,METAL,color)
+		s.tube(c,Vector3(0,0.31,0),0.035,0.035,6,METAL,color)
+	s.tube(Vector3.UP*0.31,Vector3(0.4,0.8,0),0.04,0.04,6,METAL,color)
+	s.tube(Vector3(0.37,0.93,-0.24),Vector3(0.37,0.93,0.24),0.03,0.03,6,METAL,DARK)
+	s.box(-0.49,0.87,-0.12,-0.2,0.96,0.12,METAL,DARK)
+	if motor: s.box(-0.51,0.33,-0.17,-0.04,0.86,0.17,METAL,color)
+

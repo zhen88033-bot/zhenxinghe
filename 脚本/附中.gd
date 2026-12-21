@@ -26,6 +26,10 @@ func _ready() -> void:
 	WorkerThreadPool.wait_for_group_task_completion(crew)
 	_place_jobs()
 	_academic(s)
+	# 进城时复制到教学楼的房间由场景管理，未挂到树上的原型在这里释放。
+	for prototype in _rooms.values():
+		if not prototype.get_parent(): prototype.free()
+	_rooms.clear()
 	add_child(s.build("附中校园"))
 
 func _entrance(s: Shaper) -> void:

@@ -1,0 +1,79 @@
+extends "res://工具/街上测试.gd"
+
+func run() -> void:
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	await physics_frame
+	var travel: Travel = current_scene.get_node("界面").travel
+	var flow = travel.get_node("街上")
+	var streets = flow.streets
+	var before := travel.where()
+	travel.arrange(true)
+	travel.player.set_physics_process(false)
+	travel.player.global_position = Vector3.ZERO
+	travel.day_night.hour = 12
+	flow.set_physics_process(false)
+	flow._physics_process(0.01)
+	check(streets.lights.size()>=4,"新华广场路口信号 %d" % streets.lights.size())
+	if not streets.lights.is_empty():
+		var e: int = streets.lights.keys()[0]
+		var l: Dictionary = streets.lights[e]
+		for pool in [flow.people,flow.cars]:
+			for a in pool: a.hide()
+		var car = flow.cars[0]
+		car.edge = e
+		car.along = maxf(0,l.line-6)
+		car.speed = 8
+		car.offset = flow._lane(e,false)
+		flow._place(car,0)
+		car.show()
+		streets.elapsed = 24 if l.axis==0 else 0
+		streets._tick()
+		for i in 90: flow._advance(car,0.05,Vector3.UP*50)
+		check(car.edge==e and absf(car.along-l.line)<0.7 and car.speed<0.1 and l.timer.text=="24","红灯停在线前")
+		streets.elapsed += 24
+		streets._tick()
+		for i in 30: flow._advance(car,0.05,Vector3.UP*50)
+		check(car.along>l.line and l.timer.text=="21","绿灯起步")
+	if "--preview" in OS.get_cmdline_user_args():
+		current_scene.get_node("界面").hide()
+		var cam := Camera3D.new()
+		current_scene.add_child(cam)
+		cam.current = true
+		cam.global_position = Vector3(34,26,38)
+		cam.look_at(Vector3.ZERO)
+		for i in 90: await RenderingServer.frame_post_draw
+		var start := Time.get_ticks_msec()
+		for i in 90: await RenderingServer.frame_post_draw
+		print("固定街景预热后平均帧耗时 ",(Time.get_ticks_msec()-start)/90.0," ms")
+		for view in [[Vector3(34,26,38),Vector3.ZERO],[Vector3(41,2.5,-6),Vector3(-5,3,6)]]:
+			cam.global_position = view[0]
+			cam.look_at(view[1])
+			for i in 8: await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("res://.godot/street%d.png" % int(view[0].y))
+		for road in streets.active.values():
+			var block := road.get_node_or_null("商铺") as Node3D
+			if not block: continue
+			cam.global_position = block.to_global(Vector3(5,2.3,-17))
+			cam.look_at(block.to_global(Vector3(0,1.9,0)))
+			for i in 8: await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("res://.godot/street3.png")
+			break
+	var peak := 0
+	for i in range(-12,13):
+		travel.player.global_position = Vector3(i*160,0,-i*46)
+		flow._physics_process(0.05)
+		peak = maxi(peak,streets.active.size())
+		await process_frame
+	print("峰值路段 ",peak," 模型 ",streets.models.cache.keys())
+	for key in ["小区","单车","电动车","出租车","轿车","站台","路牌","护栏","垃圾桶","消防栓","配电箱","井盖","商铺"]+streets.models.SHOPS:
+		check(streets.models.cache.has(key),key)
+	travel.arrange(false)
+	travel.player.global_position = before
+	flow._physics_process(0.05)
+	check(streets.active.is_empty() and streets.lights.is_empty(),"离城卸载")
+	await process_frame
+	unload_current_scene()
+	await create_timer(0.5).timeout
+	quit(int(failed))
+

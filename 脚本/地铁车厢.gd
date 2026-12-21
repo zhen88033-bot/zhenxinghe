@@ -51,13 +51,25 @@ func sign_text(parent: Node3D, p: Vector3, title: String, scale_px: float, rever
 	parent.add_child(label)
 	return label
 
-func entrance(gate: StaticBody3D, title: String) -> void:
+func entrance(gate: StaticBody3D, title: String, letter := "A") -> void:
 	var shape := CollisionShape3D.new()
 	shape.shape = BoxShape3D.new()
 	shape.shape.size = Vector3(5,3.3,5)
 	gate.add_child(shape)
 	shape.position.y = 1.65
-	box(gate,Vector3(0,3.3,0),Vector3(5.6,0.18,5.6),SILVER)
+	if title == Rail.HUB:
+		# 参考 UrbanRail 2020 年 H2 口实拍，保留游戏里的双线标志。
+		for i in range(-6,7):
+			var x := i*0.45
+			var strip := box(gate,Vector3(x,3.95-0.075*x*x,0.25),Vector3(0.49,0.22,6.1),"e6e4df")
+			strip.rotation.z = atan(-0.15*x)
+		for side in [-1,1]:
+			for z in [2.6,4.4]:
+				box(gate,Vector3(side*2.42,0.5,z),Vector3(0.07,1,0.07),SILVER)
+			for y in [0.45,0.95]:
+				box(gate,Vector3(side*2.42,y,3.5),Vector3(0.07,0.07,1.9),SILVER)
+	else:
+		box(gate,Vector3(0,3.3,0),Vector3(5.6,0.18,5.6),SILVER)
 	box(gate,Vector3(0,1.45,-2.4),Vector3(5,2.9,0.15),"132434")
 	box(gate,Vector3(0,0.09,0),Vector3(5,0.18,5),"77858b")
 	for side in [-1,1]:
@@ -65,7 +77,7 @@ func entrance(gate: StaticBody3D, title: String) -> void:
 		for z in [-2.4,0,2.4]:
 			box(gate,Vector3(side*2.4,1.55,z),Vector3(0.24,3.1,0.21),SILVER)
 		box(gate,Vector3(0,2.91,side*2.53),Vector3(5.4,0.72,0.16),INK)
-		sign_text(gate,Vector3(0,2.95,side*2.62),"地铁   "+title,0.006,side<0)
+		sign_text(gate,Vector3(0,2.95,side*2.62),letter+"   "+title,0.006,side<0)
 		for n in 2:
 			if title in Rail.LINES[n]:
 				box(gate,Vector3(0,2.58+n*0.08,side*2.62),Vector3(5.4,0.077,0.02),Rail.COLORS[n].to_html(false))

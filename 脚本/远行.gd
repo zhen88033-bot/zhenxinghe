@@ -42,6 +42,12 @@ var _look_t := 0.0
 var _curtain: ColorRect
 var _village_circle: Array  # 玩家原来的活动范围，梦里还用它
 
+func _notification(what: int) -> void:
+	# 在城里卸载主场景时，已移出场景树的村庄不会随根节点释放。
+	if what == NOTIFICATION_PREDELETE and in_city:
+		for node in village:
+			if is_instance_valid(node) and not node.get_parent(): node.free()
+
 func _ready() -> void:
 	_city_at = city.position
 	_home = player.position
@@ -117,7 +123,7 @@ func go(to_city: bool, spot: Node3D = null, words := "") -> void:
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("呼和浩特　新华广场　前方偏左地铁入口，靠近按 E" if to_city else "布袋沟")
+	else: notice.emit("新华广场　前方偏左地铁，左右两侧商业街　靠近按 E" if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 

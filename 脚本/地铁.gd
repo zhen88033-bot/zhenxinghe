@@ -5,6 +5,8 @@ enum Phase { STREET, CHOOSE, HALL, SCAN, PASS, LIFT, WAIT, BOARD, RUN, STOP, PLA
 var rail := Rail.new()
 var world: Travel
 var gates := {}
+var second := {}
+var exit_b := false
 var phase := Phase.STREET
 var station := ""
 var legs := []
@@ -24,12 +26,13 @@ var accel_time := 0.0
 var view := Vector2.ZERO
 
 class Gate extends StaticBody3D:
+	var letter := "A"
 	var title: String
 	var metro: Control
 	func prompt() -> String:
-		return "地铁 · "+title+"　进入站厅"
+		return "地铁 · "+title+" "+letter+" 口　进入站厅"
 	func use() -> void:
-		metro.enter(title)
+		metro.enter(title,letter == "B")
 
 func setup(travel: Travel, atlas: Control) -> void:
 	world = travel
@@ -50,6 +53,18 @@ func setup(travel: Travel, atlas: Control) -> void:
 		builder.entrance(gate,title)
 		world.city.add_child(gate)
 		gates[title] = gate
+		var other := Gate.new()
+		other.title = title
+		other.name = "地铁_"+title+"_B"
+		other.letter = "B"
+		other.metro = self
+		other.position = rail.site(title,world,atlas.network,atlas.flat(gate.position))
+		other.rotation.y = PI
+		world.city.clear_site(other.transform,Vector2(7,8))
+		builder.entrance(other,title,"B")
+		world.city.add_child(other)
+		second[title] = other
+		atlas.places[title+" B口"] = atlas.flat(world.city.position+other.transform*Vector3(0,0,4))
 		var exit := gate.transform*Vector3(0,0,4)
 		atlas.stops[title] = atlas.flat(world.city.position+exit)
 		if title != Rail.HUB: atlas.places[title] = atlas.stops[title]
@@ -81,10 +96,11 @@ func label(parent: Control, words: String, size_px: int, tint := Color.WHITE) ->
 	parent.add_child(item)
 	return item
 
-func enter(title: String) -> void:
+func enter(title: String, via_b := false) -> void:
 	var player := world.player
 	if phase != Phase.STREET or player.locked or player.riding or not world.in_city or world._busy: return
 	if player.flying: player.set_flying(false)
+	exit_b = via_b
 	player.locked = true
 	station = title
 	world.day_night.on_metro = true
@@ -343,6 +359,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					elapsed = duration
 					if phase == Phase.STOP: continue_trip()
 			KEY_Q:
+				if phase == Phase.HALL and zone == Zone.PUBLIC:
+					exit_b = not exit_b
 				if phase == Phase.PLATFORM and needs_transfer() and absf(car.camera.position.x)<1.55 and car.camera.position.z <= -4.4:
 					ride_lift(false,true)
 
@@ -521,7 +539,7 @@ func update_scene() -> void:
 
 func _touch_help() -> void:
 	if preload("res://脚本/设置.gd").mobile():
-		status.text = status.text.replace("WASD","摇杆").replace("W ","向前推 ").replace("E ","互动 ").replace("空格","变速").replace("回车","跳过").replace("Q 换乘","换乘")
+		status.text = status.text.replace("WASD","摇杆").replace("W ","向前推 ").replace("E ","互动 ").replace("空格","变速").replace("回车","跳过").replace("Q 换乘","换乘").replace("Q 切换出口","出口／换乘 切换出口")
 
 func refresh() -> void:
 	var p := car.camera.position
@@ -531,8 +549,8 @@ func refresh() -> void:
 		Phase.HALL:
 			match zone:
 				Zone.PUBLIC:
-					words = "沿盲道到安检门选票    ·    靠近出口 E 返回街面"
-					if p.z >= 14: words = "W 前往安检门选票    ·    E 返回街面"
+					words = "沿盲道到安检门选票    ·    Q 切换出口   E 从 %s 口出站"%("B" if exit_b else "A")
+					if p.z >= 14: words = "W 前往安检门选票    ·    Q 切换出口   E 从 %s 口出站"%("B" if exit_b else "A")
 					elif absf(p.x)<1.55 and p.z<=11.6: words = "E 选票并过安检"
 				Zone.CHECKED:
 					words = "靠近中央通道"
@@ -564,7 +582,7 @@ func leave() -> void:
 	car.queue_free()
 	car = null
 	player.cam.current = true
-	var gate: Gate = gates[station]
+	var gate: Gate = second[station] if exit_b else gates[station]
 	player.global_position = gate.to_global(Vector3(0,0.25,4))
 	player.look_to(gate.global_rotation.y+PI,0)
 	world.city.follow(player.global_position)

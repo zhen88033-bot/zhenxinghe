@@ -248,9 +248,13 @@ func run() -> void:
 	dawn.global_transform = Transform3D(Basis.IDENTITY, Vector3(500,0,90))
 	dawn.mount(p,false)
 	await physics_frame
+	dawn.service()
 	dawn.speed = DawnJet.JET_SPEED
 	for i in 5: p._ride_move(1,0,false,1.0/60,true)
 	check(dawn.global_position.x > 509 and dawn.global_position.x < 510 and dawn.speed < 1, "喷气极速撞薄墙停车")
+	check(dawn.condition < 100 and dawn.fuel < 100,"高速撞墙损坏并消耗燃油")
+	dawn.service()
+	check(dawn.condition == 100 and dawn.fuel == 100,"修复后再测试喷气")
 	wall.queue_free()
 	dawn.release()
 	dawn.mount(p,false)

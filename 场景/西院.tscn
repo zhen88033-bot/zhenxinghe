@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://场景/西院棚架.scn" id="newyard"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/西院_外围墙.res" id="1_lvpwe"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/西院_住房_墙体.res" id="3_kdnu6"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/西院_住房_屋顶.res" id="4_haekd"]
@@ -1884,6 +1885,8 @@ shape = SubResource("BoxShape3D_ppep5")
 
 [node name="叶子" type="MeshInstance3D" parent="老树" unique_id=1199519812]
 mesh = ExtResource("83_nv3c5")
+
+[node name="西院棚架" parent="." instance=ExtResource("newyard")]
 
 [editable path="住房/灯"]
 [editable path="灯"]

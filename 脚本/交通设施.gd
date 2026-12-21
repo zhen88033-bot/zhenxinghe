@@ -1,0 +1,244 @@
+extends "res://脚本/地铁车厢.gd"
+
+const TEAL := "128579"
+const GOLD := "ffbc46"
+const WHITE := "e5ede9"
+const GLASS := "214459"
+
+func solid(parent: Node3D, p: Vector3, size: Vector3, tint: String) -> void:
+	box(parent,p,size,tint)
+	var body := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	col.shape = BoxShape3D.new()
+	col.shape.size = size
+	body.position = p
+	body.collision_layer = 1 | 32
+	body.add_child(col)
+	parent.add_child(body)
+
+class Stop extends StaticBody3D:
+	var title: String
+	var menu: Callable
+	func prompt() -> String:
+		return title+"  ·  出行"
+	func use() -> void:
+		menu.call()
+
+func signpost(parent: Node3D, at: Vector3, title: String, lines: String, menu: Callable, yaw := 0.0) -> void:
+	var stop := Stop.new()
+	stop.title = title
+	stop.menu = menu
+	stop.rotation.y = yaw
+	stop.collision_layer = 2
+	var board := CollisionShape3D.new()
+	board.shape = BoxShape3D.new()
+	board.shape.size = Vector3(4.4,2.7,0.5)
+	board.position.y = 1.5
+	stop.add_child(board)
+	parent.add_child(stop)
+	stop.position = at
+	for x in [-2,2]:
+		box(stop,Vector3(x,1.5,0),Vector3(0.09,3,0.09),SILVER)
+	box(stop,Vector3(0,3,0.4),Vector3(5,0.16,1.4),TEAL)
+	box(stop,Vector3(0,2.25,0),Vector3(4,1.25,0.09),INK)
+	for side in [-1,1]:
+		sign_text(stop,Vector3(0,2.3,side*0.06),title+"\n"+lines+"    P 乘车",0.005,side<0)
+	for x in [-1.3,1.3]:
+		box(stop,Vector3(x,0.22,0.15),Vector3(0.09,0.44,0.35),SILVER)
+	box(stop,Vector3(0,0.46,0.15),Vector3(3,0.13,0.5),"b8885a")
+
+func garage(parent: Node3D, at: Vector3) -> void:
+	var garage_root := Node3D.new()
+	parent.add_child(garage_root)
+	garage_root.position = at
+	for floor_id in [-1,0,1,2]:
+		var level := Node3D.new()
+		garage_root.add_child(level)
+		level.position.y = floor_id*5.5
+		var tint: String = [TEAL,BLUE,"995343","8051ac"][floor_id]
+		solid(level,Vector3(0,-0.15,0),Vector3(32,0.3,26),"69737a")
+		solid(level,Vector3(0,1,-12.8),Vector3(32,2,0.4),INK)
+		if floor_id != 0: solid(level,Vector3(0,1,12.8),Vector3(32,2,0.4),INK)
+		for side in [-1,1]:
+			solid(level,Vector3(side*15.8,1,0),Vector3(0.4,2,26),SILVER)
+			for z in [-11,0,11]:
+				solid(level,Vector3(13*side,2.6,z),Vector3(0.7,5.2,0.7),WHITE)
+				box(level,Vector3(13*side,1.4,z),Vector3(0.74,0.68,0.74),tint)
+			for z in range(-10,11,4):
+				box(level,Vector3(side*9,0.012,z),Vector3(6,0.02,0.1),WHITE)
+			box(level,Vector3(6*side,4.95,0),Vector3(0.18,0.08,22),"fffada")
+		box(level,Vector3(0,4,12.8),Vector3(32,1.4,0.2),tint)
+		sign_text(level,Vector3(0,4,13),"P    新华停车楼    "+["1F","2F","3F","B1"][floor_id],0.014)
+		sign_text(level,Vector3(0,1.4,-12.5),"车辆升降机    P 选层    "+["1F","2F","3F","B1"][floor_id],0.008)
+	solid(garage_root,Vector3(0,16.3,0),Vector3(32,0.3,26),SILVER)
+
+func bike(electric: bool) -> DriveVehicle:
+	var v := DriveVehicle.new()
+	v.model = "共享电动车" if electric else "共享单车"
+	v.name = v.model
+	v.collision_layer = 3
+	v.pedal = not electric
+	v.max_speed = 7 if electric else 5
+	v.acceleration = 2 if electric else 1.4
+	v.lamp_position = Vector3(0.7,1,0)
+	var frame := Node3D.new()
+	frame.name = "车架"
+	v.add_child(frame)
+	var paint := TEAL if electric else GOLD
+	for x in [-0.61,0.61]:
+		var wheel := MeshInstance3D.new()
+		var tire := TorusMesh.new()
+		tire.inner_radius = 0.24 if electric else 0.28
+		tire.outer_radius = 0.34
+		tire.material = finish("242730")
+		wheel.mesh = tire
+		wheel.name = "前轮" if x>0 else "后轮"
+		wheel.position = Vector3(x,0.34,0)
+		frame.add_child(wheel)
+		wheel.rotation.x = PI/2
+		for a in 6:
+			box(wheel,Vector3.ZERO,Vector3(0.6,0.016,0.016),SILVER).rotation.y = a*PI/6
+	box(frame,Vector3(0,0.49,0),Vector3(1.26,0.08,0.09),paint).name = "车身"
+	box(frame,Vector3(0.55,0.74,0),Vector3(0.07,0.84,0.08),paint).rotation.z = 0.16
+	box(frame,Vector3(0.48,1.15,0),Vector3(0.06,0.06,0.58),INK)
+	box(frame,Vector3(-0.23,0.65,0),Vector3(0.08,0.5,0.08),paint).rotation.z = 0.32
+	box(frame,Vector3(-0.32,0.91,0),Vector3(0.36,0.1,0.22),INK)
+	box(frame,Vector3(-0.43,0.61,0),Vector3(0.53,0.09,0.1),paint).rotation.z = 0.78
+	if electric: box(frame,Vector3(-0.18,0.61,0),Vector3(0.7,0.42,0.27),TEAL)
+	else: box(frame,Vector3(-0.08,0.33,0),Vector3(0.12,0.04,0.44),INK)
+	var eye := Marker3D.new()
+	eye.name = "眼睛"
+	eye.position = Vector3(-0.13,1.62,0)
+	frame.add_child(eye)
+	var shape := CollisionShape3D.new()
+	shape.name = "形状"
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(1.85,1.1,0.54)
+	shape.position.y = 0.61
+	v.add_child(shape)
+	var sound := AudioStreamPlayer3D.new()
+	sound.name = "声音"
+	v.add_child(sound)
+	return v
+
+func coach(kind: String, title: String) -> Node3D:
+	var body := Node3D.new()
+	if kind == "出租车":
+		var car := MeshInstance3D.new()
+		car.mesh = preload("res://脚本/街景造型.gd").car(Color(GOLD),false)
+		body.add_child(car)
+		box(body,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),TEAL)
+		sign_text(body,Vector3(0,1.55,0.17),"TAXI",0.0025)
+		return body
+	if kind == "飞机":
+		var fuselage := MeshInstance3D.new()
+		fuselage.mesh = CapsuleMesh.new()
+		fuselage.mesh.material = finish(WHITE)
+		fuselage.rotation.x = PI/2
+		fuselage.scale = Vector3(3.8,15,3.8)
+		body.add_child(fuselage)
+		for side in [-1,1]:
+			box(body,Vector3(side*7,0,1),Vector3(15,0.32,3),SILVER).rotation.y = -side*0.4
+			box(body,Vector3(side*3,0,12),Vector3(6,0.2,2),TEAL).rotation.y = -side*0.4
+			var engine := MeshInstance3D.new()
+			engine.mesh = CylinderMesh.new()
+			engine.mesh.material = finish(BLUE)
+			engine.rotation.x = PI/2
+			engine.scale = Vector3(1.7,1.75,1.7)
+			engine.position = Vector3(side*5,-1.1,-1)
+			body.add_child(engine)
+			for i in range(-7,8):
+				box(body,Vector3(side*1.88,0.13,i),Vector3(0.06,0.33,0.42),GLASS)
+			box(body,Vector3(side*1.88,-0.26,0),Vector3(0.06,0.23,15),TEAL)
+			box(body,Vector3(side*1.43,0.5,-10.0),Vector3(0.26,0.58,1.3),GLASS).rotation.y = side*0.2
+		box(body,Vector3(0,2.2,12),Vector3(0.2,4,3),TEAL).rotation.x = 0.42
+		return body
+	var bus := kind == "公交"
+	var paint := TEAL if bus else ("305841" if kind == "普速" else WHITE)
+	var length := 10 if bus else 22
+	box(body,Vector3(0,1.7,0),Vector3(2.5,2.72,length),paint)
+	box(body,Vector3(0,2,0),Vector3(2.52,1.19,length+0.04),GLASS)
+	box(body,Vector3(0,1.28,0),Vector3(2.54,0.16,length+0.06),GOLD if kind == "普速" else BLUE)
+	box(body,Vector3(0,3.1,0),Vector3(2.5,0.14,length),WHITE)
+	if bus:
+		box(body,Vector3(0,3.28,0.2),Vector3(1.95,0.28,4.3),SILVER)
+		for z in range(-1,2):
+			box(body,Vector3(0,3.43,z),Vector3(1.65,0.04,0.56),"637584")
+		box(body,Vector3(0,0.35,5),Vector3(2.5,0.2,0.12),INK)
+		box(body,Vector3(0,0.7,5),Vector3(0.5,0.18,0.08),GOLD)
+		for side in [-1,1]:
+			box(body,Vector3(side*1.04,0.83,5.01),Vector3(0.22,0.54,0.1),"da3836")
+			box(body,Vector3(side*1.44,2.22,-4.92),Vector3(0.26,0.42,0.2),INK)
+			box(body,Vector3(side*1.25,2.5,-4.92),Vector3(0.54,0.12,0.13),INK)
+		for z in [-3.92,1.2]:
+			for dz in [-0.36,0.36]:
+				box(body,Vector3(1.29,1.48,z+dz),Vector3(0.055,2.42,0.68),INK)
+				box(body,Vector3(1.33,1.6,z+dz),Vector3(0.03,1.93,0.54),"426779")
+		for i in 4:
+			box(body,Vector3(0,0.86+i*0.09,5.02),Vector3(1.28,0.045,0.06),GLASS)
+	else:
+		for i in 2:
+			box(body,Vector3(0,3.28,6*i-3),Vector3(2,0.32,4.5),SILVER)
+		for side in [-1,1]:
+			box(body,Vector3(side*1.265,0.7,0),Vector3(0.045,0.3,length),BLUE if kind=="高铁" else GOLD)
+		for car_id in [1,2,3]:
+			var z: float = car_id*22.4
+			box(body,Vector3(0,1.7,z-11.2),Vector3(2.1,2.5,0.5),INK)
+			box(body,Vector3(0,1.7,z),Vector3(2.5,2.72,22),paint)
+			box(body,Vector3(0,3.1,z),Vector3(2.5,0.14,22),WHITE)
+			for side in [-1,1]:
+				box(body,Vector3(side*1.25,1.3,z),Vector3(0.04,0.18,22),BLUE if kind=="高铁" else GOLD)
+				for window in range(-9,10,2):
+					box(body,Vector3(side*1.25,2.1,z+window),Vector3(0.05,0.86,1.6),GLASS)
+				for bogie in [-8,8]:
+					box(body,Vector3(side,0.4,z+bogie),Vector3(0.42,0.76,3),INK)
+	if kind == "高铁":
+		box(body,Vector3(0,1.44,-12),Vector3(2.45,1.44,4),WHITE).rotation.x = -0.35
+	for side in [-1,1]:
+		for z in range(-length/2+1,length/2,2):
+			box(body,Vector3(side*1.27,2,z),Vector3(0.04,1.25,0.09),paint)
+		for end in [-1,1]:
+			var wheel := MeshInstance3D.new()
+			wheel.mesh = CylinderMesh.new()
+			wheel.mesh.material = finish("242833")
+			wheel.rotation.z = PI/2
+			wheel.scale.y = 0.12
+			wheel.position = Vector3(side*1.19,0.5,end*(length*0.5-1.9))
+			body.add_child(wheel)
+		box(body,Vector3(side*0.89,0.86,-length*0.5),Vector3(0.46,0.22,0.1),"fffbce")
+		sign_text(body,Vector3(0,2.8,side*(length*0.5+0.05)),title,0.0035,side<0)
+	return body
+
+func airport(parent: Node3D, at: Vector3) -> void:
+	var port := Node3D.new()
+	parent.add_child(port)
+	port.position = at
+	var apron := box(port,Vector3(0,-0.04,-75),Vector3(350,0.1,270),"78848a")
+	apron.visibility_range_end = 2800
+	for x in range(-135,136,9):
+		box(port,Vector3(x,0.03,26),Vector3(4,0.02,0.22),WHITE)
+	for x in [-55,55]:
+		for z in range(12,60,4):
+			box(port,Vector3(x,0.04,z),Vector3(22,0.02,0.15),WHITE)
+	for x in [-29,0,29]:
+		box(port,Vector3(x,2.7,-8.5),Vector3(12,5.4,1),INK)
+		for dx in [-3,-1,1,3]:
+			box(port,Vector3(x+dx,2.3,-7.93),Vector3(1.87,4.5,0.15),"558096")
+		box(port,Vector3(x,5.5,-6.5),Vector3(14,0.36,6),SILVER)
+		for dx in [-6,6]:
+			box(port,Vector3(x+dx,2.75,-4.5),Vector3(0.3,5.5,0.3),WHITE)
+	for y in [3,6,11]:
+		box(port,Vector3(0,y,-9),Vector3(94,0.12,0.6),SILVER)
+	solid(port,Vector3(0,6,-24),Vector3(94,12,29),GLASS)
+	box(port,Vector3(0,12,-20),Vector3(102,1,42),WHITE)
+	for i in range(-44,45,4):
+		box(port,Vector3(i,6,-9),Vector3(0.26,12,0.7),SILVER)
+	sign_text(port,Vector3(0,9,-8),"呼和浩特白塔机场    HET",0.052)
+	box(port,Vector3(64,16,-35),Vector3(5,32,5),SILVER)
+	box(port,Vector3(64,32,-35),Vector3(12,5,12),GLASS)
+	box(port,Vector3(0,0.12,-130),Vector3(1800,0.12,46),"434a51").visibility_range_end = 3500
+	for x in range(-880,880,30):
+		box(port,Vector3(x,0.2,-130),Vector3(14,0.05,0.6),WHITE)
+	var plane := coach("飞机","")
+	port.add_child(plane)
+	plane.position = Vector3(-66,2,-8)

@@ -38,8 +38,8 @@ func route(start: String, end: String) -> Array:
 	return route(start,HUB)+route(HUB,end)
 
 # 在附近道路以外选入口，避开程序生成的楼和树。广场单独放在进城视线内。
-func site(title: String, world: Travel, net: Network) -> Vector3:
-	if title == HUB:
+func site(title: String, world: Travel, net: Network, avoid := Vector2.INF) -> Vector3:
+	if title == HUB and not avoid.is_finite():
 		return (world.city.get_node("进城的地方") as Node3D).transform * Vector3(-4,-0.09,-12)
 	var center: Vector2 = points[title]
 	var base := Vector2(world.city.position.x,world.city.position.z)
@@ -56,6 +56,7 @@ func site(title: String, world: Travel, net: Network) -> Vector3:
 	for radius in range(12,85,6):
 		for j in 24:
 			var p := center+Vector2.from_angle(j*PI/12)*radius
+			if p.distance_to(avoid) < 38: continue
 			var clearance := 11.0
 			for road in roads:
 				clearance = minf(clearance,p.distance_to(Geometry2D.get_closest_point_to_segment(p,road[0],road[1]))-road[2])

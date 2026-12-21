@@ -12,19 +12,25 @@ var deco: Node3D
 var main: Node
 
 func _initialize() -> void:
-	if FileAccess.file_exists(OUT) and not "--force" in OS.get_cmdline_user_args():
+	if "--rooms" not in OS.get_cmdline_user_args() and FileAccess.file_exists(OUT) and not "--force" in OS.get_cmdline_user_args():
 		print("保留已有场景 ", OUT)
 		quit()
 		return
 	deco = Node3D.new()
 	deco.name = "点缀"
 	main = Node3D.new()
-	for s in ["村子", "东院", "西院"]:
+	for s in (["西院"] if "--rooms" in OS.get_cmdline_user_args() else ["村子", "东院", "西院"]):
 		main.add_child(load("res://场景/%s.tscn" % s).instantiate())
 	get_root().add_child(main)
 	await process_frame
-	_grass()
+	# 北房摆设随老家北房.gd生成，这里只保留西院住房。
 	_rooms()
+	if "--rooms" in OS.get_cmdline_user_args():
+		deco.free()
+		main.free()
+		quit()
+		return
+	_grass()
 	_fireflies()
 	_smoke()
 	_own(deco)
@@ -249,14 +255,11 @@ func _rooms() -> void:
 	g.transform = place
 	# 墙围：门洞处断开，窗台下面不断
 	var s := Shaper.new(1)
-	_dado(s, [["w", 0.15, -13.85, -10.44], ["n", -13.85, 0.15, 5.88], ["e", 5.88, -13.85, -12.60], ["e", 5.88, -11.70, -10.44]], GREEN)
-	_dado(s, [["w", 6.12, -13.85, -12.60], ["w", 6.12, -11.70, -10.50], ["n", -13.85, 6.12, 11.88], ["e", 11.88, -13.85, -8.15], ["s", -8.15, 7.0, 8.50], ["s", -8.15, 9.50, 11.88]], GREEN)
-	_dado(s, [["w", 12.12, -13.85, -8.15], ["n", -13.85, 12.12, 17.85], ["e", 17.85, -13.85, -8.15], ["s", -8.15, 12.12, 12.85], ["s", -8.15, 13.85, 17.85]], BLUE)
 	_dado(s, [["w", -6.35, -13.85, -10.34], ["n", -13.85, -6.35, -0.15], ["e", -0.15, -13.85, -8.15], ["s", -8.15, -3.0, -2.35], ["s", -8.15, -1.40, -0.15]], GREEN)
 	_add(g, s, "墙围")
 	# 炕围：炕上三面墙刷一圈，贴剪纸
 	s = Shaper.new(2)
-	for r in [["w", 0.15, -10.44, -8.15], ["e", 5.88, -10.44, -8.15], ["w", -6.35, -10.34, -8.15]]:
+	for r in [["w", -6.35, -10.34, -8.15]]:
 		_strip(s, r[0], r[1], r[2], r[3], 0.80, 1.42, 0.006, Shaper.PLASTER, Color("e2cf9c"))
 		for y in [[1.40, 1.425, LINE], [1.375, 1.385, Color("3f7566")], [0.80, 0.83, LINE]]:
 			_strip(s, r[0], r[1], r[2], r[3], y[0], y[1], 0.009, Shaper.PLAIN, y[2])
@@ -266,54 +269,13 @@ func _rooms() -> void:
 	_add(g, s, "炕围")
 	# 柜门与抽屉
 	s = Shaper.new(3)
-	var ic := Color("b08a5c")
-	var z0 := _front("东院/中间/碗柜", 0.5) + 0.001
-	var z1 := _front("东院/中间/碗柜", 1.6) + 0.001
-	for i in 3:
-		var x := 10.2 + i * 0.5
-		_panel(s, x + 0.025, x + 0.475, 0.26, 0.94, z0, ic, 1 if i != 2 else -1)
-		_panel(s, x + 0.025, x + 0.475, 1.06, 1.95, z1, ic, 1 if i != 2 else -1)
-	z0 = _front("东院/西间/电视柜", 0.45) + 0.001
-	for i in 3: _panel(s, 2.83 + i * 0.52, 3.33 + i * 0.52, 0.26, 0.72, z0, Color("7a3a20"), 1 if i != 2 else -1)
-	z0 = _front("西院/住房/柜子", 0.5) + 0.001
+	var z0 := _front("西院/住房/柜子", 0.5) + 0.001
 	for i in 3: _panel(s, -5.87 + i * 0.55, -5.34 + i * 0.55, 0.26, 0.92, z0, Color("6d3420"), 1 if i != 2 else -1)
-	print("柜面 ", z0, " ", z1)
 	_add(g, s, "柜门")
 	# 小物件
 	s = Shaper.new(4)
-	_thermos(s, Vector3(4.24, 0.78, -13.56), Color("b3302a"))
-	_mug(s, Vector3(4.08, 0.78, -13.44))
-	for k: float in [-1.0, 1.0]: s.tube(Vector3(3.6, 1.33, -13.6), Vector3(3.6 + k * 0.15, 1.47, -13.62), 0.004, 0.002, 5, Shaper.PLAIN, Color("b9bec2"))
 	_thermos(s, Vector3(-4.38, 1.0, -13.6), Color("2f6a5c"))
 	_mug(s, Vector3(-0.55, 0.72, -10.65))
-	# 中间屋北墙的挂钟，停在十点十分
-	var o := Vector3(9.0, 2.12, -13.85)
-	s.tube(o, o + Vector3(0, 0, 0.035), 0.17, 0.17, 28, Shaper.PLAIN, Color("7a2c22"), true)
-	s.tube(o + Vector3(0, 0, 0.034), o + Vector3(0, 0, 0.038), 0.148, 0.148, 28, Shaper.PLAIN, Color("eee9dc"), true)
-	for i in 12:
-		var a := i / 12.0 * TAU
-		var d := Vector3(sin(a), cos(a), 0)
-		s.tube(o + d * 0.122 + Vector3(0, 0, 0.039), o + d * 0.138 + Vector3(0, 0, 0.039), 0.0032, 0.0032, 4, Shaper.PLAIN, Color("2a2522"))
-	for q in [[-60.0, 0.075, 0.0055], [60.0, 0.112, 0.0035]]:
-		var d := Vector3(sin(deg_to_rad(q[0])), cos(deg_to_rad(q[0])), 0)
-		s.tube(o + Vector3(0, 0, 0.041), o + d * q[1] + Vector3(0, 0, 0.041), q[2], q[2] * 0.6, 4, Shaper.PLAIN, Color("2a2522"))
-	# 东间：书、缸子、凳子、木箱、画
-	var y := 0.82
-	for q in [["35507a", 0.034], ["9a3b2e", 0.026], ["d8c9a0", 0.02], ["4c6b4a", 0.03]]:
-		s.at(16.95, y, -8.66, s.rnd(-0.22, 0.22))
-		s.box(-0.095, 0, -0.13, 0.095, q[1], 0.13, Shaper.PLAIN, Color(q[0]), {px = [Shaper.PLAIN, Color("e8e0cc")]})
-		s.pop()
-		y += q[1]
-	_mug(s, Vector3(16.6, 0.82, -8.75))
-	s.box(16.02, 0.82, -8.95, 16.30, 0.824, -8.76, Shaper.PLAIN, Color("ece4cf"))
-	s.solid_box(16.2, 0.58, -9.72, 16.6, 0.62, -9.38, Shaper.WOOD, Shaper.C.wood_light)
-	for x: float in [16.23, 16.57]:
-		for z: float in [-9.69, -9.41]: s.box(x - 0.018, 0.18, z - 0.018, x + 0.018, 0.58, z + 0.018, Shaper.WOOD, Shaper.C.wood)
-	s.solid_box(17.22, 0.18, -11.75, 17.80, 0.72, -10.65, Shaper.PLANK, Color("7c4a30"))
-	s.box(17.20, 0.70, -11.77, 17.82, 0.75, -10.63, Shaper.WOOD, Color("6b3d28"))
-	s.box(17.26, 0.75, -11.55, 17.76, 0.86, -10.85, Shaper.CLOTH, Color("b5493e"))
-	s.box(17.28, 0.86, -11.53, 17.74, 0.96, -10.87, Shaper.CLOTH, Color("3f6690"))
-	s.decal(Vector3(17.838, 1.75, -11.2), 0.9, 0.6, Shaper.AT.picture, "w")
 	_add(g, s, "小物件")
 
 # ───────── 粒子 ─────────

@@ -29,7 +29,7 @@ func _set_jet(active: bool) -> void:
 
 func drive(gas: float, turn: float, brake: bool, dt: float, boost := false) -> void:
 	if not boost: _empty = false
-	_set_jet(boost and not _empty and gas > 0 and speed >= 0 and not brake)
+	_set_jet(fuel > 0 and condition > 0 and boost and not _empty and gas > 0 and speed >= 0 and not brake)
 	if boosting:
 		charge = maxf(0, charge - dt / DURATION)
 		if charge < 0.00001:

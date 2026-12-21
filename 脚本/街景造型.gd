@@ -39,7 +39,7 @@ static func car(paint: Color, wagon: bool) -> Mesh:
 	s.quad(Vector3(-0.78,0.94,-1.32),Vector3(-0.78,roof,-0.76),Vector3(0.78,roof,-0.76),Vector3(0.78,0.94,-1.32),Vector3.ZERO,Shaper.METAL,glass)
 	return s.mesh()
 
-static func walker(coat: Color, long_hair: bool) -> Array[Mesh]:
+static func walker(coat: Color, long_hair: bool, role := "") -> Array[Mesh]:
 	var s := Shaper.new()
 	s.tube(Vector3(0,0.79,0),Vector3(0,1.38,0),0.2,0.22,10,Shaper.CLOTH,coat,true)
 	s.ell(Vector3(0,1.36,0),Vector3(0.26,0.1,0.18),10,5,Shaper.CLOTH,coat)
@@ -48,6 +48,7 @@ static func walker(coat: Color, long_hair: bool) -> Array[Mesh]:
 	if long_hair: s.ell(Vector3(0,1.51,0.09),Vector3(0.15,0.24,0.09),10,6,Shaper.PLAIN,DARK)
 	for x in [-0.054,0.054]:
 		s.ell(Vector3(x,1.58,-0.153),Vector3(0.013,0.012,0.01),6,4,Shaper.PLAIN,DARK)
+	_gear(s,role,coat)
 	var arm := Shaper.new()
 	arm.tube(Vector3.ZERO,Vector3(0,-0.51,-0.045),0.079,0.055,8,Shaper.CLOTH,coat,true)
 	arm.ell(Vector3(0,-0.56,-0.05),Vector3(0.055,0.09,0.05),8,5,Shaper.PLAIN,SKIN)
@@ -55,3 +56,72 @@ static func walker(coat: Color, long_hair: bool) -> Array[Mesh]:
 	leg.tube(Vector3.ZERO,Vector3(0,-0.76,0),0.096,0.067,8,Shaper.CLOTH,DARK,true)
 	leg.ell(Vector3(0,-0.78,-0.055),Vector3(0.085,0.066,0.15),8,5,Shaper.PLAIN,Shaper.C.black)
 	return [s.mesh(),arm.mesh(),leg.mesh()]
+
+
+static func _gear(s: Shaper, role: String, coat: Color) -> void:
+	if role in ["学生","快递员","上班族"]:
+		var bag := Color("bb824a") if role == "快递员" else DARK.lightened(0.08)
+		s.box(-0.185,0.87,0.15,0.185,1.36,0.37,Shaper.CLOTH,bag)
+		s.box(-0.14,0.94,0.37,0.14,1.12,0.4,Shaper.CLOTH,coat)
+		for x in [-0.13,0.13]:
+			s.box(x-0.022,1.06,-0.188,x+0.022,1.43,0.2,Shaper.CLOTH,bag)
+	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:
+		var cap := Color.WHITE if role == "交警" else coat
+		s.ell(Vector3(0,1.72,0),Vector3(0.18,0.125,0.19),12,6,Shaper.PLAIN,cap)
+		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap)
+	if role in ["交警","环卫工人","外卖骑手","学生"]:
+		for y in [1.01,1.24]:
+			s.tube(Vector3.UP*y,Vector3.UP*(y+0.04),0.222,0.222,10,Shaper.CLOTH,Color.WHITE)
+	if role == "医生":
+		s.box(0.045,1.17,-0.223,0.15,1.3,-0.2,Shaper.PLAIN,Color("39aea9"))
+		s.box(-0.115,1.49,-0.165,0.115,1.55,-0.106,Shaper.PLAIN,Color("99d7ee"))
+	if role == "环卫工人":
+		s.tube(Vector3(0.21,1.29,-0.08),Vector3(0.32,0.17,-0.61),0.021,0.021,6,Shaper.PLAIN,DARK)
+		s.box(0.09,0,-0.69,0.55,0.18,-0.56,Shaper.PLAIN,Color("b88643"))
+	if role == "外卖骑手":
+		for z in [-0.67,0.59]:
+			s.tube(Vector3(-0.07,0.26,z),Vector3(0.07,0.26,z),0.26,0.26,16,Shaper.PLAIN,DARK,true)
+			s.tube(Vector3(-0.08,0.26,z),Vector3(0.08,0.26,z),0.155,0.155,12,Shaper.METAL,Shaper.C.alu,true)
+		s.box(-0.165,0.2,-0.56,0.165,0.33,0.62,Shaper.METAL,coat)
+		s.box(-0.17,0.28,0,0.17,0.78,0.62,Shaper.PLAIN,DARK)
+		s.box(-0.28,0.79,0.29,0.28,1.31,0.89,Shaper.PLAIN,coat)
+		s.box(-0.3,1.29,0.27,0.3,1.35,0.91,Shaper.PLAIN,DARK)
+		s.tube(Vector3(0,0.3,-0.67),Vector3(0,1.09,-0.52),0.05,0.05,8,Shaper.METAL,coat)
+		s.tube(Vector3(-0.31,1.09,-0.52),Vector3(0.31,1.09,-0.52),0.025,0.025,8,Shaper.PLAIN,DARK)
+
+static func signboard(parent: Node3D, words: String, at: Vector3, size: float) -> void:
+	var label := Label3D.new()
+	label.font = preload("res://资源/字体.tres")
+	label.font_size = 56
+	label.pixel_size = size/56.0
+	label.text = words
+	label.position = at
+	label.visibility_range_end = 70
+	parent.add_child(label)
+
+static func stall(title: String, cloth: Color) -> Node3D:
+	var s := Shaper.new()
+	s.box(-1.54,0,0.15,1.54,0.92,0.93,Shaper.PLAIN,cloth)
+	s.box(-1.6,0.91,0.1,1.6,0.98,1,Shaper.PLAIN,Color("efc88c"))
+	for x in [-1.46,1.46]:
+		s.tube(Vector3(x,0,-0.72),Vector3(x,2.52,-0.72),0.05,0.05,8,Shaper.METAL,DARK)
+		s.tube(Vector3(x,0,0.81),Vector3(x,2.52,0.81),0.05,0.05,8,Shaper.METAL,DARK)
+		s.ell(Vector3(x*0.84,2,0.85),Vector3(0.16,0.22,0.16),12,8,Shaper.GLOW,Color("ff682e"))
+	for i in 9:
+		var x := i*0.4-1.8
+		s.box(x,2.41,-1,x+0.4,2.53,1.12,Shaper.CLOTH,cloth if i%2==0 else Color("ffedbd"))
+	s.box(-1.76,2.13,1,1.76,2.43,1.12,Shaper.PLAIN,cloth)
+	for i in 5:
+		var x := i*0.57-1.14
+		s.tube(Vector3(x,0.98,0.54),Vector3(x,1.08,0.54),0.21,0.26,12,Shaper.PLAIN,DARK,true)
+		for j in 3:
+			s.ell(Vector3(x+0.115*(j-1),1.125,0.54),Vector3.ONE*0.093,8,5,Shaper.PLAIN,[Color("ffc571"),Color("c94d22"),Color("b9cf6b")][i%3])
+	var node := s.build(title)
+	signboard(node,title,Vector3(0,2.28,1.14),0.23)
+	var light := OmniLight3D.new()
+	light.position = Vector3(0,2.05,0.94)
+	light.light_color = Color("ffca85")
+	light.omni_range = 6
+	light.light_energy = 2
+	node.add_child(light)
+	return node

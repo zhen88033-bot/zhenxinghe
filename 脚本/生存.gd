@@ -1,24 +1,53 @@
 extends RefCounted
 
 signal collapsed
+signal restored
 signal message(words: String)
 const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
 const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
 const INITIAL := {"needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
-	"job":"", "bonus":0.0, "orders":0, "enabled":true}
+	"job":"", "bonus":0.0, "orders":0, "enabled":true,
+	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
+	"ticket":0, "meal":false, "car":"", "fleet":{}}
 var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	var neighbors = d.get("neighbors",{})
+	if not neighbors is Dictionary: return false
+	for key in neighbors:
+		var record = neighbors[key]
+		if not key is StringName and not key is String: return false
+		if not record is Dictionary or not record.get("score") is int or record.score < 0 or record.score > 10: return false
+		if not record.get("place") is String or not record.get("action") is String: return false
 	for n in d.needs:
 		if not n is float or not is_finite(n) or n < 0 or n > 100: return false
 	for key in ["cash","food","water","orders"]:
 		if not d.get(key) is int or d[key] < 0 or d[key] > 1000000000: return false
+	for key in ["bank","medicine","housing","ticket"]:
+		var cap := 2 if key in ["housing","ticket"] else 9 if key == "medicine" else 1000000000
+		if not d.get(key,0) is int or d.get(key,0) < 0 or d.get(key,0) > cap: return false
+	for key in ["decor","room","meal"]:
+		if not d.get(key,false) is bool: return false
+	if not d.get("car","") is String or not d.get("fleet",{}) is Dictionary: return false
+	for model in d.get("fleet",{}):
+		var car: Variant = d.fleet[model]
+		if not model is String or not car is Dictionary: return false
+		for k in ["fuel","condition"]:
+			if not car.get(k) is float or not is_finite(car[k]) or car[k] < 0 or car[k] > 100: return false
+		if not car.get("blue") is bool or not car.get("tuned") is bool: return false
 	return d.get("enabled") is bool and d.get("job") is String and (d.job == "" or d.job in STOPS) \
 		and d.get("bonus") is float and is_finite(d.bonus) and d.bonus >= 0 and d.bonus <= 3
 
 func restore(saved: Dictionary) -> void:
-	data = saved.get("life", INITIAL).duplicate(true)
+	data = INITIAL.duplicate(true)
+	data.merge(saved.get("life",{}).duplicate(true),true)
+	restored.emit()
+
+func vehicle(model: String) -> Dictionary:
+	if not data.fleet.has(model):
+		data.fleet[model] = {"fuel":100.0,"condition":100.0,"blue":false,"tuned":false}
+	return data.fleet[model]
 
 func can_run() -> bool:
 	var n: Array = data.needs
@@ -56,7 +85,7 @@ func advance(hours: float, running := false, sleeping := false) -> void:
 			collapsed.emit()
 			message.emit("体力透支，已原地急救　医疗费 ¥%d　配送中止" % bill)
 			return
-	if before and not can_run(): message.emit("身体虚弱，暂时不能跑步　按 I 补给或休息")
+	if before and not can_run(): message.emit("身体虚弱，暂时不能跑步　打开生活面板补给或休息")
 
 func reward() -> int:
 	return (18 if data.job in ["东院大门","十字路口"] else 48) + (12 if data.bonus > 0 else 0) + (5 if data.needs[5] >= 70 else 0)

@@ -7,6 +7,7 @@ const MORE := -3
 const CENTER := -4
 const FASTER := -5
 const SLOWER := -6
+const SKIP := -7
 @onready var hud = get_parent()
 @onready var player: Player = hud.player
 var fingers := {}
@@ -34,7 +35,11 @@ func _reset() -> void:
 	queue_redraw()
 
 func _active() -> bool:
-	return not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible)
+	return not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible or _acting())
+
+# 生活动画期间只留“跳过”
+func _acting() -> bool:
+	return hud.daily.showtime.action != ""
 
 func _process(_dt: float) -> void:
 	if not _active():
@@ -43,19 +48,24 @@ func _process(_dt: float) -> void:
 			_reset()
 		return
 	show()
-	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size]
+	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, _acting()]
 	if state == next: return
+	if _acting(): _reset()
 	state = next
 	buttons.clear()
 	stick = Vector2(215, size.y-194)
 	var right := size.x-135
 	var bottom := size.y-130
+	if _acting():
+		_add(SKIP,"跳过",right,bottom,124)
+		queue_redraw()
+		return
 	_add(KEY_ESCAPE,"设置",100,84)
 	_add(KEY_E,"互动",right-150,bottom,124)
 	if hud.metro.visible:
 		_add(KEY_SPACE,"变速",right,bottom)
 		_add(KEY_ENTER,"跳过",right,bottom-128)
-		_add(KEY_Q,"换乘",right-150,bottom-128)
+		_add(KEY_Q,"出口／换乘",right-150,bottom-128)
 	else:
 		_add(KEY_N,"地图",218,84)
 		_add(MORE,"收起" if more else "更多",336,84)
@@ -73,7 +83,9 @@ func _process(_dt: float) -> void:
 				_add(SLOWER,"速－",right-414,bottom-144)
 		if hud.dream.state == Dream.DREAMING:
 			_add(KEY_R,"醒来",454,84)
-		elif more:
+		elif not player.riding and not player.flying:
+			_add(KEY_I,"生活",454,84)
+		if more and hud.dream.state != Dream.DREAMING:
 			_add(KEY_G,"回村" if hud.travel.in_city else "进城",100,208)
 			_add(KEY_J,"回家",218,208)
 			_add(KEY_K,"十九中",336,208)
@@ -82,6 +94,7 @@ func _process(_dt: float) -> void:
 			_add(KEY_Z,"倒时",100,326)
 			_add(KEY_T,"停／走",218,326)
 			_add(KEY_X,"快进",336,326)
+			_add(KEY_O,"出行",454,326)
 	queue_redraw()
 
 func _add(code: int, title: String, x: float, y: float, width := 104) -> void:
@@ -90,9 +103,10 @@ func _add(code: int, title: String, x: float, y: float, width := 104) -> void:
 func _draw() -> void:
 	var ink := Color("102039b8")
 	var rim := Color("d3e6ff99")
-	draw_circle(stick,124,ink)
-	draw_arc(stick,124,0,TAU,64,rim,2,true)
-	draw_circle(stick+axis*87,44,Color("dceaffbb"))
+	if not _acting():
+		draw_circle(stick,124,ink)
+		draw_arc(stick,124,0,TAU,64,rim,2,true)
+		draw_circle(stick+axis*87,44,Color("dceaffbb"))
 	for code in buttons:
 		var rect: Rect2 = buttons[code][0]
 		var center := rect.get_center()
@@ -120,6 +134,7 @@ func _press(code: int) -> void:
 	match code:
 		MORE: more = not more
 		CENTER: player._center_view()
+		SKIP: hud.daily.showtime.finish()
 		FASTER,SLOWER:
 			var wheel := InputEventMouseButton.new()
 			wheel.pressed = true
@@ -153,6 +168,7 @@ func _input(event: InputEvent) -> void:
 				_sync()
 				_press(code)
 				return
+		if _acting(): return
 		if pos.distance_to(stick) < 186 and not fingers.values().has(STICK):
 			fingers[id] = STICK
 		elif pos.x > size.x*0.34 and not fingers.values().has(LOOK):

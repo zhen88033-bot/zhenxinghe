@@ -12,6 +12,7 @@ var direction: Label3D
 var level: Label3D
 var indicator: Label3D
 var hall_finishes := {}
+var murals := [[],[],[]]
 var elevated := false
 var hall_height := 6.0
 
@@ -54,7 +55,7 @@ func build_station() -> void:
 		hall.add_child(art)
 		art.position = Vector3(side*8.85,1.95,4)
 		art.rotation.y = -side*PI/2
-		box(art,Vector3.ZERO,Vector3(24,2.4,0.05),"317b98")
+		murals[0].append(box(art,Vector3.ZERO,Vector3(24,2.4,0.05),"317b98"))
 		var sun := CSGCylinder3D.new()
 		sun.radius = 0.63
 		sun.height = 0.04
@@ -64,9 +65,9 @@ func build_station() -> void:
 		art.add_child(sun)
 		for i in range(-55,56):
 			var h := 1.05+0.33*sin(i*0.23)+0.19*cos(i*0.49)
-			box(art,Vector3(i*0.21,h/2-1.2,0.1),Vector3(0.211,h,0.04),"154861")
+			murals[1].append(box(art,Vector3(i*0.21,h/2-1.2,0.1),Vector3(0.211,h,0.04),"154861"))
 			h = 0.64+0.2*sin(i*0.14)
-			box(art,Vector3(i*0.21,h/2-1.2,0.15),Vector3(0.211,h,0.04),"58aa98")
+			murals[2].append(box(art,Vector3(i*0.21,h/2-1.2,0.15),Vector3(0.211,h,0.04),"58aa98"))
 		# 护栏与双翼闸机
 		for z in [4,9]:
 			box(hall,Vector3(side*5,0.55,z),Vector3(8,1.1,0.09),"7296a4")
@@ -162,6 +163,24 @@ func configure(title: String, line: int, toward: String) -> void:
 	elevated = title in ["什兰岱","白塔西","白塔"]
 	hall_height = -6.0 if elevated else (12.0 if title == Rail.HUB and line == 1 else 6.0)
 	hall.position.y = hall_height
+	var palettes := [["317b98","154861","58aa98"],["efb879","803d40","bc644b"],["444070","21233f","8275ad"],["badce2","3d6584","eef9fd"]]
+	var theme := title.hash()%4
+	if title in ["新华广场","呼和浩特站","呼和浩特东站"]: theme = 1
+	elif title in ["北山公园","成吉思汗公园","公主府","内大南校区"]: theme = 0
+	elif title in ["艺术学院","内蒙古大剧院","内蒙古展览馆"]: theme = 2
+	elif elevated: theme = 3
+	for i in 3:
+		for piece in murals[i]:
+			piece.mesh.material = finish(palettes[theme][i])
+			if i == 1:
+				var x: float = piece.position.x
+				var height := 1.05+0.33*sin(x*1.1)+0.19*cos(x*2.33)
+				match theme:
+					1: height = 0.85+0.19*posmod(int(floor(x*1.6))*7,6)
+					2: height = 1.12+0.46*sin(x)+0.16*sin(x*3)
+					3: height = 0.72+0.9*absf(fmod(x+12,3.0)-1.5)
+				piece.scale.y = height/piece.mesh.size.y
+				piece.position.y = height/2-1.2
 	board.text = title
 	hall_name.text = title+"    ·    呼和浩特地铁"
 	direction.text = "%d 号线    往  %s   →"%[line+1,toward]

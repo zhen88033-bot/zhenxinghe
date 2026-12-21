@@ -6,12 +6,6 @@
 [ext_resource type="ArrayMesh" path="res://资源/网格/点缀_柜门.res" id="4_bnwcp"]
 [ext_resource type="ArrayMesh" path="res://资源/网格/点缀_小物件.res" id="5_vpqjg"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_grafv"]
-size = Vector3(0.39999962, 0.04000002, 0.34000015)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_p5e2j"]
-size = Vector3(0.5799999, 0.54, 1.1000004)
-
 [sub_resource type="Gradient" id="Gradient_87ibb"]
 offsets = PackedFloat32Array(0, 0.1, 0.18, 0.3, 0.42, 0.5, 0.62, 0.76, 0.84, 1)
 colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0.75, 1, 1, 1, 0.04, 1, 1, 1, 0.9, 1, 1, 1, 0.7, 1, 1, 1, 0.04, 1, 1, 1, 0.8, 1, 1, 1, 0)
@@ -469,16 +463,6 @@ mesh = ExtResource("4_bnwcp")
 
 [node name="小物件" type="MeshInstance3D" parent="屋里" unique_id=2103989657]
 mesh = ExtResource("5_vpqjg")
-
-[node name="碰撞" type="StaticBody3D" parent="屋里/小物件" unique_id=1372267121]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=1129931426]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.400002, 0.6, -9.55)
-shape = SubResource("BoxShape3D_grafv")
-
-[node name="CollisionShape3D2" type="CollisionShape3D" parent="屋里/小物件/碰撞" unique_id=1865188910]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.509998, 0.45000002, -11.2)
-shape = SubResource("BoxShape3D_p5e2j")
 
 [node name="萤火" type="Node3D" parent="." unique_id=1282381456]
 

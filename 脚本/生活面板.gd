@@ -24,6 +24,9 @@ var center := Vector2.ZERO
 var showtime := preload("res://脚本/生活演出.gd").new()
 var sleeping := false
 var cancel_pending := false
+var touch := preload("res://脚本/设置.gd").mobile()
+var key := "点「生活」" if touch else "按 I "
+var corner := Vector2(650,76) if touch else Vector2(24,66)  # 触屏左上角留给按钮
 
 func setup(map: MapView) -> void:
 	atlas = map
@@ -126,7 +129,7 @@ func _refresh() -> void:
 		"睡一觉   ·   8 小时" if home else "就地休息   ·   1 小时", "给朋友打电话   ·   心情 +35",
 		("交付订单   +¥%d" % life.reward() if arrived else "确认放弃" if cancel_pending else "放弃配送") if active else ("接单去 " + offer if shop else "到补给点接单"),
 		"导航去 " + (d.job if active else nearest),
-		"切回自由探索" if d.enabled else "开启生存玩法", "返回游戏     I / Esc"]
+		"切回自由探索" if d.enabled else "开启生存玩法", "返回游戏" if touch else "返回游戏     I / Esc"]
 	var disabled := [d.food <= 0 or n[1]>=100, d.water <= 0 or n[2]>=100,
 		not shop or d.cash<12 or d.food>=9, not shop or d.cash<3 or d.water>=9,
 		not home or (n[1]>=100 and n[2]>=100), not home or n[4]>=100, false, n[5]>=100, not active and not shop, false, false, false]
@@ -198,7 +201,7 @@ func _apply(i: int) -> void:
 				d.job = offer
 				d.bonus = 3.0
 				_route(offer,true)
-				feedback = "已接单，到%s附近下车按 I 交付" % offer
+				feedback = "已接单，到%s附近下车%s交付" % [offer,key]
 			else:
 				if stop == d.job:
 					var pay := life.reward()
@@ -251,13 +254,13 @@ func _draw() -> void:
 		_text(center+Vector2(36,599),feedback if feedback else "东院和城里 13 层家中可免费做饭、洗漱和睡觉。背包每种限带 9 份。",GOLD)
 		_text(center+Vector2(36,637),_order() if d.job else "配送限时 3 小时内加 ¥12，心情达到 70 再加 ¥5。卫生低会影响心情。",PAPER,17)
 	else:
-		_card(Vector2(24,66),Vector2(306,186 if d.job or not life.can_run() else 154))
-		_text(Vector2(42,96),"[ I ]  生活     ¥ %d" % d.cash,GOLD)
-		if stop: _text(Vector2(214,96),"可补给",MINT,16)
-		if d.job or not life.can_run(): _text(Vector2(42,235),_order() if d.job else "虚弱  ·  按 I 补给或休息",GOLD,16)
+		_card(corner,Vector2(306,186 if d.job or not life.can_run() else 154))
+		_text(corner+Vector2(18,30),("生活     ¥ %d" if touch else "[ I ]  生活     ¥ %d") % d.cash,GOLD)
+		if stop: _text(corner+Vector2(190,30),"可补给",MINT,16)
+		if d.job or not life.can_run(): _text(corner+Vector2(18,169),_order() if d.job else "虚弱  ·  %s补给或休息" % key,GOLD,16)
 	for i in Life.NAMES.size():
 		var value: float = d.needs[i]
-		var pos := center+Vector2(36+i%3*244,97+floori(i/3.0)*48) if opened else Vector2(42+i%2*142,128+floori(i/2.0)*34)
+		var pos := center+Vector2(36+i%3*244,97+floori(i/3.0)*48) if opened else corner+Vector2(18+i%2*142,62+floori(i/2.0)*34)
 		var width := 218 if opened else 126
 		var tint := RED if value < 25 else GOLD if value < 45 else MINT
 		_text(pos,"%s   %d" % [Life.NAMES[i],roundi(value)],tint,16)

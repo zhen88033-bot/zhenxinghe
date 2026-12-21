@@ -12,6 +12,18 @@ func touch(id: int, pos: Vector2, down := true):
 	e.pressed = down
 	root.push_input(e,true)
 
+func key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
+
+func check(ok: bool, what: String) -> bool:
+	if not ok:
+		printerr("触屏测试失败：",what)
+		quit(1)
+	return ok
+
 func run():
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -46,6 +58,36 @@ func run():
 	var before: float = hud.atlas.zoom
 	hud.atlas._action("＋")
 	assert(hud.atlas.zoom > before)
+	# 落地后打开生活面板，吃一份便当，中途跳过动画
+	touch(0,Vector2.ZERO,false)
+	touch(1,pos,false)
+	touch(2,pos,false)
+	if p.flying: p._unhandled_input(key(KEY_F))
+	for i in 600:
+		if p.is_on_floor(): break
+		await physics_frame
+	pad._process(0)
+	var food: int = p.life.data.food
+	touch(1,pad.buttons[KEY_I][0].get_center())
+	touch(1,pos,false)
+	if not check(hud.daily.opened and paused and not pad.visible,"生活按钮打开面板"): return
+	hud.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	if not check(not hud.daily.opened and not paused,"返回键关闭面板"): return
+	pad._process(0)
+	touch(1,pad.buttons[KEY_I][0].get_center())
+	touch(1,pos,false)
+	hud.daily.request(0)
+	await physics_frame
+	pad._process(0)
+	if not check(hud.daily.showtime.action == "吃饭" and pad.visible and pad.buttons.keys() == [pad.SKIP],"动画中只有跳过"): return
+	touch(0,pad.stick)
+	if not check(pad.fingers.is_empty(),"动画中摇杆无效"): return
+	touch(0,pos,false)
+	touch(1,pad.buttons[pad.SKIP][0].get_center())
+	if not check(hud.daily.showtime.action == "" and not p.locked and p.life.data.food == food-1 and p._key(KEY_SPACE) == 0,"跳过后照常结算，不会起跳"): return
+	touch(1,pos,false)
+	pad._process(0)
+	if not check(pad.buttons.has(KEY_I) and not pad.buttons.has(pad.SKIP),"按钮恢复"): return
 	hud.travel.arrange(true)
 	var metro = hud.metro
 	metro.enter("呼和浩特站")

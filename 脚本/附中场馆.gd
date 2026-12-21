@@ -721,7 +721,13 @@ func _observatory(out: Shaper) -> void:
 			out.at(0, i*3.6, 0)
 			_stairs(out)
 			out.pop()
-	out.solid_box(-1.15, 18, -12, 2.45, 18.25, -11.1, Shaper.CONCRETE, TRIM)
+	# 从顶层平台到屋面还有半米高差。和楼梯一样用连续坡面碰撞，慢走也能迈上去。
+	out.box(-1.15, 18, -12, 2.45, 18.25, -11.1, Shaper.CONCRETE, TRIM)
+	var rise := Vector3(0, 0.5, -1.0)
+	var along := -rise.normalized()
+	out.push(Transform3D(Basis(Vector3.RIGHT, along.cross(Vector3.RIGHT), along), Vector3(0, 18.25, -11.5)))
+	out.col(-1.15, -0.18, -rise.length()/2, 2.45, 0, rise.length()/2)
+	out.pop()
 	_rail(out, Vector3(-1.1, 18, -4), Vector3(1.02, 18, -4), DARK)
 	for x in [-1.2, 2.5]:
 		out.col(x-0.05, 0, -12, x+0.05, 21, -2.3)

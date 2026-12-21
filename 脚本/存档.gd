@@ -45,6 +45,7 @@ static func _valid(d: Dictionary) -> bool:
 		if not key is String or not d.trikes[key] is Transform3D or not d.trikes[key].is_finite(): return false
 	for key in d.doors:
 		if not key is String or not d.doors[key] is bool: return false
+	if not d.get("maintenance",{}) is Dictionary: return false
 	if not d.get("lift", Vector3.ZERO) is Vector3 or not d.get("lift", Vector3.ZERO).is_finite(): return false  # 旧存档没有这一项
 	if not d.get("moon", 0.0) is float or not is_finite(d.get("moon", 0.0)): return false  # 同上
 	return true
@@ -81,7 +82,10 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	snapshot.merge(travel.snapshot())
 	if travel.house: snapshot.lift = travel.house.lift.snapshot()
 	for key in doors: doors[key] = doors[key].is_open
-	for key in trikes: trikes[key] = trikes[key].transform
+	snapshot.maintenance = {}
+	for key in trikes:
+		snapshot.maintenance[key] = Vector2(trikes[key].fuel,trikes[key].condition)
+		trikes[key] = trikes[key].transform
 	snapshot.doors = doors
 	snapshot.trikes = trikes
 	var data := var_to_bytes(snapshot)
@@ -112,6 +116,10 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 		# 沿用旧存档的 trikes 字段，新增车型在旧档里从初始停车点出发。
 		for key in things.trikes:
 			var car: DriveVehicle = things.trikes[key]
+			var state = d.get("maintenance",{}).get(key,Vector2(100,100))
+			if state is Vector2 and state.is_finite():
+				car.fuel = clampf(state.x,0,100)
+				car.condition = clampf(state.y,0,100)
 			car.park(d.trikes.get(key, car.initial_transform))
 		for key in d.doors:
 			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])

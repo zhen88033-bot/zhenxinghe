@@ -552,8 +552,16 @@ func _ui() -> void:
 	u.process_mode = Node.PROCESS_MODE_ALWAYS
 	u.set_script(load("res://脚本/界面.gd"))
 	u.add_child(_label("地名", 24, 0.05, 40, f))
-	u.add_child(_label("互动", 20, 0.6, 40, f))
-	u.add_child(_label("按键", 17, 0.95, 40, f))
+	for key in ["互动", "按键"]:
+		var row := preload("res://脚本/快捷提示.gd").new()
+		row.name = key
+		row.anchor_right = 1
+		row.anchor_top = 0.6 if key == "互动" else 0.95
+		row.anchor_bottom = row.anchor_top
+		row.offset_top = -20
+		row.offset_bottom = 20
+		u.add_child(row)
+	u.add_child(_label("仪表", 21, 0.78, 40, f))
 	for k in [["暂停", Color(0.02, 0.024, 0.05, 0.6), "已暂停", "点击继续　　按 Q 退出"], ["幕布", Color(0.02, 0.024, 0.05), "布 袋 沟 村", "呼和浩特市 · 和林格尔县 · 舍必崖乡"]]:
 		var r := ColorRect.new()
 		r.name = k[0]

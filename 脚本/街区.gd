@@ -1,0 +1,415 @@
+extends RefCounted
+## 地块、楼体分开建模。地块用于裙楼，楼体轮廓用于塔楼。
+const Data := preload("res://脚本/街区数据.gd")
+const DEST := {
+	"振华广场": Vector2(15,306), "维多利购物中心": Vector2(152,476),
+	"海亮广场": Vector2(110,675), "民族商场": Vector2(-110,870),
+	"中山西路地下通道": Vector2(-160,927), "大召广场": Vector2(-1150,2518),
+	"塞上老街": Vector2(-1290,2530), "万达广场": Vector2(5600,-1629),
+	"内蒙古博物院": Vector2(8134,-2308), "乌兰恰特": Vector2(8238,-2330),
+	"呼和浩特站南广场": Vector2(-170,-961), "东站南广场": Vector2(8250,-3040),
+	"青城公园": Vector2(-229,1360), "大黑河骑行道": Vector2(362,9874),
+	"大青山观景台": Vector2(-2500,-9000)
+}
+const GLASS := Color("385968")
+const IVORY := Color("e1d9c9")
+const GOLD := Color("f6cc83")
+const RED := Color("9d3c32")
+var city: City
+var s: Shaper
+var group: Node3D
+
+func build(parent: City) -> void:
+	city = parent
+	_square()
+	_begin("中山商圈",0,0)
+	# 以地块外扩一栋楼的半宽，保留周边街坊和行道树。
+	var plots := []
+	for id in Data.PLOTS:
+		if id in [761169400,761169401] or id in range(1481064460,1481064470): continue
+		plots.append_array(Geometry2D.offset_polygon(PackedVector2Array(Data.PLOTS[id]),32))
+	city.clear_site(Transform3D.IDENTITY,Vector2(440,1050),plots)
+	_block(971980269,0,31,Color("bc9a75"),"振华广场",6)
+	_block(971980270,0,27,Color("dcd0bc"),"维多利购物中心",6)
+	_block(691550111,0,26,Color("b59473"),"海亮广场",0)
+	_block(971983765,0,23,Color("a86851"),"民族商场",0)
+	for row in [[971992229,35],[971992230,56],[972266661,68],[1481064474,85],[1481064475,61],[1481064476,50]]:
+		_block(row[0],0,row[1],GLASS)
+	for i in 10:
+		_block(1481064460+i,26 if i<5 else (27 if i in [7,8] else 31),[118,106,83,94,36,132,132,36,43,128][i],GLASS if i!=8 else Color("817471"))
+	_crossing()
+	_finish()
+	_old_town()
+	_east()
+	_station(false)
+	_station(true)
+	_park()
+	_river()
+	_mountain()
+
+func _clear(x: float,z: float,w: float,d: float,yaw := 0.0) -> void:
+	city.clear_site(Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z)),Vector2(w,d))
+
+static func place_square(city: City) -> void:
+	var plaza := city.get_node("地标/新华广场") as Node3D
+	var target := Transform3D(Basis(Vector3.UP,0.36),Vector3(-71,0,170))
+	var shift := target * plaza.transform.affine_inverse()
+	for n in city.get_children():
+		if n.name=="进城的地方" or n.name.begins_with("广场"):
+			n.transform = shift * n.transform
+	plaza.transform = target
+	city.get_node("地名/新华广场").position = target.origin+Vector3.UP*20
+
+func _square() -> void:
+	_clear(-71,170,108,127,0.36)
+	_begin("广场铺装",-71,170,0.36)
+	for side in [-1,1]:
+		s.at(0,0,side*86)
+		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.PAVE,Color("ada59a"))
+		for x in [-65,-43,43,65]:
+			s.box(x-8,0.14,-18,x+8,0.18,18,Shaper.PLAIN,Color("647849"))
+		s.pop()
+	_finish()
+
+func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
+	group = Node3D.new()
+	group.name = title
+	group.position = Vector3(x,0,z)
+	group.rotation.y = yaw
+	city.add_child(group)
+	s = Shaper.new()
+
+func _finish() -> void:
+	group.add_child(s.build("街景"))
+
+func _sign(title: String,x: float,y: float,z: float,size: float,yaw := 0.0) -> void:
+	var l := Label3D.new()
+	l.text = title
+	l.font_size = 80
+	l.pixel_size = size/80
+	l.modulate = GOLD
+	l.outline_size = 7
+	l.transform = s.xf*Transform3D(Basis(Vector3.UP,yaw),Vector3(x,y,z))
+	l.visibility_range_end = minf(1500,size*240)
+	group.add_child(l)
+
+func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -> void:
+	var p := PackedVector2Array(Data.PLOTS[id])
+	var indices := Geometry2D.triangulate_polygon(p)
+	var shape := ConcavePolygonShape3D.new()
+	var faces := PackedVector3Array()
+	for i in indices:
+		var v := Vector3(p[i].x,h,p[i].y)
+		s.v(v,Vector3.UP,Color("969898"),Shaper.PLAIN)
+		faces.append(v)
+	for i in p.size():
+		var a := p[i]
+		var b := p[(i+1)%p.size()]
+		var mid := (a+b)/2
+		var normal := (b-a).orthogonal().normalized()
+		if Geometry2D.is_point_in_polygon(mid+normal*0.1,p): normal = -normal
+		var w := a.distance_to(b)/2
+		s.at(mid.x,base,mid.y,atan2(normal.x,normal.y))
+		var top := h-base
+		for v in [Vector3(-w,0,0),Vector3(w,0,0),Vector3(w,top,0),Vector3(-w,0,0),Vector3(w,top,0),Vector3(-w,top,0)]:
+			faces.append(s.xf*v)
+		s.box(-w,0,-0.2,w,top,0,Shaper.PLAIN,color)
+		if front>=0:
+			s.box(-w,0,0,w,5,0.12,Shaper.GLOSS,GLASS)
+			for k in range(1,int(w*2),6):
+				s.box(k-w,0,0,k-w+0.4,5,0.22,Shaper.METAL,IVORY)
+			s.box(-w,5,0,w,5.36,1.7,Shaper.METAL,Color("534a44"))
+			s.box(-w,5.36,0,w,5.48,1.7,Shaper.PLAIN,GOLD)
+			for k in range(0,int(w*2)-8,12):
+				s.box(k-w+1,7,0,minf(w,k-w+11),15,0.15,Shaper.PLAIN,[GLASS,RED,Color("806449")][(k/12)%3])
+			if i==front:
+				_sign(title,0,top-5,0.45,3.5)
+				for k in range(-int(w)+10,int(w)-8,24):
+					_sign(["咖啡","书店","焙子","茶饮","服饰"][absi(k/24)%5],k,3.9,0.4,0.85)
+		else:
+			for y in range(3,int(top),4):
+				s.box(-w,y,0,w,y+0.55,0.21,Shaper.METAL,Color("8b969c"))
+			for k in range(1,int(w*2),8):
+				s.box(k-w,0,0,k-w+0.4,top,0.3,Shaper.METAL,IVORY)
+		s.box(-w,top-0.5,0,w,top,0.4,Shaper.METAL,IVORY)
+		s.pop()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	var body := StaticBody3D.new()
+	body.name = str(id)
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	group.add_child(body)
+
+class Crossing extends StaticBody3D:
+	var other: Crossing
+	func prompt() -> String:
+		return "经地下通道穿过中山西路"
+	func use() -> void:
+		var player := get_node("../../玩家") as Player
+		player.global_position = other.global_transform * Vector3(0,0.18,3)
+		player.velocity = Vector3.ZERO
+		player.look_to(other.global_rotation.y+PI,0)
+
+func _crossing() -> void:
+	var first: Crossing
+	for side in [-1,1]:
+		var gate := Crossing.new()
+		gate.name = "通道西口" if side<0 else "通道东口"
+		gate.position = Vector3(-143+side*14,0,936+side*13)
+		gate.rotation.y = -0.733 if side<0 else PI-0.733
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(4.4,3,4)
+		col.shape = box
+		col.position.y = 1.5
+		gate.add_child(col)
+		city.add_child(gate)
+		if first:
+			first.other = gate
+			gate.other = first
+		first = gate
+		s.push(gate.transform)
+		s.box(-2.2,0,-2,2.2,3,2,Shaper.GLOSS,GLASS)
+		s.box(-2.5,3,-2.3,2.5,3.35,2.7,Shaper.METAL,IVORY)
+		s.box(-1.9,0,2,1.9,2.4,2.04,Shaper.PLAIN,Color("162532"))
+		_sign("中山西路  地下通道",0,2.7,2.08,0.36)
+		s.pop()
+
+func _old_town() -> void:
+	_clear(-1290,2524,225,52,0.16)
+	_begin("大召广场",-1150,2520,0.16)
+	s.box(-66,0,-24,85,0.09,38,Shaper.PAVE,Color("b9afa0"))
+	for x in range(-60,81,14):
+		s.box(x,0.09,-24,x+0.45,0.1,38,Shaper.PLAIN,Color("847a6a"))
+	_sign("大召",0,6,-24,1.1)
+	_finish()
+	_begin("塞上老街",-1349,2536,0.16)
+	for side in [-1,1]:
+		s.at(0,0,side*13,PI if side>0 else 0.0)
+		for i in range(-8,9):
+			s.at(i*11,0,0)
+			var h := 4.3 if i%3 else 6.3
+			s.solid_box(-5.45,0,-6,5.45,h,5,Shaper.BRICK,Color("86827a"))
+			s.gable(-5.55,5.55,6.7,h,0,h+2,-6.6,h,Color("414750"))
+			s.box(-4.8,0,5,4.8,3.3,5.1,Shaper.WOOD,Color("492c23"))
+			for x in [-4.5,-2,2,4.5]:
+				s.box(x,0,5.1,x+0.25,h,5.4,Shaper.WOOD,RED)
+				s.ell(Vector3(x,2,5.15),Vector3(0.17,0.55,0.12),8,4,Shaper.PLAIN,GOLD)
+			s.ell(Vector3(4,3,6),Vector3(0.42,0.58,0.42),10,6,Shaper.PAINT,Color("ee3922"))
+			_sign(["烧麦","奶茶","手把肉","糖焙子","羊杂","皮画","铜器","酸奶","茶庄"][posmod(i,9)],0,3.7,5.45,0.7)
+			s.pop()
+		s.pop()
+	s.box(-96,0,-8,96,0.09,8,Shaper.PAVE,Color("a29a8c"))
+	for z in [-5,5]:
+		s.solid_box(89,0,z-0.45,90,6,z+0.45,Shaper.WOOD,RED)
+	s.box(89,4,-6,90.2,6,6,Shaper.WOOD,Color("423034"))
+	s.at(89.5,0,0,PI/2)
+	s.gable(-7,7,2,6,0,7.5,-2,6,Color("42454a"))
+	_sign("塞上老街",0,5,0.8,1)
+	s.pop()
+	_finish()
+
+func _east() -> void:
+	_clear(5570,-1540,258,106,0.26)
+	_begin("新华东街",0,0)
+	_block(761169400,0,28,Color("cdbba3"),"万达广场",8)
+	_block(761169401,0,91,GLASS)
+	_finish()
+	_begin("乌兰恰特",8156,-2231,0.26)
+	_sign("内蒙古博物院",-65,15,-60,3,PI)
+	_sign("乌兰恰特",111,17,-70,3,PI)
+	for i in 19:
+		var x := 52+i*6
+		s.box(x,0,-68,x+1,20,-66,Shaper.METAL,IVORY)
+	for i in 14:
+		s.at(36,22,0)
+		s.box(-12+i*2,0,-45, -11+i*2,1,45,Shaper.METAL,IVORY)
+		s.pop()
+	_finish()
+
+func _station(east: bool) -> void:
+	var title := "呼和浩特东站" if east else "呼和浩特站"
+	var old := city.get_node("地标/"+title) as MeshInstance3D
+	old.hide()
+	old.get_node("碰撞").collision_layer = 0
+	var x := 8237 if east else -168
+	var z := -3178 if east else -1041
+	var yaw := 0.26 if east else -0.055
+	var w := 138 if east else 72
+	_clear(x,z,w+47,165,yaw)
+	if east:
+		_clear(8288,-2990,154,96,yaw)
+		_clear(8197,-3326,274,112,yaw)
+	else:
+		_clear(-163,-1120,298,62,yaw)
+	_begin(title+"候车厅",x,z,yaw)
+	var d := 38 if east else 22
+	var h := 23 if east else 15
+	s.box(-w,0,-d,w,0.12,d+95,Shaper.PAVE,Color("bdb8af"))
+	for side in [-1,1]:
+		# 中央留出直达站厅的通道，花池沿两侧布置。
+		for offset in range(24,w-5,24):
+			s.at(side*offset,0,d+62)
+			s.solid_box(-4,0,-13,4,0.48,13,Shaper.PLAIN,Color("857765"))
+			s.box(-3.7,0.48,-12.7,3.7,0.58,12.7,Shaper.PLAIN,Color("59713b"))
+			for tree in [-9,0,9]:
+				s.tube(Vector3(0,0,tree),Vector3(0,4,tree),0.24,0.17,7,Shaper.WOOD,Color("554431"))
+				s.ell(Vector3(0,5,tree),Vector3(2.4,3.5,2.4),9,6,Shaper.PLAIN,Color("486437"))
+			s.pop()
+		s.solid_box(side*w-1,0,-d,side*w+1,h,d,Shaper.PLAIN,IVORY)
+		for f in [-1,1]:
+			s.solid_box(6*side if side>0 else -w,0,d*f-1,w if side>0 else -6,h,d*f+1,Shaper.GLOSS,GLASS)
+		for k in range(12,w,12):
+			s.box(side*k-0.75,0,d+1,side*k+0.75,h,d+2.5,Shaper.METAL,IVORY)
+			for row in [-10,0,10]:
+				s.solid_box(side*k-4,0,row,side*k+4,0.51,row+0.65,Shaper.METAL,Color("597689"))
+				s.box(side*k-4,0.51,row,side*k+4,1.1,row+0.15,Shaper.METAL,GLASS)
+	s.solid_box(-w-4,h,-d-5,w+4,h+1,d+5,Shaper.METAL,IVORY)
+	s.box(-7,5,d-1,7,h,d+1,Shaper.GLOSS,GLASS)
+	_sign("候 车 厅",0,4.2,d+1.2,1.1)
+	_sign(title,0,h+3,84 if east else d+3,4.8)
+	if east:
+		s.box(-25,21,78,25,30,83,Shaper.PLAIN,GLASS)
+		s.lathe(Vector3.ZERO,[[76,h],[70,28],[55,37],[28,46],[0.1,49]],48,Shaper.PLAIN,Color("b4b4ad"))
+		for j in 16:
+			s.at(0,0,0,TAU*j/16)
+			s.ell(Vector3(0,h,63),Vector3(15,5,20),14,6,Shaper.PLAIN,Color("bcbebd"))
+			if j%8 != 0: s.solid_box(-0.7,0,69,0.7,22,70.4,Shaper.METAL,IVORY)
+			s.tube(Vector3(0,28,70),Vector3(0,37.4,55),0.45,0.45,6,Shaper.METAL,GLASS)
+			s.tube(Vector3(0,37.4,55),Vector3(0,46.4,28),0.45,0.45,6,Shaper.METAL,GLASS)
+			s.pop()
+	else:
+		s.box(-26,h,-d,26,h+8,d,Shaper.PLAIN,Color("b29579"))
+		s.box(-29,h+8,-d-3,29,h+9,d+3,Shaper.PLAIN,RED)
+	for i in (6 if east else 3):
+		var p := -d-12-i*27
+		var length := 240 if east else 279
+		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.PAVE,Color("a8a7a1"))
+		s.solid_box(-length,6,p-6,length,6.45,p+6,Shaper.METAL,IVORY)
+		for k in range(-length+10,length,30):
+			s.solid_box(k,0,p-0.4,k+0.65,6,p+0.4,Shaper.METAL,IVORY)
+		for offset in [-5,5]:
+			s.box(-length,0.15,p+offset-0.13,length,0.17,p+offset+0.13,Shaper.PLAIN,GOLD)
+		_sign("%d 站台"%(i+1),0,5,p+4,0.8)
+	_finish()
+
+func _trail(points: Array,w: float,color: Color) -> void:
+	for i in points.size()-1:
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i+1]
+		var m := (a+b)*0.5
+		var l := a.distance_to(b)*0.5
+		s.at(m.x,0,m.y,-(b-a).angle())
+		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.PAVE,color)
+		s.pop()
+
+func _park() -> void:
+	_begin("青城公园",0,0)
+	_trail([Vector2(-277,1188),Vector2(-308,1240),Vector2(-230,1360),Vector2(-154,1430),Vector2(-68,1415),Vector2(119,1365),Vector2(78,1190),Vector2(-52,1101),Vector2(-277,1188)],2.8,Color("cfb687"))
+	_trail([Vector2(-154,1430),Vector2(-119,1510),Vector2(-252,1653),Vector2(-279,1710),Vector2(-292,1840),Vector2(-209,1910),Vector2(52,1850),Vector2(99,1710),Vector2(115,1532),Vector2(119,1365)],2.3,Color("c3ac8e"))
+	for p in [Vector2(-230,1360),Vector2(99,1710),Vector2(-292,1840)]:
+		s.at(p.x,0,p.y)
+		for j in 6:
+			s.at(0,0,0,j*PI/3)
+			s.solid_box(-0.18,0,3,0.18,3.8,3.36,Shaper.WOOD,RED)
+			s.pop()
+		s.lathe(Vector3.ZERO,[[0.1,3.5],[4.8,3.5],[4.8,3.9],[2,4.5],[0.1,6]],6,Shaper.TILE,Color("315346"))
+		s.pop()
+	s.at(-119,0,1900)
+	s.solid_box(-0.8,0,-0.8,0.8,13,0.8,Shaper.METAL,IVORY)
+	for i in 16:
+		var a := TAU*i/16
+		var v := Vector3(cos(a)*12,14+sin(a)*12,0)
+		var b := a+TAU/16
+		s.tube(Vector3(0,14,0),v,0.1,0.1,6,Shaper.METAL,IVORY)
+		s.tube(v,Vector3(cos(b)*12,14+sin(b)*12,0),0.2,0.2,6,Shaper.METAL,RED)
+		s.box(v.x-1,v.y-1.7,-1,v.x+1,v.y,1,Shaper.METAL,[RED,GOLD,GLASS,IVORY][i%4])
+	s.pop()
+	_finish()
+
+func _river() -> void:
+	_begin("大黑河滨河公园",0,0)
+	var bank := [Vector2(-517,10213),Vector2(-13,10017),Vector2(447,9887),Vector2(570,9825),Vector2(833,9753),Vector2(970,9761)]
+	for side in [-1,1]:
+		var path := []
+		for p in bank: path.append(p+Vector2(0,42*side))
+		_trail(path,3.4,Color("af5442"))
+		_trail(path,0.065,IVORY)
+	s.at(358,0,9912,0.275)
+	s.solid_box(-2.7,-0.1,-47,2.7,0.18,47,Shaper.PLANK,Color("987554"))
+	for side in [-1,1]:
+		var x: float = side*2.55
+		s.solid_box(x-0.09,1.1,-47,x+0.09,1.3,47,Shaper.METAL,IVORY)
+		for z in range(-46,47,4):
+			s.box(x-0.08,0,z,x+0.08,1.2,z+0.12,Shaper.METAL,IVORY)
+	s.pop()
+	_finish()
+
+# 只换这一片的网格，边缘与原地形对接。顶点、光照法线和碰撞一起更新。
+func _mountain() -> void:
+	var tile := city.get_node("大地/大地-1_-2") as MeshInstance3D
+	var arrays := tile.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var heights := {}
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for i in vertices.size():
+		var p := vertices[i]
+		var x := roundi((p.x+5000)/250)
+		var z := roundi((p.z+10000)/250)
+		if z<10:
+			var weight := smoothstep(0,3,mini(mini(x,20-x),mini(z,10-z)))
+			p.y = lerpf(p.y,Data.HEIGHTS[z][x]-1100,weight)
+			vertices[i] = p
+			colors[i].g = smoothstep(15,90,p.y)
+		heights[Vector2i(x,z)] = p.y
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in vertices.size():
+		var p := vertices[i]
+		var k := Vector2i(roundi((p.x+5000)/250),roundi((p.z+10000)/250))
+		if k.x>0 and k.x<20 and k.y>0 and k.y<=10:
+			normals[i] = Vector3(heights[k+Vector2i.LEFT]-heights[k+Vector2i.RIGHT],500,heights[k+Vector2i.UP]-heights[k+Vector2i.DOWN]).normalized()
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(0,tile.mesh.surface_get_material(0))
+	tile.mesh = mesh
+	city.get_node("碰撞/起伏-1_-2").shape = mesh.create_trimesh_shape()
+	_begin("大青山", -2500,-9000)
+	# 折返步道按地形三角形插值。短段互相搭接，路面略高于山坡。
+	var path := [Vector2(0,1500),Vector2(-110,1340),Vector2(55,1210),Vector2(128,1050),Vector2(-35,930),Vector2(-76,780),Vector2(95,560),Vector2(43,408),Vector2(-64,240),Vector2(0,0)]
+	for j in path.size()-1:
+		var start: Vector2 = path[j]
+		var end: Vector2 = path[j+1]
+		var steps := ceili(start.distance_to(end)/12)
+		var a := _surface(start,heights)
+		for i in range(1,steps+1):
+			var b := _surface(start.lerp(end,float(i)/steps),heights)
+			var axis := (b-a).normalized()
+			var x := Vector3.UP.cross(axis).normalized()
+			var length := a.distance_to(b)/2+0.22
+			s.push(Transform3D(Basis(x,axis.cross(x),axis),(a+b)*0.5))
+			s.solid_box(-1.8,-1.7,-length,1.8,0,length,Shaper.PAVE,Color("bca98b"))
+			s.pop()
+			a = b
+	s.at(0,heights[Vector2i(10,4)],0)
+	s.solid_box(-9,-5,-10,9,0.32,1,Shaper.PLANK,Color("936e49"))
+	for x in range(-9,10,2):
+		s.box(x,0,-10,x+0.15,1.5,-9.8,Shaper.WOOD,IVORY)
+	s.solid_box(-9,1.4,-10,9,1.6,-9.8,Shaper.WOOD,IVORY)
+	s.pop()
+	_finish()
+
+
+func _surface(point: Vector2,heights: Dictionary) -> Vector3:
+	var grid := point/250+Vector2(10,4)
+	var k := Vector2i(grid.floor())
+	var f := grid-Vector2(k)
+	var h := float(heights[k])*(1-maxf(f.x,f.y))
+	h += float(heights[k+Vector2i.ONE])*minf(f.x,f.y)
+	h += float(heights[k+Vector2i.RIGHT])*maxf(0,f.x-f.y)
+	h += float(heights[k+Vector2i.DOWN])*maxf(0,f.y-f.x)
+	return Vector3(point.x,h+0.48,point.y)

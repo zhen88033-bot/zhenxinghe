@@ -336,16 +336,16 @@ func _straw_room() -> void:
 	_pair(d[0], d[1])
 	_zone("草房", 2.2, 7.6, 10, 14)
 
-# 大门开在南房东头：朝院里敞着的门洞，红漆大门在最里头，三轮车就停在门洞里。这儿没有车库
+# 大门开在南房东头：朝院里敞着的门洞，红漆大门在最里头，三轮车停在北房前。这儿没有车库
 func _main_gate() -> void:
-	_drop("大门/三轮车")  # 换成能骑的，车头朝院里
+	_drop("大门/三轮车")  # 换成能骑的，车头朝西
 	var trike: Trike = load("res://物件/三轮车.tscn").instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
-	trike.rotation.y = PI / 2
+	trike.rotation.y = PI
 	trike.cargo = load("res://资源/网格/物件_三轮车_麻袋.res")
 	_parent("大门").add_child(trike)
 	trike.owner = yard
 	for p in ["车库", "地名/车库", "大门/门楼", "东围墙南段", "院墙东南角"]: _drop(p)
-	_move("大门/三轮车", Vector3(11.62, 0.06, 11.75))  # 靠西墙停，东边留出走道
+	_move("大门/三轮车", Vector3(11.42, 0.03, -4.16))
 	_move("大门/灯", Vector3(12.95, 2.42, 12.0))
 	_move("压水井", Vector3(14.2, 0, 7.5))  # 让开粮房的门
 	_zone("大门", 10.75, 13.8, 10, 15)
@@ -353,7 +353,7 @@ func _main_gate() -> void:
 	for right: bool in [false, true]:
 		var g := Shaper.new()
 		g.leaf_gate(1.31, 2.32, not right)
-		# 门洞里停着车，门往外开
+		# 门往外开
 		d.append(_door("大门/大门" + ("右扇" if right else ""), "大门", Vector3(13.625 if right else 10.995, 0.08, 14.0), 0, 1.31, 2.32, 95.0 if right else -95.0, g, right))
 	_pair(d[0], d[1])
 	var s := Shaper.new()

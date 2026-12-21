@@ -42,18 +42,28 @@ func run():
 	p.look_to(t.city.get_node("进城的地方").global_rotation.y,0)
 	await physics_frame
 	await capture("metroStreet")
-	for title in m.gates:
-		var gate: Node3D = m.gates[title]
-		p.global_position = gate.to_global(Vector3(0,0.25,4))
-		p.velocity = Vector3.ZERO
-		p.look_to(gate.global_rotation.y,0)
-		t.city.follow(p.global_position)
-		await physics_frame
-		await physics_frame
-		await physics_frame
-		check(p.target==gate,"入口无法互动 "+title)
-		check(not p.test_move(p.global_transform,Vector3.UP*0.1),"出口碰撞 "+title)
-	print("检查 43 站入口及全线站序")
+	for index in [m.gates,m.second]:
+		for title in index:
+			var gate: Node3D = index[title]
+			p.global_position = gate.to_global(Vector3(0,0.25,4))
+			p.velocity = Vector3.ZERO
+			p.look_to(gate.global_rotation.y,0)
+			t.city.follow(p.global_position)
+			await physics_frame
+			await physics_frame
+			await physics_frame
+			check(p.target==gate,"入口无法互动 "+title)
+			check(not p.test_move(p.global_transform,Vector3.UP*0.1),"出口碰撞 "+title)
+	print("检查 43 站共 86 个入口及全线站序")
+	m.second["新华广场"].use()
+	check(m.exit_b,"从 B 口进站")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_Q
+	m._unhandled_input(key)
+	check(not m.exit_b,"切换 A 口")
+	m.leave()
+	check(p.global_position.distance_to(m.gates["新华广场"].global_position)<5,"从 A 口出站")
 	t.day_night.hour = 2
 	m.gates["呼和浩特站"].use()
 	m.set_process(false)
@@ -105,7 +115,7 @@ func run():
 	m.walk(Vector3.FORWARD*3)
 	check(m.phase==m.Phase.PLATFORM and m.car.hall_height==12,"B3 下车")
 	m.walk(Vector3.FORWARD*4)
-	var key := InputEventKey.new()
+	key = InputEventKey.new()
 	key.physical_keycode = KEY_Q
 	key.pressed = true
 	m._unhandled_input(key)

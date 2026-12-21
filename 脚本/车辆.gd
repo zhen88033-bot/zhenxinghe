@@ -21,6 +21,39 @@ var wheels: Array[Node3D] = []
 var initial_transform: Transform3D
 
 var rider: Player
+var fuel := 100.0
+var condition := 100.0
+var pedal := false
+var basement_ground: StaticBody3D
+
+var _life_synced := Vector2(-1,-1)
+
+func service() -> void:
+	fuel = 100
+	condition = 100
+	_push_life(_life_state())
+
+## 开着生存玩法时，自家车的油量、车况同步到生活面板的车队记录；共享车不进车队。
+func _life_state() -> Dictionary:
+	if rider and rider.life.data.enabled and not self is SkyFalcon and not model.begins_with("共享"):
+		return rider.life.vehicle(model)
+	return {}
+
+## 车上的数为准；商业街改过车队记录（加油、维修）时才读回来。
+func _pull_life(state: Dictionary) -> void:
+	if not state: return
+	var saved := Vector2(state.fuel,state.condition)
+	if _life_synced.x >= 0 and saved != _life_synced:
+		fuel = state.fuel
+		condition = state.condition
+	_push_life(state)
+
+func _push_life(state: Dictionary) -> void:
+	if not state: return
+	state.fuel = fuel
+	state.condition = condition
+	_life_synced = Vector2(fuel,condition)
+
 var speed := 0.0  ## 往前为正
 var steer := 0.0  ## 往左为正，弧度
 var _steer_input := 0.0
@@ -57,7 +90,7 @@ func set_terrain(village: StaticBody3D, wild: StaticBody3D, roads: StaticBody3D)
 	_probe.exclude = [get_rid(), village.get_rid(), wild.get_rid(), roads.get_rid()]
 
 func prompt() -> String:
-	return ("骑" if wheels.size() == 3 else "驾驶") + model
+	return ("骑" if wheels.size() <= 3 else "驾驶") + model
 
 func use() -> void:
 	var p := get_tree().get_first_node_in_group("玩家") as Player
@@ -68,9 +101,12 @@ func use() -> void:
 
 func mount(p: Player, smooth := true) -> void:
 	rider = p
+	if not self is SkyFalcon:
+		p.life.data.car = model
+		apply_paint(p.life.vehicle(model).blue)
 	_reset_controls()
 	p.ride(self, smooth)
-	_sound.play()
+	if _sound.stream: _sound.play()
 	_hum(0.0)
 
 ## 读档：停到存的地方。at 是相对上一级节点的，人在城里、村子不在场景里时也能存
@@ -112,8 +148,36 @@ func release() -> void:
 	_sound.stop()
 
 ## gas、turn 在 -1 到 1 之间，turn 往右为正
+func apply_paint(blue: bool) -> void:
+	var body := get_node_or_null("车架/车身") as MeshInstance3D
+	if not body: return
+	if not blue:
+		body.material_overlay = null
+		return
+	var coat := StandardMaterial3D.new()
+	coat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	coat.albedo_color = Color(0.05,0.38,0.95,0.56)
+	coat.metallic = 0.55
+	body.material_overlay = coat
+
 func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> void:
+	var state := _life_state()
+	_pull_life(state)
+	var distance := absf(speed) * dt
+	if not pedal:
+		fuel = maxf(0,fuel - distance / 1200.0)
+	var power_factor := 1.0
+	if state:
+		condition = maxf(0,condition - distance / 3000.0)
+		power_factor = (1.2 if state.tuned else 1.0) * lerpf(0.55,1,condition / 100.0)
+	# 能源耗尽或车况归零就停下，按 O 叫道路救援。
+	if fuel <= 0 or condition <= 0:
+		gas = 0
+		brake = true
+	var base_acceleration := acceleration
+	acceleration *= power_factor
 	var throttle := _update_speed(gas, brake, dt)
+	acceleration = base_acceleration
 	# 先平滑方向键，再按车速换算前轮角度，避免高速轻点就打满方向。
 	var ratio := absf(speed) / max_speed
 	var rate := lerpf(3.6, 2.4, ratio)
@@ -129,8 +193,13 @@ func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> 
 		_roll(dt / steps, steps)
 		_settle(dt / steps)
 	_turn_wheels()
-	for n in wheels: n.rotation.z = fposmod(n.rotation.z - speed * dt / radius, TAU)
+	for n in wheels:
+		if wheels.size()==2:
+			n.rotate_object_local(Vector3.UP,-speed*dt/radius)
+		else:
+			n.rotation.z = fposmod(n.rotation.z - speed * dt / radius, TAU)
 	_hum(throttle)
+	_push_life(state)
 
 # 返回实际动力输入，刹车时发动机不跟着反向按键升调。
 func _update_speed(gas: float, brake: bool, dt: float) -> float:
@@ -173,7 +242,9 @@ func _roll(dt: float, steps: int) -> void:
 	velocity *= steps
 	if get_slide_collision_count() > 0:
 		var real := (global_position - from).dot(global_basis.x) / dt
+		var before := absf(speed)
 		speed = clampf(real, minf(speed, 0), maxf(speed, 0))
+		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8))
 	if rider:
 		var p := rider.bounded(global_position)
 		if p != global_position:
@@ -209,6 +280,9 @@ func _settle(dt: float) -> void:
 
 func _ground(at: Vector3) -> float:
 	var wheel := global_transform * at
+	if basement_ground:
+		var floor_hit := _cast(wheel+Vector3.UP*0.5,wheel+Vector3.DOWN*2,32)
+		if floor_hit: return floor_hit.position.y
 	var bottom := wheel + Vector3.DOWN * 30
 	# 高速上坡时前轮可能已高出车身半米。只对地形从高处探测，避免吸到屋顶或桥上。
 	var terrain := _cast(wheel + Vector3.UP * 5, bottom, 8)
@@ -245,6 +319,7 @@ func _standing(p: Vector3) -> Vector3:
 	q.shape = body.shape
 	q.transform = Transform3D(Basis.IDENTITY, hit.position + Vector3.UP * 0.04) * body.transform
 	q.collision_mask = 1
+	if basement_ground: q.exclude = [basement_ground.get_rid()]
 	return hit.position + Vector3.UP * 0.03 if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else Vector3.INF
 
 func _hum(gas: float) -> void:

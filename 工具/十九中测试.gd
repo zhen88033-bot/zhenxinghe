@@ -38,6 +38,7 @@ func run() -> void:
 	for x in [4, -7, 7]:
 		var ray := PhysicsRayQueryParameters3D.create(school.to_global(Vector3(x, 1, 14)), school.to_global(Vector3(x, 1, -65)))
 		ray.exclude = [player.get_rid()]
+		ray.collision_mask = 1 # 只查实体，门口保安在互动层，不挡路
 		var hit := space.intersect_ray(ray)
 		var z := school.to_local(hit.position).z if not hit.is_empty() else -999.0
 		check(absf(z - (-59.0 if x == 4 else -3.0)) < 0.5, "穿楼门洞与教学楼 x=%s z=%s" % [x, z])

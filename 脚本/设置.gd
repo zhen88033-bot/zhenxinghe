@@ -89,6 +89,9 @@ var player: Player
 var day: DayNight
 var _rows := {}
 var _tabs := TabContainer.new()
+var _guide := preload("res://脚本/操作指南.gd").new()
+var _last_page := 0
+var _reset: Button
 var _save := Timer.new()
 var _status := Label.new()
 var _saves := HBoxContainer.new()  # 存档、读档，进了村才有
@@ -343,13 +346,19 @@ func _build() -> void:
 		scroll.add_child(list)
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for key in PAGES[page]: _add_row(list, key, PAGES[page][key])
+	_guide.name = "指南"
+	_guide.touch = mobile()
+	_tabs.add_child(_guide)
 	var footer := HBoxContainer.new()
 	layout.add_child(footer)
 	footer.add_theme_constant_override("separation", 12)
 	footer.add_child(_status)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.add_theme_color_override("font_color", Color("afbfdf"))
-	_button(footer, "本页恢复默认", _reset_page)
+	_reset = _button(footer, "本页恢复默认", _reset_page)
+	_tabs.tab_changed.connect(func(index: int):
+		_reset.visible = _tabs.get_tab_control(index) != _guide
+		if _reset.visible: _last_page = index)
 	_button(footer, "退出游戏" if mobile() else "退出游戏  Q", func(): get_tree().quit())
 	_button(footer, "返回" if mobile() else "返回  Esc", close_menu)
 	add_child(stats)
@@ -414,9 +423,11 @@ func _reset_page() -> void:
 	var page: Dictionary = PAGES[_tabs.get_tab_title(_tabs.current_tab)]
 	for key in page: change(key, MOBILE_DEFAULTS.get(key,page[key][1]) if mobile() else page[key][1])
 
-func open_menu() -> void:
+func open_menu(guide := false) -> void:
+	if guide: _tabs.current_tab = _tabs.get_tab_idx_from_control(_guide)
 	panel.show()
-	_status.text = "已暂停  ·  设置自动保存" if day else "设置自动保存  ·  进村后生效"
+	_status.text = "已暂停  ·  设置自动保存" if mobile() else "已暂停  ·  F1 操作指南"
+	if not day: _status.text = "设置自动保存  ·  进村后生效"
 	_update_stats()
 
 func tell(message: String) -> void:
@@ -425,12 +436,17 @@ func tell(message: String) -> void:
 func close_menu() -> void:
 	if not _save.is_stopped(): _flush()
 	panel.hide()
+	_tabs.current_tab = _last_page
 	_update_stats()
 	closed.emit()
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.physical_keycode:
+		KEY_F1:
+			if not panel.visible: return
+			if _tabs.get_current_tab_control() == _guide: close_menu()
+			else: _tabs.current_tab = _tabs.get_tab_idx_from_control(_guide)
 		KEY_F3: change("fps", not v.fps)
 		KEY_F11: change("fullscreen", not v.fullscreen)
 		KEY_M: change("mute", not v.mute)

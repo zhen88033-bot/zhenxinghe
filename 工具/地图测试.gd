@@ -71,6 +71,9 @@ func run():
 	m.update_map(1,true)
 	check(t.where().distance_to(before)<0.01 and m.path.size()>100,"切换坐标")
 	t.player.global_position = Vector3.ZERO
+	m.update_map(1,true)
+	check(m.target.is_finite(),"到路口还未到广场")
+	t.player.global_position = t.city.get_node("进城的地方").global_position
 	await physics_frame
 	await physics_frame
 	m.update_map(1,true)
