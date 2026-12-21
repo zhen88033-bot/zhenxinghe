@@ -71,11 +71,9 @@ func setup(map: Control) -> void:
 		_sign(market,["烤羊肉","烧 麦","奶 茶"][i],spot+Vector3.UP*2)
 	for i in PEOPLE.size():
 		var actor := Actor.new()
+		actor.coat = Color(["a75543","48837a","796395"][i])
 		world.city.add_child(actor)
 		actor.pose(0,0,0,false,false)
-		for part in actor.body.get_children():
-			if part is MeshInstance3D and part.mesh.material.albedo_color.is_equal_approx(Color("386984")):
-				part.mesh.material.albedo_color = Color(["a75543","48837a","796395"][i])
 		_sign(actor,PEOPLE[i],Vector3.UP*2)
 		friends.append(actor)
 	sync()

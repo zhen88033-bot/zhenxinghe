@@ -1,7 +1,7 @@
 extends RefCounted
 ## 模型面朝 -Z，原点在脚底。相同款式共用网格。
 const DARK := Color("252937")
-const SKIN := Color("d99c75")
+const Figure := preload("res://脚本/人物造型.gd")
 
 static func car(paint: Color, wagon: bool) -> Mesh:
 	var s := Shaper.new()
@@ -101,41 +101,36 @@ static func bus(paint: Color) -> Mesh:
 	return s.mesh()
 
 static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> Array[Mesh]:
-	var s := Shaper.new()
-	s.tube(Vector3(0,0.79,0),Vector3(0,1.38,0),0.2,0.22,10,Shaper.CLOTH,coat,true)
-	s.ell(Vector3(0,1.36,0),Vector3(0.26,0.1,0.18),10,5,Shaper.CLOTH,coat)
-	s.ell(Vector3(0,1.57,-0.025),Vector3(0.135,0.18,0.14),12,8,Shaper.PLAIN,SKIN)
-	s.ell(Vector3(0,1.66,0),Vector3(0.15,0.115,0.16),12,6,Shaper.PLAIN,DARK)
-	if long_hair: s.ell(Vector3(0,1.51,0.09),Vector3(0.15,0.24,0.09),10,6,Shaper.PLAIN,DARK)
-	for x in [-0.054,0.054]:
-		s.ell(Vector3(x,1.58,-0.153),Vector3(0.013,0.012,0.01),6,4,Shaper.PLAIN,DARK)
+	var s := Figure.new()
+	var skin := Color("eab18a").lerp(Color("bc795c"),coat.r*.57)
+	s.head(skin,Color("47302f") if long_hair else DARK,long_hair,false)
+	s.jacket(coat)
+	if role in ["学生","快递员","上班族"]:
+		s.pack(Color("bb824a") if role == "快递员" else DARK.lightened(.08))
 	_gear(s,role,coat)
-	var arm := Shaper.new()
-	arm.tube(Vector3.ZERO,Vector3(0,-0.51,-0.045),0.079,0.055,8,Shaper.CLOTH,coat,true)
-	arm.ell(Vector3(0,-0.56,-0.05),Vector3(0.055,0.09,0.05),8,5,Shaper.PLAIN,SKIN)
-	var leg := Shaper.new()
-	leg.tube(Vector3.ZERO,Vector3(0,-0.76,0),0.096,0.067,8,Shaper.CLOTH,pants,true)
-	leg.ell(Vector3(0,-0.78,-0.055),Vector3(0.085,0.066,0.15),8,5,Shaper.PLAIN,Shaper.C.black)
+	var arm := Figure.new()
+	arm.form([[-.518,.044,.046,-.045],[-.475,.058,.059,-.036],[-.46,.063,.066,-.035],[-.29,.067,.071,.013],
+		[-.1,.079,.085,0],[0,.073,.072,0],[.047,.046,.049,0],[.055,.001,.001,0]],coat,10)
+	arm.tube(Vector3(0,-.53,-.045),Vector3(0,-.475,-.036),.057,.068,10,Shaper.PLAIN,coat.darkened(.24),true)
+	arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
+	var leg := Figure.new()
+	leg.trousers(pants,false)
 	return [s.mesh(),arm.mesh(),leg.mesh()]
 
 
 static func _gear(s: Shaper, role: String, coat: Color) -> void:
-	if role in ["学生","快递员","上班族"]:
-		var bag := Color("bb824a") if role == "快递员" else DARK.lightened(0.08)
-		s.box(-0.185,0.87,0.15,0.185,1.36,0.37,Shaper.CLOTH,bag)
-		s.box(-0.14,0.94,0.37,0.14,1.12,0.4,Shaper.CLOTH,coat)
-		for x in [-0.13,0.13]:
-			s.box(x-0.022,1.06,-0.188,x+0.022,1.43,0.2,Shaper.CLOTH,bag)
 	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:
 		var cap := Color.WHITE if role == "交警" else coat
 		s.ell(Vector3(0,1.72,0),Vector3(0.18,0.125,0.19),12,6,Shaper.PLAIN,cap)
-		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap)
+		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap.darkened(.32))
 	if role in ["交警","环卫工人","外卖骑手","学生"]:
-		for y in [1.01,1.24]:
-			s.tube(Vector3.UP*y,Vector3.UP*(y+0.04),0.222,0.222,10,Shaper.CLOTH,Color.WHITE)
+		s.push(Transform3D(Basis.from_scale(Vector3(1,1,.71)),Vector3.ZERO))
+		s.tube(Vector3.UP*1.01,Vector3.UP*1.05,.208,.214,16,Shaper.CLOTH,Color.WHITE)
+		s.tube(Vector3.UP*1.24,Vector3.UP*1.28,.239,.239,16,Shaper.CLOTH,Color.WHITE)
+		s.pop()
 	if role == "医生":
-		s.box(0.045,1.17,-0.223,0.15,1.3,-0.2,Shaper.PLAIN,Color("39aea9"))
-		s.box(-0.115,1.49,-0.165,0.115,1.55,-0.106,Shaper.PLAIN,Color("99d7ee"))
+		s.box(0.045,1.17,-0.16,0.15,1.3,-0.095,Shaper.PLAIN,Color("39aea9"))
+		s.box(-0.115,1.444,-0.18,0.115,1.536,-0.106,Shaper.PLAIN,Color("99d7ee"))
 	if role == "环卫工人":
 		s.tube(Vector3(0.21,1.29,-0.08),Vector3(0.32,0.17,-0.61),0.021,0.021,6,Shaper.PLAIN,DARK)
 		s.box(0.09,0,-0.69,0.55,0.18,-0.56,Shaper.PLAIN,Color("b88643"))
