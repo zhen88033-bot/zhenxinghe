@@ -443,7 +443,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			var ill: String = _pick(rng, ["感冒","发烧","肠胃炎","咳嗽"])
 			s.injury = ill
 			s.heal = rng.randf_range(3, 7)
-			out.append(["得了%s，去附属医院看了看，休息几天" % ill, false])
+			out.append(["得了%s，可到附属医院挂号" % ill, true])
 	else:
 		s.heal -= 1.0
 		if s.heal <= 0:
@@ -461,13 +461,13 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			s.injury = "重伤"
 			s.heal = 120.0
 			s.body = maxi(20, s.body - 12)
-			remember(s, day, what + "，重伤住院四个月")
-			out.append([what + "。重伤，在医院躺了很久", true])
+			remember(s, day, what + "，重伤，需要治疗")
+			out.append([what + "。重伤，请到附属医院急诊外科", true])
 		elif roll < 0.40:
 			s.injury = "骨折"
 			s.heal = 45.0
 			remember(s, day, what + "，骨折了")
-			out.append([what + "。骨折了，要拄一阵拐", true])
+			out.append([what + "。骨折了，请到附属医院骨科", true])
 		else:
 			out.append([what + "。还好只是擦伤", false])
 	# 留守的孩子上初中那年，爸妈回城里来了

@@ -98,8 +98,8 @@ func run() -> void:
 	await frames(30)
 	var seen_ward := false
 	for i in 400:
-		var ward := ui.travel.city.get_node_or_null("附属医院产房") as Home
-		if ward and p.locked and p.global_position.distance_to(ward.entry.global_position)<.1:
+		var ward: Node3D = life.hospital.birth
+		if ward and p.locked and p.global_position.distance_to(ward.global_position)<.1:
 			if not seen_ward and ui.travel._curtain.modulate.a<.05:
 				seen_ward = true
 				await shot("产房")
@@ -108,7 +108,10 @@ func run() -> void:
 	await frames(60)
 	check(seen_ward, "出生时在附属医院产房看到病床")
 	check(life.active(), "开始一生")
-	check(ui.travel.in_city and life.at_home(), "出生后在城里的家")
+	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
+	await frames(330)
+	check(life.childhood.scene=="看城市","出院回家后开启童年绘本")
+	life.close()
 	check(p._cam_y < 0.5 and not p.can_fly and not ui.travel.quick, "婴儿只能爬，不能飞也不能瞬移")
 	check(life.stage() == "婴儿", "婴儿阶段")
 	# 人生里速度、需求、车损、时间和天气的设置锁成默认值
@@ -181,7 +184,7 @@ func run() -> void:
 	for i in 400:
 		if not life._busy: break
 		await physics_frame
-	check(life.years() > age0 + 0.1, "过日子长大了")
+	check(life.years() > age0 and (life.years() > age0 + 0.1 or life.s.injury != ""), "过日子长大，生病时提前停下")
 	check(life.opened and life.page == "报告", "过日子带回报告")
 	await shot("过日子报告")
 	life.close()
@@ -359,10 +362,13 @@ func run() -> void:
 	check(life.page == "回顾" and life.opened, "一生回顾")
 	await shot("一生回顾")
 	life.run("投胎")
+	seen_ward = false
 	for i in 400:
+		if p.locked and p.global_position.distance_to(life.hospital.birth.global_position)<.1: seen_ward = true
 		if life.active() and life.s.alive and not p.locked: break
 		await physics_frame
 	await frames(90)
+	check(seen_ward,"重新投胎也经过产房")
 	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
 	await homes()
 	unload_current_scene()

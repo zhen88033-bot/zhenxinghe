@@ -29,6 +29,7 @@ var page := ""
 var report: Array[String] = []
 var opened := false
 var classrooms: Array[Node3D] = []  # 初中、小学
+var hospital := preload("res://脚本/附属医院.gd").new()
 var kinder: Node3D
 ## 正在用的那间教室；都没开就给初中那间
 var classroom: Node3D:
@@ -93,6 +94,8 @@ func setup(ui: CanvasLayer) -> void:
 	kinder = Kindergarten.new()
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
+	world.city.add_child(hospital)
+	hospital.setup(self)
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
@@ -120,16 +123,10 @@ func start_life(seed: int) -> void:
 	if opened: close()
 	day.hour = rng.randf_range(0.5, 23.5)
 	_restored()
-	var ward := Home.new()
-	var stop := ward.delivery()
-	world.city.add_child(ward)
-	var nurse := _make_person(Color("65b7b1"),Color("30292b"),true,Color("e1f3ef"))
-	ward.add_child(nurse)
-	nurse.position = Vector3(1.22,0,-.28)
-	nurse.pose(PI-.55,0,0,false,false)
+	hospital.parents.show()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
-	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,stop,caption)
-	ward.queue_free()
+	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
+	hospital.parents.hide()
 	hud.say("%s　·　%s　按 Tab 查看家庭和成长记录" % [s.name,Story.family_words(s)],6)
 	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	tw.tween_interval(4.8)
@@ -141,6 +138,7 @@ func _first_view(newborn: Dictionary) -> void:
 		childhood.begin()
 
 func _go_home(words: String) -> void:
+	hospital.parents.hide()
 	await world.go(true,world.birth_home.entry,words)
 
 func _residence(on: bool) -> void:
@@ -166,6 +164,7 @@ func _residence(on: bool) -> void:
 func _restored() -> void:
 	var on := active()
 	_residence(on)
+	hospital.parents.visible = on and years()<1.2 and world.in_city and player.global_position.distance_to(hospital.birth.global_position)<6
 	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on
@@ -349,8 +348,10 @@ func _process(dt: float) -> void:
 ## 结算一天，再算上零花钱、工资和家里给的饭
 func _settle(d: int, lived: bool) -> Array:
 	var st := Story.stage(s, d)
+	var previous: String = s.injury
 	var out := Story.live_day(s, d, rng, lived)
 	var life: Dictionary = player.life.data
+	if previous != s.injury: life.erase("visit")
 	var a := Story.age(s, d)
 	if st in ["工作","退休"]: life.cash += int(s.income * 0.3)
 	elif Time.get_date_dict_from_unix_time(d * 86400).weekday == 0 and a >= 6:
@@ -405,6 +406,7 @@ func pass_days() -> void:
 			events.append(e)
 			report.append("%s　%s" % [Story.date_text(d - 1).substr(5), e[0]])
 		if not s.alive: break
+		if s.injury != "" and out.any(func(e): return e[1]): break
 		if d > start + 1 and out.any(func(e): return e[1]): break
 	day.date = d
 	day.preview = -1
@@ -478,7 +480,8 @@ func check_up() -> void:
 	for i in 7:
 		var r: float = s.risks[i]
 		lines.append("%s %s" % [Story.RISKS[i], "正常" if r < 40 else ("偏高" if r < 65 else "很高，需要注意")])
-	report = ["附属医院体检报告"] + lines
+	report = ["附属医院体检报告"]
+	report.append_array(lines)
 	if not s.ills.is_empty(): report.append("在治的病：" + "、".join(s.ills))
 	report.append("医生：%s" % ("各项都还行，保持住" if Story.symptoms(s).is_empty() else "得改改习惯了，不然迟早出事"))
 	page = "报告"
@@ -506,6 +509,7 @@ func handle(e: InputEvent) -> bool:
 func open() -> void:
 	if not active(): return
 	opened = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()
@@ -547,7 +551,9 @@ func run(code: String) -> void:
 		"过日子": pass_days()
 		"上学": go_school()
 		"回家": go_home()
-		"体检": check_up()
+		"医院":
+			close()
+			await world.go(true,hospital.entry,"附属医院 · 左侧挂号，右侧取药，体检请到 04 室")
 		"找工作":
 			report = [Story.find_job(s, day.date, rng)]
 			page = "报告"
@@ -607,11 +613,13 @@ func refresh() -> void:
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
-			if not at_home(): add("回家", "回家", a >= 1.2)
+			if not at_home(): add("家人接回家" if a < 1.2 else "回家", "回家")
 			add("日常方针", "方针", a >= 3)
 			add("人生记事", "记事")
 			if st == "待业": add("找工作", "找工作", adult)
-			add("体检  ¥80", "体检", adult and player.life.data.cash >= 80)
+			var visit: Dictionary = player.life.data.get("visit",{})
+			var dest := "看病 / 体检" if visit.is_empty() else "继续 · " + hospital.Care.next(visit)
+			add("附属医院  " + dest, "医院")
 			add("收起  Tab", "收起")
 	_top = 530 if page == "童年" else 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
 	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
@@ -704,6 +712,7 @@ func _show_review() -> void:
 	classroom.stand_up()
 	page = "回顾"
 	opened = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()

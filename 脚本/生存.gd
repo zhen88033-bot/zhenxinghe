@@ -18,6 +18,7 @@ static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
 	if d is Dictionary and d.has("story") and not Story.valid(d.story): return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
 	for key in neighbors:
