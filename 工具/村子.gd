@@ -29,6 +29,9 @@ var bins := {}       # 批量实例：名字 -> {mesh, far, shadow, cells}
 var chimneys: Array[Vector3] = []
 var eaves: Array[Vector3] = []
 var gates: Array[Vector2] = []
+var wall_runs := []  # 这个院子砌好的墙段 [变换, 起, 止, 起点, 方向]
+var taken: Array[Vector2] = []  # 树、巷子里堆的东西，别再往上放
+const SLOGANS := ["美丽乡村 幸福家园", "勤劳致富 家和业兴", "保护耕地 人人有责", "防火防盗 邻里互助", "村容整洁 乡风文明", "植树造林 绿化家园", "科学种田 增产增收", "节约用水 珍惜资源"]
 
 func _initialize() -> void:
 	if FileAccess.file_exists(OUT) and not "--force" in OS.get_cmdline_user_args():
@@ -39,7 +42,7 @@ func _initialize() -> void:
 	village = Node3D.new()
 	village.name = "村子"
 	var t := Time.get_ticks_msec()
-	for step in [_mask, _props, _ground, _houses, _ruins, _commons, _trees, _crops, _poles, _flush, _zones]:
+	for step in [_mask, _props, _ground, _houses, _ruins, _commons, _trees, _crops, _poles, _lanes, _flush, _zones]:
 		step.call()
 		print(step.get_method(), " ", Time.get_ticks_msec() - t, " 毫秒")
 	_own(village)
@@ -265,6 +268,61 @@ func _door_front(s: Shaper, x: float, w: float, h: float, z: float, y0: float, c
 	s.decal(Vector3(x, y0 + h * 0.70, z + 0.075), 0.32, 0.32, Shaper.AT.fu, "s", PI / 4)
 	s.couplets(x - w / 2, x + w / 2, z + 0.012, y0 + 1.25, second)
 
+# 玻璃暖廊：z0 是房前墙面，dep 深，yb、yf 是后沿、前沿的高度，dx 是门
+func _porch(s: Shaper, xa: float, xb: float, z0: float, dep: float, base: float, yb: float, yf: float, dx: float, frame: Color, roof: Color, sill: Array) -> void:
+	var z1 := z0 + dep
+	var fl := base - 0.14
+	var ws := fl + 0.62  # 窗台墙顶
+	var top := yf - 0.08
+	var zg := z1 - 0.1   # 玻璃面
+	s.box(xa, -0.3, z0, xb, fl, z1, Shaper.CONCRETE, Shaper.dim(Shaper.C.conc, 0.95), {ny = null})
+	var runs := [[xa, dx - 0.52], [dx + 0.52, xb]]
+	for q in runs:
+		if q[1] - q[0] < 0.05: continue
+		s.box(q[0], fl, z1 - 0.22, q[1], ws, z1, sill[0], sill[1], {ny = null})
+		s.box(q[0] - 0.02, ws, z1 - 0.25, q[1] + 0.02, ws + 0.04, z1 + 0.03, Shaper.CONCRETE, Shaper.C.conc)
+		s.glass(Vector3(q[0], ws + 0.04, zg), Vector3(q[1], ws + 0.04, zg), Vector3(q[1], top, zg), Vector3(q[0], top, zg), Vector3.BACK)
+		s.box(q[0], ws + 0.04, zg - 0.03, q[1], ws + 0.09, zg + 0.03, Shaper.METAL, frame)
+	for x: float in [xa, xb - 0.22]:
+		s.box(x, fl, z0, x + 0.22, ws, z1 - 0.22, sill[0], sill[1], {ny = null})
+		s.box(x - 0.02, ws, z0, x + 0.24, ws + 0.04, z1 - 0.22, Shaper.CONCRETE, Shaper.C.conc)
+	# 竖框，门两边各一根
+	var posts := [xa + 0.04, xb - 0.04, dx - 0.5, dx + 0.5]
+	var m := maxi(1, roundi((xb - xa) / 1.05))
+	for i in range(1, m):
+		var x := lerpf(xa, xb, float(i) / m)
+		if absf(x - dx) > 0.8: posts.append(x)
+	for x: float in posts: s.box(x - 0.03, ws if absf(absf(x - dx) - 0.5) > 0.01 else fl, zg - 0.03, x + 0.03, top, zg + 0.03, Shaper.METAL, frame)
+	s.box(xa, top, zg - 0.04, xb, yf, zg + 0.04, Shaper.METAL, frame)
+	# 门：下半截铝板，上半截玻璃，再上头一块亮子
+	s.box(dx - 0.5, fl + 2.02, zg - 0.03, dx + 0.5, fl + 2.08, zg + 0.03, Shaper.METAL, frame)
+	s.glass(Vector3(dx - 0.47, fl + 2.08, zg), Vector3(dx + 0.47, fl + 2.08, zg), Vector3(dx + 0.47, top, zg), Vector3(dx - 0.47, top, zg), Vector3.BACK)
+	s.box(dx - 0.47, fl, zg - 0.02, dx + 0.47, fl + 0.85, zg + 0.02, Shaper.METAL, Shaper.dim(frame, 0.9))
+	s.glass(Vector3(dx - 0.47, fl + 0.85, zg), Vector3(dx + 0.47, fl + 0.85, zg), Vector3(dx + 0.47, fl + 2.02, zg), Vector3(dx - 0.47, fl + 2.02, zg), Vector3.BACK)
+	s.box(dx - 0.47, fl + 0.85, zg - 0.03, dx + 0.47, fl + 0.9, zg + 0.03, Shaper.METAL, frame)
+	s.box(dx + 0.33, fl + 0.95, zg + 0.03, dx + 0.37, fl + 1.15, zg + 0.07, Shaper.METAL, Shaper.C.steel)
+	s.box(dx - 0.75, 0, z1, dx + 0.75, fl * 0.5, z1 + 0.35, Shaper.CONCRETE, Shaper.C.conc)
+	# 两头的山面也是玻璃，顶跟着坡
+	for x: float in [xa + 0.11, xb - 0.11]:
+		s.glass(Vector3(x, ws + 0.04, z0 + 0.05), Vector3(x, ws + 0.04, z1 - 0.22), Vector3(x, top, z1 - 0.22), Vector3(x, yb - 0.1, z0 + 0.05), Vector3.RIGHT)
+		s.box(x - 0.03, ws, z0 + lerpf(0.05, dep - 0.22, 0.5) - 0.03, x + 0.03, lerpf(yb - 0.1, top, 0.5), z0 + lerpf(0.05, dep - 0.22, 0.5) + 0.03, Shaper.METAL, frame)
+	_roof_plane(s, Vector3(xa - 0.12, yf + 0.02, z1 + 0.18), Vector3(xb - xa + 0.24, 0, 0), Vector3(0, yb - yf - 0.02, -dep - 0.18), roof, true)
+	s.col(xa, 0, z0, xb, yf, z1)
+
+# 檐下挂的一串：玉米棒子三个一圈往下挂，辣椒串细长
+func _hang(s: Shaper, x: float, y: float, z: float, corn: bool, rng: RandomNumberGenerator) -> void:
+	var n := rng.randi_range(6, 9) if corn else rng.randi_range(12, 18)
+	var step := 0.105 if corn else 0.06
+	s.tube(Vector3(x, y + 0.1, z), Vector3(x, y - 0.15 - n * step, z), 0.006, 0.006, 3, Shaper.PLAIN, Color("6e6450"))
+	for j in n:
+		if corn:
+			for k in 3:
+				var a := j * 2.1 + k * TAU / 3
+				s.ell(Vector3(x + cos(a) * 0.07, y - 0.2 - j * step, z + sin(a) * 0.07), Vector3(0.04, 0.095, 0.04), 6, 4, Shaper.STRAW, Shaper.dim(Color("d9a032"), rng.randf_range(0.88, 1.12)))
+		else:
+			var a := j * 2.4
+			s.ell(Vector3(x + cos(a) * 0.035, y - 0.12 - j * step, z + sin(a) * 0.035), Vector3(0.022, 0.055, 0.022), 5, 3, Shaper.PLAIN, Shaper.dim(Color("b3241a"), rng.randf_range(0.85, 1.15)))
+
 # 一座房：L 屋顶长，D 屋顶进深
 func _house(s: Shaper, L: float, D: float, color: String, kind: String, rng: RandomNumberGenerator, lit: bool) -> void:
 	var rc := s.vary(Color(data.colors[color]), 0.1)
@@ -272,6 +330,9 @@ func _house(s: Shaper, L: float, D: float, color: String, kind: String, rng: Ran
 		_solar(s, L, D)
 		return
 	var main := kind == "h"
+	# 暖廊、后窗、挂的玉米辣椒用自己的随机数，原来的房子、烟囱都不挪地方
+	var dr := RandomNumberGenerator.new()
+	dr.seed = hash("%s|%.2f|%.2f|%s" % [s.xf.origin, L, D, kind])
 	var steel := color in ["blue", "navy", "green"] or (color == "white" and not main) or (color == "pink" and rng.randf() < 0.5)
 	var flat := color == "white" and main
 	var ov := 0.42 if main else 0.25
@@ -289,7 +350,18 @@ func _house(s: Shaper, L: float, D: float, color: String, kind: String, rng: Ran
 	s.box(x0, -0.3, zb, x1, H, zf, side[0], side[1], {pz = front, ny = null})
 	s.col(x0, -0.3, zb, x1, H, zf)
 	s.box(x0 - 0.02, -0.3, zb - 0.02, x1 + 0.02, base, zf + 0.02, Shaper.CONCRETE, Shaper.C.conc, {ny = null})
-	if main:  # 台明和台阶
+	# 玻璃暖廊：正房前面接出一溜铝框玻璃，盖住一家的三间或整排
+	var porch := main and not flat and dr.randf() < 0.4
+	var nb := maxi(1, roundi((x1 - x0) / 3.3))
+	var pk := [0, nb]
+	if porch and nb > 4:
+		var u := dr.randi() % (nb / 3)
+		pk = [u * 3, mini(u * 3 + 3, nb)]
+	var pa := lerpf(x0, x1, float(pk[0]) / nb) + (-0.05 if pk[0] == 0 else 0.1)
+	var pb := lerpf(x0, x1, float(pk[1]) / nb) + (0.05 if pk[1] == nb else -0.1)
+	var pdep := dr.randf_range(1.7, 2.2)
+	var pdoor := INF
+	if main and not porch:  # 台明和台阶
 		s.solid_box(x0, -0.3, zf, x1, base - 0.14, zf + 1.0, Shaper.CONCRETE, Shaper.dim(Shaper.C.conc, 0.95))
 	# 屋顶
 	if flat:
@@ -318,19 +390,40 @@ func _house(s: Shaper, L: float, D: float, color: String, kind: String, rng: Ran
 	var frame: Color = [Shaper.C.alu, Color("5d7f74"), Color("7a5236"), Color("3f5f86")][rng.randi() % 4]
 	var cur: Color = [Color("c9785a"), Color("d9c089"), Color("8fb09a"), Color("b9a2c8")][rng.randi() % 4]
 	if main:
-		var n := maxi(1, roundi((x1 - x0) / 3.3))
+		var n := nb
 		var on := rng.randi() % maxi(1, ceili(n / 3.0)) if lit else -1
+		var hang := []  # 窗边能挂东西的地方
 		for i in n:
 			var cx := lerpf(x0, x1, (i + 0.5) / n)
 			var bay := (x1 - x0) / n
 			var g := (rng.randf_range(0.55, 1.1) if rng.randf() < 0.75 else 0.0) if i / 3 == on else 0.0
+			var covered: bool = porch and i >= pk[0] and i < pk[1]
 			if i % 3 == 1 or n < 2:
 				_door_front(s, cx - bay * 0.18, 0.95, 2.1, zf, base, Color("8a3b2a") if rng.randf() < 0.6 else frame, g, true, i % 2 == 0)
 				if bay > 2.6: _window(s, cx + bay * 0.24, base + 0.95, bay * 0.28, 1.3, zf, frame, g, cur)
-				s.box(cx - bay * 0.18 - 0.75, 0, zf + 1.0, cx - bay * 0.18 + 0.75, (base - 0.14) * 0.5, zf + 1.35, Shaper.CONCRETE, Shaper.C.conc)
-			else: _window(s, cx, base + 0.85, minf(1.9, bay * 0.62), 1.45, zf, frame, g, cur)
+				if covered: pdoor = cx - bay * 0.18
+				else: s.box(cx - bay * 0.18 - 0.75, 0, zf + 1.0, cx - bay * 0.18 + 0.75, (base - 0.14) * 0.5, zf + 1.35, Shaper.CONCRETE, Shaper.C.conc)
+			else:
+				_window(s, cx, base + 0.85, minf(1.9, bay * 0.62), 1.45, zf, frame, g, cur)
+				if not covered: hang.append(cx + minf(1.9, bay * 0.62) / 2 + 0.2)
 		eaves.append(s.xf * Vector3(x1 - 0.3, H - 0.2, zf + ov))
 		if on >= 0: s.set_meta("lamp", s.xf * Vector3(lerpf(x0, x1, minf((on * 3 + 1.5) / n, 0.9)), base + 1.9, zf + 0.35))
+		if porch:
+			if pdoor == INF: pdoor = (pa + pb) / 2
+			var sill: Array = front if front[0] != Shaper.PLASTER else [Shaper.CERAMIC, Color("d8d3c8")]
+			var roof: Color = [Color("3f6f9e"), Color("b9bdb9"), rc, Color("5d8a9a")][dr.randi() % 4]
+			_porch(s, pa, pb, zf, pdep, base, H - 0.22, H - 0.62 - dr.randf() * 0.1, clampf(pdoor, pa + 0.9, pb - 0.9), frame, roof, sill)
+		# 后墙开两三个小窗
+		s.at(0, 0, 0, PI)
+		var nw := maxi(1, n / 2)
+		for i in nw: _window(s, -lerpf(x0, x1, (i + 0.5) / nw), base + 1.45, 0.9, 0.72, -zb, frame, 0, Shaper.dim(cur, 0.8))
+		s.pop()
+		# 窗边檐下挂一串玉米或辣椒
+		if dr.randf() < 0.55:
+			for i in mini(hang.size(), 1 + dr.randi() % 2):
+				var k := dr.randi() % hang.size()
+				_hang(s, clampf(hang[k], x0 + 0.3, x1 - 0.3), H - 0.12, zf + 0.24, dr.randf() < 0.6, dr)
+				hang.remove_at(k)
 	else:
 		var n := maxi(1, roundi((x1 - x0) / 4.5))
 		for i in n:
@@ -444,6 +537,9 @@ func _yard(g: Node3D, idx: int, q: PackedVector2Array, gate_side: int) -> void:
 	var lit := lived and rng.randf() < 0.55
 	var nc := chimneys.size()
 	var ne := eaves.size()
+	wall_runs = []
+	var dr := RandomNumberGenerator.new()
+	dr.seed = 5100 + idx * 13
 	for b in mine:
 		var yaw: float = atan2(-b.ux.y, b.ux.x)
 		# 正房朝南；厢房、南房朝院里
@@ -472,9 +568,24 @@ func _yard(g: Node3D, idx: int, q: PackedVector2Array, gate_side: int) -> void:
 		gates.append(gate.p)
 		if lived or rng.randf() < 0.3: doors.append([inv * gf, rng.randf() < 0.55, rng.randf() < 0.4])
 	if lived and not gate.is_empty(): _brick_path(s, inv, gate, mine, c)
-	_furnish(s, inv, f, q, c, gate, rng, lived)
+	var slogan := _slogan_spot(s, wall, lived, dr)
+	_furnish(s, inv, f, q, c, gate, rng, lived, dr)
 	var mi := _finish(g, s, "人家%02d" % (idx + 1), f)
 	for dd in doors: _add_gate(mi, dd[0], "红门" if dd[1] else "灰门", dd[2])
+	if not slogan.is_empty():
+		var l := Label3D.new()
+		l.name = "标语"
+		l.text = slogan.text
+		l.font = load("res://资源/字体.tres")
+		l.font_size = 128
+		l.pixel_size = minf(0.0052, (slogan.w - 0.5) / (slogan.text.length() * 128.0))
+		l.outline_size = 0
+		l.shaded = true
+		l.double_sided = false
+		l.modulate = Color("b3261e")
+		l.visibility_range_end = 140
+		l.transform = slogan.xf * Transform3D(Basis(Vector3.UP, PI), Vector3(slogan.x, 1.13, -0.222))
+		mi.add_child(l)
 	if s.has_meta("lamp"):
 		var l := SpotLight3D.new()
 		l.name = "窗光"
@@ -494,6 +605,24 @@ func _yard(g: Node3D, idx: int, q: PackedVector2Array, gate_side: int) -> void:
 		mi.add_child(l)
 
 func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
+
+# 临路的院墙刷一块白底红字的标语
+func _slogan_spot(s: Shaper, wall: Array, lived: bool, rng: RandomNumberGenerator) -> Dictionary:
+	if not lived or wall[0] == Shaper.EARTH or rng.randf() > 0.32: return {}
+	var best := {}
+	for w in wall_runs:
+		var l: float = w[2] - w[1]
+		if l < 6.0: continue
+		var m: Vector2 = w[3] + w[4] * (w[1] + w[2]) / 2
+		if _road_gap(m + Vector2(w[4].y, -w[4].x) * 2.2) > 1.2: continue
+		if best.is_empty() or l > best.l: best = {xf = w[0], x = (w[1] + w[2]) / 2, l = l}
+	if best.is_empty(): return {}
+	best.text = SLOGANS[rng.randi() % SLOGANS.size()]
+	best.w = minf(best.l - 1.0, best.text.length() * 0.62 + 0.8)
+	s.push(best.xf)
+	s.box(best.x - best.w / 2, 0.62, -0.215, best.x + best.w / 2, 1.62, -0.19, Shaper.PLASTER, Color("e6e1d5"), {pz = null})
+	s.pop()
+	return best
 
 # 从大门到正房台阶的砖路：先直走，再拐向屋门
 func _brick_path(s: Shaper, inv: Transform3D, gate: Dictionary, mine: Array, c: Vector2) -> void:
@@ -573,6 +702,7 @@ func _wall_edge(s: Shaper, inv: Transform3D, a: Vector2, b: Vector2, idx: int, w
 			var x0 := i * st - (0.1 if i == 0 else 0.0)
 			var x1 := j * st + (0.1 if j == n else 0.0)
 			_wall(s, x0, x1, wall)
+			wall_runs.append([s.xf, x0, x1, a, d])
 			for k in range(i, j):
 				var p := a + d * (k + 0.5) * st
 				var key := Vector2i((p / 4).floor())
@@ -660,8 +790,9 @@ func _add_gate(parent: Node3D, gf: Transform3D, nm: String, open: bool) -> void:
 		d.add_child(a)
 
 # 院里的家当
-func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array, c: Vector2, gate: Dictionary, rng: RandomNumberGenerator, lived: bool) -> void:
+func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array, c: Vector2, gate: Dictionary, rng: RandomNumberGenerator, lived: bool, dr: RandomNumberGenerator) -> void:
 	var used := []
+	var rr := [rng]  # 原来的东西用 rng 摆，后加的换成 dr，免得原来的挪地方
 	var way: Array = s.get_meta("path", [])
 	var gp: Vector2 = gate.get("p", Vector2.INF)
 	var bb := Rect2(q[0], Vector2.ZERO)
@@ -671,7 +802,7 @@ func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array
 	# 找一块 2a×2b 的空地
 	var spot := func(a: float, b: float, wall_side: bool) -> Vector2:
 		for i in 60:
-			var p := bb.position + Vector2(rng.randf(), rng.randf()) * bb.size
+			var p := bb.position + Vector2(rr[0].randf(), rr[0].randf()) * bb.size
 			var sd := _sd(p, q)
 			if sd < minf(a, b) + 0.45 or (wall_side and i < 40 and sd > minf(a, b) + 1.6): continue
 			if gp != Vector2.INF and _seg(p, gp, gp - gate.out * 9) < maxf(a, b) + 1.6: continue
@@ -703,6 +834,12 @@ func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array
 		s.box(o.x - a, -0.1, o.z - b, o.x + a, 0.05, o.z + b, Shaper.SOIL, Shaper.C.soil, {ny = null})
 		var what: Array = [["玉米", 4, 0.55, 0.7], ["番茄", 4, 0.6, 0.8], ["白菜", 4, 0.5, 0.6], ["辣椒", 2, 0.5, 0.6], ["茄子", 2, 0.55, 0.65], ["土豆", 2, 0.45, 0.6]][rng.randi() % 6]
 		var z := -b + 0.35
+		# 起垄；一半的菜地拿树枝扎一圈篱笆
+		var zr := z
+		while zr < b - 0.2:
+			s.box(o.x - a + 0.12, 0.03, o.z + zr - 0.15, o.x + a - 0.12, 0.11, o.z + zr + 0.15, Shaper.SOIL, Shaper.dim(Shaper.C.soil, 1.12), {ny = null})
+			zr += what[3]
+		if dr.randf() < 0.6: _plot_fence(s, o, a, b, dr)
 		while z < b - 0.2:
 			var x := -a + 0.3
 			while x < a - 0.2:
@@ -720,7 +857,10 @@ func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array
 			for i in k[1]:
 				var p: Vector2 = spot.call(0.35, 0.35, true)
 				if p != Vector2.INF: _put("物件_" + k[0], v3(p), rng.randf() * TAU, 1.0, 60)
+		var chickens := false
+		var dog := Vector2.INF
 		if rng.randf() < 0.3:
+			chickens = true
 			for i in 3 + rng.randi() % 3:
 				var p: Vector2 = spot.call(0.3, 0.3, false)
 				if p == Vector2.INF: continue
@@ -729,11 +869,79 @@ func _furnish(s: Shaper, inv: Transform3D, f: Transform3D, q: PackedVector2Array
 				n.pecking = rng.randf() < 0.6
 		elif rng.randf() < 0.3:
 			var p: Vector2 = spot.call(0.5, 0.5, true)
-			if p != Vector2.INF: _place("狗", v3(p), rng.randf() * TAU, "鸡和狗").phase = rng.randf() * 6
+			if p != Vector2.INF:
+				_place("狗", v3(p), rng.randf() * TAU, "鸡和狗").phase = rng.randf() * 6
+				dog = p
+		# 后加的：鸡窝、狗窝、压水井、煤堆、羊圈
+		rr[0] = dr
+		var yy := f.basis.get_euler().y
+		if chickens and dr.randf() < 0.8:
+			var p: Vector2 = spot.call(0.8, 0.55, true)
+			if p != Vector2.INF: _place("鸡窝", v3(p), yy + PI / 2 * (dr.randi() % 4), "人家的东西")
+		if dog != Vector2.INF:
+			for k: Vector2 in [-dz, dx, -dx, dz]:
+				var p: Vector2 = dog + k * 0.95
+				if _sd(p, q) > 0.75 and not _in_building(p, 0.7) and not used.any(func(u): return u[0] != dog and u[0].distance_to(p) < u[1] + 0.6):
+					_place("狗窝", v3(p), atan2(-k.x, -k.y), "人家的东西")
+					break
+		if dr.randf() < 0.45:
+			var p: Vector2 = spot.call(0.6, 0.55, false)
+			if p != Vector2.INF: _place("压水井", v3(p), yy + PI * (dr.randi() % 2), "人家的东西")
+		if dr.randf() < 0.4:
+			var p: Vector2 = spot.call(0.9, 0.9, true)
+			if p != Vector2.INF: _place("煤堆", v3(p), dr.randf() * TAU, "人家的东西")
+		if room > 380 and dr.randf() < 0.35:
+			var p: Vector2 = spot.call(2.5, 1.9, true)
+			if p != Vector2.INF:
+				var o: Vector3 = L.call(p)
+				_pen(s, o, 2.2, 1.6)
+				var k := 2 + dr.randi() % 3
+				for i in k:
+					var nm: String = ["羊_站_白脸", "羊_站_黑脸", "羊_卧_白脸", "羊_卧_黑脸"][dr.randi() % 4]
+					# 羊身顺着 z 摆，一只挨一只不叠在一起
+					var sp: Vector3 = f * (o + Vector3(lerpf(-1.4, 1.4, (i + 0.5) / k) + dr.randf_range(-0.1, 0.1), 0, dr.randf_range(-0.4, 0.5)))
+					var n: Node3D = _place(nm, sp, yy + PI / 2 + PI * (dr.randi() % 2) + dr.randf_range(-0.35, 0.35), "羊")
+					n.phase = dr.randf() * 6
 	else:  # 没人住的院子，草长起来了
 		for i in 60:
 			var p := bb.position + Vector2(rng.randf(), rng.randf()) * bb.size
 			if _sd(p, q) > 0.4 and not _in_building(p, 0.3): _put("物件_草丛%d" % (1 + rng.randi() % 6), v3(p), rng.randf() * TAU, rng.randf_range(1.0, 2.2), 60)
+
+# 菜地一圈树枝篱笆，朝院子中间那边留个口
+func _plot_fence(s: Shaper, o: Vector3, a: float, b: float, rng: RandomNumberGenerator) -> void:
+	var a2 := a + 0.15
+	var b2 := b + 0.15
+	var c := [Vector3(-a2, 0, -b2), Vector3(a2, 0, -b2), Vector3(a2, 0, b2), Vector3(-a2, 0, b2)]
+	var open := (3 if o.x > 0 else 1) if absf(o.x) / a > absf(o.z) / b else (0 if o.z > 0 else 2)
+	var col := Shaper.dim(Color("8b7a5e"), rng.randf_range(0.9, 1.1))
+	for e in 4:
+		var p: Vector3 = o + c[e]
+		var q: Vector3 = o + c[(e + 1) % 4]
+		var l := p.distance_to(q)
+		var d := (q - p) / l
+		for g in ([[0.0, l]] if e != open else [[0.0, l / 2 - 0.45], [l / 2 + 0.45, l]]):
+			var t: float = g[0]
+			while t <= g[1]:
+				var m := p + d * t
+				s.tube(m + Vector3(0, -0.05, 0), m + Vector3(rng.randf_range(-0.04, 0.04), rng.randf_range(0.7, 0.95), rng.randf_range(-0.04, 0.04)), 0.016, 0.01, 3, Shaper.WOOD, Shaper.dim(col, rng.randf_range(0.85, 1.12)))
+				t += 0.2
+			for y: float in [0.3, 0.62]: s.tube(p + d * g[0] + Vector3(0, y, 0), p + d * g[1] + Vector3(0, y, 0), 0.012, 0.012, 3, Shaper.WOOD, Shaper.dim(col, 0.8))
+
+# 羊圈：木桩横杆围一圈，角上一个水泥料槽
+func _pen(s: Shaper, o: Vector3, a: float, b: float) -> void:
+	var c := [Vector3(-a, 0, -b), Vector3(a, 0, -b), Vector3(a, 0, b), Vector3(-a, 0, b)]
+	s.box(o.x - a, -0.05, o.z - b, o.x + a, 0.035, o.z + b, Shaper.SOIL, Color("5e4a36"), {ny = null})
+	for e in 4:
+		var p: Vector3 = o + c[e]
+		var q: Vector3 = o + c[(e + 1) % 4]
+		var n := maxi(1, roundi(p.distance_to(q) / 1.1))
+		for i in n + 1:
+			var m := p.lerp(q, float(i) / n)
+			s.tube(m + Vector3(0, -0.1, 0), m + Vector3(0, 1.15, 0), 0.05, 0.045, 5, Shaper.WOOD, Shaper.dim(Shaper.C.wood_dark, 1.0 + 0.1 * sin(i * 3.7 + e)))
+		for y: float in [0.3, 0.65, 1.0]: s.tube(p + Vector3(0, y, 0), q + Vector3(0, y, 0), 0.035, 0.035, 4, Shaper.WOOD, Color("7b6a52"))
+		s.col(minf(p.x, q.x) - 0.05, 0, minf(p.z, q.z) - 0.05, maxf(p.x, q.x) + 0.05, 1.1, maxf(p.z, q.z) + 0.05)
+	s.box(o.x - a + 0.2, 0, o.z - b + 0.15, o.x - a + 1.5, 0.35, o.z - b + 0.5, Shaper.CONCRETE, Shaper.C.conc)
+	s.box(o.x - a + 0.28, 0.25, o.z - b + 0.22, o.x - a + 1.42, 0.351, o.z - b + 0.43, Shaper.STRAW, Shaper.C.straw, {ny = null})
 
 # ───────── 荒院 ─────────
 func _ruins() -> void:
@@ -880,6 +1088,90 @@ func _props() -> void:
 	lamp.distance_fade_begin = 130.0
 	lamp.distance_fade_shadow = 60.0
 	_prop("路灯", s, lamp)
+	# 压水井：水泥台上一根铁管，后头翘着压把，嘴下接个铁桶
+	s = Shaper.new(43)
+	var iron := Color("2f4f45")
+	s.box(-0.55, -0.05, -0.5, 0.55, 0.1, 0.5, Shaper.CONCRETE, Shaper.C.conc, {ny = null})
+	s.tube(Vector3(0, 0.1, -0.15), Vector3(0, 0.86, -0.15), 0.065, 0.058, 10, Shaper.METAL, iron, true)
+	s.tube(Vector3(0, 0.86, -0.15), Vector3(0, 0.98, -0.15), 0.082, 0.078, 10, Shaper.METAL, iron, true)
+	s.tube(Vector3(0, 0.74, -0.1), Vector3(0, 0.64, 0.17), 0.03, 0.025, 6, Shaper.METAL, iron, true)
+	s.tube(Vector3(0, 0.98, -0.1), Vector3(0, 1.08, -0.08), 0.014, 0.014, 4, Shaper.METAL, Shaper.C.steel)
+	s.tube(Vector3(0, 1.06, -0.02), Vector3(0, 1.34, -0.8), 0.026, 0.02, 6, Shaper.METAL, iron, true)
+	s.tube(Vector3(0, 0.1, 0.3), Vector3(0, 0.42, 0.3), 0.13, 0.155, 12, Shaper.METAL, Color("5d7f9a"), true, Shaper.PLAIN, Color("39505a"))
+	s.col(-0.12, 0, -0.27, 0.12, 1.0, -0.03)
+	_prop("压水井", s)
+	# 鸡窝：半人高的砖窝，石棉瓦顶，前头一个小洞和跳板
+	s = Shaper.new(44)
+	s.solid_box(-0.7, -0.1, -0.45, 0.7, 0.78, 0.45, Shaper.BRICK, Shaper.C.brick2, {ny = null})
+	s.box(-0.17, 0.08, 0.45, 0.17, 0.42, 0.462, Shaper.PLAIN, Color("17130f"))
+	s.hexa([Vector3(-0.14, 0.0, 0.85), Vector3(0.14, 0.0, 0.85), Vector3(0.14, 0.03, 0.85), Vector3(-0.14, 0.03, 0.85), Vector3(-0.14, 0.08, 0.46), Vector3(0.14, 0.08, 0.46), Vector3(0.14, 0.11, 0.46), Vector3(-0.14, 0.11, 0.46)], Shaper.PLANK, Shaper.C.wood)
+	_roof_plane(s, Vector3(-0.82, 0.8, 0.62), Vector3(1.64, 0, 0), Vector3(0, 0.2, -1.2), Color("8f918c"), true)
+	_prop("鸡窝", s)
+	# 狗窝：小砖房，人字瓦顶，门洞上头是圆的
+	s = Shaper.new(45)
+	s.solid_box(-0.42, -0.1, -0.42, 0.42, 0.6, 0.42, Shaper.BRICK, Shaper.C.brick, {ny = null})
+	s.box(-0.17, 0.0, 0.42, 0.17, 0.36, 0.432, Shaper.PLAIN, Color("15120f"))
+	s.tube(Vector3(0, 0.36, 0.421), Vector3(0, 0.36, 0.432), 0.17, 0.17, 10, Shaper.PLAIN, Color("15120f"), true)
+	for k: int in [1, -1]:
+		s.quad(Vector3(-0.42, 0.6, 0.42 * k), Vector3(0.42, 0.6, 0.42 * k), Vector3(0, 0.86, 0.42 * k), Vector3(0, 0.86, 0.42 * k), Vector3.BACK * k, Shaper.BRICK, Shaper.C.brick)
+		_roof_plane(s, Vector3(0.52 * k, 0.56, 0.52), Vector3(0, 0, -1.04), Vector3(-0.52 * k, 0.32, 0), Color("9a4a3c"), false)
+	_prop("狗窝", s)
+	# 煤堆：过冬烧的炭，一堆黑块
+	s = Shaper.new(46)
+	s.lathe(Vector3.ZERO, [[0.95, -0.05], [0.86, 0.15], [0.64, 0.34], [0.34, 0.5], [0.0, 0.56]], 14, Shaper.EARTH, Color("27262a"))
+	for i in 34:
+		var a := s.rnd(0, TAU)
+		var r := s.rnd(0.1, 1.0)
+		s.ell(Vector3(cos(a) * r, 0.56 * (1 - pow(r, 1.6)) - 0.02, sin(a) * r), Vector3(1, 0.7, 1) * s.rnd(0.05, 0.11), 5, 3, Shaper.PLAIN, s.vary(Color("1e1e21"), 0.25), 0.3)
+	s.col(-0.65, 0, -0.65, 0.65, 0.42, 0.65)
+	_prop("煤堆", s)
+	# 秸秆垛：一捆捆玉米秆斜靠在墙根，-z 那面靠墙
+	s = Shaper.new(47)
+	s.hexa([Vector3(-1.5, -0.05, -0.1), Vector3(1.5, -0.05, -0.1), Vector3(1.5, -0.05, 0.42), Vector3(-1.5, -0.05, 0.42),
+		Vector3(-1.42, 1.72, -0.5), Vector3(1.42, 1.72, -0.5), Vector3(1.42, 1.55, -0.32), Vector3(-1.42, 1.55, -0.32)], Shaper.STRAW, Color("a68c58"))
+	for i in 90:
+		var x := s.rnd(-1.5, 1.5)
+		var z := s.rnd(0.05, 0.5)
+		var b := Vector3(x, -0.05, z)
+		var t := Vector3(x + s.rnd(-0.18, 0.18), s.rnd(1.55, 2.05), z - 0.45 - s.rnd(0, 0.15))
+		s.tube(b, t, 0.022, 0.011, 4, Shaper.STRAW, s.vary(Color("b8a06a"), 0.15))
+		if i % 3 == 0: s.blade(t.lerp(b, s.rnd(0.15, 0.6)), s.rnd(0, TAU), s.rnd(0.4, 0.75), 0.05, s.rnd(-0.4, 0.2), 0.6, s.vary(Color("a89160"), 0.15), 0.0, 2)
+	for x: float in [-0.8, 0.7]: s.tube(Vector3(x, 0.95, 0.24), Vector3(x + 0.1, 0.95, 0.12), 0.03, 0.03, 4, Shaper.STRAW, Color("6e5c3a"))
+	s.col(-1.5, 0, -0.5, 1.5, 1.7, 0.45)
+	_prop("秸秆垛", s)
+	# 垃圾箱：一对带盖的绿桶
+	s = Shaper.new(48)
+	for k: float in [-0.34, 0.34]:
+		s.box(k - 0.28, 0.1, -0.26, k + 0.28, 0.9, 0.26, Shaper.METAL, Color("2f7d4a"))
+		s.box(k - 0.3, 0.9, -0.3, k + 0.3, 0.97, 0.28, Shaper.METAL, Color("276a3e"))
+		s.box(k - 0.18, 0.45, 0.26, k + 0.18, 0.62, 0.265, Shaper.PLAIN, Color("e8e6dc"))
+		for x: float in [-0.2, 0.2]: s.tube(Vector3(k + x, 0.08, -0.3), Vector3(k + x, 0.08, -0.22), 0.08, 0.08, 8, Shaper.PLAIN, Color("1b1a19"), true)
+	s.col(-0.64, 0, -0.3, 0.64, 0.97, 0.3)
+	_prop("垃圾箱", s)
+	# 机井房：地头一间小砖房，蓝铁门，管子接进水泥池子
+	s = Shaper.new(49)
+	s.solid_box(-1.3, -0.2, -1.2, 1.3, 2.5, 1.2, Shaper.BRICK, Shaper.C.brick, {ny = null, pz = [Shaper.PLASTER, Shaper.C.lime]})
+	s.solid_box(-1.42, 2.5, -1.32, 1.42, 2.66, 1.32, Shaper.CONCRETE, Shaper.C.conc)
+	s.box(-0.5, 0, 1.2, 0.5, 2.0, 1.235, Shaper.METAL, Color("2d5c96"))
+	for q in [[-0.5, 0.0, -0.45, 2.0], [0.45, 0.0, 0.5, 2.0], [-0.5, 1.95, 0.5, 2.0], [-0.5, 0.98, 0.5, 1.03]]: s.box(q[0], q[1], 1.235, q[2], q[3], 1.25, Shaper.METAL, Color("244b7c"))
+	s.box(0.32, 0.95, 1.25, 0.38, 1.1, 1.28, Shaper.METAL, Shaper.C.steel)
+	s.box(1.3, 1.5, -0.35, 1.32, 1.95, 0.35, Shaper.PLAIN, Color("141b28"))
+	s.tube(Vector3(1.3, 0.5, 0.55), Vector3(2.0, 0.5, 0.55), 0.08, 0.08, 8, Shaper.METAL, Color("3b3f44"), true)
+	s.tube(Vector3(2.0, 0.5, 0.55), Vector3(2.0, 0.28, 0.55), 0.08, 0.08, 8, Shaper.METAL, Color("3b3f44"), true)
+	s.solid_box(1.55, -0.1, 0.05, 2.75, 0.35, 1.1, Shaper.CONCRETE, Shaper.C.conc)
+	s.box(1.65, 0.3, 0.15, 2.65, 0.352, 1.0, Shaper.PLAIN, Color("3e5660"), {ny = null})
+	var sign := Label3D.new()
+	sign.name = "字"
+	sign.text = "机井"
+	sign.font = load("res://资源/字体.tres")
+	sign.font_size = 96
+	sign.pixel_size = 0.004
+	sign.outline_size = 0
+	sign.shaded = true
+	sign.double_sided = false
+	sign.modulate = Color("b3261e")
+	sign.position = Vector3(0, 2.25, 1.212)
+	_prop("机井房", s, sign)
 	# 榆树：近、中、远三种精细程度
 	for k in 3:
 		for lod in 3:
@@ -994,6 +1286,7 @@ func _tree(p: Vector2, sc: float, popl: bool, rng: RandomNumberGenerator) -> voi
 	cs.shape = cy
 	cs.position = v3(p, 1.5)
 	_trunks.add_child(cs, true)
+	taken.append(p)
 
 var _trunks: StaticBody3D
 
@@ -1077,6 +1370,7 @@ func _crops() -> void:
 		var side: Vector2 = Vector2(-d.y, d.x) * q[2]
 		var o: Vector2 = a + side * (r.w / 2 + 5.5)
 		_corn_block(o, d, side, q[3], q[4], rng)
+	_farmland()
 
 func _corn_block(o: Vector2, d: Vector2, side: Vector2, l: float, w: float, rng: RandomNumberGenerator) -> void:
 	var hull := poly(data.hull)
@@ -1088,6 +1382,96 @@ func _corn_block(o: Vector2, d: Vector2, side: Vector2, l: float, w: float, rng:
 			if not Geometry2D.is_point_in_polygon(p, hull) and _road_gap(p) > 2 and rng.randf() < 0.95: _put("物件_玉米%d" % (1 + rng.randi() % 4), v3(p), rng.randf() * TAU, rng.randf_range(0.9, 1.12), 95)
 			j += 0.85
 		i += 0.5
+
+# 村外再添几块地：铺地膜的、种油葵的，地头一条水泥渠，两处机井房
+func _farmland() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 88
+	var g := Shaper.new(95)
+	var hull := poly(data.hull)
+	# 路, 段, 哪边, 从段头往前多远, 顺路多长, 往外多宽, 种什么
+	for q in [[0, 5, -1, 0.0, 40.0, 30.0, "膜"], [0, 5, 1, 48.0, 36.0, 30.0, "葵"], [0, 5, -1, 52.0, 44.0, 28.0, "葵"], [0, 6, -1, 6.0, 30.0, 24.0, "膜"],
+			[1, 2, -1, 10.0, 40.0, 30.0, "膜"], [1, 2, 1, 14.0, 34.0, 28.0, "葵"]]:
+		var r: Dictionary = data.roads[q[0]]
+		var a := v2(r.p[q[1]])
+		var d := (v2(r.p[q[1] + 1]) - a).normalized()
+		var side: Vector2 = Vector2(-d.y, d.x) * q[2]
+		var o: Vector2 = a + d * q[3] + side * (r.w / 2 + 5.5)
+		var i := 0.0
+		while i < q[4]:
+			var j := 0.0
+			while j < q[5]:
+				var p := o + d * (i + 0.6) + side * (j + 1.0)
+				if FLAT.has_point(p) and not Geometry2D.is_point_in_polygon(p, hull) and _road_gap(p) > 2.5 and not _in_building(p, 2):
+					var c := [o + d * i + side * j, o + d * (i + 1.2) + side * j, o + d * (i + 1.2) + side * (j + 2), o + d * i + side * (j + 2)]
+					g.quad(v3(c[0], 0.025), v3(c[1], 0.025), v3(c[2], 0.025), v3(c[3], 0.025), Vector3.UP, Shaper.SOIL, Shaper.dim(Color("6e5a41"), rng.randf_range(0.92, 1.06)))
+					if q[6] == "膜":
+						# 一垄一条白膜，中间拱起来，膜上一溜苗
+						var m := o + d * (i + 0.6) + side * j
+						var e := d * 0.36
+						var crest := 0.1
+						for k in [[-1.0, Vector3(-d.x, 2.5, -d.y)], [1.0, Vector3(d.x, 2.5, d.y)]]:
+							g.quad(v3(m + e * k[0], 0.035), v3(m, crest), v3(m + side * 2, crest), v3(m + side * 2 + e * k[0], 0.035), k[1].normalized(), Shaper.GLOSS, Shaper.dim(Color("cfd6d4"), rng.randf_range(0.95, 1.04)))
+						for h in 4:
+							if rng.randf() < 0.9: _put("物件_土豆%d" % (1 + rng.randi() % 2), v3(m + side * (h * 0.5 + 0.25), crest - 0.02), rng.randf() * TAU, rng.randf_range(0.7, 0.95), 70)
+					else:
+						for h in 2:
+							for w in 2:
+								var sp: Vector2 = o + d * (i + 0.3 + w * 0.6 + rng.randf_range(-0.06, 0.06)) + side * (j + 0.5 + h * 1.0 + rng.randf_range(-0.08, 0.08))
+								if rng.randf() < 0.93: _put("物件_向日葵%d" % (1 + rng.randi() % 3), v3(sp, 0.02), rng.randf() * 0.4, rng.randf_range(0.85, 1.1), 120)
+				j += 2.0
+			i += 1.2
+		# 靠路这边一条水泥渠
+		var s0: Vector2 = a + d * (q[3] - 1) + side * (r.w / 2 + 4.3)
+		var s1: Vector2 = s0 + d * (q[4] + 2)
+		if FLAT.has_point(s0) and FLAT.has_point(s1) and not Geometry2D.is_point_in_polygon(s0, hull) and not Geometry2D.is_point_in_polygon(s1, hull):
+			g.push(Transform3D(Basis(Vector3.UP, atan2(-d.y, d.x)), v3(s0)))
+			var l: float = q[4] + 2
+			for z: float in [-1.0, 1.0]: g.box(0, -0.05, z * 0.26 - 0.06, l, 0.2, z * 0.26 + 0.06, Shaper.CONCRETE, Shaper.dim(Shaper.C.conc, 0.92), {ny = null})
+			g.box(0, -0.05, -0.2, l, 0.025, 0.2, Shaper.CONCRETE, Shaper.dim(Shaper.C.conc, 0.7), {ny = null})
+			g.pop()
+	for q in [[0, 5, -1, 46.0], [1, 2, -1, 54.0]]:
+		var r: Dictionary = data.roads[q[0]]
+		var a := v2(r.p[q[1]])
+		var d := (v2(r.p[q[1] + 1]) - a).normalized()
+		var side: Vector2 = Vector2(-d.y, d.x) * q[2]
+		var p: Vector2 = a + d * q[3] + side * (r.w / 2 + 7.5)
+		_place("机井房", v3(p), atan2(-side.x, -side.y), "田野")
+	var mi := _finish(_group("田野"), g, "田野", Transform3D.IDENTITY)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# ───────── 巷子 ─────────
+# 院墙外堆的秸秆、柴火、砖，巷口放一对垃圾箱
+func _lanes() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var ok := func(p: Vector2, r: float) -> bool:
+		return FLAT.has_point(p) and _road_gap(p) > 0.6 and not _in_building(p, 1.6) and not _at_home(p, 3) \
+			and not gates.any(func(g): return g.distance_to(p) < r + 2.5) and not taken.any(func(t): return t.distance_to(p) < r)
+	for r in data.roads:
+		if r.t != "l": continue
+		for i in r.p.size() - 1:
+			var a := v2(r.p[i])
+			var b := v2(r.p[i + 1])
+			var d := (b - a).normalized()
+			var n := Vector2(-d.y, d.x)
+			var x := 3.0
+			while x < a.distance_to(b) - 3:
+				for k: float in [-1.0, 1.0]:
+					var p: Vector2 = a + d * x + n * k * (r.w / 2 + 1.0)
+					var roll := rng.randf()
+					if roll > 0.34 or not ok.call(p, 1.8) or not _near_wall(p, -1, 2.4) or _near_wall(p, -1, 0.75): continue
+					_place("秸秆垛" if roll < 0.2 else ("柴垛" if roll < 0.28 else "砖堆"), v3(p), atan2(-n.x * k, -n.y * k), "巷子")
+					taken.append(p)
+				x += rng.randf_range(6, 11)
+		var e := v2(r.p[0])
+		var d := (v2(r.p[1]) - e).normalized()
+		for k: float in [1.0, -1.0]:
+			var p: Vector2 = e + d * 4.5 + Vector2(-d.y, d.x) * k * (r.w / 2 + 0.8)
+			if rng.randf() < 0.65 and ok.call(p, 1.2) and not _near_wall(p, -1, 0.6):
+				_place("垃圾箱", v3(p), atan2(d.y * k, -d.x * k), "巷子")
+				taken.append(p)
+				break
 
 # ───────── 公共的地方 ─────────
 func _commons() -> void:
@@ -1172,6 +1556,7 @@ func _poles() -> void:
 			var d: Vector2 = (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
 			if line.size() < 2: continue
 			_place("电线杆", v3(line[i]), atan2(-d.y, d.x), "电线杆")
+			taken.append(line[i])
 			tops.append(v3(line[i], 7.8))
 			if i == 0: continue
 			var d0: Vector2 = (line[i] - line[maxi(i - 2, 0)]).normalized()

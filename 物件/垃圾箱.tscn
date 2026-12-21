@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://资源/网格/物件_垃圾箱.res" id="1_wn83v"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ctuh8"]
+size = Vector3(1.28, 0.97, 0.6)
+
+[node name="垃圾箱" type="MeshInstance3D" unique_id=2114974376]
+mesh = ExtResource("1_wn83v")
+
+[node name="碰撞" type="StaticBody3D" parent="." unique_id=1134879255]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="碰撞" unique_id=726351414]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.485, 0)
+shape = SubResource("BoxShape3D_ctuh8")
