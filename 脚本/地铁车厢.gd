@@ -109,6 +109,7 @@ func build() -> void:
 	tunnel = Node3D.new()
 	add_child(tunnel)
 	chime = AudioStreamPlayer.new()
+	chime.bus = "Metro"
 	add_child(chime)
 	carriage = Node3D.new()
 	add_child(carriage)
@@ -205,6 +206,7 @@ func build() -> void:
 
 func build_motor() -> void:
 	motor = AudioStreamPlayer.new()
+	motor.bus = "Metro"
 	add_child(motor)
 	var wav := AudioStreamWAV.new()
 	wav.mix_rate = 22050

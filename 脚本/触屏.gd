@@ -48,6 +48,7 @@ func _process(_dt: float) -> void:
 			_reset()
 		return
 	show()
+	modulate.a = hud.settings.v.pad_opacity / 100.0
 	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, hud.daily.showtime.action, player.life.data.enabled]
 	if state == next: return
 	if _acting(): _reset()
@@ -131,7 +132,7 @@ func _sync() -> void:
 	keys[KEY_S] = maxf(0,axis.y)
 	keys[KEY_A] = maxf(0,-axis.x)
 	keys[KEY_D] = maxf(0,axis.x)
-	if axis.length() >= 0.96: keys[KEY_SHIFT] = 1.0
+	if axis.length() >= hud.settings.v.sprint / 100.0 - 0.00001: keys[KEY_SHIFT] = 1.0
 	for code in [KEY_SPACE,KEY_C]:
 		if code in held: keys[code] = 1.0
 	hud.day_night.touch_turn = float(KEY_X in held)-float(KEY_Z in held)
@@ -181,12 +182,12 @@ func _input(event: InputEvent) -> void:
 		elif pos.x > size.x*0.34 and not fingers.values().has(LOOK):
 			fingers[id] = LOOK
 	if fingers.get(id) == STICK:
-		axis = ((pos-stick)/114).limit_length()
-		if axis.length() < 0.1: axis = Vector2.ZERO
+		axis = ((pos-stick)/(1.14 * hud.settings.v.stick_range)).limit_length()
+		if axis.length() < hud.settings.v.deadzone / 100.0: axis = Vector2.ZERO
 		_sync()
 	elif fingers.get(id) == LOOK and event is InputEventScreenDrag:
 		if hud.metro.visible:
 			var motion := InputEventMouseMotion.new()
-			motion.relative = event.relative
+			motion.relative = event.relative * hud.settings.v.swipe / 100.0
 			hud.metro._unhandled_input(motion)
-		else: player._mouse_look(event.relative)
+		else: player._mouse_look(event.relative * hud.settings.v.swipe / 100.0)

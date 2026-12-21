@@ -28,6 +28,7 @@ func _ready() -> void:
 	add_child(settings)
 	if travel:
 		add_child(atlas)
+		atlas.preferences = settings.v
 		atlas.setup(travel)
 		add_child(daily)
 		daily.setup(atlas)
@@ -56,6 +57,7 @@ func _ready() -> void:
 		metro.free()
 		transport.free()
 	settings.closed.connect(_pause.bind(false))
+	if travel: settings.closed.connect(func(): atlas.update_map(1, settings.v.hud and not player.locked))
 	if day_night.is_node_ready():
 		settings.bind_world(player, day_night)
 	else:
@@ -106,7 +108,7 @@ func _first_night() -> void:
 	else: say("按住 X 拨到天黑，再去西间枕河入梦", 5)
 
 func _help(sec: float) -> void:
-	_help_t = sec
+	_help_t = sec * settings.v.tips_time / 100.0
 	if settings.mobile():
 		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向", "地图":"寻枕"})
 		return
@@ -149,7 +151,7 @@ func _pillow_navigation() -> void:
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
-	_msg_t = sec
+	_msg_t = sec * settings.v.message_time / 100.0
 
 func toggle_map() -> void:
 	if not atlas.expanded and (get_tree().paused or _midway()): return
@@ -187,7 +189,7 @@ func _notification(what: int) -> void:
 		elif travel and atlas.expanded: toggle_map()
 		elif travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
 		else: _pause(true)
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused: _pause(true)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused and settings.v.pause_background: _pause(true)
 
 func _report(message: String) -> void:
 	if get_tree().paused:
@@ -348,7 +350,7 @@ func _process(dt: float) -> void:
 		$按键.set_meta("skip","")
 		$按键.modulate.a = 0.0
 		_help(0)
-	if travel: daily.tick(dt,settings.v.hud and not player.locked and not metro.visible)
+	if travel: daily.tick(dt,settings.v.hud and settings.v.needs_hud and not player.locked and not metro.visible)
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
 	if travel:
 		var passenger := metro.visible or transport.riding
@@ -358,11 +360,14 @@ func _process(dt: float) -> void:
 			$仪表.hide()
 			return
 	var car := player.riding
-	$仪表.visible = car != null and settings.v.hud and not asleep
+	$仪表.visible = car != null and settings.v.dashboard and settings.v.hud and not asleep
 	if $仪表.visible:
 		var gear := "倒车" if car.speed < -0.05 else ("前进" if car.speed > 0.05 else "静止")
-		$仪表.text = "%s　%s　%03d km/h　%s" % [car.model, gear, roundi(absf(car.speed) * 3.6), "灯亮" if car.lamp else "灯灭"]
-		if car is SkyFalcon: $仪表.text = car.display()
+		var unit: int = settings.v.units
+		var speed := roundi(absf(car.speed) * [3.6, 2.236936, 1.0][unit])
+		var speed_text := "%03d %s" % [speed, ["km/h", "mph", "m/s"][unit]]
+		$仪表.text = "%s　%s　%s　%s" % [car.model, gear, speed_text, "灯亮" if car.lamp else "灯灭"]
+		if car is SkyFalcon: $仪表.text = car.display(speed_text)
 		else:
 			$仪表.text += "\n车况 %d%%　"%ceili(car.condition)
 			if not car.pedal: $仪表.text += ("电量" if car.model == "共享电动车" else "油量")+" %d%%　"%ceili(car.fuel)

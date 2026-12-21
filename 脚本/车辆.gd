@@ -67,6 +67,7 @@ var _probe := PhysicsShapeQueryParameters3D.new()
 @onready var _sound: AudioStreamPlayer3D = $声音
 
 func _ready() -> void:
+	_sound.bus = "Trike"
 	initial_transform = transform
 	for wheel in _frame.find_children("*轮", "MeshInstance3D", true, false):
 		wheels.append(wheel)
@@ -160,15 +161,18 @@ func apply_paint(blue: bool) -> void:
 	coat.metallic = 0.55
 	body.material_overlay = coat
 
+func _rate(key: String) -> float:
+	return rider.preferences.get(key, 100) / 100.0 if rider else 1.0
+
 func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> void:
 	var state := _life_state()
 	_pull_life(state)
 	var distance := absf(speed) * dt
 	if not pedal:
-		fuel = maxf(0,fuel - distance / 1200.0)
+		fuel = maxf(0,fuel - distance / 1200.0 * _rate("fuel_rate"))
 	var power_factor := 1.0
 	if state:
-		condition = maxf(0,condition - distance / 3000.0)
+		condition = maxf(0,condition - distance / 3000.0 * _rate("wear"))
 		power_factor = (1.2 if state.tuned else 1.0) * lerpf(0.55,1,condition / 100.0)
 	# 能源耗尽或车况归零就停下，按 O 叫道路救援。
 	if fuel <= 0 or condition <= 0:
@@ -182,7 +186,7 @@ func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> 
 	var ratio := absf(speed) / max_speed
 	var rate := lerpf(3.6, 2.4, ratio)
 	if turn == 0 or turn * _steer_input > 0: rate = 6.0
-	_steer_input = move_toward(_steer_input, -turn, rate * dt)
+	_steer_input = move_toward(_steer_input, -turn, rate * dt * _rate("steering"))
 	var limit := grip * (front - rear)
 	var curvature_ratio := speed * speed * tan(MAX_STEER) / limit
 	var most := atan(tan(MAX_STEER) / sqrt(1.0 + curvature_ratio * curvature_ratio))
@@ -209,7 +213,7 @@ func _update_speed(gas: float, brake: bool, dt: float) -> float:
 		speed = move_toward(speed, 0, maxf(braking, decel * 1.5) * dt)
 	elif gas * speed < 0:
 		speed = move_toward(speed, 0, decel * dt)
-		if speed == 0 and gas < 0: _reverse_wait = REVERSE_DELAY
+		if speed == 0 and gas < 0: _reverse_wait = rider.preferences.get("reverse_delay", 250) / 1000.0 if rider else REVERSE_DELAY
 	elif _reverse_wait > 0:
 		_reverse_wait = maxf(0, _reverse_wait - dt)
 	elif gas > 0:
@@ -244,7 +248,7 @@ func _roll(dt: float, steps: int) -> void:
 		var real := (global_position - from).dot(global_basis.x) / dt
 		var before := absf(speed)
 		speed = clampf(real, minf(speed, 0), maxf(speed, 0))
-		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8))
+		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8) * _rate("damage"))
 	if rider:
 		var p := rider.bounded(global_position)
 		if p != global_position:

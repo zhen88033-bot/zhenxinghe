@@ -61,7 +61,15 @@ func _ready() -> void:
 	if sparrows > 0: _make_sparrows()
 	if stove: _make_stove()
 	if tree: _make_tree()
-	if clock: _make_clock.call_deferred()
+	set_physics_process(clock)
+
+# 只在东院挂在场景树时等待碰撞体就绪，进城卸载后随节点一起暂停。
+var _clock_frames := 2
+func _physics_process(_dt: float) -> void:
+	_clock_frames -= 1
+	if _clock_frames > 0: return
+	set_physics_process(false)
+	_make_clock()
 
 func _process(dt: float) -> void:
 	if day == null:
@@ -544,8 +552,6 @@ func _update_stove(dt: float, season: int) -> void:
 
 # ---------------------------------------------------------------- 摆钟
 func _make_clock() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
 	# 找前屋东墙：从屋里往东打一条线，钟挂在碰到的墙面上
 	var at := Vector3(8.42, 1.92, -9.7)
 	var facing := Vector3.LEFT

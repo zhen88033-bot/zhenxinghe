@@ -30,6 +30,7 @@ func setup(travel: Travel) -> void:
 	p = world.player
 	actor = p._avatar
 	process_mode = PROCESS_MODE_PAUSABLE
+	sound.bus = "Actions"
 	add_child(sound)
 	p.cam.add_child(light)
 	light.position = Vector3(0,.2,-.12)
