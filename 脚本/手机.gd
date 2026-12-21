@@ -157,7 +157,7 @@ func refresh() -> void:
 			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
 			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
 			else: info += "\n从广场店员开始，或到新华广场认识小满。"
-			for app in APPS: add(app,"页"+app,foot or app in ["出车","地图","钱包"])
+			for app in APPS: add(app,"页"+app,(foot or app in ["出车","地图","钱包"]) and hud.life_story.allows(app))
 		"求职":
 			info = "当前  ·  %s      完成 %d 班      待领 ¥%d\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得补给。" % [a.work if a.work else "待业",a.shifts,a.wages]
 			for job in Profile.JOBS:

@@ -6,6 +6,12 @@ var hands: Array[MeshInstance3D] = []
 var knees: Array[Node3D] = []
 var eyes: Array[MeshInstance3D] = []
 var coat := Color("386984")
+## 人生模式里的同学、老师和家人各有各的样子；不改就是旅人原来的打扮
+var hair := Color("382635")
+var skin_tone := Color("edb58d")
+var long_hair := false
+var pants := Color("243149")
+var gear := true  ## 背包和围巾
 var body := Node3D.new()
 var props := preload("res://脚本/生活道具.gd").new()
 const Gait := preload("res://脚本/步态.gd")
@@ -33,23 +39,25 @@ func _joint(at: Vector3) -> Node3D:
 func _ready() -> void:
 	add_child(body)
 	add_child(props)
-	var navy := Color("243149")
-	var skin := Color("edb58d")
+	var navy := pants
+	var skin := skin_tone
 	var torso := Figure.new()
 	body.add_child(head)
 	head.position = NECK
 	var face := Figure.new()
 	face.push(Transform3D(Basis.IDENTITY,-NECK))
-	face.head(skin,Color("382635"),false,true)
+	face.head(skin,hair,long_hair,true,gear)
 	face.pop()
 	_part(head,face.mesh())
 	var fringe := Figure.new()
 	fringe.fringe()
 	tail = _part(body,fringe.mesh())
 	tail.position = Vector3(-.095,1.372,-.154)
+	tail.visible = gear  # 围巾的穗子跟着围巾走
 	torso.jacket(coat)
-	torso.pack(Color("a55932"))
-	torso.scarf()
+	if gear:
+		torso.pack(Color("a55932"))
+		torso.scarf()
 	_part(body,torso.mesh())
 	var upper := Figure.new()
 	upper.sleeve(coat,false)
@@ -168,6 +176,21 @@ func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, 
 		reach(i,body.transform*Vector3(side*.247,1.28,0)+wrist)
 	if carry: parcel(Vector3(0,1.13-dip*.6,-.43 if not first else -.56))
 	elif weak: tired(time*6)
+
+## 坐在椅子上：大腿朝前，小腿垂下，手放在桌上。lean 往前趴，1 是趴在桌上睡
+func sit(yaw: float, lean := 0.0, hand := -1) -> void:
+	reset_pose(false)
+	rotation = Vector3(0,yaw,0)
+	for i in 2:
+		legs[i].rotation.x = PI/2
+		knees[i].rotation.x = -PI/2
+	bend(-.12-lean*.75)
+	for i in 2:
+		var side := i*2-1
+		if i == hand: reach(i,Vector3(side*.2,1.75,-.12))  # 举手
+		else: reach(i,Vector3(side*.17,.95-lean*.1,-.42))
+	if lean > .8:
+		for eye in eyes: eye.scale.y = .004
 
 func parcel(at: Vector3) -> void:
 	props.put("包裹",at)

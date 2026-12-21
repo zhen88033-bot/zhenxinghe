@@ -89,8 +89,13 @@ func _ready() -> void:
 	layer.add_child(_curtain)
 	add_child(layer)
 
+var quick := true  ## 人生模式里关掉一键直达，出门要自己走或坐车
+
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
+	if not quick and e.physical_keycode in [KEY_G, KEY_J, KEY_K, KEY_B, KEY_U]:
+		notice.emit("人生里没有瞬移　按 Tab 出门上学或回家，按 O 坐车")
+		return
 	if e.physical_keycode == KEY_G: go(not in_city)
 	elif e.physical_keycode == KEY_J and house: go(true, house.get_node("家楼下"), "城市的家　呼和浩特东北　乘电梯上 13 层")
 	elif e.physical_keycode == KEY_K: go(true, city.get_node("呼和浩特市第十九中学/校门口"), "呼和浩特市第十九中学")
