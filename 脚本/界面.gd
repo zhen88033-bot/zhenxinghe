@@ -191,6 +191,17 @@ func _notification(what: int) -> void:
 		else: _pause(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused: _pause(true)
 
+## 醒着是麻纸字条，梦里换成蓝印花布
+var _dreaming := false
+func _dress(dreaming: bool) -> void:
+	if dreaming == _dreaming: return
+	_dreaming = dreaming
+	$按键.dreaming = dreaming
+	$互动.dreaming = dreaming
+	for label: Label in [$地名, _feedback]:
+		label.theme_type_variation = &"ClothSlip" if dreaming else &"PaperSlip"
+		_fit(label)
+
 ## 字条按字数收放，始终居中
 func _fit(label: Label) -> void:
 	var half := ceilf(label.get_minimum_size().x * 0.5)
@@ -326,6 +337,7 @@ func _process(dt: float) -> void:
 		_feedback_time -= dt
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
+	_dress(dream != null and dream.state == Dream.DREAMING)
 	$互动.visible = settings.v.hud and settings.v.interaction and not player.locked
 	if travel and daily.showtime.action:
 		daily.hide()

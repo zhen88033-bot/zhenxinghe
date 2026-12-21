@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://脚本/搪瓷牌.gd" id="2_enamel"]
 [ext_resource type="Script" path="res://脚本/炕围框.gd" id="3_kang"]
 [ext_resource type="FontFile" path="res://资源/庆科黄油体.ttf" id="4_sign"]
+[ext_resource type="Script" path="res://脚本/蓝布.gd" id="5_cloth"]
 
 [sub_resource type="SystemFont" id="sign_fallback"]
 font_names = PackedStringArray("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC")
@@ -106,6 +107,13 @@ border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.937, 0.902, 0.824, 1)
 
+[sub_resource type="StyleBox" id="cloth"]
+content_margin_left = 22.0
+content_margin_top = 12.0
+content_margin_right = 22.0
+content_margin_bottom = 12.0
+script = ExtResource("5_cloth")
+
 [resource]
 default_font = ExtResource("1_body")
 default_font_size = 20
@@ -130,6 +138,9 @@ KeyCap/colors/font_color = Color(0.122, 0.243, 0.478, 1)
 KeyCap/font_sizes/font_size = 16
 KeyCap/fonts/font = SubResource("sign")
 KeyCap/styles/normal = SubResource("keycap")
+ClothSlip/base_type = &"Label"
+ClothSlip/colors/font_color = Color(0.914, 0.894, 0.839, 1)
+ClothSlip/styles/normal = SubResource("cloth")
 Label/colors/font_color = Color(0.137, 0.125, 0.11, 1)
 PaperSlip/base_type = &"Label"
 PaperSlip/colors/font_color = Color(0.137, 0.125, 0.11, 1)

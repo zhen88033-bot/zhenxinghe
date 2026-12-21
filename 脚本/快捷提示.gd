@@ -10,6 +10,16 @@ var items := {}
 var interaction_key := "E"
 var _back := StyleBoxFlat.new()
 var _key: StyleBox = THEME.get_stylebox("normal", "KeyCap")
+var _cloth: StyleBox = THEME.get_stylebox("normal", "ClothSlip")
+var _cloth_key := StyleBoxFlat.new()
+const THREAD := Color("e9e4d6")
+const INDIGO := Color("1b2340")
+## 梦里换成蓝印花布：布条底、白布按键、白字
+var dreaming := false:
+	set(v):
+		if v == dreaming: return
+		dreaming = v
+		queue_redraw()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -19,6 +29,8 @@ func _ready() -> void:
 	_back.shadow_color = Color(TEXT, 0.25)
 	_back.shadow_size = 1
 	_back.shadow_offset = Vector2(3, 4)
+	_cloth_key.bg_color = THREAD
+	_cloth_key.set_corner_radius_all(3)
 
 func set_items(values: Dictionary) -> void:
 	items = values
@@ -45,13 +57,13 @@ func _draw() -> void:
 	var y := floorf(size.y * 0.5)
 	var baseline := y + roundf((FONT.get_ascent(px) - FONT.get_descent(px)) * 0.5)
 	var key_line := y - 1 + roundf((SIGN.get_ascent(kx) - SIGN.get_descent(kx)) * 0.5)
-	draw_style_box(_back, Rect2(x - 16, y - 24, total + 32, 48))
+	draw_style_box(_cloth if dreaming else _back, Rect2(x - 20, y - 26, total + 40, 52) if dreaming else Rect2(x - 16, y - 24, total + 32, 48))
 	var i := 0
 	for key in items:
 		var w: Vector2 = widths[i]
-		draw_style_box(_key, Rect2(x, y - 15, w.x, 30))
-		draw_string(SIGN, Vector2(x, key_line), key, HORIZONTAL_ALIGNMENT_CENTER, w.x, kx, KEY)
+		draw_style_box(_cloth_key if dreaming else _key, Rect2(x, y - 15, w.x, 30))
+		draw_string(SIGN, Vector2(x, key_line), key, HORIZONTAL_ALIGNMENT_CENTER, w.x, kx, INDIGO if dreaming else KEY)
 		x += w.x + 9
-		draw_string(FONT, Vector2(x, baseline), items[key], HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT)
+		draw_string(FONT, Vector2(x, baseline), items[key], HORIZONTAL_ALIGNMENT_LEFT, -1, px, THREAD if dreaming else TEXT)
 		x += w.y + gap
 		i += 1
