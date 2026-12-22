@@ -284,6 +284,7 @@ func _audience() -> void:
 		a.long_hair = rng.randf() < 0.5
 		a.hair = Color("1d1719")
 		a.gear = false
+		if i in [3, 4] and Story.at_home(story(), i - 3): a.look = preload("res://脚本/父母造型.gd").of(story(), i - 3, life.years())  # 自己的爸妈站在正中间
 		add_child(a)
 		a.position = Vector3(13.0 + i * 1.1, 0.06, 9.3 + rng.randf_range(-0.15, 0.1))
 		a.pose(0, 0, 0, false, false)

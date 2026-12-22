@@ -227,6 +227,22 @@ func _process(dt: float) -> void:
 		pen.position = Vector3(-0.08 + n * 0.025, DESK_Y + 0.02, 0.13 + sin(_write_t * 30.0) * 0.004)
 		if _write_t >= words.length() * 0.12 + 0.4: _close_book()
 	if _gesture != "": _gesture_tick(dt)
+	else: _idle(dt)
+
+## 爸妈站着也是活的：喘气、眨眼，你走近了会扭头看你
+func _idle(dt: float) -> void:
+	for f: Node3D in life.family:
+		if not f.is_visible_in_tree(): continue
+		var eye: Vector3 = life.player.eye()
+		if f.global_position.distance_to(eye) > 9: continue
+		var turn: Vector3 = f.head.rotation
+		f.pose(f.rotation.y, 0, 0, false, false)
+		var to: Vector3 = f.to_local(eye) - Vector3(0, 1.55, 0)
+		var goal: Vector3 = f.head.rotation
+		var yaw := atan2(-to.x, -to.z)
+		if to.length() < 4.5 and absf(yaw) < 1.75:
+			goal = Vector3(clampf(atan2(to.y, Vector2(to.x, to.z).length()), -.6, .4), clampf(yaw, -1.05, 1.05), 0)
+		f.head.rotation = turn.lerp(goal, 1 - exp(-dt * 5))
 
 ## 这一科写完：学业看对错涨，时间过去，本子摞到右边
 func _close_book() -> void:

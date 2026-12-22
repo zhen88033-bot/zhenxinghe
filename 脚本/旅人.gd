@@ -12,6 +12,9 @@ var skin_tone := Color("edb58d")
 var long_hair := false
 var pants := Color("243149")
 var gear := true  ## 背包和围巾
+var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
+var shoulder := .247
+var skirts: Array[MeshInstance3D] = []  # 整幅的裙子，和蹲下时换上的两片
 var body := Node3D.new()
 var props := preload("res://脚本/生活道具.gd").new()
 const Gait := preload("res://脚本/步态.gd")
@@ -23,6 +26,7 @@ const HIP := Vector3(0,.83,0)
 var legs: Array[Node3D] = []
 
 const Figure := preload("res://脚本/人物造型.gd")
+const Kin := preload("res://脚本/亲人造型.gd")
 
 func _part(parent: Node3D, shape: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -39,6 +43,9 @@ func _joint(at: Vector3) -> Node3D:
 func _ready() -> void:
 	add_child(body)
 	add_child(props)
+	if look:
+		_dress()
+		return
 	var navy := pants
 	var skin := skin_tone
 	var torso := Figure.new()
@@ -93,6 +100,85 @@ func _ready() -> void:
 		eye.scale.y = .031
 		eyes.append(eye)
 
+## 爸妈和爷爷奶奶：关节还在老地方，外形全换
+func _dress() -> void:
+	shoulder = look.shoulder
+	body.add_child(head)
+	head.position = NECK+Vector3.UP*.018
+	head.scale = Vector3.ONE*(.9 if look.woman else .92)
+	var m := _tailor()
+	_part(head,m.face)
+	tail = _part(body,null)
+	_part(body,m.garment)
+	if look.legs == "裙": skirts.append(_part(body,m.skirt))
+	for i in 2:
+		var side := i*2-1
+		arms.append(_part(self,m.upper))
+		sleeves.append(_part(self,m.lower))
+		hands.append(_part(self,m.palms[i]))
+		var leg := _joint(Vector3(side*.105,.83,0))
+		legs.append(leg)
+		_part(leg,m.thigh)
+		if skirts:
+			skirts.append(_part(leg,m.split))
+			skirts[-1].hide()
+		var knee := Gait.attach(leg,m.calf,m.shoe,HIP.y)
+		knees.append(knee)
+		boots.append(knee.get_child(0))
+		var eye := _part(head,m.eyeball)
+		eye.position = Vector3(side*.056,1.553,-.149)-NECK
+		eye.scale.y = .031
+		eyes.append(eye)
+
+## 做一身要两百来毫秒，做过的留着：在家、产房和抱孩子时是同一个人，不用重做
+static var _wardrobe := {}
+
+func _tailor() -> Dictionary:
+	var key := look.hash()
+	if _wardrobe.has(key): return _wardrobe[key]
+	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
+	var made := {"palms":[]}
+	var face := Kin.new(look)
+	face.push(Transform3D(Basis.IDENTITY,-NECK))
+	face.skull()
+	face.hairdo()
+	if look.hat: face.headwear()
+	face.pop()
+	made.face = face.mesh()
+	for part in ["garment","thigh","calf","shoe","eyeball"]:
+		var f := Kin.new(look)
+		f.call(part)
+		made[part] = f.mesh()
+	for lower in [false,true]:
+		var f := Kin.new(look)
+		f.arm(lower)
+		made["lower" if lower else "upper"] = f.mesh()
+	for side in [-1,1]:
+		var f := Kin.new(look)
+		f.palm(side)
+		made.palms.append(f.mesh())
+	if look.legs == "裙":
+		for split in [false,true]:
+			var f := Kin.new(look)
+			f.skirt(split)
+			made["split" if split else "skirt"] = f.mesh()
+	_wardrobe[key] = made
+	return made
+
+## 站着没事时的样子：爱花草的双手叠在身前，好客的叉着腰招呼人，爱读书的背着手，爱整洁的站得笔直
+func rest(time: float) -> void:
+	var sway := .006*sin(time*1.3)
+	match int(look.temper):
+		0:
+			for i in 2: reach(i,body.transform*Vector3((i*2-1)*.03,.87+sway,-.185-look.belly-.012*i))
+		1:
+			reach(0,body.transform*Vector3(-.215*look.build,.955,-.045))
+			reach(1,body.transform*Vector3(.27,1.03+sway*2,-.27))
+		2:
+			for i in 2: reach(i,body.transform*Vector3((i*2-1)*.035,.88+.02*i,.185+.02*i))
+		3:
+			for i in 2: reach(i,body.transform*Vector3((i*2-1)*(shoulder+.03),.705,-.015))
+
 func _segment(part: MeshInstance3D, a: Vector3, b: Vector3, width: float) -> void:
 	var axis := b-a
 	part.transform = Transform3D(Basis(Quaternion(Vector3.UP,axis.normalized())).scaled_local(Vector3(width,axis.length()+.098,width)),(a+b)*.5)
@@ -100,7 +186,7 @@ func _segment(part: MeshInstance3D, a: Vector3, b: Vector3, width: float) -> voi
 # 两段手臂按腕部目标反解，肘部自然向外、向下弯。
 func reach(i: int, target: Vector3) -> void:
 	var side := i*2-1
-	var shoulder := body.transform * Vector3(side*.247,1.28,0)
+	var shoulder := body.transform * Vector3(side*shoulder,1.28,0)
 	var delta := (target-shoulder).limit_length(.602)
 	var pole := Vector3(side*.54,-1,.6).slide(delta.normalized()).normalized()
 	var elbow := shoulder+delta*.5+pole*sqrt(maxf(0,.302*.302-delta.length_squared()*.25))
@@ -120,6 +206,7 @@ func reset_pose(first: bool) -> void:
 	head.rotation = Vector3.ZERO
 	tail.rotation = Vector3.ZERO
 	props.clear()
+	for i in skirts.size(): skirts[i].visible = i == 0
 	for i in 2:
 		legs[i].visible = not first
 		legs[i].position.y = HIP.y
@@ -132,6 +219,7 @@ func expression(openness: float) -> void:
 	for eye in eyes: eye.scale.y = lerpf(.004,.031,clampf(openness,0,1))
 
 func squat(angle: float) -> void:
+	for i in skirts.size(): skirts[i].visible = (i == 0) == (angle < .3)
 	for i in 2:
 		legs[i].rotation.x = angle
 		knees[i].rotation.x = -angle*2
@@ -173,7 +261,8 @@ func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, 
 		var spread := 1.28+.065*breath if flying else .52 if airborne else .1+.04*weight
 		var arm := Basis.from_euler(Vector3(swing*(.48+.32*run)+.025*breath,0,side*spread))
 		var wrist := arm*Vector3(0,-.582+.17*run*weight,-.04-.19*run*weight)
-		reach(i,body.transform*Vector3(side*.247,1.28,0)+wrist)
+		reach(i,body.transform*Vector3(side*shoulder,1.28,0)+wrist)
+	if look and weight < .02 and not airborne: rest(time)
 	if carry: parcel(Vector3(0,1.13-dip*.6,-.43 if not first else -.56))
 	elif weak: tired(time*6)
 
