@@ -156,7 +156,7 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("新华广场　前方偏左地铁，左手边新华里楼下是商铺　靠近按 E" if to_city else "布袋沟")
+	else: notice.emit("新华广场　身后台阶下是地下街，走到底进地铁　超市和饭店在西南角新华商场　按 N 导航" if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 

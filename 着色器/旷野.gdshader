@@ -5,8 +5,10 @@ global uniform vec4 climate;
 #include "res://着色器/材质.gdshaderinc"
 #include "res://着色器/地面.gdshaderinc"
 uniform vec2 offset = vec2(0.0);  // 换算成村子里的坐标，田垄才对得上
-void vertex(){v_local=VERTEX;v_lnormal=NORMAL;v_world=VERTEX+vec3(offset.x,0.,offset.y);v_mat=17;}
+varying vec2 v_city;
+void vertex(){v_city=(MODEL_MATRIX*vec4(VERTEX,1.)).xz-detail_origin.xz;v_local=VERTEX;v_lnormal=NORMAL;v_world=VERTEX+vec3(offset.x,0.,offset.y);v_mat=17;}
 void fragment(){
+	if(dug(v_city))discard;
 	vec3 a,em;float g;vec2 h;surface(17,vec3(.2),UV,length(VERTEX),a,h,g,em);
 	vec2 p=v_local.xz;float f=max(fwidth(p.x),fwidth(p.y));
 	vec4 n=tn(p*.0031),m=tn(p*.021+.3),b=texture(noise_tex,p*.00071),t=texture(noise_tex,p*.23);

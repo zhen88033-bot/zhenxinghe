@@ -48,6 +48,24 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 				if not taken.call(Vector3(b[i], 0, b[i + 1])): keep.append_array(b.slice(i, i + 7))
 			if keep.size() != b.size(): boxes[c] = keep
 
+## 把 p 处的楼整栋挪 by 那么远：实例和碰撞一起走。那里没有楼就什么也不做
+func shift_building(p: Vector3, by: Vector3) -> void:
+	_details.reset()
+	for mi: MultiMeshInstance3D in get_node("楼").get_children():
+		var mm := mi.multimesh
+		if not (mi.transform * mm.custom_aabb).grow(60).has_point(Vector3(p.x, 1, p.z)): continue
+		for i in mm.instance_count:
+			var t := mm.get_instance_transform(i)
+			var o := mi.transform * t.origin
+			if absf(o.x - p.x) < 0.5 and absf(o.z - p.z) < 0.5: mm.set_instance_transform(i, Transform3D(t.basis, t.origin + by))
+	var k := Vector2i(floori(p.x / chunk), floori(p.z / chunk))
+	var b: PackedFloat32Array = boxes.get(k, PackedFloat32Array())
+	for i in range(0, b.size(), 7):
+		if absf(b[i] - p.x) > 0.5 or absf(b[i + 1] - p.z) > 0.5: continue
+		b[i] += by.x
+		b[i + 1] += by.z
+	if b.size(): boxes[k] = b
+
 var _props := {}      # 小格 -> [[批量, 第几个, 位置], …]，只收行道树和路灯
 var _listed := {}     # 已经收过的批量
 

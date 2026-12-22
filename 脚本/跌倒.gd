@@ -10,7 +10,7 @@ var push := Vector3.ZERO
 var facing := 0.0      # 倒下时脸朝哪
 var side := -1.0       # -1 向前扑倒，1 向后仰倒
 var hop := 0.0
-var room := INF        # 前面多远有墙，滑到那儿为止
+var room := INF        # 前面多远有墙、树或路边物件，滑到那儿为止
 
 func _init(v: Vector3, yaw: float, space: PhysicsDirectSpaceState3D, from: Vector3) -> void:
 	v.y = 0
@@ -21,7 +21,7 @@ func _init(v: Vector3, yaw: float, space: PhysicsDirectSpaceState3D, from: Vecto
 	side = -1.0 if away.dot(Vector3(-sin(yaw),0,-cos(yaw)))>=0 else 1.0
 	facing = atan2(away.x*side,away.z*side)
 	var chest := from+Vector3.UP*0.7
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(chest,chest+away*16,1))
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(chest,chest+away*16,1 | DriveVehicle.CROWD_MASK))
 	if hit: room = maxf(0,chest.distance_to(hit.position)-0.4)
 
 ## 从脚指向头

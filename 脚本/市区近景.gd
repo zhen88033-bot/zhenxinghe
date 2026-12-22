@@ -7,6 +7,7 @@ const MASS := 900.0   # 多近的片换成有体块的楼
 const HIDDEN := 0.001
 const Parts := preload("res://脚本/楼房细部.gd")
 const Trees := preload("res://脚本/树木.gd")
+const Props := preload("res://脚本/街边造型.gd")
 const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
 	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"竖灯箱":120.0}  # 小零件画到多远
 const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚"]  # 太细或太高，影子看不出来，不投
@@ -168,6 +169,7 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 	root.position = Vector3(c.x*CELL,0,c.y*CELL)
 	city.add_child(root)
 	var batches := {}
+	var solid := DisplayServer.get_name()!="headless"  # 无头运行读不到批量里的位置，树和灯全在原点
 	for item in cells[c]:
 		var t: Transform3D = item[1]
 		t.origin -= root.position
@@ -189,8 +191,9 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 			"路灯":
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
 				batches.get_or_add("灯座",[]).append(t)
+				if solid: Props.block(root,"路灯",t)
 			"树":
-				Trees.plant(root,t)
+				if solid: Trees.plant(root,t)
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])

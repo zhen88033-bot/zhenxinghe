@@ -8,6 +8,7 @@ varying vec3 v_w;
 varying flat int kind;
 void vertex(){kind=int(UV2.x+.5);v_w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-detail_origin;COLOR.rgb=pow(COLOR.rgb,vec3(2.2));}
 void fragment(){
+	if(dug(v_w.xz))discard;
 	vec3 a=COLOR.rgb*.62;vec2 p=v_w.xz,gx=dFdx(UV),gy=dFdy(UV),g=vec2(0.);float f=max(length(gx),length(gy))+1e-4;
 	vec4 n=texture(detail_noise,p*.021),m=texture(detail_noise,p*.17);
 	float hard=1.,rough=.93;
