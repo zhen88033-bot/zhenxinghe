@@ -1,0 +1,144 @@
+extends RefCounted
+## 绝对整点结算，last 是已处理的最后一个小时。配置和可重建的流水不写入存档。
+const Climate := preload("res://脚本/日历天气.gd")
+const PRICE := {"零食":6,"饮料":3,"洗漱包":5,"点菜":16,"买药":8,"选便当":10,"选矿泉水":2,
+	"加油":12,"补给":14,"修车":15,"喷漆":10,"改装":45,"开房":20,"购物":12,
+	"美食街":18,"上网":3,"游戏":6,"存钱":10,"租房":30,"买房":300,"装修":40,"买票":8}
+# 班次用交接时刻分隔，周一为 1。goods 为进价、容量，fee 为无库存业务的平均收入。
+const SHOPS := {
+	"x01":{title="便利店",kind="零售",shift=[6,14,23],off=[],rent=45,wage=45,goods={"零食":[3,32],"饮料":[1,35],"洗漱包":[3,27]}},
+	"x02":{title="超市",kind="零售",shift=[7,15,22],off=[],rent=55,wage=45,goods={"选便当":[6,48],"选矿泉水":[1,50]}},
+	"x03":{title="饭店",kind="餐饮",shift=[5,13,21],off=[],rent=70,wage=65,goods={"点菜":[10,58]}},
+	"x04":{title="便民药房",kind="医药",shift=[9,17,2],off=[],rent=65,wage=55,goods={"买药":[5,65]}},
+	"x05":{title="银行",kind="金融",shift=[9,17],off=[7],rent=85,wage=85,goods={},fee=6},
+	"x06":{title="网吧",kind="娱乐",shift=[0,8,16,24],off=[],rent=95,wage=55,goods={},fee=4},
+	"x07":{title="酒店",kind="住宿",shift=[0,8,16,24],off=[],rent=340,wage=125,goods={},fee=10},
+	"m01":{title="商场",kind="商场",shift=[10,16,22],off=[],rent=110,wage=60,goods={"购物":[7,36],"美食街":[11,34]}},
+	"g01":{title="加油站",kind="交通",shift=[6,14,23],off=[],rent=190,wage=90,goods={},fee=6},
+	"g02":{title="汽修店",kind="维修",shift=[8,13,19],off=[1],rent=185,wage=90,goods={},fee=8}
+}
+
+static func weekday(date: int) -> int:
+	return posmod(date+3,7)+1
+
+static func opened(spec: Dictionary,date: int,h: int) -> bool:
+	var start: int = spec.shift.front()
+	var end: int = spec.shift.back()
+	if start > end and h < end:
+		date -= 1
+		h += 24
+	return not weekday(date) in spec.off and h >= start and h < (end+24 if end < start else end)
+
+static func schedule(spec: Dictionary) -> String:
+	var time := "%02d:00–%02d:00" % [spec.shift.front(),spec.shift.back()]
+	if spec.shift.back() == 24: time = "24 小时"
+	for n in spec.off: time += " 周"+"一二三四五六日"[n-1]+"休"
+	return time
+
+static func create(tick: int,preview := -1) -> Dictionary:
+	var book := {last=tick,preview=preview,stores={}}
+	for id in SHOPS:
+		var spec: Dictionary = SHOPS[id]
+		var stock := {}
+		for item in spec.goods: stock[item] = spec.goods[item][1]
+		book.stores[id] = {cash=5000,score=75,stock=stock,sales=0,supply=0,rent=0,wages=0}
+	return book
+
+static func valid(book: Variant) -> bool:
+	if not book is Dictionary: return false
+	if book.is_empty(): return true
+	if not book.get("last") is int or book.last < -2400000 or book.last > 2400000: return false
+	if not book.get("preview") is int or book.preview < -1 or book.preview > 7: return false
+	if not book.get("stores") is Dictionary or book.stores.size()!=SHOPS.size(): return false
+	for id in SHOPS:
+		var r = book.stores.get(id)
+		if not r is Dictionary or not r.get("stock") is Dictionary: return false
+		for key in ["cash","score","sales","supply","rent","wages"]:
+			if not r.get(key) is int or r[key] < (-1000000000 if key=="cash" else 0) or r[key]>1000000000: return false
+		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size(): return false
+		for item in SHOPS[id].goods:
+			if not r.stock.get(item) is int or r.stock[item]<0 or r.stock[item]>SHOPS[id].goods[item][1]: return false
+	return true
+
+## 全单先核价、验货；调用方先检查背包，返回空字符串才交付。
+static func purchase(book: Dictionary,id: String,date: int,h: int,order: Dictionary,payer: Dictionary) -> String:
+	if not SHOPS.has(id) or order.is_empty(): return "无效订单"
+	var spec: Dictionary = SHOPS[id]
+	if not opened(spec,date,h): return "已打烊 · "+schedule(spec)
+	var r: Dictionary = book.stores[id]
+	var total := 0
+	for item in order:
+		if not r.stock.has(item) or not order[item] is int or order[item]<=0: return "无效商品"
+		if r.stock[item] < order[item]: return item.trim_prefix("选")+"库存不足"
+		total += PRICE[item]*order[item]
+	if payer.cash < total: return "现金不足，还差 ¥%d" % (total-payer.cash)
+	for item in order: r.stock[item] -= order[item]
+	payer.cash -= total
+	income(r,total)
+	return ""
+
+static func income(r: Dictionary,amount: int) -> void:
+	r.cash += amount
+	r.sales += amount
+
+static func demand(kind: String,h: int,weekend: bool,weather: int,rng: RandomNumberGenerator) -> int:
+	var peak := h in [7,8,17,18,19]
+	if kind in ["餐饮","商场"]: peak = h in [11,12,13,18,19,20]
+	if kind in ["娱乐","住宿"]: peak = h >= 19 or h < 2
+	if kind in ["医药","金融","维修"]: peak = h in [10,11,15,16]
+	var n := (7 if peak else 1 if h<6 else 2)+rng.randi_range(0,2)
+	if weekend: n += -1 if kind=="金融" else 1
+	if weather in [1,3,6]: n -= 2
+	return maxi(n,0)
+
+static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng: RandomNumberGenerator) -> int:
+	var spec: Dictionary = SHOPS[id]
+	var r: Dictionary = book.stores[id]
+	if h==0:
+		r.rent += spec.rent
+		r.cash -= spec.rent
+		if not weekday(date) in spec.off:
+			var pay: int = spec.wage*(spec.shift.size()-1)
+			r.wages += pay
+			r.cash -= pay
+	if h==5:
+		for item in spec.goods:
+			var line: Array = spec.goods[item]
+			var cost: int = (line[1]-r.stock[item])*line[0]
+			r.stock[item] = line[1]
+			r.supply += cost
+			r.cash -= cost
+	if not opened(spec,date,h): return 0
+	rng.seed = hash([id,date,h])
+	var visitors := demand(spec.kind,h,weekday(date)>=6,weather,rng)
+	if spec.goods.is_empty():
+		income(r,visitors*spec.fee)
+		return visitors
+	var items: Array = spec.goods.keys()
+	var sold := 0
+	for item in items:
+		var count := visitors/items.size()
+		if count>0:
+			var qty := mini(count,r.stock[item])
+			if qty>0:
+				purchase(book,id,date,h,{item:qty},{cash=PRICE[item]*qty})
+				sold += qty
+	for i in visitors%items.size():
+		var item: String = items[rng.randi_range(0,items.size()-1)]
+		if purchase(book,id,date,h,{item:1},{cash=PRICE[item]}).is_empty(): sold += 1
+	if visitors>0: r.score = clampi(r.score+(1 if sold==visitors else -2),0,100)
+	return sold
+
+static func advance(book: Dictionary,target: int,preview := -1,report := Callable()) -> void:
+	if target < book.last: return
+	var rng := RandomNumberGenerator.new()
+	for tick in range(book.last+1,target+1):
+		var date := floori(tick/24.0)
+		var h := posmod(tick,24)
+		var override: int = preview if date==floori(target/24.0) else book.preview if date==floori(book.last/24.0) else -1
+		var weather := Climate.forecast(date,h,override)
+		for id in SHOPS:
+			var sold := settle(book,id,date,h,weather,rng)
+			if report.is_valid(): report.call(id,date,h,sold,book.stores[id])
+	book.last = target
+	book.preview = preview
