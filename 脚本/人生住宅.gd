@@ -18,6 +18,8 @@ var info: Dictionary    # describe() 给的，拿来比对是不是同一户
 var plan: Dictionary    # 再加上量出来的尺寸
 var entry := Marker3D.new()
 var bed := Marker3D.new()
+var crib := Marker3D.new()     # 躺在摇篮里时头在这儿
+var rug := Marker3D.new()      # 客厅地毯
 var desk := Marker3D.new()     # 写作业的书桌摆这儿
 var outside: Marker3D          # 单元门、院门外头
 var block: Node3D
@@ -211,6 +213,9 @@ func _rooms() -> void:
 	entry.name = "回家落点"
 	entry.position = Vector3(0, .06, d - 1.6)
 	add_child(entry)
+	rug.name = "地毯上"
+	rug.position = Vector3(0, .03, 2.4)
+	add_child(rug)
 	_light(0, 2.2, Color("ffe5bc"))
 	_light(0, d - 1.0, CREAM, HT, 4.0)
 	# 左翼：卧室在窗户这边，后面是过道；右翼：厨房在窗户这边，后面是卫生间
@@ -354,15 +359,20 @@ func _master(r: Vector2) -> void:
 	var side := Vector3(r.y - .72, 0, .62)
 	desk.position = side + Vector3(0, 0, -.06)
 	# 摇篮：木栏、软垫
-	var crib := Shaper.new()
+	var frame := Shaper.new()
 	var cx := r.y - .62
-	crib.solid_box(cx - .4, .08, .32, cx + .4, .42, 1.74, Shaper.WOOD, wood)
-	crib.box(cx - .36, .42, .36, cx + .36, .51, 1.70, Shaper.QUILT, CREAM)
+	frame.solid_box(cx - .4, .08, .32, cx + .4, .42, 1.74, Shaper.WOOD, wood)
+	frame.box(cx - .36, .42, .36, cx + .36, .51, 1.70, Shaper.QUILT, CREAM)
 	for s in [-.38, .38]:
-		crib.box(cx + s - .03, .8, .32, cx + s + .03, .86, 1.74, Shaper.WOOD, wood)
-		for i in 12: crib.box(cx + s - .02, .4, .35 + i * .123 - .02, cx + s + .02, .81, .35 + i * .123 + .02, Shaper.WOOD, wood)
-	_baby_things = crib.build("摇篮")
+		frame.box(cx + s - .03, .8, .32, cx + s + .03, .86, 1.74, Shaper.WOOD, wood)
+		for i in 12: frame.box(cx + s - .02, .4, .35 + i * .123 - .02, cx + s + .02, .81, .35 + i * .123 + .02, Shaper.WOOD, wood)
+	_baby_things = frame.build("摇篮")
 	add_child(_baby_things)
+	add_child(crib)
+	crib.name = "摇篮里"
+	crib.position = Vector3(cx, .43, 1.12)
+	crib.rotation = Vector3(.12, PI, 0)
+	_spot("摇篮", Vector3(cx, 0, 2.0), Vector3(cx, .5, 1.1))
 
 func _kid_room(r: Vector2) -> void:
 	var x := r.x + .55

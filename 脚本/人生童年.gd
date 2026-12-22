@@ -38,12 +38,13 @@ func carers() -> Array[String]:
 	return names
 
 func next_scene() -> String:
-	if not life.s.has("first_view"): return "看城市"
 	if life.years() >= 8.0/12 and not life.s.has("first_word"): return "叫人"
 	if life.years() >= 1 and not life.s.has("first_steps"): return "学走路"
-	return "相伴"
+	return ""   # 平常要抱、看窗外都在世界里，见 抱娃.gd
 
 func begin(parent := "") -> void:
+	if next_scene() == "": return
+	life.household.nurse.reset()
 	if not stage:
 		stage = Stage.new()
 		stage.start(life)
@@ -79,14 +80,6 @@ func switch_to(state: String) -> void:
 	t = 0
 	cry.stop()
 	match scene:
-		"看城市":
-			title = "肩头的呼和浩特"
-			words = "%s托住你的后脑勺，把你抱到窗前。" % who
-			hint = "窗外的楼一栋挨着一栋。耳朵贴在肩头，能听见咚咚的心跳。"
-		"灯火":
-			remember("first_view", "%s抱我看呼和浩特，我伸手去抓窗外的光。" % who)
-			words = "你伸出手，想把窗外的光攥在手心里。"
-			hint = "“够不着呀？”%s笑了，把你往怀里拢了拢。" % who
 		"叫人":
 			title = "第一声"
 			words = "你盯着%s的嘴，跟着动了动小嘴。" % who
@@ -105,24 +98,19 @@ func switch_to(state: String) -> void:
 		"摔倒":
 			words = "扑通，你一屁股坐在地毯上。嘴一瘪，哇地哭了。"
 			hint = "%s轻轻拍拍你的背。“吓着了吧？抱一抱，再试试。”" % who
-			if not cry.stream: cry.stream = make_cry()
+			if not cry.stream: cry.stream = preload("res://脚本/抱娃.gd").sound(true)
 			cry.play()
 		"抱住":
 			remember("first_steps", "我自己走了四步，一头扑进%s怀里。" % who)
 			life._apply_age()
 			words = "最后一步有点歪，你一头扎进%s怀里。" % who
 			hint = "“你自己走过来的呀！”贴着耳朵的心跳，比你的脚步还快。"
-		"相伴":
-			title = "再抱一会儿"
-			words = "你揪着%s的衣领，把脸埋进暖烘烘的肩窝。" % who
-			hint = "满八个月，可以试着叫人。" if life.years() < 8.0/12 else ("满一岁，可以试着走路。" if life.years() < 1 else "“长大了，也能回来抱抱。”")
 	stage.play(self)
 	if life.opened: life.refresh()
 	queue_redraw()
 
 func menu() -> void:
 	match scene:
-		"看城市": life.add("伸手够一够", "灯火")
 		"叫人":
 			for name in carers(): life.add("叫%s" % name, name)
 		"学走路","摔倒": life.add("扶好，站起来" if scene == "摔倒" else "松开手，开始", "迈步")
@@ -131,7 +119,7 @@ func menu() -> void:
 			life.add("D　右脚", "右脚")
 		_:
 			var next := next_scene()
-			if next != "相伴": life.add("试试" + next, next)
+			if next: life.add("试试" + next, next)
 			elif life.s.has("first_steps"): life.add("再走一次", "学走路")
 	life.add("离开  W / S", "离开")
 
@@ -175,21 +163,6 @@ func _process(dt: float) -> void:
 		if beat < -WINDOW: switch_to("摔倒")
 	stage.play(self)
 	queue_redraw()
-
-## 两声短促的哭腔，音高先上扬再下滑。
-func make_cry() -> AudioStreamWAV:
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 22050
-	var samples := PackedByteArray()
-	samples.resize(wave.mix_rate * 2)
-	var phase := 0.0
-	for i in wave.mix_rate:
-		var u := fmod(float(i)/wave.mix_rate, 0.5) * 2
-		phase += TAU * (460 + 185*sin(u*PI) - 120*u + 14*sin(38*u))/wave.mix_rate
-		samples.encode_s16(2*i, int(19000*sin(PI*u)*(sin(phase) + .28*sin(2*phase))))
-	wave.data = samples
-	return wave
 
 func _draw() -> void:
 	if scene != "迈步": return

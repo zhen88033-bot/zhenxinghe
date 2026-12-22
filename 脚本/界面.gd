@@ -135,6 +135,13 @@ func _help(sec: float) -> void:
 		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
 	else:
 		keys = {"WASD":"走动", "Shift":"跑", "空格":"跳", "E":"互动", "V":"视角", "F":"飞行"}
+	if player.baby:
+		keys = {"按住空格":"哭"}
+		if player.held: keys.merge({"W A D":"探身，往那边去", "按住 S":"打挺下来"})
+		elif not player.lying: keys = {"WASD":"爬" if player.crawling else "走动", "E":"要抱"}.merged(keys if player.crawling else {})
+		keys.merge({"鼠标":"看", "V":"视角", "Tab":"人生", "F1":"指南", "Esc":"设置"})
+		$按键.set_items(keys)
+		return
 	if dream and dream.state == Dream.DREAMING: keys["R"] = "醒来"
 	elif travel:
 		if not player.riding and not player.flying:

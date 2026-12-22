@@ -42,6 +42,7 @@ var _left := 0.0            # 你什么时候出的门
 var _greet := -1.0
 var _chat := ""             # 今天这顿饭聊过了没有
 var _tick := 0.0
+var nurse := preload("res://脚本/抱娃.gd").new()   # 你还小的时候，谁被你哭来了归它管
 
 func setup(owner_life, room: Node3D, actors: Array) -> void:
 	life = owner_life
@@ -54,6 +55,8 @@ func setup(owner_life, room: Node3D, actors: Array) -> void:
 		p.actor = actors[i]
 		p.spot = actors[i].get_child(-1)
 		people.append(p)
+	add_child(nurse)
+	nurse.setup(life, self, home)
 	refresh()
 
 ## 过了一天、家里人有了变化：重新排钟点，手上的事不打断
@@ -85,6 +88,7 @@ func refresh() -> void:
 	_left = life.now()
 	_clock = life.now()
 	_schedule()
+	nurse.reset()
 	for p in people: _settle_now(p)
 
 func _schedule() -> void:
@@ -135,7 +139,10 @@ func _process(dt: float) -> void:
 	_clock = now
 	_schedule()
 	var near := _near()
+	if skipped or not near: nurse.reset(near)
+	else: nurse.tick(dt)
 	for p in people:
+		if nurse.owns(p): continue
 		if not present(p):
 			_show(p, false)
 			continue
@@ -179,7 +186,8 @@ func _place_of(p: Person, act: String) -> String:
 # 站到你跟前：一步开外、走得到的地方
 func _beside_you(p: Person) -> Vector3:
 	var you := home.to_local(life.player.global_position)
-	if not life.at_home() or you.y > 1.5: return home.spots["沙发%d" % _slot(p)].at
+	if not life.at_home() or you.y > 1.5 or nurse.held: return home.spots["沙发%d" % _slot(p)].at
+	if nurse.in_crib(): return home.spots["摇篮"].at
 	var side := (p.at - you).slide(Vector3.UP)
 	side = side.normalized() if side.length() > .1 else Vector3.BACK
 	return home.floor_near(you + side * 1.0)
@@ -311,7 +319,9 @@ func _live(p: Person, dt: float) -> void:
 	elif p.act in Plan.OUT: words = "正要出门"
 	elif p.out: words = "刚回来"
 	p.spot.label = "和%s说话%s" % [NAMES[p.who], ("　·　" + words) if words else ""]
-	if life.years() < 3: p.spot.label = "和%s说话 · %s" % [NAMES[p.who], life.childhood.next_scene()]
+	if life.years() < 3:
+		var first: String = life.childhood.next_scene()
+		p.spot.label = "%s · %s" % [NAMES[p.who], first if first else "伸手要抱"]
 	if p.out and p.steps.is_empty(): return
 	if not p.steps.is_empty():
 		if p.ease > 0:   # 先站起来
@@ -324,7 +334,7 @@ func _live(p: Person, dt: float) -> void:
 	p.beat += dt
 	if p.act == "扫地" and p.stay <= 0 and fposmod(p.beat, 9.0) < dt:
 		for q in home.route(p.at, _sweep_point(int(p.beat / 9.0) + p.who)): p.steps.append(["走", q])
-	elif p.act in ["陪你","叫你起床","陪你写作业"] and life.at_home():
+	elif p.act in ["陪你","叫你起床","陪你写作业"] and life.at_home() and not nurse.held:
 		var you := home.to_local(life.player.global_position)
 		if you.slide(Vector3.UP).distance_to(p.at) > 2.0 and you.y < 1.5:
 			for q in home.route(p.at, _beside_you(p)): p.steps.append(["走", q])
@@ -399,7 +409,7 @@ func _walk(p: Person, to: Vector3, dt: float) -> bool:
 	# 你挡在正前头就等一等，等不来再侧身过去
 	var ahead := to - p.at
 	var you := home.to_local(life.player.global_position) - p.at
-	if absf(you.y) < 1 and Vector2(you.x, you.z).length() < .7 and you.dot(ahead) > 0 and p.wait < 1.5:
+	if not nurse.owns(p) and absf(you.y) < 1 and Vector2(you.x, you.z).length() < .7 and you.dot(ahead) > 0 and p.wait < 1.5:
 		p.wait += dt
 		_idle(p)
 		return false
@@ -517,7 +527,12 @@ func _do(p: Person, dt: float) -> void:
 			a.bend(-.2)
 			a.reach(1, Vector3(.18, 1.0 + .05 * sin(t * 6), -.5))
 		"陪你":
-			if life.years() < 3:   # 蹲下来逗你
+			if nurse.held: _glance(p)
+			elif nurse.in_crib():   # 趴在摇篮边上逗你
+				a.bend(-.5)
+				for i in 2: a.reach(i, Vector3((i * 2 - 1) * (.12 + .06 * absf(sin(t * 3))), .92, -.52))
+				a.head.rotation = Vector3(-.2, 0, .1 * sin(t * 1.5))
+			elif life.years() < 3:   # 蹲下来逗你
 				a.squat(1.3)
 				a.position.y += .018
 				a.bend(-.4)

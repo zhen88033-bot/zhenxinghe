@@ -59,41 +59,18 @@ func play(book) -> void:
 	cast_parent(book.who)
 	var t: float = book.t
 	var scene: String = book.scene
-	var window := scene in ["看城市","灯火","相伴"]
 	var voice := scene in ["叫人","应声"]
 	var crying := smoothstep(.23,.47,t)*(1-smoothstep(1.5,2.8,t)) if scene == "摔倒" else 0.0
 	var talk := smoothstep(.08,.24,t)*(1-smoothstep(1.1,1.6,t)) if scene == "应声" else 0.0
-	# 各户以北窗和地毯中心为锚点，镜头在同一间客厅里反打。
-	transform = Transform3D(Basis.IDENTITY,Vector3(-4.11,0,2.13)) if window else Transform3D(Basis(Vector3.UP,PI),Vector3(4.86,0,5.3))
+	# 各户以地毯中心为锚点。
+	transform = Transform3D(Basis(Vector3.UP,PI),Vector3(4.86,0,5.3))
 	baby.scale = Vector3.ONE*clampf(book.life.years()*.22+.78,.78,1.12)
 	baby.pose(t,talk,crying)
 	adult.pose(0,0,0,false,false)
-	if window:
-		at_window(scene,t)
-	elif voice:
+	if voice:
 		first_word(scene,t)
 	else:
 		first_steps(book,t)
-
-func at_window(scene: String, t: float) -> void:
-	var lift := smoothstep(0,1.7,t) if scene == "看城市" else 1.0
-	var reach := smoothstep(0,.85,t) if scene == "灯火" else 0.0
-	var sway := .024*sin(2.3*t)
-	light.position = Vector3(3.36,1.95,-1.32)
-	adult.position = Vector3(4.11,0,-.79)
-	adult.head.rotation = Vector3(-.3+.2*lift,.35+sway,.08)
-	adult.bend(-.16*(1-lift))
-	baby.position = Vector3(3.96+sway,.57+.34*lift,-1.1-.075*reach)
-	baby.rotation.y = .7-.56*reach if scene != "相伴" else PI-.42
-	baby.sit(.61)
-	baby.face.rotation.y += .36*sin(t*1.6)
-	baby.arms[0].rotation.x += 1.14*reach
-	baby.elbows[0].rotation.x *= 1-reach
-	baby.arms[1].rotation.x += .19*sin(t*5)
-	# 一手托臀，一手护住肩背
-	adult.reach(0,adult.to_local(baby.torso.global_position)+Vector3(-.035,-.062,.01))
-	adult.reach(1,adult.to_local(baby.torso.global_position)+Vector3(.082,.131,.056))
-	shot(Vector3(3.13+.21*lift,1.47+.16*lift,-.49+.19*lift),Vector3(4.03,1.08+.27*lift,-1.17),55)
 
 func first_word(scene: String, t: float) -> void:
 	light.position = Vector3(5.6,1.54,1.96)

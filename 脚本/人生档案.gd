@@ -965,6 +965,10 @@ static func valid(s: Variant) -> bool:
 	if s.has("family") and not (s.family is String and FAMILIES.has(s.family)): return false
 	for key in ["first_view", "first_word", "first_steps"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false
+	var close = s.get("close", {})
+	if not close is Dictionary: return false
+	for k in close:
+		if k not in ["爸爸","妈妈","爷爷","奶奶"] or not close[k] is float or not is_finite(close[k]) or close[k] < 0 or close[k] > 100: return false
 	# 初中的班级生活也是后加的
 	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,
 		"crush":TYPE_DICTIONARY,"first_love":TYPE_STRING,"paper":TYPE_DICTIONARY,"result":TYPE_DICTIONARY,"zk_seen":TYPE_BOOL}

@@ -122,7 +122,7 @@ func show_menu(value: bool) -> void:
 	queue_redraw()
 
 func tick(dt: float, hud: bool) -> void:
-	visible = hud and life.data.enabled and world.dream.state == Dream.AWAKE
+	visible = hud and not world.player.baby and life.data.enabled and world.dream.state == Dream.AWAKE
 	refresh -= dt
 	if visible and refresh <= 0:
 		refresh = 0.25

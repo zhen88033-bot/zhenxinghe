@@ -142,7 +142,7 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 		if spot == null: spot = city.get_node("进城的地方") as Node3D
 		_rebase(_base_for(city.to_local(spot.global_position)))
 		player.global_position = spot.global_position
-		player.look_to(spot.global_rotation.y, 0.06)
+		player.look_to(spot.global_rotation.y, 0.06 + spot.global_rotation.x)
 	else:
 		_shift(false)
 		player.global_position = _home

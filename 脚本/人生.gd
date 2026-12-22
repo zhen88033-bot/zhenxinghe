@@ -19,6 +19,7 @@ const Saves := preload("res://脚本/存档.gd")
 const Look := preload("res://脚本/界面样式.gd")
 const Cover := preload("res://脚本/加载幕.gd")
 const WEEK := "日一二三四五六"
+const CRAWL := 7.0 / 12   ## 几岁开始会爬
 const WEALTH := ["紧巴巴","普通","宽裕"]
 
 
@@ -137,13 +138,21 @@ func start_life(seed: int) -> void:
 	hospital.dress(s)
 	hospital.parents.show()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
-	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
+	await world.go(true,landing(),"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
 	hospital.parents.hide()
-	hud.say("%s　·　%s　靠近家人按 E 看城市，V 看自己爬行，Tab 查看人生" % [s.name,Story.family_words(s)],8)
+	hud.say("%s　·　%s　按住空格哭出声，会有人来抱你" % [s.name,Story.family_words(s)],8)
+	hud._help(12)
+
+## 回到家落在哪儿：还不会爬的躺在摇篮里，会爬的在地毯上，大了从门口进来
+func landing() -> Marker3D:
+	var room := world.birth_home
+	if player.lying: return room.crib
+	return room.rug if player.crawling else room.entry
 
 func _go_home(words: String) -> void:
 	hospital.parents.hide()
-	await world.go(true,world.birth_home.entry,words)
+	await world.go(true,landing(),words)
+	if player.baby: hud._help(10)
 	home_scenes.refresh()
 
 func _residence(on: bool) -> void:
@@ -175,7 +184,7 @@ func _residence(on: bool) -> void:
 	if moved and world.in_city and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9): _home_after_move.call_deferred()
 
 func _home_after_move() -> void:
-	if world.birth_home and not player.locked: player.global_position = world.birth_home.entry.global_position
+	if world.birth_home and not player.locked: player.global_position = landing().global_position
 
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
@@ -206,6 +215,9 @@ func _refresh_rooms() -> void:
 
 func _reset_body() -> void:
 	player.set_baby(0,false)
+	player.lying = false
+	player.can_open = true
+	player.set_body(1.75)
 	player._cam_y = _base.cam
 	player.walk_speed = hud.settings.eff.walk
 	player.run_speed = hud.settings.eff.run
@@ -237,6 +249,10 @@ func _apply_age() -> void:
 		player.jump_speed = 0.0
 	player._avatar.scale = Vector3.ONE * k
 	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
+	player.lying = player.crawling and a < CRAWL
+	player.can_open = a >= 3
+	player.set_body(.36 if player.crawling else (h if a < 3 else 1.75))
+	if player.lying: player._cam_y = .18
 	player.can_drive = a >= 18 and s.alive
 	if not player.locked: player.cam.position.y = player._cam_y
 
@@ -276,7 +292,8 @@ func _talk(i: int) -> void:
 	var st := stage()
 	var line := ""
 	if a < 3:
-		childhood.begin(who)
+		if childhood.next_scene(): childhood.begin(who)
+		else: household.nurse.ask(i)
 		return
 	household.attend(i)
 	# 拿成绩给爸妈看：期末成绩单、刚查到的中考分
@@ -497,6 +514,16 @@ func go_home() -> void:
 	day.advance_time(0.6)
 	await _go_home("回到家了")
 
+## 小时候睡一觉：躺回摇篮，半夜大人起来喂过
+func sleep() -> void:
+	close()
+	hud.daily.sleeping = true
+	day.advance_time(8.0)
+	hud.daily.sleeping = false
+	var n: Array = player.life.data.needs
+	for i in [1,2,4]: n[i] = maxf(n[i], 65.0)
+	await _go_home("一觉醒来，%s" % ("天亮了" if day.hour >= 6 and day.hour < 18 else "天还黑着"))
+
 ## 幼儿园的小朋友生病了：家长给老师打电话请假，在家歇着
 func ask_leave() -> void:
 	close()
@@ -544,6 +571,9 @@ func handle(e: InputEvent) -> bool:
 		return classroom.key(e.physical_keycode)
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()
+		return true
+	if years() < 3 and e.physical_keycode in [KEY_O, KEY_I, KEY_1, KEY_2] and not get_tree().paused:
+		hud.say("你还太小，要什么就哭一声" if player.crawling else "你还太小，得大人带着")
 		return true
 	if e.physical_keycode == KEY_Y and years() < 12:
 		hud.say("你还小，没有自己的手机")
@@ -614,6 +644,7 @@ func run(code: String) -> void:
 		"上学": go_school()
 		"请假": ask_leave()
 		"回家": go_home()
+		"睡觉": sleep()
 		"医院":
 			close()
 			await world.go(true,hospital.entry,"附属医院 · 左侧挂号，右侧取药，体检请到 04 室")
@@ -678,7 +709,8 @@ func refresh() -> void:
 			var exam_today := Story.exam_kind(s, day.date) if Story.exam_room(st) and day.hour < 16.5 else ""
 			if exam_today != "": add("今天%s，先去考场" % exam_today, "过日子", false)
 			else: add("过日子  ·  快进约 %d 天" % _gap(), "过日子", s.pending == "")
-			if a < 3 and at_home(): add("小时候  ·  " + childhood.next_scene(), "童年")
+			if a < 3 and at_home() and childhood.next_scene(): add("小时候  ·  " + childhood.next_scene(), "童年")
+			if a < 3 and at_home(): add("睡一觉  ·  8 小时", "睡觉")
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if st == "幼儿园" and Story.sick(s) and Story.school_day(day.date):
 				if kinder.leave_day == day.date: add("今天请了假  ·  在家养病", "请假", false)

@@ -34,6 +34,11 @@ var _avatar := preload("res://脚本/旅人.gd").new()
 const Baby := preload("res://脚本/小宝宝.gd")
 var baby: Baby
 var crawling := false
+var lying := false   ## 还不会爬，只能躺着转头
+var held := false    ## 被大人抱着，位置由 抱娃.gd 管
+var can_open := true ## 够得着门把手
+var lie_yaw := 0.0   ## 躺着时脚朝哪边
+var step_height := STEP
 var stepping := false  # 学步时左右键由节奏判定接收，前后仍能走开
 
 func set_baby(height: float, crawl: bool) -> void:
@@ -50,6 +55,30 @@ func set_baby(height: float, crawl: bool) -> void:
 		baby.hide()
 	baby.scale = Vector3.ONE * height/.75
 	_avatar.hide()
+
+## 身子多高，碰撞体就多高；小娃娃迈不上高坎
+func set_body(height: float) -> void:
+	var node: CollisionShape3D = $身体
+	var shape: CapsuleShape3D = node.shape
+	if is_equal_approx(shape.height, height): return
+	shape = shape.duplicate()
+	shape.radius = minf(.25, height * .47)
+	shape.height = height
+	node.shape = shape
+	node.position.y = height * .5
+	step_height = minf(STEP, height * .5)
+
+## 在大人怀里：眼睛放到这儿，大人转身时视线跟着转
+func carried(at: Vector3, turn: float, dt: float) -> void:
+	velocity = Vector3.ZERO
+	_drop = 0.0
+	_slip = Vector3.ZERO
+	_yaw += turn
+	global_position = at - Vector3.UP * _cam_y
+	_look(dt)
+	if target:
+		target = null
+		hint.emit("")
 
 var _camera_probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 0.0
@@ -250,6 +279,10 @@ func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
 	if stepping: s = 0
+	if held: return
+	if lying:
+		f = 0
+		s = 0
 	if riding: _ride_move(f, s, _key(KEY_SPACE) > 0, dt, _key(KEY_SHIFT) > 0)
 	else: step_move(f, s, _key(KEY_SPACE) - _key(KEY_C), _key(KEY_SHIFT) > 0 if flying else running_input(), dt)
 
@@ -301,8 +334,8 @@ func _step_up(dt: float) -> bool:
 	var distance := m.length()
 	if distance < 0.0005 or not test_move(global_transform, m): return false
 	var t := global_transform
-	var rise := STEP
-	if test_move(t, Vector3.UP * STEP, _step_hit): rise = _step_hit.get_travel().y
+	var rise := step_height
+	if test_move(t, Vector3.UP * step_height, _step_hit): rise = _step_hit.get_travel().y
 	t.origin.y += rise
 	var ahead := m if distance >= 0.06 else m * (0.06 / distance)
 	if test_move(t, ahead): return false
@@ -311,7 +344,7 @@ func _step_up(dt: float) -> bool:
 	if _step_hit.get_normal().y < 0.7: return false
 	t.origin += _step_hit.get_travel()
 	var d := t.origin.y - global_position.y
-	if d < 0.015 or d > STEP: return false
+	if d < 0.015 or d > step_height: return false
 	_drop += d
 	global_position = t.origin
 	velocity.y = 0
@@ -367,8 +400,17 @@ func _follow(dt: float, bob := 0.0) -> void:
 		baby.visible = _avatar.visible
 		_avatar.hide()
 		if baby.visible:
-			baby.rotation.y = _yaw
+			baby.rotation = Vector3(0,_yaw,0)
+			baby.position = Vector3.ZERO
 			baby.pose(Time.get_ticks_msec()*.001)
+			if held:
+				baby.sit(.61)
+				baby.position.y = _cam_y - .41*baby.scale.x   # 脸对着眼睛的位置
+				return
+			if lying:   # 仰面躺着，头在这儿，脚朝 lie_yaw
+				baby.rotation = Vector3(PI/2,lie_yaw,0)
+				baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*baby.scale.x
+				return
 			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
 			if crawling: baby.crawl(_bob*3,weight)
 			else: baby.walk(_bob*2,weight)
@@ -394,6 +436,7 @@ func _find_target() -> void:
 		var query := PhysicsRayQueryParameters3D.create(from, hit - cam.global_basis.z * 0.01, ray.collision_mask, _camera_probe.exclude)
 		if from.distance_to(hit) > ray.target_position.length() or get_world_3d().direct_space_state.intersect_ray(query).get("collider") != d:
 			d = null
+	if d is Door and not can_open: d = null
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

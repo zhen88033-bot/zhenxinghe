@@ -389,18 +389,13 @@ func run() -> void:
 	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
 	await frames(330)
 	check(not life.opened and not paused,"出院后自由探索，不自动播放")
-	for actor in life.family:
-		if actor.visible:
-			actor.get_child(-1).use()
-			break
-	check(life.childhood.scene=="看城市" and not paused,"主动和家人互动，世界继续运行")
-	check(p.baby != null and p.crawling and life.childhood.stage.lens.current,"婴儿使用专属模型和演出镜头")
-	var leave := InputEventKey.new()
-	leave.physical_keycode = KEY_W
-	leave.pressed = true
-	life.handle(leave)
-	check(not life.opened and not paused and not p.locked,"移动可中途离开")
-	check(p.cam.current and p.visible,"退出演出恢复玩家和镜头")
+	check(p.baby != null and p.lying and p._cam_y < .3 and life.household.nurse.in_crib(),"刚出生躺在摇篮里，用婴儿模型")
+	life.handle(_key(KEY_O))
+	check(not ui.transport.visible,"婴儿不能自己出行")
+	# 抱、喂、哄都在 婴儿测试.gd 里细测；这里往后快到七个半月，看爬
+	life.s.born -= 228
+	life._apply_age()
+	p.global_position = life.landing().global_position
 	var old_view: bool = p.third_person
 	p.third_person = true
 	p._follow(.5)
@@ -432,14 +427,9 @@ func run() -> void:
 	var original: Dictionary = life.s.duplicate(true)
 	life.s.away = [true,true]
 	book.begin()
-	check(not paused and book.scene == "看城市" and book.who == "奶奶", "留守宝宝由奶奶抱到窗前")
-	life.run("灯火")
-	book._process(1.1)
-	check(book.stage.baby.arms[0].rotation.x>1.3,"宝宝伸手够窗外")
-	await shot("肩头的城市")
-	life.run("")
-	check(book.next_scene() == "相伴", "未满八个月不催叫人")
-	life.s.born -= 265
+	check(book.next_scene() == "" and not life.opened, "未满八个月不催叫人")
+	check("奶奶" in book.carers(), "留守宝宝由爷爷奶奶带")
+	life.s.born -= 40
 	life.s.away = [false,true]
 	life.run("童年")
 	check(book.scene == "叫人" and "爸爸" in life.actions and "妈妈" not in life.actions, "第一次叫在家的大人")
@@ -474,7 +464,7 @@ func run() -> void:
 		book._process(2.1)
 		check(not p.crawling and book.stage.baby.position.y>.7,"家人把孩子抱起来")
 		await shot("抱住")
-	check(life.s.memories.size() == original.memories.size()+3 and Story.valid(life.s), "三次第一次只记一次")
+	check(life.s.memories.size() == original.memories.size()+2 and Story.valid(life.s), "两次第一次只记一次")
 	life.close()
 	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == "爸爸", "童年记事随存档保留")
 	life.s.born -= 730

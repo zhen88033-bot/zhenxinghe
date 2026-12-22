@@ -4,7 +4,7 @@ extends SceneTree
 ## Godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/父母截图.gd -- 家里/0/2
 ## 「家里/第几份/共几份」：每种家庭投胎一次，在自家客厅里拍爸妈。
 ## 「名册」：每种职业各一个，排在一起拍正面；「近看」：拍几张脸和侧背面。
-## 「抱孩子」：抱着看城市、逗着叫人、扶着学走路，再拍两个说话时的动作。
+## 「抱孩子」：逗着叫人、扶着学走路，再拍两个说话时的动作。
 ## 「过日子」：照作息找到吃饭、看电视、做饭、睡觉的钟点，各拍一张。
 ## 末尾再写一个词当文件名前缀，例如 改前。
 const Story := preload("res://脚本/人生档案.gd")
@@ -92,7 +92,7 @@ func cradle(what: String) -> void:
 				break
 		return
 	life.childhood.begin("妈妈")
-	for scene in ["看城市", "叫人", "学走路"]:
+	for scene in ["叫人", "学走路"]:
 		life.childhood.switch_to(scene)
 		for i in 100: await process_frame
 		await shot("抱孩子·" + scene)
