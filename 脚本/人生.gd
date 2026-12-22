@@ -17,6 +17,7 @@ const GARDEN := "星河幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
 const Look := preload("res://脚本/界面样式.gd")
+const Cover := preload("res://脚本/加载幕.gd")
 const WEEK := "日一二三四五六"
 const WEALTH := ["紧巴巴","普通","宽裕"]
 
@@ -108,6 +109,7 @@ func setup(ui: CanvasLayer) -> void:
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
+		Cover.holding = Cover.up()  # 投胎、去产房都在加载幕后面办完，掀开就是产房
 		_begin.call_deferred()
 	else:
 		_restored.call_deferred()
@@ -595,6 +597,10 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
+	if kinder.enabled and kinder.holding and code in ["回家","过日子","医院","上学"]:
+		close()
+		hud.say("放学后到园门口和家长一起走",3)
+		return
 	if page == "上学日" and code.begins_with("学"):
 		schoolday.act(code.substr(1))
 		return

@@ -96,8 +96,18 @@ func _schedule() -> void:
 	life.dress_family()
 	for p in people: p.plan = Plan.plan(life.s, p.who, date, sick)
 
+# 亲子同行时由路上的模型接管，交接完成后按当前作息归位。
+var escort := -1
+
+func set_escort(who: int) -> void:
+	if escort == who: return
+	var old := escort
+	escort = who
+	for p in people:
+		if p.who == old or p.who == who: _settle_now(p)
+
 func present(p: Person) -> bool:
-	return life.active() and life.s.alive and p.who in Plan.members(life.s, life.day.date)
+	return p.who != escort and life.active() and life.s.alive and p.who in Plan.members(life.s, life.day.date)
 
 ## 在屋里、能搭上话的人
 func at_home_names() -> Array[String]:

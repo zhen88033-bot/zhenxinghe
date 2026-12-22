@@ -10,6 +10,7 @@ const RED := Color("bb3946")
 const MINT := Color("a7d7ce")
 var s := Shaper.new()
 var life: Control
+const Cover := preload("res://脚本/加载幕.gd")
 var parents := Node3D.new()
 var birth := Marker3D.new()
 var entry := Marker3D.new()
@@ -54,7 +55,7 @@ func _process(dt: float) -> void:
 		_cradle_time = 0
 		return
 	if life.player.global_position.distance_to(birth.global_position) > .2: return
-	_cradle_time += dt
+	if not Cover.up(): _cradle_time += dt  # 等加载幕掀开才俯下身来
 	var u := smoothstep(.45,1.9,_cradle_time)
 	for i in 2:
 		var person := parents.get_child(i) as Actor
