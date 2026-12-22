@@ -163,7 +163,9 @@ func _residence(on: bool) -> void:
 	if moved or gone: s.home = Place.pick(world.city, s)
 	var info := Home.describe(s, world.city) if on else {}
 	var old := world.birth_home
-	if old and old.info == info: return
+	if old and old.info == info:
+		old.restore_controls(s)
+		return
 	if old:
 		if home_scenes.get_parent() == old: old.remove_child(home_scenes)
 		family.clear()
@@ -177,6 +179,8 @@ func _residence(on: bool) -> void:
 	if not on: return
 	var room := Home.new()
 	room.build(info, world.city)
+	room.clock_day = world.day_night
+	room.restore_controls(s)
 	world.city.add_child(room)
 	world.birth_home = room
 	var door := world.city.to_local(room.outside.global_position)

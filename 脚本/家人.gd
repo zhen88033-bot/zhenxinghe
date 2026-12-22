@@ -154,7 +154,20 @@ func _process(dt: float) -> void:
 		if life.home_scenes._gesture != "" and life.home_scenes._gesture_who == p.who: continue
 		if act != p.act and p.steps.is_empty() and p.stay <= 0: _begin(p, act)
 		_live(p, dt)
-	home.tv_glow.visible = home.tv_glow.get_meta('学生看电视',false) or people.any(func(p): return p.act == "看电视" and p.steps.is_empty() and present(p))
+	var watching := false
+	var cooking := false
+	var eating := false
+	var asleep := false
+	var awake := false
+	for p in people:
+		if not present(p) or not p.steps.is_empty(): continue
+		match p.act:
+			"看电视": watching = true
+			"做饭": cooking = true
+			"吃饭": eating = true
+			"睡觉": asleep = true
+		if p.act != "睡觉" and p.actor.visible: awake = true
+	home.household(watching, cooking, eating, asleep and not awake)
 	if home.tv_glow.visible:
 		var t := Time.get_ticks_msec() * .001
 		home.tv_glow.material_override.albedo_color = Color.from_hsv(fposmod(floorf(t / 3.1) * .37, 1), .35, .62 + .16 * sin(floorf(t * 2.3) * 1.9))
@@ -442,7 +455,13 @@ func _ride(p: Person, q: Array, dt: float) -> void:
 			if lift.stop == q[1] and not lift.moving and lift.want < 0:
 				lift.call_to(q[1])
 				if lift._door >= 1.0: q[3] = 1
-			else: lift.call_to(q[1])
+			elif not lift.moving:
+				# 另一人刚到站时，先让他开门走出轿厢，避免两层来回抢梯。
+				for other in people:
+					if other == p or other.steps.is_empty(): continue
+					var trip: Array = other.steps[0]
+					if trip[0] == "梯" and trip.size() >= 4 and trip[3] >= 1: return
+				lift.call_to(q[1])
 		1:   # 进去；门开着别让它关上
 			lift._hold = maxf(lift._hold, 1.5)
 			if _walk(p, Vector3(inside.x, car_y, inside.z), dt): q[3] = 2
