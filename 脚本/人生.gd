@@ -116,6 +116,7 @@ func _begin() -> void:
 
 ## 新的一生：随机家庭，在附属医院出生，被抱回城里的家
 func start_life(seed: int) -> void:
+	hud.settings.start_clock(true)
 	var data: Dictionary = Survival.INITIAL.duplicate(true)
 	data.story = Story.born(seed, day.date)
 	data.story.last = day.date - 1
@@ -126,7 +127,6 @@ func start_life(seed: int) -> void:
 	report.clear()
 	page = ""
 	if opened: close()
-	day.hour = rng.randf_range(0.5, 23.5)
 	_restored()
 	hospital.parents.show()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
