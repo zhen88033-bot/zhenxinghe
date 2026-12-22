@@ -44,6 +44,7 @@ func _ready() -> void:
 		metro.setup(travel,atlas)
 		var shops := preload("res://脚本/商业街.gd").new()
 		travel.city.add_child(shops)
+		travel.city.estates.say = func(words: String) -> void: say(words,8)
 		shops.setup(daily,metro)
 		var traffic := preload("res://脚本/街上.gd").new()
 		traffic.setup(travel,atlas.network,metro.gates)
@@ -156,6 +157,9 @@ func _help(sec: float) -> void:
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
 		keys["O"] = "救援停车" if player.riding else "出行"
 	if travel: keys["N"] = "地图"
+	if life_story and life_story.commute.aboard:
+		$按键.set_items(life_story.commute.help().merged({"N":"地图", "Tab":"人生", "Esc":"设置"}))
+		return
 	if life_story and life_story.active():
 		for k in ["F","G","P"]: keys.erase(k)
 		keys["Tab"] = "人生"

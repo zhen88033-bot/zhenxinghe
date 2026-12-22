@@ -2,7 +2,7 @@ shader_type spatial;
 global uniform vec4 climate;
 // 市区的楼：一个方块画出一栋楼，窗格、楼层都是算出来的。由 工具/市区.gd 批量摆放
 // 实例颜色 = 墙色；实例数据 = (种类, 层高, 随机数, 晚上亮灯的比例)
-// 种类：0 住宅 1 玻璃幕墙 2 临街商铺 3 平房 4 厂房 5 水泥（桥墩） 6 机关、学校、车站
+// 种类：0 住宅 1 玻璃幕墙 2 临街商铺 3 平房 4 厂房 5 水泥（桥墩） 6 机关、学校、车站 7 大型商场
 // 近处的片（见 脚本/市区近景.gd）换成 楼体.res：UV2.x 是部件编号，UV2.y 是第几个，位置、大小在 massing() 里按米算：
 // 1 女儿墙 2 封阳台 3 屋顶机房、楼梯间 4 水箱 5 门头招牌 6 机关楼的中段 7 天线。开间、层数的算法与 脚本/市区近景.gd 同步
 // 近处画外墙砖、窗框、窗台、窗台下的水印、窗帘和勒脚；远了这些细节平均掉，只剩深浅
@@ -25,10 +25,10 @@ float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return f
 // q 是单位方块上的点，返回楼里的位置（米）；这栋楼没有这个部件就缩成一个点
 vec3 massing(int part,int n,vec3 q,vec3 S,vec4 d){
 	int k=int(d.x+.5);float fh=d.y,fl=floor(S.y/max(fh,.1)+.01),H=S.y;vec3 c=vec3(0.),e=vec3(0.);
-	if(fh<1.||!(k==0||k==1||k==2||k==6))return c;
+	if(fh<1.||!(k==0||k==1||k==2||k==6||k==7))return c;
 	float s=(n%2)==0?1.:-1.;
 	if(part==1){
-		float h=k==1?1.5:.8;bool z=n<2;
+		float h=k==1?1.5:.8;if(k==7)h=1.8;bool z=n<2;
 		e=z?vec3(S.x,h,.2):vec3(.2,h,S.z-.4);c=z?vec3(0.,H+h*.5,s*(S.z*.5-.1)):vec3(s*(S.x*.5-.1),H+h*.5,0.);
 	}else if(part==2){
 		float cols=max(1.,floor(S.x/3.4)),cw=S.x/cols,col=mod(3.-mod(floor(d.z*7.),3.),3.)+3.*float(n/2);
@@ -71,7 +71,7 @@ void fragment(){
 	float face=side?(v_n.x>0.?1.:2.):(v_n.z>0.?3.:4.);
 	bool ret=(v_part==2||v_part==6)&&side;  // 挑出来的部分的侧面
 	if(ret){W=BAY;u=v_u*W;}
-	float fh=v_i.y,bw=k==1?1.6:k==2?4.2:k==4?9.:k==6?3.9:3.4;
+	float fh=v_i.y,bw=k==1?1.6:k==7?8.:k==2?4.2:k==4?9.:k==6?3.9:3.4;
 	float nb=max(1.,floor(W/bw)),cw=W/nb;vec2 g=vec2(u/W*nb,y/fh),fw=fwidth(g);vec2 id=floor(g),q=g-id;
 	float far=clamp(max(fw.x,fw.y)*1.5-.55,0.,1.);
 	float near=clamp(1.-max(fw.x*cw,fw.y*fh)*6.,0.,1.);  // 一个像素不到 17 厘米时才画小零件
@@ -93,6 +93,7 @@ void fragment(){
 		vec2 x0=vec2(.20,.28),x1=vec2(.80,.80);
 		if(k==1){x0=vec2(.05,.10);x1=vec2(.95,.97);}
 		if(k==2&&id.y<.5){x0=vec2(.04,.04);x1=vec2(.96,.66);}
+		if(k==7){x0=vec2(.02,.03);x1=vec2(.98,id.y<.5?.80:.0);}  // 商场：一楼通长橱窗，楼上另画
 		if(k==4){x0=vec2(.15,.70);x1=vec2(.85,.88);}
 		bool balcony=k==0&&face>2.5&&mod(id.x+floor(seed*7.),3.)<.5||ret&&k==0;
 		if(balcony){x0=vec2(.03,.34);x1=vec2(.97,.90);}  // 封起来的阳台
@@ -118,6 +119,22 @@ void fragment(){
 		// 勒脚：一层底下一圈深色石头
 		if(k!=1&&k!=4)wall=mix(wall,v_c*.55*(.9+.15*texture(detail_noise,vec2(u,y)*.6).y),bar(y,-1.,.85,fwidth(y))*(1.-far));
 		if(k!=1)wall*=mix(.80,1.,smoothstep(0.,2.5,y));
+		float ad=0.;vec3 adc=vec3(0.);
+		if(k==7&&id.y>.5&&id.y<top){  // 楼上是金属板，中庭一条玻璃幕墙，两边挂大幅广告
+			vec2 t=dtiles(vec2(u,y),vec2(2.,1.3),.02,fwidth(u));wall=v_c*mix(.78,1.05,t.x)*(.94+.1*t.y);
+			float mid=step(abs(u-W*.5),W*.13);
+			vec2 gm=abs(fract(vec2(u/1.6,y/1.3))-.5);float mull=step(.46,max(gm.x,gm.y))*(1.-clamp(fwidth(u)*2.-.4,0.,1.));
+			wall=mix(wall,mix(vec3(.045,.075,.095)+day_horizon*.16,vec3(.35),mull),mid);
+			float pid=floor(u/16.),pq=fract(u/16.);float hh=h21(vec2(pid,face*7.+seed*91.));
+			ad=(1.-mid)*step(.10,pq)*step(pq,.90)*step(fh*1.45,y)*step(y,H-fh*.75)*step(.35,hh);
+			vec3 c1=hh<.5?vec3(.55,.06,.05):hh<.65?vec3(.05,.16,.38):hh<.8?vec3(.62,.44,.10):vec3(.10,.32,.24);
+			vec2 ap=vec2(pq*16.-8.,y-H*.55);float disc=length(ap-vec2(hh*4.-2.,1.)),aw=fwidth(u)+.02;  // 广告：色底、圆盘、斜条、底边一道字条
+			adc=mix(c1,vec3(.74,.70,.60),smoothstep(aw,-aw,disc-3.1));adc=mix(adc,c1*.6,smoothstep(aw,-aw,disc-2.1));
+			adc=mix(adc,c1*1.35+.04,step(.72,fract((ap.x+ap.y*.6)/9.+hh))*step(3.1,disc));
+			adc=mix(adc,vec3(.75),step(abs(y-fh*1.8),.45)*step(abs(ap.x),4.5));
+			wall=mix(wall,adc,ad);
+			em+=(adc*ad*1.6+vec3(1.,.8,.5)*mid*.35)*lamp_night*step(.25,city_lights);}
+		if(k==7&&id.y<.5){float band=bar(q.y,.82,.97,fw.y);wall=mix(wall,vec3(.10,.10,.11),band);em+=vec3(1.,.72,.38)*bar(q.y,.80,.83,fw.y)*2.*lamp_night;}
 		float r=h21(id+vec2(face*37.+seed*911.,seed*531.));
 		// 玻璃：屋里暗，挂窗帘的人家各有各的颜色，斜着看映出天色
 		vec3 glass=(k==1?mix(vec3(.035,.060,.080),v_c*.35,.4):vec3(.030,.036,.042))*(.8+.4*mix(r,.5,far));
@@ -136,12 +153,12 @@ void fragment(){
 		float fm=n*(1.-inner)*(1.-far)*near;
 		a=mix(wall,glass,win);a=mix(a,frame,fm);gl=win*(1.-fm*.6);
 		// 晚上：一户一户亮灯
-		float part=(k==2&&id.y<.5?.75:v_i.w)*city_lights;
+		float part=((k==2||k==7)&&id.y<.5?.75:v_i.w)*city_lights;
 		float r2=h21(floor(g/vec2(3.,4.))+vec2(face*13.+seed*331.,seed*717.));  // 远了看不清一扇扇窗，就一小片一小片地有明有暗
 		float on=mix(step(r,part),part*(r2*r2*1.5+.10),far);
 		float w=fract(r*37.7);vec3 tint=mix(w<.62?vec3(1.,.66,.34):vec3(.86,.90,1.),vec3(.95,.76,.60),far);
 		if(k==1)tint=mix(tint,vec3(.90,.92,1.),.5);
-		em=tint*on*win*(1.-fm)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp_night;
+		em+=tint*on*win*(1.-fm)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp_night;
 		if(k==2){  // 门头招牌
 			float s=bar(q.y,.70,.95,fw.y)*step(y,fh),c=h21(vec2(floor(u/W*nb),seed*77.+face));
 			vec3 sc=c<.4?vec3(.62,.05,.03):c<.6?vec3(.04,.12,.42):c<.8?vec3(.05,.28,.12):vec3(.55,.36,.06);

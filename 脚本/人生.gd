@@ -50,6 +50,7 @@ var _origin := Vector2.ZERO
 var _sign_t := 0.0
 var _busy := false
 var schoolday := preload("res://脚本/人生小学.gd").new()
+var commute := preload("res://脚本/上学路.gd").new()  # 上学放学：步行、通学公交、爸妈开车
 var childhood := preload("res://脚本/人生童年.gd").new()
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
@@ -104,6 +105,8 @@ func setup(ui: CanvasLayer) -> void:
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
 	home_scenes.setup(self)
+	add_child(commute)
+	commute.setup(self)
 	world.city.add_child(hospital)
 	hospital.setup(self)
 	player.life.restored.connect(_restored)
@@ -157,7 +160,10 @@ func _go_home(words: String) -> void:
 func _residence(on: bool) -> void:
 	# 落在哪栋楼哪一户只抽一次，记进档案；从前的老存档在这里补抽
 	var moved: bool = on and s.get("home", {}).is_empty()
-	if moved: s.home = Place.pick(world.city, s)
+	# 城区重新规划以后，老存档里那栋楼可能拆了，重新落一户
+	var gone: bool = on and not moved and world.city.box_at(Vector2(s.home.x, s.home.z)).is_empty() and (world.birth_home == null or world.birth_home.info.get("home", {}) != s.home)
+	var lost := Vector2(s.home.x, s.home.z) if gone else Vector2.INF
+	if moved or gone: s.home = Place.pick(world.city, s)
 	var info := Home.describe(s, world.city) if on else {}
 	var old := world.birth_home
 	if old and old.info == info: return
@@ -180,7 +186,7 @@ func _residence(on: bool) -> void:
 	hud.atlas.places["出生的家"] = hud.atlas._city + Vector2(door.x,door.z)
 	# 老存档里人站在从前那间小屋里，那屋子已经没有了，挪到新家
 	var here := world.city.to_local(player.global_position)
-	if moved and world.in_city and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9): _home_after_move.call_deferred()
+	if world.in_city and (lost.distance_to(Vector2(here.x, here.z)) < 40 or moved and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9)): _home_after_move.call_deferred()
 
 func _home_after_move() -> void:
 	if world.birth_home and not player.locked: player.global_position = landing().global_position
@@ -208,6 +214,7 @@ func _restored() -> void:
 	if not s.alive: _show_review.call_deferred()
 
 func _refresh_rooms() -> void:
+	commute.reset()
 	if not active() or stage()!="小学" or not s.alive: schoolday.sites.clear()
 	for c in classrooms: c.refresh()
 	kinder.refresh()
@@ -489,7 +496,7 @@ func go_school() -> void:
 	var parent := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
 	var ride := "爸爸开车送你到了" if years() < 12 or s.wealth == 2 else ("坐公交到了" if years() < 18 else "骑车到了")
 	if st == "幼儿园": ride = "%s牵着你走到了" % parent
-	elif st == "小学": ride = schoolday.carer() + ("骑电动车送你到了" if s.wealth == 0 else "开车送你到了")
+	elif st == "小学": ride = commute.ride_text()
 	close()
 	day.advance_time(0.12 if st == "小学" else 0.5)
 	if gate == null:
@@ -573,6 +580,7 @@ func handle(e: InputEvent) -> bool:
 		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
+	if commute.key(e.physical_keycode): return true
 	if stage()=="小学" and schoolday.sites.key(e.physical_keycode): return true
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()

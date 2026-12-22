@@ -15,16 +15,17 @@ func model(key: String) -> Mesh:
 	if cache.has(key): return cache[key]
 	var s := Shaper.new()
 	match key:
-		"商铺": _pavilion(s)
 		"步道":
-			s.box(0,-0.16,0,1,0.058,4.4,Shaper.PAVE,Color("aaa397"))
-			s.box(0,-0.1,0,1,0.075,0.21,Shaper.CONCRETE,WHITE)
-			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.PLAIN,GOLD)
+			s.box(0,-0.16,0,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
+			s.box(0,-0.1,0,1,0.075,0.21,Shaper.KERB,WHITE)
+			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.BLIND,GOLD)
 			for i in 4:
 				var z := 1.69+i*0.1
-				s.box(0,0.065,z,1,0.078,z+0.04,Shaper.PLAIN,Color("ffcf61"))
+				s.box(0,0.065,z,1,0.078,z+0.04,Shaper.BLIND,Color("ffcf61"))
 			for z in [0.25,1.52,2.16,4.18]:
-				s.box(0,0.057,z,1,0.063,z+0.085,Shaper.CONCRETE,Color("666865"))
+				s.box(0,0.057,z,1,0.063,z+0.085,Shaper.KERB,Color("666865"))
+		"门前":  # 步道到楼脚之间的铺装，略低一点，压在小区路口底下
+			s.box(0,-0.16,4.4,1,0.05,6.5,Shaper.SLAB,Color("b5ab9c"))
 		"护栏":
 			for x in [-2,0,2]:
 				s.box(x-0.05,0,-0.06,x+0.05,0.99,0.06,METAL,BLUE)
@@ -68,16 +69,7 @@ func model(key: String) -> Mesh:
 		"信号大","信号小": _gantry(s,key=="信号大")
 		"人行灯": _walk_signal(s)
 		"单车标": _bike_mark(s)
-		"停车位":
-			for z in [-1.14,1.14]: s.box(-3,0,z-0.045,3,0.02,z+0.045,Shaper.PLAIN,WHITE)
-			for x in [-3,3]: s.box(x-0.045,0,-1.14,x+0.045,0.02,1.14,Shaper.PLAIN,WHITE)
-		"出租车","轿车":
-			cache[key] = preload("res://脚本/街景造型.gd").car(Color("19a792") if key=="出租车" else Color("dadbdc"),false)
-			return cache[key]
-		"顶灯":
-			s.box(-0.36,0,-0.12,0.36,0.24,0.12,METAL,GOLD)
 		"单车","电动车": _bike(s,key=="电动车")
-		"小区": _gate(s)
 		"垃圾桶":
 			for x in [-0.32,0.32]:
 				s.box(x-0.29,0,-0.26,x+0.29,0.94,0.26,METAL,TEAL if x<0 else BLUE)
@@ -175,43 +167,6 @@ func model(key: String) -> Mesh:
 		_: _shop(s,SHOPS.find(key))
 	cache[key] = s.mesh()
 	return cache[key]
-
-# 独立的一层铺房：砖墙、墙角石、挑檐、女儿墙、侧窗、后门、水管和屋顶设备
-func _pavilion(s: Shaper) -> void:
-	var brick := Color("c7b395")
-	var stone := Color("a59c8d")
-	s.box(-7,-0.12,0,7,3.83,5,Shaper.BRICK,brick)
-	s.box(-7.08,-0.12,-0.04,7.08,0.34,5.08,Shaper.CONCRETE,stone)
-	for x: float in [-6.93,6.93]:
-		for i in 9:  # 墙角一长一短咬合的石块
-			var l := 0.42 if i%2 else 0.27
-			for z: float in [0.0,5.0]:
-				s.box(x-0.13,0.36+i*0.385,z-(0.05 if z<1 else l),x+0.13,0.71+i*0.385,z+(l if z<1 else 0.05),Shaper.CONCRETE,stone)
-	# 檐口三层线脚，上面是女儿墙和铁皮压顶
-	for q in [[3.6,3.7,0.08],[3.7,3.82,0.17],[3.82,3.98,0.3]]:
-		s.box(-7-q[2],q[0],-q[2]-0.13,7+q[2],q[1],5+q[2],Shaper.CONCRETE,Color("ded5c6"))
-	for q in [[-7.1,-0.2,7.1,0.0],[-7.1,4.9,7.1,5.1],[-7.1,0.0,-6.9,4.9],[6.9,0.0,7.1,4.9]]:
-		s.box(q[0],3.98,q[1],q[2],4.42,q[3],Shaper.BRICK,brick)
-		s.box(q[0]-0.05,4.42,q[1]-0.05,q[2]+0.05,4.48,q[3]+0.05,METAL,DARK)
-	for k: float in [-1,1]:
-		s.at(k*7,0,2.6,k*PI/2)
-		s.box(-0.85,1.05,0,0.85,2.45,0.03,Shaper.GLOSS,Color("2c3d49"))
-		for q in [[-0.95,0.95,-0.85,2.55],[0.85,0.95,0.95,2.55],[-0.95,2.45,0.95,2.57],[-1.05,0.9,1.05,1.05]]:
-			s.box(q[0],q[1],0,q[2],q[3],0.14,Shaper.CONCRETE,Color("ded5c6"))
-		for x: float in [-0.85,-0.02,0.8]: s.box(x,1.05,0.03,x+0.05,2.45,0.07,Shaper.GLOSS,Shaper.C.alu)
-		for i in 9: s.tube(Vector3(-0.8+i*0.2,1.05,0.12),Vector3(-0.8+i*0.2,2.45,0.12),0.009,0.009,5,METAL,DARK)
-		s.tube(Vector3(-2.0,0.1,0.1),Vector3(-2.0,3.65,0.1),0.055,0.055,10,Shaper.PLAIN,Color("b9b8b0"))
-		for y in [0.5,1.9,3.2]: s.tube(Vector3(-2.0,y,0.1),Vector3(-2.0,y+0.06,0.1),0.07,0.07,10,METAL,Shaper.C.steel,true)
-		s.pop()
-	s.at(-3.2,0,5,0)
-	s.box(-0.55,0,0,0.55,2.2,0.06,METAL,Color("4f6470"))
-	s.box(-0.65,2.2,0,0.65,2.3,0.5,Shaper.CONCRETE,stone)
-	s.tube(Vector3(0.38,1.05,0.06),Vector3(0.38,1.05,0.13),0.035,0.035,10,Shaper.CHROME,Shaper.C.steel,true)
-	s.pop()
-	for x: float in [-5.0,-3.4]: _outdoor_unit(s,Vector3(x,3.9,1.7))
-	s.path([Vector3(-4.5,4.05,2.1),Vector3(-4.5,4.05,3.6),Vector3(-1.2,4.05,3.6),Vector3(-1.2,3.9,4.2)],0.04,8,Shaper.PLAIN,WHITE)
-	s.tube(Vector3(4.6,3.85,3.3),Vector3(4.6,4.75,3.3),0.17,0.17,14,Shaper.CHROME,Shaper.C.alu)
-	s.lathe(Vector3(4.6,4.75,3.3),[[0.18,0],[0.33,0.06],[0.33,0.14],[0.01,0.36]],14,Shaper.CHROME,Shaper.C.alu)
 
 # 悬臂红绿灯，正面朝 -Z 对着来车，立柱在来车的右手边，横臂往 +X 伸到车道上方。
 # 大路口两组灯：左转箭头和直行圆灯；小路口一组。亮着的那一盏由 街道设施.gd 另外贴上去。
@@ -445,19 +400,6 @@ func _goods(s: Shaper,i: int,y: float,row: int) -> void:
 				s.tube(o+Vector3(0.06,0.07,0),o+Vector3(0.06,0.16,0),0.058,0.058,12,Shaper.PLAIN,WHITE)
 				x += 0.135
 		k += 1
-
-func _gate(s: Shaper) -> void:
-	for side in [-1,1]:
-		var x: float = side*5.6
-		s.box(x-2.6,0,0,x+2.6,0.58,0.28,Shaper.BRICK,Shaper.C.brick)
-		for i in 21: s.box(x-2.5+i*0.25,0.58,0.1,x-2.46+i*0.25,1.74,0.16,METAL,DARK)
-		s.box(x-2.6,1.5,0.08,x+2.6,1.58,0.18,METAL,DARK)
-		s.box(side*3-0.29,0,-0.2,side*3+0.29,2.45,0.44,Shaper.CONCRETE,Shaper.C.conc)
-	s.box(3.36,0,0.4,5.6,2.64,2.6,METAL,WHITE)
-	s.box(3.44,1.04,0.36,5.52,2.22,0.4,METAL,GLASS)
-	s.box(3.14,2.56,0.16,5.82,2.91,2.84,METAL,BLUE)
-	s.box(-2.74,0,0,-2.27,1.16,0.42,METAL,GOLD)
-	for i in 12: s.box(-2.5+i*0.42,1,0,-2.08+i*0.42,1.14,0.12,METAL,RED if i%2 else WHITE)
 
 ## rolling 时把轮子的轴心记进 UV2，跟着街车着色器转；曲柄和脚撑另算
 func _bike(s: Shaper, motor: bool, rolling := false, color := Color(0,0,0,0)) -> void:

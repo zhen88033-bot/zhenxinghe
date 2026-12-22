@@ -3,6 +3,7 @@ extends Node3D
 const Models := preload("res://脚本/街边造型.gd")
 const Junctions := preload("res://脚本/路口.gd")
 const Network := preload("res://脚本/路网.gd")
+const FRONT := 6.5   # 楼的前墙离路沿多远，和 工具/城区规划.gd 一致
 const COLORS := [Color("41ff89"),Color("ffce32"),Color("ff392f")]
 var models := Models.new()
 var flow: Node3D
@@ -191,15 +192,19 @@ func _corner(s: Shaper, j: Junctions.Junction, k: int) -> void:
 	var at := func(i: int, off: float, y: float) -> Vector3:
 		var p := inner[i].lerp(outer[i],off/Junctions.WALK)-j.center
 		return Vector3(p.x,y,p.y)
+	var along := 1.0  # 沿路沿量的长度，路缘石按它分块
 	for i in 12:
-		for band in [[0.0,0.21,0.075,Shaper.CONCRETE,Models.WHITE],[0.21,1.66,0.058,Shaper.PAVE,Color("aaa397")],
-				[1.66,2.06,0.066,Shaper.PLAIN,Models.GOLD],[2.06,4.4,0.058,Shaper.PAVE,Color("aaa397")]]:
-			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4])
+		var from := along
+		along += inner[i].distance_to(inner[i+1])
+		var uv := PackedVector2Array([Vector2(from,0),Vector2(along,0),Vector2(along,0),Vector2(from,0)])
+		for band in [[0.0,0.21,0.075,Shaper.KERB,Models.WHITE],[0.21,1.66,0.058,Shaper.SLAB,Color("aaa397")],
+				[1.66,2.06,0.066,Shaper.BLIND,Models.GOLD],[2.06,4.4,0.058,Shaper.SLAB,Color("aaa397")]]:
+			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4],uv)
 		var a: Vector3 = at.call(i,0.0,-0.1)
 		var b: Vector3 = at.call(i+1,0.0,-0.1)
 		var up := Vector3.UP*0.175
 		var face: Vector3 = (at.call(i,0.0,0.0)-at.call(i,1.0,0.0)).normalized()
-		s.quad(a,b,b+up,a+up,face,Shaper.CONCRETE,Models.WHITE)
+		s.quad(a,b,b+up,a+up,face,Shaper.KERB,Models.WHITE,uv)
 		a = at.call(i,4.4,-0.1)
 		b = at.call(i+1,4.4,-0.1)
 		s.quad(a,b,b+Vector3.UP*0.158,a+Vector3.UP*0.158,-face,Shaper.CONCRETE,Color("666865"))
@@ -321,6 +326,7 @@ func _build(e: int, near: Array[int]) -> void:
 	var edge := w/2
 	var walk := _put(root,"步道",Vector3(lo,0,edge))
 	walk.scale.x = hi-lo
+	_put(root,"门前",Vector3(lo,0,edge)).scale.x = hi-lo
 	if start: lo += 9
 	if end: hi -= 9
 	if hi-lo<9: return
@@ -329,10 +335,13 @@ func _build(e: int, near: Array[int]) -> void:
 	if e%2==0: _put(root,"井盖",Vector3(lo+2,0,edge-1.2))
 	if Junctions.bike_width(w,one,flow.levels[e>>1][e%2])>0:
 		for x: float in [lo+4,hi-4]: _put(root,"单车标",Vector3(x,0,edge-1.35)).visibility_range_end = 90
+	var doors: Array[Vector2] = flow.world.city.estates.openings(a-base,d,length,edge)
+	var open := func(x: float, r: float) -> bool: return doors.any(func(q: Vector2) -> bool: return x>q.x-r and x<q.y+r)
 	if w>=10:
 		for i in mini(3,floori((hi-lo)/4)):
+			if open.call(lo+2+i*4,2.0): continue
 			_put(root,"护栏",Vector3(lo+2+i*4,0,edge+0.32))
-	var p := a+d*mid-d.orthogonal()*(edge+5.5)
+	var p := a+d*mid-d.orthogonal()*(edge+FRONT-1)
 	for gate: Node3D in gates.values():
 		if (p-base).distance_to(Vector2(gate.position.x,gate.position.z))<19: return
 	for other in near:
@@ -340,18 +349,19 @@ func _build(e: int, near: Array[int]) -> void:
 		var q := Geometry2D.get_closest_point_to_segment(p,flow._start(other),flow._start(other+1))
 		if p.distance_to(q)<net.widths[other>>1]/2+4: return
 	if end or seed_id%5==0: _sign(root,hi-2,edge,a+d*(hi-2)-base,d)
-	_put(root,["垃圾桶","配电箱","消防栓"][seed_id%3],Vector3(lo+2,0.06,edge+3.39))
+	if not open.call(lo+2,0.8): _put(root,["垃圾桶","配电箱","消防栓"][seed_id%3],Vector3(lo+2,0.06,edge+3.39))
 	var choice := seed_id%6
-	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0)
+	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0,doors)
 	if hi-lo<16: return
+	if open.call(mid,3.0) or choice==0 and open.call(minf(hi-5.6,mid+10.5),3.6): return
 	if choice==0:
 		# 留出正对店门的视线，长街段把站棚放在靠近下游的位置。
-		var shelter := _put(root,"站台",Vector3(minf(hi-5.6,mid+10.5),0.0,edge+5.2))
+		var shelter := _put(root,"站台",Vector3(minf(hi-5.6,mid+10.5),0.0,edge+4.0))
 		_label(shelter,"青城公交",Vector3(1.5,1.9,-0.06),0.46)
 		_label(shelter,"绿色出行",Vector3(1.5,1.31,-0.06),0.27)
 	elif choice in [1,2]:
 		for j in 4: _put(root,"电动车" if j==3 else "单车",Vector3(mid+j*0.87-1.3,0.07,edge+3.46),1.13)
-	_frontage(root,p-base,d,mid,edge,choice,seed_id,near)
+	_frontage(root,p-base,d,mid,edge,seed_id)
 
 func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
 	var node := _put(parent,key,pos,yaw)
@@ -361,9 +371,10 @@ func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstanc
 # 步道靠店一侧每隔六七米摆一件：长椅、花箱、灯箱，偶尔有邮筒和报刊亭。
 # 让开垃圾桶、路牌、站棚、单车、小区门和停车位，门口留出进出的路。
 const SLOGANS := ["青城欢迎您","文明出行","草原文化节","乳都呼和浩特","绿色青城","敕勒川"]
-func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choice: int, seed_id: int, signed: bool) -> void:
+func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choice: int, seed_id: int, signed: bool, doors: Array[Vector2]) -> void:
 	var long := hi-lo>=16
 	var busy: Array[Vector2] = [Vector2(lo+0.8,lo+3.2)]
+	busy.append_array(doors)
 	if signed: busy.append(Vector2(hi-3,hi-1))
 	if long:
 		match choice:
@@ -427,13 +438,10 @@ func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
 		body.add_child(shape)
 	shop.add_child(body)
 
-func _frontage(root: Node3D, p: Vector2, d: Vector2, mid: float, edge: float, choice: int, seed_id: int, near: Array[int]) -> void:
+# 沿街的楼一楼都是门脸，挑正对这一段的几间换上能看见货架的橱窗
+func _frontage(root: Node3D, p: Vector2, d: Vector2, mid: float, edge: float, seed_id: int) -> void:
 	var city: City = flow.world.city
 	var cell := Vector2i((p/City.CELL).floor())
-	var vacant := true
-	var residential := false
-	var space := true
-	var shop_center := p-d.orthogonal()*5
 	for x in range(cell.x-1,cell.x+2):
 		for z in range(cell.y-1,cell.y+2):
 			var k := Vector2i(x,z)
@@ -442,48 +450,13 @@ func _frontage(root: Node3D, p: Vector2, d: Vector2, mid: float, edge: float, ch
 			for ref in city._grid.get(k,[]):
 				var box: PackedFloat32Array = city.boxes[ref[0]]
 				var i: int = ref[1]
+				if box[i+2]<5 or box[i+3]<5.99 or box[i+3]>8.51 or box[i+5]>0.1: continue
 				var center := Vector2(box[i],box[i+1])
-				var local := (p-center).rotated(box[i+4]).abs()-Vector2(box[i+2],box[i+3])
-				if local.x<8.5 and local.y<8.5: vacant = false
-				var dist := (shop_center-center).rotated(box[i+4]).abs()-Vector2(box[i+2],box[i+3])
-				if dist.x<8 and dist.y<8: space = false
-				if center.distance_to(p)<52 and box[i+6]>16: residential = true
-				if box[i+2]<12 or box[i+3]<5.99 or box[i+3]>8.51 or box[i+5]>0.1: continue
 				var axis := Vector2.from_angle(-box[i+4])
 				if absf(axis.dot(d))<0.9999: continue
 				var front := center+d.orthogonal()*box[i+3]
 				var dz := (p-front).dot(d.orthogonal())
 				var dx := (front-p).dot(d)
-				if absf(dz-4)>0.24 or absf(dx)>box[i+2]-3.6: continue
-				_window(root,Vector3(mid,0,edge+5.5+dz),seed_id,-d.angle_to(axis if axis.dot(d)>0 else -axis))
+				if absf(dz-1)>0.24 or absf(dx)>box[i+2]-3.6: continue
+				_window(root,Vector3(mid,0,edge+FRONT-1+dz),seed_id,-d.angle_to(axis if axis.dot(d)>0 else -axis))
 				return
-	if not vacant: return
-	# 只在市中心商业走廊的空地补独立商铺，保留广场和地铁出入口。
-	if space and choice<=2 and absf(p.x)<1900 and absf(p.y+p.x*0.286)<120:
-		var plaza := (city.get_node("进城的地方") as Node3D).transform*Vector3(0,0,-40)
-		if shop_center.distance_to(Vector2(plaza.x,plaza.z))<108: return
-		for e in near:
-			var q := Geometry2D.get_closest_point_to_segment(shop_center+base,flow._start(e),flow._start(e+1))
-			if (shop_center+base).distance_to(q)<net.widths[e>>1]/2+8: return
-		var block := _put(root,"商铺",Vector3(mid,0,edge+8))
-		_window(block,Vector3(-3.5,0,0),seed_id/6)
-		_window(block,Vector3(3.5,0,0),seed_id/6+1)
-		var body := StaticBody3D.new()
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(14,4,5.2)
-		shape.shape = box
-		shape.position = Vector3(0,2,2.4)
-		body.add_child(shape)
-		block.add_child(body)
-	if choice==5 and residential:
-		var gate := _put(root,"小区",Vector3(mid,0,edge+5.4))
-		_label(gate,"门卫",Vector3(4.48,2.73,0.12),0.26)
-	elif choice in [3,4]:
-		_put(root,"停车位",Vector3(mid,0,edge+5.66))
-		var taxi := seed_id%4==0
-		var car := _put(root,"出租车" if taxi else "轿车",Vector3(mid,0.02,edge+5.66),-PI/2)
-		if taxi:
-			var lamp := _put(car,"顶灯",Vector3(0,1.49,0))
-			_label(lamp,"TAXI",Vector3(0,0.12,-0.13),0.19).modulate = Models.DARK
-

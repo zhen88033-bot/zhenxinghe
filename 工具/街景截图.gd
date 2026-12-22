@@ -34,29 +34,9 @@ func run() -> void:
 	for title: String in views:
 		if args.size() > 1 and not title in args.slice(1): continue
 		await _shot(title,views[title][0],views[title][1])
-	for title: String in ["商铺","商铺斜看"]:
-		if args.size() > 1 and not title in args.slice(1): continue
-		var block := await _block()
-		if not block:
-			push_error("附近没有独立商铺")
-			break
-		await _shot(title,block.to_global(Vector3(3.6,1.8,-8.2) if title=="商铺" else Vector3(-6.2,1.7,-4.4)),block.to_global(Vector3(2.4,1.9,0) if title=="商铺" else Vector3(-2.6,1.8,0)))
 	unload_current_scene()
 	await create_timer(0.5).timeout
 	quit()
-
-## 沿新华大街走，找到第一座独立商铺
-func _block() -> Node3D:
-	var streets: Node3D = travel.get_node("街上").streets
-	for i in 14:
-		var x := -300.0-i*110
-		travel.player.global_position = Vector3(x,1.8,-x*0.286)
-		travel._surround(true)
-		for k in 3: await physics_frame
-		for road: Node3D in streets.active.values():
-			var block := road.get_node_or_null("商铺") as Node3D
-			if block: return block
-	return null
 
 ## 市区里的东西只按烘焙数据找，改了造型机位也不会变
 func _views() -> Dictionary:

@@ -1,7 +1,7 @@
 extends SceneTree
 # 照地图搭呼和浩特市区和它到布袋沟之间的旷野：读 工具/数据/市区.json，生成 场景/市区.scn 和 场景/旷野.scn。
 #   Godot --path . --script res://工具/市区.gd
-# 不能加 --headless（无头模式不保存批量实例）。已有场景不会被覆盖，要重来加  -- --force
+# 不能加 --headless（无头模式不保存批量实例）。已有场景不会被覆盖，要重来加  -- --force；只重做市区、不动旷野再加 --city
 #
 # 坐标是真实的米：x 向东，z 向南，原点在新华广场。布袋沟的原点在 data.village，离这里约 54 公里。
 # 路、高架、河、铁路、公园、村名、地标的位置是真的；一栋栋楼是按片区随手摆的，只求大体像。
@@ -18,7 +18,7 @@ const BIG := 2500.0                              # 路多大一片归一组
 const OCC := 6.0                                 # 占地图一格多大
 const VILLAGE_R := 4823.0                     # 村子自己的地面是圆的，半径这么大
 enum {FREE, BUILT, ROAD, WALK}                   # 占地图：空地、楼、路、人行道
-enum {HOME, TOWER, SHOP, COTTAGE, SHED, PLAIN, OFFICE}  # 楼的种类，与 着色器/楼房.gdshader 一致
+enum {HOME, TOWER, SHOP, COTTAGE, SHED, PLAIN, OFFICE, MALL}  # 楼的种类，与 着色器/楼房.gdshader 一致
 
 var data: Dictionary
 var rect: Rect2
@@ -26,6 +26,9 @@ var village: Vector2
 var rng := RandomNumberGenerator.new()
 var noise := FastNoiseLite.new()
 var occ := PackedByteArray()
+var mask := PackedByteArray()     # 河湖、铁路、公园、古迹占的格子，不能盖楼
+var paving := false
+var plan = null                   # 工具/城区规划.gd
 var occ_w := 0
 var occ_h := 0
 var hs := PackedFloat32Array()    # 地面每个格点的高度
@@ -61,10 +64,13 @@ func _initialize() -> void:
 	wild = Node3D.new()
 	wild.name = "旷野"
 	var t := Time.get_ticks_msec()
-	for step in [_heights, _urban, _occupy, _landmarks, _shops, _compounds, _streetside, _yards, _parks, _ground, _roads, _water, _hamlets, _flush, _zones]:
+	for step in [_heights, _urban, _occupy, _landmarks, _plan, _streetside, _parks, _ground, _roads, _water, _hamlets, _flush, _zones]:
 		step.call()
 		print(step.get_method(), " ", Time.get_ticks_msec() - t, " 毫秒")
 	for q in [[city, OUT_CITY], [wild, OUT_WILD]]:
+		if q[1] == OUT_WILD and "--city" in OS.get_cmdline_user_args():
+			q[0].free()
+			continue
 		_own(q[0], q[0])
 		var ps := PackedScene.new()
 		ps.pack(q[0])
@@ -221,11 +227,14 @@ func _occupy() -> void:
 	occ_w = int(rect.size.x / OCC)
 	occ_h = int(rect.size.y / OCC)
 	occ.resize(occ_w * occ_h)
+	mask.resize(occ_w * occ_h)
+	paving = true
 	for lane in 2:  # 先铺人行道，再铺路面
 		for r in data.roads:
 			for i in r.p.size() - 1:
 				_stamp_line(Vector2(r.p[i][0], r.p[i][1]), Vector2(r.p[i + 1][0], r.p[i + 1][1]), r.w / 2 + (6.0 if lane == 0 else 0.0),
 					WALK if lane == 0 or maxf(r.p[i][2], r.p[i + 1][2]) > 4 else ROAD)
+	paving = false
 	for r in data.rail:
 		for i in r.size() - 1: _stamp_line(Vector2(r[i][0], r[i][1]), Vector2(r[i + 1][0], r[i + 1][1]), 11, BUILT)
 	for r in data.rivers:
@@ -238,6 +247,7 @@ func river_width(n: String) -> float: return {"大黑河": 46.0, "小黑河": 34
 func _set_occ(x: int, y: int, v: int) -> void:
 	if x < 0 or y < 0 or x >= occ_w or y >= occ_h: return
 	var i := y * occ_w + x
+	if not paving: mask[i] = 1
 	if occ[i] == FREE or occ[i] == WALK: occ[i] = v
 
 func _stamp_line(a: Vector2, b: Vector2, hw: float, v: int) -> void:
@@ -272,6 +282,11 @@ func _bounds(q: PackedVector2Array) -> Rect2:
 	for p in q: bb = bb.expand(p)
 	return bb
 
+func masked(p: Vector2) -> bool:
+	var q := (p - rect.position) / OCC
+	if q.x < 0 or q.y < 0 or q.x >= occ_w or q.y >= occ_h: return true
+	return mask[int(q.y) * occ_w + int(q.x)] == 1
+
 func at(p: Vector2) -> int:
 	var q := (p - rect.position) / OCC
 	if q.x < 0 or q.y < 0 or q.x >= occ_w or q.y >= occ_h: return BUILT
@@ -292,14 +307,6 @@ func _put(c: Vector2, yaw: float, size: Vector3, kind: int, color: Color, fh: fl
 	q["平房" if kind == COTTAGE else "楼"].append([Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), v3(c, y)), color, Color(kind, fh, rng.randf(), lit)])
 	q.box.append_array([c.x, c.y, size.x / 2, size.z / 2, yaw, y, y + size.y])
 
-# 找得到空地才盖
-func _try(c: Vector2, yaw: float, size: Vector3, kind: int, color: Color, fh: float, lit: float, gap := 3.0) -> bool:
-	var ux := Vector2(cos(yaw), -sin(yaw))
-	if not vacant(c, ux, size.x / 2 + gap, size.z / 2 + gap): return false
-	_stamp(c, ux, size.x / 2, size.z / 2, BUILT)
-	_put(c, yaw, size, kind, color, fh, lit)
-	return true
-
 const WALLS := ["cfc4ad", "c9b79a", "bfa488", "d6d0c4", "b98e74", "a9785f", "d9cfae", "b7b9b8", "c8b0a0", "ddd8cc"]
 const NEW_WALLS := ["b59a7c", "c7ad8c", "a98a70", "cdc3b0", "9f8672", "d2c8b8", "b4a89a"]
 const GLASS := ["5c7484", "4d6678", "6b7f88", "55707a", "7a8a90", "8a7f70"]
@@ -309,96 +316,21 @@ func pick(a: Array) -> Color:
 	var k := rng.randf_range(0.9, 1.06)
 	return Color(minf(c.r * k, 1), minf(c.g * k, 1), minf(c.b * k, 1))
 
-# 临街的铺面：沿着路排
-func _shops() -> void:
-	for r in data.roads:
-		if r.c < 2: continue
-		for i in r.p.size() - 1:
-			var a := Vector2(r.p[i][0], r.p[i][1])
-			var b := Vector2(r.p[i + 1][0], r.p[i + 1][1])
-			if maxf(r.p[i][2], r.p[i + 1][2]) > 0.5: continue
-			var d := (b - a).normalized()
-			var l := a.distance_to(b)
-			var t := rng.randf_range(10, 30)
-			while t < l - 10:
-				var w := rng.randf_range(26, 48)
-				for side: float in [-1.0, 1.0]:
-					var depth := rng.randf_range(12, 17)
-					var c: Vector2 = a + d * (t + w / 2) + Vector2(-d.y, d.x) * side * (r.w / 2 + 9.5 + depth / 2)
-					if rng.randf() > built(c) * 0.85: continue
-					var fl := rng.randi_range(2, 5) if rng.randf() < 0.8 else rng.randi_range(6, 9)
-					_try(c, -d.angle() + (PI if side < 0 else 0.0), Vector3(w, fl * 3.6, depth), SHOP, pick(WALLS), 3.6, 0.35, 1.5)
-				t += w + rng.randf_range(4, 22)
+# 街块、地块、小区、门脸都在 工具/城区规划.gd。这之后占地图只用来躲开已有的东西
+func _plan() -> void:
+	paving = true
+	plan = preload("res://工具/城区规划.gd").new()
+	plan.run(self)
+	var mat := _mat("地块")
+	for k: Vector2i in plan.sheets: _show(city, "地块", "地块%d_%d" % [k.x, k.y], plan.sheets[k].mesh(mat))
+	var unit := _finish(_block_shape(), "围墙")
+	for k: Vector2i in plan.fences: _many(city, "围墙", "围墙%d_%d" % [k.x, k.y], unit, plan.fences[k], 900, true)
+	city.set("places", plan.places)
 
-# 一个个小区、单位、商场：230 米一格，跟着附近街道的方向摆
-func _compounds() -> void:
-	var S := 230.0
-	for j in ceili(rect.size.y / S):
-		for i in ceili(rect.size.x / S):
-			var o := rect.position + Vector2(i + 0.5, j + 0.5) * S
-			var b := built(o)
-			if rng.randf() > b * 1.35: continue
-			var yaw := -street_angle(o)
-			var ux := Vector2(cos(yaw), -sin(yaw))
-			var uz := Vector2(-ux.y, ux.x)
-			var f := rng.randf()
-			var old := 1.0 - smoothstep(900, 1500, o.distance_to(Vector2(-900, 2100)))            # 旧城：大召一带
-			var center := 1.0 - smoothstep(700, 1500, o.distance_to(Vector2(150, 600)))           # 中山路
-			var east := 1.0 - smoothstep(1800, 3400, o.distance_to(Vector2(7300, -1200)))         # 如意、东站
-			var inner := 1.0 - smoothstep(0.8, 1.15, (o / Vector2(4600, 3900)).length())          # 二环里
-			if b < 0.3:
-				if f < 0.45: _sheds(o, ux, uz, yaw)
-				else: _cottages(o, ux, uz, yaw, 0.6)
-			elif old > 0 and f < 0.75 * old: _cottages(o, ux, uz, yaw, 1.0)
-			elif f < 0.10 + 0.45 * center + 0.28 * east: _business(o, ux, uz, yaw, maxf(center, east))
-			elif f < 0.62 * inner + 0.12: _slabs(o, ux, uz, yaw)
-			elif f > 0.94: _school(o, ux, uz, yaw)
-			elif f > 0.90 and inner < 0.4: _sheds(o, ux, uz, yaw)
-			else: _towers(o, ux, uz, yaw)
-
-func _slabs(o: Vector2, ux: Vector2, uz: Vector2, yaw: float) -> void:  # 六层板楼，一排一排
-	var wall := pick(WALLS)
-	var fl := 6 if rng.randf() < 0.7 else rng.randi_range(4, 8)
-	for r in 7:
-		for k in 4:
-			var w := rng.randf_range(38, 52)
-			_try(o + ux * (k - 1.5) * 57 + uz * (r - 3) * 33, yaw, Vector3(w, fl * 2.9, 12), HOME, pick(WALLS) if rng.randf() < 0.15 else wall, 2.9, 0.48)
-
-func _towers(o: Vector2, ux: Vector2, uz: Vector2, yaw: float) -> void:  # 高层小区
-	var wall := pick(NEW_WALLS)
-	var fl := rng.randi_range(17, 33) if rng.randf() < 0.75 else rng.randi_range(9, 12)
-	var w := rng.randf_range(28, 44)
-	for r in 4:
-		for k in 3:
-			if rng.randf() < 0.12: continue
-			_try(o + ux * ((k - 1) * 72 + (18 if r % 2 else -18)) + uz * (r - 1.5) * 58, yaw, Vector3(w, (fl - rng.randi_range(0, 2)) * 2.95, 14.5), HOME, wall, 2.95, 0.42, 5)
-
-func _business(o: Vector2, ux: Vector2, uz: Vector2, yaw: float, k: float) -> void:  # 裙楼上立着塔楼
-	for q in [[-52, -40], [56, 34], [-50, 62], [58, -58]]:
-		var c: Vector2 = o + ux * q[0] + uz * q[1]
-		var w := rng.randf_range(46, 74)
-		var d := rng.randf_range(38, 54)
-		var base := rng.randi_range(3, 5) * 4.5
-		if not _try(c, yaw, Vector3(w, base, d), SHOP, pick(GLASS if rng.randf() < 0.4 else WALLS), 4.5, 0.5): continue
-		if rng.randf() < 0.75:
-			var fl := int(rng.randf_range(14, 26) + 18 * k * rng.randf())
-			_put(c + ux * rng.randf_range(-8, 8), yaw, Vector3(rng.randf_range(26, 36), fl * 3.7, rng.randf_range(24, 30)), TOWER, pick(GLASS), 3.7, 0.30, base)
-
-func _school(o: Vector2, ux: Vector2, uz: Vector2, yaw: float) -> void:
-	var wall := pick(["b7694f", "c9b79a", "d6d0c4", "b98e74"])
-	for q in [[0, -70, 92], [-60, -20, 66], [58, -22, 60], [-55, 70, 70]]:
-		_try(o + ux * q[0] + uz * q[1], yaw, Vector3(q[2], rng.randi_range(4, 6) * 3.7, 17), OFFICE, wall, 3.7, 0.22)
-
-func _sheds(o: Vector2, ux: Vector2, uz: Vector2, yaw: float) -> void:
-	for q in [[-58, -62], [52, -60], [-54, 4], [56, 6], [-56, 68], [54, 70]]:
-		if rng.randf() < 0.3: continue
-		_try(o + ux * q[0] + uz * q[1], yaw, Vector3(rng.randf_range(60, 92), rng.randf_range(8, 12), rng.randf_range(26, 40)), SHED, pick(["6c8fae", "c9ccce", "b5b9bb", "8ea3a0"]), 10, 0.12, 4)
-
-func _cottages(o: Vector2, ux: Vector2, uz: Vector2, yaw: float, k: float) -> void:  # 旧城和城边的平房
-	for r in 15:
-		for c in 11:
-			if rng.randf() > 0.82 * k: continue
-			_try(o + ux * ((c - 5) * 21 + rng.randf_range(-2, 2)) + uz * ((r - 7) * 15.0), yaw, Vector3(rng.randf_range(13, 21), rng.randf_range(4.4, 5.4) * (1.6 if rng.randf() < 0.1 else 1.0), 7.5), COTTAGE, pick(TILES), 3.0, 0.5, 0.5)
+func _block_shape() -> Shaper:
+	var s := Shaper.new(1)
+	s.box(-0.5, 0, -0.5, 0.5, 1, 0.5, LIT(0), Color.WHITE, {ny = null})
+	return s
 
 # ───────── 地标 ─────────
 # Shaper 的材质编号在这里当“晚上被照得多亮”用：LIT(0) 不亮，LIT(0.5) 打着灯，LAMP 是灯本身
@@ -535,7 +467,6 @@ func _plaza() -> void:
 				best = p.length()
 				plaza = p
 	print("新华广场 ", plaza, " 偏离路口 ", best)
-	_stamp(plaza, ux, 84, 62, WALK)
 	var s := Shaper.new(5)
 	s.box(-84, -0.3, -62, 84, 0.16, 62, LIT(0.10), Color("938c82"))
 	s.col(-84, -0.3, -62, 84, 0.16, 62)
@@ -624,7 +555,7 @@ func _horse(s: Shaper, o: Vector3, k: float) -> void:
 
 # ───────── 行道树、路灯、公园 ─────────
 func _dot(p: Vector2, kind: String, yaw: float, k: float) -> void:
-	dots.get_or_add(key(p, CELL), {树 = [], 灯 = []})[kind].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * k), v3(p, height(p))))
+	dots.get_or_add(key(p, CELL / 2), {树 = [], 灯 = []})[kind].append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * k), v3(p, height(p))))
 
 func _streetside() -> void:
 	for r in data.roads:
@@ -647,16 +578,10 @@ func _line(a: Vector2, d: Vector2, l: float, off: Vector2, from: float, gap: flo
 	var t := ceilf(from / gap) * gap - from
 	while t < l:
 		var p := a + d * t + off
-		if at(p + off.normalized() * 4) in [FREE, WALK]:  # 占地图一格 6 米，往外探一点才不会误认成站在路上
+		if plan.near_road(p)[0] > 0.6 and not masked(p) and not plan.at_door(p):  # 不站到别的路上，也不堵大门
 			if kind == "树": _dot(p, kind, rng.randf() * TAU, rng.randf_range(0.8, 1.25))
 			else: _dot(p, kind, yaw, 1.0)
 		t += gap
-
-# 小区里的树
-func _yards() -> void:
-	for i in 60000:
-		var p := rect.position + Vector2(rng.randf(), rng.randf()) * rect.size
-		if rng.randf() < built(p) and at(p) == FREE: _dot(p, "树", rng.randf() * TAU, rng.randf_range(0.6, 1.15))
 
 func _parks() -> void:
 	for q in data.parks:
@@ -1033,7 +958,7 @@ func _flush() -> void:
 		n[0] += b.楼.size()
 		n[1] += b.平房.size()
 	for k: Vector2i in dots:
-		_many(city, "树", "树%d_%d" % [k.x, k.y], tree, dots[k].树, 1700, true)
+		_many(city, "树", "树%d_%d" % [k.x, k.y], tree, dots[k].树, 1200, true)
 		_many(city, "路灯", "路灯%d_%d" % [k.x, k.y], lamp, dots[k].灯, 1900, false)
 		n[2] += dots[k].树.size()
 		n[3] += dots[k].灯.size()

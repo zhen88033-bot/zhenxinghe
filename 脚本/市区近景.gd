@@ -11,6 +11,11 @@ const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"�
 const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽"]  # 太细或太高，影子看不出来，不投
 const NAMES := ["兰州拉面","水果超市","烟酒茶行","五金建材","美发沙龙","手机维修","羊杂碎","文具图书","洗衣干洗","眼镜配镜","奶茶甜品","粮油副食",
 	"五谷杂粮","鲜花礼品","牛肉面馆","茶叶专卖","童装童鞋","打印复印","莜面大王","家常炒菜","窗帘布艺","宠物用品","早餐包子","熟食凉菜"]
+## 店铺跟着街对面、隔壁的配套走：学校边上卖文具，医院边上卖药和果篮，菜市场边上卖粮油
+const THEMES := [[["医院"],260.0,["便民大药房","康复器械","鲜花果篮","平价药店","营养粥铺","陪护用品","眼镜配镜","便捷宾馆","水果超市","快餐盒饭","寿衣花圈"]],
+	[["小学","中学","幼儿园"],230.0,["文具图书","小饭桌","校服定制","课后托管","奶茶甜品","炸串汉堡","打印复印","教育书店","琴行舞蹈","眼镜配镜","体育用品"]],
+	[["商场"],240.0,["奶茶甜品","潮流服饰","美甲美睫","网红火锅","运动鞋店","手机专卖","黄金珠宝","咖啡烘焙","数码维修","精品女装","烤肉自助"]],
+	[["菜市场"],110.0,["粮油副食","熟食凉菜","鲜肉铺子","豆腐主食","水产冻货","调料干货","水果超市","早餐包子","五谷杂粮","焙子铺"]]]
 var cells := {}
 var indexed := {}
 var live := {}
@@ -226,7 +231,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 		if kind==2:
 			for i in cols:
 				_fit(groups,face,"铺面%d"%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
-			if side==2 and root: _names(root,face,cols,w,fh,seed_id)
+			if side==2 and root and t.origin.y<1: _names(root,face,cols,w,fh,seed_id)
 		elif side%2==0:
 			for x: float in [-width/2+0.18,width/2-0.18]:
 				_part(groups,face,"水管",Vector3(x,0.1,0),Vector3(1,size.y-0.6,1))
@@ -251,7 +256,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 						_fit(groups,face,"阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
 						if luck<0.16 and f<8: _part(groups,face,"晾衣",Vector3(x,y+0.86,Parts.BAY+0.05))
 					continue
-				if kind==0 and side==2 and f==0 and not plain and (index+floori(data.b*7))%6==1:
+				if kind==0 and side==2 and f==0 and t.origin.y<1 and not plain and (index+floori(data.b*7))%6==1:
 					_part(groups,face,"单元门",Vector3(x,0,0))
 					continue
 				var out := 1.4 if wing and f>0 else 0.0
@@ -266,10 +271,19 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 
 # 店招上的字。只有近处看得清，远了不画
 func _names(root: Node3D,face: Transform3D,cols: int,w: float,fh: float,seed_id: int) -> void:
+	var names: Array = NAMES
+	var city := root.get_parent() as City
+	if city:
+		var here := root.position+face.origin
+		for q in THEMES:
+			if city.estates.nearest(Vector2(here.x,here.z),q[0],q[1])[1].is_empty(): continue
+			names = q[2]+NAMES.slice(0,8)
+			break
+	var step := 7 if names.size()%7 else 5
 	for i in cols:
 		var label := Label3D.new()
 		label.font = preload("res://资源/字体.tres")
-		label.text = NAMES[(seed_id+i*7)%NAMES.size()]  # 7 和 24 互质，一栋楼里不重名
+		label.text = names[(seed_id+i*step)%names.size()]  # 步长和个数互质，一栋楼里不重名
 		label.font_size = 64
 		label.pixel_size = 0.0098
 		label.outline_size = 6

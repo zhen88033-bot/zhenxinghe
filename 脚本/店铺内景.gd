@@ -42,7 +42,7 @@ func sign_text(root: Node3D,p: Vector3,title: String,scale_px: float) -> void:
 	label.visibility_range_end = 100
 	root.add_child(label)
 
-func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
+func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := true) -> void:
 	var tint: String = spec[0]
 	var h := 7.2 if title == "商场" else 3.6
 	box(room,Vector3(0,h/2,-5),Vector3(11,h,0.2),CREAM,true)
@@ -60,7 +60,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
 	sign_text(room,Vector3(0,3.16,5.2),title,0.007)
-	_front(room,tint,h)
+	_front(room,tint,h,solo)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
 		if action == "上楼":
@@ -110,14 +110,14 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 			room.add_child(tire)
 
 # 店面外观：招牌边框、檐口、橱窗分格、弧面布篷、壁灯、花箱、屋顶设备。正面在 z=5，朝 +Z
-func _front(room: StaticBody3D,tint: String,h: float) -> void:
+func _front(room: StaticBody3D,tint: String,h: float,solo: bool) -> void:
 	var s := Shaper.new(absi(hash(tint)))
 	var trim := Color("ded5c6")
 	var dark := Color(INK)
 	var gold := Color("e9c983")
-	for q in [[0.1,0.22,0.1],[0.22,0.36,0.2],[0.36,0.54,0.32]]:
+	for q in [[0.1,0.22,0.1],[0.22,0.36,0.2],[0.36,0.54,0.32]] if solo else []:
 		s.box(-5.6-q[2],h+q[0],-5.25-q[2],5.6+q[2],h+q[1],5.25+q[2],Shaper.CONCRETE,trim)
-	for q in [[-5.6,-5.25,5.6,-5.05],[-5.6,5.05,5.6,5.25],[-5.6,-5.05,-5.4,5.05],[5.4,-5.05,5.6,5.05]]:
+	for q in [[-5.6,-5.25,5.6,-5.05],[-5.6,5.05,5.6,5.25],[-5.6,-5.05,-5.4,5.05],[5.4,-5.05,5.6,5.05]] if solo else []:
 		s.box(q[0],h+0.54,q[1],q[2],h+1.0,q[3],Shaper.CONCRETE,Color(CREAM))
 		s.box(q[0]-0.05,h+1.0,q[1]-0.05,q[2]+0.05,h+1.07,q[3]+0.05,Shaper.METAL,dark)
 	for y: float in [2.76,h-0.14]: s.box(-5.5,y,5.13,5.5,y+0.08,5.26,Shaper.GLOSS,gold)
@@ -140,7 +140,7 @@ func _front(room: StaticBody3D,tint: String,h: float) -> void:
 		for x: float in [a+0.03,a+3.87]:
 			s.tube(Vector3(x,2.14,5.1),Vector3(x,2.16,6.08),0.018,0.018,8,Shaper.METAL,dark)
 		# 侧墙：壁柱、勒脚、落水管
-		for i in 4:
+		for i in 4 if solo else 0:
 			var z := -4.9+i*3.25
 			s.box(side*5.6-0.08,0,z-0.16,side*5.6+0.08,h+0.1,z+0.16,Shaper.CONCRETE,trim)
 		s.box(side*5.6-0.07,0,-5.1,side*5.6+0.07,0.5,5.0,Shaper.CONCRETE,Color("9c978c"))
@@ -151,14 +151,55 @@ func _front(room: StaticBody3D,tint: String,h: float) -> void:
 			var dir := Vector3(s.rnd(-1,1),s.rnd(0.2,1),s.rnd(-1,1))
 			for k in 3: s.leaf(o,dir.rotated(Vector3.UP,k*2.1),s.rnd(0.1,0.18),0.07,s.vary(Shaper.C.leaf,0.3),0.15,1)
 	var props := preload("res://脚本/街边造型.gd").new()
-	for x: float in [-3.2,-1.6]: props._outdoor_unit(s,Vector3(x,h+0.1,-2))
-	s.tube(Vector3(3,h,-2),Vector3(3,h+1.2,-2),0.2,0.2,14,Shaper.CHROME,Shaper.C.alu)
-	s.lathe(Vector3(3,h+1.2,-2),[[0.21,0],[0.38,0.07],[0.38,0.16],[0.01,0.4]],14,Shaper.CHROME,Shaper.C.alu)
+	for x: float in [-3.2,-1.6] if solo else []: props._outdoor_unit(s,Vector3(x,h+0.1,-2))
+	if solo: s.tube(Vector3(3,h,-2),Vector3(3,h+1.2,-2),0.2,0.2,14,Shaper.CHROME,Shaper.C.alu)
+	if solo: s.lathe(Vector3(3,h+1.2,-2),[[0.21,0],[0.38,0.07],[0.38,0.16],[0.01,0.4]],14,Shaper.CHROME,Shaper.C.alu)
 	var mi := MeshInstance3D.new()
 	mi.name = "店面"
 	mi.mesh = s.mesh()
 	mi.visibility_range_end = 220
 	room.add_child(mi)
+
+## 新华里：一排门脸顶上的过梁和两头、背后的墙，楼上的住宅压在它上面。at 是这排店的正中，朝 +X
+func row(street: Node3D,at: Vector3,length: float) -> void:
+	var s := Shaper.new(11)
+	var l := length/2
+	var wall := Color("c9b79a")
+	s.solid_box(-6.05,3.7,-l,6.05,4.25,l,Shaper.CONCRETE,Color("ded5c6"))
+	s.box(6.05,3.95,-l,6.2,4.2,l,Shaper.METAL,Color("534a44"))
+	s.solid_box(-6.05,0,-l,-5.15,3.7,l,Shaper.WALL_TILE,wall)
+	for side: float in [-1.0,1.0]: s.solid_box(-5.15,0,minf(side*l,side*(l-0.95)),5.6,3.7,maxf(side*l,side*(l-0.95)),Shaper.WALL_TILE,wall)
+	var mi := s.build("新华里门脸")
+	street.add_child(mi)
+	mi.position = at
+	var label := Label3D.new()
+	label.font = preload("res://资源/字体.tres")
+	label.text = "新  华  里"
+	label.font_size = 80
+	label.pixel_size = 0.02
+	label.modulate = Color("f6cc83")
+	label.position = at+Vector3(6.3,5.4,0)
+	label.rotation.y = PI/2
+	label.visibility_range_end = 400
+	street.add_child(label)
+
+## 加油站门前的罩棚、加油机和进出车道
+func forecourt(room: Node3D) -> void:
+	var s := Shaper.new(12)
+	for x: float in [-6.0,6.0]:
+		s.solid_box(x-0.3,0,10.7,x+0.3,5,11.3,Shaper.METAL,Color("d8dbdc"))
+		s.solid_box(x-1.6,0,10.2,x+1.6,0.2,11.8,Shaper.CONCRETE,Color("b9b2a4"))
+		for k: float in [-1.0,1.0]:
+			s.solid_box(x+k*1.1-0.35,0.2,10.7,x+k*1.1+0.35,1.9,11.3,Shaper.PAINT,Color("e8e6de"))
+			s.box(x+k*1.1-0.3,1.25,11.3,x+k*1.1+0.3,1.75,11.33,Shaper.SCREEN,Color("7fc4d8"))
+			s.box(x+k*1.1-0.35,0.2,11.3,x+k*1.1+0.35,0.6,11.32,Shaper.PAINT,Color("23659c"))
+	s.solid_box(-11,5,7,11,5.9,15,Shaper.PAINT,Color("23659c"))
+	s.box(-11.05,5.05,6.95,11.05,5.3,15.05,Shaper.PAINT,Color("f2f0de"))
+	for x: float in [-7.0,0,7.0]: s.box(x-0.6,4.95,10,x+0.6,5,12,Shaper.GLOW,Color("fff6df"))
+	s.box(-11,0.0,5.6,11,0.03,30,Shaper.SLAB,Color("6b6c6e"))
+	var mi := s.build("加油站罩棚")
+	room.add_child(mi)
+	sign_text(room,Vector3(0,5.45,15.1),"新 华 加 油 站",0.012)
 
 # 弧面布篷，前沿是一片片圆边
 func _awning(s: Shaper,x0: float,x1: float,color: Color) -> void:

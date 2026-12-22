@@ -401,8 +401,32 @@ func _draw_campus() -> void:
 		if line: draw_polyline(points,Color("b5a68a"),maxf(1,zoom*3))
 		elif points.size()>=3: draw_colored_polygon(points,Color(COLORS.get(item[0],"cbb79a")))
 
+# 小区、学校、商场这些地块。放大了才画，再大一点写名字
+const PLOTS := {"板楼":"e3d3b4","高层":"dcc9a6","平房":"d9c4a4","商场":"e2b7a0","写字楼":"cfc4c9","小学":"e9d28f","中学":"e9d28f","幼儿园":"f0c98a","医院":"e6b3ad","公园":"bccf9c","厂房":"cfc9bd"}
+func _plots() -> void:
+	if zoom<0.16: return
+	var view := Rect2(origin-size/(2*zoom),size/zoom)
+	for p: Dictionary in travel.city.places:
+		if p.poly.is_empty() or not view.grow(160).has_point(_city+Vector2(p.x,p.z)): continue
+		var shape := PackedVector2Array()
+		for v: Vector2 in p.poly: shape.append(screen(_city+v))
+		if not Geometry2D.triangulate_polygon(shape).is_empty(): draw_colored_polygon(shape,Color(PLOTS.get(p.k,"d9cdb4")))
+
+func _plot_names() -> void:
+	if zoom<0.75 or not expanded: return
+	var used: Array[Rect2] = []
+	for p: Dictionary in travel.city.places:
+		if p.n=="" or p.has("quiet"): continue
+		var at := screen(_city+(Vector2(p.gx,p.gz) if p.k in ["菜市场","卫生站"] else Vector2(p.x,p.z)))
+		if not Rect2(Vector2.ZERO,size).has_point(at): continue
+		var box := Rect2(at-Vector2(p.n.length()*7,12),Vector2(p.n.length()*14,18))
+		if used.any(func(q: Rect2) -> bool: return q.intersects(box)): continue
+		used.append(box)
+		caption(at-Vector2(p.n.length()*7,0),p.n,MUTED,14)
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
+	_plots()
 	_terrain()
 	_draw_campus()
 	if preferences.get("rail", true) and not stops.is_empty() and zoom >= 0.028:
@@ -415,6 +439,7 @@ func _draw() -> void:
 				draw_circle(p,6,Rail.COLORS[n])
 				draw_circle(p,3,PAPER)
 
+	_plot_names()
 	var pad := 70 if expanded else 30
 	_labels.clear()
 	var active := target.is_finite()

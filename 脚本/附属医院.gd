@@ -21,7 +21,7 @@ func setup(controller: Control) -> void:
 	name = "附属医院"
 	position = Vector3(-1090,0,248)
 	rotation.y = .25
-	life.world.city.clear_site(transform,Vector2(50,38))
+	life.world.city.clear_site(transform,Vector2(50,28))  # 临街的门脸留着
 	add_child(parents)
 	parents.hide()
 	add_child(birth)
