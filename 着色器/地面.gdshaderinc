@@ -142,3 +142,12 @@ void grubber(vec2 p,float f,inout vec3 a,inout vec2 g){
 	if(k>0.){vec4 c=gstone(p*105.);a*=mix(1.,mix(.55,1.18,smoothstep(.65,.15,c.z))*(.85+.3*c.w),k);g-=c.xy*.9*k;}
 	g+=(s.zw-.5)*.22*mid*(1.-k);
 }
+
+// 新华广场挖开的洞口：下沉广场、采光带、疏散楼梯、车库坡道。p 是市区坐标；尺寸和 脚本/新华广场.gd 的 COURTS/SKY/WELLS/RAMPS 一致
+bool dug(vec2 p){
+	p-=vec2(-71.,170.);
+	if(dot(p,p)>32400.)return false;
+	vec2 q=vec2(p.x*.935897-p.y*.352274,p.x*.352274+p.y*.935897);
+	vec4 r[12]={vec4(-76.,102.,56.,23.),vec4(12.,102.,54.,23.),vec4(-8.,40.,8.,24.),vec4(-8.,68.,8.,21.),vec4(-11.,106.,14.,10.),vec4(-46.,-26.,8.,10.),vec4(30.,-24.,8.,10.),vec4(-42.,60.,8.,10.),vec4(27.,53.,8.,10.),vec4(-84.,-82.,8.,10.),vec4(-88.,-42.,6.,36.),vec4(-80.,43.,6.,24.)};
+	for(int i=0;i<12;i++)if(all(greaterThan(q,r[i].xy))&&all(lessThan(q,r[i].xy+r[i].zw)))return true;
+	return false;}

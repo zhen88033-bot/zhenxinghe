@@ -137,7 +137,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 		path.reverse()
 		student.route(leave,leave+.75,title,"放学",path)
 		if i%2==0:
-			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-28+index*2+i*.8),Vector2(22,-28+index*2+i*.8),2.3 if i==2 else 1.16,i)
+			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-21+index*2+i*.8),Vector2(22,-21+index*2+i*.8),2.3 if i==2 else 1.16,i)
 
 func _plaza() -> void:
 	var plaza := "新华广场"
