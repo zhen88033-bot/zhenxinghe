@@ -1,5 +1,6 @@
 class_name City
 extends Node3D
+const Cover := preload("res://脚本/加载幕.gd")
 ## 市区的楼有几万栋，碰撞只给人身边的做：走到哪片，哪片的楼才挡人。
 ## 楼的数据由 工具/市区.gd 写进来：片 -> 一串 [x, z, 半宽, 半深, 转角, 底, 顶]
 
@@ -25,6 +26,7 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 		return plots.is_empty()
 	for group in ["楼", "平房", "树", "路灯"]:
 		for mi: MultiMeshInstance3D in get_node(group).get_children():
+			if Cover.busy: Cover.pulse()
 			var mm := mi.multimesh
 			if not (mi.transform * mm.custom_aabb).grow(half.length()).has_point(Vector3(at.origin.x, 1, at.origin.z)): continue
 			for i in mm.instance_count:
@@ -38,6 +40,7 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 			var b: PackedFloat32Array = boxes[c]
 			var keep := PackedFloat32Array()
 			for i in range(0, b.size(), 7):
+				if Cover.busy and i % 700 == 0: Cover.pulse()
 				if not taken.call(Vector3(b[i], 0, b[i + 1])): keep.append_array(b.slice(i, i + 7))
 			if keep.size() != b.size(): boxes[c] = keep
 

@@ -516,7 +516,7 @@ func run() -> void:
 	await go_school()
 	var kg: Node3D = life.kinder
 	check(kg.enabled, "幼儿园挂出来了")
-	check(p.global_position.distance_to(ui.travel.city.get_node("祥泰幼儿园/园门口").global_position) < 3, "家长送到园门口")
+	check(p.global_position.distance_to(ui.travel.city.get_node("星河幼儿园/园门口").global_position) < 3, "家长送到园门口")
 	var garden_sign := false
 	for label: Label3D in kg.get_parent().find_children("*", "Label3D", false, false):
 		if label.text == "星 河 幼 儿 园": garden_sign = true
@@ -713,9 +713,11 @@ func run() -> void:
 	var small: Node3D = life.classroom
 	check(small.small and small.enabled, "小学教室挂出来了")
 	check(small.class_title() == "二年级（1）班" and small._sign and small._sign.text == "二年级（1）班", "二年级（1）班的门牌")
-	check(small._board != null and small.half > 4.5, "找到了光华小学教学楼二层的教室")
-	var big: Label3D = ui.travel.city.get_node("新城区光华小学/人生校名")
-	check(big.visible and big.text == "星 河 小 学", "教学楼顶挂星河小学")
+	check(small._board != null and small.half > 4.5, "找到了星河小学教学楼二层的教室")
+	var roof := ""
+	for label: Label3D in ui.travel.city.get_node("星河小学").find_children("*","Label3D",false,false):
+		if label.position.y > 19: roof += label.text
+	check(roof == "星河小学", "教学楼顶挂星河小学")
 	var at: Vector3 = small.seats[small.my_seat]
 	p.global_position = small.room.to_global(Vector3(at.x + 0.6, 0.3, at.z + 0.95))
 	await frames(5)

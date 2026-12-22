@@ -1,5 +1,5 @@
 extends "res://脚本/校园.gd"
-## 附中教学楼里的房间。样子照学校官网的室内照片，出处见 说明.md。
+## 星河高级中学教学楼里的房间。样子照学校官网的室内照片，出处见 说明.md。
 ## 房间原点在走廊侧墙中点，-Z 朝外窗；讲台在 -X 墙。
 const CREAM := Color("d8c9ad")
 const TERRAZZO := Color("cdc1a6")
@@ -356,7 +356,7 @@ func _classroom(s: Shaper, r: float, deep: float, kind: String) -> void:
 			s.box(-5.9+i*1.5, 0.2, 0, -4.5+i*1.5, 0.95, 0.03, Shaper.CLOTH, Color("b79d78"))
 	else:
 		_blackboard(s, SLATE if kind == "智慧教室" else BOARD, 1.9)
-		_say(s, 0, 1.75, 0.07, "以附中之志\n铸青春梦想新章", 0.28, GOLD)
+		_say(s, 0, 1.75, 0.07, "以星河之志\n铸青春梦想新章", 0.28, GOLD)
 		_poster(s, -3.9, 1.05, -2.3, 2.4, Color("4a8fc4"), "班级风采", 0.2)
 		_poster(s, 2.3, 1.05, 3.9, 2.4, Color("e9e2cf"), "敦品\n砺学\n养志\n创新", 0.22, CLOTH_RED)
 		for i in 10:
@@ -661,7 +661,7 @@ func _meeting(s: Shaper, r: float, deep: float, kind: String) -> void:
 	var mid := -deep/2
 	var white := kind == "大数据基准教学中心"
 	_front(s, r, mid)
-	_screen(s, -2.1, 1.1, -0.06, 2.3, Color("dfe8ef") if white else Color("2c62b8"), "基准教学\n数据看板" if white else "内蒙古师范大学\n附属中学", 0.2, Color("245a9c") if white else WHITE)
+	_screen(s, -2.1, 1.1, -0.06, 2.3, Color("dfe8ef") if white else Color("2c62b8"), "基准教学\n数据看板" if white else "星河\n高级中学", 0.2, Color("245a9c") if white else WHITE)
 	_screen(s, 0.06, 1.1, 2.1, 2.3, Color("7fb0c4") if white else Color("2c62b8"))
 	s.pop()
 	var top := WHITE if white else ROSEWOOD
@@ -779,7 +779,7 @@ func _mind(s: Shaper, r: float, deep: float, _kind: String) -> void:
 	# 折纸一样的黄绿墙角。
 	for q in [[-5, Color("e2b93a"), 1.0], [-4.1, Color("2f9c6c"), 0.8], [4.1, Color("2f9c6c"), 0.8], [5, Color("e2b93a"), 1.0]]:
 		s.hexa([Vector3(q[0]-0.4, 0, 0), Vector3(q[0]+0.4, 0, 0), Vector3(q[0]+0.2, 0, 0.25), Vector3(q[0]-0.2, 0, 0.25), Vector3(q[0]-0.2, 3.36*q[2], 0), Vector3(q[0]+0.5, 3.36*q[2], 0), Vector3(q[0]+0.3, 3.36, 0.16), Vector3(q[0]-0.1, 3.3, 0.16)], Shaper.PAINT, q[1])
-	_say(s, 0, 2.5, 0.03, "内蒙古师范大学附属中学", 0.36, Color("7a3d30"))
+	_say(s, 0, 2.5, 0.03, "星河高级中学", 0.36, Color("7a3d30"))
 	_say(s, 0, 2.02, 0.03, "心理发展指导中心", 0.42, Color("7a3d30"))
 	s.pop()
 	# 三个半围合卡座，圆桌和绿植。

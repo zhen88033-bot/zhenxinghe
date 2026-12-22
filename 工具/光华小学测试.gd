@@ -19,12 +19,12 @@ func run() -> void:
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("远行")
-	var school: Area3D = travel.city.get_node("新城区光华小学")
+	var school: Area3D = travel.city.get_node("星河小学")
 	var hud = current_scene.get_node("界面")
 	await travel.go(true,school.get_node("校门口"),school.name)
 	await physics_frame
 	var here := travel.where()
-	check(hud.atlas.places["光华小学"].distance_to(Vector2(here.x,here.z))<0.5,"校门地图定位")
+	check(hud.atlas.places["星河小学"].distance_to(Vector2(here.x,here.z))<0.5,"校门地图定位")
 	check(hud._find_zone(travel.player.global_position) == school.name,"校门地名")
 	var space := school.get_world_3d().direct_space_state
 	var player := travel.player
@@ -51,7 +51,7 @@ func run() -> void:
 			await walk(player,school,Vector3(block[0],y+3.6,top),z)
 			check(absf(school.to_local(player.global_position).y-y)<0.15,"下楼 %s"%level)
 		await walk(player,school,Vector3(block[0]+4.15,0.095,block[1]-1.5),block[1]-5)
-	print("光华小学测试 ", "FAIL" if failed else "PASS")
+	print("星河小学测试 ", "FAIL" if failed else "PASS")
 	player.set_physics_process(true)
 	await travel.go(false)
 	quit(int(failed))

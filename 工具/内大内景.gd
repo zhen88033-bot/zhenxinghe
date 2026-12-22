@@ -127,7 +127,7 @@ func teaching() -> void:
 	s.solid_box(-0.1,0,-24,0.1,4.1,-7,Shaper.PLASTER,IVORY)
 	s.box(-2.28,0.06,-6.88,2.28,4,-6.78,Shaper.WOOD,WALNUT)
 	signboard("求 真 务 实",0,2.36,-6.74,0.67,0,LIGHT)
-	signboard("内蒙古大学   ·   1957",0,1.49,-6.74,0.28)
+	signboard("星河大学   ·   1957",0,1.49,-6.74,0.28)
 	for k in [-1,1]:
 		plant(k*1.8,-6)
 		plant(k*4,-1.5)
@@ -170,7 +170,7 @@ func library() -> void:
 			signboard(["文学","历史 · 地理","蒙古学文献","语言文字","自然科学","艺术"][row],0,2.32,0.36,0.25)
 			s.pop()
 	s.box(-8,0,-30.8,8,5.5,-30.6,Shaper.WOOD,WALNUT)
-	signboard("内蒙古大学图书馆",0,3.2,-30.55,0.84,0,LIGHT)
+	signboard("星河大学图书馆",0,3.2,-30.55,0.84,0,LIGHT)
 
 func dining() -> void:
 	room(10,30,4.8,Color("d5cbb5"))
@@ -277,7 +277,7 @@ func sport() -> void:
 					s.pop()
 		s.pop()
 	s.box(-11,4,-41.8,11,6.6,-41.6,Shaper.PLAIN,Color("a0362c"))
-	signboard("内 蒙 古 大 学    ·    南 校 区 体 育 馆",0,5.3,-41.5,1.05)
+	signboard("星 河 大 学    ·    南 校 区 体 育 馆",0,5.3,-41.5,1.05)
 
 func net(x: float,z: float,r: float,h: float) -> void:
 	s.at(x,0,z)

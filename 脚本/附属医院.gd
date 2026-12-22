@@ -95,7 +95,7 @@ func _building() -> void:
 	for i in range(-3,4):
 		s.box(i*1.5-.1,8,6.1,i*1.5+.1,31,6.4,Shaper.METAL,WHITE)
 	s.box(-14,31,6,14,34,6.35,Shaper.PAINT,BLUE)
-	_sign(0,32.5,6.4,"内 蒙 古 医 科 大 学 附 属 医 院",1.35,WHITE)
+	_sign(0,32.5,6.4,"云 岫 医 科 大 学 附 属 医 院",1.35,WHITE)
 	s.box(-10,3.25,10,10,3.75,14,Shaper.METAL,GREEN)
 	_sign(0,3.5,14.04,"门 诊 大 厅     OUTPATIENT",.32)
 	for side in [-1,1]:

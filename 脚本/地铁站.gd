@@ -166,8 +166,8 @@ func configure(title: String, line: int, toward: String) -> void:
 	var palettes := [["317b98","154861","58aa98"],["efb879","803d40","bc644b"],["444070","21233f","8275ad"],["badce2","3d6584","eef9fd"]]
 	var theme := title.hash()%4
 	if title in ["新华广场","呼和浩特站","呼和浩特东站"]: theme = 1
-	elif title in ["北山公园","成吉思汗公园","公主府","内大南校区"]: theme = 0
-	elif title in ["艺术学院","内蒙古大剧院","内蒙古展览馆"]: theme = 2
+	elif title in ["北山公园","成吉思汗公园","公主府","星河大学南校区"]: theme = 0
+	elif title in ["澄光艺术学院","内蒙古大剧院","内蒙古展览馆"]: theme = 2
 	elif elevated: theme = 3
 	for i in 3:
 		for piece in murals[i]:

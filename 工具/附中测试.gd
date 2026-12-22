@@ -19,12 +19,12 @@ func run() -> void:
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("远行")
-	var school: Area3D = travel.city.get_node("内蒙古师范大学附属中学")
+	var school: Area3D = travel.city.get_node("星河高级中学")
 	var player := travel.player
 	var atlas = current_scene.get_node("界面").atlas
 	atlas.update_map(1,true)
-	atlas._action("附中")
-	check(atlas.destination == "附中" and atlas.path.size()>100, "从村里导航到附中")
+	atlas._action("星河高级中学")
+	check(atlas.destination == "星河高级中学" and atlas.path.size()>100, "从村里导航到星河高级中学")
 	atlas.clear()
 	var start := player.global_position
 	var key := InputEventKey.new()
@@ -37,7 +37,7 @@ func run() -> void:
 	check(travel.in_city and local.distance_to(Vector3(218, 0, -14)) < 0.5, "B 键落在校门外 %s" % local)
 	check(current_scene.get_node("界面")._find_zone(player.global_position) == school.name, "校门显示地名")
 	var here := travel.where()
-	check(atlas.shortcuts["附中"].distance_to(Vector2(here.x, here.z)) < 0.5, "地图上的附中就在校门口")
+	check(atlas.shortcuts["星河高级中学"].distance_to(Vector2(here.x, here.z)) < 0.5, "地图上的星河高级中学就在校门口")
 	check(school.has_node("教学楼/5层") and school.has_node("南教学楼/5层"), "两栋楼已生成")
 	var space := school.get_world_3d().direct_space_state
 	for floor_index in 5:
@@ -53,7 +53,7 @@ func run() -> void:
 	player.set_physics_process(true)
 	await travel.go(false)
 	check(not travel.in_city and player.global_position.distance_to(start) < 0.6, "回到村里原处")
-	print("附中测试失败数 ", failures)
+	print("星河高级中学测试失败数 ", failures)
 	unload_current_scene()
 	for i in 30: await process_frame
 	quit(int(failures > 0))

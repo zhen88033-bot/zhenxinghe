@@ -40,10 +40,10 @@ func run() -> void:
 	travel.day_night.running = false
 	travel.arrange(true)
 	check(_crossing_covers(),"斑马线横跨双向车道")
-	for school in ["十九中","附中","内大北门"]:
+	for school in ["星河中学","星河高级中学","星河大学北门"]:
 		visit(school,7.5)
 		check(count("上学")==6 and count("看门")==1,school+" 早读")
-		var student = life.get_node(["许晴","孟晴","苏晴"][["十九中","附中","内大北门"].find(school)])
+		var student = life.get_node(["许晴","孟晴","苏晴"][["星河中学","星河高级中学","星河大学北门"].find(school)])
 		var before: Vector3 = student.position
 		life.tick(0.5,travel.where(),true)
 		var step: Vector3 = student.position-before

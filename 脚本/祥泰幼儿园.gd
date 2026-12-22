@@ -42,7 +42,7 @@ func _gate_fence(s: Shaper) -> void:
 			var b := Vector2.from_angle(PI*(j+1)/20)*r
 			s.tube(Vector3(a.x,3.5+a.y,0),Vector3(b.x,3.5+b.y,0),0.105,0.105,8,Shaper.PLAIN,PAINT[3-i])
 	s.pop()
-	_label(self,Vector3(-0.46,3.09,0),"祥 泰 幼 儿 园",0.56,-PI/2)
+	_label(self,Vector3(-0.46,3.09,0),"星 河 幼 儿 园",0.56,-PI/2)
 	_light(self,Vector3(-1,3,0),6)
 
 func _classroom(s: Shaper, x: float, i: int) -> void:
