@@ -387,6 +387,7 @@ func _solidify(b: Bus) -> void:
 	b.solid = StaticBody3D.new()
 	b.solid.collision_layer = 1
 	b.solid.collision_mask = 0
+	b.solid.add_to_group(DriveVehicle.MOVING)
 	var add := func(at: Vector3, size: Vector3) -> CollisionShape3D:
 		var node := CollisionShape3D.new()
 		var box := BoxShape3D.new()
