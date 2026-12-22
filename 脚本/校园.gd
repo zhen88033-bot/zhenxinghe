@@ -62,6 +62,7 @@ func _lamp(s: Shaper, x: float, y: float, z: float) -> void:
 	s.quad(Vector3(x-0.66, y, z-0.11), Vector3(x+0.66, y, z-0.11), Vector3(x+0.66, y, z+0.11), Vector3(x-0.66, y, z+0.11), Vector3.DOWN, Shaper.GLOW, WHITE, PackedVector2Array([Vector2.ONE, Vector2.ONE, Vector2.ONE, Vector2.ONE]))
 
 var facade_color := PANEL
+var primary_desks := false
 var lined := false  ## 外墙内侧刷白，不露外墙色
 
 func _facade(s: Shaper, w: float, door: bool) -> void:
@@ -225,9 +226,14 @@ func _room(w: float, d: float, kind: String) -> Node3D:
 		s.box(-r+0.16, 2.93, mid-0.012, -r+0.17, 3.12, mid+0.012, Shaper.PLAIN, FRAME)
 		s.box(-r+0.16, 2.93, mid, -r+0.17, 2.95, mid+0.13, Shaper.PLAIN, FRAME)
 		s.box(-r+0.19, 0.91, mid+1, -r+0.27, 0.97, mid+1.18, Shaper.WOOD, OAK)
-		for row in floori((w-4.5)/1.3)+1:
-			for col in 3:
-				_desk(s, -r+2.55+row*1.3, mid+(col-1)*2.65, kind)
+		if primary_desks and kind == "教室":
+			for row in 5:
+				for col in 5:
+					_desk(s,-r+2.55+row*1.3,mid+(col-2)*2.02,kind)
+		else:
+			for row in floori((w-4.5)/1.3)+1:
+				for col in 3:
+					_desk(s, -r+2.55+row*1.3, mid+(col-1)*2.65, kind)
 	var node := s.build(kind)
 	node.visibility_range_end = 75
 	_light(node, Vector3(0, 2.85, mid), 6.5)
