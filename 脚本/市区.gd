@@ -44,6 +44,41 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 				if not taken.call(Vector3(b[i], 0, b[i + 1])): keep.append_array(b.slice(i, i + 7))
 			if keep.size() != b.size(): boxes[c] = keep
 
+var _props := {}      # 小格 -> [[批量, 第几个, 位置], …]，只收行道树和路灯
+var _listed := {}     # 已经收过的批量
+
+## 行道树和路灯是沿单条路撒的，撒到路口铺面上的收走。area 是一圈市区坐标
+func clear_props(area: PackedVector2Array) -> void:
+	var rect := Rect2(area[0],Vector2.ZERO)
+	for p in area: rect = rect.expand(p)
+	for group in ["树","路灯"]:
+		if not has_node(group): continue
+		for mi: MultiMeshInstance3D in get_node(group).get_children():
+			if _listed.has(mi): continue
+			var box := mi.transform * mi.multimesh.custom_aabb
+			if not Rect2(box.position.x,box.position.z,box.size.x,box.size.z).intersects(rect): continue
+			_listed[mi] = true
+			for i in mi.multimesh.instance_count:
+				var o := mi.transform * mi.multimesh.get_instance_transform(i).origin
+				_props.get_or_add(Vector2i((Vector2(o.x,o.z)/CELL).floor()),[]).append([mi.multimesh,i,Vector2(o.x,o.z)])
+	var gone := []
+	var shown := false
+	for x in range(floori(rect.position.x/CELL),floori(rect.end.x/CELL)+1):
+		for z in range(floori(rect.position.y/CELL),floori(rect.end.y/CELL)+1):
+			var c := Vector2i(x,z)
+			for q in _props.get(c,[]):
+				if not Geometry2D.is_point_in_polygon(q[2],area): continue
+				gone.append([q,c])
+				if _details.live.has(c): shown = true
+	if gone.is_empty(): return
+	if shown: _details.reset()  # 换成近景的树先还回来，免得走远后又冒出来
+	for q in gone:
+		var mm: MultiMesh = q[0][0]
+		var i: int = q[0][1]
+		mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*0.001),mm.get_instance_transform(i).origin+Vector3.DOWN*50))
+		if _details.cells.has(q[1]): _details.cells[q[1]] = _details.cells[q[1]].filter(func(v: Array) -> bool: return v[3]!=mm or v[4]!=i)
+		_props[q[1]].erase(q[0])
+
 ## 脚本/远行.gd 每个物理帧告诉它人在哪
 func follow(p: Vector3) -> void:
 	var q := to_local(p)

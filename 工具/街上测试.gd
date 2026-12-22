@@ -1,4 +1,5 @@
 extends SceneTree
+const Riding := preload("res://脚本/骑行造型.gd")
 var failed := false
 
 func _initialize() -> void:
@@ -15,25 +16,28 @@ func sample(flow, label: String) -> void:
 	flow.rng.seed = 728
 	flow.last = Vector2.INF
 	flow._physics_process(0.05)
-	for pool in [flow.cars,flow.people]:
+	for pool in [flow.cars,flow.riders,flow.people]:
 		var count := 0
 		var moving := 0
 		for a in pool:
 			if not a.visible: continue
 			count += 1
 			var before: Vector3 = a.position
-			flow._advance(a,0.1,flow.world.where())
+			for i in 4: flow._advance(a,0.1,flow.world.where()+Vector3.UP*50)
 			if a.visible and a.position.distance_to(before) > 0.05: moving += 1
-		check(count >= 2 and moving >= 2,label+(" 行人" if pool[0].foot else " 车辆")+" %d/%d" % [moving,count])
+		# 村里没有骑车上路的也算正常。
+		if pool==flow.riders and count==0 and label=="布袋沟": continue
+		check(count >= 2 and moving >= 2,label+(" 行人" if pool[0].foot else " 骑车的" if pool==flow.riders else " 车辆")+" %d/%d" % [moving,count])
 	for i in 400:
 		flow._physics_process(0.05)
-		for car in flow.cars:
+		for car in flow.cars+flow.riders:
 			if car.visible and not flow._allowed(car.edge,false):
 				check(false,"禁止逆行")
 				return
 	for car in flow.cars:
-		if not car.visible: continue
+		if not car.visible or not car.turn.is_empty(): continue
 		car.speed = 0
+		car.waited = 0
 		var angle: float = car.phase
 		var before: Vector3 = car.position
 		flow._advance(car,0.1,before-car.basis.z*3)
@@ -45,79 +49,99 @@ func sample(flow, label: String) -> void:
 		return
 	check(false,label+" 持续车流")
 
-func intersections(flow) -> void:
-	for a in flow.cars+flow.people: a.hide()
-	var car = flow.cars[0]
+# 找一条够长、尽头有红绿灯的宽路，把车摆在离停止线 gap 米的地方。
+func line_up(flow, car, gap: float) -> Dictionary:
+	for a in flow.cars+flow.riders+flow.people: flow._drop(a)
+	var best := INF
 	var e := -1
 	for i in flow.net.edges.size():
-		if flow.net.widths[i>>1]<13 or not flow._allowed(i,false): continue
-		if flow._start(i).distance_to(flow._start(i^1))<36 or flow.signal_phase(i)<0: continue
+		if flow.net.widths[i>>1]<11 or not flow._allowed(i,false) or not flow._fits(car,i): continue
+		var dist: float = flow._start(i^1).distance_to(flow.streets.base)
+		if dist>=best or flow.signal_phase(i)<0 or flow.cross.entries[i].along<30: continue
+		best = dist
 		e = i
-		break
-	check(e>=0,"找到宽路信号灯")
-	if e<0: return
-	var length: float = flow._start(e).distance_to(flow._start(e^1))
+	if e<0: return {}
+	var q: Dictionary = flow.cross.entries[e]
 	car.edge = e
-	car.outer = false
+	car.lane = 1
+	car.plan = {}
+	car.waited = 0
 	car.cooldown = 0
-	car.along = length-13
+	car.along = q.along-car.half-gap
 	car.speed = 9
-	car.offset = flow._lane(e,false).normalized()*1.7
+	car.offset = Vector2.ZERO
 	flow._place(car,0)
 	car.show()
+	return q
+
+func intersections(flow) -> void:
+	var car = flow.cars[0]
+	var q := line_up(flow,car,12)
+	check(not q.is_empty(),"找到宽路信号灯")
+	if q.is_empty(): return
+	var e: int = car.edge
 	var outside: Vector3 = car.position+Vector3.UP*100
-	while flow.signal_phase(e)!=2: flow.clock += 1
-	flow.signals([e>>1] as Array[int],flow._start(e^1))
+	flow.cross.set_green(q.j,1-q.arm.group)
+	check(flow.signal_phase(e)==2,"另一条路放行时这边是红灯")
 	check(flow.stop_distance(car.position,-car.basis.z,5)<10,"乘车视角同向红灯")
-	for i in 180: flow._advance(car,1.0/60,outside)
-	check(car.edge==e and car.along<length-4.4 and car.speed<0.1,"红灯前停车")
-	while flow.signal_phase(e)!=0: flow.clock += 1
-	flow._advance(car,0.1,outside)
+	for i in 180:
+		flow._index()
+		flow._advance(car,1.0/60,outside)
+	var gap: float = q.along-car.along-car.half
+	check(car.edge==e and gap>0 and gap<1 and car.speed<0.1,"红灯停在停止线后 %.2f 米" % gap)
+	flow.cross.set_green(q.j,q.arm.group)
+	for i in 20: flow._advance(car,0.02,outside)
 	check(car.speed>0,"绿灯起步")
-	car.along = 2
-	flow._place(car,0)
+	var crossed := false
+	for i in 900:
+		flow._index()
+		flow._advance(car,1.0/60,outside)
+		if not car.turn.is_empty(): crossed = true
+		if crossed and car.turn.is_empty(): break
+	check(crossed and car.turn.is_empty() and car.edge!=e,"沿弯道走出路口")
+	q = line_up(flow,car,flow.cross.entries[e].along-car.half*2-1)
 	var blocker = flow.cars[1]
-	blocker.position = car.position-car.basis.z*12
+	blocker.edge = car.edge
+	blocker.lane = 1
+	blocker.speed = 0
+	blocker.position = car.position-car.basis.z*9
+	car.pace = 1.0  # 车速各有快慢，固定下来才知道多近该变道
 	blocker.show()
-	var adjacent = flow.cars[2]
-	adjacent.position = car.position+car.basis.x*3.2
-	adjacent.show()
+	var sides := [flow.cars[2],flow.cars[3]]
+	for k in 2:
+		sides[k].edge = car.edge
+		sides[k].lane = k*2
+		sides[k].rotation = car.rotation
+		sides[k].position = car.position+car.basis.x*3.2*(k*2-1)
+		sides[k].show()
+	flow._index()
 	flow._advance(car,0.1,outside)
-	check(not car.outer,"侧方有车不变道")
-	adjacent.hide()
+	check(car.lane==1,"两侧有车不变道")
+	for a in sides: a.hide()
+	flow._index()
 	flow._advance(car,0.1,outside)
-	check(car.outer and car.cooldown>0,"宽路检查空隙后变道")
+	check(car.lane!=1 and car.cooldown>0,"宽路检查空隙后变道")
 
 # 车流里混着面包车、公交和骑手；长车停线时车头不越线；结伴的行人贴着同伴走。
 func variety(flow) -> void:
 	var kinds := {}
-	for a in flow.cars: kinds[a.kind] = true
+	for a in flow.cars+flow.riders: kinds[a.kind] = true
 	check(kinds.has("van") and kinds.has("bus") and kinds.has("rider"),"车型齐全 %s" % [kinds.keys()])
 	var bus = null
 	for a in flow.cars:
-		a.hide()
 		if a.kind == "bus" and not bus: bus = a
-	var e := -1
-	for i in flow.net.edges.size():
-		if flow.net.widths[i>>1]<13 or not flow._fits(bus,i): continue
-		if flow._start(i).distance_to(flow._start(i^1))<40 or flow.signal_phase(i)<0: continue
-		e = i
-		break
-	if e >= 0:
-		var length: float = flow._start(e).distance_to(flow._start(e^1))
-		bus.edge = e
-		bus.outer = false
-		bus.along = length-20
-		bus.speed = 8
-		bus.offset = flow._lane(e,false).normalized()*1.7
+	var q := line_up(flow,bus,14)
+	if not q.is_empty():
 		var initial: float = bus.phase
-		flow._place(bus,0.48)
+		flow._place(bus,bus.radius)
 		check(is_equal_approx(bus.phase,fposmod(initial+1.0,TAU)),"公交轮毂按路程转动")
-		bus.show()
-		while flow.signal_phase(e)!=2: flow.clock += 1
+		flow.cross.set_green(q.j,1-q.arm.group)
 		for i in 240: flow._advance(bus,1.0/60,bus.position+Vector3.UP*100)
-		check(bus.edge==e and bus.along+bus.half<length-2.5 and bus.speed<0.1,"公交车头停在线前")
+		check(bus.turn.is_empty() and bus.along+bus.half<q.along and bus.speed<0.1,"公交车头停在线前")
 		bus.hide()
+	var turned: float = flow.riders[1].limbs[0].get_meta("turn")
+	Riding.pedal(flow.riders[1].limbs,0.5)
+	check(flow.riders[1].limbs[0].get_meta("turn")!=turned,"自行车蹬得动")
 	flow.timer = 0
 	flow._physics_process(0.05)
 	var lead = null

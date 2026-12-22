@@ -710,20 +710,21 @@ func run() -> void:
 	var edge: int = daily.edge
 	check(edge>=0,"附近有斑马线")
 	if edge>=0:
-		var center: Vector2 = flow._start(edge^1)-flow._direction(edge)*11
-		var across: Vector2 = flow._direction(edge).orthogonal()
+		var stripes: Dictionary = flow.cross.crosswalk(edge)
+		var center: Vector2 = stripes.center
+		var across: Vector2 = stripes.across
 		across *= signf(across.dot(routine.gate_pos(flow)-center))
-		var local:Vector2=center-across*(flow.net.widths[edge>>1]*.5+1.6)-flow.streets.base
+		var local:Vector2=center-across*(stripes.half+1.6)-flow.streets.base
 		p.global_position=ui.travel.city.to_global(Vector3(local.x,.35,local.y))
 		await frames(8)
 		check(flow.streets.lights.has(edge),"步行到有倒计时信号的斑马线")
 		var light: Dictionary = flow.streets.lights[edge]
 		var start: Vector3 = p.global_position
-		flow.streets.elapsed = light.axis*24
+		flow.cross.set_green(light.j,light.arm.group)
 		routine.check_walk(daily)
 		check(routine.hint.contains("红灯"), "机动车放行时提示行人等灯")
-		flow.streets.elapsed += 28
-		for car in flow.cars: car.hide()
+		flow.cross.set_green(light.j,1-light.arm.group)
+		for car in flow.cars+flow.riders: car.hide()
 		var passing = flow.cars[0]
 		passing.position = Vector3(center.x,0,center.y)
 		passing.show()
@@ -732,7 +733,7 @@ func run() -> void:
 		passing.hide()
 		routine.check_walk(daily)
 		check(routine.hint.contains("绿灯"), "机动车停稳后允许过街")
-		p.global_position += Vector3(across.x,0,across.y)*(flow.net.widths[edge>>1]/2+1.6)
+		p.global_position += Vector3(across.x,0,across.y)*(stripes.half+1.6)
 		routine.check_walk(daily)
 		p.global_position += p.global_position-start
 		routine.check_walk(daily)

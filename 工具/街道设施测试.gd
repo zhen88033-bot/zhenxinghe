@@ -26,23 +26,26 @@ func run() -> void:
 	if not streets.lights.is_empty():
 		var e: int = streets.lights.keys()[0]
 		var l: Dictionary = streets.lights[e]
-		for pool in [flow.people,flow.cars]:
-			for a in pool: a.hide()
+		for pool in [flow.people,flow.cars,flow.riders]:
+			for a in pool: flow._drop(a)
 		var car = flow.cars[0]
 		car.edge = e
-		car.along = maxf(0,l.line-6)
+		car.lane = 1
+		car.plan = {}
+		car.waited = 0
+		car.along = maxf(0,l.line-car.half-6)
 		car.speed = 8
-		car.offset = flow._lane(e,false)
+		car.offset = Vector2.ZERO
 		flow._place(car,0)
 		car.show()
-		streets.elapsed = 24 if l.axis==0 else 0
+		flow.cross.set_green(l.j,1-l.arm.group)
 		streets._tick()
 		for i in 90: flow._advance(car,0.05,Vector3.UP*50)
-		check(car.edge==e and absf(car.along-l.line)<0.7 and car.speed<0.1 and l.timer.text=="24","红灯停在线前")
-		streets.elapsed += 24
+		check(car.edge==e and car.along+car.half<l.line and car.along+car.half>l.line-1 and car.speed<0.1 and l.timer.text=="%02d" % (flow.cross.cycle(l.j)/2),"红灯停在线前 "+l.timer.text)
+		flow.cross.set_green(l.j,l.arm.group)
 		streets._tick()
-		for i in 30: flow._advance(car,0.05,Vector3.UP*50)
-		check(car.along>l.line and l.timer.text=="21","绿灯起步")
+		for i in 60: flow._advance(car,0.05,Vector3.UP*50)
+		check((not car.turn.is_empty() or car.edge!=e) and l.timer.text==("24" if l.j.big else "21"),"绿灯起步")
 	if "--preview" in OS.get_cmdline_user_args():
 		current_scene.get_node("界面").hide()
 		var cam := Camera3D.new()
@@ -87,6 +90,7 @@ func run() -> void:
 	check(details.live.is_empty() and details.cells.is_empty(),"离城回收近景")
 	check(details._hidden.is_empty() and swapped.all(func(q: Array) -> bool: return q[0].get_instance_transform(q[1]).is_equal_approx(q[2])),"远处的树还回去 %d" % swapped.size())
 	check(streets.active.is_empty() and streets.lights.is_empty(),"离城卸载")
+	check(streets.crossings.is_empty() and streets.heads.is_empty(),"离城收走路口")
 	await process_frame
 	unload_current_scene()
 	await create_timer(0.5).timeout
