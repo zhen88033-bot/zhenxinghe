@@ -584,6 +584,10 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
+	if kinder.enabled and kinder.holding and code in ["回家","过日子","医院","上学"]:
+		close()
+		hud.say("放学后到园门口和家长一起走",3)
+		return
 	if page == "上学日" and code.begins_with("学"):
 		schoolday.act(code.substr(1))
 		return
