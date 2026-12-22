@@ -7,13 +7,13 @@ func _ready() -> void:
 	var city := get_parent() as City
 	city.clear_site(transform.translated_local(Vector3(18,0,0)), Vector2(36,32))
 	var s := Shaper.new(37)
-	s.solid_box(0,-0.12,-16,36,0.06,16,Shaper.PAVE,Color("a4bc99"))
-	s.solid_box(-6,-0.1,-2,35,0.08,2,Shaper.PAVE,Color("dbc5a5"))
+	s.solid_box(0,-0.12,-16,36,0.06,16,Shaper.SLAB,Color("a4bc99"))
+	s.solid_box(-6,-0.1,-2,35,0.08,2,Shaper.SLAB,Color("dbc5a5"))
 	_wall(s,0,-16,36,-16)
 	_wall(s,36,-16,36,16)
 	_wall(s,36,16,0,16)
 	_gate_fence(s)
-	s.solid_box(3,0.06,-14,33,0.1,-2,Shaper.PAVE,TILE)
+	s.solid_box(3,0.06,-14,33,0.1,-2,Shaper.SLAB,TILE)
 	s.solid_box(3,3.75,-14,33,4,-3,Shaper.PLAIN,WHITE)
 	for x in [3,13,23,33]:
 		s.solid_box(x-0.1,0.1,-14,x+0.1,3.75,-4,Shaper.PLASTER,CREAM)
@@ -77,7 +77,7 @@ func _classroom(s: Shaper, x: float, i: int) -> void:
 	_light(self,Vector3(x,3.2,-9),9)
 
 func _play(s: Shaper) -> void:
-	s.box(4,0.06,4,32,0.075,14,Shaper.PLAIN,Color("649e96"))
+	s.box(4,0.06,4,32,0.075,14,Shaper.TRACK,Color("649e96"))
 	for i in 10:
 		var x := 6.0+floorf(i/3.0)*2+minf(i%3,1)
 		var z := 9.0 if i%3 == 0 else (8.53 if i%3 == 1 else 9.47)

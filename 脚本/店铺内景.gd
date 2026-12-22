@@ -196,7 +196,7 @@ func forecourt(room: Node3D) -> void:
 	s.solid_box(-11,5,7,11,5.9,15,Shaper.PAINT,Color("23659c"))
 	s.box(-11.05,5.05,6.95,11.05,5.3,15.05,Shaper.PAINT,Color("f2f0de"))
 	for x: float in [-7.0,0,7.0]: s.box(x-0.6,4.95,10,x+0.6,5,12,Shaper.GLOW,Color("fff6df"))
-	s.box(-11,0.0,5.6,11,0.03,30,Shaper.PAVE,Color("6b6c6e"))
+	s.box(-11,0.0,5.6,11,0.03,30,Shaper.SLAB,Color("6b6c6e"))
 	var mi := s.build("加油站罩棚")
 	room.add_child(mi)
 	sign_text(room,Vector3(0,5.45,15.1),"新 华 加 油 站",0.012)
