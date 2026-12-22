@@ -5,6 +5,7 @@ extends SceneTree
 ## 「家里/第几份/共几份」：每种家庭投胎一次，在自家客厅里拍爸妈。
 ## 「名册」：每种职业各一个，排在一起拍正面；「近看」：拍几张脸和侧背面。
 ## 「抱孩子」：抱着看城市、逗着叫人、扶着学走路，再拍两个说话时的动作。
+## 「过日子」：照作息找到吃饭、看电视、做饭、睡觉的钟点，各拍一张。
 ## 末尾再写一个词当文件名前缀，例如 改前。
 const Story := preload("res://脚本/人生档案.gd")
 const Place := preload("res://脚本/落户.gd")
@@ -26,7 +27,7 @@ func run() -> void:
 	var want := OS.get_cmdline_user_args()
 	if want.size() > 1: prefix = want[1] + "·"
 	var what: String = want[0] if want else "名册"
-	if what == "抱孩子": await cradle()
+	if what in ["抱孩子", "过日子"]: await cradle(what)
 	elif what.begins_with("家里"):
 		await homes(int(what.get_slice("/", 1)), maxi(1, int(what.get_slice("/", 2))) if what.contains("/") else 1)
 	else:
@@ -35,7 +36,7 @@ func run() -> void:
 
 # ───────── 自家客厅 ─────────
 
-func cradle() -> void:
+func cradle(what: String) -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"): return
 	change_scene_to_file("res://场景/主场景.tscn")
 	for i in 30: await physics_frame
@@ -56,6 +57,40 @@ func cradle() -> void:
 	life._restored()
 	await world.go(true, world.birth_home.entry)
 	for i in 30: await physics_frame
+	if what == "过日子":
+		st.born -= int(8 * 365.25)
+		life._restored()
+		ui.hide()
+		var room := world.birth_home
+		var cam := Camera3D.new()
+		room.add_child(cam)
+		cam.fov = 60
+		for act in ["吃饭", "看电视", "做饭", "睡觉"]:
+			for half in 288:
+				var q = life.household.people.filter(func(x): return life.household.present(x) and life.household.Plan.act_at(x.plan, half / 12.0) == act)
+				if q.is_empty(): continue
+				world.day_night.hour = half / 12.0 - (.01 if act == "上班" else 0.0)
+				for i in (30 if act != "上班" else 75): await process_frame
+				if act == "上班":
+					world.day_night.hour += .02
+					for i in 90: await process_frame
+				var a: Node3D = q[0].actor
+				print(act, " ", half / 12.0, " ", a.position, " ", a.visible)
+				var front := -a.basis.z.normalized()
+				if act == "睡觉": front = Vector3(1, .5, .7).normalized()
+				cam.position = a.position + front * 1.7 + a.basis.x.normalized() * .6 + Vector3.UP * (1.35 if act != "睡觉" else .8)
+				cam.look_at(a.global_position + Vector3.UP * (.95 if act != "睡觉" else .2))
+				if act == "做饭":
+					cam.position = a.position - front * 1.0 + a.basis.x.normalized() * .55 + Vector3.UP * 1.6
+					cam.look_at(a.global_position + room.global_basis * front * .3 + Vector3.UP * 1.1)
+				elif act == "睡觉":
+					var middle := a.position + a.basis.y.normalized() * 1.1
+					cam.position = middle + Vector3.UP * 1.5 - a.basis.y.normalized() * .7
+					cam.look_at(room.to_global(middle))
+				cam.make_current()
+				await shot("过日子·" + act)
+				break
+		return
 	life.childhood.begin("妈妈")
 	for scene in ["看城市", "叫人", "学走路"]:
 		life.childhood.switch_to(scene)
@@ -65,10 +100,10 @@ func cradle() -> void:
 	life.close()
 	for i in 20: await physics_frame
 	ui.hide()
-	for what in ["数落", "欢呼", "叹气"]:
-		life.home_scenes.gesture(what, 1 if what == "数落" else 0)
+	for move in ["数落", "欢呼", "叹气"]:
+		life.home_scenes.gesture(move, 1 if move == "数落" else 0)
 		for i in 40: await process_frame
-		await shot("动作·" + what)
+		await shot("动作·" + move)
 
 ## 每种家庭找一个爸妈都在家的投胎；留守的拍孩子上初中、爸妈回来以后
 func homes(part: int, of: int) -> void:
@@ -100,6 +135,13 @@ func homes(part: int, of: int) -> void:
 		var room := world.birth_home
 		await world.go(true, room.entry)
 		for i in 30: await physics_frame
+		life.household.set_process(false)  # 作息先停下，站到窗前拍合影
+		for i in 2:
+			var f: Node3D = life.family[i]
+			f.visible = Story.at_home(st, i)
+			f.position = [Vector3(-.68, .02, 1.7), Vector3(.68, .02, 1.9)][i]
+			f.pose(PI * [1.09, .91][i], 0, 0, false, false)
+			f.wear(true)
 		var cam := Camera3D.new()
 		room.add_child(cam)
 		cam.fov = 44

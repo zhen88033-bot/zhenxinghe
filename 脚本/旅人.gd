@@ -14,6 +14,8 @@ var pants := Color("243149")
 var gear := true  ## 背包和围巾
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
 var shoulder := .247
+var hair_and_hat: MeshInstance3D
+var _heads := []
 var skirts: Array[MeshInstance3D] = []  # 整幅的裙子，和蹲下时换上的两片
 var body := Node3D.new()
 var props := preload("res://脚本/生活道具.gd").new()
@@ -107,7 +109,8 @@ func _dress() -> void:
 	head.position = NECK+Vector3.UP*.018
 	head.scale = Vector3.ONE*(.9 if look.woman else .92)
 	var m := _tailor()
-	_part(head,m.face)
+	hair_and_hat = _part(head,m.face)
+	_heads = [m.bare,m.face]
 	tail = _part(body,null)
 	_part(body,m.garment)
 	if look.legs == "裙": skirts.append(_part(body,m.skirt))
@@ -138,13 +141,17 @@ func _tailor() -> Dictionary:
 	if _wardrobe.has(key): return _wardrobe[key]
 	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
 	var made := {"palms":[]}
-	var face := Kin.new(look)
-	face.push(Transform3D(Basis.IDENTITY,-NECK))
-	face.skull()
-	face.hairdo()
-	if look.hat: face.headwear()
-	face.pop()
-	made.face = face.mesh()
+	var bare := look.duplicate()
+	bare.hat = ""
+	for l in ([bare,look] if look.hat else [look]):
+		var face := Kin.new(l)
+		face.push(Transform3D(Basis.IDENTITY,-NECK))
+		face.skull()
+		face.hairdo()
+		if l.hat: face.headwear()
+		face.pop()
+		made["face" if l == look else "bare"] = face.mesh()
+	if not made.has("bare"): made.bare = made.face
 	for part in ["garment","thigh","calf","shoe","eyeball"]:
 		var f := Kin.new(look)
 		f.call(part)
@@ -164,6 +171,10 @@ func _tailor() -> Dictionary:
 			made["split" if split else "skirt"] = f.mesh()
 	_wardrobe[key] = made
 	return made
+
+## 戴上或摘下帽子
+func wear(on: bool) -> void:
+	if _heads: hair_and_hat.mesh = _heads[int(on)]
 
 ## 站着没事时的样子：爱花草的双手叠在身前，好客的叉着腰招呼人，爱读书的背着手，爱整洁的站得笔直
 func rest(time: float) -> void:
@@ -218,13 +229,16 @@ func reset_pose(first: bool) -> void:
 func expression(openness: float) -> void:
 	for eye in eyes: eye.scale.y = lerpf(.004,.031,clampf(openness,0,1))
 
+func _fold(bent: bool) -> void:
+	for i in skirts.size(): skirts[i].visible = (i == 0) != bent
+
 func squat(angle: float) -> void:
-	for i in skirts.size(): skirts[i].visible = (i == 0) == (angle < .3)
+	_fold(angle > .3)
 	for i in 2:
 		legs[i].rotation.x = angle
 		knees[i].rotation.x = -angle*2
 		boots[i].rotation.x = angle
-	position.y = -(HIP.y-Gait.ANKLE)*(1-cos(angle))
+	position.y = -(HIP.y-Gait.ANKLE)*(1-cos(angle))*scale.y
 
 func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, carry := false, weak := false, first := false, motion := Vector3.ZERO) -> void:
 	reset_pose(first)
@@ -270,6 +284,7 @@ func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, 
 func sit(yaw: float, lean := 0.0, hand := -1) -> void:
 	reset_pose(false)
 	rotation = Vector3(0,yaw,0)
+	_fold(true)
 	for i in 2:
 		legs[i].rotation.x = PI/2
 		knees[i].rotation.x = -PI/2

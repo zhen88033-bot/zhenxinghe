@@ -896,7 +896,7 @@ func thigh() -> void:
 ## 站着时裙子是整幅的，挂在身上；蹲下时换成跟着两条大腿走的两片
 func skirt(split: bool) -> void:
 	var c: Color = look.skirt
-	var rows := [[-.4, .142, .15, 0], [-.3, .136, .145, 0], [-.12, .118, .132, 0], [.03, .095, .12, 0]]
+	var rows := [[-.37, .09, .1, 0], [-.3, .093, .104, 0], [-.12, .1, .114, 0], [.03, .095, .12, 0]]
 	if not split:
 		var hip := at_y(trunk, .8)
 		rows = [[.44, hip.x * 1.2, hip.y * 1.36, 0], [.56, hip.x * 1.13, hip.y * 1.24, 0], [.7, hip.x * 1.05, hip.y * 1.1, 0]]
@@ -909,7 +909,7 @@ func skirt(split: bool) -> void:
 		for i in 60: line.append(spot(rows, i * TAU / 60, y, 0.0 if split else .006 * sin(i * TAU / 60 * 15) * smoothstep(.74, .46, y)))
 		out.append(line)
 	sheet(out, c, CLOTH, true)
-	shell(rows, rows[0][0], rows[0][0] + .02, .008, c.darkened(.18), CLOTH)
+	shell(rows, rows[0][0], rows[0][0] + .02, .002 if split else .008, c.darkened(.18), CLOTH)
 
 func calf() -> void:
 	var c: Color = look.pants

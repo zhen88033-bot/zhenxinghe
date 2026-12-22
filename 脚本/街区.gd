@@ -11,6 +11,7 @@ const DEST := {
 	"青城公园": Vector2(-229,1360), "大黑河骑行道": Vector2(362,9874),
 	"大青山观景台": Vector2(-2500,-9000)
 }
+const Trees := preload("res://脚本/树木.gd")
 const GLASS := Color("385968")
 const IVORY := Color("e1d9c9")
 const GOLD := Color("f6cc83")
@@ -127,12 +128,19 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 				for k in range(-int(w)+10,int(w)-8,24):
 					_sign(["咖啡","书店","焙子","茶饮","服饰"][absi(k/24)%5],k,3.9,0.4,0.85)
 		else:
-			for y in range(3,int(top),4):
-				s.box(-w,y,0,w,y+0.55,0.21,Shaper.METAL,Color("8b969c"))
-			for k in range(1,int(w*2),8):
-				s.box(k-w,0,0,k-w+0.4,top,0.3,Shaper.METAL,IVORY)
-		s.box(-w,top-0.5,0,w,top,0.4,Shaper.METAL,IVORY)
+			for y in range(3,int(top),4):  # 层间板、中横梃
+				s.box(-w,y,0,w,y+0.55,0.21,Shaper.METAL,Color("8b969c"),{nz=null})
+				s.box(-w,y+0.55,0,w,y+0.64,0.34,Shaper.METAL,IVORY,{nz=null})
+				if y+3<top: s.box(-w,y+2.7,0,w,y+2.76,0.1,Shaper.METAL,Color("56636a"),{nz=null})
+			for k in range(1,int(w*2),2):  # 每两米一根竖梃，四根里粗一根
+				var rib := (k-1)%8==0
+				s.box(k-w,0,0,k-w+(0.4 if rib else 0.09),top,0.42 if rib else 0.16,Shaper.METAL,IVORY if rib else Color("56636a"),{nz=null})
+		for q in [[-1.1,-0.8,0.16],[-0.8,-0.4,0.3],[-0.4,0.0,0.5]]:
+			s.box(-w,top+q[0],0,w,top+q[1],q[2],Shaper.METAL,IVORY,{nz=null})
+		s.box(-w,top,-0.3,w,top+1.2,0,Shaper.PLAIN,color)
+		s.box(-w,top+1.2,-0.36,w,top+1.32,0.08,Shaper.METAL,IVORY)
 		s.pop()
+	_rooftop(p,h,color)
 	shape.backface_collision = true
 	shape.set_faces(faces)
 	var body := StaticBody3D.new()
@@ -141,6 +149,41 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	cs.shape = shape
 	body.add_child(cs)
 	group.add_child(body)
+
+# 屋顶：电梯机房、冷却塔、风管和天线，摆得下才摆
+func _rooftop(p: PackedVector2Array,h: float,color: Color) -> void:
+	var parts := preload("res://脚本/楼房细部.gd").new()
+	var bounds := Rect2(p[0],Vector2.ZERO)
+	for q in p: bounds = bounds.expand(q)
+	var fits := func(o: Vector2,r: Vector2) -> bool:
+		for c in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			if not Geometry2D.is_point_in_polygon(o+r*c,p): return false
+		return true
+	var step := maxf(16,maxf(bounds.size.x,bounds.size.y)/5)
+	var count := 0
+	for ix in range(1,int(bounds.size.x/step)+1):
+		for iz in range(1,int(bounds.size.y/step)+1):
+			var o := bounds.position+Vector2(ix,iz)*step-Vector2.ONE*step*0.3
+			if not fits.call(o,Vector2(7,6)): continue
+			count += 1
+			if count%3==1:
+				s.at(o.x,h,o.y)
+				s.box(-4.6,0,-3.4,4.6,4.2,3.4,Shaper.PLAIN,color)
+				s.box(-4.9,4.2,-3.7,4.9,4.5,3.7,Shaper.METAL,IVORY)
+				for k in 12:
+					for z in [-3.45,3.4]: s.box(-3.6,0.9+k*0.23,z,3.6,1.02+k*0.23,z+0.05,Shaper.METAL,Color("56636a"))
+				if h>60:
+					s.tube(Vector3(0,4.5,0),Vector3(0,13,0),0.16,0.05,8,Shaper.METAL,IVORY)
+					for k in 3: s.box(-0.9+k*0.2,7+k*1.6,-0.04,0.9-k*0.2,7.08+k*1.6,0.04,Shaper.METAL,IVORY)
+				s.pop()
+				continue
+			s.box(o.x-5,h+0.3,o.y+2.2,o.x+5,h+1.0,o.y+3.0,Shaper.CHROME,Color("aeb4b5"))
+			for k in 2:
+				var mi := MeshInstance3D.new()
+				mi.mesh = parts.model("冷却塔")
+				mi.position = Vector3(o.x-2+k*4,h,o.y)
+				mi.visibility_range_end = 700
+				group.add_child(mi)
 
 class Crossing extends StaticBody3D:
 	var other: Crossing
@@ -255,8 +298,7 @@ func _station(east: bool) -> void:
 			s.solid_box(-4,0,-13,4,0.48,13,Shaper.PLAIN,Color("857765"))
 			s.box(-3.7,0.48,-12.7,3.7,0.58,12.7,Shaper.PLAIN,Color("59713b"))
 			for tree in [-9,0,9]:
-				s.tube(Vector3(0,0,tree),Vector3(0,4,tree),0.24,0.17,7,Shaper.WOOD,Color("554431"))
-				s.ell(Vector3(0,5,tree),Vector3(2.4,3.5,2.4),9,6,Shaper.PLAIN,Color("486437"))
+				Trees.plant(group,s.xf*Transform3D(Basis(Vector3.UP,offset+tree),Vector3(0,0.4,tree)),900)
 			s.pop()
 		s.solid_box(side*w-1,0,-d,side*w+1,h,d,Shaper.PLAIN,IVORY)
 		for f in [-1,1]:

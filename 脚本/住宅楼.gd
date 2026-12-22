@@ -108,7 +108,6 @@ func _shell_mesh(open: bool) -> Mesh:
 		_pierced(s, -e * 0.5, -e, -0.5, 0.5, 1.0, back)
 		_pierced(s, e * 0.5, e, -0.5, 0.5, 1.0, front)
 		s.box(-0.5, 0, -0.5, 0.5, 1, 0.5, LIT, Color.WHITE, {ny = null, pz = null, nz = null})
-		s.box(-0.16, 1, -0.3, 0.16, 1.05, 0.3, LIT, Color.WHITE, {ny = null})
 	else:
 		_pierced(s, -e * 0.42, -e, -0.47, 0.47, 0.66, back)
 		_pierced(s, e * 0.42, e, -0.47, 0.47, 0.66, front)
@@ -143,10 +142,40 @@ func _facade(found: Dictionary) -> void:
 		if far: mi.visibility_range_begin = 130 + width / 2
 		else: mi.visibility_range_end = 130 + width / 2
 		body.add_child(mi)
-	if flats():
-		var near := Near.new()
-		var groups := {}
-		near._facade(groups, Transform3D(Basis.from_scale(Vector3(width, tall, depth)), Vector3.ZERO), found.data)
+	var near := Near.new()
+	var groups := {}
+	var place := Transform3D(Basis.from_scale(Vector3(width, tall, depth)), Vector3.ZERO)
+	if not flats():
+		near._cottage(groups, place)
+		for key in ["屋脊", "烟囱"]:
+			var mi := MeshInstance3D.new()
+			mi.name = key
+			mi.mesh = near.meshes[key]
+			mi.transform = groups[key][0]
+			mi.visibility_range_end = 160
+			body.add_child(mi)
+	else:
+		# 自己家那几个开间不挑封阳台，别家的和屋顶跟周围的楼一样
+		var left := floori(plan.home.bays / 2.0)
+		var right: int = plan.home.bays - 1 - left
+		if high(): right = maxi(right, 1)
+		var mine := range(-left, right + 1).map(func(k: int) -> int: return plan.home.col + int(e) * k)
+		var first := posmod(-seed_shift, 3)
+		var mass := MultiMesh.new()
+		mass.transform_format = MultiMesh.TRANSFORM_3D
+		mass.use_colors = true
+		mass.use_custom_data = true
+		mass.mesh = near.mass_mesh(func(part: int, n: int) -> bool: return part > 0 and not (part == 2 and first + 3 * floori(n / 2.0) in mine))
+		mass.instance_count = 1
+		mass.set_instance_transform(0, place)
+		mass.set_instance_color(0, found.color)
+		mass.set_instance_custom_data(0, found.data)
+		mass.custom_aabb = AABB(Vector3(-width / 2, 0, -depth / 2), Vector3(width, tall, depth)).grow(20)
+		var bulk := MultiMeshInstance3D.new()
+		bulk.name = "体块"
+		bulk.multimesh = mass
+		body.add_child(bulk)
+		near._facade(groups, place, found.data, null, mine)
 		var door := Vector3(xc, 0, e * depth / 2)
 		for key in groups:
 			var list: Array = groups[key].filter(func(t: Transform3D) -> bool:
