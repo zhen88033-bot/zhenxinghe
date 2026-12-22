@@ -13,6 +13,7 @@ const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 7
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}}
+var held := {} # 尚未付款的实物，读档时退回货架
 var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
@@ -53,6 +54,7 @@ static func valid(d: Variant) -> bool:
 		and d.get("bonus") is float and is_finite(d.bonus) and d.bonus >= 0 and d.bonus <= 3
 
 func restore(saved: Dictionary) -> void:
+	held.clear()
 	data = INITIAL.duplicate(true)
 	data.merge(saved.get("life",{}).duplicate(true),true)
 	restored.emit()
@@ -118,4 +120,4 @@ func sync_shops(day: DayNight) -> void:
 	var tick := day.date*24+floori(day._awake_hour if day.dream>0 else day.hour)
 	if data.shops.is_empty(): data.shops = Shops.create(tick,day.preview)
 	elif tick!=data.shops.last or day.preview!=data.shops.preview:
-		Shops.advance(data.shops,tick,day.preview)
+		Shops.advance(data.shops,tick,day.preview,Callable(),held)

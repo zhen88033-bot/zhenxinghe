@@ -141,10 +141,12 @@ func _process(dt: float) -> void:
 	_clock = now
 	_schedule()
 	var near := _near()
-	if skipped or not near: nurse.reset(near)
+	if (skipped or not near) and nurse.trip.stage == "":
+		nurse.reset(near)
+		if not near and not skipped: nurse.trip.alone(dt)
 	else: nurse.tick(dt)
 	for p in people:
-		if nurse.owns(p): continue
+		if nurse.owns(p) or nurse.trip.owns(p): continue
 		if not present(p):
 			_show(p, false)
 			continue
@@ -227,22 +229,48 @@ func _begin(p: Person, act: String) -> void:
 	p.place = "" if leaving else _place_of(p, act)
 	var d: float = home.plan.d
 	if leaving:
-		for q in home.route(p.at, Vector3(0, 0, d - .75)): p.steps.append(["走", q])
-		p.steps.append_array([["门", "家门", true], ["走", Vector3(0, 0, d + .85)], ["门", "家门", false]])
-		p.steps.append_array(_way_out())
+		p.steps = way_down(p)
+		p.steps.append(["走", _way_out()[-1][1]])
 		p.steps.append(["没影"])
 	elif p.out:
-		var back := _way_out()
-		back.reverse()
-		p.steps.append(["现身", back[0][1]])
-		for q in back:
-			if q[0] == "梯": p.steps.append(["梯", q[2], q[1]])
-			elif q[0] == "门": p.steps.append(["门", q[1], not q[2]])
-			else: p.steps.append(q)
-		p.steps.append_array([["走", Vector3(0, 0, d + .85)], ["门", "家门", true], ["走", Vector3(0, 0, d - .75)], ["进屋"], ["门", "家门", false]])
+		p.steps.append(["现身", _way_out()[-1][1]])
+		p.steps.append_array(way_up())
 		for q in home.route(Vector3(0, 0, d - .75), _target(p, act)): p.steps.append(["走", q])
 	else:
 		for q in home.route(p.at, _target(p, act)): p.steps.append(["走", q])
+
+## 从屋里走到单元门外
+func way_down(p: Person) -> Array:
+	var d: float = home.plan.d
+	var r := []
+	for q in home.route(p.at, Vector3(0, 0, d - .75)): r.append(["走", q])
+	r.append_array([["门", "家门", true], ["走", Vector3(0, 0, d + .85)], ["门", "家门", false]])
+	r.append_array(_way_out().slice(0, -1))
+	return r
+
+## 从单元门外走进屋里
+func way_up() -> Array:
+	var d: float = home.plan.d
+	var r := []
+	var back := _way_out().slice(0, -1)
+	back.reverse()
+	for q in back:
+		if q[0] == "梯": r.append(["梯", q[2], q[1]])
+		elif q[0] == "门": r.append(["门", q[1], not q[2]])
+		else: r.append(q)
+	r.append_array([["走", Vector3(0, 0, d + .85)], ["门", "家门", true], ["走", Vector3(0, 0, d - .75)], ["进屋"], ["门", "家门", false]])
+	return r
+
+## 已经走到单元门外了，跟着进屋，再去忙自己的
+func come_in(p: Person) -> void:
+	_release(p)
+	p.act = _wanted(p)
+	p.beat = 0.0
+	if p.act in Plan.OUT: return _settle_now(p)
+	p.out = true
+	p.place = _place_of(p, p.act)
+	p.steps = way_up()
+	for q in home.route(Vector3(0, 0, home.plan.d - .75), _target(p, p.act)): p.steps.append(["走", q])
 
 ## 从自家门口走到街上。点都是家里坐标，每层往下 fh
 func _way_out() -> Array:
@@ -337,7 +365,7 @@ func _live(p: Person, dt: float) -> void:
 	p.spot.label = "和%s说话%s" % [NAMES[p.who], ("　·　" + words) if words else ""]
 	if life.years() < 3:
 		p.spot.label = "%s · 伸手要抱" % NAMES[p.who]
-	if p.out and p.steps.is_empty(): return
+	if p.out and p.steps.is_empty(): return nurse.trip.work(p, dt)
 	if not p.steps.is_empty():
 		if p.ease > 0:   # 先站起来
 			p.ease = maxf(0, p.ease - dt * 1.4)
@@ -417,7 +445,7 @@ func _step(p: Person, dt: float) -> void:
 				# 你跟在后头就给你留着门
 				var you: Vector3 = door.to_local(life.player.global_position)
 				p.wait += dt
-				if p.opened == q[1] and you.length() < 2.2 and p.wait < 2.5: return
+				if p.opened == q[1] and you.length() < 2.2 and p.wait < 2.5 and not nurse.owns(p): return
 				if p.opened == q[1] and door.is_open: door.toggle()
 				p.opened = ""
 				p.wait = 0.0
@@ -446,7 +474,7 @@ func _walk(p: Person, to: Vector3, dt: float) -> bool:
 	p.actor.pose(p.yaw, 0, p.phase, false, false, false, false, false, Vector3(0, 0, -pace))
 	# 街上走远了、刚走来：淡出淡入
 	var edge: float = block.gate.position.x + STREET - p.at.x
-	_fade(p, 1.0 - smoothstep(0, 1.6, edge) if p.at.z > block.deep and edge < 2.0 else 0.0)
+	_fade(p, 1.0 - smoothstep(0, 1.6, edge) if p.at.z > block.deep and edge < 2.0 and not nurse.trip.outside(p) else 0.0)
 	if p.at != to: return false
 	p.wait = 0.0
 	return true

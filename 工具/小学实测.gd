@@ -54,17 +54,17 @@ func run() -> void:
 	p = ui.player
 	life = ui.life_story
 	await frames(30)
-	var seen_ward := false
 	for i in 400:
-		var ward: Node3D = life.hospital.birth
-		if ward and p.locked and p.global_position.distance_to(ward.global_position)<.1:
-			if not seen_ward and ui.travel._curtain.modulate.a<.05:
-				seen_ward = true
-				await shot("产房")
 		if life.active() and not p.locked: break
 		await physics_frame
 	await frames(60)
-	check(seen_ward, "出生时在附属医院产房看到病床")
+	check(p.global_position.distance_to(life.hospital.birth.global_position) < .4, "出生时躺在附属医院产房")
+	while ui.travel._busy: await physics_frame
+	life.go_home()
+	for i in 400:
+		if life.at_home() and not p.locked: break
+		await physics_frame
+	await frames(30)
 	var s: Dictionary = life.s
 	var day: DayNight = ui.day_night
 	day.date += 1

@@ -912,10 +912,12 @@ func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int, 
 func _skirt(s: Sheet, deck: Sheet, a: Vector3, b: Vector3, feet: Array) -> void:
 	if feet.is_empty(): return
 	var at := []
-	for i in 4: at.append(null if feet[i].is_empty() else v3(feet[i][0], [a, b, a, b][i].y - feet[i][1]))
+	for i in 6: at.append(null if feet[i].is_empty() else v3(feet[i][0], [a, b][i % 2].y - feet[i][1]))
 	var tris := [[a, b, at[1]], [a, at[1], at[0]]]
 	if at[2] != null: tris.append([a, at[0], at[2]])
 	if at[3] != null: tris.append([b, at[1], at[3]])
+	if at[4] != null: tris.append([a, at[2], at[4]])
+	if at[5] != null: tris.append([b, at[3], at[5]])
 	_asphalt(s, deck, tris)
 
 func _plate(s: Sheet, deck: Sheet, q: Array) -> void: _asphalt(s, deck, [[q[0], q[1], q[2]], [q[0], q[2], q[3]]])

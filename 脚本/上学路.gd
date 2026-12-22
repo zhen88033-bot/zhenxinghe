@@ -763,13 +763,16 @@ func _step(r: Dictionary, dt: float) -> void:
 		ride.speed = 0
 		if state == "走":
 			_arrived = true
-			life.hud.say("到%s了，按 E 下车" % ("学校" if trip == "去" else "家"), 5)
+			_reached()
 		state = "等"
 		_patience = 75.0
 	elif _halt and ride.speed <= .01:
 		_halt = false
 		state = "停"
 		leave()
+
+func _reached() -> void:
+	life.hud.say("到%s了，按 E 下车" % ("学校" if trip == "去" else "家"), 5)
 
 # 人跟着车走：坐着看窗外，公交里站起来能沿过道走
 func _carry(dt: float) -> void:

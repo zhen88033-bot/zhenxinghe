@@ -40,8 +40,12 @@ func route(start: String, end: String) -> Array:
 # 在附近道路以外选入口，避开程序生成的楼和树。广场单独放在进城视线内。
 func site(title: String, world: Travel, net: Network, avoid := Vector2.INF) -> Vector3:
 	if title == HUB and not avoid.is_finite():
-		return (world.city.get_node("进城的地方") as Node3D).transform * Vector3(-4,-0.09,-12)
+		# 真站的 D 口在广场东北角，挨着新华大街和锡林郭勒北路的路口
+		return (world.city.get_node("地标/新华广场") as Node3D).transform * Vector3(74,0.16,-76)
 	var center: Vector2 = points[title]
+	if title == HUB:  # B 口还在路口老地方：照旧从广场当中往外避，不随 A 口挪
+		var old := (world.city.get_node("地标/新华广场") as Node3D).transform * Vector3(-4,0,28)
+		avoid = Vector2(old.x,old.z)
 	var base := Vector2(world.city.position.x,world.city.position.z)
 	var tile := Vector2i(((center+base)/Network.TILE).floor())
 	var roads := []

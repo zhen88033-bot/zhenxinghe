@@ -16,7 +16,6 @@ const BESIDE := 4.6   # 并排的两座桥高差在这以内，低的那条会�
 const SHIFT := 4.5    # 最多往外挪这么远，叠得再多就不是并排了
 const GRADE := 0.035  # 接平以后按这个坡度回到原来的高度
 const SEAM := 0.9     # 首尾相接的两条路，接头高差在这以内才算连着
-const CLIFF := 0.5    # 收边坡的侧面陡过这个就算立坎
 const RAMP := 0.07    # 对齐接头时按这个坡度缓回去
 
 var roads: Array      # 和数据里的 roads 一样，p 是 [[x, z, 离地], …]
@@ -481,7 +480,7 @@ func opens(p: Vector2, out: Vector2, y: float, me: int) -> bool:
 func _reach(out: Vector2, way: Vector2) -> float: return 1.7 if absf(out.dot(way))>0.35 else 0.9
 
 ## 桥边 a-b 比邻路高出一点时，往外（out）收一条缓坡，人和车才上得去。返回几个落在邻路上的坡脚：
-## [a 外侧, b 外侧, a 沿桥边往回, b 沿桥边往前]，每个是 [平面位置, 比桥面低多少]；不用收就是空的
+## [a 外侧, b 外侧, a 沿桥边往回, b 沿桥边往前, a 侧面再往外, b 侧面再往外]，后四个可能是空的。每个是 [平面位置, 比桥面低多少]；不用收就是空的
 func brim(a: Vector2, b: Vector2, out: Vector2, y: float, me: int) -> Array:
 	var p := (a+b)/2.0
 	var onto := []  # 坡只接到这几条路上，别越过它们铺到更低的路上去
@@ -495,30 +494,35 @@ func brim(a: Vector2, b: Vector2, out: Vector2, y: float, me: int) -> Array:
 	var r := [[a+out*foot_at[0],foot_at[1]],[b+out*foot_at[0],foot_at[1]]]
 	# 坡是横着斜下去的，顺着路开过来先碰到的是它的侧面，所以两头也要各斜下去一块
 	var way := (b-a).normalized()
+	var rims := []
 	for q: Array in [[a,-way],[b,way]]:
-		var side := _side(q[0],q[1],out,foot_at[0],y,me,onto)
-		if side.is_empty() or side[2]>CLIFF:
-			# 要接的路到头了，坡却从另一条路上头跨过去：侧面落到那条路上，不然就在人家车道里竖起一道坎
-			var across := []
-			for part: float in [0.35,0.7,1.0]:
-				var below := over(q[0]+out*foot_at[0]*part,me)
-				for o: int in below:
-					var drop: float = y-below[o][1]
-					if o not in onto and o not in across and drop>=0.02 and drop<=1.75: across.append(o)
-			var other := _side(q[0],q[1],out,foot_at[0],y,me,across) if across else []
-			if other and (side.is_empty() or other[2]<side[2]): side = other
+		# 坡铺得长了会伸到旁边的路上，露出一道陡直的侧面：坡脚那儿齐平的路，侧面也能落上去
+		var beside := onto.duplicate()
+		var near := over(q[0]+out*foot_at[0],me,0.4)
+		for o: int in near:
+			if o not in beside and absf(y-foot_at[1]-near[o][1])<0.25: beside.append(o)
+		var side := []
+		var least := INF
+		for off: float in [0.4,foot_at[0]*0.35,foot_at[0]*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找，挑最缓的
+			var f := _fall(q[0]+out*off,q[1],y,me,beside,maxf(3.0,foot_at[0]))
+			if f.is_empty() or f[1]/f[0]>=least: continue
+			least = f[1]/f[0]
+			side = [q[0]+out*(off if off>0.4 else 0.0)+q[1]*f[0],f[1]]
+			if least<=0.25: break
 		r.append(side)
-	return r
+		rims.append(_rim(q[0],q[1],out,side,y,me,beside) if side and beside.size()>onto.size() else [])
+	return r+rims
 
-# 收边坡的一头 p 朝 way 斜下去落在哪儿：[平面位置, 比桥面低多少, 坡度]。long 是坡往外伸多远
-func _side(p: Vector2, way: Vector2, out: Vector2, long: float, y: float, me: int, onto: Array) -> Array:
-	var side := []
-	for off: float in [0.4,long*0.35,long*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找，挑最缓的
-		var f := _fall(p+out*off,way,y,me,onto,maxf(3.0,long))
-		if f.is_empty() or (side and f[1]/f[0]>=side[2]): continue
-		side = [p+out*(off if off>0.4 else 0.0)+way*f[0],f[1],f[1]/f[0]]
-		if side[2]<=0.25: break
-	return side
+# 侧面落到旁边的路上以后，它自己的外沿 p-坡脚 还是一道坎，再往外收一块。尽量往外撇，把坎留在路外头
+func _rim(p: Vector2, way: Vector2, out: Vector2, side: Array, y: float, me: int, onto: Array) -> Array:
+	var edge: Vector2 = (side[0]-p).normalized()
+	var turn := -signf(way.cross(out))
+	for f: float in [0.5,0.7,0.85]:
+		for deg in range(90,0,-10):
+			var to := _fall(p.lerp(side[0],f),edge.rotated(deg_to_rad(deg)*turn),y-side[1]*f,me,onto)
+			if to and to[1]>0.05 and to[1]/to[0]<=0.25:
+				return [p.lerp(side[0],f)+edge.rotated(deg_to_rad(deg)*turn)*to[0],side[1]*f+to[1]]
+	return []
 
 # 从 p 朝 way 走，在哪儿能用最缓的坡落到邻路上：[多远, 降多少]。邻路自己也有坡，按落脚那一点的路面算，坡脚才不会悬空
 func _fall(p: Vector2, way: Vector2, y: float, me: int, onto: Array, far := 14.0) -> Array:

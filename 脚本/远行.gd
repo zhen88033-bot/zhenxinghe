@@ -53,6 +53,7 @@ func _notification(what: int) -> void:
 			if is_instance_valid(node) and not node.get_parent(): node.free()
 
 func _ready() -> void:
+	city.travel = self
 	_city_at = city.position
 	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 	_home = player.position
@@ -152,10 +153,13 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	_surround(true)
 	city.follow(player.global_position)
 	await get_tree().create_timer(0.4, false).timeout
+	if Cover.up():   # 幕后已经摆好了，掀开就是
+		Cover.holding = false
+		while Cover.up(): await get_tree().process_frame
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("新华广场　前方偏左地铁，左手边新华里楼下是商铺　靠近按 E" if to_city else "布袋沟")
+	else: notice.emit("新华广场　身后台阶下是地下街，走到底进地铁　超市和饭店在西南角新华商场　按 N 导航" if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 
@@ -213,6 +217,7 @@ func arrange(v: bool) -> void:
 func settle(d: Dictionary) -> void:
 	if in_city:
 		_rebase(_base_for(player.global_position + _base))
+		city.follow(player.global_position)
 		if player.riding == null: player.global_position = city.to_global(city.outside(city.to_local(player.global_position)))
 	_home = d.town_home
 	_home_yaw = d.town_home_yaw

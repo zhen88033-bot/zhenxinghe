@@ -148,6 +148,7 @@ func _help(sec: float) -> void:
 		var up: String = life_story.household.nurse.first.mode if life_story.household else ""
 		if up == "扶": keys = {"A D":"扶着横着挪", "E":"松手", "S":"坐下", "按住空格":"哭"}
 		elif up == "走": keys = {"W":"迈步", "A D":"歪了就往另一边扳", "S":"坐下", "按住空格":"哭"}
+		if life_story.household and life_story.household.nurse.trip.car.aboard: keys = {"按住 S":"靠边下车", "按住空格":"哭", "不动":"睡一觉"}
 		if life_story.years() >= 8.0 / 12 and not player.full: keys["空格两下"] = "叫人"
 		if player.full: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
 		elif hands and not keys.has("E"): keys["E"] = "抓"

@@ -414,6 +414,7 @@ func _shell(a: Actor) -> void:
 	a.shell.struck = _bumped.bind(a)
 	a.shell.collision_layer = 0
 	a.shell.collision_mask = 0
+	a.shell.add_to_group(DriveVehicle.MOVING)
 	a.shell.top_level = true  # 自己摆位置，远处的车就不用每帧搬动碰撞体
 	a.shell.add_child(shape)
 	a.add_child(a.shell)
