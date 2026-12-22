@@ -111,6 +111,18 @@ static func from_legacy(old: int) -> int:
 	var year: int = Time.get_date_dict_from_unix_time(today() * 86400).year
 	return day_of(year, [4, 7, 10, 1][q], 15) + posmod(old, 3)
 
+## 先等概率选季节，再在当年这一季里抽一天。冬季跨年，绕回同年一月。
+static func random_date(year: int) -> int:
+	var q := randi_range(0, 3)
+	var a: Array = SEASON_START[q]
+	var b: Array = SEASON_START[(q + 1) % 4]
+	var first := day_of(year, a[0], a[1])
+	var end := day_of(year, b[0], b[1])
+	if end > first: return randi_range(first, end - 1)
+	var jan := day_of(year, 1, 1)
+	var days := day_of(year + 1, 1, 1) - jan
+	return jan + (randi_range(first, end + days - 1) - jan) % days
+
 ## 今天是第几季：0 春，1 夏，2 秋，3 冬
 func quarter() -> int:
 	var d := Time.get_date_dict_from_unix_time(date * 86400)

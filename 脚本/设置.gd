@@ -188,8 +188,8 @@ const PAGES := {
 	},
 	"昼夜": {
 		"season": ["当前季节（立刻换季）", 0, ["春", "夏", "秋", "冬"]],
-		"start": ["进村日期（下次进村）", 0, ["今天", "春（4月15日）", "夏（7月15日）", "秋（10月1日）", "冬（1月15日）"]],
-		"arrival": ["进村时刻（下次进村）", 1290, 0, 1435, 5, ""],
+		"start": ["进村日期（下次进村）", 5, ["今天", "春（4月15日）", "夏（7月15日）", "秋（10月1日）", "冬（1月15日）", "随机四季"]],
+		"arrival": ["进村时刻（下次进村）", -5, -5, 1435, 5, ""],
 		"running": ["时间流动    T", true],
 		"minutes": ["昼夜周期（1440 与现实同速）", 24, 1, 1440, 1, " 分钟"],
 		"scrub": ["拨时速度    Z / X", 1.5, 0.1, 6, 0.1, " 小时/秒"],
@@ -256,6 +256,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cfg := ConfigFile.new()
 	if not OS.has_environment("DREAM_BENCHMARK"): cfg.load(FILE)
+	# 旧版会把整页默认值一起写入配置，只迁移原来的默认组合。
+	if not cfg.has_section_key("settings", "arrival_version") and cfg.get_value("settings", "start", 0) == 0 and cfg.get_value("settings", "arrival", 1290) == 1290:
+		cfg.set_value("settings", "start", 5)
+		cfg.set_value("settings", "arrival", -5)
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
@@ -279,18 +283,27 @@ func _ready() -> void:
 	_apply_sound()
 	_update_stats()
 
+func start_clock(new_life := false) -> void:
+	var today := DayNight.today()
+	var year: int = Time.get_date_dict_from_unix_time(today * 86400).year
+	if new_life or v.start == 5:
+		day.date = DayNight.random_date(year)
+	elif v.start == 0:
+		day.date = today
+	else:
+		day.date = DayNight.day_of(year, [4, 7, 10, 1][v.start - 1], [15, 15, 1, 15][v.start - 1])
+	day.preview = -1
+	day.hour = randi_range(0, 1439) / 60.0 if new_life or v.arrival < 0 else v.arrival / 60.0
+	_set_moon()
+	_sync_season()
+
 func bind_world(p: Player, d: DayNight) -> void:
 	player = p
 	day = d
 	_wind = day.get_node("../夜风")
 	_wind_db = _wind.volume_db
 	_step_db = player.steps.volume_db
-	if v.start > 0:
-		var year: int = Time.get_date_dict_from_unix_time(DayNight.today() * 86400).year
-		day.date = DayNight.day_of(year, [4, 7, 10, 1][v.start - 1], [15, 15, 1, 15][v.start - 1])
-	day.hour = v.arrival / 60.0
-	_set_moon()
-	_sync_season()
+	start_clock()
 	for bus in BUSES:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -508,6 +521,7 @@ func change(key: String, value: Variant) -> void:
 func _flush() -> void:
 	_save.stop()
 	var cfg := ConfigFile.new()
+	cfg.set_value("settings", "arrival_version", 2)
 	for key in v:
 		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:
@@ -804,7 +818,7 @@ func _sync(key: String) -> void:
 			row[0].editable = not locked
 			row[0].set_value_no_signal(eff[key])
 			if key == "arrival":
-				row[1].text = "%02d:%02d" % [int(v[key] / 60.0), int(v[key]) % 60]
+				row[1].text = "随机" if v[key] < 0 else "%02d:%02d" % [int(v[key] / 60.0), int(v[key]) % 60]
 				return
 			row[1].text = (("%.2f" if row[2][4] == 0.25 else "%.1f" if row[2][4] < 1 else "%d") % eff[key]) + row[2][5]
 
