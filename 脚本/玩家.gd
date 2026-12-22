@@ -106,6 +106,7 @@ var _step_hit := KinematicCollision3D.new()
 @onready var steps: AudioStreamPlayer = $脚步
 
 func _ready() -> void:
+	collision_mask |= DriveVehicle.CROWD_MASK
 	_avatar.name = "旅人"
 	_avatar.hide()
 	add_child(_avatar)

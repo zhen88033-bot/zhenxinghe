@@ -74,6 +74,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	if dream.state == Dream.BUSY or p.locked: return false
 	var day := dream.day_night
 	var asleep := dream.state == Dream.DREAMING
+	p.life.sync_shops(day)
 	var things := _things(scene, travel)
 	var doors: Dictionary = things.doors
 	var trikes: Dictionary = things.trikes
