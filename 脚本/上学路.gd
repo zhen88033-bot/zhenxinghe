@@ -345,6 +345,7 @@ func _signpost(way: String, key: String) -> void:
 	pole.mesh = s.mesh()
 	pole.visibility_range_end = 220
 	root.add_child(pole)
+	preload("res://脚本/街边造型.gd").block(root,"站杆",Transform3D.IDENTITY)
 	for face: float in [-1, 1]:
 		for row in [["通学公交", 2.5, .0042], ["星河小学\n%s" % ("往学校" if way == "去" else "回家"), 1.92, .0036]]:
 			var text := Label3D.new()
