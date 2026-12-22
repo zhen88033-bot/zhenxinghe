@@ -23,7 +23,12 @@ const KINDS := {
 	"硬币":[Vector3(.03, .02, .03), "又凉又咸"],
 	"电话卡":[Vector3(.086, .02, .054), "塑料味"],
 	"毛线团":[Vector3(.08, .08, .08), "一嘴毛"],
-	"曲别针":[Vector3(.025, .02, .05), "凉丝丝的"]}
+	"曲别针":[Vector3(.025, .02, .05), "凉丝丝的"],
+	"书本":[Vector3(.13, .03, .18), "一嘴油墨味"],
+	"算盘":[Vector3(.2, .025, .1), "珠子在嘴边滑来滑去"],
+	"听诊器":[Vector3(.12, .02, .2), "冰凉的一小片"],
+	"炒勺":[Vector3(.08, .04, .26), "有股葱花味"],
+	"小汽车":[Vector3(.075, .06, .14), "轱辘还在转"]}
 const PLAYTHINGS := ["布老虎", "摇铃", "皮球", "木勺", "积木"]
 
 var title := ""
@@ -58,7 +63,7 @@ static func make(what: String) -> RigidBody3D:
 	toy.angular_damp = 1.6 if shape.shape is SphereShape3D else .8
 	return toy
 
-func small() -> bool: return title not in PLAYTHINGS and title not in ["旧照片", "毛线团"]
+func small() -> bool: return title not in PLAYTHINGS and title not in ["旧照片", "毛线团", "书本", "算盘", "听诊器", "炒勺", "小汽车"]
 
 func can_use() -> bool: return hand.can_grab(self)
 
@@ -190,4 +195,31 @@ static func _model(what: String) -> ArrayMesh:
 		"曲别针":
 			var pts := [Vector3(-.005, 0, .012), Vector3(-.005, 0, -.016), Vector3(.004, 0, -.016), Vector3(.004, 0, .02), Vector3(-.009, 0, .02), Vector3(-.009, 0, -.022), Vector3(.008, 0, -.022), Vector3(.008, 0, .012)]
 			s.path(pts, .0013, 6, Shaper.CHROME, Color("c9ced0"))
+		"书本":
+			s.box(-.063, -.013, -.088, .063, .011, .088, Shaper.PLAIN, Color("f3efe2"))
+			for y in [-.015, .011]: s.box(-.066, y, -.091, .066, y + .004, .091, Shaper.PLAIN, Color("35608a"))
+			s.box(-.069, -.015, -.091, -.063, .015, .091, Shaper.PLAIN, Color("2a4c6e"))
+			s.box(-.035, .015, -.055, .04, .0156, -.02, Shaper.PLAIN, Color("e8c04a"))
+		"算盘":
+			for x in [-.1, .092]: s.box(x, -.01, -.05, x + .008, .01, .05, Shaper.WOOD, Color("6a3f28"))
+			for z in [-.05, -.018, .043]: s.box(-.1, -.01, z, .1, .01, z + .007, Shaper.WOOD, Color("6a3f28"))
+			for i in 9:
+				var x := -.08 + i * .02
+				s.tube(Vector3(x, 0, -.045), Vector3(x, 0, .045), .0014, .0014, 5, Shaper.METAL, Color("b9bfc2"))
+				for z in [-.034, .002, .012, .022, .034 if i % 2 else .032]: s.ell(Vector3(x, 0, z), Vector3(.0088, .0088, .0046), 10, 6, Shaper.GLOSS, Color("2f2320"))
+		"听诊器":
+			s.path([Vector3(-.045, 0, -.09), Vector3(-.04, 0, -.04), Vector3(0, 0, -.005), Vector3(.04, 0, -.04), Vector3(.045, 0, -.09)], .004, 8, Shaper.GLOSS, Color("2f6f8a"))
+			s.path([Vector3(0, 0, -.005), Vector3(.01, 0, .035), Vector3(-.015, 0, .065), Vector3(0, 0, .085)], .004, 8, Shaper.GLOSS, Color("2f6f8a"))
+			for d in [-1, 1]: s.ell(Vector3(.044 * d, 0, -.094), Vector3.ONE * .007, 10, 6, Shaper.PLAIN, Color("26292c"))
+			s.tube(Vector3(0, -.008, .09), Vector3(0, .005, .09), .019, .016, 18, Shaper.CHROME, Color("c9ced0"), true)
+		"炒勺":
+			s.tube(Vector3(0, .012, -.03), Vector3(0, .016, .13), .007, .009, 10, Shaper.WOOD, Color("8d6236"), true)
+			s.tube(Vector3(0, .006, -.055), Vector3(0, .012, -.03), .005, .005, 8, Shaper.CHROME, Color("b9bfc2"), true)
+			s.lathe(Vector3(0, -.018, -.088), [[.0, .0], [.022, .003], [.036, .014], [.04, .026], [.037, .026], [.02, .007], [.0, .004]], 20, Shaper.CHROME, Color("b9bfc2"))
+		"小汽车":
+			s.box(-.032, -.016, -.066, .032, .008, .066, Shaper.GLOSS, Color("d6564a"))
+			s.box(-.027, .008, -.03, .027, .03, .036, Shaper.GLOSS, Color("fff0ce"))
+			for d in [-1, 1]:
+				s.box(minf(.0275 * d, .0268 * d), .012, -.024, maxf(.0275 * d, .0268 * d), .026, .03, Shaper.PLAIN, Color("35506a"))
+				for z in [-.042, .042]: s.tube(Vector3(.026 * d, -.017, z), Vector3(.037 * d, -.017, z), .0135, .0135, 14, Shaper.PLAIN, Color("26292c"), true)
 	return s.mesh()

@@ -9,7 +9,7 @@ const NEAR := 90.0      ## 离家和单元门都比这远，就只推算人在�
 const PACE := 1.25
 const STREET := 11.0    ## 出了单元门沿楼边走多远才算走远了
 const DOING := {"睡觉":"睡着了","洗漱":"正在洗漱","做饭":"正在做饭","吃饭":"正在吃饭","洗碗":"正在洗碗","扫地":"正在扫地","浇花":"正在浇花",
-	"看书":"正在看书","打电话":"正在打电话","看电视":"正在看电视","看手机":"正在看手机","收拾东西":"正在收拾东西","陪你":"陪着你","叫你起床":"喊你起床","陪你写作业":"看你写作业"}
+	"看书":"正在看书","打电话":"正在打电话","看电视":"正在看电视","看手机":"正在看手机","收拾东西":"正在收拾东西","陪你":"陪着你","抓周":"围着看你抓周","叫你起床":"喊你起床","陪你写作业":"看你写作业"}
 
 class Person:
 	var who: int
@@ -122,6 +122,7 @@ func at_home_names() -> Array[String]:
 	return r
 
 func _wanted(p: Person) -> String:
+	if nurse.first.ceremony(): return "抓周"   # 周岁这天上午，谁也不出门
 	var act: String = Plan.act_at(p.plan, life.day.hour)
 	# 你趴在桌上写作业，闲着的那个过来看两眼
 	if life.home_scenes.busy == "作业" and act in ["看电视","看手机","看书","打电话","浇花"] and _first_free(p): return "陪你写作业"
@@ -134,7 +135,7 @@ func _first_free(p: Person) -> bool:
 	return true
 
 func _process(dt: float) -> void:
-	if life == null or not life.active() or not life.s.alive or life.childhood.stage: return
+	if life == null or not life.active() or not life.s.alive: return
 	var now: float = life.now()
 	var skipped := absf(now - _clock) * 24.0 > 0.08   # 睡了一觉、坐了车：钟一下跳过去了
 	_clock = now
@@ -213,6 +214,7 @@ func _sweep_point(n: int) -> Vector3:
 
 func _target(p: Person, act: String) -> Vector3:
 	if p.place: return home.spots[p.place].at
+	if act == "抓周": return home.floor_near([Vector3(-.75, 0, 3.75), Vector3(.75, 0, 3.75), Vector3(-1.45, 0, 3.0), Vector3(1.45, 0, 3.0)][p.who])
 	if act == "扫地": return _sweep_point(int(p.beat))
 	return _beside_you(p)
 
@@ -334,8 +336,7 @@ func _live(p: Person, dt: float) -> void:
 	elif p.out: words = "刚回来"
 	p.spot.label = "和%s说话%s" % [NAMES[p.who], ("　·　" + words) if words else ""]
 	if life.years() < 3:
-		var first: String = life.childhood.next_scene()
-		p.spot.label = "%s · %s" % [NAMES[p.who], first if first else "伸手要抱"]
+		p.spot.label = "%s · 伸手要抱" % NAMES[p.who]
 	if p.out and p.steps.is_empty(): return
 	if not p.steps.is_empty():
 		if p.ease > 0:   # 先站起来
@@ -365,6 +366,15 @@ func _stand(p: Person, dt: float) -> void:
 	_turn(p, home.to_local(life.player.global_position), dt)
 	p.actor.position = p.at
 	p.actor.pose(p.yaw, 0, 0, false, false)
+	var you := home.to_local(life.player.global_position)
+	if life.years() < 1.5 and not nurse.held and p.stay > 0 and you.y < .3 and you.distance_to(p.at) < 2.2:   # 你还趴在地上：蹲下来听
+		var low := smoothstep(0, .5, minf(p.stay, 4.0 - p.stay + .5))
+		p.actor.squat(1.32 * low)
+		p.actor.position.y += .018 * low
+		p.actor.bend(-.35 * low)
+		for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * .2, lerpf(.85, .98, low), -.2 - .3 * low))
+		p.actor.head.rotation = Vector3(.05, 0, .07 * sin(p.stay * 5))
+		return
 	_glance(p)
 
 ## 站在跟前说话时看着你的脸，你矮就低下头
@@ -547,6 +557,14 @@ func _do(p: Person, dt: float) -> void:
 		"叫你起床":
 			a.bend(-.2)
 			a.reach(1, Vector3(.18, 1.0 + .05 * sin(t * 6), -.5))
+		"抓周":   # 蹲在地毯边上，冲你招手
+			a.squat(1.3)
+			a.position.y += .018
+			a.bend(-.35)
+			var beat := maxf(0, sin(t * 3.4))
+			a.reach(0, Vector3(-.2, .72, -.3))
+			a.reach(1, Vector3(.2, 1.0 + .16 * beat, -.5 + .1 * beat))
+			a.head.rotation = Vector3(.12, 0, .06 * sin(t * 1.5))
 		"陪你":
 			if nurse.held: _glance(p)
 			elif nurse.in_crib():   # 趴在摇篮边上逗你
