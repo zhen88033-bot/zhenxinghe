@@ -27,7 +27,6 @@ var _course := ""
 var _written := ""         # 已经写上去的答案
 var _write_t := -1.0       # 笔在写；-1 是等你落笔
 var _shown := 0            # 查分查到第几科
-var _poses := []           # 爸妈原来的朝向
 var _gesture := ""         # 爸妈正在做的动作
 var _gesture_t := 0.0
 var _gesture_who := -1
@@ -269,7 +268,7 @@ func _reveal() -> void:
 	if _shown > Story.SUBJECTS.size():
 		s().zk_seen = true
 		var r: Dictionary = s().result
-		life.hud.say("总分 %d。普高线 480　·　去跟爸妈说一声，再按 Tab 做决定" % r.total, 6)
+		life.hud.say("总分 %d。普高线 480　·　%s，再按 Tab 做决定" % [r.total, "去跟爸妈说一声" if not life.household.at_home_names().is_empty() else "等家里人回来跟他们说一声"], 6)
 
 func _draw_screen() -> void:
 	var r: Dictionary = s().get("result", {})
@@ -288,7 +287,7 @@ func _draw_screen() -> void:
 func gesture(what: String, who: int) -> void:
 	var f: Node3D = life.family[who]
 	if not f.visible: return
-	_poses = [life.family[0].rotation.y, life.family[1].rotation.y]
+	life.household.stand_up(who)
 	var to: Vector3 = f.get_parent().to_local(life.player.global_position) - f.position
 	f.pose(atan2(-to.x, -to.z), 0, 0, false, false)
 	_gesture = what
@@ -314,7 +313,6 @@ func _gesture_tick(dt: float) -> void:
 	if _gesture_t >= 2.6:
 		if _gesture == "摔门": _slam()
 		_gesture = ""
-		for i in mini(2, _poses.size()): life.family[i].pose(_poses[i], 0, 0, false, false)
 
 func _slam() -> void:
 	var home: Node3D = life.world.birth_home
