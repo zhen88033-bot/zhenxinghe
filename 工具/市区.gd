@@ -711,13 +711,15 @@ func _fill(s: Sheet, q: PackedVector2Array, y: float, c: Color) -> void:
 	for i in range(0, t.size(), 3): s.tri(o + t[i], o + t[i + 1], o + t[i + 2])
 
 # 一条带子：路、河。pts 是 [位置, 离地高度]；glow 是一点上有多像城里，决定路灯亮不亮
-func _ribbon(s: Sheet, pts: Array, w: float, lift: float, one: bool, glow: Callable, o: Vector2) -> void:
+func _ribbon(s: Sheet, pts: Array, w: float, lift: float, one: bool, glow: Callable, o: Vector2, before = null, after = null) -> void:
 	var along := 0.0
 	var prev := -1
 	for i in pts.size():
 		var p: Vector2 = pts[i][0]
-		var a: Vector2 = (p - pts[i - 1][0]).normalized() if i > 0 else Vector2.ZERO
-		var b: Vector2 = (pts[i + 1][0] - p).normalized() if i < pts.size() - 1 else Vector2.ZERO
+		var last = pts[i - 1][0] if i > 0 else before
+		var next = pts[i + 1][0] if i < pts.size() - 1 else after
+		var a: Vector2 = (p - last).normalized() if last != null else Vector2.ZERO
+		var b: Vector2 = (next - p).normalized() if next != null else Vector2.ZERO
 		var d := (a + b).normalized() if (a + b).length() > 0.01 else Vector2.RIGHT
 		var n := Vector2(-d.y, d.x) * (w / 2) / maxf(0.5, absf(d.dot(b if b != Vector2.ZERO else a)))
 		if i > 0: along += p.distance_to(pts[i - 1][0])
@@ -746,7 +748,7 @@ func _dense(p: Array, l: float) -> Array:
 		r.append([b, y])
 	return r
 
-# 把长路按片切开，一段最多跨一片
+# 把长路按片切开，一段最多跨一片。每段是 [片, 点, 前一个点, 后一个点]：切口两边要按同一个拐弯方向对齐，不然弯道外侧会裂开一道缝
 func _split(pts: Array, size: float) -> Array:
 	var r := []
 	var i := 0
@@ -754,7 +756,7 @@ func _split(pts: Array, size: float) -> Array:
 		var k := key(pts[i][0], size)
 		var j := i + 1
 		while j < pts.size() - 1 and key(pts[j][0], size) == k: j += 1
-		r.append([k, pts.slice(i, j + 1)])
+		r.append([k, pts.slice(i, j + 1), pts[i - 1][0] if i > 0 else null, pts[j + 1][0] if j < pts.size() - 1 else null])
 		i = j
 	return r
 
@@ -771,8 +773,8 @@ func _roads() -> void:
 		var fast: bool = r.c == 0
 		for q in _split(_dense(r.p, 50 if hilly else 400), BIG):
 			var s: Sheet = sheets.get_or_add(q[0], Sheet.new())
-			_ribbon(s, q[1], r.w, lift, r.o > 0, func(p: Vector2) -> float: return 0.0 if fast else smoothstep(0.12, 0.4, built(p)), Vector2.ZERO)
-			_bridge(s, decks.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, id)
+			_ribbon(s, q[1], r.w, lift, r.o > 0, func(p: Vector2) -> float: return 0.0 if fast else smoothstep(0.12, 0.4, built(p)), Vector2.ZERO, q[2], q[3])
+			_bridge(s, decks.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, id, q[2], q[3])
 	for k: Vector2i in sheets: _show(city, "路", "路%d_%d" % [k.x, k.y], sheets[k].mesh(mat))
 	for k: Vector2i in decks:
 		if decks[k].p.is_empty(): continue
@@ -790,7 +792,7 @@ func _roads() -> void:
 	for r in roads:
 		var lift: float = 0.32 - r.c * 0.03 + rng.randf() * 0.02
 		for q in _split(_dense(r.p, 60), 10000):
-			_ribbon(out.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, r.o > 0, func(_p: Vector2) -> float: return 0.0, village)
+			_ribbon(out.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, r.o > 0, func(_p: Vector2) -> float: return 0.0, village, q[2], q[3])
 	for k: Vector2i in out: _show(wild, "公路", "公路%d_%d" % [k.x, k.y], out[k].mesh(mat))
 
 # 村庄图画到村北 600 米为止，从那儿接着大路的真实走向往北，拐到最近的公路上
@@ -818,12 +820,14 @@ func _rails(s: Sheet, pts: Array) -> void:
 
 # 高架：桥板的侧面、底面、护栏，底下的墩子。deck 里攒碰撞用的三角形。me 是第几条路
 # 护栏每两米看一次：落在别的路的车道里（匝道汇进主桥、两条匝道并线）就断开，不拦路
-func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int) -> void:
+func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int, before = null, after = null) -> void:
 	var side := Color(0.4, 1, 0)
 	var ns := []  # 每个点往右手边的方向，拐弯处按夹角放长，和路面的边对齐，弯道里外的护栏才不会戳进来或裂开
 	for i in pts.size():
-		var u: Vector2 = (pts[i][0] - pts[i - 1][0]).normalized() if i > 0 else Vector2.ZERO
-		var v: Vector2 = (pts[i + 1][0] - pts[i][0]).normalized() if i < pts.size() - 1 else Vector2.ZERO
+		var last = pts[i - 1][0] if i > 0 else before
+		var next = pts[i + 1][0] if i < pts.size() - 1 else after
+		var u: Vector2 = (pts[i][0] - last).normalized() if last != null else Vector2.ZERO
+		var v: Vector2 = (next - pts[i][0]).normalized() if next != null else Vector2.ZERO
 		var m := (u + v).normalized() if (u + v).length() > 0.01 else Vector2.RIGHT
 		ns.append(Vector2(-m.y, m.x) / maxf(0.5, absf(m.dot(v if v != Vector2.ZERO else u))))
 	for i in pts.size() - 1:
