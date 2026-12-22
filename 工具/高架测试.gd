@@ -114,6 +114,8 @@ func run() -> void:
 				if stuck==lanes: shut.append([i,j,c,up])
 	print("用了 %d 秒" % (Time.get_ticks_msec()/1000))
 	print("扫了 %d 步，卡住 %d 处，缺桥面 %d 处 %s" % [steps,blocked.size(),holes.size(),kinds])
+	var cracks := _cracks(part)
+	print("接头裂缝 %d 处 %s" % [cracks.size(),cracks.slice(0,20)])
 	var roads := {}
 	for q: Array in blocked: roads.get_or_add(q[0],[]).append(q)
 	print("整幅堵死 %d 处 %s" % [shut.size(),shut.slice(0,20)])
@@ -122,15 +124,40 @@ func run() -> void:
 	for id in roads.keys().slice(0,40):
 		var q: Array = roads[id][0]
 		print("  路%d 第%d段 (%.1f, %.1f) 高%.1f 车道%.1f %s 共%d" % [id,q[1],q[2].x,q[2].y,q[3],q[4],q[5],roads[id].size()])
-	quit(1 if blocked.size()+holes.size()>0 else 0)
+	quit(1 if blocked.size()+holes.size()+cracks.size()>0 else 0)
 
-# 桥面在多高。正好打在两块三角形的接缝上会漏过去，挪一点再试
+# 每个拐弯的接头，从一边到另一边细细探一遍：裂开一道缝，车轮就会掉下去
+func _cracks(part: Array) -> Array:
+	var out := []
+	for i in data.roads.size():
+		if i%part[1]!=part[0]: continue
+		var r: Dictionary = data.roads[i]
+		for j in range(1,r.p.size()-1):
+			if minf(r.p[j-1][2],minf(r.p[j][2],r.p[j+1][2]))<1.0: continue
+			var c := Vector2(r.p[j][0],r.p[j][1])
+			var u := (c-Vector2(r.p[j-1][0],r.p[j-1][1])).normalized()
+			var v := (Vector2(r.p[j+1][0],r.p[j+1][1])-c).normalized()
+			if u.dot(v)>0.99999: continue
+			var d := (u+v).normalized()
+			var y: float = r.p[j][2]+_ground(c)
+			var open := 0
+			for k in range(-9,10):
+				for s in range(-4,5):
+					var q: Vector2 = c+d.orthogonal()*(r.w/2.0-0.2)*k/9.0+d*s*0.05
+					if is_nan(_floor(q,y)): open += 1
+			if open>0: out.append([i,j,c,open])
+	return out
+
+# 桥面在多高。正好打在两块三角形的接缝上会漏过去，落空或者打到桥板底面，挪一点再试
 func _floor(p: Vector2, guess: float) -> float:
+	var best := NAN
 	for off: Vector2 in [Vector2.ZERO,Vector2(0.17,0.11),Vector2(-0.13,0.19)]:
 		var q := p+off
 		var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x,guess+2.5,q.y),Vector3(q.x,guess-1.5,q.y),1))
-		if r: return r.position.y
-	return NAN
+		if not r: continue
+		if is_nan(best) or r.position.y>best: best = r.position.y
+		if best>guess-0.8: break
+	return best
 
 func _ground(p: Vector2) -> float:
 	var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,900,p.y),Vector3(p.x,-1,p.y),2))

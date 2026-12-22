@@ -11,7 +11,7 @@ extends CharacterBody3D
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4
-const CROWD_MASK := 1 << 6  ## 街上的车和行人：挡人挡车，不挡镜头
+const CROWD_MASK := 1 << 6  ## 街上的车、行人和路边物件：挡人挡车，不挡镜头
 const MOVING := "会动的大件"  ## 公交、街车的碰撞体都进这个组，会自己开过来压住车
 const GLANCE := 0.77  ## 车头和墙的夹角小于五十度算斜着蹭，顺着墙滑；再正就是撞停
 const MAX_SUSPENSION_GAP := 0.04

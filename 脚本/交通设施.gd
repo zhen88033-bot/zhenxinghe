@@ -29,7 +29,7 @@ func signpost(parent: Node3D, at: Vector3, title: String, lines: String, menu: C
 	stop.title = title
 	stop.menu = menu
 	stop.rotation.y = yaw
-	stop.collision_layer = 2
+	stop.collision_layer = 2 | DriveVehicle.CROWD_MASK
 	var board := CollisionShape3D.new()
 	board.shape = BoxShape3D.new()
 	board.shape.size = Vector3(4.4,2.7,0.5)
