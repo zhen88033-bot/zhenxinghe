@@ -29,6 +29,11 @@ var wall: Color
 var _city: City
 var _opened := {}
 var _baby_things: Node3D
+var covers: Array[MeshInstance3D] = []   # 床上两边鼓起来的被子，有人睡才显出来
+var tv_glow: MeshInstance3D    # 有人看电视时亮着的屏幕
+var spots := {}                # 家人用得着的地方：名字 -> {at 站哪, look 看哪, seat 坐在哪（没有就是站着）}，见 家人.gd
+var grid: AStarGrid2D          # 屋里能走的格子，照着家具和墙的碰撞铺
+const CELL := 0.1
 
 ## 一户人家的底细。st.home 是落户记录
 static func describe(st: Dictionary, city: City) -> Dictionary:
@@ -221,10 +226,89 @@ func _rooms() -> void:
 	if villa(): _upstairs(d, h)
 	add_child(desk)
 	desk.name = "书桌位置"
+	_lay_grid(d)
 	var room := art.build("居室")
 	room.visibility_range_end = 150
 	add_child(room)
 	art = null
+
+# ───────── 家人走动 ─────────
+# 记下一个用得着的地方，跟着 art 当前的摆法转过去
+func _spot(title: String, at: Vector3, look: Vector3, seat = null) -> void:
+	spots[title] = {"at":art.xf * at, "look":art.xf * look}
+	if seat != null: spots[title].seat = art.xf * seat
+
+func _lay_grid(d: float) -> void:
+	grid = AStarGrid2D.new()
+	grid.region = Rect2i(floori(plan.x0 / CELL), 0, ceili((plan.x1 - plan.x0) / CELL) + 1, ceili(d / CELL))
+	grid.cell_size = Vector2.ONE * CELL
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	var blocks := art.solids.duplicate()
+	for part in [_baby_things]:   # 摇篮收起来以后那儿摆书桌，一直算占着
+		if part: blocks.append([Transform3D(Basis.IDENTITY, desk.position + Vector3(.1, .5, .47)), Vector3(.8, 1, 1.42)])
+	for q in blocks:
+		var box: AABB = q[0] * AABB(-q[1] / 2, q[1])
+		if box.end.y < .12 or box.position.y > 1.75: continue
+		box = box.grow(.17)   # 人的半个身子
+		grid.fill_solid_region(Rect2i(Vector2i(ceili(box.position.x / CELL), ceili(box.position.z / CELL)), Vector2i(0, 0)).expand(Vector2i(floori(box.end.x / CELL) + 1, floori(box.end.z / CELL) + 1)).intersection(grid.region))
+	# 从门口走不到的格子全算堵上
+	var from := _cell(Vector3(0, 0, d - .8))
+	var seen := {from:true}
+	var todo: Array[Vector2i] = [from]
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := c + step
+			if seen.has(n) or not grid.is_in_boundsv(n) or grid.is_point_solid(n): continue
+			seen[n] = true
+			todo.append(n)
+	for x in range(grid.region.position.x, grid.region.end.x):
+		for z in range(grid.region.position.y, grid.region.end.y):
+			if not seen.has(Vector2i(x, z)): grid.set_point_solid(Vector2i(x, z))
+	for k in spots: spots[k].at = floor_near(spots[k].at)
+
+func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(roundi(p.x / CELL), roundi(p.z / CELL)).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
+
+## 离 p 最近的、走得到的地面
+func floor_near(p: Vector3) -> Vector3:
+	var c := _cell(p)
+	var best := Vector2i(0, 9999)
+	var found := INF
+	for ring in 30:
+		for x in range(c.x - ring, c.x + ring + 1):
+			for z in range(c.y - ring, c.y + ring + 1):
+				if maxi(absi(x - c.x), absi(z - c.y)) != ring: continue
+				var q := Vector2i(x, z)
+				if not grid.is_in_boundsv(q) or grid.is_point_solid(q): continue
+				var far := Vector2(q - c).length()
+				if far < found:
+					found = far
+					best = q
+		if found <= ring: break
+	return Vector3(best.x * CELL, 0, best.y * CELL)
+
+## 屋里从 a 走到 b，绕开家具
+func route(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var r := PackedVector3Array()
+	var cells := grid.get_id_path(_cell(floor_near(a)), _cell(floor_near(b)))
+	# 能直着走就直着走，别顺着格子拐来拐去
+	var i := 0
+	while i < cells.size() - 1:
+		var j := cells.size() - 1
+		while j > i + 1 and not _clear(cells[i], cells[j]): j -= 1
+		r.append(Vector3(cells[j].x * CELL, 0, cells[j].y * CELL))
+		i = j
+	return r
+
+func _clear(a: Vector2i, b: Vector2i) -> bool:
+	var n := maxi(absi(b.x - a.x), absi(b.y - a.y)) * 2
+	for i in n:
+		if grid.is_point_solid(Vector2i((Vector2(a).lerp(Vector2(b), float(i) / n)).round())): return false
+	return true
 
 # ───────── 左翼 ─────────
 func _wing_left(d: float, h: float) -> void:
@@ -249,10 +333,18 @@ func _master(r: Vector2) -> void:
 	bed.name = "床头"
 	bed.position = Vector3(x, .48, .42)
 	add_child(bed)
+	for i in 2: _spot("床%d" % i, Vector3(x + .9, 0, 2.7), Vector3(x, .5, 1.4), Vector3(x + [-.45, .45][i], .62, 2.36))
 	art.solid_box(x - .93, 0, .3, x + .93, .38, 2.5, Shaper.BRICK if kang else Shaper.WOOD, Color("a4694f") if kang else wood)
 	art.box(x - .9, .38, .34, x + .9, .48, 2.46, Shaper.CLOTH, CREAM)
 	art.box(x - .92, .48, 1.0, x + .92, .56, 2.48, Shaper.QUILT, plan.color)
 	for u in [-.45, .45]: art.ell(Vector3(x + u, .54, .7), Vector3(.4, .1, .24), 16, 8, Shaper.CLOTH, CREAM)
+	for u in [-.45, .45]:
+		var cover := Shaper.new()
+		cover.ell(Vector3(x + u, .54, 1.78), Vector3(.45, .3, .8), 24, 12, Shaper.QUILT, plan.color)
+		covers.append(cover.build("盖着的被子"))
+		covers[-1].visibility_range_end = 40
+		covers[-1].hide()
+		add_child(covers[-1])
 	if kang:  # 炕柜和叠好的被子
 		art.box(r.x + .02, .48, .32, r.x + .44, .95, .95, Shaper.QUILT, fabric)
 	elif plan.level: art.box(x - .95, .3, .24, x + .95, 1.05, .32, Shaper.CLOTH if plan.level == 2 else Shaper.WOOD, fabric if plan.level == 2 else wood)
@@ -274,6 +366,7 @@ func _master(r: Vector2) -> void:
 
 func _kid_room(r: Vector2) -> void:
 	var x := r.x + .55
+	bed.position = Vector3(x, .46, .42)   # 有自己的屋就睡自己的床
 	art.solid_box(x - .5, 0, .3, x + .5, .36, 2.3, Shaper.WOOD, wood.lightened(.2))
 	art.box(x - .47, .36, .33, x + .47, .46, 2.27, Shaper.CLOTH, CREAM)
 	art.box(x - .49, .46, .95, x + .49, .53, 2.29, Shaper.QUILT, fabric.lightened(.2))
@@ -337,6 +430,9 @@ func _table(x: float, z: float, r: float) -> void:
 		art.solid_box(x - .16, .4, z + a * (r + .22) - .16, x + .16, .44, z + a * (r + .22) + .16, Shaper.WOOD, wood.lightened(.1))
 		art.box(x - .14, 0, z + a * (r + .22) - .14, x - .1, .4, z + a * (r + .22) + .14, Shaper.WOOD, wood)
 		art.box(x + .1, 0, z + a * (r + .22) - .14, x + .14, .4, z + a * (r + .22) + .14, Shaper.WOOD, wood)
+	for i in 2:
+		var side: float = [-1, 1][i]
+		_spot("饭桌%d" % i, Vector3(x - .5, 0, z + side * (r + .3)), Vector3(x, .75, z), Vector3(x, -.36, z + side * (r + .2)))
 	art.lathe(Vector3(x, .73, z), [[.08, 0], [.15, .06]], 16, Shaper.CERAMIC, CREAM)
 	art.ell(Vector3(x, .78, z), Vector3(.1, .04, .1), 12, 6, Shaper.PLAIN, Color("c8743c"))
 
@@ -353,6 +449,8 @@ func _counter_x(x: float, z0: float, z1: float) -> void:
 	for z in [za - .17, za + .17]: art.tube(Vector3(x - .32, .9, z), Vector3(x - .32, .925, z), .11, .11, 16, Shaper.METAL, Color.GRAY, true)
 	art.lathe(Vector3(x - .32, .92, za - .17), [[.09, 0], [.17, .1]], 18, Shaper.METAL, INK)
 	var zs := z0 + .45
+	_spot("灶台", Vector3(x - .92, 0, za), Vector3(x - .3, .9, za))
+	_spot("水池", Vector3(x - .92, 0, zs), Vector3(x - .3, .9, zs))
 	art.box(x - .52, .87, zs - .26, x - .12, .88, zs + .26, Shaper.CHROME, Color.GRAY)
 	art.path([Vector3(x - .08, .87, zs), Vector3(x - .08, 1.15, zs), Vector3(x - .28, 1.15, zs), Vector3(x - .28, 1.08, zs)], .016, 8, Shaper.CHROME, CREAM)
 	art.box(x - .5, 1.65, za - .36, x - .02, 1.9, za + .36, Shaper.METAL, Color("b8bcbe"))
@@ -377,6 +475,7 @@ func _bath(r: Vector2, z0: float, z1: float, own_wall: bool) -> void:
 	art.solid_box(r.x + .1, 0, z1 - .55, r.x + .65, .78, z1 - .08, Shaper.CERAMIC, CREAM)
 	art.ell(Vector3(r.x + .37, .78, z1 - .33), Vector3(.2, .06, .16), 18, 6, Shaper.CERAMIC, Color("91b8c5"))
 	art.box(r.x + .14, 1.15, z1 - .065, r.x + .6, 1.75, z1 - .055, Shaper.CHROME, Color("c9d6da"))
+	_spot("洗手", Vector3(r.x + .4, 0, z1 - .85), Vector3(r.x + .37, .8, z1 - .33))
 	# 马桶（平房和进城务工的是蹲坑加水桶）
 	var x := r.y - .42
 	if plan.level or block.flats():
@@ -430,6 +529,7 @@ func _lounge(h: float, d: float) -> void:
 			art.box(x - .37, .38, .34, x + .37, .48, 1.1, Shaper.CLOTH, fabric)
 			art.box(x - .37, .47, .27, x + .37, .94 if rich else .86, .5, Shaper.CLOTH, fabric.lightened(.1))
 		for x in [-.97, .97]: art.ell(Vector3(x, .65, .68), Vector3(.18, .2, .13), 12, 6, Shaper.CLOTH, BRASS)
+	for i in 2: _spot("沙发%d" % i, Vector3([-.4, .4][i], 0, 1.4), Vector3([-.4, .4][i], .9, 4), Vector3([-.52, .52][i], -.36, .74 if plan.level else .62))
 	art.box(-1.28, .004, 1.33, 1.28, .012, 3.3, Shaper.WOOL, plan.color)
 	for z in [1.41, 3.18]: art.box(-1.27, .012, z, 1.27, .016, z + .035, Shaper.CLOTH, CREAM)
 	# 电视柜靠左墙；门边两张台子放爸妈干活的家什
@@ -437,8 +537,23 @@ func _lounge(h: float, d: float) -> void:
 	var tv: float = [.28, .42, .62][plan.level]
 	if plan.level == 0: art.box(-h + .1, .5, 2.1 - tv, -h + .42, .5 + tv * 1.5, 2.1 + tv, Shaper.GLOSS, INK)
 	art.box(-h + (.42 if plan.level == 0 else .2), .56, 2.1 - tv * .93, -h + (.43 if plan.level == 0 else .25), .56 + tv * 1.25, 2.1 + tv * .93, Shaper.GLOSS, Color("172832"))
+	_spot("电视", Vector3(-h + 1, 0, 2.1), Vector3(-h + .3, .8, 2.1))
+	tv_glow = MeshInstance3D.new()
+	var glass := QuadMesh.new()
+	glass.size = Vector2(tv * 1.8, tv * 1.2)
+	tv_glow.mesh = glass
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tv_glow.material_override = light
+	tv_glow.position = Vector3(-h + (.44 if plan.level == 0 else .26), .56 + tv * .625, 2.1)
+	tv_glow.rotation.y = PI / 2
+	tv_glow.visibility_range_end = 40
+	tv_glow.hide()
+	add_child(tv_glow)
 	for i in 2:
 		var side := -1 if i == 0 else 1
+		_spot("台子%d" % i, Vector3(side * (h - .85), 0, d - .62), Vector3(side * (h - .3), .8, d - .62))
+		_spot("花%d" % i, Vector3(side * (h - .3), 0, 1.35), Vector3(side * (h - .3), .5, .62))
 		art.at(side * (h - .3), 0, d - .62, side * -PI / 2)
 		art.solid_box(-.5, 0, -.2, .5, .75, .22, Shaper.WOOD, wood)
 		_job(plan.jobs[i])

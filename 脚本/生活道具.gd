@@ -88,6 +88,19 @@ func _ready() -> void:
 	var steam := _item("热气")
 	for i in 7:
 		_piece(steam,Vector3(sin(i*2.1)*.06,.06*i,cos(i*1.3)*.05),Vector3(.03+.006*i,.03,.03+.006*i),"f4f6f8",true)
+	# 家里：摊开的书、扫帚、浇花的喷壶
+	var book := _item("书")
+	for side in [-1,1]:
+		_piece(book,Vector3(side*.075,0,0),Vector3(.15,.014,.21),"35608a").rotation.z = side*.22
+		_piece(book,Vector3(side*.074,.012,0),Vector3(.14,.014,.195),"f3efe2").rotation.z = side*.22
+	var broom := _item("扫帚")
+	_piece(broom,Vector3(0,-.25,0),Vector3(.022,1.05,.022),"b98a55",true)
+	_piece(broom,Vector3(0,-.86,0),Vector3(.3,.2,.05),"c9a45c")
+	_piece(broom,Vector3(0,-.76,0),Vector3(.2,.05,.055),"9a3b3b")
+	var can := _item("喷壶")
+	_piece(can,Vector3(0,-.09,0),Vector3(.13,.15,.13),"5a8fc0",true)
+	_piece(can,Vector3(0,-.06,-.13),Vector3(.022,.17,.022),"4a7cab",true).rotation.x = -.9
+	_piece(can,Vector3(0,.02,.03),Vector3(.02,.02,.12),"4a7cab")
 	# 钓鱼：竿沿 +Y 伸出，原点在握把。线是单位长度，按需拉伸。
 	var rod := _item("鱼竿")
 	_piece(rod,Vector3(0,.1,0),Vector3(.034,.26,.034),"a8643a",true)
