@@ -26,25 +26,15 @@ func run() -> void:
 	world.arrange(true)
 	p.global_position = world.city.get_node("进城的地方").position
 	for i in 10: await physics_frame
-	check(t.routes.size()==6 and t.bus_stops.size()>90,"三线双向站牌")
+	check(t.fleet.lines.size()>400 and t.fleet.names.size()>2500,"真实公交线网")
 	check(hud.metro.second.size()==43,"地铁双出口")
 	t.open()
 	check(paused and t.visible,"出行面板")
-	t.directory()
-	for title in t.routes:
-		t.stations(title)
-		t.destinations(title,0)
-		var route: Array = t.routes[title]
-		t.board(title,0,route.size()-1)
-		var start: Vector3 = t.coach.position
-		for frame in 30: t._process(0.1)
-		check(t.coach.position.distance_to(start)>0.1 or t.status.text.contains("信号灯"),"发车或等灯")
-		for j in route.size()-1:
-			t._process(2)
-			t.skip()
-			t._process(0.1)
-		check(not p.locked and p.global_position.distance_to(route[-1][1])<1,title)
-		t.open()
+	# 公交要自己走到站台坐，全过程在 公交测试.gd 里；这里只看面板每一页都打得开
+	t.ways()
+	t.finder()
+	t.route_page(0)
+	check(not t.near_stops(3).is_empty(),"附近的公交站")
 	t.taxis()
 	for title in t.HUBS:
 		p.global_position = world.city.get_node("进城的地方").position

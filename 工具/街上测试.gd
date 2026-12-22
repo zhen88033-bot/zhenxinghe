@@ -122,22 +122,24 @@ func intersections(flow) -> void:
 	flow._advance(car,0.1,outside)
 	check(car.lane!=1 and car.cooldown>0,"宽路检查空隙后变道")
 
-# 车流里混着面包车、公交和骑手；长车停线时车头不越线；结伴的行人贴着同伴走。
+# 车流里混着面包车和骑手，公交按线路跑；长车停线时车头不越线；结伴的行人贴着同伴走。
 func variety(flow) -> void:
 	var kinds := {}
 	for a in flow.cars+flow.riders: kinds[a.kind] = true
+	for b in flow.buses.live: kinds["bus"] = true
 	check(kinds.has("van") and kinds.has("bus") and kinds.has("rider"),"车型齐全 %s" % [kinds.keys()])
+	# 公交按线路开，停线、让行在 公交车流测试.gd 里查；这里拿货车试长车
 	var bus = null
 	for a in flow.cars:
-		if a.kind == "bus" and not bus: bus = a
+		if a.kind == "van" and a.half>2.7 and not bus: bus = a
 	var q := line_up(flow,bus,14)
 	if not q.is_empty():
 		var initial: float = bus.phase
 		flow._place(bus,bus.radius)
-		check(is_equal_approx(bus.phase,fposmod(initial+1.0,TAU)),"公交轮毂按路程转动")
+		check(is_equal_approx(bus.phase,fposmod(initial+1.0,TAU)),"长车轮毂按路程转动")
 		flow.cross.set_green(q.j,1-q.arm.group)
 		for i in 240: flow._advance(bus,1.0/60,bus.position+Vector3.UP*100)
-		check(bus.turn.is_empty() and bus.along+bus.half<q.along and bus.speed<0.1,"公交车头停在线前")
+		check(bus.turn.is_empty() and bus.along+bus.half<q.along and bus.speed<0.1,"长车车头停在线前")
 		bus.hide()
 	var turned: float = flow.riders[1].limbs[0].get_meta("turn")
 	Riding.pedal(flow.riders[1].limbs,0.5)

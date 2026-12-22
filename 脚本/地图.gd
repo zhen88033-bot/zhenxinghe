@@ -13,6 +13,7 @@ const SLIP := Color("f7f0e0")
 const RED := Color("b8322a")
 const MUTED := Color("5c5347")
 const THEME := preload("res://资源/界面主题.tres")
+const TEAL := Color("17706a")  # 公交站
 const MINI := Vector2(248,248)
 var network := Network.new()
 var travel: Travel
@@ -42,6 +43,8 @@ var _city: Vector2
 var _campus: Node3D
 var _campus_origin: Vector2
 var guide: PillowGuide
+var fleet            # 公交.gd，出行.gd 接上
+var _halts := {}     # 图上写着名字的公交站
 var _indoors := false
 var _route_end := Vector2.INF
 
@@ -315,7 +318,7 @@ func _input(e: InputEvent) -> void:
 					for key in _labels:
 						if _labels[key].has_point(e.position):
 							label = key
-							p = stops.get(key,places[key])
+							p = _halts[key] if _halts.has(key) else stops.get(key,places[key])
 							break
 					navigate(p,label)
 				_press = Vector2.INF
@@ -424,6 +427,38 @@ func _plot_names() -> void:
 		used.append(box)
 		caption(at-Vector2(p.n.length()*7,0),p.n,MUTED,14)
 
+# 公交站放大了才画；正在引路时把要坐的那段线描出来
+func _draw_buses() -> void:
+	_halts.clear()
+	if not fleet: return
+	var area := Rect2(origin-size/(2*zoom),size/zoom)
+	var ride: Dictionary = fleet.guide
+	if not ride.is_empty():
+		var line: Dictionary = fleet.lines[ride.line]
+		var pts := PackedVector2Array()
+		for i in line.track.size():
+			if line.far[i]>line.at[ride.off]: break
+			if area.grow(400).has_point(Vector2(line.track[i].x,line.track[i].z)): pts.append(screen(Vector2(line.track[i].x,line.track[i].z)))
+			elif pts.size()>1:
+				draw_polyline(pts,Color(TEAL,0.75),5,true)
+				pts.clear()
+			else: pts.clear()
+		if pts.size()>1: draw_polyline(pts,Color(TEAL,0.75),5,true)
+	if zoom<0.4: return
+	var used: Array[Rect2] = []
+	for q in fleet.stops.around(area.get_center(),area.size.length()/2):
+		var at := screen(Vector2(fleet.spots[q[1]].x,fleet.spots[q[1]].z))
+		if not Rect2(Vector2.ZERO,size).grow(-14).has_point(at): continue
+		draw_rect(Rect2(at-Vector2.ONE*5,Vector2.ONE*10),TEAL)
+		draw_rect(Rect2(at-Vector2(3,2.5),Vector2(6,4)),PAPER)
+		var title: String = fleet.names[q[1]]
+		if not expanded or zoom<1.0 or _halts.has(title) or places.has(title): continue
+		var box := Rect2(at-Vector2(8,13),Vector2(title.length()*14+24,24))
+		if used.any(func(r: Rect2) -> bool: return r.intersects(box)): continue
+		used.append(box)
+		_halts[title] = Vector2(fleet.spots[q[1]].x,fleet.spots[q[1]].z)
+		caption(at+Vector2(9,5),title,TEAL,14)
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
 	_plots()
@@ -440,8 +475,10 @@ func _draw() -> void:
 				draw_circle(p,3,PAPER)
 
 	_plot_names()
+	_draw_buses()
 	var pad := 70 if expanded else 30
 	_labels.clear()
+	for key in _halts: _labels[key] = Rect2(screen(_halts[key])-Vector2(8,13),Vector2(key.length()*14+24,24))
 	var active := target.is_finite()
 	var end := screen(_route_end) if active else Vector2.ZERO
 	if active:
@@ -496,8 +533,8 @@ func _draw() -> void:
 	var status := name_on_map+" · "+distance_text(remaining) if active else ("地图与导航" if touch else "N  地图与导航")
 	if expanded:
 		caption(Vector2(180,size.y-26),_warning if _warning else status, RED if _warning else MINT,20)
-		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 蓝线沿路"
-		if touch: hint = "点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 蓝线沿路"
+		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 绿方块公交站"
+		if touch: hint = "点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 绿方块公交站"
 		if seeking_pillow():
 			hint = "星河枕在东院西间　 从北房中间屋进，到隔断前左转　 " + ("点取消导航结束" if touch else "P 取消寻枕")
 		caption(Vector2(530,size.y-26),hint,MUTED,18)

@@ -332,6 +332,9 @@ func _build(e: int, near: Array[int]) -> void:
 	if Junctions.bike_width(w,one,flow.levels[e>>1][e%2])>0:
 		for x: float in [lo+4,hi-4]: _put(root,"单车标",Vector3(x,0,edge-1.35)).visibility_range_end = 90
 	var doors: Array[Vector2] = flow.world.city.estates.openings(a-base,d,length,edge)
+	# 公交站台在 公交站台.gd 里搭，这里只管让出地方
+	var bays: Array[Vector2] = flow.buses.stops.reserved(a,d,length)
+	doors.append_array(bays)
 	var open := func(x: float, r: float) -> bool: return doors.any(func(q: Vector2) -> bool: return x>q.x-r and x<q.y+r)
 	if w>=10:
 		for i in mini(3,floori((hi-lo)/4)):
@@ -344,18 +347,13 @@ func _build(e: int, near: Array[int]) -> void:
 		if other==(e&~1): continue
 		var q := Geometry2D.get_closest_point_to_segment(p,flow._start(other),flow._start(other+1))
 		if p.distance_to(q)<net.widths[other>>1]/2+4: return
-	if end or seed_id%5==0: _sign(root,hi-2,edge,a+d*(hi-2)-base,d)
+	if (end or seed_id%5==0) and not open.call(hi-2,1.5): _sign(root,hi-2,edge,a+d*(hi-2)-base,d)
 	if not open.call(lo+2,0.8): _put(root,["垃圾桶","配电箱","消防栓"][seed_id%3],Vector3(lo+2,0.06,edge+3.39))
 	var choice := seed_id%6
 	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0,doors)
 	if hi-lo<16: return
-	if open.call(mid,3.0) or choice==0 and open.call(minf(hi-5.6,mid+10.5),3.6): return
-	if choice==0:
-		# 留出正对店门的视线，长街段把站棚放在靠近下游的位置。
-		var shelter := _put(root,"站台",Vector3(minf(hi-5.6,mid+10.5),0.0,edge+4.0))
-		_label(shelter,"青城公交",Vector3(1.5,1.9,-0.06),0.46)
-		_label(shelter,"绿色出行",Vector3(1.5,1.31,-0.06),0.27)
-	elif choice in [1,2]:
+	if open.call(mid,3.0): return
+	if choice in [1,2]:
 		for j in 4: _put(root,"电动车" if j==3 else "单车",Vector3(mid+j*0.87-1.3,0.07,edge+3.46),1.13)
 	_frontage(root,p-base,d,mid,edge,seed_id)
 
@@ -365,7 +363,7 @@ func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstanc
 	return node
 
 # 步道靠店一侧每隔六七米摆一件：长椅、花箱、灯箱，偶尔有邮筒和报刊亭。
-# 让开垃圾桶、路牌、站棚、单车、小区门和停车位，门口留出进出的路。
+# 让开垃圾桶、路牌、公交站台、单车、小区门和停车位，门口留出进出的路。
 const SLOGANS := ["青城欢迎您","文明出行","草原文化节","乳都呼和浩特","绿色青城","敕勒川"]
 func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choice: int, seed_id: int, signed: bool, doors: Array[Vector2]) -> void:
 	var long := hi-lo>=16
@@ -374,7 +372,6 @@ func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choic
 	if signed: busy.append(Vector2(hi-3,hi-1))
 	if long:
 		match choice:
-			0: busy.append(Vector2(minf(hi-5.6,mid+10.5)-4,minf(hi-5.6,mid+10.5)+4))
 			1,2: busy.append(Vector2(mid-2.4,mid+2.4))
 			_: busy.append(Vector2(mid-3.6,mid+3.6))
 	var kiosk := false

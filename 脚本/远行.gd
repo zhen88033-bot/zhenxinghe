@@ -34,6 +34,7 @@ var _base := Vector3.ZERO   # 人在城里时，原点在市区坐标里的哪�
 var _home: Vector3          # 按 G 回村落在哪
 var _home_yaw := 0.0
 var _busy := false
+var dozing := false          # 在公交上打盹，幕布正黑着
 var _env: Environment
 var _fog := 0.0
 var _far := 0.0
@@ -111,7 +112,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 ## 一下子进城（true）或回村（false）。spot 是进城落在哪，不给就是新华广场
 func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, caption := "") -> void:
-	if _busy or player.locked: return
+	if _busy or dozing or player.locked: return
 	if dream.state != Dream.AWAKE:
 		notice.emit("梦里走不到城里")
 		return
@@ -240,7 +241,7 @@ func _rebase(to: Vector3) -> void:
 
 ## 存档记市区坐标，跟原点挪没挪过无关
 func saved_position() -> Vector3:
-	return player.global_position + _base
+	return player.global_position + _base + Vector3.UP * player.sunk
 
 # 换原点。只挪位置，速度和视线不变
 func _shift(v: bool) -> void:

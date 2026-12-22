@@ -113,7 +113,7 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 			p += direction*t
 			if not event.one_way and fposmod(distance,2*length) >= length: direction *= -1
 			moving = true
-		elif action == "等公交": direction = Vector2.LEFT
+		elif action == "等公交": direction = Vector2.LEFT if event.start.x>0 else Vector2.RIGHT
 		elif action in ["吃午饭","买夜宵","购物"]: direction = Vector2.UP
 		var site: Transform3D = nearby[event.site]
 		var at := site*Vector3(p.x,y,p.y)
