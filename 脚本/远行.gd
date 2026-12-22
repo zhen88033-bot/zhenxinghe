@@ -54,6 +54,7 @@ func _notification(what: int) -> void:
 
 func _ready() -> void:
 	_city_at = city.position
+	city.tenants.bind(self)
 	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 	_home = player.position
 	_home_yaw = player.cam.rotation.y
@@ -213,7 +214,7 @@ func arrange(v: bool) -> void:
 func settle(d: Dictionary) -> void:
 	if in_city:
 		_rebase(_base_for(player.global_position + _base))
-		if player.riding == null: player.global_position = city.to_global(city.outside(city.to_local(player.global_position)))
+		if player.riding == null and not city.tenants.arrive(city.to_local(player.global_position)): player.global_position = city.to_global(city.outside(city.to_local(player.global_position)))
 	_home = d.town_home
 	_home_yaw = d.town_home_yaw
 	_place = ""
@@ -228,6 +229,9 @@ func _base_for(p: Vector3) -> Vector3:
 		if place == null: continue
 		var at := Vector3(place.position.x, 0, place.position.z)
 		if _flat(p - at).length() < (OFF_HOUSE if _base == at else TO_HOUSE): return at
+	# 走进哪栋离得远的楼，也把原点挪过去
+	var far: Vector3 = city.tenants.anchor
+	if far.is_finite() and _flat(p - far).length() < (OFF_HOUSE if _base == far else TO_HOUSE): return far
 	return Vector3.ZERO
 
 # 人在城里时，把原点挪到市区坐标的 to 处
@@ -276,6 +280,7 @@ func _surround(now: bool) -> void:
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
 	var indoors := in_city and house != null and house.indoors(player.global_position)
 	if in_city and birth_home and birth_home.indoors(player.global_position): indoors = true
+	if in_city and city.tenants.indoors(city.to_local(player.global_position)): indoors = true
 	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5

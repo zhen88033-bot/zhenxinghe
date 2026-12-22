@@ -31,6 +31,9 @@ var holes_front := []
 var gate := Marker3D.new()   # 单元门、院门外头
 var lift: Lift
 var seed_shift := 0
+var every := false           # 这个单元每层中间那户都能进（见 楼里.gd），不只是自己家那层
+var shut := {}               # 层 -> 还没布置的那户关着的门
+var _open_wall: MultiMesh
 var _stair_x: float
 
 func high() -> bool: return plan.home.kind == "高层"
@@ -72,6 +75,10 @@ func build(found: Dictionary, level: float) -> void:
 	add_child(gate)
 	gate.name = "楼下"
 
+## 哪层布置好了，哪层的窗洞就打开；其余的窗照旧是画的
+func reface() -> void:
+	_open_wall.mesh = _shell_mesh(true)
+
 # ───────── 外墙 ─────────
 # 把一面墙按洞切成小块
 func _pierced(s: Shaper, z: float, n: float, x0: float, x1: float, y1: float, holes: Array) -> void:
@@ -103,7 +110,8 @@ func _shell_mesh(open: bool) -> Mesh:
 			r.append([minf(a, b), maxf(a, b), q[2] / tall, q[3] / tall])
 		return r
 	var back: Array = unit.call(holes_back)
-	var front: Array = unit.call(holes_front)
+	var gap := entrance()
+	var front: Array = unit.call(holes_front + ([[gap.x, gap.y, 0.0, 2.15 + G]] if flats() else []))   # 单元门洞
 	if flats():
 		_pierced(s, -e * 0.5, -e, -0.5, 0.5, 1.0, back)
 		_pierced(s, e * 0.5, e, -0.5, 0.5, 1.0, front)
@@ -133,6 +141,7 @@ func _facade(found: Dictionary) -> void:
 		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = _shell_mesh(far == 0)
+		if far == 0: _open_wall = mm
 		mm.instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(width, tall, depth)), Vector3.ZERO))
 		mm.set_instance_color(0, found.color)
@@ -160,12 +169,13 @@ func _facade(found: Dictionary) -> void:
 		var right: int = plan.home.bays - 1 - left
 		if high(): right = maxi(right, 1)
 		var mine := range(-left, right + 1).map(func(k: int) -> int: return plan.home.col + int(e) * k)
+		if every: mine = [-1, 0, 1].map(func(k: int) -> int: return plan.home.col + k)
 		var first := posmod(-seed_shift, 3)
 		var mass := MultiMesh.new()
 		mass.transform_format = MultiMesh.TRANSFORM_3D
 		mass.use_colors = true
 		mass.use_custom_data = true
-		mass.mesh = near.mass_mesh(func(part: int, n: int) -> bool: return part > 0 and not (part == 2 and first + 3 * floori(n / 2.0) in mine))
+		mass.mesh = near.mass_mesh(func(part: int, n: int) -> bool: return part > 0 and not (part == 2 and (not every or n % 2 == 0) and first + 3 * floori(n / 2.0) in mine))
 		mass.instance_count = 1
 		mass.set_instance_transform(0, place)
 		mass.set_instance_color(0, found.color)
@@ -175,7 +185,7 @@ func _facade(found: Dictionary) -> void:
 		bulk.name = "体块"
 		bulk.multimesh = mass
 		body.add_child(bulk)
-		near._facade(groups, place, found.data, null, mine)
+		if not every: near._facade(groups, place, found.data, null, mine)
 		var door := Vector3(xc, 0, e * depth / 2)
 		for key in groups:
 			var list: Array = groups[key].filter(func(t: Transform3D) -> bool:
@@ -271,9 +281,9 @@ func _core() -> void:
 	# 每层：楼面、墙、别人家的门。头层、顶层、自己家那层各不一样
 	var made := {}
 	for n in storeys:
-		var kind := "%d%d%d" % [int(n == 0), int(n == storeys - 1), int(n == home)]
+		var kind := "%d%d%d" % [int(n == 0), int(n == storeys - 1), int(n == home or every)]
 		var y := n * fh
-		if not made.has(kind): made[kind] = _level(n == 0, n == storeys - 1, n == home, zl, zs, X, px, paint, low)
+		if not made.has(kind): made[kind] = _level(n == 0, n == storeys - 1, n == home or every, zl, zs, X, px, paint, low)
 		var node: Node3D = made[kind].duplicate()
 		node.name = "%d层" % (n + 1)
 		node.position.y = y
@@ -282,6 +292,19 @@ func _core() -> void:
 		_lamp(node, Vector3(0, 2.35, (zl + zs) / 2))
 		if n < storeys - 1: _lamp(node, Vector3(X - 0.8, 3.9, deep - 0.6), 4.0, 0.6)
 	for kind in made: made[kind].free()
+	if every:
+		var s := Shaper.new(77)
+		_neighbour(s, 0, zl - 0.09, 0, Color("6a2b1f"))
+		s.box(-0.54, 0, zl - 0.12, 0.54, 2.1, zl - 0.08, Shaper.METAL, Color("4a2219"))
+		s.col(-0.5, 0, zl - 0.12, 0.5, 2.08, zl - 0.02)
+		var leaf := s.build("关着的门")
+		leaf.visibility_range_end = 40
+		for n in storeys:
+			var node: Node3D = leaf if n == 0 else leaf.duplicate()
+			node.name = "关着的门%d" % (n + 1)
+			node.position.y = n * fh
+			shut[n + 1] = node
+			add_child(node)
 	# 楼梯只建一层，其余照搬
 	if storeys > 1:
 		var s := Shaper.new(12)
@@ -420,6 +443,18 @@ func _porch() -> void:
 	s.solid_box(-h, 2.5, z, h, 2.64, z + 1.35, Shaper.CONCRETE, Color("b9b3a5"))
 	s.solid_box(d.x - 0.3, -G - 0.1, z, d.y + 0.3, -0.02, z + 0.9, Shaper.CONCRETE, Color("aaa598"))
 	s.box((d.x + d.y) / 2 - 0.12, 2.42, z + 0.5, (d.x + d.y) / 2 + 0.12, 2.5, z + 0.74, Shaper.GLOW, Color("ffe6b8"))
+	var face := z + 0.1
+	for x: float in [d.x - 0.09, d.y + 0.09]: s.box(x - 0.09, -G, face, x + 0.09, 2.5, face + 0.12, Shaper.WALL_TILE, Color("8c6a56"))
+	s.box(-h - 0.04, 2.64, z, h + 0.04, 2.7, z + 1.41, Shaper.CONCRETE, Color("d5cfc2"))
+	s.box(-h, 2.46, z + 1.31, h, 2.52, z + 1.37, Shaper.METAL, Color("3a4148"))
+	for x: float in [d.x - 0.26, d.y + 0.26]:      # 门口两边的扶手、撑雨棚的管子
+		s.path([Vector3(x, 0.95, face), Vector3(x, 0.95, z + 0.82), Vector3(x, -G, z + 0.86)], 0.022, 8, Shaper.CHROME, Color("b9bfc3"))
+	for x: float in [-h + 0.06, h - 0.06]: s.tube(Vector3(x, -G, z + 1.28), Vector3(x, 2.5, z + 1.28), 0.04, 0.04, 10, Shaper.CHROME, Color("b9bfc3"))
+	var bx := d.y + 0.42      # 空墙上：门禁、信报箱、通知栏
+	s.box(d.y + 0.21, 1.2, face, d.y + 0.35, 1.58, face + 0.04, Shaper.GLOSS, Color("2b3036"))
+	for i in 4: s.box(d.y + 0.24, 1.25 + i * 0.06, face + 0.04, d.y + 0.32, 1.285 + i * 0.06, face + 0.046, Shaper.PLAIN, Color("c4c8ca"))
+	for i in 4:
+		for j in 4: s.box(bx + j * 0.21, 0.72 + i * 0.2, face, bx + 0.195 + j * 0.21, 0.905 + i * 0.2, face + 0.11, Shaper.GLOSS, Color("3f7566"))
 	add_child(s.build("单元门口"))
 	var leaf := Shaper.new(9)
 	var w := d.y - d.x - 0.04
@@ -428,7 +463,7 @@ func _porch() -> void:
 	door.position = Vector3(d.x + 0.02, 0, z - 0.06)
 	add_child(door)
 	var col: int = plan.home.col
-	_label(self, "%d 单元" % (col / (5 if high() else 3) + 1), Vector3(0.55, 1.95, z + 0.11), 0, 0.34, Color("b3342a"), 60)
+	_label(self, "%d 单元" % (col / (5 if high() else 3) + 1), Vector3((d.x + d.y) / 2 + 1.55, 1.95, z + 0.11), 0, 0.34, Color("b3342a"), 60)
 	_lamp(self, Vector3((d.x + d.y) / 2, 2.3, z + 0.7), 5.5, 1.0)
 	gate.position = Vector3((d.x + d.y) / 2, 0.1, z + 2.6)
 	gate.rotation.y = PI  # 朝外

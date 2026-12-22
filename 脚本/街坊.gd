@@ -322,8 +322,9 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 		else: person.update(hour,seconds,nearby,progress,returning)
 
 func stop_distance(car: Node3D) -> float:
-	if not stop_cars: return INF
+	var walker: float = world.city.tenants.ahead(car)   # 上下班过马路的人，见 楼里.gd
+	if not stop_cars: return walker
 	var local := road.transform.affine_inverse()*car.position
 	var forward := road.basis.inverse()*(-car.basis.z)
-	if absf(local.x)>half or absf(local.y)>1.8 or absf(forward.z)<0.8 or local.z*forward.z>=0: return INF
-	return absf(local.z)-2.5 if absf(local.z)>3.8 else INF
+	if absf(local.x)>half or absf(local.y)>1.8 or absf(forward.z)<0.8 or local.z*forward.z>=0: return walker
+	return minf(walker,absf(local.z)-2.5) if absf(local.z)>3.8 else walker

@@ -6,6 +6,7 @@ const Actor := preload("res://脚本/旅人.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const FONT := preload("res://资源/字体.tres")
 const Parts := preload("res://脚本/楼房细部.gd")
+const Folk := preload("res://脚本/户籍.gd")
 const TILE := 200.0
 const NEAR := 210.0
 const FAR := 260.0
@@ -71,12 +72,16 @@ func openings(a: Vector2, d: Vector2, length: float, edge: float) -> Array[Vecto
 				var half := 10.0 if p.k in ["小学","中学","医院"] else 6.0
 				if p.has("gyaw") and not p.k in ["菜市场","卫生站"]: _opening(r,Vector2(p.gx,p.gz)-a,d,length,edge,half)
 				if p.has("bx"): _opening(r,Vector2(p.bx,p.bz)-a,d,length,edge,5.0)
+	# 写字楼的大堂门口也要空出来
+	for t in Folk.around(city,a+d*length/2,length/2+20,"towers"):
+		var bays := Folk.lobby(t.low.size)
+		_opening(r,Folk.lobby_step(t)-a,d,length,edge,bays[1]*bays[2]/2+.6,-1.0)
 	return r
 
-func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: float, half: float) -> void:
+func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: float, half: float, near := 2.0) -> void:
 	var x := v.dot(d)
 	var z := v.dot(-d.orthogonal())-edge
-	if z>2 and z<11 and x>-half and x<length+half: r.append(Vector2(x-half,x+half))
+	if z>near and z<11 and x>-half and x<length+half: r.append(Vector2(x-half,x+half))
 
 func follow(p: Vector3) -> void:
 	var here := Vector2(p.x,p.z)

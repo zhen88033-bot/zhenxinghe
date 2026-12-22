@@ -24,6 +24,7 @@ static func retired(st: Dictionary, who: int, date: int) -> bool:
 
 ## 这份工作今天几点出门、几点到家。不上班给空的 Vector2；夜班到家的钟点大于 24
 static func job_hours(st: Dictionary, who: int, date: int) -> Vector2:
+	if st.has("hours") and st.hours.has(who): return st.hours[who]   # 楼里的邻居：户籍.gd 排好了上下班
 	if who >= 2 or retired(st, who, date): return Vector2.ZERO
 	var job: String = [st.fjob, st.mjob][who]
 	var day := weekday(date)

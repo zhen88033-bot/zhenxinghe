@@ -16,6 +16,7 @@ var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _details := preload("res://脚本/市区近景.gd").new()
 var _at := Vector2i.MAX
 var estates := preload("res://脚本/小区.gd").new()
+var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
 func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
@@ -87,6 +88,7 @@ func follow(p: Vector3) -> void:
 	var q := to_local(p)
 	_details.update(self,q)
 	estates.follow(q)
+	tenants.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
 	if k == _at: return
@@ -103,6 +105,7 @@ func follow(p: Vector3) -> void:
 		if not _live.has(c): _live[c] = _build(c)
 
 func unload_details() -> void:
+	tenants.clear()
 	_details.reset()
 	estates.clear()
 
@@ -139,6 +142,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	estates.setup(self)
+	tenants.setup(self)
 	if has_node("地标/新华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
 		_details.warm()
@@ -208,6 +212,23 @@ func open_building(p: Vector2, front: Transform3D, clear: Vector2) -> Dictionary
 	_set_half(at, Vector2.ZERO)
 	return r
 
+## 近景自己管外观的楼（见 楼里.gd），这里只管 p 处的碰撞：先收走，关门时放回去。写字楼的裙楼和塔楼是两段
+func lift_box(p: Vector2) -> Array:
+	var r := []
+	var k := Vector2i(floori(p.x / chunk), floori(p.y / chunk))
+	for x in range(k.x - 1, k.x + 2):
+		for z in range(k.y - 1, k.y + 2):
+			var c := Vector2i(x, z)
+			var b: PackedFloat32Array = boxes.get(c, PackedFloat32Array())
+			for i in range(0, b.size(), 7):
+				if b[i + 2] <= 0 or absf(b[i] - p.x) > 0.3 or absf(b[i + 1] - p.y) > 0.3: continue
+				r.append([c, i, Vector2(b[i + 2], b[i + 3])])
+	for q in r: _set_half([q[0], q[1]], Vector2.ZERO)
+	return r
+
+func drop_box(r: Array) -> void:
+	for q in r: _set_half([q[0], q[1]], q[2])
+
 func close_building(r: Dictionary) -> void:
 	if r.is_empty(): return
 	_details.reset()
@@ -220,7 +241,11 @@ func _set_half(at: Array, half: Vector2) -> void:
 	b[at[1] + 2] = half.x
 	b[at[1] + 3] = half.y
 	boxes[at[0]] = b
-	var c := Vector2i(floori(b[at[1]] / CELL), floori(b[at[1] + 1] / CELL))
+	_refit(b, at[1])
+
+# 这一格的碰撞重做
+func _refit(b: PackedFloat32Array, i: int) -> void:
+	var c := Vector2i(floori(b[i] / CELL), floori(b[i + 1] / CELL))
 	if _live.has(c):
 		if _live[c]: _live[c].queue_free()
 		_live.erase(c)

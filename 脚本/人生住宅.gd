@@ -71,13 +71,19 @@ func indoors(p: Vector3) -> bool:
 
 func villa() -> bool: return plan.home.kind == "别墅"
 
-func build(data: Dictionary, city: City) -> void:
+## shared：已经打开的单元（见 楼里.gd），只在里面装修一户，楼体不归这一户管
+func build(data: Dictionary, city: City, shared: Node3D = null) -> void:
 	var started := Time.get_ticks_usec()
 	info = data
 	plan = data.duplicate(true)
 	_city = city
 	name = "出生的家"
 	var home: Dictionary = plan.home
+	if shared:
+		block = shared
+		_furnish(shared.get_parent().transform, 0.0)
+		add_to_group("住家")
+		return
 	var at := city.box_at(Vector2(home.x, home.z))
 	var b: PackedFloat32Array = city.boxes[at[0]]
 	var i: int = at[1]
@@ -90,7 +96,16 @@ func build(data: Dictionary, city: City) -> void:
 	var front := ground.translated_local(Vector3(0, 0, block.deep + 0.2))
 	_opened = city.open_building(Vector2(home.x, home.z), front, Vector2(2.5, 5.0) if block.flats() else Vector2(block.cw * 2.6, 7.0))
 	block.measure(plan, box, _opened.data)
-	var level: float = Place.GROUND + (home.floor - 1) * block.fh
+	_furnish(ground, Place.GROUND)
+	block.build(_opened, (home.floor - 1) * block.fh)
+	add_child(block)
+	lift = block.lift
+	outside = block.gate
+	set_meta('build_us', Time.get_ticks_usec() - started)
+
+func _furnish(ground: Transform3D, up: float) -> void:
+	var home: Dictionary = plan.home
+	var level: float = up + (home.floor - 1) * block.fh
 	transform = ground.translated_local(Vector3(0, level, 0))
 	var left := floori(home.bays / 2.0)
 	var right: int = home.bays - 1 - left
@@ -116,11 +131,6 @@ func build(data: Dictionary, city: City) -> void:
 	decor.setup(self)
 	_rooms()
 	_fit_controls()
-	block.build(_opened, level - Place.GROUND)
-	add_child(block)
-	lift = block.lift
-	outside = block.gate
-	set_meta('build_us', Time.get_ticks_usec() - started)
 
 ## 搬走：把那栋楼原样放回去
 func close() -> void:

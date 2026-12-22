@@ -30,6 +30,8 @@ var _hidden := {}     # 小格 -> [[批量, 第几个, 原来的位置], …]
 var _queue: Array[Vector2i] = []
 var _box: Mesh        # 远处用的方块
 var _bodies := {}     # 片 -> 现在是不是有体块的楼
+const Folk := preload("res://脚本/户籍.gd")
+var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden, col, mine}，门窗零件照旧由这里挂
 
 ## 加载时先把零件做好，免得第一次走到哪栋楼跟前卡一下
 func warm() -> void:
@@ -47,6 +49,65 @@ func reset() -> void:
 	indexed.clear()
 	_queue.clear()
 	center = Vector2i.MAX
+	for q in opened.values(): _keep(q)
+
+func _keep(q: Dictionary) -> void:
+	for e in q.entries: cells.get_or_add(_cell_of(e[1].origin),[]).append(e)
+
+static func _cell_of(p: Vector3) -> Vector2i: return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+
+## 走近一栋能进的楼：藏起它的方块和门前挡路的树、路灯，零件留着，只重挂它那一格。
+## how 记着开的是哪个单元、哪几个开间的窗后面真有屋子（居民楼），或者 lobby（写字楼）
+func take(city: Node3D,b: Dictionary,front: Transform3D,clear: Vector2,how: Dictionary) -> bool:
+	var home := _cell_of(b.form.origin)
+	if not cells.has(home): return false
+	var q := {entries=[],hidden=[],home=home,form=b.form}
+	q.merge(how)
+	var touched := {home:true}
+	for v in range(0,int(clear.y)+2,2): touched[_cell_of(front*Vector3(0,0,v))] = true
+	for c in touched: _return_trees(c)
+	var back := front.affine_inverse()
+	for c in touched:
+		var keep := []
+		for e in cells.get(c,[]):
+			var p: Vector3 = e[1].origin
+			if e[0]=="楼" and Folk.flat(p).distance_to(b.at)<0.3 and e[2].r<2.5:
+				q.entries.append(e)
+				keep.append(e)
+				_vanish(q,e)
+			elif e[0] in ["树","路灯"] and absf((back*p).x)<clear.x and (back*p).z>-1.0 and (back*p).z<clear.y: _vanish(q,e)
+			else: keep.append(e)
+		if cells.has(c): cells[c] = keep
+	opened[b.at] = q
+	q.touched = touched.keys()
+	_again(city,q)
+	return true
+
+func _vanish(q: Dictionary,e: Array) -> void:
+	var was: Transform3D = e[3].get_instance_transform(e[4])
+	q.hidden.append([e,was])
+	e[3].set_instance_transform(e[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
+
+func give(city: Node3D,at: Vector2) -> void:
+	var q: Dictionary = opened.get(at,{})
+	if q.is_empty(): return
+	opened.erase(at)
+	for c in q.touched: _return_trees(c)
+	var known := {}
+	for mi in indexed: known[mi.multimesh] = true
+	for h in q.hidden:
+		h[0][3].set_instance_transform(h[0][4],h[1])
+		if h[0][0]!="楼" and known.has(h[0][3]): cells.get_or_add(_cell_of(h[0][1].origin),[]).append(h[0])
+	if not q.entries.is_empty() and not known.has(q.entries[0][3]):
+		for c in cells: cells[c] = cells[c].filter(func(e: Array) -> bool: return not e in q.entries)
+	_again(city,q)
+
+func _again(city: Node3D,q: Dictionary) -> void:
+	for c in q.touched:
+		_return_trees(c)
+		if not live.has(c): continue
+		if live[c]: live[c].queue_free()
+		live[c] = _build(city,c)
 
 func update(city: Node3D, pos: Vector3) -> void:
 	var k := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
@@ -229,6 +290,14 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 	var floors := floori(size.y/fh+0.01)
 	var pitch: float = [3.4,1.6,4.2,0,0,0,3.9][kind]
 	var seed_id := floori(data.b*65536)
+	# 单元门和大堂：没走近时挂一扇做样子的，走近换成真门，这里就空出来
+	var spot := Vector2(root.position.x+t.origin.x,root.position.z+t.origin.z) if root else Vector2.INF
+	var real: Dictionary = {}
+	for at: Vector2 in opened: if at.distance_to(spot)<0.3: real = opened[at]
+	var doors: Array[int] = []
+	if kind==0 and t.origin.y<1 and Folk.home_kind(size): doors = Folk.units(size,data.b)
+	var hall := []
+	if kind==2 and t.origin.y<1 and root and _crowned(spot): hall = Folk.lobby(size)
 	for side in 4:
 		var width := size.x if side%2==0 else size.z
 		var depth := size.z if side%2==0 else size.x
@@ -259,8 +328,15 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 			_part(groups,face,"压顶",Vector3(0,(floors-2)*fh,0.06),Vector3(width+0.4,0.22,0.4))
 		if kind==2:
 			for i in cols:
+				if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
 				_fit(groups,face,"铺面%d"%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
-			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7))
+			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7),hall)
+			if side==2 and hall:
+				if not meshes.has("大堂"): meshes["大堂"] = preload("res://脚本/写字楼.gd").portal()
+				if real.is_empty(): _part(groups,face,"大堂",Vector3.ZERO,Vector3(hall[1]*w/10.0,1,1))
+				var city := root.get_parent() as City
+				if city:
+					for b in Folk.around(city,spot,2.0,"towers"): _word(root,face,Folk.tower_name(city,b),Vector3(0,fh*0.825,0.33),0.0125,140,Color("ffe9b8"))
 		elif side%2==0:
 			for x: float in [-width/2+0.18,width/2-0.18]:
 				_part(groups,face,"水管",Vector3(x,0.1,0),Vector3(1,size.y-0.6,1))
@@ -273,6 +349,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 			var index := cols-1-i if side==2 else i  # 背面从另一头数，和着色器对上
 			var balcony := kind==0 and side%2==0 and (index+floori(data.b*7))%3==0
 			var plain := index in flush and side%2==0
+			if side==0 and real.has("mine") and index in real.mine: plain = true
 			var middle := floori((cols-3)*0.5)
 			var wing := kind==6 and side%2==0 and floors>=3 and cols>=8 and index>=middle and index<middle+3
 			for f in floors:
@@ -286,8 +363,8 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 						_fit(groups,face,"阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
 						if luck<0.16 and f<8: _part(groups,face,"晾衣",Vector3(x,y+0.86,Parts.BAY+0.05))
 					continue
-				if kind==0 and side==2 and f==0 and t.origin.y<1 and not plain and (index+floori(data.b*7))%6==1:
-					_part(groups,face,"单元门",Vector3(x,0,0))
+				if kind==0 and side==2 and f==0 and not plain and index in doors:
+					if real.get("col",-1)!=index: _part(groups,face,"单元门",Vector3(x,0,0))
 					continue
 				var out := 1.4 if wing and f>0 else 0.0
 				var at := Vector3(x,y+fh*0.54,out)
@@ -304,6 +381,12 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 				if kind==0 and f<12 and luck>0.45: _part(groups,face,"空调",Vector3(x+w*0.44,y+fh*0.24,0))
 	_roof(groups,t.orthonormalized(),size,kind,floors,seed_id)
 
+# 裙楼上头有没有写字楼
+func _crowned(p: Vector2) -> bool:
+	for e in cells.get(Vector2i((p/CELL).floor()),[]):
+		if e[0]=="楼" and roundi(e[2].r)==1 and e[1].origin.y>1 and Folk.flat(e[1].origin).distance_to(p)<0.3: return true
+	return false
+
 # 是不是医院里的楼：大门在 90 米内，而且这栋楼在医院那块地里
 func _is_hospital(root: Node3D,t: Transform3D) -> bool:
 	var city := root.get_parent() as City
@@ -313,7 +396,7 @@ func _is_hospital(root: Node3D,t: Transform3D) -> bool:
 	return not q.is_empty() and Geometry2D.is_point_in_polygon(p,q.poly)
 
 # 店招上的字、挑出来的竖灯箱、门口摆的东西。只有近处看得清，远了不画
-func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float,fh: float,seed_id: int,seed_turn: int) -> void:
+func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := []) -> void:
 	var names: Array = NAMES
 	var city := root.get_parent() as City
 	if city:
@@ -327,6 +410,7 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float
 	var body := StaticBody3D.new()
 	body.name = "门口摆设"
 	for i in cols:
+		if hall and i>=hall[0] and i<hall[0]+hall[1]: continue
 		# 玻璃后面的陈设三种轮着来（着色器里同一个算法），店名从对得上的那一类里挑
 		var trade := (cols-1-i+int(seed_turn))%3
 		var pool: Array = pools[trade] if pools[trade].size() else names
