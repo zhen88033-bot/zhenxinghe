@@ -52,13 +52,35 @@ static func walk_cycle(limbs: Array[MeshInstance3D], phase: float, weight: float
 		arm.get_child(0).rotation.x = .21+.14*weight+.12*wave
 	return drop
 
-static func walker(coat: Color, long_hair: bool, role := "", pants := DARK) -> Array[Mesh]:
+static func bag_color(role: String, style: int) -> Color:
+	if role=="快递员": return Color("bb824a")
+	if role=="上班族": return DARK.lightened(.08)
+	return Color(["cb6243","346a88","693f68","295653"][style%4])
+
+static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, style := 0, separate_bag := false) -> Array[Mesh]:
 	var s := Figure.new()
-	var skin := Color("eab18a").lerp(Color("bc795c"),coat.r*.57)
-	s.head(skin,Color("47302f") if long_hair else DARK,long_hair,false)
+	var pupil := role in ["小学生","初中生","高中生","大学生","学生"]
+	var senior := role == "退休居民"
+	var skin := Color("f2bf99").lerp(Color("b87959"),(style%7)*.11)
+	var hair := Color(["47302f","292435","533b32","272731"][style%4])
+	if senior: hair = hair.lerp(Color("d9d4c9"),.42+.12*(style%5))
+	if role == "小学生": s.push(Transform3D(Basis.from_scale(Vector3(1.13,1.1,1.13)),Vector3.DOWN*.14))
+	s.head(skin,hair,long_hair,false)
+	s.portrait(hair,style,long_hair,senior)
+	if role == "小学生": s.pop()
 	s.jacket(coat)
-	if role in ["学生","快递员","上班族"]:
-		s.pack(Color("bb824a") if role == "快递员" else DARK.lightened(.08))
+	if not separate_bag and (pupil or role in ["快递员","上班族"]):
+		s.pack(bag_color(role,style))
+	if role == "小学生":
+		for side in [-1,1]:
+			s.path([Vector3(side*.115,1.38,-.064),Vector3(0,1.29,-.162),Vector3(side*.048,1.16+side*.034,-.17)],.023,7,Shaper.CLOTH,Color("ce2531"))
+	if role in ["上班族","教师"]:
+		for side in [-1,1]:
+			s.path([Vector3(side*.105,1.38,-.07),Vector3(side*.064,1.29,-.16),Vector3(0,1.14,-.17)],.009,6,Shaper.CLOTH,Color("298d99"))
+		s.box(-.054,1.05,-.177,.054,1.15,-.16,Shaper.PLAIN,Color.WHITE)
+		s.box(-.04,1.08,-.18,-.005,1.135,-.177,Shaper.PLAIN,coat)
+	if senior: s.scarf()
+	if pupil: role = "学生"
 	_gear(s,role,coat)
 	var arm := Figure.new()
 	var leg := Figure.new()

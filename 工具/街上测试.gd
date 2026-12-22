@@ -147,6 +147,26 @@ func run() -> void:
 	travel.player.global_position = Vector3.ZERO
 	sample(flow,"新华广场")
 	check(flow.global_position.is_equal_approx(-travel.origin()),"浮动原点")
+	var ids := {}
+	var met = null
+	for a in flow.people:
+		if not a.visible: continue
+		var n = a.neighbor
+		check(n.title!="" and n.activity!="" and n.collision_layer==2 and not ids.has(n.identity),"路人 "+n.prompt())
+		ids[n.identity] = n.title
+		if not a.lead and met==null: met = a
+	if met:
+		var n = met.neighbor
+		var id: String = n.identity
+		var title: String = n.title
+		var seed_id: int = n.person_seed
+		n.use()
+		n.use()
+		check(travel.player.life.data.neighbors[id].score==1,"路人记住招呼")
+		met.hide()
+		check(n.collision_layer==0,"离场不挡射线")
+		flow._dress(met,id,seed_id,n.activity)
+		check(n.title==title and n.identity==id,"再次相遇身份不变")
 	intersections(flow)
 	variety(flow)
 	travel.arrange(false)

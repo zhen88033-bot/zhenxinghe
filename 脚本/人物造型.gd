@@ -168,3 +168,27 @@ func hand(side: int, skin: Color) -> void:
 		ell(tip,Vector3.ONE*.011,7,4,PLAIN,skin)
 	tube(Vector3(-side*.014,.033,-.024),Vector3(-side*.032,-.008,-.048),.02,.015,8,PLAIN,skin,true)
 	ell(Vector3(-side*.032,-.008,-.048),Vector3.ONE*.015,8,4,PLAIN,skin)
+
+func portrait(hair: Color, style: int, long_hair: bool, senior: bool) -> void:
+	if style%3 == 0 or (senior and style%2 == 1):
+		var frame := GOLD.darkened(.32) if senior else INK
+		for side in [-1,1]:
+			var rim := PackedVector3Array()
+			for j in 15:
+				var a := j*TAU/14
+				rim.append(Vector3(.056*side+.042*cos(a),1.55+.034*sin(a),-.18+side*.009*cos(a)))
+			path(Array(rim),.004,5,PLAIN,frame)
+			path([Vector3(.098*side,1.56,-.171),Vector3(.152*side,1.565,-.058),Vector3(.152*side,1.548,.007)],.004,5,PLAIN,frame)
+		tube(Vector3(-.016,1.555,-.18),Vector3(.016,1.555,-.18),.004,.004,5,PLAIN,frame)
+	if long_hair and style%3 != 1:
+		for side in ([-1,1] if style%3 == 0 else [0]):
+			var tie := Vector3(.137*side,1.665,.148)
+			ell(tie,Vector3(.055,.05,.054),9,5,PLAIN,GOLD)
+			ell(tie+Vector3(side*.036,-.058,.057),Vector3(.068,.12,.069),10,6,PLAIN,hair)
+	elif style%3 == 1:
+		for j in 7:
+			ell(Vector3((j-3)*.04,1.746-absf(j-3)*.014,-.07),Vector3(.052,.061,.075),8,5,PLAIN,hair.lightened(.026*(j%3)))
+	if senior:
+		for side in [-1,1]:
+			for j in 2:
+				tube(Vector3(side*.083,1.541-j*.009,-.143),Vector3(side*.107,1.539-j*.012,-.123),.002,.002,4,PLAIN,Color("ac715e"))

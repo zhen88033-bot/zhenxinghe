@@ -40,17 +40,59 @@ func run() -> void:
 	travel.day_night.running = false
 	travel.arrange(true)
 	check(_crossing_covers(),"斑马线横跨双向车道")
-	for school in ["星河中学","星河高级中学","星河大学北门"]:
+	travel.day_night.date = travel.day_night.day_of(2026,9,7)
+	for row in [["星河中学","许晴",16.85],["星河高级中学","孟晴",17.4],["星河大学北门","苏晴",16.65],["星河小学","林晴",15.82]]:
+		var school: String = row[0]
+		var student = life.get_node(row[1])
 		visit(school,7.5)
-		check(count("上学")==6 and count("看门")==1,school+" 早读")
-		var student = life.get_node(["许晴","孟晴","苏晴"][["星河中学","星河高级中学","星河大学北门"].find(school)])
+		check(count("上学")==6 and count("看门")==1,school+" 进校")
+		visit(school,7.1)
 		var before: Vector3 = student.position
-		life.tick(0.5,travel.where(),true)
+		visit(school,7.14)
 		var step: Vector3 = student.position-before
-		visit(school,17)
+		if school!="星河大学北门":
+			visit(school,8.25)
+			var seat: Vector3 = student.position
+			check(count("上课")==6 and count("讲课")==1 and student.seated and student.subject!="" and student.limbs[1].rotation.x>1.4,school+" 课堂")
+			visit(school,8.8)
+			check(count("课间")==6 and not student.seated,school+" 课间起身")
+			visit(school,14.25)
+			check(student.position.is_equal_approx(seat) and student.activity=="上课",school+" 下午回到原位")
+		visit(school,row[2]+.3)
+		check(count("放学")==6,school+" 错峰放学")
+		var finish: float = 18 if school=="星河大学北门" else row[2]+.75
+		visit(school,finish-.06)
 		before = student.position
-		life.tick(0.5,travel.where(),true)
-		check(count("放学")==6 and step.dot(student.position-before)<0,school+" 放学反向")
+		visit(school,finish-.02)
+		check(step.dot(student.position-before)<0,school+" 放学反向")
+		if school!="星河大学北门":
+			var clear := true
+			for pupil in life.residents:
+				for event in pupil.schedule:
+					if event.site!=school or event.action!="上学": continue
+					var path: PackedVector3Array = event.points
+					for k in range(1,path.size()):
+						var from: Vector3 = life.sites[school]*path[k-1]-travel.origin()+Vector3.UP*1.05
+						var to: Vector3 = life.sites[school]*path[k]-travel.origin()+Vector3.UP*1.05
+						var query := PhysicsRayQueryParameters3D.create(from,to,1,[travel.player.get_rid()])
+						var hit := travel.player.get_world_3d().direct_space_state.intersect_ray(query)
+						if not hit.is_empty():
+							print(school," 路线 ",k," ",hit.collider.get_path()," ",hit.position)
+							clear = false
+			check(clear,school+" 进教室不穿墙")
+	visit("新华广场",6.8)
+	check(count("散步")==6,"老人早起散步")
+	visit("新华广场",10)
+	check(count("办公")==6,"工作日到岗")
+	travel.day_night.date += 5
+	visit("新华广场",10.5)
+	check(count("办公")==0 and count("跑步")==30,"周六休息")
+	visit("星河小学",9)
+	check(count("上课")==0,"周末停课")
+	travel.day_night.date = travel.day_night.day_of(2026,7,15)
+	visit("星河中学",9)
+	check(count("上课")==0,"暑假停课")
+	travel.day_night.date = travel.day_night.day_of(2026,9,7)
 	visit("附属医院",10)
 	check(count("出诊")==1,"医生")
 	visit("城市的家",9)
