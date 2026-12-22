@@ -32,7 +32,6 @@ var booth:Node3D
 var mascot:Node3D
 
 func clear() -> void:
-	if is_instance_valid(house) and house.get_parent(): house.get_parent().tv_glow.set_meta("学生看电视",false)
 	for n in [yard,house,friend,hands,outfit]:
 		if is_instance_valid(n): n.queue_free()
 	yard=null
@@ -367,8 +366,7 @@ func use(name:String) -> void:
 			words="%s · %s　%s　%s"%[name,row[0],row[1],row[2]]
 		"电视":
 			var screen=life.world.birth_home.tv_glow
-			screen.visible=not screen.get_meta("学生看电视",false)
-			screen.set_meta("学生看电视",screen.visible)
+			life.world.birth_home.controls["电视"].use()
 			words="电视开了" if screen.visible else "电视关了"
 		"收藏盒":
 			var items:PackedStringArray=[]

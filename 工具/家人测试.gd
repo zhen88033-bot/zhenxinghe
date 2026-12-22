@@ -153,6 +153,10 @@ func commute(kind: String) -> void:
 	check(jump < .4, "%s　一路走着，没有凭空挪地方（一帧最多 %.2f 米）" % [kind, jump])
 	check(absf(home.to_global(Vector3(0, lowest, 0)).y - home.block.gate.global_position.y) < .35, "%s　走到楼外的地面" % kind)
 	check(used.has("门") and (kind != "高层" or used.has("梯")), "%s　开门%s" % [kind, "、坐电梯" if kind == "高层" else ""])
+	# 爸爸走到街上时，妈妈可能刚开门。保留关门断言，给后一位走完门洞和等人的时间。
+	for tick in 300:
+		if not home.get_node("家门").is_open or person(1).opened != "家门": break
+		await physics_frame
 	check(not home.get_node("家门").is_open, "%s　随手把家门带上了" % kind)
 	# 快下班了
 	world.day_night.hour = t.y - .03

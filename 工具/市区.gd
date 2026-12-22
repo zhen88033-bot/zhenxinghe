@@ -28,6 +28,8 @@ var noise := FastNoiseLite.new()
 var occ := PackedByteArray()
 var mask := PackedByteArray()     # 河湖、铁路、公园、古迹占的格子，不能盖楼
 var paving := false
+const Joints := preload("res://工具/桥面.gd")
+var joints: Joints                # 高架和匝道怎么接
 var plan = null                   # 工具/城区规划.gd
 var occ_w := 0
 var occ_h := 0
@@ -760,14 +762,17 @@ func _roads() -> void:
 	var mat := _mat("街道", {noise_tex = load("res://资源/贴图/噪声.res")})
 	var sheets := {}
 	var decks := {}
-	for r in data.roads:
+	joints = Joints.new(data.roads)
+	print("接平高架和匝道 ", joints.level(), " 条")
+	for id in joints.roads.size():
+		var r: Dictionary = joints.roads[id]
 		var hilly := height(Vector2(r.p[0][0], r.p[0][1])) > 0 or height(Vector2(r.p[-1][0], r.p[-1][1])) > 0
 		var lift: float = 0.13 - r.c * 0.018 + rng.randf() * 0.012
 		var fast: bool = r.c == 0
 		for q in _split(_dense(r.p, 50 if hilly else 400), BIG):
 			var s: Sheet = sheets.get_or_add(q[0], Sheet.new())
 			_ribbon(s, q[1], r.w, lift, r.o > 0, func(p: Vector2) -> float: return 0.0 if fast else smoothstep(0.12, 0.4, built(p)), Vector2.ZERO)
-			_bridge(s, decks.get_or_add(q[0], Sheet.new()), q[1], r.w, lift)
+			_bridge(s, decks.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, id)
 	for k: Vector2i in sheets: _show(city, "路", "路%d_%d" % [k.x, k.y], sheets[k].mesh(mat))
 	for k: Vector2i in decks:
 		if decks[k].p.is_empty(): continue
@@ -811,9 +816,16 @@ func _rails(s: Sheet, pts: Array) -> void:
 			var r: Vector2 = n * (q[0] + q[1])
 			s.quad(v3(a + l, ya + q[2]), v3(a + r, ya + q[2]), v3(b + r, yb + q[2]), v3(b + l, yb + q[2]), Vector3.UP, q[3])
 
-# 高架：桥板的侧面、底面、护栏，底下的墩子。deck 里攒碰撞用的三角形
-func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float) -> void:
+# 高架：桥板的侧面、底面、护栏，底下的墩子。deck 里攒碰撞用的三角形。me 是第几条路
+# 护栏每两米看一次：落在别的路的车道里（匝道汇进主桥、两条匝道并线）就断开，不拦路
+func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int) -> void:
 	var side := Color(0.4, 1, 0)
+	var ns := []  # 每个点往右手边的方向，拐弯处按夹角放长，和路面的边对齐，弯道里外的护栏才不会戳进来或裂开
+	for i in pts.size():
+		var u: Vector2 = (pts[i][0] - pts[i - 1][0]).normalized() if i > 0 else Vector2.ZERO
+		var v: Vector2 = (pts[i + 1][0] - pts[i][0]).normalized() if i < pts.size() - 1 else Vector2.ZERO
+		var m := (u + v).normalized() if (u + v).length() > 0.01 else Vector2.RIGHT
+		ns.append(Vector2(-m.y, m.x) / maxf(0.5, absf(m.dot(v if v != Vector2.ZERO else u))))
 	for i in pts.size() - 1:
 		var ya: float = pts[i][1]
 		var yb: float = pts[i + 1][1]
@@ -822,28 +834,86 @@ func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float) -> void:
 		var b: Vector2 = pts[i + 1][0]
 		var d := (b - a).normalized()
 		var n := Vector2(-d.y, d.x)
+		var ua := ya
+		var ub := yb
 		var la := ya - 1.3 if ya > 3.5 else -0.3
 		var lb := yb - 1.3 if yb > 3.5 else -0.3
 		la += height(a)
 		lb += height(b)
 		ya += height(a) + lift
 		yb += height(b) + lift
-		for e: float in [-1.0, 1.0]:
-			var off := n * e * w / 2
-			var lip := off - n * e * 0.3
-			s.quad(v3(a + off, la), v3(b + off, lb), v3(b + off, yb + 0.9), v3(a + off, ya + 0.9), v3(n * e), side)
-			s.quad(v3(a + lip, ya), v3(b + lip, yb), v3(b + lip, yb + 0.9), v3(a + lip, ya + 0.9), v3(n * -e), side)
-			s.quad(v3(a + off, ya + 0.9), v3(b + off, yb + 0.9), v3(b + lip, yb + 0.9), v3(a + lip, ya + 0.9), Vector3.UP, side)
-			for q: Vector3 in [v3(a + off, la), v3(b + off, lb), v3(b + off, yb + 0.9), v3(a + off, la), v3(b + off, yb + 0.9), v3(a + off, ya + 0.9)]: deck.p.append(q)
-		var r := n * w / 2
-		s.quad(v3(a - r, la), v3(a + r, la), v3(b + r, lb), v3(b - r, lb), Vector3.DOWN, side)
-		for q: Vector3 in [v3(a - r, ya), v3(a + r, ya), v3(b + r, yb), v3(a - r, ya), v3(b + r, yb), v3(b - r, yb)]: deck.p.append(q)
 		var l := a.distance_to(b)
+		var ra: Vector2 = ns[i] * w / 2
+		var rb: Vector2 = ns[i + 1] * w / 2
+		var cuts := maxi(1, ceili(l / 2))
+		for e: float in [-1.0, 1.0]:
+			var open := []
+			for k in cuts:
+				var f := (k + 0.5) / cuts
+				open.append(joints.opens((a + ra * e).lerp(b + rb * e, f), n * e, lerpf(ua, ub, f), me))
+			var k := 0
+			while k < cuts:
+				var to := k + 1
+				while to < cuts and open[to] == open[k]: to += 1
+				var f := float(k) / cuts
+				var g := float(to) / cuts
+				var p := (a + ra * e).lerp(b + rb * e, f)
+				var q := (a + ra * e).lerp(b + rb * e, g)
+				var yp := lerpf(ya, yb, f)
+				var yq := lerpf(ya, yb, g)
+				var lp := lerpf(la, lb, f)
+				var lq := lerpf(la, lb, g)
+				if open[k]:  # 只留桥板的侧面，藏在路面底下
+					s.quad(v3(p, lp), v3(q, lq), v3(q, maxf(lq, yq - 0.25)), v3(p, maxf(lp, yp - 0.25)), v3(n * e), side)
+					for m in range(k, to):
+						var g0 := float(m) / cuts
+						var g1 := float(m + 1) / cuts
+						var e0 := (a + ra * e).lerp(b + rb * e, g0)
+						var e1 := (a + ra * e).lerp(b + rb * e, g1)
+						_skirt(s, deck, v3(e0, lerpf(ya, yb, g0)), v3(e1, lerpf(ya, yb, g1)), joints.brim(e0, e1, n * e, lerpf(ua, ub, (g0 + g1) / 2), me))
+				else:
+					var ip := p - n * e * 0.3
+					var iq := q - n * e * 0.3
+					s.quad(v3(p, lp), v3(q, lq), v3(q, yq + 0.9), v3(p, yp + 0.9), v3(n * e), side)
+					s.quad(v3(ip, yp), v3(iq, yq), v3(iq, yq + 0.9), v3(ip, yp + 0.9), v3(n * -e), side)
+					s.quad(v3(p, yp + 0.9), v3(q, yq + 0.9), v3(iq, yq + 0.9), v3(ip, yp + 0.9), Vector3.UP, side)
+					if k > 0: s.quad(v3(p, yp - 0.25), v3(ip, yp - 0.25), v3(ip, yp + 0.9), v3(p, yp + 0.9), v3(-d), side)  # 断口的端头
+					if to < cuts: s.quad(v3(q, yq - 0.25), v3(iq, yq - 0.25), v3(iq, yq + 0.9), v3(q, yq + 0.9), v3(d), side)
+					for t: Vector3 in [v3(p, lp), v3(q, lq), v3(q, yq + 0.9), v3(p, lp), v3(q, yq + 0.9), v3(p, yp + 0.9)]: deck.p.append(t)
+				k = to
+		# 整条路的两头顶在别的路上，也收一条
+		var whole: Array = joints.roads[me].p
+		for tip: Array in [[a, ra, ua, ya, -d, whole[0]], [b, rb, ub, yb, d, whole[-1]]]:
+			if tip[0].distance_to(Vector2(tip[5][0], tip[5][1])) < 0.1 and joints.opens(tip[0], tip[4], tip[2], me):
+				_skirt(s, deck, v3(tip[0] - tip[1], tip[3]), v3(tip[0] + tip[1], tip[3]), joints.brim(tip[0] - tip[1], tip[0] + tip[1], tip[4], tip[2], me))
+		s.quad(v3(a - ra, la), v3(a + ra, la), v3(b + rb, lb), v3(b - rb, lb), Vector3.DOWN, side)
+		for q: Vector3 in [v3(a - ra, ya), v3(a + ra, ya), v3(b + rb, yb), v3(a - ra, ya), v3(b + rb, yb), v3(b - rb, yb)]: deck.p.append(q)
 		for q in int(l / 32 + rng.randf()):
-			var t := (q + 0.5) * 32 / l
-			var p := a.lerp(b, t)
-			var top := lerpf(ya, yb, t) - 1.2
-			if t < 1 and top > 2.6 and at(p) != ROAD: _put(p, -d.angle(), Vector3(1.8, top, minf(w * 0.5, 7)), PLAIN, Color("9a968d"), 3, 0)
+			var wide := minf(w * 0.5, 7)
+			for shift: float in [0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0]:  # 正好落在底下的路上就前后挪一挪，挪不开就不立
+				var t := ((q + 0.5) * 32 + shift) / l
+				if t < 0 or t >= 1: continue
+				var p := a.lerp(b, t)
+				var top := lerpf(ya, yb, t) - 1.2
+				if top <= 2.6 or at(p) == ROAD or not joints.foot(p, n * wide / 2, top, me): continue
+				_put(p, -d.angle(), Vector3(1.8, top, wide), PLAIN, Color("9a968d"), 3, 0)
+				break
+
+# 断口处两块桥板难免差几十公分，从高的那块的边 a-b 往外收一条缓坡。feet 是坡脚（工具/桥面.gd 的 brim）
+func _skirt(s: Sheet, deck: Sheet, a: Vector3, b: Vector3, feet: Array) -> void:
+	if feet.is_empty(): return
+	var at := []
+	for i in 4: at.append(null if feet[i].is_empty() else v3(feet[i][0], [a, b, a, b][i].y - feet[i][1]))
+	var tris := [[a, b, at[1]], [a, at[1], at[0]]]
+	if at[2] != null: tris.append([a, at[0], at[2]])
+	if at[3] != null: tris.append([b, at[1], at[3]])
+	var near := (Vector2(a.x, a.z) / 100).floor() * 100  # 着色器把离中心一千米外的当路沿，坐标要收小
+	for t: Array in tris:
+		var i := s.p.size()
+		for q: Vector3 in t:
+			s.add(q, Vector3.UP, Color(0, 0, 0), Vector2(q.x, q.z) - near, Vector2(-1, 0))  # 和路口铺面一样，只有沥青、不画线
+			deck.p.append(q)
+		s.tri(i, i + 1, i + 2)
 
 func _water() -> void:
 	var s := Sheet.new()

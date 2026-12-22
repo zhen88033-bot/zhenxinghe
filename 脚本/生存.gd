@@ -17,7 +17,12 @@ var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
-	if d is Dictionary and d.has("story") and not Story.valid(d.story): return false
+	if d is Dictionary and d.has("story"):
+		if not Story.valid(d.story): return false
+		var switches = d.story.get("interior", {})
+		if not switches is Dictionary: return false
+		for key in switches:
+			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
 	if not Shops.valid(d.get("shops",{})): return false
 	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
