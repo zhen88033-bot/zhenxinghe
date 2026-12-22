@@ -16,6 +16,7 @@ const BESIDE := 4.6   # 并排的两座桥高差在这以内，低的那条会�
 const SHIFT := 4.5    # 最多往外挪这么远，叠得再多就不是并排了
 const GRADE := 0.035  # 接平以后按这个坡度回到原来的高度
 const SEAM := 0.9     # 首尾相接的两条路，接头高差在这以内才算连着
+const CLIFF := 0.5    # 收边坡的侧面陡过这个就算立坎
 const RAMP := 0.07    # 对齐接头时按这个坡度缓回去
 
 var roads: Array      # 和数据里的 roads 一样，p 是 [[x, z, 离地], …]
@@ -495,16 +496,29 @@ func brim(a: Vector2, b: Vector2, out: Vector2, y: float, me: int) -> Array:
 	# 坡是横着斜下去的，顺着路开过来先碰到的是它的侧面，所以两头也要各斜下去一块
 	var way := (b-a).normalized()
 	for q: Array in [[a,-way],[b,way]]:
-		var side := []
-		var least := INF
-		for off: float in [0.4,foot_at[0]*0.35,foot_at[0]*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找，挑最缓的
-			var f := _fall(q[0]+out*off,q[1],y,me,onto,maxf(3.0,foot_at[0]))
-			if f.is_empty() or f[1]/f[0]>=least: continue
-			least = f[1]/f[0]
-			side = [q[0]+out*(off if off>0.4 else 0.0)+q[1]*f[0],f[1]]
-			if least<=0.25: break
+		var side := _side(q[0],q[1],out,foot_at[0],y,me,onto)
+		if side.is_empty() or side[2]>CLIFF:
+			# 要接的路到头了，坡却从另一条路上头跨过去：侧面落到那条路上，不然就在人家车道里竖起一道坎
+			var across := []
+			for part: float in [0.35,0.7,1.0]:
+				var below := over(q[0]+out*foot_at[0]*part,me)
+				for o: int in below:
+					var drop: float = y-below[o][1]
+					if o not in onto and o not in across and drop>=0.02 and drop<=1.75: across.append(o)
+			var other := _side(q[0],q[1],out,foot_at[0],y,me,across) if across else []
+			if other and (side.is_empty() or other[2]<side[2]): side = other
 		r.append(side)
 	return r
+
+# 收边坡的一头 p 朝 way 斜下去落在哪儿：[平面位置, 比桥面低多少, 坡度]。long 是坡往外伸多远
+func _side(p: Vector2, way: Vector2, out: Vector2, long: float, y: float, me: int, onto: Array) -> Array:
+	var side := []
+	for off: float in [0.4,long*0.35,long*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找，挑最缓的
+		var f := _fall(p+out*off,way,y,me,onto,maxf(3.0,long))
+		if f.is_empty() or (side and f[1]/f[0]>=side[2]): continue
+		side = [p+out*(off if off>0.4 else 0.0)+way*f[0],f[1],f[1]/f[0]]
+		if side[2]<=0.25: break
+	return side
 
 # 从 p 朝 way 走，在哪儿能用最缓的坡落到邻路上：[多远, 降多少]。邻路自己也有坡，按落脚那一点的路面算，坡脚才不会悬空
 func _fall(p: Vector2, way: Vector2, y: float, me: int, onto: Array, far := 14.0) -> Array:
