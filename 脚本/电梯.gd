@@ -20,6 +20,7 @@ var moving := false
 var speed := 0.0
 var _door := 0.0   # 0 关 1 开
 var _hold := 0.0
+var _serve := 0.0 # 刚到站：门至少全开这么久，别的楼层再怎么按也得先让人下去
 var _shown := ""
 var _player: Player
 @onready var car: StaticBody3D = $轿厢
@@ -39,7 +40,7 @@ func _physics_process(dt: float) -> void:
 	else: _doors(dt)
 
 func _doors(dt: float) -> void:
-	var open := _hold > 0.0 and want < 0
+	var open := _hold > 0.0 and (want < 0 or _serve > 0.0)
 	if _door > 0.0 and not open and _doorway(): # 门口有人就不关
 		open = true
 		_hold = maxf(_hold, 0.6)
@@ -47,7 +48,9 @@ func _doors(dt: float) -> void:
 	if _door != to:
 		_door = move_toward(_door, to, dt / 1.2)
 		_slide()
-	elif open: _hold -= dt
+	elif open:
+		_hold -= dt
+		_serve -= dt
 	if _door == 0.0 and want >= 0:
 		moving = true
 		speed = 0.0
@@ -68,6 +71,7 @@ func _travel(dt: float) -> void:
 	stop = want
 	want = -1
 	_hold = hold_seconds
+	_serve = minf(1.5, hold_seconds)
 	$轿厢/运行声.stop()
 	$轿厢/到站声.play()
 	_display()
@@ -119,6 +123,7 @@ func restore(v: Vector3) -> void:
 	car.position.y = clampf(v.x, stops[0], stops[-1]) if moving else stops[stop]
 	car.force_update_transform()
 	_door = 0.0
+	_serve = 0.0
 	_hold = 0.0 if moving or not is_inside_tree() or not inside() else hold_seconds
 	if moving: $轿厢/运行声.play()
 	else: $轿厢/运行声.stop()
