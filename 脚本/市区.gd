@@ -72,6 +72,7 @@ func _build(c: Vector2i) -> StaticBody3D:
 	for q in _grid[c]:
 		var b: PackedFloat32Array = boxes[q[0]]
 		var i: int = q[1]
+		if b[i + 2] <= 0: continue  # 换成能进去的那栋
 		var s := BoxShape3D.new()
 		s.size = Vector3(b[i + 2] * 2, b[i + 6] - b[i + 5], b[i + 3] * 2)
 		var cs := CollisionShape3D.new()
@@ -96,3 +97,62 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	if has_node("地标/新华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
+
+## 找 p 处那栋楼：[片, 第几个数]，没有就是空数组
+func box_at(p: Vector2) -> Array:
+	var k := Vector2i(floori(p.x / chunk), floori(p.y / chunk))
+	for x in range(k.x - 1, k.x + 2):
+		for z in range(k.y - 1, k.y + 2):
+			var c := Vector2i(x, z)
+			var b: PackedFloat32Array = boxes.get(c, PackedFloat32Array())
+			for i in range(0, b.size(), 7):
+				if b[i + 2] > 0 and b[i + 5] == 0 and absf(b[i] - p.x) < 0.5 and absf(b[i + 1] - p.y) < 0.5: return [c, i]
+	return []
+
+## 把一栋随手摆的楼换成能走进去的：藏起它的实例和碰撞，连同门前挡路的树、路灯。
+## 返回外墙的颜色和参数，以及放回去要用的东西（交给 close_building）
+func open_building(p: Vector2, front: Transform3D, clear: Vector2) -> Dictionary:
+	var at := box_at(p)
+	if at.is_empty(): return {}
+	var b: PackedFloat32Array = boxes[at[0]]
+	var r := {at = at, half = Vector2(b[at[1] + 2], b[at[1] + 3]), hidden = [], color = Color("c9b79a"), data = Color(0, 2.9, 0.4, 0.45), found = false}
+	var back := front.affine_inverse()
+	for group in ["楼", "平房", "树", "路灯"]:
+		for mi: MultiMeshInstance3D in get_node(group).get_children():
+			var mm := mi.multimesh
+			if not (mi.transform * mm.custom_aabb).grow(20).has_point(Vector3(p.x, 1, p.y)): continue
+			for i in mm.instance_count:
+				var t := mm.get_instance_transform(i)
+				var o := mi.transform * t.origin
+				var mine: bool = group in ["楼", "平房"] and absf(o.x - p.x) < 0.5 and absf(o.z - p.y) < 0.5 and absf(o.y) < 0.5
+				if not mine:
+					if group in ["楼", "平房"]: continue
+					var q := back * o
+					if absf(q.x) > clear.x or q.z < -1.0 or q.z > clear.y: continue
+				elif mm.use_custom_data and t.basis.x.length() > 1.0:
+					r.color = mm.get_instance_color(i)
+					r.data = mm.get_instance_custom_data(i)
+					r.found = true
+				r.hidden.append([mm, i, t])
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+	_set_half(at, Vector2.ZERO)
+	_details.reset()
+	return r
+
+func close_building(r: Dictionary) -> void:
+	if r.is_empty(): return
+	for q in r.hidden: q[0].set_instance_transform(q[1], q[2])
+	_set_half(r.at, r.half)
+	_details.reset()
+
+# 半宽改成 0 就不挡人；不删数，别的楼的序号才不会错开
+func _set_half(at: Array, half: Vector2) -> void:
+	var b: PackedFloat32Array = boxes[at[0]]
+	b[at[1] + 2] = half.x
+	b[at[1] + 3] = half.y
+	boxes[at[0]] = b
+	var c := Vector2i(floori(b[at[1]] / CELL), floori(b[at[1] + 1] / CELL))
+	if _live.has(c):
+		if _live[c]: _live[c].queue_free()
+		_live.erase(c)
+		_at = Vector2i.MAX

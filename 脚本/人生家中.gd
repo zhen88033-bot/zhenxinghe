@@ -1,5 +1,5 @@
 extends Node3D
-## 人生模式里家里的书桌，摆在出生的家（人生住宅.gd）床尾：上学的年纪才有。全都由玩家自己走过去、按键做：
+## 人生模式里家里的书桌，摆在出生的家（人生住宅.gd）的卧室窗前，有自己屋的摆在自己屋：上学的年纪才有。全都由玩家自己走过去、按键做：
 ## - 桌上摞着今晚的作业本。坐下来翻开一本，本子上是一道题，按 1–3 落笔，笔尖把答案写上去，
 ##   写完的本子摞到右边，时间跟着过去。随时按 E 起身，剩下的明早交不上就被点名。
 ## - 中考出分那天，桌上的笔记本电脑亮着查分页。坐下按空格一科一科查，查完自己去找爸妈说。
@@ -108,7 +108,7 @@ func _box(size: Vector3, mat: Material, at: Vector3, parent: Node3D = self) -> M
 func s() -> Dictionary:
 	return life.s
 
-## 跟着出生的家走：书桌摆在床尾。家换了就搬过去
+## 跟着出生的家走：书桌摆在窗前。家换了就搬过去
 func _attach() -> bool:
 	var home: Node3D = life.world.birth_home
 	if home == null or not life.active():
@@ -117,7 +117,8 @@ func _attach() -> bool:
 	if get_parent() != home:
 		if get_parent(): get_parent().remove_child(self)
 		home.add_child(self)
-	position = Vector3(-home.plan.w * 0.5 + 1.45, 0, 2.72)
+	position = home.desk.position
+	home.grow(life.years())
 	return true
 
 ## 按存档摆：今晚几科作业就摞几本；该查分了电脑就亮着

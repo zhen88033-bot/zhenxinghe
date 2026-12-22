@@ -173,11 +173,7 @@ func after_school(item: String, d: Dictionary) -> void:
 			d.note = "在%s家拼完一艘积木船，约好明天一起走。" % friend.n
 		"小区玩":
 			var home = life.world.birth_home
-			var outside := Marker3D.new()
-			home.add_child(outside)
-			outside.position = Vector3(0,.15,home.plan.d+1.8)
-			await life.world.go(true,outside,"回到"+home.plan.address)
-			outside.queue_free()
+			await life.world.go(true,home.outside,"回到"+home.plan.address)
 			life.day.advance_time(0.65)
 			gain("运动",0.25)
 			life.player.life.change(5,8)

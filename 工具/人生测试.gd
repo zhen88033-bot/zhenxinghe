@@ -3,7 +3,6 @@ extends SceneTree
 ## 用法（APPDATA 指向 .godot/test/roaming，不碰真存档）：
 ## $env:APPDATA="$PWD\.godot\test\roaming"; Godot --headless --fixed-fps 60 --script res://工具/人生测试.gd
 ## 去掉 --headless 会在 .godot/人生截图/ 存几张图。
-const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Saves := preload("res://脚本/存档.gd")
 var fails := 0
@@ -844,50 +843,8 @@ func run() -> void:
 	await frames(90)
 	check(seen_ward,"重新投胎也经过产房")
 	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
-	await homes()
+	check(not life.s.home.is_empty() and ui.travel.birth_home.info.home == life.s.home, "家落在城里已有的楼里")  # 细测在 住宅测试.gd
 	unload_current_scene()
 	await frames(5)
 	print("人生测试完成，失败 %d 项" % fails)
 	quit(1 if fails else 0)
-
-func homes() -> void:
-	var world: Travel = ui.travel
-	var samples := {}
-	for seed_value in 4000:
-		var st := Story.born(seed_value,ui.day_night.date)
-		var info := Home.describe(st)
-		samples[info.address] = st
-		if samples.size()==Home.LOTS.size()*2: break
-	check(samples.size()==18,"九类家庭各有两处住址")
-	var space := p.get_world_3d().direct_space_state
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(.65,1.75,1)
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.collision_mask = 1
-	query.exclude = [p.get_rid()]
-	for address in samples:
-		p.life.data.story = samples[address]
-		life._restored()
-		var room := world.birth_home
-		p.global_position = room.entry.global_position
-		world.city.follow(p.global_position)
-		await frames(6)
-		check(life.at_home() and p.is_on_floor() and p.global_position.distance_to(room.entry.global_position)<.2,address+" 落地")
-		var door := room.get_node("家门") as Door
-		door.restore_open(true)
-		await frames(2)
-		var clear := true
-		for n in range(3,ceili(room.plan.d+2)):
-			query.transform = Transform3D(Basis.IDENTITY,room.to_global(Vector3(0,.97,n)))
-			if not space.intersect_shape(query).is_empty(): clear = false
-		check(clear,address+" 从客厅穿过家门")
-		await shot(address)
-	var before := world.birth_home.plan
-	check(Saves.save_game(current_scene,ui.dream,world),"家门开启时存档")
-	p.life.data.erase("story")
-	life._restored()
-	check(world.birth_home==null and not ui.atlas.places.has("出生的家"),"自由模式移除出生住宅")
-	Saves.restore(current_scene,ui.dream,world)
-	await frames(4)
-	check(life.at_home() and world.birth_home.plan==before and world.birth_home.get_node("家门").is_open,"读档重建原址、布置和门状态")

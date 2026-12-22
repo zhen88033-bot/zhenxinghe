@@ -3,7 +3,7 @@ extends Node
 ## 远行：布袋沟和呼和浩特市区之间。可以自己飞过去（真有 54 公里），也可以按 G 一下进城、回村。
 ## 离原点几十公里以后，数的精度不够，手边的东西会抖。所以人进城时把整个世界挪一下，让新华广场变成原点，
 ## 村子暂时从场景里拿掉；回村时再换回来。人在天上经过半路时换，看不出来。
-## 城市的家离新华广场也有六公里多，屋里离东西近，抖得更显眼，所以走近家时原点再挪到家楼下。
+## 城市的家离新华广场也有六公里多，屋里离东西近，抖得更显眼，所以走近家（人生里出生的家也一样）时原点再挪到家楼下。
 
 signal notice(text: String)
 signal moved(in_city: bool)
@@ -217,9 +217,11 @@ func settle(d: Dictionary) -> void:
 
 # 市区坐标里的 p 处该用哪个原点。两个距离不一样，免得在边上来回换
 func _base_for(p: Vector3) -> Vector3:
-	if house == null: return Vector3.ZERO
-	var d := _flat(p - house.position).length()
-	return house.position if d < (TO_HOUSE if _base == Vector3.ZERO else OFF_HOUSE) else Vector3.ZERO
+	for place: Node3D in [birth_home, house]:
+		if place == null: continue
+		var at := Vector3(place.position.x, 0, place.position.z)
+		if _flat(p - at).length() < (OFF_HOUSE if _base == at else TO_HOUSE): return at
+	return Vector3.ZERO
 
 # 人在城里时，把原点挪到市区坐标的 to 处
 func _rebase(to: Vector3) -> void:
@@ -266,7 +268,7 @@ func _surround(now: bool) -> void:
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
 	var indoors := in_city and house != null and house.indoors(player.global_position)
-	if in_city and birth_home and birth_home.contains(player.global_position): indoors = true
+	if in_city and birth_home and birth_home.indoors(player.global_position): indoors = true
 	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5

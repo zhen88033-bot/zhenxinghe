@@ -955,6 +955,7 @@ static func valid(s: Variant) -> bool:
 		if primary.done.size() > 32 or primary.note.length() > 120: return false
 		for task in primary.done:
 			if not task is String: return false
+	if s.has("home") and not load("res://脚本/落户.gd").valid(s.home): return false
 	if s.has("family") and not (s.family is String and FAMILIES.has(s.family)): return false
 	for key in ["first_view", "first_word", "first_steps"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false

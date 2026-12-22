@@ -3,6 +3,7 @@ extends Control
 ## 数据放在 生存.gd 的 data.story 里，随 F5 存档。规则在 人生档案.gd。
 const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
+const Place := preload("res://脚本/落户.gd")
 const Survival := preload("res://脚本/生存.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
@@ -140,12 +141,16 @@ func _go_home(words: String) -> void:
 	home_scenes.refresh()
 
 func _residence(on: bool) -> void:
-	var info := Home.describe(s) if on else {}
+	# 落在哪栋楼哪一户只抽一次，记进档案；从前的老存档在这里补抽
+	var moved: bool = on and s.get("home", {}).is_empty()
+	if moved: s.home = Place.pick(world.city, s)
+	var info := Home.describe(s, world.city) if on else {}
 	var old := world.birth_home
-	if old and old.plan == info: return
+	if old and old.info == info: return
 	if old:
 		if home_scenes.get_parent() == old: old.remove_child(home_scenes)
 		family.clear()
+		old.close()
 		world.city.remove_child(old)
 		old.queue_free()
 		world.birth_home = null
@@ -153,11 +158,17 @@ func _residence(on: bool) -> void:
 		if hud.atlas.destination == "出生的家": hud.atlas.clear()
 	if not on: return
 	var room := Home.new()
-	room.build(info)
+	room.build(info, world.city)
 	world.city.add_child(room)
 	world.birth_home = room
-	var door: Vector3 = room.position + Vector3(0,0,info.d+1)
+	var door := world.city.to_local(room.outside.global_position)
 	hud.atlas.places["出生的家"] = hud.atlas._city + Vector2(door.x,door.z)
+	# 老存档里人站在从前那间小屋里，那屋子已经没有了，挪到新家
+	var here := world.city.to_local(player.global_position)
+	if moved and world.in_city and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9): _home_after_move.call_deferred()
+
+func _home_after_move() -> void:
+	if world.birth_home and not player.locked: player.global_position = world.birth_home.entry.global_position
 
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
@@ -431,7 +442,7 @@ func check_score() -> void:
 		day.date = out_day
 		day.preview = -1
 		day.hour = 10.0
-	if s.alive and not at_home(): await _go_home("%s　·　中考出分了，床尾书桌上的电脑能查分" % Story.date_text(day.date))
+	if s.alive and not at_home(): await _go_home("%s　·　中考出分了，卧室书桌上的电脑能查分" % Story.date_text(day.date))
 	_after(events, true)
 
 # ---------------------------------------------------------------- 过日子
@@ -797,7 +808,8 @@ func _lines() -> Array[String]:
 			var f := "爸爸%s（%s）%s　妈妈%s（%s）%s" % [s.father, s.fjob, gone[0], s.mother, s.mjob, gone[1]]
 			lines.append(f + "　%s　家里%s" % [Story.family_of(s), WEALTH[s.wealth]])
 			var info := world.birth_home.plan
-			lines.append("%s　%d ㎡　家庭月收入约 ¥%d　爸爸%s，妈妈%s" % [info.address,info.area,info.pay,Home.TRAITS[info.traits[0]],Home.TRAITS[info.traits[1]]])
+			lines.append("%s　%d ㎡" % [info.address,info.area])
+			lines.append("家庭月收入约 ¥%d　爸爸%s，妈妈%s" % [info.pay,Home.TRAITS[info.traits[0]],Home.TRAITS[info.traits[1]]])
 			var health := "身体　" + ("没什么毛病" if s.injury == "" and s.ills.is_empty() else "、".join(([s.injury] if s.injury else []) + s.ills))
 			lines.append(health)
 			if a >= 6:
