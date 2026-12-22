@@ -19,6 +19,15 @@ func _initialize() -> void:
 	var pharmacy: Dictionary = E.SHOPS.x04
 	check(E.opened(pharmacy,monday,23) and E.opened(pharmacy,monday+1,1) and not E.opened(pharmacy,monday+1,2),"药房跨夜")
 	check(not E.opened(E.SHOPS.g02,monday,12) and E.opened(E.SHOPS.x06,monday,0),"休息日与通宵")
+	var reserved := E.create(tick+6)
+	reserved.stores.x01.stock["饮料"]=1
+	E.advance(reserved,tick+22,-1,Callable(),{"饮料":1})
+	check(reserved.stores.x01.stock["饮料"]==1,"后台客流不能卖掉手中最后一瓶")
+	reserved.stores.x01.incident=true
+	reserved.stores.x03.due=true
+	check(E.valid(bytes_to_var(var_to_bytes(reserved))),"离店记录和餐费存档")
+	reserved.stores.x03.due=1
+	check(not E.valid(reserved),"餐费标记必须是布尔值")
 	var book := E.create(tick+12)
 	var payer := {cash=1}
 	var before := book.duplicate(true)
