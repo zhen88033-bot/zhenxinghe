@@ -114,6 +114,8 @@ func _shell() -> void:
 	door.position = Vector3(8.45,0.18,-11.5)
 	door.rotation.y = -PI/2
 	door.is_open = true
+	door.hinge = 0.05
+	door.gap = 0.008
 	house.add_child(door)
 	_part("瓷砖门脸与玻璃隔断")
 
@@ -456,6 +458,8 @@ func _pantry() -> void:
 	var door := leaf.build_door("后洞洞门",0.96,2,90)
 	door.position = Vector3(4.45,0.18,-12.4)
 	door.rotation.y = PI/2
+	door.hinge = 0.05
+	door.gap = 0.02
 	house.add_child(door)
 	s.at(4.45,0,0,-PI/2)
 	_radiator(-12.34,0.125,6)
