@@ -133,6 +133,7 @@ func refresh() -> void:
 		pad.visible = false
 		pen.visible = false
 	desk_spot.collision_layer = 2 if on and not hw.is_empty() and busy == "" else 0
+	desk_spot.get_child(0).shape.size=Vector3(.44,.52,.23) if on and life.stage()=="小学" else Vector3(.9,.9,.5)
 	desk_spot.label = "坐下写作业（还剩 %d 科）" % hw.size()
 	var ready: bool = on and score_ready()
 	laptop.visible = on and (ready or busy == "查分" or s().get("result", {}).get("kind", "") == "中考")
@@ -195,7 +196,9 @@ func _open_book() -> void:
 		return
 	_course = hw[0]
 	books[hw.size() - 1].visible = false
-	question = life.classroom._make_question(Story.skill_of(s(), _course))
+	if life.stage() == "小学":
+		question = preload("res://脚本/小学课程.gd").question(_course,life.schoolday.grade(),life.day.date,1)
+	else: question = life.classroom._make_question(Story.skill_of(s(), _course))
 	_written = ""
 	_write_t = -1.0
 	_show_page()
@@ -240,6 +243,7 @@ func _close_book() -> void:
 	life.day.advance_time(minutes / 60.0)
 	var done := done_books[books.size() - st.hw.size()]
 	st.hw.remove_at(0)
+	if life.stage() == "小学" and st.hw.is_empty(): life.schoolday.reward("写作业",2)
 	done.visible = true
 	var y := done.position.y
 	done.position.y = DESK_Y + 0.25
