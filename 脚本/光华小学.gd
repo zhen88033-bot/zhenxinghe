@@ -95,11 +95,11 @@ func _front(s: Shaper) -> void:
 			var a: float = x+side*4.28
 			s.solid_box(a-0.22,0.06,-10.5,a+0.22,2.85,-10,Shaper.PLAIN,WHITE)
 		_light(self,Vector3(x,2.65,-10.6),6)
-	for i in 7:
-		var x := -22.5+i*6
+	for i in 4:
+		var x := -13.5+i*6
 		for dx in [-0.83,0.83]:
 			s.box(x+dx-0.045,18.3,-12.44,x+dx+0.045,21.2,-12.35,Shaper.METAL,FRAME)
-		_sign(Vector3(x,20.35,-12.21),"新城区光华小学"[i],2.2,Color("bb263b"))
+		_sign(Vector3(x,20.35,-12.21),"星河小学"[i],2.2,Color("bb263b"))
 
 func _fence(s: Shaper,x: float,z: float,length: int,west: bool) -> void:
 	s.at(x,0,z,-PI/2 if west else 0.0)
@@ -132,7 +132,7 @@ func _gate(s: Shaper) -> void:
 	s.solid_box(-5.2,3.35,-0.8,5.2,4.66,0.8,Shaper.PLAIN,EDGE)
 	s.box(-5.4,4.66,-0.95,5.4,4.8,0.95,Shaper.PLAIN,TRIM)
 	s.pop()
-	_sign(Vector3(-52.83,4,-6),"呼和浩特市新城区光华小学",0.61,GOLD)
+	_sign(Vector3(-52.83,4,-6),"星河小学",0.61,GOLD)
 	get_child(-1).rotation.y = -PI/2
 	_light(self,Vector3(-52,3,-6),8)
 

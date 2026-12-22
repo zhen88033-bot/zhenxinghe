@@ -448,5 +448,5 @@ func _find_zone(p: Vector3) -> String:
 				var q: Vector3 = (c.global_transform.affine_inverse() * p).abs() * 2
 				if q.x < s.x and q.y < s.y and q.z < s.z and s.x * s.y * s.z < vol:
 					vol = s.x * s.y * s.z
-					best = a.name
+					best = preload("res://脚本/路网.gd").station_name(a.name)
 	return best

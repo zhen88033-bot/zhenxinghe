@@ -30,13 +30,13 @@ func _ready() -> void:
 	for prototype in _rooms.values():
 		if not prototype.get_parent(): prototype.free()
 	_rooms.clear()
-	add_child(s.build("附中校园"))
+	add_child(s.build("星河高级中学校园"))
 
 func _entrance(s: Shaper) -> void:
 	s.solid_box(190,0,-1,213,2.8,1,Shaper.CONCRETE,Color("99604a"))
 	s.box(190,2.3,-1.04,213,2.6,1.04,Shaper.METAL,STONE)
-	_north(Vector3(201.5,1.66,-1.06),"内 蒙 古 师 范 大 学 附 属 中 学",1.06)
-	_north(Vector3(201.5,0.87,-1.06),"HIGH SCHOOL ATTACHED TO INNER MONGOLIA NORMAL UNIVERSITY",0.36)
+	_north(Vector3(201.5,1.66,-1.06),"星 河 高 级 中 学",1.06)
+	_north(Vector3(201.5,0.87,-1.06),"XINGHE SENIOR HIGH SCHOOL",0.36)
 	s.solid_box(190,0,-1.8,213,0.36,-1,Shaper.BRICK,RED)
 	for i in 57:
 		s.ell(Vector3(190.3+i*0.4,0.44,-1.4),Vector3(0.27,0.25,0.35),6,4,Shaper.PLAIN,GRASS)

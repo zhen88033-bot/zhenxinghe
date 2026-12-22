@@ -46,7 +46,7 @@ func sign_at(words: String, p: Vector3, yaw: float, size: float) -> void:
 func block(f: Dictionary,p: PackedVector2Array) -> void:
 	if Geometry2D.is_polygon_clockwise(p): p.reverse()
 	var dorm: bool = f.type=="dormitory"
-	var title: String = f.name.replace("内蒙古大学玉泉校区","")
+	var title: String = f.name.replace("内蒙古大学玉泉校区","").replace("内蒙古大学","星河大学").replace("内大南校区","星河大学南校区")
 	var levels := int(f.levels)
 	if not levels:
 		levels = 6 if dorm else 5
@@ -187,7 +187,7 @@ func gate(x: float,z: float,yaw: float) -> void:
 	shape.box(-18,6.94,-2.9,18,7.08,2.9,Shaper.PLAIN,WHITE)
 	shape.pop()
 	var xf := Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
-	sign_at("内 蒙 古 大 学",xf*Vector3(0,8.56,2.85),yaw,2.05)
+	sign_at("星 河 大 学",xf*Vector3(0,8.56,2.85),yaw,2.05)
 	sign_at("求 真 务 实",xf*Vector3(0,8.56,-2.85),yaw+PI,1.8)
 
 # 北门步行轴，沿两条步道留出通行空间。
@@ -199,7 +199,7 @@ func avenue() -> void:
 			shape.tube(Vector3(x,4.9,z),Vector3(x-k,5.2,z),0.07,0.055,6,Shaper.METAL,GLASS)
 			shape.ell(Vector3(x-k,5.14,z),Vector3(0.45,0.11,0.22),8,4,Shaper.GLOW,WHITE)
 			shape.box(x-0.4,2.5,z-0.03,x+0.4,3.7,z+0.03,Shaper.PLAIN,Color("9c3530"))
-			sign_at("内大"+char(10)+"1957",Vector3(x,3.12,z-0.12),PI,0.25)
+			sign_at("星河大学"+char(10)+"1957",Vector3(x,3.12,z-0.12),PI,0.25)
 			var t := Vector3(x+1.6*k,0,z+6)
 			shape.tube(t,t+Vector3.UP*5,0.22,0.1,7,Shaper.WOOD,STONE)
 			shape.ell(t+Vector3.UP*5.4,Vector3(2.35,3.3,2.35),9,6,Shaper.PLAIN,shape.vary(Color("648340"),0.12),0.16)
@@ -211,7 +211,7 @@ func avenue() -> void:
 		shape.solid_box(x-0.35,0,335.4,x+0.35,6.1,336.1,Shaper.PLAIN,WHITE)
 
 func _initialize() -> void:
-	root_node.name = "内大南校区"
+	root_node.name = "星河大学南校区"
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://工具/数据/内大南校区.json"))
 	for f in data.features:
 		var p := PackedVector2Array()

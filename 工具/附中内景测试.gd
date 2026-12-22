@@ -22,7 +22,7 @@ func run() -> void:
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("远行")
-	school = travel.city.get_node("内蒙古师范大学附属中学")
+	school = travel.city.get_node("星河高级中学")
 	player = travel.player
 	await travel.go(true, school.get_node("校门口"), school.name)
 	player.set_physics_process(false)
@@ -32,7 +32,7 @@ func run() -> void:
 		if only.is_empty() or title in only:
 			await groups[title].call()
 			print("走完 ", title)
-	print("附中内景测试失败数 ", failures)
+	print("星河高级中学内景测试失败数 ", failures)
 	unload_current_scene()
 	for i in 30: await process_frame
 	quit(int(failures > 0))

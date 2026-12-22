@@ -271,7 +271,7 @@ func taxis() -> void:
 		action("前往地图标记附近道路",start.bind("出租车","地图标记",[["地图标记",Vector3(q.x,0,q.y)]]))
 	var choices := HUBS.duplicate()
 	choices["新华广场"] = world.city.get_node("进城的地方").position
-	for name_key in ["十九中","附中","光华小学","祥泰幼儿园","城市的家","内大北门"]:
+	for name_key in ["星河中学","星河高级中学","星河小学","星河幼儿园","城市的家","星河大学北门"]:
 		if atlas.places.has(name_key):
 			var pt: Vector2 = atlas.places[name_key]-base
 			choices[name_key] = Vector3(pt.x,0.2,pt.y)

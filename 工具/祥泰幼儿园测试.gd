@@ -19,12 +19,12 @@ func run() -> void:
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("远行")
-	var garden: Area3D = travel.city.get_node("祥泰幼儿园")
+	var garden: Area3D = travel.city.get_node("星河幼儿园")
 	var hud = current_scene.get_node("界面")
 	await travel.go(true,garden.get_node("园门口"),garden.name)
 	await physics_frame
 	var here := travel.where()
-	check(hud.atlas.places["祥泰幼儿园"].distance_to(Vector2(here.x,here.z))<0.5,"园门地图定位")
+	check(hud.atlas.places["星河幼儿园"].distance_to(Vector2(here.x,here.z))<0.5,"园门地图定位")
 	check(hud._find_zone(travel.player.global_position) == garden.name,"园门地名")
 	var space := garden.get_world_3d().direct_space_state
 	for y in [0.35,1.6]:
@@ -37,5 +37,5 @@ func run() -> void:
 				check(space.intersect_ray(ray).is_empty(),"教室通道 x=%s"%x)
 				ray.to = garden.to_global(Vector3(x+offset,y,-15))
 				check(not space.intersect_ray(ray).is_empty(),"教室后墙")
-	print("祥泰幼儿园测试 ", "FAIL" if failed else "PASS")
+	print("星河幼儿园测试 ", "FAIL" if failed else "PASS")
 	quit(int(failed))
