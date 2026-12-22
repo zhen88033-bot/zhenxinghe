@@ -89,6 +89,7 @@ func refresh() -> void:
 	_clock = life.now()
 	_schedule()
 	nurse.reset()
+	nurse.hands.lay()
 	for p in people: _settle_now(p)
 
 func _schedule() -> void:
@@ -339,6 +340,7 @@ func _live(p: Person, dt: float) -> void:
 		if you.slide(Vector3.UP).distance_to(p.at) > 2.0 and you.y < 1.5:
 			for q in home.route(p.at, _beside_you(p)): p.steps.append(["走", q])
 	_do(p, dt)
+	nurse.peek(p)
 
 func _turn(p: Person, to: Vector3, dt: float) -> void:
 	var v := to - p.at

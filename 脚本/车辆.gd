@@ -11,6 +11,7 @@ extends CharacterBody3D
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4
+const CROWD_MASK := 1 << 6  ## 街上的车和行人：挡人挡车，不挡镜头
 const MAX_SUSPENSION_GAP := 0.04
 const MAX_DOWNHILL_GRADE := 0.5
 var front: float
@@ -67,6 +68,8 @@ var _probe := PhysicsShapeQueryParameters3D.new()
 @onready var _sound: AudioStreamPlayer3D = $声音
 
 func _ready() -> void:
+	add_to_group("自驾车")
+	collision_mask |= CROWD_MASK
 	_sound.bus = "Trike"
 	initial_transform = transform
 	for wheel in _frame.find_children("*轮", "MeshInstance3D", true, false):
@@ -243,6 +246,7 @@ func _roll(dt: float, steps: int) -> void:
 	global_basis = to.orthonormalized()
 	velocity = (old.x + to.x).normalized() * speed + (old.x - to.x) * rear / dt
 	velocity.y = 0
+	var motion := velocity
 	# move_and_slide 内部始终使用完整物理帧时长。
 	velocity /= steps
 	move_and_slide()
@@ -250,13 +254,29 @@ func _roll(dt: float, steps: int) -> void:
 	if get_slide_collision_count() > 0:
 		var real := (global_position - from).dot(global_basis.x) / dt
 		var before := absf(speed)
-		speed = clampf(real, minf(speed, 0), maxf(speed, 0))
+		var keep := _strike(motion)
+		speed = speed * keep if keep > 0 else clampf(real, minf(speed, 0), maxf(speed, 0))
 		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8) * _rate("damage"))
 	if rider:
 		var p := rider.bounded(global_position)
 		if p != global_position:
 			global_position = p
 			speed = 0.0
+
+# 告诉被撞的车和人。返回车速还剩几成，0 表示撞上了硬东西，按实际走的距离算。
+func _strike(motion: Vector3) -> float:
+	var keep := 0.0
+	var solid := false
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		for k in hit.get_collision_count():
+			var other := hit.get_collider(k)
+			if other and other.has_method("bumped"):
+				var left: float = other.bumped(motion, hit.get_normal(k))
+				if left > 0: keep = left if keep == 0 else minf(keep, left)
+				else: solid = true
+			elif hit.get_normal(k).y < 0.7: solid = true
+	return 0.0 if solid else keep
 
 func _blocked(b: Basis) -> bool:
 	_probe.transform = Transform3D(b, global_position) * _shape.transform
@@ -325,7 +345,7 @@ func _standing(p: Vector3) -> Vector3:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = body.shape
 	q.transform = Transform3D(Basis.IDENTITY, hit.position + Vector3.UP * 0.04) * body.transform
-	q.collision_mask = 1
+	q.collision_mask = 1 | CROWD_MASK
 	if basement_ground: q.exclude = [basement_ground.get_rid()]
 	return hit.position + Vector3.UP * 0.03 if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else Vector3.INF
 

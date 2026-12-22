@@ -35,6 +35,7 @@ pointing/emulate_mouse_from_touch.android=true
 3d_physics/layer_2="门（可互动）"
 3d_physics/layer_3="玩家"
 3d_physics/layer_4="村庄与旷野地形"
+3d_physics/layer_7="街上的车和行人"
 
 [rendering]
 

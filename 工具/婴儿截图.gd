@@ -26,6 +26,12 @@ func run() -> void:
 	await life._go_home("回到家了")
 	await frames(200)
 	await snap("落地" + "".join(OS.get_cmdline_user_args()))
+	if "家具" in OS.get_cmdline_user_args():
+		await furniture()
+		return
+	if "手脚" in OS.get_cmdline_user_args():
+		await hands_and_knees()
+		return
 	if "只拍落地" in OS.get_cmdline_user_args(): return bye()
 	var nurse = life.household.nurse
 	var home = world.birth_home
@@ -64,6 +70,84 @@ func run() -> void:
 		await frames(30)
 		await snap(q[2] + "·旁人看")
 		p.third_person = false
+	bye()
+
+## 床和长凳，趴在地上看：改前改后同一个位置各拍一张。后面再写一个词，记在文件名里
+func furniture() -> void:
+	var tag: String = OS.get_cmdline_user_args()[-1]
+	var st := pick("板楼", func(q): return q.wealth == 0 and Story.family_of(q) != "留守" and q.home.bays >= 3)
+	st.born = world.day_night.date - 228
+	st.last = world.day_night.date - 1
+	p.life.data.story = st
+	life._restored()
+	var home = world.birth_home
+	await frames(30)
+	for q in [["床", Vector3(home.bed.position.x + 1.35, .03, 2.9), Vector3(home.bed.position.x, .3, 1.4)], ["长凳", Vector3(.9, .03, 2.7), Vector3(0, .3, .6)]]:
+		p.global_position = home.to_global(q[1])
+		look(home.to_global(q[2]))
+		await frames(40)
+		await snap("%s·%s" % [q[0], tag])
+	bye()
+
+## 第二步「手和膝盖」：抓、翻身、床底、举给大人看、追过来
+func hands_and_knees() -> void:
+	var st := pick("板楼", func(q): return Story.family_of(q) != "留守" and q.home.bays >= 3)
+	st.born = world.day_night.date - 152
+	st.last = world.day_night.date - 1
+	p.life.data.story = st
+	life._restored()
+	var home = world.birth_home
+	var nurse = life.household.nurse
+	var hands = nurse.hands
+	for i in range(1, 6): p.life.data.needs[i] = 95.0
+	for q in life.household.people:
+		q.plan = [[0.0, "陪你"]]
+		life.household._settle_now(q)
+	p.global_position = home.crib.global_position
+	p.look_to(home.crib.global_rotation.y, .3)
+	await frames(60)
+	hands.take(hands.toys[1])
+	await frames(40)
+	look(nurse._awake()[0].actor.to_global(Vector3(0, 1.45, -.1)))
+	await snap("躺着抓摇铃")
+	hands.drop()
+	p.global_position = home.to_global(Vector3(.1, .03, 2.5))
+	p.look_to(home.global_rotation.y + PI, -.1)
+	hands.angle = PI
+	p.touch_keys = {KEY_W:1.0}
+	await frames(50)
+	await snap("趴着抬头")
+	p.third_person = true
+	p.look_to(p.lie_yaw + 2.6, -.3)
+	await frames(40)
+	await snap("趴着抬头·旁人看")
+	p.third_person = false
+	p.touch_keys = {}
+	st.born = world.day_night.date - 228
+	life._apply_age()
+	for q in life.household.people:
+		q.plan = [[0.0, "看电视"]]
+		life.household._settle_now(q)
+	nurse._rest = 90.0
+	var find = hands.toys.filter(func(t): return t.told != "")[0]
+	find.put(home.to_global(Vector3(home.bed.position.x + .05, .05, 1.2)))
+	p.global_position = home.to_global(Vector3(home.bed.position.x + .45, .03, 1.7))
+	await frames(40)
+	look(find.global_position)
+	await snap("床底下")
+	var who = nurse._awake()[0]
+	p.global_position = home.to_global(home.floor_near(who.at + Vector3(0, 0, .75)) + Vector3.UP * .03)
+	hands.take(find)
+	await frames(40)
+	look(who.actor.to_global(Vector3(0, 1.3, -.1)))
+	await snap("举给大人看")
+	hands.drop()
+	var stove: Vector3 = home.spots["灶台"].look
+	p.global_position = home.to_global(home.floor_near(stove + Vector3(-.9, 0, 0)) + Vector3.UP * .03)
+	nurse._start(who, "%s：哎！那儿烫，可不能去！" % nurse.NAMES[who.who], [["起"], ["追"], ["抱"], ["到", home.floor_near(nurse.RUG)], ["放", ""]])
+	await wait(func(): return who.at.distance_to(nurse._you()) < 1.5, 20)
+	look(who.actor.to_global(Vector3(0, 1.0, 0)))
+	await snap("追过来")
 	bye()
 
 func bye() -> void:
