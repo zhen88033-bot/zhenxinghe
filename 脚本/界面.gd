@@ -18,6 +18,7 @@ var _help_t := 14.0
 var _msg_t := 0.0
 var _zone := ""
 var _zone_t := 0.0
+var _place_shown := false  ## 字条上现在是地名，不是别的话
 var settings := preload("res://脚本/设置.gd").new()
 var _sample_position := Vector3.INF
 var _sample_zone := ""
@@ -102,11 +103,14 @@ func _ready() -> void:
 			_autosave_due = true)
 	_help(12)
 	_pause(false)
-	if not resume:
-		var tw := create_tween()
-		tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
-		tw.tween_interval(3.85)
-		tw.tween_callback(_first_night)
+	if not resume: _opening()
+
+func _opening() -> void:
+	while Cover.up(): await get_tree().process_frame  # 加载幕撤了再开始计时
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
+	tw.tween_interval(3.85)
+	tw.tween_callback(_first_night)
 
 func _first_night() -> void:
 	if not travel or _midway() or dream.state != Dream.AWAKE or not settings.v.keys: return
@@ -164,6 +168,7 @@ func _pillow_navigation() -> void:
 
 func say(s: String, sec := 2.6) -> void:
 	$地名.text = s
+	_place_shown = false
 	_fit($地名)
 	_msg_t = sec * settings.v.message_time / 100.0
 
@@ -366,8 +371,10 @@ func _process(dt: float) -> void:
 	_autosave_t += dt
 	if _autosave_t >= AUTOSAVE_EVERY: _autosave_due = true
 	if _autosave_due and autosave and not _midway(): _autosave_now()
+	# 字条按看得见的时间算：加载幕盖着时不走，卡一下也最多算 0.1 秒
+	var seen := 0.0 if Cover.up() else minf(dt, 0.1)
 	if _feedback.visible:
-		_feedback_time -= dt
+		_feedback_time -= seen
 		if _feedback_time <= 0: _feedback.hide()
 	var asleep := dream != null and dream.state == Dream.BUSY  # 合眼、睁眼的时候不显示字
 	_dress(dream != null and dream.state == Dream.DREAMING)
@@ -378,7 +385,7 @@ func _process(dt: float) -> void:
 		atlas.guide.hide()
 		# 钓鱼要看提示等咬钩，其他动作收起地名
 		var fishing: bool = daily.showtime.action == "钓鱼"
-		_msg_t -= dt
+		_msg_t -= seen
 		$地名.visible = fishing and settings.v.hud
 		$地名.modulate.a = 1.0 if _msg_t > 0 else 0.0
 		var skip := "钓鱼" if fishing else "跳过"
@@ -420,7 +427,7 @@ func _process(dt: float) -> void:
 			if car is DawnJet: $仪表.text += "\n" + car.jet_display()
 		_fit($仪表)
 	_help_t -= dt
-	_msg_t -= dt
+	_msg_t -= seen
 	var k := 1 - exp(-dt * 4)
 	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and settings.v.keys and settings.v.hud and not asleep else 0.0, k)
 	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and settings.v.hud and not asleep else 0.0, k)
@@ -433,10 +440,13 @@ func _process(dt: float) -> void:
 	var z := _sample_zone
 	if z == _zone: _zone_t = 0
 	else:
-		_zone_t += dt
-		if _zone_t > 0.35:
+		_zone_t += seen
+		# 正说着别的话就等它说完，再报地名
+		if _zone_t > 0.35 and (_place_shown or _msg_t <= 0):
 			_zone = z
-			if z and settings.v.places and not asleep: say(z)
+			if z and settings.v.places and not asleep:
+				say(z)
+				_place_shown = true
 
 func _find_zone(p: Vector3) -> String:
 	var best := ""

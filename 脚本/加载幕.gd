@@ -8,6 +8,7 @@ const LOADED := 0.2  ## 读文件占进度条的前两成，后面是搭建
 const WORK := 775000.0  ## 搭完整个世界大约要拼多少块面，只用来算进度
 
 static var busy := false  ## 正在搭世界。造型每拼一块面都会来看，要尽量省
+static var holding := false  ## 幕后还在布置开场（比如投胎去产房），先别淡出，布置好了改回 false
 static var _cover: CanvasLayer
 static var _done := 0
 static var _last := 0
@@ -17,6 +18,10 @@ var _shown := LOADED
 var _lights := []
 var _words := 0
 var _three := false  # 原来的 disable_3d
+
+## 幕还盖着，玩家看不见底下
+static func up() -> bool:
+	return is_instance_valid(_cover)
 
 ## 把封面上要留着的几样挪过来，盖到换完场景
 static func raise(page: Control, keep: Array[Control], bar: ProgressBar) -> void:
@@ -41,6 +46,7 @@ static func raise(page: Control, keep: Array[Control], bar: ProgressBar) -> void
 ## 从这里开始补帧，直到 lower()。世界没搭好之前不画三维，也不收按键，免得碰到半成品。
 func start() -> void:
 	_done = 0
+	holding = false
 	_last = Time.get_ticks_usec()
 	_three = get_window().disable_3d
 	get_window().disable_3d = true
@@ -103,14 +109,38 @@ func lower() -> void:
 		batch = maxi(2, batch / 2) if Time.get_ticks_usec() - t > STEP * 1.5 else mini(batch * 2, 64)
 	busy = false
 	w.disable_3d = _three
-	for k in 4: await tree.process_frame
+	await _settle()
 	w.gui_disable_input = false
 	# 搭的时候切走了窗口，现在补上通知，该暂停就暂停
 	if not w.has_focus() and tree.current_scene: tree.current_scene.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-	var tw := create_tween()
-	tw.tween_property(get_child(0), "modulate:a", 0.0, 0.35)
-	await tw.finished
+	# 按帧限着步子淡，偶尔卡一帧也不会一下子跳没
+	var sheet: Control = get_child(0)
+	while sheet.modulate.a > 0.0:
+		await tree.process_frame
+		sheet.modulate.a -= minf(get_process_delta_time(), 1.0 / 30) / 0.45
 	queue_free()
+
+## 三维头几帧要编着色器、传贴图，会一卡一卡的。等开场布置好、帧也匀了再放人看，最多等两秒半。
+func _settle() -> void:
+	var recent := PackedInt64Array()
+	var last := Time.get_ticks_msec()
+	var since := last
+	while true:
+		await get_tree().process_frame
+		var now := Time.get_ticks_msec()
+		if holding and now - since < 15000:  # 万一没人来放，也不能一直盖着
+			last = now
+			continue
+		if holding:
+			holding = false
+			since = now
+		if recent.is_empty(): since = now
+		recent.append(now - last)
+		last = now
+		if now - since > 2500: return
+		if recent.size() < 8: continue
+		var tail := Array(recent.slice(-6))
+		if tail.max() < maxf(45, tail.min() * 1.7): return
 
 ## 没进成村：把东西原样还给封面
 func cancel(page: Control) -> void:

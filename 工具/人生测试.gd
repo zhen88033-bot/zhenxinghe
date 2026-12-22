@@ -617,6 +617,14 @@ func run() -> void:
 	kg._nap()
 	check(day.hour >= 14.5, "睡完午觉到了下午")
 	day.hour = 16.55
+	await frames(165)
+	check(kg.inside() and kg.guardian.visible,"家长来接，在园内等交接")
+	p.global_position = kg.to_global(Vector3(1.55,.2,-.48))
+	kg.hand.use()
+	await frames(5)
+	check(kg.home.companion.visible and not p.locked and not kg.holding,"能和家长步行回家")
+	kg.home.talk()
+	kg.home.ride()
 	for i in 400:
 		if life.at_home() and not p.locked: break
 		await physics_frame
@@ -666,6 +674,14 @@ func run() -> void:
 	await frames(10)
 	check(kg.activity == "午饭" and not kg.parents[0].visible, "演完吃午饭，家长走了")
 	day.hour = 16.55
+	await frames(165)
+	check(kg.inside() and kg.guardian.visible,"家长来接，在园内等交接")
+	p.global_position = kg.to_global(Vector3(1.55,.2,-.48))
+	kg.hand.use()
+	await frames(5)
+	check(kg.home.companion.visible and not p.locked and not kg.holding,"能和家长步行回家")
+	kg.home.talk()
+	kg.home.ride()
 	for i in 400:
 		if life.at_home() and not p.locked: break
 		await physics_frame

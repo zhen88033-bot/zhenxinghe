@@ -21,6 +21,7 @@ signal moved(in_city: bool)
 @export var open_far := 60000.0     ## 出了村子，最远画到多少米
 @export var city_shadow := 420.0    ## 城里影子画到多远
 
+const Cover := preload("res://脚本/加载幕.gd")
 const TO_CITY := 24000.0    # 离新华广场这么近，就换成城里的原点
 const TO_VILLAGE := 29000.0 # 离新华广场这么远，就换回村里的原点
 const TO_HOUSE := 900.0     # 离家这么近，原点挪到家楼下
@@ -117,7 +118,7 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	_busy = true
 	if player.flying: player.set_flying(false)
 	player.locked = true
-	await _fade(1.0, 0.7)
+	if not Cover.up(): await _fade(1.0, 0.7)  # 加载幕还盖着就在幕后直接挪过去，不先露一眼村子
 	if to_city:
 		if _in_village():
 			_home = player.global_position
@@ -132,7 +133,10 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 			_surround(true)
 			city.follow(player.global_position)
 			notice.emit(caption)
-			await _fade(0.0,.45)
+			if Cover.up():
+				Cover.holding = false
+				while Cover.up(): await get_tree().process_frame
+			else: await _fade(0.0,.45)
 			await get_tree().create_timer(1.65,false).timeout
 			await _fade(1.0,.35)
 		if spot == null: spot = city.get_node("进城的地方") as Node3D
