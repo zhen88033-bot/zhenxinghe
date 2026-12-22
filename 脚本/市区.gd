@@ -6,6 +6,8 @@ const Cover := preload("res://脚本/加载幕.gd")
 
 @export var boxes: Dictionary = {}
 @export var chunk := 1250.0
+## 小区、学校、商场……：名字、大门、花园、停车位在哪。工具/城区规划.gd 写进来，脚本/小区.gd 在人走近时把细节搭起来
+@export var places: Array = []
 const CELL := 60.0  # 一小格多大
 const REACH := 2    # 人周围几小格。楼按中心归格，最长的楼半边 75 米，两格够用
 var _grid := {}     # 小格 -> [[片, 第几个数], ...]
@@ -13,6 +15,7 @@ var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _details := preload("res://脚本/市区近景.gd").new()
 var _at := Vector2i.MAX
+var estates := preload("res://脚本/小区.gd").new()
 
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
 func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
@@ -83,6 +86,7 @@ func clear_props(area: PackedVector2Array) -> void:
 func follow(p: Vector3) -> void:
 	var q := to_local(p)
 	_details.update(self,q)
+	estates.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
 	if k == _at: return
@@ -100,6 +104,7 @@ func follow(p: Vector3) -> void:
 
 func unload_details() -> void:
 	_details.reset()
+	estates.clear()
 
 func _build(c: Vector2i) -> StaticBody3D:
 	# 小格可能跨着两片，四个角所在的片都要先分好
@@ -133,8 +138,32 @@ func _enter_tree() -> void:
 		preload("res://脚本/街区.gd").place_square(self)
 
 func _ready() -> void:
+	estates.setup(self)
 	if has_node("地标/新华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
+
+## 人要是落在楼里（换了规划以后，老存档站的地方可能盖了楼），挪到最近的墙外。p 是市区坐标
+func outside(p: Vector3) -> Vector3:
+	if p.y > 3.0: return p
+	for again in 4:
+		var moved := false
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				var b: PackedFloat32Array = boxes.get(Vector2i(floori(p.x / chunk) + x, floori(p.z / chunk) + z), PackedFloat32Array())
+				for i in range(0, b.size(), 7):
+					if b[i + 5] > 0.5 or b[i + 2] <= 0 or b[i + 3] < 1.0: continue
+					var d := Vector2(p.x - b[i], p.z - b[i + 1])
+					if absf(d.x) > 80 or absf(d.y) > 80: continue
+					var q := d.rotated(b[i + 4])
+					var room := Vector2(b[i + 2], b[i + 3]) + Vector2.ONE * 0.6 - q.abs()
+					if room.x <= 0 or room.y <= 0: continue
+					if room.x < room.y: q.x += room.x * (1.0 if q.x > 0 else -1.0)
+					else: q.y += room.y * (1.0 if q.y > 0 else -1.0)
+					q = q.rotated(-b[i + 4])
+					p = Vector3(b[i] + q.x, p.y, b[i + 1] + q.y)
+					moved = true
+		if not moved: break
+	return p
 
 ## 找 p 处那栋楼：[片, 第几个数]，没有就是空数组
 func box_at(p: Vector2) -> Array:

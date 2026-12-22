@@ -44,6 +44,7 @@ func _ready() -> void:
 		metro.setup(travel,atlas)
 		var shops := preload("res://脚本/商业街.gd").new()
 		travel.city.add_child(shops)
+		travel.city.estates.say = func(words: String) -> void: say(words,8)
 		shops.setup(daily,metro)
 		var traffic := preload("res://脚本/街上.gd").new()
 		traffic.setup(travel,atlas.network,metro.gates)

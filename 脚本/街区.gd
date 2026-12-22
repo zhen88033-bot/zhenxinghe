@@ -62,8 +62,9 @@ static func place_square(city: City) -> void:
 	city.get_node("地名/新华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
-	_clear(-71,170,108,127,0.36)
+	_clear(-71,170,84,112,0.36)
 	_begin("广场铺装",-71,170,0.36)
+	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.PAVE,Color("b3aa9d"))  # 新华里楼前
 	for side in [-1,1]:
 		s.at(0,0,side*86)
 		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.PAVE,Color("ada59a"))

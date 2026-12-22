@@ -154,7 +154,7 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("新华广场　前方偏左地铁，左右两侧商业街　靠近按 E" if to_city else "布袋沟")
+	else: notice.emit("新华广场　前方偏左地铁，左手边新华里楼下是商铺　靠近按 E" if to_city else "布袋沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 
@@ -210,7 +210,9 @@ func arrange(v: bool) -> void:
 	_shift(v)
 
 func settle(d: Dictionary) -> void:
-	if in_city: _rebase(_base_for(player.global_position + _base))
+	if in_city:
+		_rebase(_base_for(player.global_position + _base))
+		if player.riding == null: player.global_position = city.to_global(city.outside(city.to_local(player.global_position)))
 	_home = d.town_home
 	_home_yaw = d.town_home_yaw
 	_place = ""

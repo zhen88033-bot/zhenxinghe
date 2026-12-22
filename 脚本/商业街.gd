@@ -1,5 +1,6 @@
 extends Node3D
-## 广场局部坐标。每座店以地面中心为原点，入口朝 +Z，随市区一起换原点。
+## 广场局部坐标。每间店以地面中心为原点，入口朝 +Z，随市区一起换原点。
+## 广场西边一排：新华里（九间门脸，楼上住人，楼体由 工具/城区规划.gd 的 _square_side 烘焙）、独栋的商场、临新华大街的加油站和汽修店。
 const Rooms := preload("res://脚本/店铺内景.gd")
 const STORES := {
 	"便利店":["13756b","零食","饮料","洗漱包"],
@@ -40,16 +41,21 @@ func setup(panel,metro) -> void:
 	transform = city.get_node("地标/新华广场").transform.translated_local(Vector3.UP * 0.16)
 	var i := 0
 	for title in STORES:
-		var side := -1 if i < 6 else 1
 		var room := StaticBody3D.new()
 		room.name = title
 		add_child(room)
-		room.position = Vector3(side*29,0,32-(i%6)*12)
-		room.rotation.y = -side*PI/2
+		var solo: bool = title in ["商场","加油站","汽修店"]
+		if title=="商场": room.position = Vector3(-91,0,75)
+		elif solo: room.position = Vector3(-93 if title=="汽修店" else -110,0,-84)
+		else:
+			room.position = Vector3(-91,0,30-i*11)
+			i += 1
+		room.rotation.y = PI if title in ["加油站","汽修店"] else PI/2
 		rooms[title] = room
-		builder.build(room,title,STORES[title],self)
+		builder.build(room,title,STORES[title],self,solo)
 		daily.atlas.places[title] = daily.atlas.flat(room.to_global(Vector3(0,0,6)))
-		i += 1
+	builder.row(self,Vector3(-91,0,-14),101)
+	builder.forecourt(rooms["加油站"])
 	east = metro.gates["呼和浩特东站"]
 	builder.counter(east,Vector3(2,0,3.5),"返程","385277",self)
 	for car in daily.world.get_parent().find_children("*","DriveVehicle",true,false):

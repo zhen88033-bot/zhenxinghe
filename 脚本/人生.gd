@@ -157,7 +157,10 @@ func _go_home(words: String) -> void:
 func _residence(on: bool) -> void:
 	# 落在哪栋楼哪一户只抽一次，记进档案；从前的老存档在这里补抽
 	var moved: bool = on and s.get("home", {}).is_empty()
-	if moved: s.home = Place.pick(world.city, s)
+	# 城区重新规划以后，老存档里那栋楼可能拆了，重新落一户
+	var gone: bool = on and not moved and world.city.box_at(Vector2(s.home.x, s.home.z)).is_empty() and (world.birth_home == null or world.birth_home.info.get("home", {}) != s.home)
+	var lost := Vector2(s.home.x, s.home.z) if gone else Vector2.INF
+	if moved or gone: s.home = Place.pick(world.city, s)
 	var info := Home.describe(s, world.city) if on else {}
 	var old := world.birth_home
 	if old and old.info == info: return
@@ -180,7 +183,7 @@ func _residence(on: bool) -> void:
 	hud.atlas.places["出生的家"] = hud.atlas._city + Vector2(door.x,door.z)
 	# 老存档里人站在从前那间小屋里，那屋子已经没有了，挪到新家
 	var here := world.city.to_local(player.global_position)
-	if moved and world.in_city and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9): _home_after_move.call_deferred()
+	if world.in_city and (lost.distance_to(Vector2(here.x, here.z)) < 40 or moved and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9)): _home_after_move.call_deferred()
 
 func _home_after_move() -> void:
 	if world.birth_home and not player.locked: player.global_position = landing().global_position

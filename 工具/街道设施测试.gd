@@ -62,14 +62,6 @@ func run() -> void:
 			cam.look_at(view[1])
 			for i in 8: await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("res://.godot/street%d.png" % int(view[0].y))
-		for road in streets.active.values():
-			var block := road.get_node_or_null("商铺") as Node3D
-			if not block: continue
-			cam.global_position = block.to_global(Vector3(5,2.3,-17))
-			cam.look_at(block.to_global(Vector3(0,1.9,0)))
-			for i in 8: await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://.godot/street3.png")
-			break
 	var peak := 0
 	for i in range(-12,13):
 		travel.player.global_position = Vector3(i*160,0,-i*46)
@@ -81,7 +73,7 @@ func run() -> void:
 		peak = maxi(peak,streets.active.size())
 		await process_frame
 	print("峰值路段 ",peak," 模型 ",streets.models.cache.keys())
-	for key in ["小区","单车","电动车","出租车","轿车","站台","路牌","护栏","垃圾桶","消防栓","配电箱","井盖","商铺",
+	for key in ["单车","电动车","站台","路牌","护栏","垃圾桶","消防栓","配电箱","井盖","门前",
 			"长椅","花箱","石墩","灯箱","邮筒","报刊亭","外摆"]+streets.models.SHOPS:
 		check(streets.models.cache.has(key),key)
 	travel.arrange(false)

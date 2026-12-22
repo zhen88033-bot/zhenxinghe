@@ -163,6 +163,10 @@ static func valid(h: Variant) -> bool:
 
 ## 离哪个地方近，就报哪里的名字
 static func address(city: City, h: Dictionary) -> String:
+	var here := Vector2(h.x, h.z)
+	for p: Dictionary in city.places:
+		if p.k in ["板楼", "高层", "平房"] and absf(p.x - h.x) < 260 and absf(p.z - h.z) < 260 and Geometry2D.is_point_in_polygon(here, p.poly):
+			return "%s·%s" % [p.n, _door(h)]
 	var best := ""
 	var near := INF
 	for z: Node3D in city.get_node("地名").get_children():
@@ -171,6 +175,9 @@ static func address(city: City, h: Dictionary) -> String:
 		if d < near:
 			near = d
 			best = z.name
+	return "%s附近·%s" % [best, _door(h)]
+
+static func _door(h: Dictionary) -> String:
 	var n := absi(hash(Vector2i(roundi(h.x), roundi(h.z))))
 	var tail := ""
 	match h.kind:
@@ -178,4 +185,4 @@ static func address(city: City, h: Dictionary) -> String:
 		"高层": tail = "%d号楼%d单元%d02" % [n % 16 + 1, h.col / 5 + 1, h.floor]
 		"平房": tail = "平房巷%d号院" % (n % 60 + 1)
 		"别墅": tail = "花园洋房%d号" % (n % 40 + 1)
-	return "%s附近·%s" % [best, tail]
+	return tail
