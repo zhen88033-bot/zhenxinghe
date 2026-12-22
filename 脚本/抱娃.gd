@@ -17,6 +17,7 @@ const HURRY := 1.55     ## 追你时比平常走路快多少
 const FIELD := 1.15     ## 眼角余光能看到多偏
 const PLAYFUL := ["陪你","看电视","看书","看手机","扫地","浇花","收拾东西"]   ## 干着这些会顺手给你捡东西
 const Hands := preload("res://脚本/小手.gd")
+const First := preload("res://脚本/第一次.gd")
 
 var life                # 人生.gd
 var house               # 家人.gd
@@ -50,6 +51,7 @@ var _voice := AudioStreamPlayer.new()
 var _coo := AudioStreamPlayer.new()
 static var _sounds := {}
 var hands := Hands.new()
+var first := First.new()
 var caught := 0              # 被追回来几回
 var unseen := 0.0            # 多久没人看见你了
 var _last := Vector3.ZERO    # 上回看见你在哪
@@ -65,6 +67,10 @@ var _places: Array[Vector3] = []
 var _opened := false
 var _still := Vector3.ZERO
 var _cooed := false
+var _time := 0.0
+var _tap := -9.0
+var _bed := 0.0
+var _meet := Vector3.INF     # 张着胳膊等你走过来的地方
 
 func setup(owner_life, household, room: Node3D) -> void:
 	life = owner_life
@@ -79,6 +85,8 @@ func setup(owner_life, household, room: Node3D) -> void:
 	_coo.volume_db = -14
 	add_child(hands)
 	hands.setup(self)
+	add_child(first)
+	first.setup(self)
 
 func owns(p) -> bool: return p == who
 
@@ -90,6 +98,7 @@ func reset(place := true) -> void:
 	if who != null: _free()
 	_silence()
 	hands.drop()
+	if first.mode: first.stop()
 	unseen = 0.0
 	_lost.clear()
 	_trail.clear()
@@ -120,7 +129,9 @@ func tick(dt: float) -> void:
 		if who != null or held: reset()
 		return
 	_body()
+	_time += dt
 	hands.tick(dt)
+	first.tick(dt)
 	_listen(dt)
 	_track(dt)
 	_fetch_rest -= dt
@@ -172,7 +183,7 @@ func _worst() -> float:
 
 # ───────── 出声 ─────────
 func _listen(dt: float) -> void:
-	var down: bool = player._key(KEY_SPACE) > 0 and (held or player.crawling)
+	var down: bool = player._key(KEY_SPACE) > 0 and (held or player.baby != null and life.years() < 1.5)
 	if down: _press += dt
 	else:
 		if _press > 0 and _press <= TAP: _babble()
@@ -193,6 +204,9 @@ func _silence() -> void:
 
 func _babble() -> void:
 	_cooed = true
+	var twice := _time - _tap < .7
+	_tap = -9.0 if twice else _time
+	if twice and first.speak(): return
 	if hands.grasp:
 		hands.taste()
 		return
@@ -349,6 +363,7 @@ func _drive(dt: float) -> void:
 			p.actor.head.rotation.y = .9 * sin(t * 3)
 			if t > what[1]: _next()
 		"找": _search(p, dt)
+		"迎": _beckon(p, dt)
 		"逗": _peekaboo(p, dt)
 		"捡": _pick_up(p, what[1])
 		"递": _hand_over(p, what[1], dt)
@@ -738,6 +753,51 @@ func at_window() -> bool:
 # ───────── 看着你 ─────────
 func _door() -> Door: return home.get_node("家门")
 
+## 你扶着站、松了手：闲着的那个过来，蹲在几步外张开胳膊
+func welcome() -> void:
+	if who != null or _rest > 0 or life.s.has("first_steps"): return
+	var p = _nearest_of(_awake().filter(func(q): return q.act in PLAYFUL + ["抓周"] and q.steps.is_empty() and _length(q.at, _you()) < 7))
+	if p == null: return
+	_meet = Vector3.INF
+	_start(p, "%s：站住了？来，到%s这儿来" % [NAMES[p.who], NAMES[p.who]], [["起"], ["迎"]])
+
+func _beckon(p, dt: float) -> void:
+	var you := _you()
+	if not life.at_home(): return _free()
+	if _meet == Vector3.INF:
+		# 挑一块离你一米多、中间没东西挡着的空地
+		var best := 9.0
+		for i in 12:
+			var q: Vector3 = home.floor_near(you + Vector3(0, 0, 1.25).rotated(Vector3.UP, TAU * i / 12))
+			var off := absf(q.distance_to(you) - 1.25) + .15 * q.distance_to(p.at) + (3.0 if _length(you, q) > 1.7 else 0.0)
+			if off < best:
+				best = off
+				_meet = q
+	var gap: float = Vector2(p.at.x - you.x, p.at.z - you.z).length()
+	if p.at.distance_to(_meet) > .8:
+		t = 0.0
+		_go(p, _meet, dt)
+		return
+	p.at = p.at.move_toward(_meet, dt * .5)   # 蹲着往后挪
+	house._turn(p, you, dt)
+	_idle_pose(p)
+	p.actor.squat(1.32)
+	p.actor.position.y += .018
+	p.actor.bend(-.4)
+	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * (.36 - .05 * sin(t * 3)), 1.08, -.62))
+	p.actor.head.rotation.x = .1
+	if crying and loud > .2: return _then([["来"], ["抱"], ["猜"]])
+	if first.mode == "走" and gap < .75 and first.steps < first.STEPS:
+		var back: Vector3 = home.floor_near(p.at + (p.at - you).slide(Vector3.UP).normalized() * .4)
+		if _length(p.at, back) < .6: _meet = back
+		_say("%s往后挪了挪：再来一步！" % NAMES[p.who], 6, 2)
+	if first.mode in ["扶", "走"]: _idle = 0.0
+	else: _idle += dt
+	if _idle > 9 or t > 60 or gap > 3.5: _free()
+
+## 走过来了，一把抱住
+func catch_hug() -> void: _then([["抱"], ["歇"]])
+
 ## 他这会儿看得见你吗：在眼前这一片，中间没有墙、没有家具挡着
 func sees(p) -> bool:
 	if not _free_hands(p) or p.act == "睡觉": return false
@@ -769,6 +829,13 @@ func danger() -> String:
 
 func _mind(dt: float) -> void:
 	if _lost: return _go_fetch(dt)
+	# 晚了，把你抱去睡
+	_bed -= dt
+	if (life.day.hour >= 20.5 or life.day.hour < 5) and life.years() < 1.5 and not in_crib() and _bed <= 0:
+		var up = _nearest_of(_awake())
+		if up != null:
+			_bed = 150.0
+			return _start(up, "%s：几点了还不困呀？走，睡觉去" % NAMES[up.who], [["起"], ["追"], ["抱"], ["到", home.spots["摇篮"].at], ["放", "摇篮"]])
 	if not player.crawling or player.lying: return
 	unseen += dt
 	_blink -= dt

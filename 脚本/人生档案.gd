@@ -161,6 +161,18 @@ static func remember(s: Dictionary, day: int, words: String) -> void:
 	s.memories.append([day, words])
 	if s.memories.size() > 120: s.memories.remove_at(1)
 
+## 满周岁那天
+static func birthday(s: Dictionary) -> int:
+	return s.born + 366
+
+## 平时带你的大人：爸妈谁在家算谁，都不在就是爷爷奶奶
+static func carers(s: Dictionary) -> Array[String]:
+	var names: Array[String] = []
+	for i in 2:
+		if at_home(s, i): names.append(["爸爸","妈妈"][i])
+	if names.is_empty(): names.assign(["爷爷","奶奶"])
+	return names
+
 static func age(s: Dictionary, day: float) -> float:
 	return maxf(0.0, (day - s.born) / 365.25)
 
@@ -976,7 +988,16 @@ static func valid(s: Variant) -> bool:
 			if not task is String: return false
 	if s.has("home") and not load("res://脚本/落户.gd").valid(s.home): return false
 	if s.has("family") and not (s.family is String and FAMILIES.has(s.family)): return false
-	for key in ["first_view", "first_word", "first_steps"]:
+	var word = s.get("first_word", "妈妈")
+	if not word is String or word.length() < 1 or word.length() > 4: return false
+	if s.has("zhua") and not (s.zhua is String and s.zhua.length() in range(1, 9)): return false
+	if s.has("comfort") and not (s.comfort is String and s.comfort in load("res://脚本/小物件.gd").PLAYTHINGS): return false
+	if s.has("stood") and not s.stood is bool: return false
+	var hugs = s.get("hugs", {})
+	if not hugs is Dictionary or hugs.size() > 8: return false
+	for k in hugs:
+		if not k is String or not hugs[k] is float or not is_finite(hugs[k]) or hugs[k] < 0: return false
+	for key in ["first_view", "first_steps"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false
 	var close = s.get("close", {})
 	if not close is Dictionary: return false

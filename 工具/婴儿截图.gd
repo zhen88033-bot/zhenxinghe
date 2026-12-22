@@ -32,6 +32,9 @@ func run() -> void:
 	if "手脚" in OS.get_cmdline_user_args():
 		await hands_and_knees()
 		return
+	if "第一次" in OS.get_cmdline_user_args():
+		await firsts()
+		return
 	if "只拍落地" in OS.get_cmdline_user_args(): return bye()
 	var nurse = life.household.nurse
 	var home = world.birth_home
@@ -148,6 +151,72 @@ func hands_and_knees() -> void:
 	await wait(func(): return who.at.distance_to(nurse._you()) < 1.5, 20)
 	look(who.actor.to_global(Vector3(0, 1.0, 0)))
 	await snap("追过来")
+	bye()
+
+## 第三步「第一次」：第一声、扶站、松手走、抓周、眼皮合上
+func firsts() -> void:
+	var st := pick("板楼", func(q): return Story.family_of(q) == "工薪双职工" and q.home.bays >= 3)
+	st.born = world.day_night.date - 300
+	st.last = world.day_night.date - 1
+	p.life.data.story = st
+	life._restored()
+	var home = world.birth_home
+	var nurse = life.household.nurse
+	var first = nurse.first
+	for i in range(1, 6): p.life.data.needs[i] = 95.0
+	for q in life.household.people:
+		q.plan = [[0.0, "陪你"]]
+		life.household._settle_now(q)
+	p.global_position = home.to_global(Vector3(0, .03, 2.4))
+	await frames(90)
+	look(life.household.people[1].actor.to_global(Vector3(0, 1.2, -.1)))
+	await frames(5)
+	first.speak()
+	await frames(50)
+	look(life.household.people[1].actor.to_global(Vector3(0, 1.4, -.1)))
+	await snap("第一声·改后")
+	for q in life.household.people:
+		q.plan = [[0.0, "看手机"]]
+		life.household._settle_now(q)
+	st.born = world.day_night.date - 355
+	life._apply_age()
+	p.global_position = home.to_global(Vector3(0, .03, 1.4))
+	p.look_to(home.global_rotation.y, -.25)
+	await frames(30)
+	first._hold_on(first._square(first._ahead()))
+	nurse._rest = 0.0
+	await frames(60)
+	await snap("扶着站起来")
+	await wait(func(): return nurse.who != null and nurse.steps[0][0] == "迎" and nurse.who.at.distance_to(nurse._meet) < .1, 15)
+	p.third_person = true
+	p.look_to(home.global_rotation.y + .75, -.3)
+	await frames(40)
+	await snap("扶着站·旁人看")
+	p.third_person = false
+	first.take_offer()
+	look(nurse.who.actor.to_global(Vector3(0, 1.0, 0)))
+	p.touch_keys = {KEY_W:1.0}
+	await frames(35)
+	first.lean = .3
+	await snap("学走路·改后")
+	p.touch_keys = {}
+	nurse.reset()
+	st.born = world.day_night.date - 366
+	world.day_night.hour = 9.5
+	life._restored()
+	p.global_position = home.to_global(Vector3(0, .03, 1.75))
+	await frames(120)
+	look(home.to_global(Vector3(0, .15, 3.2)))
+	await snap("抓周")
+	st.zhua = "空手"
+	world.day_night.hour = 21.0
+	p.global_position = home.crib.global_position
+	p.look_to(home.crib.global_rotation.y, .2)
+	await frames(30)
+	nurse._rest = 99.0
+	first._still = 7.0
+	await frames(3)
+	await snap("眼皮往下耷拉")
 	bye()
 
 func bye() -> void:
