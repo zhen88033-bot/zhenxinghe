@@ -121,7 +121,7 @@ func _process(dt: float) -> void:
 		if life.home_scenes._gesture != "" and life.home_scenes._gesture_who == p.who: continue
 		if act != p.act and p.steps.is_empty() and p.stay <= 0: _begin(p, act)
 		_live(p, dt)
-	home.tv_glow.visible = people.any(func(p): return p.act == "看电视" and p.steps.is_empty() and present(p))
+	home.tv_glow.visible = home.tv_glow.get_meta('学生看电视',false) or people.any(func(p): return p.act == "看电视" and p.steps.is_empty() and present(p))
 	if home.tv_glow.visible:
 		var t := Time.get_ticks_msec() * .001
 		home.tv_glow.material_override.albedo_color = Color.from_hsv(fposmod(floorf(t / 3.1) * .37, 1), .35, .62 + .16 * sin(floorf(t * 2.3) * 1.9))
