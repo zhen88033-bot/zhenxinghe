@@ -45,13 +45,14 @@ func _front() -> void:
 		s.box(x-0.12, 2.43, 14.13, x+0.12, 2.78, 14.39, S.CONCRETE, BASE)
 	s.box(10.48, 2.76, 14.09, 14.14, 2.88, 14.8, S.CONCRETE, S.C.conc)
 	s.box(10.45, 2.87, 14.08, 14.17, 2.92, 14.83, S.CONCRETE, BASE)
+	# 挂笺挂在雨棚前沿，门扇往外开时从底下过，碰不着。
 	for i in 5:
 		var x := 11.08 + 0.55*i
 		var col: Color = [Color("389273"), RED, Color("e4bb53"), RED, Color("389273")][i]
-		s.box(x, 2.465, 14.11, x+0.26, 2.48, 14.39, S.WOOD, S.C.wood_dark)
-		s.box(x, 2.22, 14.38, x+0.26, 2.48, 14.4, S.CLOTH, col)
+		s.box(x, 2.745, 14.77, x+0.26, 2.76, 14.79, S.WOOD, S.C.wood_dark)
+		s.box(x, 2.59, 14.78, x+0.26, 2.75, 14.8, S.CLOTH, col)
 		for j in 6:
-			s.box(x+j*0.044, s.rnd(2.14,2.2), 14.38, x+j*0.044+0.034, 2.22, 14.4, S.CLOTH, col)
+			s.box(x+j*0.044, s.rnd(2.53,2.57), 14.78, x+j*0.044+0.034, 2.59, 14.8, S.CLOTH, col)
 	# 粮房东山墙及菜园外墙
 	s.wall_z(-7.3, 10.02, 18.155, 0.06, 0, 2.04, [], S.PLASTER, LIME)
 	s.box(18.08, 1.94, -7.3, 18.21, 2.1, 10.02, S.METAL, RED)

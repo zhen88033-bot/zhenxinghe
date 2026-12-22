@@ -69,13 +69,15 @@ func _move(path: String, p: Vector3) -> void:
 	else: push_warning("没有 " + path)
 
 ## 门：s 里门扇画在 0..w；right 为真时铰链在右边
-func _door(path: String, title: String, p: Vector3, yaw: float, w: float, h: float, angle: float, s: Shaper, right := false, open := false) -> Door:
+func _door(path: String, title: String, p: Vector3, yaw: float, w: float, h: float, angle: float, s: Shaper, right := false, open := false, hinge := 0.05, gap := 0.008) -> Door:
 	_drop(path)
 	var d := s.build_door(title, w, h, angle)
 	d.name = path.get_file()
 	d.position = p
 	d.rotation.y = deg_to_rad(yaw)
 	d.is_open = open
+	d.hinge = hinge
+	d.gap = gap
 	var mi: MeshInstance3D = d.get_node("门扇")
 	mi.mesh = _save(mi.mesh, yard.name + "_" + path.replace("/", "_"))
 	if right:
@@ -312,7 +314,7 @@ func _cold_room() -> void:
 	for right: bool in [false, true]:
 		var s := _planks(0.49, 1.97, 2, YELLOW.lerp(Color("a9b59a"), 0.75 if right else 0.1), 0.3, [1.1])
 		_latch(s, 0.08 if right else 0.41, 1.0)
-		_door("凉房/凉房门" + ("右扇" if right else ""), "凉房门", Vector3(10.245 if right else 9.255, 0.15, 9.93), 0, 0.49, 1.97, -165.0 if right else 100.0, s, right, right)
+		_door("凉房/凉房门" + ("右扇" if right else ""), "凉房门", Vector3(10.245 if right else 9.255, 0.15, 9.93), 0, 0.49, 1.97, -165.0 if right else 100.0, s, right, right, 0.1)  # 合页在门框外沿，能翻过去贴墙
 	_zone("凉房", 7.8, 10.65, 10, 14)
 
 func _straw_room() -> void:
@@ -332,7 +334,7 @@ func _straw_room() -> void:
 	for right: bool in [false, true]:
 		s = _planks(1.02, 2.2, 4, YELLOW, 0.35 if right else 0.6, [0.72, 1.45])
 		_latch(s, 0.08 if right else 0.94, 1.05)
-		d.append(_door("草房/草房门" + ("右扇" if right else ""), "草房门", Vector3(7.045 if right else 5.005, 0.15, 9.93), 0, 1.02, 2.2, -105.0 if right else 105.0, s, right))
+		d.append(_door("草房/草房门" + ("右扇" if right else ""), "草房门", Vector3(7.045 if right else 5.005, 0.15, 9.93), 0, 1.02, 2.2, -105.0 if right else 105.0, s, right, false, 0.1))
 	_pair(d[0], d[1])
 	_zone("草房", 2.2, 7.6, 10, 14)
 
@@ -354,7 +356,7 @@ func _main_gate() -> void:
 		var g := Shaper.new()
 		g.leaf_gate(1.31, 2.32, not right)
 		# 门往外开
-		d.append(_door("大门/大门" + ("右扇" if right else ""), "大门", Vector3(13.625 if right else 10.995, 0.08, 14.0), 0, 1.31, 2.32, 95.0 if right else -95.0, g, right))
+		d.append(_door("大门/大门" + ("右扇" if right else ""), "大门", Vector3(13.625 if right else 10.995, 0.08, 14.0), 0, 1.31, 2.32, 90.0 if right else -90.0, g, right))
 	_pair(d[0], d[1])
 	var s := Shaper.new()
 	s.couplets(10.95, 13.67, 14.136, 1.35)
@@ -394,7 +396,7 @@ func _grain_room() -> void:
 	_put("粮房/粮食", s)
 	s = _planks(0.83, 1.93, 4, PALE.lerp(YELLOW, 0.3), 0.6, [0.35, 1.55])
 	_latch(s, 0.74, 0.95)
-	_door("粮房/粮房门", "粮房门", Vector3(14.56, 0.15, 9.93), 0, 0.83, 1.93, 100, s)
+	_door("粮房/粮房门", "粮房门", Vector3(14.56, 0.15, 9.93), 0, 0.83, 1.93, 100, s, false, false, 0.1)
 	if not yard.has_node("地名/粮房"):
 		var a := yard.get_node("地名/凉房").duplicate()
 		a.name = "粮房"
@@ -414,7 +416,7 @@ func _shared_wall() -> void:
 	_put("共墙", s).position = Vector3.ZERO
 	var d := []
 	for right: bool in [false, true]:
-		d.append(_door("铁栅门" + ("右扇" if right else ""), "铁栅门", Vector3(0, 0.04, 9.67 if right else 6.91), -90, 1.37, 1.5, 97.0 if right else -97.0, _iron_leaf(1.37, 1.5, 30 + int(right)), right))
+		d.append(_door("铁栅门" + ("右扇" if right else ""), "铁栅门", Vector3(0, 0.04, 9.67 if right else 6.91), -90, 1.37, 1.5, 97.0 if right else -97.0, _iron_leaf(1.37, 1.5, 30 + int(right)), right, false, 0.05, 0.02))
 	_pair(d[0], d[1])
 
 func _iron_leaf(w: float, h: float, seed: int) -> Shaper:
@@ -447,8 +449,9 @@ func _iron_leaf(w: float, h: float, seed: int) -> Shaper:
 			var nn := (b - a).cross(g - a).normalized()
 			if nn.z > 0: nn = -nn
 			s.quad(a, b, e, g, nn, S.METAL, tin)
-			s.quad(a, b, e, g, -nn, S.METAL, S.dim(tin, 0.85))
-	s.box(0.03, 0.635, -0.044, w - 0.03, 0.65, -0.034, S.METAL, S.dim(tin, 0.8))
+			var t := -nn * 0.003  # 铁皮有厚度，两面不能叠在一起
+			s.quad(a + t, b + t, e + t, g + t, -nn, S.METAL, S.dim(tin, 0.85))
+	s.box(0.03, 0.635, -0.044, w - 0.03, 0.65, -0.036, S.METAL, S.dim(tin, 0.8))
 	return s
 
 func _east_paths() -> void:
@@ -553,7 +556,7 @@ func _yellow_shed() -> void:
 		s.box(0.18, 1.4, z, 0.62, 1.78, z + 0.008, S.PLAIN, Color("15181b"))
 		for q in [[0.15, 1.37, 0.65, 1.41], [0.15, 1.77, 0.65, 1.81], [0.15, 1.37, 0.19, 1.81], [0.61, 1.37, 0.65, 1.81]]: s.box(q[0], q[1], z - 0.004, q[2], q[3], z + 0.012, S.WOOD, YELLOW)
 	_latch(s, 0.76, 1.0)
-	_door("杂物房/杂物房门", "杂物房门", Vector3(-17.0, 0.06, -3.245), -90, 0.84, 1.93, 100, s)
+	_door("杂物房/杂物房门", "杂物房门", Vector3(-17.0, 0.06, -3.245), -90, 0.84, 1.93, 85, s)  # 再开就戳到老树枝了
 
 # 再往北的矮棚：土墙、石片压顶，外头插着长短不齐的木棍
 func _low_shed() -> void:

@@ -38206,9 +38206,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家01/大门/左扇" unique_id=317273029]
 visibility_range_end = 220.0
@@ -38230,9 +38232,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家01/大门/右扇" unique_id=221304660]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -38348,8 +38352,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家02/大门/左扇" unique_id=2071093524]
 visibility_range_end = 220.0
@@ -38371,8 +38377,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家02/大门/右扇" unique_id=1572102331]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -38468,9 +38476,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家03/大门/左扇" unique_id=20284315]
 visibility_range_end = 220.0
@@ -38492,9 +38502,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家03/大门/右扇" unique_id=220684719]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -38598,9 +38610,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家04/大门/左扇" unique_id=1690367242]
 visibility_range_end = 220.0
@@ -38622,9 +38636,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家04/大门/右扇" unique_id=997598016]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -38744,9 +38760,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家05/大门/左扇" unique_id=662313394]
 visibility_range_end = 220.0
@@ -38768,9 +38786,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家05/大门/右扇" unique_id=1871368974]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -38874,8 +38894,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家06/大门/左扇" unique_id=128557022]
 visibility_range_end = 220.0
@@ -38897,8 +38919,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家06/大门/右扇" unique_id=1116544547]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39138,9 +39162,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家07/大门/左扇" unique_id=1444478271]
 visibility_range_end = 220.0
@@ -39162,9 +39188,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家07/大门/右扇" unique_id=2112056072]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39268,8 +39296,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家08/大门/左扇" unique_id=1158518591]
 visibility_range_end = 220.0
@@ -39291,8 +39321,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家08/大门/右扇" unique_id=35296727]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39494,9 +39526,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家10/大门/左扇" unique_id=1517972751]
 visibility_range_end = 220.0
@@ -39518,9 +39552,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家10/大门/右扇" unique_id=1546489703]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39616,8 +39652,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家11/大门/左扇" unique_id=2015050705]
 visibility_range_end = 220.0
@@ -39639,8 +39677,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家11/大门/右扇" unique_id=1234291197]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39740,8 +39780,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家12/大门/左扇" unique_id=112139477]
 visibility_range_end = 220.0
@@ -39763,8 +39805,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家12/大门/右扇" unique_id=1739804545]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -39974,8 +40018,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家14/大门/左扇" unique_id=1814721312]
 visibility_range_end = 220.0
@@ -39997,8 +40043,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家14/大门/右扇" unique_id=1876198452]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40102,9 +40150,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家15/大门/左扇" unique_id=512889433]
 visibility_range_end = 220.0
@@ -40126,9 +40176,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家15/大门/右扇" unique_id=245830437]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40240,8 +40292,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家16/大门/左扇" unique_id=1555359140]
 visibility_range_end = 220.0
@@ -40263,8 +40317,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家16/大门/右扇" unique_id=104567705]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40384,9 +40440,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家17/大门/左扇" unique_id=1700429318]
 visibility_range_end = 220.0
@@ -40408,9 +40466,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家17/大门/右扇" unique_id=1973540262]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40502,8 +40562,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家18/大门/左扇" unique_id=805445208]
 visibility_range_end = 220.0
@@ -40525,8 +40587,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家18/大门/右扇" unique_id=1404347369]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40610,8 +40674,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家19/大门/左扇" unique_id=902610443]
 visibility_range_end = 220.0
@@ -40633,8 +40699,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家19/大门/右扇" unique_id=1501483251]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40742,8 +40810,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家20/大门/左扇" unique_id=1956253178]
 visibility_range_end = 220.0
@@ -40765,8 +40835,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家20/大门/右扇" unique_id=853997994]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -40866,8 +40938,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家21/大门/左扇" unique_id=124204209]
 visibility_range_end = 220.0
@@ -40889,8 +40963,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家21/大门/右扇" unique_id=2144208058]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41084,9 +41160,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家23/大门/左扇" unique_id=1787769175]
 visibility_range_end = 220.0
@@ -41108,9 +41186,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家23/大门/右扇" unique_id=578548725]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41242,9 +41322,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家24/大门/左扇" unique_id=1144373415]
 visibility_range_end = 220.0
@@ -41266,9 +41348,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家24/大门/右扇" unique_id=1939516678]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41428,8 +41512,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家25/大门/左扇" unique_id=802256761]
 visibility_range_end = 220.0
@@ -41451,8 +41537,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家25/大门/右扇" unique_id=10290775]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41568,8 +41656,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家26/大门/左扇" unique_id=682585701]
 visibility_range_end = 220.0
@@ -41591,8 +41681,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家26/大门/右扇" unique_id=275007816]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41688,8 +41780,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家27/大门/左扇" unique_id=485733273]
 visibility_range_end = 220.0
@@ -41711,8 +41805,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家27/大门/右扇" unique_id=1411613638]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41776,8 +41872,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家28/大门/左扇" unique_id=669048338]
 visibility_range_end = 220.0
@@ -41799,8 +41897,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家28/大门/右扇" unique_id=734702374]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -41912,9 +42012,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家29/大门/左扇" unique_id=648531064]
 visibility_range_end = 220.0
@@ -41936,9 +42038,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家29/大门/右扇" unique_id=1846753309]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42050,8 +42154,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家30/大门/左扇" unique_id=547512081]
 visibility_range_end = 220.0
@@ -42073,8 +42179,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家30/大门/右扇" unique_id=1405341804]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42162,8 +42270,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家31/大门/左扇" unique_id=325027234]
 visibility_range_end = 220.0
@@ -42185,8 +42295,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家31/大门/右扇" unique_id=1541085299]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42294,8 +42406,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家32/大门/左扇" unique_id=1322797322]
 visibility_range_end = 220.0
@@ -42317,8 +42431,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家32/大门/右扇" unique_id=2052307162]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42462,8 +42578,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家33/大门/左扇" unique_id=398479087]
 visibility_range_end = 220.0
@@ -42485,8 +42603,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家33/大门/右扇" unique_id=625531087]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42558,8 +42678,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家34/大门/左扇" unique_id=2123395281]
 visibility_range_end = 220.0
@@ -42581,8 +42703,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家34/大门/右扇" unique_id=1182125214]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42686,8 +42810,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家35/大门/左扇" unique_id=11343941]
 visibility_range_end = 220.0
@@ -42709,8 +42835,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家35/大门/右扇" unique_id=1792635590]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42818,8 +42946,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家36/大门/左扇" unique_id=1535757620]
 visibility_range_end = 220.0
@@ -42841,8 +42971,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家36/大门/右扇" unique_id=650325795]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -42934,9 +43066,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家37/大门/左扇" unique_id=854389378]
 visibility_range_end = 220.0
@@ -42958,9 +43092,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家37/大门/右扇" unique_id=1652948501]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43076,9 +43212,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家38/大门/左扇" unique_id=1059717668]
 visibility_range_end = 220.0
@@ -43100,9 +43238,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家38/大门/右扇" unique_id=455184312]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43218,8 +43358,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家39/大门/左扇" unique_id=407228471]
 visibility_range_end = 220.0
@@ -43241,8 +43383,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家39/大门/右扇" unique_id=1452882191]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43338,8 +43482,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家40/大门/左扇" unique_id=1937512571]
 visibility_range_end = 220.0
@@ -43361,8 +43507,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家40/大门/右扇" unique_id=1497209798]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43458,9 +43606,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家41/大门/左扇" unique_id=1105468415]
 visibility_range_end = 220.0
@@ -43482,9 +43632,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家41/大门/右扇" unique_id=20266100]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43608,9 +43760,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家42/大门/左扇" unique_id=483486066]
 visibility_range_end = 220.0
@@ -43632,9 +43786,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家42/大门/右扇" unique_id=180025266]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43766,8 +43922,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家43/大门/左扇" unique_id=289227317]
 visibility_range_end = 220.0
@@ -43789,8 +43947,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家43/大门/右扇" unique_id=1006494594]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -43976,9 +44136,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家45/大门/左扇" unique_id=1673859123]
 visibility_range_end = 220.0
@@ -44000,9 +44162,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家45/大门/右扇" unique_id=549827623]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -44077,7 +44241,7 @@ transform = Transform3D(0.9988553, 0, -0.047834843, 0, 1, 0, 0.047834843, 0, 0.9
 shape = SubResource("BoxShape3D_r7dxm")
 
 [node name="大门" type="Node3D" parent="人家/人家46" unique_id=306338641]
-transform = Transform3D(0.9988553, 0, -0.047834843, 0, 1, 0, 0.047834843, 0, 0.9988553, 0.04473877, 0, 15.89859)
+transform = Transform3D(0.9988553, 0, -0.047834843, 0, 1, 0, 0.047834843, 0, 0.9988553, 0.04473877, 0.169, 15.89859)
 
 [node name="左扇" type="AnimatableBody3D" parent="人家/人家46/大门" unique_id=350526752 node_paths=PackedStringArray("other_leaf")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.41, 0.03, 0)
@@ -44086,11 +44250,14 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家46/大门/左扇" unique_id=1806513238]
+transform = Transform3D(1, 0, 0, 0, 0.974, 0, 0, 0, 1, 0, 0, 0)
 visibility_range_end = 220.0
 mesh = ExtResource("5_x7p4b")
 
@@ -44110,12 +44277,14 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家46/大门/右扇" unique_id=1775826743]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
+transform = Transform3D(1, 0, 0, 0, 0.974, 0, 0, 0, 1, -1.38, 0, 0)
 visibility_range_end = 220.0
 mesh = ExtResource("7_0wq42")
 
@@ -44280,8 +44449,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家47/大门/左扇" unique_id=1848524714]
 visibility_range_end = 220.0
@@ -44303,8 +44474,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家47/大门/右扇" unique_id=45311854]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -44444,9 +44617,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家48/大门/左扇" unique_id=140896746]
 visibility_range_end = 220.0
@@ -44468,9 +44643,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家48/大门/右扇" unique_id=163638327]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -44566,9 +44743,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家49/大门/左扇" unique_id=1202804853]
 visibility_range_end = 220.0
@@ -44590,9 +44769,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家49/大门/右扇" unique_id=1923357767]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -44712,8 +44893,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家50/大门/左扇" unique_id=2058817236]
 visibility_range_end = 220.0
@@ -44735,8 +44918,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家50/大门/右扇" unique_id=1031833345]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -44828,9 +45013,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家51/大门/左扇" unique_id=765213229]
 visibility_range_end = 220.0
@@ -44852,9 +45039,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家51/大门/右扇" unique_id=1927083445]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -45038,9 +45227,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家52/大门/左扇" unique_id=862339231]
 visibility_range_end = 220.0
@@ -45062,9 +45253,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家52/大门/右扇" unique_id=326512260]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -45152,8 +45345,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家53/大门/左扇" unique_id=1976021992]
 visibility_range_end = 220.0
@@ -45175,8 +45370,10 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家53/大门/右扇" unique_id=272395979]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -45288,9 +45485,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家54/大门/左扇" unique_id=1849298821]
 visibility_range_end = 220.0
@@ -45312,9 +45511,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家54/大门/右扇" unique_id=859144855]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
@@ -45488,9 +45689,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = 98.0
+open_angle = 88.0
 is_open = true
 other_leaf = NodePath("../右扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家56/大门/左扇" unique_id=367351642]
 visibility_range_end = 220.0
@@ -45512,9 +45715,11 @@ collision_mask = 0
 sync_to_physics = false
 script = ExtResource("4_0o6bh")
 title = "大门"
-open_angle = -98.0
+open_angle = -88.0
 is_open = true
 other_leaf = NodePath("../左扇")
+hinge = 0.05
+gap = 0.008
 
 [node name="门扇" type="MeshInstance3D" parent="人家/人家56/大门/右扇" unique_id=1204026103]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0, 0)
