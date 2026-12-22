@@ -303,6 +303,8 @@ func _settle(dt: float) -> void:
 		_fall = 0.0
 		global_position.y = clampf(lerpf(global_position.y, y, k), y, y + MAX_SUSPENSION_GAP)
 	_frame.rotation.z = lerpf(_frame.rotation.z, atan2(f - (l + r) / 2, front - rear), k)
+	# 碰撞盒跟着车身俯仰。盒子一直放平的话，坡过一成三，车头或车尾就顶在坡面上开不动
+	_shape.rotation.z = clampf(_frame.rotation.z, -0.35, 0.35)
 	_frame.rotation.x = lerpf(_frame.rotation.x, atan2(l - r, track * 2), k)
 
 func _ground(at: Vector3) -> float:
