@@ -53,6 +53,7 @@ static func _valid(d: Dictionary) -> bool:
 		if not key is String or not d.doors[key] is bool: return false
 	if not d.get("maintenance",{}) is Dictionary: return false
 	if not d.get("lift", Vector3.ZERO) is Vector3 or not d.get("lift", Vector3.ZERO).is_finite(): return false  # 旧存档没有这一项
+	if not d.get("birth_lift", Vector3.ZERO) is Vector3 or not d.get("birth_lift", Vector3.ZERO).is_finite(): return false
 	if not d.get("moon", 0.0) is float or not is_finite(d.get("moon", 0.0)): return false  # 同上
 	return true
 
@@ -88,6 +89,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	}
 	snapshot.merge(travel.snapshot())
 	if travel.house: snapshot.lift = travel.house.lift.snapshot()
+	if travel.birth_home and travel.birth_home.lift: snapshot.birth_lift = travel.birth_home.lift.snapshot()
 	for key in doors: doors[key] = doors[key].is_open
 	snapshot.maintenance = {}
 	for key in trikes:
@@ -152,9 +154,10 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 			dream.day_night.running = d.running
 		# 人生住宅由 life.restore 按本次档案重建，初次从封面读档时此前还没有家门。
 		if travel.birth_home:
-			var door := travel.birth_home.get_node("家门") as Door
-			var key := "%s/%s" % [travel.city.name,travel.city.get_path_to(door)]
-			door.restore_open(d.doors.get(key,false))
+			for door: Door in travel.birth_home.find_children("*", "Door", true, false):
+				var key := "%s/%s" % [travel.city.name,travel.city.get_path_to(door)]
+				door.restore_open(d.doors.get(key,door.is_open))
+			if travel.birth_home.lift: travel.birth_home.lift.restore(d.get("birth_lift", Vector3(0, 0, -1)))
 		travel.settle(d)
 		return "已读取存档" if path == PATH else "已恢复上一次的备份"
 	return "没有可用存档，文件可能已损坏或版本不兼容"
