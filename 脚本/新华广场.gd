@@ -66,8 +66,8 @@ func link(world: Travel, metro: Control, street: Node3D) -> void:
 	kiosk.name = "网红街小铺"
 	add_child(kiosk)
 	kiosk.position = Vector3(0,LOW,0)
-	street.builder.counter(kiosk,Vector3(-40,0,92.2),"饮料","2d6872",street)
-	street.builder.counter(kiosk,Vector3(32,0,92.2),"零食","a03129",street)
+	street.builder.counter(kiosk,Vector3(-40,0,92.2),"美食街","2d6872",street)
+	street.builder.counter(kiosk,Vector3(32,0,92.2),"购物","a03129",street)
 
 # ───────── 小工具 ─────────
 func _done(s: Shaper, title: String, reach := 0.0) -> MeshInstance3D:
@@ -587,16 +587,6 @@ func _green() -> void:
 			for line: PackedVector2Array in walks:
 				for o in line: if o.distance_to(p)<2.4: off = false
 			if off and absf(p.x+60)>3.5 and absf(p.x-53)>3.5: grow.call(p)
-	# 树坑挡人
-	var trunks := _body("树干")
-	for p in placed:
-		var cs := CollisionShape3D.new()
-		var c := CylinderShape3D.new()
-		c.radius = 0.16
-		c.height = 2.4
-		cs.shape = c
-		cs.position = Vector3(p.x,TOP+1.2,p.y)
-		trunks.add_child(cs)
 
 func _lamps() -> void:
 	var s := Shaper.new()

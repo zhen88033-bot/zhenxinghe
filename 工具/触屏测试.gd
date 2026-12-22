@@ -99,6 +99,30 @@ func run():
 	pad._process(0)
 	if not check(pad.buttons.has(KEY_I) and not pad.buttons.has(pad.SKIP),"按钮恢复"): return
 	hud.travel.arrange(true)
+	hud.day_night.running=false
+	hud.day_night.hour=12
+	var street=hud.travel.city.get_node("新华商业街")
+	var shop: Node3D=street.rooms["便利店"]
+	var money: int=p.life.data.cash
+	var water: int=p.life.data.water
+	for action in ["饮料","收银"]:
+		var node: Node3D=shop.get_node(action)
+		p.global_position=shop.to_global(Vector3(3.45,.08,.34) if action=="饮料" else Vector3(0,.08,-1.1))
+		p.velocity=Vector3.ZERO
+		for i in 4: await physics_frame
+		var v: Vector3=(node.global_position-p.eye()).normalized()
+		p.look_to(atan2(-v.x,-v.z),asin(v.y))
+		for i in 4: await physics_frame
+		pad._process(0)
+		if not check(p.target==node,"瞄准"+action): return
+		touch(1,pad.buttons[KEY_E][0].get_center())
+		touch(1,pos,false)
+	for i in 200:
+		if street.shopping.queue=="付款": break
+		await physics_frame
+	touch(1,pad.buttons[KEY_E][0].get_center())
+	touch(1,pos,false)
+	if not check(p.life.data.cash==money-3 and p.life.data.water==water+1,"触屏取货扫码付款"): return
 	var metro = hud.metro
 	metro.enter("呼和浩特站")
 	await process_frame

@@ -9,6 +9,7 @@ const Models := preload("res://脚本/街景造型.gd")
 const Junctions := preload("res://脚本/路口.gd")
 const Riding := preload("res://脚本/骑行造型.gd")
 const Fall := preload("res://脚本/跌倒.gd")
+const STROLL := 1.75          # 行人走在路灯（离路沿 1 米）和行道树（2.6 米）中间
 const SOLID_RANGE := 70.0      # 这么近的街车才开碰撞
 var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停在路上时街车和行人都看得见
 var parked := 0                # 这一帧用了几个替身
@@ -140,6 +141,8 @@ class Actor extends MeshInstance3D:
 	## 结伴的行人跟着 lead 走，自己不找路。
 	var neighbor: Neighbor
 	var lead: Actor
+	var tuck := 0.0       # 跟在同伴身后几成，0 是并排
+	var paired := false   # 带着同伴，往旁边让半个身位，两人都不蹭树和灯
 	## 行人偶尔停下看手机，剩余秒数。
 	var rest := 0.0
 	var cooldown := 0.0
@@ -281,6 +284,8 @@ func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
 	a.stand()
 	a.stun = 0
 	a.astray = false
+	a.paired = false
+	a.tuck = 0
 	var n := a.neighbor
 	n.assign(id,person_seed,action)
 	var role := person_seed%Neighbor.ROLES.size()
@@ -589,8 +594,8 @@ func _lane(e: int, foot: bool) -> Vector2:
 	var w := net.widths[e>>1]
 	if not foot: return right(e)*_lane_side(e,99)
 	var shift := w*0.5-0.45
-	if streets.active.has(e): shift = w*0.5+1.35
-	elif streets.active.has(e^1): shift = -w*0.5-1.35
+	if streets.active.has(e): shift = w*0.5+STROLL
+	elif streets.active.has(e^1): shift = -w*0.5-STROLL
 	return right(e)*shift
 
 func right(e: int) -> Vector2:
@@ -668,7 +673,7 @@ func _jaywalk(a: Actor, e: int, node: int) -> bool:
 func _place(a: Actor, distance: float) -> void:
 	var e := a.edge
 	var d := _direction(e)
-	var lane := _lane(e,true)+right(e)*a.dodge if a.foot else right(e)*_side(a,e)
+	var lane := _lane(e,true)+right(e)*(a.dodge-(0.25 if a.paired else 0.0)) if a.foot else right(e)*_side(a,e)
 	var drift := 0.16
 	if a.foot: drift = 0.9 if a.astray else (0.32 if a.dodge==0 else 0.6)
 	a.offset = lane if distance==0 and a.offset==Vector2.ZERO else a.offset.move_toward(lane,distance*drift)
@@ -753,6 +758,7 @@ func _pair(a: Actor, pool: Array[Actor], cap: int) -> void:
 		if b.visible: continue
 		_dress(b,a.neighbor.identity+"伴",a.neighbor.person_seed+8420,a.neighbor.activity)
 		b.lead = a
+		a.paired = true
 		b.rest = 0
 		b.leave_crossing()
 		b.edge = a.edge
@@ -768,9 +774,12 @@ func _follow(a: Actor, step: float) -> void:
 	a.edge = l.edge
 	a.along = l.along
 	a.speed = l.speed
-	a.offset = l.offset+side*0.62
+	# 绕路口转角时地方窄，跟到同伴身后去
+	a.tuck = move_toward(a.tuck,0.0 if l.trek.is_empty() else 1.0,step*0.5)
+	side *= 0.5*(1-a.tuck)
+	a.offset = l.offset+side
 	var from := a.position
-	a.position = l.position+Vector3.UP*l.drop+Vector3(side.x,0,side.y)*0.62+l.basis.z*0.18
+	a.position = l.position+Vector3.UP*l.drop+Vector3(side.x,0,side.y)+l.basis.z.normalized()*(0.18+0.55*a.tuck)
 	a.rotation.y = l.rotation.y
 	if a.astray:
 		# 刚爬起来，紧走几步跟上同伴

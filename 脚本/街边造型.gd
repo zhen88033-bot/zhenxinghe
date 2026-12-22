@@ -11,6 +11,66 @@ const METAL := Shaper.METAL
 const SHOPS := ["青城烧麦","草原奶食","星河便利","北疆书屋","焙子铺","青山药房"]
 var cache := {}
 
+## 路边物件挡人挡车的形状，照上面的造型量的。[中心, 大小] 是方块，[底面中心, 半径, 高] 是圆柱
+const SOLID := {
+	"护栏":[[Vector3(0,0.5,0),Vector3(4.1,1.0,0.14)]],
+	"路牌":[[Vector3(0,1.75,0.055),Vector3(0.13,3.5,0.13)]],
+	"信号大":[[Vector3.ZERO,0.17,6.7]], "信号小":[[Vector3.ZERO,0.17,6.7]],
+	"人行灯":[[Vector3.ZERO,0.08,3.0]],
+	"单车":[[Vector3(0,0.52,0),Vector3(1.75,1.04,0.3)]], "电动车":[[Vector3(0,0.52,0),Vector3(1.75,1.04,0.34)]],
+	"垃圾桶":[[Vector3(0,0.51,0),Vector3(1.38,1.03,0.62)]],
+	"消防栓":[[Vector3.ZERO,0.2,1.0]],
+	"配电箱":[[Vector3(0,0.78,0),Vector3(1.3,1.57,0.7)]],
+	"长椅":[[Vector3(0,0.24,0),Vector3(1.9,0.48,0.5)],[Vector3(0,0.7,0.2),Vector3(1.9,0.44,0.12)]],
+	"花箱":[[Vector3(0,0.4,0),Vector3(1.68,0.8,0.68)]],
+	"石墩":[[Vector3.ZERO,0.16,0.65]],
+	"邮筒":[[Vector3(0,0.65,0),Vector3(0.54,1.3,0.46)]],
+	"报刊亭":[[Vector3(0,1.22,-0.05),Vector3(2.4,2.44,1.7)]],
+	"灯箱":[[Vector3(0,1.2,0),Vector3(1.36,2.4,0.22)]],
+	"外摆":[[Vector3.ZERO,0.45,0.75],[Vector3.ZERO,0.05,2.3],[Vector3(-0.8,0,0),0.2,0.47],[Vector3(0.8,0,0),0.2,0.47]],
+	"路灯":[[Vector3.ZERO,0.27,0.2],[Vector3.ZERO,0.17,9.0]],
+	"摊子":[[Vector3(0,0.49,0.55),Vector3(3.2,0.98,0.9)],[Vector3(-1.46,1.25,-0.72),Vector3(0.1,2.5,0.1)],[Vector3(1.46,1.25,-0.72),Vector3(0.1,2.5,0.1)]],
+	"站杆":[[Vector3.ZERO,0.07,2.75]]
+}
+static var _solids := {}   # 物件 -> [[形状, 摆放], …]，同款共用
+
+## parent 下面所有路边物件合用一个静态体，不挡镜头
+static func body(parent: Node3D) -> StaticBody3D:
+	var b := parent.get_node_or_null("路边碰撞") as StaticBody3D
+	if b: return b
+	b = StaticBody3D.new()
+	b.name = "路边碰撞"
+	b.collision_layer = DriveVehicle.CROWD_MASK
+	b.collision_mask = 0
+	parent.add_child(b)
+	return b
+
+static func add_shape(b: StaticBody3D, shape: Shape3D, at: Transform3D) -> void:
+	var id := b.create_shape_owner(b)
+	b.shape_owner_add_shape(id,shape)
+	b.shape_owner_set_transform(id,at)
+
+## 给摆在 at 的物件加碰撞，没列在 SOLID 里的（井盖、地上的标记）不挡路
+static func block(parent: Node3D, key: String, at: Transform3D) -> void:
+	if not SOLID.has(key): return
+	if not _solids.has(key):
+		var list := []
+		for q: Array in SOLID[key]:
+			if q.size()==2:
+				var box := BoxShape3D.new()
+				box.size = q[1]
+				list.append([box,Transform3D(Basis.IDENTITY,q[0])])
+			else: list.append([pillar(q[1],q[2]),Transform3D(Basis.IDENTITY,q[0]+Vector3.UP*q[2]/2)])
+		_solids[key] = list
+	var b := body(parent)
+	for q: Array in _solids[key]: add_shape(b,q[0],at.orthonormalized()*q[1])
+
+static func pillar(radius: float, height: float) -> CylinderShape3D:
+	var c := CylinderShape3D.new()
+	c.radius = radius
+	c.height = height
+	return c
+
 func model(key: String) -> Mesh:
 	if cache.has(key): return cache[key]
 	var s := Shaper.new()

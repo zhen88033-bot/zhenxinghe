@@ -134,9 +134,8 @@ func run() -> void:
 	plaza.raise(12.0)
 	check(plaza.flag.position.y>half and plaza.flag.position.y>25,"清早升到顶")
 	# 店门前没有东西挡着
-	for title in travel.city.get_node("新华商业街").rooms:
+	for title in ["超市","商场","饭店","火车站","小区住宅"]:  # 面朝广场的；临街的由 商业街测试 走一遍
 		var room: Node3D = travel.city.get_node("新华商业街").rooms[title]
-		if title=="加油站": continue
 		p.global_position = room.to_global(Vector3(0,0.15,12))
 		p.velocity = Vector3.ZERO
 		for i in 3: await physics_frame
