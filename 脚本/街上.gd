@@ -20,6 +20,7 @@ var levels: PackedVector2Array = Network.DATA.get_meta("levels")
 var kinds: PackedByteArray = Network.DATA.get_meta("kinds")
 var people: Array[Actor] = []
 var cars: Array[Actor] = []
+var guests: Array[Actor] = []  # 别处开着的车（上学路.gd 的通学车），街车照样避让
 var riders: Array[Actor] = []  # 骑自行车、电动车的，走最右边的自行车道
 var cross := Junctions.new()
 var _cells := {}   # 每帧把看得见的车按 24 米一格分好，免得两两相比
@@ -47,7 +48,7 @@ func signal_phase(e: int) -> int:
 # 出租车使用独立有向图，避免改动支持步行的地图导航。
 var driving_graph: AStar2D
 
-func taxi_path(a: Vector2, b: Vector2) -> PackedVector3Array:
+func _build_driving() -> void:
 	if not driving_graph:
 		driving_graph = AStar2D.new()
 		driving_graph.reserve_space(net.points.size())
@@ -58,6 +59,24 @@ func taxi_path(a: Vector2, b: Vector2) -> PackedVector3Array:
 			if not driving_graph.has_point(start): driving_graph.add_point(start,net.points[start])
 			if not driving_graph.has_point(end): driving_graph.add_point(end,net.points[end])
 			driving_graph.connect_points(start,end,not (kinds[i]&8))
+
+## 从有向边 a 开到有向边 b 经过的边，头尾都算上；开不到就是空的。onward：同一条边上 b 的位置在前头
+func drive_chain(a: int, b: int, onward: bool) -> PackedInt32Array:
+	if a==b and onward: return [a]
+	_build_driving()
+	var r := PackedInt32Array([a])
+	var ids := driving_graph.get_id_path(net.edges[a^1],net.edges[b])
+	if ids.is_empty(): return []
+	for i in ids.size()-1:
+		var e := first[ids[i]]
+		while e>=0 and (net.edges[e^1]!=ids[i+1] or not _allowed(e,false)): e = following[e]
+		if e<0: return []
+		r.append(e)
+	r.append(b)
+	return r
+
+func taxi_path(a: Vector2, b: Vector2) -> PackedVector3Array:
+	_build_driving()
 	var from := driving_graph.get_closest_point(a)
 	var to := driving_graph.get_closest_point(b)
 	var path := PackedVector3Array()
@@ -775,7 +794,7 @@ func _index() -> void:
 	_crowds.clear()
 	for p in people:
 		if p.visible: _crowds.get_or_add(Vector2i(floori(p.position.x/24),floori(p.position.z/24)),[]).append(p)
-	for pool in [cars,riders]:
+	for pool in [cars,riders,guests]:
 		for a: Actor in pool:
 			if a.visible: _cells.get_or_add(Vector2i(floori(a.position.x/24),floori(a.position.z/24)),[]).append(a)
 

@@ -16,16 +16,16 @@ func model(key: String) -> Mesh:
 	var s := Shaper.new()
 	match key:
 		"步道":
-			s.box(0,-0.16,0,1,0.058,4.4,Shaper.PAVE,Color("aaa397"))
-			s.box(0,-0.1,0,1,0.075,0.21,Shaper.CONCRETE,WHITE)
-			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.PLAIN,GOLD)
+			s.box(0,-0.16,0,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
+			s.box(0,-0.1,0,1,0.075,0.21,Shaper.KERB,WHITE)
+			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.BLIND,GOLD)
 			for i in 4:
 				var z := 1.69+i*0.1
-				s.box(0,0.065,z,1,0.078,z+0.04,Shaper.PLAIN,Color("ffcf61"))
+				s.box(0,0.065,z,1,0.078,z+0.04,Shaper.BLIND,Color("ffcf61"))
 			for z in [0.25,1.52,2.16,4.18]:
-				s.box(0,0.057,z,1,0.063,z+0.085,Shaper.CONCRETE,Color("666865"))
+				s.box(0,0.057,z,1,0.063,z+0.085,Shaper.KERB,Color("666865"))
 		"门前":  # 步道到楼脚之间的铺装，略低一点，压在小区路口底下
-			s.box(0,-0.16,4.4,1,0.05,6.5,Shaper.PAVE,Color("b5ab9c"))
+			s.box(0,-0.16,4.4,1,0.05,6.5,Shaper.SLAB,Color("b5ab9c"))
 		"护栏":
 			for x in [-2,0,2]:
 				s.box(x-0.05,0,-0.06,x+0.05,0.99,0.06,METAL,BLUE)

@@ -300,6 +300,7 @@ func near() -> bool:
 
 ## 导航到教室门口
 func guide() -> void:
+	if small and life.commute.lead(): return  # 离学校远，先去坐车
 	var atlas: Control = life.hud.atlas
 	var door := room.to_global(Vector3(half - 1.2, 0, -0.5))
 	atlas.navigate(atlas._city + atlas.flat(life.world.city.to_local(door)), class_title())

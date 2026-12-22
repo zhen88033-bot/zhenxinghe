@@ -8,10 +8,10 @@ func _ready() -> void:
 	var city := get_parent() as City
 	city.clear_site(transform.translated_local(Vector3(0, 0, -145)), Vector2(70, 177))
 	var s := Shaper.new(19)
-	s.solid_box(-47, -0.1, 0, 49, 0.055, 19, Shaper.PAVE, Color("938f86"))
+	s.solid_box(-47, -0.1, 0, 49, 0.055, 19, Shaper.SLAB, Color("938f86"))
 	# 西北角沿街收进，北端只覆盖田径场。
-	s.solid_box(-47, -0.1, -282, 49, 0.055, 0, Shaper.PAVE, Color("b7b1a7"))
-	s.solid_box(-15, -0.1, -302, 49, 0.055, -282, Shaper.PAVE, Color("b7b1a7"))
+	s.solid_box(-47, -0.1, -282, 49, 0.055, 0, Shaper.SLAB, Color("b7b1a7"))
+	s.solid_box(-15, -0.1, -302, 49, 0.055, -282, Shaper.SLAB, Color("b7b1a7"))
 	_wall(s, -47, 0, -47, -282)
 	_wall(s, -47, -282, -31, -284)
 	_wall(s, -31, -284, -15, -302)
@@ -141,9 +141,9 @@ func _hall(s: Shaper) -> void:
 
 func _field(s: Shaper) -> void:
 	s.at(15, 0, -221)
-	s.box(-24, 0.05, -43, 24, 0.08, 43, Shaper.PLAIN, Color("417554"))
+	s.box(-24, 0.05, -43, 24, 0.08, 43, Shaper.LAWN, Color("417554"))
 	for side in [-1, 1]:
-		s.tube(Vector3(0, 0.055, side * 43), Vector3(0, 0.079, side * 43), 24, 24, 80, Shaper.PLAIN, Color("bd5946"), true)
+		s.tube(Vector3(0, 0.055, side * 43), Vector3(0, 0.079, side * 43), 24, 24, 80, Shaper.TRACK, Color("bd5946"), true)
 	# 两条直道接半圆弯道，白线分出六条跑道。
 	for lane in 7:
 		var r := 24.0 + lane * 1.2
@@ -158,7 +158,7 @@ func _field(s: Shaper) -> void:
 					var a: Vector3 = path[j]
 					var b: Vector3 = path[j + 1]
 					var offset := (b - a).normalized().cross(Vector3.UP) * 1.2
-					s.quad(a, b, b - offset, a - offset, Vector3.UP, Shaper.PLAIN, Color("bd5946"))
+					s.quad(a, b, b - offset, a - offset, Vector3.UP, Shaper.TRACK, Color("bd5946"))
 			s.path(path, 0.05, 5, Shaper.PLAIN, Color.WHITE)
 	for z in [-41, 0, 41]:
 		s.box(-21, 0.08, z - 0.06, 21, 0.105, z + 0.06, Shaper.PLAIN, Color.WHITE)
@@ -190,7 +190,7 @@ func _lantern(s: Shaper, x: float, y: float, z: float) -> void:
 	s.box(x-0.07,y-1.24,z-0.07,x+0.07,y-0.94,z+0.07,Shaper.PLAIN,GOLD)
 
 func _square(s: Shaper) -> void:
-	s.box(-32,0.055,-59,30,0.07,-17,Shaper.PAVE,Color("d9c8b9"))
+	s.box(-32,0.055,-59,30,0.07,-17,Shaper.SLAB,Color("d9c8b9"))
 	for z in [-24,-48]:
 		s.box(-26,0.07,z,26,0.083,z+0.27,Shaper.PLAIN,FRAME)
 	for side in [-1,1]:

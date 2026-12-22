@@ -12,6 +12,7 @@ signal flow_changed(on: bool)  ## 按 T 停住或接着走
 @export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
 @export var running := true  ## 时间走不走
 @export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
+var pace := 1.0  ## 钟走多快的倍数。上学赶路时由 上学路.gd 放慢
 var locked_time := false  ## 人生里时间不能停、不能拨，天气不能换
 @export_range(-66, 66) var latitude := 40.84  ## 呼和浩特的纬度，北纬
 @export_range(-180, 180) var longitude := 111.75  ## 呼和浩特的经度，东经：比北京时间的 120 度靠西，正午约在 12:33
@@ -323,7 +324,7 @@ func _process(dt: float) -> void:
 	if _scrubbing:
 		hour += turn * scrub_speed * dt
 		notice.emit(clock())
-	elif running: advance_time(dt * 24.0 / (day_minutes * 60.0))
+	elif running: advance_time(dt * pace * 24.0 / (day_minutes * 60.0))
 	_refresh_probes(dt)
 
 ## 现在几点，比如“12月21日 傍晚 18:40”

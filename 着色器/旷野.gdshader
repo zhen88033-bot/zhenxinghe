@@ -3,6 +3,7 @@ global uniform vec4 climate;
 // 村子以外的大地：田、山、城里的地面。田的画法和村子周围是同一套，接得上
 // 顶点色 r=城里 g=山 b=公园
 #include "res://着色器/材质.gdshaderinc"
+#include "res://着色器/地面.gdshaderinc"
 uniform vec2 offset = vec2(0.0);  // 换算成村子里的坐标，田垄才对得上
 void vertex(){v_local=VERTEX;v_lnormal=NORMAL;v_world=VERTEX+vec3(offset.x,0.,offset.y);v_mat=17;}
 void fragment(){
@@ -26,8 +27,9 @@ void fragment(){
 	hill=mix(hill,rock,stone);
 	a=mix(a,hill,COLOR.g);
 	// 城里：方砖地，夹着草坪和土
-	vec2 q=abs(fract(p/.6)-.5);float gap=smoothstep(.5-.02-f*.8,.5,max(q.x,q.y))*clamp(1.-f*4.,0.,1.);
-	vec3 pave=vec3(.150,.144,.134)*(.72+.35*n.x+.22*m.y)*(1.-.35*gap);
+	vec2 pg=vec2(0.);float pr=0.;
+	vec3 pave=vec3(.150,.144,.134)*(.72+.35*n.x+.22*m.y);
+	if(COLOR.r>.02&&f<.6)gpaver(p,vec2(.6),.010,f,false,pave,pg,pr);
 	vec3 town=mix(pave,grass*.95,smoothstep(.54,.60,m.z*.55+n.w*.45));
 	float c=smoothstep(.25,.6,COLOR.r+(n.x-.5)*.35+(b.x-.5)*.3);
 	a=mix(a,town,c);a=mix(a,grass,COLOR.b);
@@ -40,4 +42,6 @@ void fragment(){
 	float relief=(t.z-.5)*.008+stone*COLOR.g*(.013*seam+.027*m.y);
 	vec2 slope=h*(1.-COLOR.g)+vec2(dFdx(relief),dFdy(relief))*(1.-smoothstep(.035,.28,f));
 	slope*=(1.-paved)*(1.-snow*.7);
+	pg*=paved*(1.-smoothstep(.54,.60,m.z*.55+n.w*.45))*(1.-wet*.8)*(1.-snow*.7);
+	slope+=vec2(dot(pg,dFdx(p)),dot(pg,dFdy(p)));
 	NORMAL=bump(normalize(NORMAL),VERTEX,slope.x,slope.y);}
