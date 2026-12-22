@@ -62,18 +62,16 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
 	if title == "商场":  # 门脸高，招牌做成立体大字
-		var word := preload("res://脚本/楼房细部.gd").letters("新 华 商 场",1.25,Color("fff0cf"),500)
+		var word := preload("res://脚本/楼房细部.gd").letters("百 货 · 扶 梯",.82,Color("fff0cf"),500)
 		word.position = Vector3(0,5.0,5.3)
 		room.add_child(word)
 	else: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
 	_front(room,tint,h,solo)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
+		if title in ["便利店","超市","饭店","网吧","汽修店"] or action in ["买药","加油"]: continue
 		if action == "上楼":
 			mall(room,tint,street)
-			continue
-		if action == "推车":
-			cart(room,street)
 			continue
 		var x := (j-2)*3.4 if spec.size()>=4 else -2.4 if j==1 else 2.4
 		var at := Vector3(x,0,-4)
@@ -88,14 +86,14 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		box(art,Vector3(5.3,1.8,0),Vector3(0.1,1.7,2.5),INK)
 		box(art,Vector3(5.23,1.8,0),Vector3(0.05,1.45,2.25),"5697ae")
 		box(art,Vector3(5.19,2.1,0.5),Vector3(0.04,0.45,0.45),"ffcf73")
-	if title in ["便民药房","饭店","火车站","银行","酒店","网吧"]:
+	if title in ["火车站","银行","酒店"]:
 		for side in [-1,1]:
 			box(room,Vector3(4.7*side,0.32,1),Vector3(1,0.55,3),tint,true)
 			box(room,Vector3(5.1*side,0.78,1),Vector3(0.2,0.8,3),OAK,true)
 	if title == "便民药房":
 		for size in [Vector3(0.3,1.2,0.1),Vector3(1.2,0.3,0.1)]:
 			box(room,Vector3(-3.4,1.8,5.25),size,"ea534c")
-	if title in ["便利店","超市","商场","加油站"]:
+	if title in ["商场","加油站"]:
 		var x := -4.85 if title == "商场" else 4.85
 		box(room,Vector3(x,0.9,0.4),Vector3(0.8,1.8,3.2),INK,true)
 		for row in 3:
@@ -169,7 +167,7 @@ func _front(room: StaticBody3D,tint: String,h: float,solo: bool) -> void:
 	mi.visibility_range_end = 220
 	room.add_child(mi)
 
-## 新华里：一排门脸顶上的过梁和两头、背后的墙，楼上的住宅压在它上面。at 是这排店的正中，朝 +X
+## 新华里：步廊顶上的过梁和两头、背后的墙，楼上的住宅压在它上面。at 是这排店的正中，朝 +X
 func row(street: Node3D,at: Vector3,length: float) -> void:
 	var s := Shaper.new(11)
 	var l := length/2
@@ -258,7 +256,6 @@ func counter(root: Node3D,at: Vector3,action: String,tint: String,street: Node3D
 		"用餐","美食街":
 			var plates := Node3D.new()
 			desk.add_child(plates)
-			if action == "用餐": street.dinner = plates
 			for x in [-0.55,0.0,0.55]:
 				box(plates,Vector3(x,1.1,0),Vector3(0.43,0.12,0.43),"ffffff")
 				box(plates,Vector3(x,1.2,0),Vector3(0.32,0.12,0.32),"bb552a")
@@ -277,13 +274,12 @@ func counter(root: Node3D,at: Vector3,action: String,tint: String,street: Node3D
 			box(desk,Vector3(0,1.08,0.28),Vector3(0.73,0.05,0.24),INK)
 
 func cart(room: Node3D,street: Node3D) -> void:
-	counter(room,Vector3(-3.5,0,1.2),"推车",INK,street)
 	var trolley := Node3D.new()
 	room.add_child(trolley)
 	street.cart = trolley
 	street.goods = Node3D.new()
 	trolley.add_child(street.goods)
-	box(street.goods,Vector3(0,0.8,0),Vector3(0.51,0.38,0.5),"e4aa55")
+
 	box(trolley,Vector3(0,0.48,0),Vector3(0.65,0.08,0.79),INK)
 	for side in [-1,1]:
 		box(trolley,Vector3(0.31*side,0.69,0),Vector3(0.04,0.42,0.78),"93a5af")
