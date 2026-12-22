@@ -41,7 +41,7 @@ void gasphalt(vec2 p,float f,float age,inout vec3 a,inout vec2 g,inout float r){
 	a*=mix(1.,.70+.38*s.x+.22*s2.y,mid);
 	a=mix(a,vec3(.155,.148,.138),smoothstep(.80,.97,s.z)*.42*mid*(.5+.5*age));
 	// 走近了：石子一粒粒鼓出来，缝里是黑的沥青
-	float k=smoothstep(.024,.004,f)*GRAIN;
+	float k=smoothstep(.009,.0035,f)*GRAIN;  // 石子一厘米半，一粒不到两个像素就收掉，不然走动时满地闪
 	if(k>0.){vec4 c=gstone(p*62.);float dome=smoothstep(.62,.12,c.z);
 		vec3 col=a*mix(.55,1.10+.42*(c.w-.45),dome);
 		col=mix(col,vec3(.21,.195,.175)*(.6+.7*c.w),step(.86,c.w)*dome*.5);
@@ -111,7 +111,7 @@ void ggrass(vec2 p,float f,float bare,vec3 soil,inout vec3 a,inout vec2 g){
 	float mid=dfade(f,.11);vec3 base=a;
 	a*=mix(1.,(.55+.52*s.x+.38*s2.y),mid)*(.82+.36*m.x);
 	a=mix(a,a*vec3(1.35,1.12,.7),smoothstep(.55,.85,s.z*.5+m.y*.5)*mid*.6);
-	float k=smoothstep(.024,.005,f)*GRAIN;
+	float k=smoothstep(.014,.0045,f)*GRAIN;
 	if(k>0.){vec4 b=gblade(p,.062,f),c=gblade(p*mat2(vec2(.8,.6),vec2(-.6,.8))+3.7,.041,f);
 		vec3 col=mix(base*.58,soil*.7,bare)*(.6+.7*s.y);
 		col=mix(col,base*(.72+.70*c.x)*mix(vec3(.8,1.,.8),vec3(1.15,1.02,.8),c.y),step(.02,c.x)*(1.-bare*.7));

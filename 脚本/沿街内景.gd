@@ -212,9 +212,12 @@ func update(city: City,p: Vector3) -> void:
 		stamp = tick+revision*200000
 		choose(city,p,look)
 		select_mall(city,p)
-	# 换档时先收回旧近档，保证队列排空前也不超过上限。
-	for b in pending:
-		if active.has(b.key) and active[b.key].near and not selected[b.key]: release(active[b.key])
+	# 近档先退下来，保证队列排空前也不超过上限。同一帧换成中档，不让着色器画的旧橱窗露一下脸。
+	for b in pending.duplicate():
+		if active.has(b.key) and active[b.key].near and not selected[b.key]:
+			release(active[b.key])
+			open(city,b,false)
+			pending.erase(b)
 	if mall.jobs.size(): mall.step()
 	if pending.size() and (mall.jobs.is_empty() or inside(pending[0],p)):
 		var b: Dictionary = pending.pop_front()
@@ -238,19 +241,30 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 			if not occupied and delta.dot(b.face.basis.z)>0.5: continue
 			if d>45 and not active.has(b.key): continue
 			b.close = occupied or d<25 or (d<29 and active.has(b.key) and b.near)
-			b.rank = -100.0 if occupied else d-6*look.dot(delta.normalized())-(2 if active.has(b.key) else 0)
+			# 已经开着的往前排，近档再往前，免得转头走动时来回换
+			var held := 0.0
+			if active.has(b.key): held = 6.0 if active[b.key].near else 4.0
+			b.rank = -100.0 if occupied else d-6*look.dot(delta.normalized())-held
+			b.span = d-held
 			list.append(b)
 	list.sort_custom(func(a,b): return a.rank<b.rank)
 	selected.clear()
 	pending.clear()
-	var count := 0
+	var chosen := []
+	for b in list:
+		if not b.close or chosen.size()>=8: continue
+		chosen.append(b)
+		selected[b.key] = true
+	# 中档只看远近，不看朝哪边：转个头，街对面的店不能变回旧橱窗
+	list.sort_custom(func(a,b): return a.span<b.span)
 	var mid := 0
 	for b in list:
-		var near: bool = b.close and count<8
-		if near: count += 1
-		elif mid<24: mid += 1
-		else: continue
-		selected[b.key] = near
+		if selected.has(b.key) or mid>=24: continue
+		mid += 1
+		chosen.append(b)
+		selected[b.key] = false
+	for b in chosen:
+		var near: bool = selected[b.key]
 		if not active.has(b.key) or active[b.key].cell!=b.cell or b.near!=near: pending.append(b)
 	for b in active.values():
 		if not selected.has(b.key) or not is_instance_valid(b.cell) or b.cell.is_queued_for_deletion(): release(b)

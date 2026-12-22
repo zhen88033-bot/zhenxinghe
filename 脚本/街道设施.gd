@@ -314,7 +314,8 @@ func _build(e: int, near: Array[int]) -> void:
 	var w := net.widths[e>>1]
 	var one: bool = (flow.kinds[e>>1]&8)!=0
 	var root := Node3D.new()
-	root.position = Vector3(a.x,flow.levels[e>>1][e%2],a.y)
+	# 拐弯处前后两段步道会搭在一起，错开两毫米，免得同高的砖面互相闪
+	root.position = Vector3(a.x,flow.levels[e>>1][e%2]+(e>>1)%3*0.002,a.y)
 	root.rotation.y = -d.angle()
 	add_child(root)
 	active[e] = root

@@ -324,7 +324,10 @@ func _plan() -> void:
 	plan = preload("res://工具/城区规划.gd").new()
 	plan.run(self)
 	var mat := _mat("地块")
-	for k: Vector2i in plan.sheets: _show(city, "地块", "地块%d_%d" % [k.x, k.y], plan.sheets[k].mesh(mat))
+	var sheets: Array[ArrayMesh] = []
+	for k: Vector2i in plan.sheets: sheets.append(plan.sheets[k].mesh(mat))
+	print("铺地重叠 ", preload("res://工具/铺地去重.gd").clean(sheets))
+	for k: Vector2i in plan.sheets: _show(city, "地块", "地块%d_%d" % [k.x, k.y], sheets.pop_front())
 	var unit := _finish(_block_shape(), "围墙")
 	for k: Vector2i in plan.fences: _many(city, "围墙", "围墙%d_%d" % [k.x, k.y], unit, plan.fences[k], 900, true)
 	city.set("places", plan.places)

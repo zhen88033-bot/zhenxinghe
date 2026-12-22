@@ -54,7 +54,8 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	var w: float = b.w
 	var h := 3.0
 	var door: float = b.door
-	var xf := Transform3D(Basis.from_scale(Vector3(w/4.2,1,1)),Vector3.UP*0.11)
+	# 内墙往里收 4 厘米：头尾两间的侧墙要是和楼体侧面贴齐，会跟着色器画的假橱窗抢着显示，一闪一闪
+	var xf := Transform3D(Basis.from_scale(Vector3((w-0.08)/4.2,1,1)),Vector3.UP*0.11)
 	put(root,model(b.layout,b.variant,near),xf)
 	if not near: return
 	var label := Label3D.new()
