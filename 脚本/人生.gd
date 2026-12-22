@@ -135,11 +135,9 @@ func start_life(seed: int) -> void:
 	page = ""
 	if opened: close()
 	_restored()
-	hospital.dress(s)
-	hospital.parents.show()
+	household.nurse.trip.born()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
-	await world.go(true,landing(),"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
-	hospital.parents.hide()
+	await world.go(true,hospital.birth,caption)
 	hud.say("%s　·　%s　按住空格哭出声，会有人来抱你" % [s.name,Story.family_words(s)],8)
 	hud._help(12)
 
@@ -150,7 +148,8 @@ func landing() -> Marker3D:
 	return room.rug if player.crawling else room.entry
 
 func _go_home(words: String) -> void:
-	hospital.parents.hide()
+	if world._busy: return   # 幕还没掀完
+	if household and is_instance_valid(household): household.nurse.reset(false)   # 正抱着出门的，先收了
 	await world.go(true,landing(),words)
 	if player.baby: hud._help(10)
 	home_scenes.refresh()
@@ -197,8 +196,6 @@ func _home_after_move() -> void:
 func _restored() -> void:
 	var on := active()
 	_residence(on)
-	hospital.parents.visible = on and years()<1.2 and world.in_city and player.global_position.distance_to(hospital.birth.global_position)<6
-	if hospital.parents.visible: hospital.dress(s)
 	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on

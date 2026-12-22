@@ -32,6 +32,9 @@ func run() -> void:
 	if "手脚" in OS.get_cmdline_user_args():
 		await hands_and_knees()
 		return
+	if "出院" in OS.get_cmdline_user_args() or "遛弯" in OS.get_cmdline_user_args() or "铺子" in OS.get_cmdline_user_args():
+		await trips("出院" in OS.get_cmdline_user_args())
+		return
 	if "第一次" in OS.get_cmdline_user_args():
 		await firsts()
 		return
@@ -217,6 +220,75 @@ func firsts() -> void:
 	first._still = 7.0
 	await frames(3)
 	await snap("眼皮往下耷拉")
+	bye()
+
+## 第四步「出门」：产房、坐车、楼下的邻居、自家铺子
+func trips(first_day: bool) -> void:
+	if not first_day:
+		await outing()
+		return
+	var from := Vector2(-1090, 248)
+	for i in 3000:
+		var st := born(i)
+		if st.wealth == 1 and Story.at_home(st, 0) and Story.at_home(st, 1) and Vector2(st.home.x, st.home.z).distance_to(from) < 4000 and st.home.kind == "板楼":
+			life.start_life(i)
+			break
+	await wait(func(): return life.active() and not p.locked and world._curtain.modulate.a < .01, 15)
+	world.day_night.hour = 10.0
+	var trip = life.household.nurse.trip
+	var nurse = life.household.nurse
+	await frames(110)
+	look(life.hospital.to_global(Vector3(-20.2, 1.35, -5.78)))
+	await frames(8)
+	await snap("产房")
+	trip._take()
+	await wait(func(): return nurse.steps and nurse.steps[0][0] == "走" and p.global_position.distance_to(trip.car.ride.global_position) < 9, 120)
+	look(trip.car.ride.global_position + Vector3.UP * .8)
+	await frames(8)
+	await snap("走到车跟前")
+	await wait(func(): return trip.car.aboard, 80)
+	await frames(400)
+	await snap("坐车回家")
+	bye()
+
+func outing() -> void:
+	world.day_night.hour = 10.0
+	for i in 2000:
+		var st := born(i)
+		if st.home.kind != "板楼" or load("res://脚本/小铺.gd").of(st).is_empty() or st.fjob != "开小卖部的": continue
+		st.born = world.day_night.date - 130
+		st.last = world.day_night.date - 1
+		p.life.data.story = st
+		life._restored()
+		p.global_position = life.landing().global_position
+		life.household.refresh()
+		break
+	world.day_night.hour = 10.0
+	var nurse = life.household.nurse
+	var trip = nurse.trip
+	await wait(func(): return trip.shop != null and trip.neighbours.size() == 2, 25)
+	for i in range(1, 6): p.life.data.needs[i] = 95.0
+	nurse._start(nurse._awake()[0], "", [["起"], ["来"], ["抱"]] + trip.stroll())
+	if "铺子" in OS.get_cmdline_user_args():
+		for k in 2: trip._told_today("邻居%d" % k)
+	else:
+		await wait(func(): return nurse.steps and nurse.steps[0][0] == "串门", 150)
+		await frames(60)
+		look(trip.neighbours[nurse.steps[0][1]].actor.to_global(Vector3(0, 1.3, 0)))
+		await frames(5)
+		await snap("楼下的邻居")
+		bye()
+		return
+	await wait(func(): return nurse.steps and nurse.steps[0] == ["走", "铺子"] and p.global_position.distance_to(trip.shop.global_position) < 7, 90)
+	print("拍 ", trip.stage, nurse.steps, " 点 ", world.day_night.hour, " 铺子开着 ", trip.shop.open, " 计划 ", trip._plans)
+	look(trip.shop.to_global(Vector3(0, 1.6, 0)))
+	await frames(5)
+	await snap("自家铺子")
+	await wait(func(): return nurse.steps and nurse.steps[0][0] == "守店" and trip.shop.customer != null, 150)
+	await frames(80)
+	look(trip.shop.customer.to_global(Vector3(0, 1.3, 0)))
+	await frames(5)
+	await snap("提篮里看店")
 	bye()
 
 func bye() -> void:

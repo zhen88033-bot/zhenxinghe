@@ -997,7 +997,9 @@ static func valid(s: Variant) -> bool:
 	if not hugs is Dictionary or hugs.size() > 8: return false
 	for k in hugs:
 		if not k is String or not hugs[k] is float or not is_finite(hugs[k]) or hugs[k] < 0: return false
-	for key in ["first_view", "first_steps"]:
+	for key in ["came_home", "first_shop"]:
+		if s.has(key) and not s[key] is bool: return false
+	for key in ["first_view", "first_steps", "first_out"]:
 		if s.has(key) and s[key] not in ["爸爸","妈妈","爷爷","奶奶"]: return false
 	var close = s.get("close", {})
 	if not close is Dictionary: return false

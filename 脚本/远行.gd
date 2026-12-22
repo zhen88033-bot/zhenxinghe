@@ -152,6 +152,9 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	_surround(true)
 	city.follow(player.global_position)
 	await get_tree().create_timer(0.4, false).timeout
+	if Cover.up():   # 幕后已经摆好了，掀开就是
+		Cover.holding = false
+		while Cover.up(): await get_tree().process_frame
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)

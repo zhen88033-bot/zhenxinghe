@@ -37,6 +37,7 @@ var baby: Baby
 var crawling := false
 var lying := false   ## 还不会爬，只能躺着转头
 var held := false    ## 被大人抱着，位置由 抱娃.gd 管；坐公交时也是，由 公交.gd 管
+var glide := Vector3.ZERO  ## 换个人抱、抱上车时眼睛从原处慢慢挪过去，还差多少
 var sunk := 0.0      ## 坐着时眼睛低，脚底落到地板下面多少米；存档时加回来
 var can_open := true ## 够得着门把手
 var lie_yaw := 0.0   ## 躺着时脚朝哪边
@@ -84,7 +85,8 @@ func carried(at: Vector3, turn: float, dt: float) -> void:
 	_drop = 0.0
 	_slip = Vector3.ZERO
 	_yaw += turn
-	global_position = at - Vector3.UP * _cam_y
+	glide *= exp(-dt * 4.0)
+	global_position = at + glide - Vector3.UP * _cam_y
 	_look(dt)
 	target = aid.call() if full == "" and aid.is_valid() else null
 	hint.emit(full if full else (target.prompt() if target else ""))
@@ -475,7 +477,10 @@ func _find_target() -> void:
 		if from.distance_to(hit) > ray.target_position.length() or get_world_3d().direct_space_state.intersect_ray(query).get("collider") != d:
 			d = null
 	if d is Door and not can_open or d and d.has_method("can_use") and not d.can_use(): d = null
-	if d == null and baby and aid.is_valid(): d = aid.call()
+	if baby and aid.is_valid():
+		var near: Node3D = aid.call() if d == null or lying else null
+		# 躺着时伸到手边的手指比远处的台子要紧
+		if d == null or near and not near is RigidBody3D: d = near
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

@@ -18,6 +18,7 @@ const FIELD := 1.15     ## 眼角余光能看到多偏
 const PLAYFUL := ["陪你","看电视","看书","看手机","扫地","浇花","收拾东西"]   ## 干着这些会顺手给你捡东西
 const Hands := preload("res://脚本/小手.gd")
 const First := preload("res://脚本/第一次.gd")
+const Trip := preload("res://脚本/出门.gd")
 
 var life                # 人生.gd
 var house               # 家人.gd
@@ -52,6 +53,7 @@ var _coo := AudioStreamPlayer.new()
 static var _sounds := {}
 var hands := Hands.new()
 var first := First.new()
+var trip := Trip.new()
 var caught := 0              # 被追回来几回
 var unseen := 0.0            # 多久没人看见你了
 var _last := Vector3.ZERO    # 上回看见你在哪
@@ -70,6 +72,7 @@ var _cooed := false
 var _time := 0.0
 var _tap := -9.0
 var _bed := 0.0
+var _door_wish := 0.0        # 朝门口探身多久了
 var _meet := Vector3.INF     # 张着胳膊等你走过来的地方
 
 func setup(owner_life, household, room: Node3D) -> void:
@@ -87,6 +90,8 @@ func setup(owner_life, household, room: Node3D) -> void:
 	hands.setup(self)
 	add_child(first)
 	first.setup(self)
+	add_child(trip)
+	trip.setup(self)
 
 func owns(p) -> bool: return p == who
 
@@ -95,6 +100,7 @@ func _exit_tree() -> void:
 
 ## 撂下手里的事：读档、睡了一觉、坐车、换场景。place 为真时把你放稳
 func reset(place := true) -> void:
+	trip.stop()
 	if who != null: _free()
 	_silence()
 	hands.drop()
@@ -116,12 +122,14 @@ func reset(place := true) -> void:
 
 ## 按 E 伸手要抱
 func ask(i: int) -> void:
+	if trip.stage: return trip.pick_up()
 	if who != null: return
 	for p in house.people:
 		if p.who == i and _free_hands(p): return _come(p)
 
 # ───────── 每一帧（家人.gd 调） ─────────
 func tick(dt: float) -> void:
+	if player.locked and trip.stage == "产房": return trip.bedside(dt)
 	if player.locked or player.riding:
 		if who != null or held: reset(false)
 		return
@@ -137,8 +145,10 @@ func tick(dt: float) -> void:
 	_fetch_rest -= dt
 	if _fetch_rest <= 0: _fetches = 0
 	_rest = maxf(0, _rest - dt)
+	if crying: _cried += dt
+	trip.tick(dt)
 	if who == null:
-		if crying: _cried += dt
+		if trip.stage: return
 		if not life.at_home():
 			if _trail.size() and _outside(dt): return
 			if crying and loud > .6 and _cried > 3.0:
@@ -206,6 +216,7 @@ func _babble() -> void:
 	_cooed = true
 	var twice := _time - _tap < .7
 	_tap = -9.0 if twice else _time
+	if trip.babble(): return
 	if twice and first.speak(): return
 	if hands.grasp:
 		hands.taste()
@@ -239,7 +250,7 @@ static func sound(cry: bool) -> AudioStreamWAV:
 func _you() -> Vector3: return home.to_local(player.global_position)
 
 func in_crib() -> bool:
-	return _you().distance_to(home.crib.position) < .5
+	return _you().distance_to(home.crib.position) < .5 or trip.in_basket()
 
 func _free_hands(p) -> bool:
 	return house.present(p) and not p.out and p.act not in Plan.OUT and p.at.z < home.plan.d - .3 and absf(p.at.y) < .3
@@ -337,6 +348,7 @@ func _drive(dt: float) -> void:
 		_kick = _kick + dt if player._key(KEY_S) + player._key(KEY_DOWN) > 0 else 0.0
 		if _kick > .3 and steps[0][0] != "放":
 			_kick = 0.0
+			if trip.kick(): return
 			_say("你使劲打挺。%s：好好好，下来，下来" % me, 0, 3)
 			_put_down(false)
 	var what: Array = steps[0]
@@ -444,9 +456,10 @@ func _drive(dt: float) -> void:
 			if p.ease > 0: house._do(p, dt)
 			_carry(p, dt)
 		"放": _lower(p, dt)
+		_: trip.step(p, what, dt)
 	if who == null: return
 	if _item and steps and steps[0][0] not in ["捡", "递", "拿"]: a.reach(1, Vector3(.22, 1.04, -.32))
-	if held and steps and steps[0][0] not in ["抱", "放"]:
+	if held and steps and steps[0][0] not in ["抱", "放", "乘"] and not trip.elsewhere:
 		_cradle(p)
 		player.carried(a.to_global(ARMS), 0.0 if leaning else angle_difference(facing, p.yaw), dt)
 	_props(p)
@@ -495,7 +508,7 @@ func _lift(p, dt: float) -> void:
 		_stoop(p, smoothstep(0, .42, u), player.eye())
 		if u < .45: return
 		if player.eye().distance_to(p.actor.global_position) > 1.7:   # 你爬开了，跟过去
-			steps.push_front(["追"] if life.at_home() else ["跟"])
+			steps.push_front(["赶"] if trip.stage else ["追"] if life.at_home() else ["跟"])
 			t = 0.0
 			_goal = Vector3.INF
 			return
@@ -533,6 +546,8 @@ func _length(a: Vector3, b: Vector3) -> float:
 	return r
 
 func _spot_for(place: String) -> Vector3:
+	var out := trip.spot_for(place)
+	if out.is_finite(): return out
 	if place == "摇篮": return home.crib.global_position
 	var p = who
 	if p.at.z > home.plan.d: return home.to_global(p.at + Vector3.UP * .05)
@@ -563,6 +578,7 @@ func _lower(p, dt: float) -> void:
 	_stoop(p, 1 - smoothstep(.6, 1, u), _to)
 	if u < 1: return
 	_to = Vector3.ZERO
+	if trip.settled(steps[0][1]): return
 	if steps.size() > 1: _next()
 	else: _free()
 
@@ -726,8 +742,14 @@ func _warn(p, dir: Vector3) -> bool:
 		return true
 	to = Vector3(0, 0, home.plan.d) - p.at
 	if to.length() < 1.3 and to.normalized().dot(dir) > .7:
-		_say("%s颠了颠你：想出去呀？等会儿再下楼" % me, 8, 3)
+		_door_wish += get_process_delta_time()
+		var no := trip.refuse()
+		if no: _say("%s颠了颠你：%s" % [me, no], 8, 3)
+		elif _door_wish > .7:
+			_door_wish = 0.0
+			trip.set_out()
 		return true
+	_door_wish = 0.0
 	return false
 
 ## 看着窗外待一会儿，头一回就记下来
@@ -915,6 +937,7 @@ func _peekaboo(p, dt: float) -> void:
 
 ## 爬到家门外头去了，沿路记着，大人好顺着找过来
 func _track(dt: float) -> void:
+	if trip.stage: return
 	if held or not player.crawling or player.lying: return
 	if life.at_home():
 		if who == null:

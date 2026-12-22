@@ -12,11 +12,8 @@ const Parts := preload("res://脚本/楼房细部.gd")
 const MINT := Color("a7d7ce")
 var s := Shaper.new()
 var life: Control
-const Cover := preload("res://脚本/加载幕.gd")
-var parents := Node3D.new()
 var birth := Marker3D.new()
 var entry := Marker3D.new()
-var _cradle_time := 0.0
 
 func setup(controller: Control) -> void:
 	life = controller
@@ -24,8 +21,6 @@ func setup(controller: Control) -> void:
 	position = Vector3(-1090,0,248)
 	rotation.y = .25
 	life.world.city.clear_site(transform,Vector2(50,28))  # 临街的门脸留着
-	add_child(parents)
-	parents.hide()
 	add_child(birth)
 	add_child(entry)
 	birth.name = "产房婴儿床"
@@ -38,35 +33,6 @@ func setup(controller: Control) -> void:
 	for i in ROOMS.size(): _clinic(i)
 	add_child(s.build("门诊住院楼"))
 	s = null
-
-## 守在产床边的就是这家的爸妈，和回家以后见到的是同样的人
-func dress(story: Dictionary) -> void:
-	for old in parents.get_children():
-		parents.remove_child(old)
-		old.queue_free()
-	for i in 2:
-		var visitor := Actor.new()
-		visitor.look = preload("res://脚本/父母造型.gd").of(story,i,0,true)
-		visitor.position = Vector3(-22.15+i*2.3,.08,-5.78)
-		visitor.rotation.y = -2.2 if i==0 else 2.2
-		parents.add_child(visitor)
-
-# 从婴儿床看去，家人俯身伸手，把孩子抱起。只在出生过场更新。
-func _process(dt: float) -> void:
-	if parents.get_child_count() < 2 or not parents.visible or not life.player.locked:
-		_cradle_time = 0
-		return
-	if life.player.global_position.distance_to(birth.global_position) > .2: return
-	if not Cover.up(): _cradle_time += dt  # 等加载幕掀开才俯下身来
-	var u := smoothstep(.45,1.9,_cradle_time)
-	for i in 2:
-		var person := parents.get_child(i) as Actor
-		var side := i*2-1
-		person.position.x = -21+side*lerpf(1.15,.86,u)
-		person.bend(-.32*u)
-		for hand in 2:
-			person.reach(hand,Vector3((hand*2-1)*.21,lerpf(.73,1.02,u),lerpf(-.1,-.68,u)))
-	life.player.cam.position.y = .28 + .31*smoothstep(1.65,2.35,_cradle_time)
 
 func _sign(x: float,y: float,z: float,words: String,h: float,ink := WHITE) -> void:
 	var l := Label3D.new()
@@ -274,7 +240,6 @@ func _clinic(i: int) -> void:
 	_station(x+.62,-7.12,label,title,tint)
 	if i==0:
 		_bed(x,-5,Color("f1bdb6"))
-		Spot.make(self,Vector3(x,.8,-6),Vector3(1.6,1.1,.45),"家人抱你出院",_use.bind(title))
 	if i==6:
 		_bed(x,-4.2,GREEN)
 		s.tube(Vector3(x,2.6,-4),Vector3(x,3.7,-4),.06,.06,8,Shaper.METAL,WHITE)
@@ -304,6 +269,7 @@ func _clinic(i: int) -> void:
 func _use(action: String) -> void:
 	var d: Dictionary = life.player.life.data
 	if action=="产房":
+		if life.active() and life.household and life.household.nurse.trip.stage != "": return life.household.nurse.trip.discharge()
 		if life.active(): life.go_home_with("家人陪你出院，回到了家")
 		else: life.hud.say("产房 · 新生儿出院处")
 		return
