@@ -219,6 +219,7 @@ const PAGES := {
 	},
 }
 
+static var _window_ready := false  ## 封面上已经按设置摆好窗口。进村时不再摆一遍，免得搭到一半闪一下，也不动玩家自己拉的大小
 var _background := false
 var _defaults := {}
 var v := {}
@@ -279,7 +280,8 @@ func _ready() -> void:
 	if OS.has_environment("DREAM_BENCHMARK"):
 		hide()
 		return
-	_apply_display(true)
+	_apply_display(true, not _window_ready)
+	_window_ready = true
 	_apply_sound()
 	_update_stats()
 
@@ -324,9 +326,10 @@ func bind_world(p: Player, d: DayNight) -> void:
 	_apply_world()
 	_update_stats()
 
-func _apply_display(resize := false) -> void:
+## window：连窗口模式、大小、置顶和垂直同步一起设
+func _apply_display(resize := false, window := true) -> void:
 	var w := get_window()
-	if not mobile() and DisplayServer.get_name() != "headless" and not OS.has_environment("DREAM_TEST"):
+	if window and not mobile() and DisplayServer.get_name() != "headless" and not OS.has_environment("DREAM_TEST"):
 		var mode := Window.MODE_FULLSCREEN if v.fullscreen else Window.MODE_WINDOWED
 		if w.mode != mode: w.mode = mode
 		w.always_on_top = v.always_top and not v.fullscreen

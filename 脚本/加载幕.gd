@@ -34,6 +34,13 @@ static func raise(page: Control, keep: Array[Control], bar: ProgressBar) -> void
 	cover.add_child(sheet)
 	var root := page.get_tree().root
 	root.add_child(cover)
+	# 搭的时候窗口变宽变高，星空来不及跟着铺开，垫一大块夜色，免得边上露出底下的东西
+	var night := ColorRect.new()
+	night.color = Color(0.02, 0.024, 0.05)
+	night.position = Vector2(-8000, -8000)
+	night.size = Vector2(24000, 24000)
+	night.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sheet.add_child(night)
 	for c in keep: c.reparent(sheet, false)
 	bar.value = 0
 	cover._fill.color = Color("e0a43a")
@@ -51,6 +58,9 @@ func start() -> void:
 	_three = get_window().disable_3d
 	get_window().disable_3d = true
 	get_window().gui_disable_input = true
+	# 窗口一变大小，引擎就按新的清晰度重做字形，旧贴图当场作废；搭的时候标签没空重画，字会变成一个个方块。
+	# 所以先把清晰度定住，搭完再放开。
+	get_window().oversampling_override = get_window().get_oversampling()
 	get_tree().node_added.connect(_hold)
 	busy = true
 
@@ -108,6 +118,7 @@ func lower() -> void:
 		await tree.process_frame
 		batch = maxi(2, batch / 2) if Time.get_ticks_usec() - t > STEP * 1.5 else mini(batch * 2, 64)
 	busy = false
+	w.oversampling_override = 0.0
 	w.disable_3d = _three
 	await _settle()
 	w.gui_disable_input = false
@@ -146,8 +157,10 @@ func _settle() -> void:
 func cancel(page: Control) -> void:
 	busy = false
 	get_tree().node_added.disconnect(_hold)
+	get_window().oversampling_override = 0.0
 	get_window().disable_3d = _three
 	get_window().gui_disable_input = false
 	_fill.queue_free()
+	get_child(0).get_child(0).free()  # 垫底的夜色不还
 	for c in get_child(0).get_children(): c.reparent(page, false)
 	queue_free()
