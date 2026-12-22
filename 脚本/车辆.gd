@@ -12,6 +12,8 @@ const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4
 const CROWD_MASK := 1 << 6  ## 街上的车、行人和路边物件：挡人挡车，不挡镜头
+const MOVING := "会动的大件"  ## 公交、街车的碰撞体都进这个组，会自己开过来压住车
+const GLANCE := 0.77  ## 车头和墙的夹角小于五十度算斜着蹭，顺着墙滑；再正就是撞停
 const MAX_SUSPENSION_GAP := 0.04
 const MAX_DOWNHILL_GRADE := 0.5
 var front: float
@@ -62,6 +64,11 @@ var _steer_input := 0.0
 var _reverse_wait := 0.0
 var lamp := false: set = set_lamp
 var _fall := 0.0
+var _touch := Vector3.ZERO  # 上一步蹭着的墙面朝外的方向，没蹭着是零
+var _pressed: Array[RID] = []  # 压进车身里的公交、街车
+var _pressed_time := 0.0
+var _loose := 0.0  # 压着的东西松开多久了
+var _exit := Vector3.INF
 var _light: SpotLight3D
 var _probe := PhysicsShapeQueryParameters3D.new()
 @onready var _frame: Node3D = $车架
@@ -130,6 +137,10 @@ func _reset_controls() -> void:
 	steer = 0.0
 	_steer_input = 0.0
 	_reverse_wait = 0.0
+	_touch = Vector3.ZERO
+	_pressed.clear()
+	_pressed_time = 0.0
+	_exit = Vector3.INF
 	_turn_wheels()
 
 ## 骑车的人眼睛在哪、脸朝哪
@@ -201,6 +212,9 @@ func drive(gas: float, turn: float, brake: bool, dt: float, _boost := false) -> 
 	steer = most * _steer_input
 	# 车速超过 120 m/s 时分段转向、碰撞和采样坡面。
 	var steps := maxi(1, ceili(absf(speed) * dt / 2.0))
+	if _escape(dt):
+		_settle(dt)
+		steps = 0
 	for i in steps:
 		_roll(dt / steps, steps)
 		_settle(dt / steps)
@@ -243,9 +257,8 @@ func _roll(dt: float, steps: int) -> void:
 	var from := global_position
 	var old := global_basis
 	var to := old.rotated(Vector3.UP, speed * tan(steer) / (front - rear) * dt)
-	# 转过去会蹭进墙里就先不转；已经蹭着了（比如关门夹住）就随它转出来
-	if to != old and _blocked(to) and not _blocked(old): to = old
-	global_basis = to.orthonormalized()
+	if to != old: to = _turn_to(to)
+	from = global_position
 	velocity = (old.x + to.x).normalized() * speed + (old.x - to.x) * rear / dt
 	velocity.y = 0
 	var motion := velocity
@@ -253,17 +266,108 @@ func _roll(dt: float, steps: int) -> void:
 	velocity /= steps
 	move_and_slide()
 	velocity *= steps
+	# 高低归 _settle 管，别让碰撞把车压到地底下
+	# 压着公交时也不许往上顶，不然会爬进空心的车厢
+	global_position.y = maxf(global_position.y, from.y) if _pressed.is_empty() else from.y
+	var touched := _touch
+	_touch = Vector3.ZERO
 	if get_slide_collision_count() > 0:
 		var real := (global_position - from).dot(global_basis.x) / dt
 		var before := absf(speed)
 		var keep := _strike(motion)
 		speed = speed * keep if keep > 0 else clampf(real, minf(speed, 0), maxf(speed, 0))
+		if keep == 0: _scrape(before * signf(motion.dot(global_basis.x)), real, touched != Vector3.ZERO, dt)
 		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8) * _rate("damage"))
 	if rider:
 		var p := rider.bounded(global_position)
 		if p != global_position:
 			global_position = p
 			speed = 0.0
+
+# 转到 to。会蹭进墙里就把车往外让一点再转，实在让不开才不转；已经压着东西（比如关门夹住）就随它转出来
+func _turn_to(to: Basis) -> Basis:
+	var old := global_basis
+	to = to.orthonormalized()
+	if _blocked(to) and not _blocked(old):
+		var room := Vector3.INF
+		for far: float in [0.02, 0.05, 0.1, 0.16]:
+			for way: Vector3 in [_touch, old.z, -old.z, -old.x, old.x]:
+				if way and not _blocked(to, way * far):
+					room = way * far
+					break
+			if room != Vector3.INF: break
+		if room == Vector3.INF: return old
+		global_position += room
+	global_basis = to
+	return to
+
+# 蹭着硬东西：刚碰上时照常掉速，之后车头顺着墙拐过去，只受摩擦，不会每一步都打折直到停住。
+# 正对着撞上就停；给着油又打着方向，车头慢慢往那边挪开。
+func _scrape(before: float, real: float, again: bool, dt: float) -> void:
+	var into := -1.0
+	var way := signf(before)
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		for k in hit.get_collision_count():
+			var n := hit.get_normal(k)
+			if n.y >= 0.7: continue
+			n.y = 0
+			n = n.normalized()
+			var front := -n.dot(global_basis.x) * way
+			if front > into:
+				into = front
+				_touch = n
+	if _touch == Vector3.ZERO: return
+	if into < GLANCE:
+		var expected := absf(before) * (1 - into * into)
+		# 摩擦要比倒车的动力小，不然贴着墙倒不动
+		if (again or into < 0.1) and real * way > expected * 0.5:
+			speed = way * maxf(absf(speed), absf(before) - (0.5 + 8.0 * maxf(into, 0)) * dt)
+		if into < 0.01: return
+		var along := (global_basis.x * way).slide(_touch).normalized()
+		var angle := (global_basis.x * way).signed_angle_to(along, Vector3.UP)
+		_turn_to(global_basis.rotated(Vector3.UP, clampf(angle, -2.5 * dt, 2.5 * dt)))
+	elif absf(_steer_input) > 0.3:
+		_turn_to(global_basis.rotated(Vector3.UP, signf(_steer_input) * way * dt))
+
+# 公交、街车自己开过来会压进车身，公交还是空心的，靠碰撞推不出来。压住一小会儿就往最近的空地平着挪出去。
+# 返回这一帧是不是在往外挪，挪的时候不走普通的行驶碰撞，免得又被推回去。
+func _escape(dt: float) -> bool:
+	var held: Array[RID] = []
+	_probe.transform = global_transform * _shape.transform
+	for hit in get_world_3d().direct_space_state.intersect_shape(_probe, 16):
+		if hit.collider.is_in_group(MOVING) and not hit.rid in held: held.append(hit.rid)
+	# 被推来推去时会有一两帧碰不着，隔一会儿才算真的脱开
+	_loose = 0.0 if held else _loose + dt
+	if held: _pressed = held
+	elif _loose > 0.1: _pressed.clear()
+	if _pressed.is_empty():
+		_pressed_time = 0.0
+		_exit = Vector3.INF
+		return false
+	_pressed_time += dt
+	if held.is_empty() or _pressed_time < 0.25: return false
+	# 大件还在动，隔一会儿重新找
+	if _exit == Vector3.INF or _pressed_time > 1.0:
+		_pressed_time = 0.25
+		_exit = _way_out()
+	if _exit == Vector3.INF: return false
+	speed = 0.0
+	var to := Vector3(_exit.x, global_position.y, _exit.z)
+	global_position = global_position.move_toward(to, 4.0 * dt)
+	if global_position.is_equal_approx(to): _exit = Vector3.INF
+	return true
+
+func _way_out() -> Vector3:
+	var chest := global_position + Vector3.UP
+	for i in range(1, 26):
+		for k in 16:
+			var off := Vector3(0.2 * i, 0, 0).rotated(Vector3.UP, TAU * k / 16)
+			if _blocked(global_basis, off): continue
+			# 别穿到墙那边去
+			if _cast(chest, chest + off, collision_mask): continue
+			return global_position + off
+	return Vector3.INF
 
 # 告诉被撞的车和人。返回车速还剩几成，0 表示撞上了硬东西，按实际走的距离算。
 func _strike(motion: Vector3) -> float:
@@ -280,8 +384,8 @@ func _strike(motion: Vector3) -> float:
 			elif hit.get_normal(k).y < 0.7: solid = true
 	return 0.0 if solid else keep
 
-func _blocked(b: Basis) -> bool:
-	_probe.transform = Transform3D(b, global_position) * _shape.transform
+func _blocked(b: Basis, off := Vector3.ZERO) -> bool:
+	_probe.transform = Transform3D(b, global_position + off) * _shape.transform
 	return not get_world_3d().direct_space_state.intersect_shape(_probe, 1).is_empty()
 
 # 轮子各自找地面，车身跟着起伏、倾斜
@@ -328,7 +432,7 @@ func _ground(at: Vector3) -> float:
 	return hit.position.y if hit else wheel.y
 
 func _cast(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask, [get_rid()]))
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask, [get_rid()] + _pressed))
 
 # 车旁边站得下人的地方，先看左边
 func _spot() -> Vector3:

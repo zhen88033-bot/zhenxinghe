@@ -83,6 +83,14 @@ func run() -> void:
 	check(street.stun>0 and car.speed<1 and room>street.half+2.1,"追尾停在车后 %.2f 米" % room)
 	check(car.condition<100,"追尾掉车况 %.1f" % car.condition)
 	check(street.position.distance_to(spot)>0.3,"前车被顶出 %.2f 米" % street.position.distance_to(spot))
+	# 撞上以后不倒车，给着油打方向也能绕开
+	street.stun = 1e9
+	street.speed = 0
+	var stopped := car.global_position
+	for i in 180:
+		p._ride_move(1,-1,false,1.0/60)
+		await physics_frame
+	check(car.global_position.distance_to(stopped)>4,"追尾后打方向绕开，走了 %.2f 米" % car.global_position.distance_to(stopped))
 	street.stun = 0.5
 	await frames(60)
 	check(street.speed>0,"前车缓过来接着开")
