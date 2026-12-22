@@ -9,9 +9,9 @@ const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Classroom := preload("res://脚本/人生课堂.gd")
 const Kindergarten := preload("res://脚本/人生幼儿园.gd")
-## 小学、幼儿园在场景里的节点名（人生模式里挂星河小学、星河幼儿园的牌子）
-const PRIMARY := "新城区光华小学"
-const GARDEN := "祥泰幼儿园"
+## 小学、幼儿园在场景里的节点名
+const PRIMARY := "星河小学"
+const GARDEN := "星河幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
 const Look := preload("res://脚本/界面样式.gd")
@@ -93,7 +93,7 @@ func setup(ui: CanvasLayer) -> void:
 	_layout()
 	for primary in [false, true]:
 		var room := Classroom.new()
-		world.city.get_node(PRIMARY if primary else "呼和浩特市第十九中学").add_child(room)
+		world.city.get_node(PRIMARY if primary else "星河中学").add_child(room)
 		room.setup(self, primary)
 		classrooms.append(room)
 	kinder = Kindergarten.new()
@@ -117,6 +117,7 @@ func _begin() -> void:
 
 ## 新的一生：随机家庭，在附属医院出生，被抱回城里的家
 func start_life(seed: int) -> void:
+	hud.settings.start_clock(true)
 	var data: Dictionary = Survival.INITIAL.duplicate(true)
 	data.story = Story.born(seed, day.date)
 	data.story.last = day.date - 1
@@ -127,7 +128,6 @@ func start_life(seed: int) -> void:
 	report.clear()
 	page = ""
 	if opened: close()
-	day.hour = rng.randf_range(0.5, 23.5)
 	_restored()
 	hospital.parents.show()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
@@ -187,7 +187,6 @@ func _restored() -> void:
 	if s.memories.is_empty(): return
 	_apply_age()
 	_place_family()
-	_rename_school()
 	_refresh_rooms()
 	if not s.alive: _show_review.call_deferred()
 
@@ -320,61 +319,6 @@ func _talk(i: int) -> void:
 	player.life.change(5, 3)
 	hud.say(line, 4)
 
-# ---------------------------------------------------------------- 校名
-
-## 人生模式里，几所学校挂上虚构的校名；建筑沿用
-func _rename_school() -> void:
-	var school: Node3D = world.city.get_node("呼和浩特市第十九中学")
-	for label: Label3D in school.find_children("*", "Label3D", true, false):
-		if not label.has_meta("原文"): label.set_meta("原文", label.text)
-		var old: String = label.get_meta("原文")
-		var text := old
-		if active():
-			if old == "呼 市 第 十 九 中 学": text = "星 河 中 学"
-			elif old == "19": text = ""
-			elif old.length() == 1 and "呼和浩特市第十九中学".contains(old) and label.position.y > 20: text = ""
-			elif old.begins_with("初一（"): text = old
-		label.text = text
-	_big_sign(school, active())
-	var high: Node3D = world.city.get_node("内蒙古师范大学附属中学")
-	for label: Label3D in high.find_children("*", "Label3D", true, false):
-		if not label.has_meta("原文"): label.set_meta("原文", label.text)
-		var old: String = label.get_meta("原文")
-		label.text = old if not active() else (old.replace("内蒙古师范大学附属中学", "星河高级中学").replace("内 蒙 古 师 范 大 学 附 属 中 学", "星 河 高 级 中 学"))
-
-	# 小学：教学楼顶上一字一块的红字换成一块「星河小学」，校门横匾也换
-	var primary: Node3D = world.city.get_node(PRIMARY)
-	for label: Label3D in primary.find_children("*", "Label3D", false, false):
-		if not label.has_meta("原文"): label.set_meta("原文", label.text)
-		var old: String = label.get_meta("原文")
-		var text := old
-		if active():
-			if old == "呼和浩特市新城区光华小学": text = "星河小学"
-			elif old.length() == 1 and PRIMARY.contains(old) and label.position.y > 19: text = ""
-		label.text = text
-	_big_sign(primary, active(), "星 河 小 学", Vector3(-4.5, 20.35, -12.21), 2.2, Color("bb263b"), 0)
-	var garden: Node3D = world.city.get_node(GARDEN)
-	for label: Label3D in garden.find_children("*", "Label3D", false, false):
-		if not label.has_meta("原文"): label.set_meta("原文", label.text)
-		var old: String = label.get_meta("原文")
-		label.text = old.replace("祥 泰", "星 河") if active() else old
-
-func _big_sign(school: Node3D, on: bool, words := "星 河 中 学", at := Vector3(0, 21.65, -59.1), size_m := 2.08, ink := Color("ffc571"), outline := 5) -> void:
-	var sign := school.get_node_or_null("人生校名") as Label3D
-	if sign == null:
-		sign = Label3D.new()
-		sign.name = "人生校名"
-		sign.font_size = 96
-		sign.pixel_size = size_m / 96
-		sign.modulate = ink
-		sign.outline_size = outline
-		sign.outline_modulate = Color("664725")
-		sign.visibility_range_end = 220
-		school.add_child(sign)
-		sign.position = at
-	sign.text = words
-	sign.visible = on
-
 # ---------------------------------------------------------------- 每天
 
 func _process(dt: float) -> void:
@@ -505,9 +449,9 @@ func go_school() -> void:
 	match st:
 		"幼儿园": gate = world.city.get_node(GARDEN + "/园门口")
 		"小学": gate = world.city.get_node(PRIMARY + "/校门口")
-		"初中","初三复读": gate = world.city.get_node("呼和浩特市第十九中学/校门口")
-		"高中","高三复读": gate = world.city.get_node("内蒙古师范大学附属中学/校门口")
-		"大学","研究生": gate = world.city.get_node("内蒙古大学南校区/北门")
+		"初中","初三复读": gate = world.city.get_node("星河中学/校门口")
+		"高中","高三复读": gate = world.city.get_node("星河高级中学/校门口")
+		"大学","研究生": gate = world.city.get_node("星河大学南校区/北门")
 	var parent := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
 	var ride := "爸爸开车送你到了" if years() < 12 or s.wealth == 2 else ("坐公交到了" if years() < 18 else "骑车到了")
 	if st == "幼儿园": ride = "%s牵着你走到了" % parent

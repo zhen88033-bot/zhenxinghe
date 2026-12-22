@@ -1,5 +1,9 @@
 extends Node3D
 ## 以村庄坐标模拟，整组平移跟随远行的浮动原点。
+const Neighbor := preload("res://脚本/沿街居民.gd")
+var looks := []
+var last_hour := -1.0
+var last_date := -1
 const Network := preload("res://脚本/路网.gd")
 const Models := preload("res://脚本/街景造型.gd")
 var neighborhood := preload("res://脚本/街坊.gd").new()
@@ -118,6 +122,7 @@ class Actor extends MeshInstance3D:
 	var kind := ""
 	var half := 2.1
 	## 结伴的行人跟着 lead 走，自己不找路。
+	var neighbor: Neighbor
 	var lead: Actor
 	## 行人偶尔停下看手机，剩余秒数。
 	var rest := 0.0
@@ -220,25 +225,103 @@ func _vehicles() -> void:
 func _walkers() -> void:
 	var coats := ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b","c9894a","6d4f7c","2f6f8f","b8a07a","8c2f3f","476b3a","e0c9a6","1f2c3a"]
 	var pants := [Models.DARK,Color("3a4a63"),Color("5a4a3c"),Color("26221f"),Color("6b6f75")]
-	var roles := ["","上班族","","学生","","上班族",""]
-	var looks := []
-	for v in coats.size():
-		var coat := Color(coats[v])
-		looks.append([Models.walker(coat.lightened(0.08),v%3==1,roles[v%roles.size()],pants[v%pants.size()]),Models.umbrella(Color(coats[(v+5)%coats.size()]))])
+	for v in Neighbor.ROLES.size()*3:
+		var coat := Color(coats[v%coats.size()])
+		var role: String = Neighbor.ROLES[v%Neighbor.ROLES.size()]
+		if role=="护士": coat = Color("b0dedb")
+		looks.append([Models.walker(coat.lightened(.08),v%3==1,role,pants[v%pants.size()],v+1),Models.umbrella(Color(coats[(v+5)%coats.size()]))])
 	for i in 52:
-		var look: Array = looks[i%looks.size()]
-		var person: Array = look[0]
 		var walker := Actor.new()
 		walker.foot = true
 		walker.half = 0.3
-		walker.mesh = person[0]
-		walker.scale *= rng.randf_range(0.9,1.06)
-		walker.limbs = Models.pedestrian(walker,person,80)
+		walker.visibility_range_end = 120
+		walker.limbs = Models.pedestrian(walker,looks[0][0],120)
 		walker.umbrella = MeshInstance3D.new()
-		walker.umbrella.mesh = look[1]
 		walker.umbrella.visibility_range_end = 120
 		walker.add_child(walker.umbrella)
+		walker.neighbor = Neighbor.new()
+		walker.add_child(walker.neighbor)
+		walker.neighbor.setup(world)
 		_pool(walker,people)
+
+func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
+	var n := a.neighbor
+	n.assign(id,person_seed,action)
+	var role := person_seed%Neighbor.ROLES.size()
+	var look: Array = looks[role+n.variant*Neighbor.ROLES.size()]
+	var parts: Array = look[0]
+	a.mesh = parts[0]
+	a.umbrella.mesh = look[1]
+	a.scale = Vector3.ONE*([.69,.86,.92,.95,.96,.87,.95,.93,.94,.92][role]+.01*(int(person_seed/29.0)%10))
+	a.pace = (.72 if role==5 else 1.42 if action=="夜跑" else .9)+n.variant*.09
+	for i in [0,2]:
+		a.limbs[i].mesh = parts[1]
+		a.limbs[i].get_child(0).mesh = parts[5]
+		a.limbs[i+1].mesh = parts[2]
+		var knee := a.limbs[i+1].get_child(0)
+		knee.mesh = parts[3]
+		knee.get_child(0).mesh = parts[4]
+
+# 跨区时只恢复附近正在出门的住户，模型池换人不影响姓名、衣着和交情。
+func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void:
+	var day := world.day_night
+	var jumped := last_date != day.date or absf(last_hour-day.hour)>.25
+	last_date = day.date
+	last_hour = day.hour
+	var school := Neighbor.Story.school_day(day.date)
+	var weekend := posmod(day.date+3,7)>=5
+	var present := {}
+	var free: Array[Actor] = []
+	for a in people:
+		if jumped: a.hide()
+		if a.visible and not a.lead:
+			var n := a.neighbor
+			if Neighbor.outing(n.person_seed,day.hour,school,weekend)!=n.activity: a.hide()
+			else: present[n.identity] = true
+		if not a.visible: free.append(a)
+	if present.size()>=cap: return
+	var choices := []
+	for road in near:
+		var e := road*2
+		if not _allowed(e,true): continue
+		var length := _start(e).distance_to(_start(e^1))
+		if length<4: continue
+		for slot in 16:
+			var id := "街邻%d_%d" % [road,slot]
+			if present.has(id): continue
+			var person_seed := absi(hash(road*16+slot))
+			var action := Neighbor.outing(person_seed,day.hour,school,weekend)
+			if action.is_empty(): continue
+			var side := (person_seed>>8)&1
+			if action in ["放学","下班","下夜班","收摊回家"]: side ^= 1
+			var edge := e+side
+			var along := length*fposmod(person_seed*.000173+day.hour*60/length,1)
+			var pos := _start(edge)+_direction(edge)*along+_lane(edge,true)
+			var dist := pos.distance_to(center)
+			if dist<(10 if initial or jumped else 65) or dist>145: continue
+			choices.append([dist,id,person_seed,action,edge,along,pos])
+	choices.sort_custom(func(a,b): return a[0]<b[0])
+	for choice in choices:
+		if free.is_empty() or present.size()>=cap: break
+		var clear := true
+		for other in people:
+			if other.visible and choice[6].distance_squared_to(Vector2(other.position.x,other.position.z))<36:
+				clear = false
+				break
+		if not clear: continue
+		var a: Actor = free.pop_front()
+		if a.visible: continue
+		_dress(a,choice[1],choice[2],choice[3])
+		a.edge = choice[4]
+		a.along = choice[5]
+		a.lead = null
+		a.rest = 0
+		a.offset = _lane(a.edge,true)
+		a.speed = _cruise(a)
+		_place(a,0)
+		a.show()
+		present[choice[1]] = true
+		if choice[2]%7==0: _pair(a,people,cap)
 
 func _pool(actor: Actor, pool: Array[Actor]) -> void:
 	actor.hide()
@@ -354,7 +437,6 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 			if clear:
 				a.speed = _cruise(a)
 				a.show()
-				if a.foot and rng.randf() < 0.3: _pair(a,pool,cap)
 				break
 
 # 从名额外的空闲行人里找一个陪着走。
@@ -362,6 +444,7 @@ func _pair(a: Actor, pool: Array[Actor], cap: int) -> void:
 	for i in range(cap,pool.size()):
 		var b := pool[i]
 		if b.visible: continue
+		_dress(b,a.neighbor.identity+"伴",a.neighbor.person_seed+8420,a.neighbor.activity)
 		b.lead = a
 		b.rest = 0
 		b.edge = a.edge
@@ -403,7 +486,7 @@ func _populate(center: Vector2, initial: bool) -> void:
 	var late := world.day_night.hour < 5 or world.day_night.hour >= 23
 	var crowd := _crowd(world.in_city)
 	_seed_pool(cars,near,center,initial,crowd.x >> int(late))
-	_seed_pool(people,near,center,initial,crowd.y >> int(late))
+	_locals(near,center,initial,crowd.y >> int(late))
 
 func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
 	var v := obstacle-a.position
@@ -486,7 +569,7 @@ func _physics_process(dt: float) -> void:
 			else: _advance(a,dt,player)
 	for a in people:
 		if not a.visible or not a.lead: continue
-		if a.lead.visible: _follow(a,a.lead.speed*dt)
+		if a.lead.visible and a.neighbor.identity==a.lead.neighbor.identity+"伴": _follow(a,a.lead.speed*dt)
 		else:
 			a.hide()
 			a.lead = null

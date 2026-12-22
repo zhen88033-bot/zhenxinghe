@@ -222,9 +222,9 @@ func refresh() -> void:
 			add("出游  ·  河畔营地","约河畔营地",a.contacts[person]>=5 and a.guest<0)
 			add("查看约定","页朋友")
 		"学业":
-			info = "内大南校区   /   城市研修班      到北门附近办理入学与上课。"
-			nav("内大北门")
-			var school := city.near("内大北门",85)
+			info = "星河大学南校区   /   城市研修班      到北门附近办理入学与上课。"
+			nav("星河大学北门")
+			var school := city.near("星河大学北门",85)
 			if a.course<0: add("报名入学","入学",school)
 			elif a.exam==2: info += "\n已毕业  ·  城市研修证书    工资每班 +¥60"
 			elif a.course<3:
@@ -249,7 +249,7 @@ func refresh() -> void:
 			add("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24))
 		"地图":
 			info = "常用目的地    /    拍照保存在本机游戏数据目录"
-			for dest in ["新华广场","中山路","内大北门","河畔营地","城市的家","东院大门"]: nav(dest)
+			for dest in ["新华广场","中山路","星河大学北门","河畔营地","城市的家","东院大门"]: nav(dest)
 			add("拍照","拍")
 			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
 		"相册": info = "最近一次拍摄"

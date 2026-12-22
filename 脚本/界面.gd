@@ -6,6 +6,7 @@ extends CanvasLayer
 @export var dream: Dream
 @export var travel: Travel
 const Saves := preload("res://脚本/存档.gd")
+const Cover := preload("res://脚本/加载幕.gd")
 var _confirm_load := false
 const AUTOSAVE_EVERY := 180.0  ## 玩着的时候每隔几秒自动存一次，暂停时不计
 var autosave := not OS.has_environment("DREAM_TEST")  ## 测试里默认关掉，免得盖掉测试自己存的档
@@ -189,12 +190,13 @@ func _pause(v: bool, guide := false) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	# 自动测试时不锁鼠标，免得影响正在用电脑的人
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.mobile() or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
 
 func _notification(what: int) -> void:
+	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if settings.panel.visible: settings.close_menu()
 		elif travel and daily.opened: _pause(false)
@@ -448,5 +450,5 @@ func _find_zone(p: Vector3) -> String:
 				var q: Vector3 = (c.global_transform.affine_inverse() * p).abs() * 2
 				if q.x < s.x and q.y < s.y and q.z < s.z and s.x * s.y * s.z < vol:
 					vol = s.x * s.y * s.z
-					best = a.name
+					best = preload("res://脚本/路网.gd").station_name(a.name)
 	return best

@@ -18,8 +18,14 @@ func run() -> void:
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("远行")
-	var campus: Node3D = travel.city.get_node("内蒙古大学南校区")
+	var campus: Node3D = travel.city.get_node("星河大学南校区")
 	var ui = current_scene.get_node("界面")
+	for station_name in ["星河大学南校区","澄光艺术学院"]:
+		check(ui.atlas.places.has(station_name) and ui.metro.gates.has(station_name),"地图和地铁共用站名 "+station_name)
+	var university_sign := false
+	for label: Label3D in campus.find_children("*","Label3D",true,false):
+		if label.text.replace(" ","") == "星河大学": university_sign = true
+	check(university_sign,"大学校牌使用虚构校名")
 	var player := travel.player
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_U
@@ -33,8 +39,8 @@ func run() -> void:
 	check(ui._find_zone(player.global_position)==campus.name,"北门地名")
 	check(ui._find_zone(campus.to_global(Vector3(-650,1,20)))==campus.name,"西院地名")
 	var here := travel.where()
-	check(ui.atlas.shortcuts["内大北门"].distance_to(Vector2(here.x,here.z))<0.5,"地图北门位置")
-	var station: Vector3 = campus.to_local(ui.metro.gates["内大南校区"].global_position+Vector3(0,1,4))
+	check(ui.atlas.shortcuts["星河大学北门"].distance_to(Vector2(here.x,here.z))<0.5,"地图北门位置")
+	var station: Vector3 = campus.to_local(ui.metro.gates["星河大学南校区"].global_position+Vector3(0,1,4))
 	print("地铁出口 ",station)
 	check(station.distance_to(Vector3(486,1,482))<180,"地铁站靠近东门")
 	var space := campus.get_world_3d().direct_space_state
