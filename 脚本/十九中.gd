@@ -46,7 +46,7 @@ func _gate(s: Shaper) -> void:
 	s.box(-4, 11.65, -3, 4, 18.46, -2.94, Shaper.GLOSS, FRAME)
 	for x in [-2, 0, 2]:
 		s.box(x - 0.06, 11.65, -2.94, x + 0.06, 18.46, -2.82, Shaper.METAL, TRIM)
-	_sign(Vector3(0, 6.64, -2.68), "呼 市 第 十 九 中 学", 1.04, GOLD)
+	_sign(Vector3(0, 6.64, -2.68), "星 河 中 学", 1.04, GOLD)
 	for z in [-6, -10, -14]:
 		s.box(-1.2, 5.53, z, 1.2, 5.6, z + 0.18, Shaper.GLOW, WHITE)
 	# 院内一侧的红墙和穿楼门洞里的三盏灯笼。
@@ -291,16 +291,16 @@ func _academic(s: Shaper) -> void:
 		for j in 8:
 			_sign(Vector3((j-3.5)*3.67,12.43-row*3.6,-58.44),words[j],0.84,GOLD)
 	s.box(-13.6,20.72,-0.34,13.6,20.8,-0.25,Shaper.METAL,FRAME)
-	for i in 11:
-		var x := (i-5)*2.58
+	for i in 5:
+		var x := (i-2)*3.5
 		s.box(x-0.04,19.94,-0.3,x+0.04,22.24,-0.22,Shaper.METAL,FRAME)
-		if i!=5:
-			_sign(Vector3(x,21.65,-59.1),"呼和浩特市 第十九中学"[i],2.08,GOLD)
+		if i!=2:
+			_sign(Vector3(x,21.65,-59.1),"星河 中学"[i],2.08,GOLD)
 	var ring: Array = []
 	for j in 41:
 		ring.append(Vector3(cos(j*PI/20),21.6+sin(j*PI/20),-0.12))
 	s.path(ring,0.09,8,Shaper.METAL,GOLD)
-	_sign(Vector3(0,21.6,-59.1),"19",1.14,GOLD)
+	_sign(Vector3(0,21.6,-59.1),"★",1.14,GOLD)
 	for x in [-4.25,4.25]:
 		s.box(x-0.09,1.51,0,x+0.09,4.35,0.68,Shaper.METAL,FRAME)
 	s.box(-4.6,4.34,0.54,4.6,6.55,0.7,Shaper.PLAIN,FRAME)

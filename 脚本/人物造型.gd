@@ -23,12 +23,7 @@ func form(rows: Array, color: Color, count := 12) -> void:
 		if j:
 			for i in count:
 				var k := (i+1)%count
-				v(prev[i],normals[i],color,PLAIN)
-				v(prev[k],normals[k],color,PLAIN)
-				v(points[k],next[k],color,PLAIN)
-				v(prev[i],normals[i],color,PLAIN)
-				v(points[k],next[k],color,PLAIN)
-				v(points[i],next[i],color,PLAIN)
+				patch(prev[i],prev[k],points[k],points[i],normals[i],normals[k],next[k],next[i],color,PLAIN)
 		prev = points
 		normals = next
 

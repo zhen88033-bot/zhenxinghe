@@ -2,7 +2,7 @@ extends Node
 const Profile := preload("res://脚本/市民档案.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const PEOPLE := ["小满","阿青","林溪"]
-const MEET := ["新华广场","内大北门","河畔营地"]
+const MEET := ["新华广场","星河大学北门","河畔营地"]
 var world: Travel
 var atlas: Control
 var cars := {}

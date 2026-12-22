@@ -1,0 +1,123 @@
+extends CanvasLayer
+## 进村时盖在最上面的加载画面。
+## 世界在主线程里一口气搭好，各处的先后互相依赖，不能拆到多帧。所以搭的过程中由 tick() 隔一会儿补画一帧，
+## 星河照样流动，进度照实往前走，系统也不会以为游戏没有响应。等世界真正画出来了再淡出。
+
+const STEP := 25000  ## 隔多少微秒补一帧
+const LOADED := 0.2  ## 读文件占进度条的前两成，后面是搭建
+const WORK := 775000.0  ## 搭完整个世界大约要拼多少块面，只用来算进度
+
+static var busy := false  ## 正在搭世界。造型每拼一块面都会来看，要尽量省
+static var _cover: CanvasLayer
+static var _done := 0
+static var _last := 0
+static var _painting := false  # 处理系统消息时又加了节点，别套着画
+var _fill := ColorRect.new()
+var _shown := LOADED
+var _lights := []
+var _words := 0
+var _three := false  # 原来的 disable_3d
+
+## 把封面上要留着的几样挪过来，盖到换完场景
+static func raise(page: Control, keep: Array[Control], bar: ProgressBar) -> void:
+	var cover := new()
+	cover.layer = 120  # 比设置还高
+	cover.process_mode = Node.PROCESS_MODE_ALWAYS
+	var sheet := Control.new()
+	sheet.theme = page.theme
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.add_child(sheet)
+	var root := page.get_tree().root
+	root.add_child(cover)
+	for c in keep: c.reparent(sheet, false)
+	bar.value = 0
+	cover._fill.color = Color("e0a43a")
+	cover._fill.position = Vector2(2, 2)
+	cover._fill.size = bar.size - Vector2(4, 4)
+	bar.add_child(cover._fill)
+	cover._fill.scale.x = LOADED
+	_cover = cover
+
+## 从这里开始补帧，直到 lower()。世界没搭好之前不画三维，也不收按键，免得碰到半成品。
+func start() -> void:
+	_done = 0
+	_last = Time.get_ticks_usec()
+	_three = get_window().disable_3d
+	get_window().disable_3d = true
+	get_window().gui_disable_input = true
+	get_tree().node_added.connect(_hold)
+	busy = true
+
+# 每盏灯都要跟周围的物件一一配对，全城几百盏一起亮会卡两秒。进树时先摁住，搭完再分批放开。
+# 只动渲染端，不碰节点的 visible，别处照常管灯。
+func _hold(n: Node) -> void:
+	pulse()
+	# 两千多块立体字都等到第一帧末尾才一起排版，在它们中间插着补帧
+	if n is Label3D:
+		_words += 1
+		if _words % 16 == 0: pulse.call_deferred()
+	if not n is Light3D: return
+	_lights.append(n)
+	RenderingServer.instance_set_visible(n.get_instance(), false)
+
+## 搭建时随手叫一下，没到时间就什么也不做
+static func tick() -> void:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id(): return
+	_done += 1
+	pulse()
+
+## 只看时间，不算进度
+static func pulse() -> void:
+	if not busy: return
+	var now := Time.get_ticks_usec()
+	if now - _last < STEP or _painting: return
+	_painting = true
+	_cover._paint((now - _last) / 1e6)
+	_painting = false
+	_last = Time.get_ticks_usec()
+
+func _paint(dt: float) -> void:
+	# 这时节点的重画都还排着队，直接改画布上的变换才会马上生效
+	_shown = maxf(_shown, lerpf(LOADED, 0.94, minf(1.0, _done / WORK)))
+	RenderingServer.canvas_item_set_transform(_fill.get_canvas_item(), Transform2D(0, Vector2(_shown, 1), 0, _fill.position))
+	DisplayServer.process_events()
+	RenderingServer.force_draw(true, dt)
+
+## 新场景已经在树上：先在幕后把头几帧的卡顿盖住，再淡出
+func lower() -> void:
+	var tree := get_tree()
+	var w := get_window()
+	await tree.process_frame
+	await tree.process_frame
+	tree.node_added.disconnect(_hold)
+	var batch := 4
+	var i := 0
+	while i < _lights.size():
+		var t := Time.get_ticks_usec()
+		for l in _lights.slice(i, i + batch):
+			if is_instance_valid(l) and l.is_inside_tree(): RenderingServer.instance_set_visible(l.get_instance(), l.is_visible_in_tree())
+		i += batch
+		_shown = maxf(_shown, lerpf(0.94, 1.0, minf(1.0, float(i) / _lights.size())))
+		_fill.scale.x = _shown
+		await tree.process_frame
+		batch = maxi(2, batch / 2) if Time.get_ticks_usec() - t > STEP * 1.5 else mini(batch * 2, 64)
+	busy = false
+	w.disable_3d = _three
+	for k in 4: await tree.process_frame
+	w.gui_disable_input = false
+	# 搭的时候切走了窗口，现在补上通知，该暂停就暂停
+	if not w.has_focus() and tree.current_scene: tree.current_scene.propagate_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var tw := create_tween()
+	tw.tween_property(get_child(0), "modulate:a", 0.0, 0.35)
+	await tw.finished
+	queue_free()
+
+## 没进成村：把东西原样还给封面
+func cancel(page: Control) -> void:
+	busy = false
+	get_tree().node_added.disconnect(_hold)
+	get_window().disable_3d = _three
+	get_window().gui_disable_input = false
+	_fill.queue_free()
+	for c in get_child(0).get_children(): c.reparent(page, false)
+	queue_free()

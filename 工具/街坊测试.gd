@@ -41,7 +41,7 @@ func run() -> void:
 	travel.arrange(true)
 	check(_crossing_covers(),"斑马线横跨双向车道")
 	travel.day_night.date = travel.day_night.day_of(2026,9,7)
-	for row in [["十九中","许晴",16.85],["附中","孟晴",17.4],["内大北门","苏晴",16.65],["光华小学","林晴",15.82]]:
+	for row in [["星河中学","许晴",16.85],["星河高级中学","孟晴",17.4],["星河大学北门","苏晴",16.65],["星河小学","林晴",15.82]]:
 		var school: String = row[0]
 		var student = life.get_node(row[1])
 		visit(school,7.5)
@@ -50,7 +50,7 @@ func run() -> void:
 		var before: Vector3 = student.position
 		visit(school,7.14)
 		var step: Vector3 = student.position-before
-		if school!="内大北门":
+		if school!="星河大学北门":
 			visit(school,8.25)
 			var seat: Vector3 = student.position
 			check(count("上课")==6 and count("讲课")==1 and student.seated and student.subject!="" and student.limbs[1].rotation.x>1.4,school+" 课堂")
@@ -60,12 +60,12 @@ func run() -> void:
 			check(student.position.is_equal_approx(seat) and student.activity=="上课",school+" 下午回到原位")
 		visit(school,row[2]+.3)
 		check(count("放学")==6,school+" 错峰放学")
-		var finish: float = 18 if school=="内大北门" else row[2]+.75
+		var finish: float = 18 if school=="星河大学北门" else row[2]+.75
 		visit(school,finish-.06)
 		before = student.position
 		visit(school,finish-.02)
 		check(step.dot(student.position-before)<0,school+" 放学反向")
-		if school!="内大北门":
+		if school!="星河大学北门":
 			var clear := true
 			for pupil in life.residents:
 				for event in pupil.schedule:
@@ -87,10 +87,10 @@ func run() -> void:
 	travel.day_night.date += 5
 	visit("新华广场",10.5)
 	check(count("办公")==0 and count("跑步")==30,"周六休息")
-	visit("光华小学",9)
+	visit("星河小学",9)
 	check(count("上课")==0,"周末停课")
 	travel.day_night.date = travel.day_night.day_of(2026,7,15)
-	visit("十九中",9)
+	visit("星河中学",9)
 	check(count("上课")==0,"暑假停课")
 	travel.day_night.date = travel.day_night.day_of(2026,9,7)
 	visit("附属医院",10)

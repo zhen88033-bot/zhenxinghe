@@ -64,28 +64,29 @@ func setup(world: Travel) -> void:
 	if travel.house:
 		var gate: Node3D = travel.house.get_node("家楼下")
 		shortcuts["城市的家"] = _city+flat(travel.house.transform*gate.position)
-	var school: Node3D = travel.city.get_node("呼和浩特市第十九中学")
-	shortcuts["十九中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
-	school = travel.city.get_node("内蒙古师范大学附属中学")
-	shortcuts["附中"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
-	_campus = travel.city.get_node("内蒙古大学南校区")
+	var school: Node3D = travel.city.get_node("星河中学")
+	shortcuts["星河中学"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
+	school = travel.city.get_node("星河高级中学")
+	shortcuts["星河高级中学"] = _city+flat(school.transform*(school.get_node("校门口") as Node3D).position)
+	_campus = travel.city.get_node("星河大学南校区")
 	_campus_origin = _city+flat(_campus.position)
-	shortcuts["内大北门"] = _campus_point(flat(_campus.get_node("北门").position))
+	shortcuts["星河大学北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
-	var primary: Node3D = travel.city.get_node("新城区光华小学")
-	places["光华小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
-	var garden: Node3D = travel.city.get_node("祥泰幼儿园")
-	places["祥泰幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
+	var primary: Node3D = travel.city.get_node("星河小学")
+	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
+	var garden: Node3D = travel.city.get_node("星河幼儿园")
+	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
-	var landmarks := {"内大东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
-		"内大图书馆":Vector2(-104,487),"内大体育馆":Vector2(276,379),"交通楼":Vector2(-60,646),
-		"艺术楼":Vector2(137,510),"创业楼":Vector2(-1018,77),"内大西院":Vector2(-396,175)}
+	var landmarks := {"星河大学东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
+		"星河大学图书馆":Vector2(-104,487),"星河大学体育馆":Vector2(276,379),"交通楼":Vector2(-60,646),
+		"艺术楼":Vector2(137,510),"创业楼":Vector2(-1018,77),"星河大学西院":Vector2(-396,175)}
 	for title in landmarks: places[title] = _campus_point(landmarks[title])
 	places["天隼起降点"] = flat(world.wild.get_node("天隼").position)
 	for station in Network.DATA.get_meta("stations"):
-		if places.has(station[0]): continue
-		places[station[0]] = _city+Vector2(station[1],station[2])
+		var title := Network.station_name(station[0])
+		if places.has(title): continue
+		places[title] = _city+Vector2(station[1],station[2])
 	shortcuts["呼和浩特东站"] = places["呼和浩特东站"]
 	var names: PackedStringArray = world.wild.get_meta("names")
 	var spots: PackedVector2Array = world.wild.get_meta("spots")

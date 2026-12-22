@@ -29,14 +29,14 @@ func setup(travel: Travel, flow) -> void:
 	var city := world.city
 	var base := city.transform
 	sites["新华广场"] = base*city.get_node("地标/新华广场").transform*Transform3D(Basis.IDENTITY,Vector3.UP*0.16)
-	var schools := ["呼和浩特市第十九中学","内蒙古师范大学附属中学","内蒙古大学南校区","新城区光华小学"]
+	var schools := ["星河中学","星河高级中学","星河大学南校区","星河小学"]
 	for index in schools.size():
 		var school: String = schools[index]
 		var node: Node3D = city.get_node(school)
 		var gate: Node3D = node.get_node("北门" if school.ends_with("南校区") else "校门口")
 		var at := base*node.transform*gate.transform
 		at.origin.y -= 0.17
-		_school(["十九中","附中","内大北门","光华小学"][index],at,index,(base*node.transform).affine_inverse()*at)
+		_school(["星河中学","星河高级中学","星河大学北门","星河小学"][index],at,index,(base*node.transform).affine_inverse()*at)
 	var home: Transform3D = base*world.house.transform*world.house.get_node("家楼下").transform
 	home.origin.y -= 0.04
 	sites["城市的家"] = home
@@ -75,7 +75,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 	sites[title] = at
 	var guard := _person(["周师傅","刘师傅","吴师傅","陈师傅"][index],"保安",701+index,"283750")
 	guard.plan(6,22,title,"看门",Vector2(4,-9))
-	# 教室局部 -X 是黑板。十九中北排初一七班、附中二层、光华一层二班。
+	# 教室局部 -X 是黑板。星河中学北排初一七班、星河高级中学二层、星河小学一层二班。
 	var room: Vector3 = [Vector3(7,1.51,-74.3),Vector3(209.5,3.695,80.3),Vector3.ZERO,Vector3(-23,.095,-15.3)][index]
 	var sign_x := -1.0 if index==1 else 1.0
 	var mid: float = [-5,-6.23,0,-5.35][index]
