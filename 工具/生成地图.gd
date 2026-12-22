@@ -58,7 +58,9 @@ func _initialize() -> void:
 	for r in hamlet.roads: road(r, Vector2.ZERO)
 	# 与市区生成器共用村北接线
 	road({p=_link(village), w=11, c=3},-village,true)
-	for r in town.roads: road(r,-village)
+	var joints := Joints.new(town.roads)
+	joints.level()
+	for r in joints.roads: road(r,-village)
 	for r in town.wild_roads: road(r,-village,true)
 	for s in segments:
 		var keys: Array = s[3].keys()

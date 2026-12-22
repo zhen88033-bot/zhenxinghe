@@ -1,0 +1,307 @@
+extends RefCounted
+## 高架和匝道怎么接：工具/市区.gd 造桥、工具/生成地图.gd 做路网都用这一份，桥面和车流的高度才对得上。
+##   level()  两条路的铺面还叠着的时候，把次要那条的高度接平到主要那条上，离开以后再缓缓回到原来的高度
+##   opens()  桥边这一点是不是落在别的路的车道里。是的话护栏要断开，不然就横在路中间
+##   foot()   桥墩落在这儿会不会戳进底下的路
+const CELL := 40.0
+const NEAR := 6.0     # 多远取一点
+const JOIN := 2.6     # 高差在这以内算接在一起；再高就是上下两层
+const WHOLE := 4.8    # 同一段重叠里最多差这么多，还能整段接平
+const APART := 3.5    # 上下两层至少隔这么高，底下才过得去人和车
+const DEEP := 0.25    # 叠进来的宽度占到自己路宽的几成，才算真的叠着
+const ROUND := 7.0    # 坡度转折处前后抹多长
+const STEEP := 0.18    # 最陡，约十度
+const GRADE := 0.035  # 接平以后按这个坡度回到原来的高度
+
+var roads: Array      # 和数据里的 roads 一样，p 是 [[x, z, 离地], …]
+var nodes := {}       # 路口点 -> {经过它的路: true}
+var cells := {}       # 小格 -> [[路, 起点, 终点, 起点高, 终点高, 半宽], …]
+
+func _init(list: Array) -> void:
+	roads = list
+	for i in roads.size():
+		_index(i)
+		for q in roads[i].p: nodes.get_or_add(_node(Vector2(q[0],q[1])),{})[i] = true
+
+func _node(p: Vector2) -> Vector2i: return Vector2i((p*5.0).round())
+
+func _index(i: int) -> void:
+	var r: Dictionary = roads[i]
+	for j in r.p.size()-1:
+		var a := Vector2(r.p[j][0],r.p[j][1])
+		var b := Vector2(r.p[j+1][0],r.p[j+1][1])
+		if a.distance_to(b)<0.05: continue
+		var s := [i,a,b,float(r.p[j][2]),float(r.p[j+1][2]),r.w/2.0]
+		var seen := {}
+		var n := ceili(a.distance_to(b)/15.0)
+		var reach: float = r.w/2.0+13.0
+		for k in n+1:
+			var p := a.lerp(b,float(k)/n)
+			for x in range(floori((p.x-reach)/CELL),floori((p.x+reach)/CELL)+1):
+				for y in range(floori((p.y-reach)/CELL),floori((p.y+reach)/CELL)+1):
+					var c := Vector2i(x,y)
+					if seen.has(c): continue
+					seen[c] = true
+					cells.get_or_add(c,[]).append(s)
+
+func _forget(i: int) -> void:
+	var r: Dictionary = roads[i]
+	var seen := {}
+	for j in r.p.size()-1:
+		var a := Vector2(r.p[j][0],r.p[j][1])
+		var b := Vector2(r.p[j+1][0],r.p[j+1][1])
+		var n := ceili(a.distance_to(b)/15.0)+1
+		var reach: float = r.w/2.0+13.0
+		for k in n+1:
+			var p := a.lerp(b,float(k)/n)
+			for x in range(floori((p.x-reach)/CELL),floori((p.x+reach)/CELL)+1):
+				for y in range(floori((p.y-reach)/CELL),floori((p.y+reach)/CELL)+1): seen[Vector2i(x,y)] = true
+	for c in seen:
+		if cells.has(c): cells[c] = cells[c].filter(func(s: Array) -> bool: return s[0]!=i)
+
+## p 落在哪些别的路上：路 -> [离中线多远, 那儿多高, 路的走向]。grow 是把路放宽多少
+func over(p: Vector2, me: int, grow := 0.0) -> Dictionary:
+	var r := {}
+	for s: Array in cells.get(Vector2i((p/CELL).floor()),[]):
+		if s[0]==me: continue
+		var ab: Vector2 = s[2]-s[1]
+		var t := clampf((p-s[1]).dot(ab)/ab.length_squared(),0.0,1.0)
+		var d := p.distance_to(s[1]+ab*t)
+		if d>s[5]+grow or (r.has(s[0]) and r[s[0]][0]<=d): continue
+		r[s[0]] = [d,lerpf(s[3],s[4],t),ab.normalized()]
+	return r
+
+func _high(i: int) -> bool:
+	for q in roads[i].p:
+		if q[2]>=0.3: return true
+	return false
+
+## 接平高度。roads 换成新的，原来的数据不动。返回动了几条路
+func level() -> int:
+	var order := []
+	for i in roads.size():
+		if _high(i): order.append(i)
+	# 等级高的、长的是主桥，匝道迁就主桥
+	var worth := {}
+	for i: int in order:
+		var l := 0.0
+		for j in roads[i].p.size()-1: l += Vector2(roads[i].p[j][0],roads[i].p[j][1]).distance_to(Vector2(roads[i].p[j+1][0],roads[i].p[j+1][1]))
+		worth[i] = l-roads[i].c*100000.0
+	order.sort_custom(func(a: int,b: int) -> bool: return a<b if worth[a]==worth[b] else worth[a]>worth[b])
+	var rank := {}  # 地面上的路不动，排在最前
+	for k in order.size(): rank[order[k]] = k+1
+	var changed := {}
+	roads = roads.duplicate()
+	for again in 5:
+		for i: int in order:
+			if _fit(i,rank): changed[i] = true
+	return changed.size()
+
+func _fit(i: int, rank: Dictionary) -> bool:
+	var r: Dictionary = roads[i]
+	var at := []     # [位置, 高, 走了多远, 是不是原来的点]
+	var along := 0.0
+	for j in r.p.size():
+		var b := Vector2(r.p[j][0],r.p[j][1])
+		if j>0:
+			var a := Vector2(r.p[j-1][0],r.p[j-1][1])
+			var l := a.distance_to(b)
+			var n := ceili(l/NEAR)
+			for k in range(1,n): at.append([a.lerp(b,float(k)/n),lerpf(r.p[j-1][2],r.p[j][2],float(k)/n),along+l*k/n,false])
+			along += l
+		at.append([b,float(r.p[j][2]),along,true])
+	var laps := {}   # 重叠着的路 -> {第几点: 高差}
+	for k in at.size():
+		var found := over(at[k][0],i,r.w/2.0-0.2)
+		for o: int in found:
+			if rank.get(o,0)>=rank[i]: continue
+			var gap: float = found[o][1]-at[k][1]
+			# 只是边上蹭着（匝道贴着辅路走）的不强拉，差得不多才顺手抹平
+			if roads[o].w/2.0+r.w/2.0-found[o][0]<r.w*DEEP and absf(gap)>1.0: continue
+			laps.get_or_add(o,{})[k] = gap
+	var picked := {} # 第几点 -> [那条路排第几, 高差]
+	for o: int in laps:
+		# 一段连着的重叠要么整段接平，要么是上下两层；高差太大接不平的，只接挨得近的那截
+		var lap: Dictionary = laps[o]
+		var ks := lap.keys()
+		var from := 0
+		for x in ks.size():
+			if x<ks.size()-1 and ks[x+1]-ks[x]<=2: continue
+			var least := INF
+			var most_gap := 0.0
+			var widest := 0.0
+			var joined := false
+			for y in range(from,x+1):
+				least = minf(least,absf(lap[ks[y]]))
+				most_gap = maxf(most_gap,absf(lap[ks[y]]))
+				if absf(lap[ks[y]])==most_gap: widest = lap[ks[y]]
+				if at[ks[y]][3] and absf(lap[ks[y]])<=JOIN and nodes.get(_node(at[ks[y]][0]),{}).has(o): joined = true
+			# 不相连、也从没挨近过的才是上下两层：隔开，别接平。同一平面上的左右两幅路不算
+			var apart := most_gap>2.9 and not joined and least>0.6
+			if least<=JOIN or apart:
+				for y in range(from,x+1):
+					var k: int = ks[y]
+					var up: float = lap[k]
+					if apart:
+						if up*signf(widest)>=APART: continue
+						up -= APART*signf(widest)
+					elif most_gap>WHOLE and absf(up)>JOIN: continue
+					var o_rank: int = rank.get(o,0)
+					if not picked.has(k) or o_rank<picked[k][0] or (o_rank==picked[k][0] and absf(up)<absf(picked[k][1])): picked[k] = [o_rank,up]
+			from = x+1
+	var pins := []   # [第几点, 要抬高多少]
+	var order := picked.keys()
+	order.sort()
+	for k in order: pins.append([k,picked[k][1]])
+	var most := 0.0
+	for q in pins: most = maxf(most,absf(q[1]))
+	if most<0.08: return false
+	var next := 0
+	var p := []
+	for k in at.size():
+		while next<pins.size() and pins[next][0]<k: next += 1
+		var up := 0.0
+		if next<pins.size() and pins[next][0]==k: up = pins[next][1]
+		else:
+			var s: float = at[k][2]
+			var u := _fade(pins[next-1][1],s-at[pins[next-1][0]][2]) if next>0 else 0.0
+			var v := _fade(pins[next][1],at[pins[next][0]][2]-s) if next<pins.size() else 0.0
+			up = u+v
+			if next>0 and next<pins.size():
+				# 两头离得近，来不及缓回去，就从这头直接连到那头
+				var from: float = at[pins[next-1][0]][2]
+				var gap: float = at[pins[next][0]][2]-from
+				if gap<_run(pins[next-1][1])+_run(pins[next][1]): up = lerpf(pins[next-1][1],pins[next][1],(s-from)/gap)
+		p.append([at[k][0].x,at[k][0].y,maxf(0.0,at[k][1]+up),at[k][3],at[k][2]])
+	_ease(p)
+	_forget(i)
+	var copy := r.duplicate()
+	copy.p = _thin(p)
+	roads[i] = copy
+	_index(i)
+	return true
+
+# 坡再陡也不超过 STEEP：往上、往下各包一层最陡的坡，取正中间，陡坎就摊成了坡
+func _ease(p: Array) -> void:
+	var lo := []
+	var hi := []
+	for q in p:
+		lo.append(q[2])
+		hi.append(q[2])
+	for k in range(1,p.size()):
+		var most: float = (p[k][4]-p[k-1][4])*STEEP
+		lo[k] = minf(lo[k],lo[k-1]+most)
+		hi[k] = maxf(hi[k],hi[k-1]-most)
+	for k in range(p.size()-2,-1,-1):
+		var most: float = (p[k+1][4]-p[k][4])*STEEP
+		lo[k] = minf(lo[k],lo[k+1]+most)
+		hi[k] = maxf(hi[k],hi[k+1]-most)
+	for k in p.size(): p[k][2] = (lo[k]+hi[k])/2.0
+	# 坡顶坡底抹圆，不然车会托底。两头和别的路接着，不动
+	for again in 2:
+		var soft := []
+		for k in p.size():
+			var room := minf(ROUND,minf(p[k][4]-p[0][4],p[-1][4]-p[k][4]))
+			var sum := 0.0
+			var n := 0
+			for m in 9:
+				sum += _height_at(p,k,p[k][4]+room*(m-4)/4.0)
+				n += 1
+			soft.append(sum/n)
+		for k in p.size(): p[k][2] = soft[k]
+
+func _height_at(p: Array, k: int, s: float) -> float:
+	while k>0 and p[k][4]>s: k -= 1
+	while k<p.size()-2 and p[k+1][4]<s: k += 1
+	var next: int = mini(k+1,p.size()-1)
+	if next==k: return p[k][2]
+	return lerpf(p[k][2],p[next][2],clampf((s-p[k][4])/maxf(0.01,p[next][4]-p[k][4]),0.0,1.0))
+
+func _run(up: float) -> float: return maxf(12.0,absf(up)/GRADE)
+func _fade(up: float, s: float) -> float: return up*maxf(0.0,1.0-s/_run(up))
+
+# 只留原来的点和坡度变了的点，路网不会碎成一截截
+func _thin(p: Array) -> Array:
+	var keep := {0:true,p.size()-1:true}
+	for k in p.size():
+		if p[k][3]: keep[k] = true
+	var ks := keep.keys()
+	ks.sort()
+	var todo := []
+	for k in ks.size()-1: todo.append([ks[k],ks[k+1]])
+	while not todo.is_empty():
+		var q: Array = todo.pop_back()
+		var worst := 0.04
+		var cut := -1
+		for k in range(q[0]+1,q[1]):
+			var f: float = (p[k][4]-p[q[0]][4])/(p[q[1]][4]-p[q[0]][4])
+			var off := absf(p[k][2]-lerpf(p[q[0]][2],p[q[1]][2],f))
+			if off>worst:
+				worst = off
+				cut = k
+		if cut<0: continue
+		keep[cut] = true
+		todo.append([q[0],cut])
+		todo.append([cut,q[1]])
+	ks = keep.keys()
+	ks.sort()
+	return ks.map(func(k: int) -> Array: return [p[k][0],p[k][1],snappedf(p[k][2],0.01)])
+
+## 第 me 条路的桥边 p，朝外是 out，桥面高 y：护栏会不会拦在别的路上
+func opens(p: Vector2, out: Vector2, y: float, me: int) -> bool:
+	var found := over(p,me,0.4)
+	for o: int in found:
+		var gap: float = found[o][1]-y
+		if gap>-_reach(out,found[o][2]) and gap<1.0: return true
+	return false
+
+# 桥边比邻路高多少以内还能收成坡：邻路横着穿过桥边时，坡顺着它的走向铺，可以高些
+func _reach(out: Vector2, way: Vector2) -> float: return 1.7 if absf(out.dot(way))>0.2 else 0.9
+
+## 桥边 a-b 比邻路高出一点时，往外（out）收一条缓坡，人和车才上得去。返回几个落在邻路上的坡脚：
+## [a 外侧, b 外侧, a 沿桥边往回, b 沿桥边往前]，每个是 [平面位置, 比桥面低多少]；不用收就是空的
+func brim(a: Vector2, b: Vector2, out: Vector2, y: float, me: int) -> Array:
+	var p := (a+b)/2.0
+	var low := false
+	var found := over(p,me,0.4)
+	for o: int in found:
+		var gap: float = y-found[o][1]
+		if gap>=0.02 and gap<=_reach(out,found[o][2])+0.05: low = true
+	if not low: return []
+	var foot_at := _fall(p,out,y,me)
+	if foot_at.is_empty(): return []
+	var r := [[a+out*foot_at[0],foot_at[1]],[b+out*foot_at[0],foot_at[1]]]
+	# 坡是横着斜下去的，顺着路开过来先碰到的是它的侧面，所以两头也要各斜下去一块
+	var way := (b-a).normalized()
+	for q: Array in [[a,-way],[b,way]]:
+		var side := _fall(q[0]+out*0.4,q[1],y,me)
+		r.append([] if side.is_empty() else [q[0]+q[1]*side[0],side[1]])
+	return r
+
+# 从 p 朝 way 走，在哪儿能用最缓的坡落到邻路上：[多远, 降多少]。邻路自己也有坡，按落脚那一点的路面算，坡脚才不会悬空
+func _fall(p: Vector2, way: Vector2, y: float, me: int) -> Array:
+	var best := []
+	var least := INF
+	var r := 0.5
+	while r<=14.0:
+		var drop := INF
+		var under := over(p+way*r,me)
+		for o: int in under:
+			var d: float = y-under[o][1]
+			if d>-0.3 and d<2.6: drop = minf(drop,d)
+		if drop==INF: break
+		var slope := (drop+0.03)/r
+		if slope<least-0.005:
+			least = slope
+			best = [r,drop+0.03]
+		if slope<=0.12: break
+		r += 0.5
+	return best if least>0.0 else []
+
+## 桥墩顶到 top，中心 p，横着伸出去 side：底下要是有路就不能立
+func foot(p: Vector2, side: Vector2, top: float, me: int) -> bool:
+	for k: float in [-1.0,-0.5,0.0,0.5,1.0]:
+		var found := over(p+side*k,me,1.4)
+		for o: int in found:
+			if found[o][1]<top: return false
+	return true
