@@ -250,11 +250,20 @@ func _sign(root: Node3D, x: float, edge: float, p: Vector2, d: Vector2) -> void:
 func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
 	var key: String = Models.SHOPS[index%Models.SHOPS.size()]
 	var shop := _put(parent,key,pos,yaw)
-	_label(shop,key,Vector3(0,3.2,-0.39),0.72)
+	_label(shop,key,Vector3(0,3.21,-0.385),0.66)
 	# 吃食铺子门口撑一把遮阳伞，摆两只凳子。
-	if key in ["青城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.3))
-	_label(shop,"营业中",Vector3(2.2,1.5,-0.19),0.28)
-	_label(shop,"今日特惠",Vector3(-2.2,1.5,-0.19),0.23)
+	if key in ["青城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.75))
+	_label(shop,"营业中",Vector3(2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.26)
+	_label(shop,"今日特惠",Vector3(-2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.21)
+	# 橱窗挑在人行道上，得能挡住人；中间的门口留空。
+	var body := StaticBody3D.new()
+	for side in [-1,1]:
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(2.5,2.7,Models.WINDOW_DEPTH)
+		shape.position = Vector3(side*2.24,1.35,-Models.WINDOW_DEPTH/2)
+		body.add_child(shape)
+	shop.add_child(body)
 
 func _frontage(root: Node3D, p: Vector2, d: Vector2, mid: float, edge: float, choice: int, seed_id: int, near: Array[int]) -> void:
 	var city: City = flow.world.city

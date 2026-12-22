@@ -1,5 +1,6 @@
 extends "res://脚本/附中场馆.gd"
 ## 大学西街校区，原点为 OSM way 1133683992 西北角。+X 沿街向东，+Z 进校。
+const Trees := preload("res://脚本/树木.gd")
 var hands: Array[Node3D] = []
 @onready var day: DayNight = get_node("../../昼夜")
 
@@ -226,8 +227,9 @@ func _sports(s: Shaper) -> void:
 
 func _tree(s: Shaper, x: float, z: float) -> void:
 	var h := s.rnd(5,9)
-	s.solid_box(x-0.17,0,z-0.17,x+0.17,h*0.71,z+0.17,Shaper.WOOD,Shaper.C.wood_dark)
-	s.ell(Vector3(x,h*0.77,z),Vector3(2.4,h*0.42,2.4),9,6,Shaper.PLAIN,s.vary(GRASS,0.15),0.15)
+	s.col(x-0.2,0,z-0.2,x+0.2,3,z+0.2)
+	var wide := s.rnd(0.95,1.2)
+	Trees.plant(self,s.xf*Transform3D(Basis(Vector3.UP,s.rnd(0,TAU)).scaled(Vector3(wide,h*0.158,wide)),Vector3(x,0,z)))
 
 func _garden(s: Shaper) -> void:
 	s.box(164,0,188,277,0.09,226,Shaper.PLAIN,GRASS)

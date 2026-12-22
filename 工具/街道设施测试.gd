@@ -16,9 +16,12 @@ func run() -> void:
 	flow._physics_process(0.01)
 	travel.city.follow(travel.player.global_position)
 	var details = travel.city._details
+	var swapped := []  # 换成近景的树：[批量, 第几个, 原来的位置]
 	if DisplayServer.get_name()!="headless":
-		check(details.meshes.has("压顶") and details.meshes.has("灯座"),"楼房和路灯近景")
-		check(details.meshes.has("枝叶0") or details.meshes.has("枝叶1"),"树冠近景")
+		check(details.meshes.has("檐口") and details.meshes.has("灯座"),"楼房和路灯近景")
+		check(not details._hidden.is_empty(),"树冠近景")
+		for list in details._hidden.values():
+			for q in list: swapped.append([q[0],q[1],q[2]])
 	check(streets.lights.size()>=4,"新华广场路口信号 %d" % streets.lights.size())
 	if not streets.lights.is_empty():
 		var e: int = streets.lights.keys()[0]
@@ -82,6 +85,7 @@ func run() -> void:
 	travel.player.global_position = before
 	flow._physics_process(0.05)
 	check(details.live.is_empty() and details.cells.is_empty(),"离城回收近景")
+	check(details._hidden.is_empty() and swapped.all(func(q: Array) -> bool: return q[0].get_instance_transform(q[1]).is_equal_approx(q[2])),"远处的树还回去 %d" % swapped.size())
 	check(streets.active.is_empty() and streets.lights.is_empty(),"离城卸载")
 	await process_frame
 	unload_current_scene()

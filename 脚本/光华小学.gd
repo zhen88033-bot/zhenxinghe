@@ -6,6 +6,7 @@ extends "res://脚本/校园.gd"
 const RED := Color("b57768")
 const TURF := Color("597956")
 const EDGE := Color("315565")
+const Trees := preload("res://脚本/树木.gd")
 
 func contains_local(p: Vector3) -> bool:
 	if p.y < -1 or p.y > 21: return false
@@ -147,10 +148,9 @@ func _name_room(block: Node3D, at: Vector3, title: String, level: int, slot: int
 	_label(block,at+Vector3(0,2.12,0.14),words,0.15)
 
 func _tree(s: Shaper, x: float, z: float) -> void:
-	s.solid_box(x-0.17,0,z-0.17,x+0.17,4.5,z+0.17,Shaper.WOOD,Color("745540"))
-	for i in 4:
-		var at := Vector3(x+1.3*cos(i*1.57),s.rnd(4.4,6.4),z+1.3*sin(i*1.57))
-		s.ell(at,Vector3(2.4,2.9,2.4),9,6,Shaper.LEAF,Color("406d40").lightened(i*0.045))
+	s.col(x-0.2,0,z-0.2,x+0.2,3,z+0.2)
+	var size := s.rnd(1.12,1.34)
+	Trees.plant(self,s.xf*Transform3D(Basis(Vector3.UP,s.rnd(0,TAU)).scaled(Vector3.ONE*size),Vector3(x,0,z)))
 
 func _flag_stars(s: Shaper) -> void:
 	for i in 5:
