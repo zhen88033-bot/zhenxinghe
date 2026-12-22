@@ -42,6 +42,13 @@ func run() -> void:
 	var city_dawn := current_scene.get_node("市区/广场破晓") as DawnJet
 	var trike := current_scene.get_node("东院/大门/三轮车") as Trike
 	check(trike.wheels.size() == 3 and is_equal_approx(trike.front, Trike.FRONT), "三轮车轴距")
+	# 这里只测车本身，先把街清空，免得撞上路过的人车；碰撞另有 碰撞测试.gd
+	var flow = travel.get_node("街上")
+	flow.set_physics_process(false)
+	for a in flow.cars + flow.riders + flow.people:
+		flow._drop(a)
+		if a.shell: a.shell.collision_layer = 0
+	for person in flow.neighborhood.residents: person.retire()
 	p.set_physics_process(false)
 	for v: DriveVehicle in [car, sport, comet, solar, dawn, city_car, city_sport, city_comet, city_solar, city_dawn]:
 		if v in [city_car, city_sport, city_comet, city_solar, city_dawn]:
