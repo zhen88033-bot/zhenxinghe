@@ -6,7 +6,7 @@ const DARK := Color("3d464d")
 const ALU := Color("c4c8ca")
 const WHITE := Color("e6e4dc")
 const STEEL := Color("9aa0a4")
-const SIZE := {"窗":Vector2(2.04,1.51),"窗简":Vector2(2.04,1.51),"窗窄":Vector2(0.95,1.51),"防盗网":Vector2(2.04,1.51),"底层大窗":Vector2(3.2,1.62),
+const SIZE := {"窗":Vector2(2.04,1.51),"窗简":Vector2(2.04,1.51),"窗窄":Vector2(0.95,1.51),"防盗网":Vector2(2.04,1.51),"底层大窗":Vector2(3.2,1.62),"大窗":Vector2(3.2,1.62),
 	"阳台":Vector2(3.4,2.9),"阳台简":Vector2(3.4,2.9),"铺面":Vector2(4.2,3.6)}
 const BAY := 1.1       # 封阳台挑出去多少，与 楼房.gdshader 一致
 const SHOPFRONTS := 4  # 铺面有几种
@@ -27,6 +27,7 @@ func model(key: String) -> Mesh:
 			_b(s,-1.1,0.755,0,1.1,0.84,0.1,Shaper.CONCRETE,TRIM)
 			for x in [-1.02,-0.02,0.98]: _b(s,x,-0.755,0,x+0.045,0.755,0.05,Shaper.GLOSS,ALU)
 		"防盗网": _grille(s,2.2,1.62,0.42)
+		"大窗": _window(s,3.2,1.62,true)
 		"底层大窗":
 			_window(s,3.2,1.62,true)
 			_grille(s,3.24,1.66,0.3)

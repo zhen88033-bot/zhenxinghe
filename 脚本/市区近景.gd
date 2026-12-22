@@ -96,12 +96,17 @@ func _silhouettes(city: Node3D,pos: Vector3) -> void:
 
 # 单位方块拼的楼体，每个部件的位置由 楼房.gdshader 的 massing() 按楼的大小算
 func _mass() -> Mesh:
-	if meshes.has("楼体"): return meshes["楼体"]
+	if not meshes.has("楼体"): meshes["楼体"] = mass_mesh(func(_part_id: int,_n: int) -> bool: return true)
+	return meshes["楼体"]
+
+## keep(部件编号, 第几个) 说哪些要画；能走进去的那栋楼自己有墙，只借用屋顶和别人家的阳台
+func mass_mesh(keep: Callable) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := [[Vector3.BACK,Vector3.RIGHT],[Vector3.FORWARD,Vector3.LEFT],[Vector3.RIGHT,Vector3.FORWARD],[Vector3.LEFT,Vector3.BACK],[Vector3.UP,Vector3.RIGHT],[Vector3.DOWN,Vector3.RIGHT]]
 	for q in [[0,1],[1,4],[2,12],[3,3],[4,4],[5,4],[6,2],[7,1]]:
 		for n in q[1]:
+			if not keep.call(q[0],n): continue
 			for f in faces.size():
 				if q[0]==0 and f==5 or q[0] in [3,4,7] and f==5: continue
 				if q[0] in [2,6] and f==(1 if n%2==0 else 0): continue
@@ -121,8 +126,7 @@ func _mass() -> Mesh:
 				for c: Vector2 in [Vector2.ZERO,b,a]: _corner(st,Vector3(c.x,0.5 if c!=Vector2.ZERO else 0.62,c.y),Vector3.UP,0,4,n)
 	st.index()
 	st.set_material(load("res://资源/楼房.tres"))
-	meshes["楼体"] = st.commit()
-	return meshes["楼体"]
+	return st.commit()
 
 func _corner(st: SurfaceTool,p: Vector3,normal: Vector3,u: float,part: int,n: int) -> void:
 	st.set_normal(normal)
@@ -145,7 +149,7 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 		var t: Transform3D = item[1]
 		t.origin -= root.position
 		match item[0]:
-			"楼": _facade(root,batches,t,item[2])
+			"楼": _facade(batches,t,item[2],root)
 			"平房": _cottage(batches,t)
 			"路灯":
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
@@ -195,7 +199,8 @@ func _fit(groups: Dictionary,t: Transform3D,key: String,p: Vector3,w: float,h: f
 func _dice(a: int,b: int) -> float:
 	return (hash(Vector2i(a,b))&0xffff)/65536.0
 
-func _facade(root: Node3D,groups: Dictionary,t: Transform3D,data: Color) -> void:
+## flush 里的开间（从 -X 那头数）不挑封阳台、不装防盗网和假单元门：真能住人的几间窗外不能挡着
+func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,flush: Array = []) -> void:
 	# 与楼房.gdshader 的开间、层高及封阳台序号同步。局部 +Z 朝外。
 	var kind := roundi(data.r)
 	if kind not in [0,1,2,6] or data.g<1: return
@@ -221,7 +226,7 @@ func _facade(root: Node3D,groups: Dictionary,t: Transform3D,data: Color) -> void
 		if kind==2:
 			for i in cols:
 				_fit(groups,face,"铺面%d"%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
-			if side==2: _names(root,face,cols,w,fh,seed_id)
+			if side==2 and root: _names(root,face,cols,w,fh,seed_id)
 		elif side%2==0:
 			for x: float in [-width/2+0.18,width/2-0.18]:
 				_part(groups,face,"水管",Vector3(x,0.1,0),Vector3(1,size.y-0.6,1))
@@ -232,6 +237,7 @@ func _facade(root: Node3D,groups: Dictionary,t: Transform3D,data: Color) -> void
 			var x := (i+0.5)*w-width/2
 			var index := cols-1-i if side==2 else i  # 背面从另一头数，和着色器对上
 			var balcony := kind==0 and side%2==0 and (index+floori(data.b*7))%3==0
+			var plain := index in flush and side%2==0
 			var middle := floori((cols-3)*0.5)
 			var wing := kind==6 and side%2==0 and floors>=3 and cols>=8 and index>=middle and index<middle+3
 			for f in floors:
@@ -239,12 +245,13 @@ func _facade(root: Node3D,groups: Dictionary,t: Transform3D,data: Color) -> void
 				var y := f*fh
 				var luck := _dice(seed_id+side*97+i,f)
 				if balcony:
-					if f==0 or floors<3: _fit(groups,face,"底层大窗",Vector3(x,y+fh*0.62,0),w*0.94,fh*0.56)
+					if plain: _fit(groups,face,"大窗",Vector3(x,y+fh*0.62,0),w*0.94,fh*0.56)
+					elif f==0 or floors<3: _fit(groups,face,"底层大窗",Vector3(x,y+fh*0.62,0),w*0.94,fh*0.56)
 					else:
 						_fit(groups,face,"阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
 						if luck<0.16 and f<8: _part(groups,face,"晾衣",Vector3(x,y+0.86,Parts.BAY+0.05))
 					continue
-				if kind==0 and side==2 and f==0 and (index+floori(data.b*7))%6==1:
+				if kind==0 and side==2 and f==0 and not plain and (index+floori(data.b*7))%6==1:
 					_part(groups,face,"单元门",Vector3(x,0,0))
 					continue
 				var out := 1.4 if wing and f>0 else 0.0
@@ -253,7 +260,7 @@ func _facade(root: Node3D,groups: Dictionary,t: Transform3D,data: Color) -> void
 					_fit(groups,face,"窗窄",Vector3((i+0.48)*w-width/2 if width==size.z else x,at.y,0),w*0.28,fh*0.52)
 					continue
 				_fit(groups,face,"窗" if f<8 else "窗简",at,w*0.6,fh*0.52)
-				if kind==0 and f<4 and luck<(0.75 if f==0 else 0.3): _fit(groups,face,"防盗网",at,w*0.6,fh*0.52)
+				if kind==0 and f<4 and not plain and luck<(0.75 if f==0 else 0.3): _fit(groups,face,"防盗网",at,w*0.6,fh*0.52)
 				if kind==0 and f<12 and luck>0.45: _part(groups,face,"空调",Vector3(x+w*0.44,y+fh*0.24,0))
 	_roof(groups,t.orthonormalized(),size,kind,floors,seed_id)
 

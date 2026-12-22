@@ -117,6 +117,7 @@ func box_at(p: Vector2) -> Array:
 func open_building(p: Vector2, front: Transform3D, clear: Vector2) -> Dictionary:
 	var at := box_at(p)
 	if at.is_empty(): return {}
+	_details.reset()  # 先把换成近景的树还回来，记下的才是真位置
 	var b: PackedFloat32Array = boxes[at[0]]
 	var r := {at = at, half = Vector2(b[at[1] + 2], b[at[1] + 3]), hidden = [], color = Color("c9b79a"), data = Color(0, 2.9, 0.4, 0.45), found = false}
 	var back := front.affine_inverse()
@@ -139,14 +140,13 @@ func open_building(p: Vector2, front: Transform3D, clear: Vector2) -> Dictionary
 				r.hidden.append([mm, i, t])
 				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
 	_set_half(at, Vector2.ZERO)
-	_details.reset()
 	return r
 
 func close_building(r: Dictionary) -> void:
 	if r.is_empty(): return
+	_details.reset()
 	for q in r.hidden: q[0].set_instance_transform(q[1], q[2])
 	_set_half(r.at, r.half)
-	_details.reset()
 
 # 半宽改成 0 就不挡人；不删数，别的楼的序号才不会错开
 func _set_half(at: Array, half: Vector2) -> void:
