@@ -176,7 +176,7 @@ func run() -> void:
 	for a in flow.people:
 		if not a.visible: continue
 		var n = a.neighbor
-		check(n.title!="" and n.activity!="" and n.collision_layer==2 and not ids.has(n.identity),"路人 "+n.prompt())
+		check(n.title!="" and n.activity!="" and n.collision_layer==2|DriveVehicle.CROWD_MASK and not ids.has(n.identity),"路人 "+n.prompt())
 		ids[n.identity] = n.title
 		if not a.lead and met==null: met = a
 	if met:
