@@ -18,7 +18,7 @@ const WHEELS := [-1.75, 2.55]
 const R := 0.42
 static var _bus: ArrayMesh
 static var _leaf: ArrayMesh
-static var _cabin: ArrayMesh
+static var _cabin := {}      # 车漆颜色 -> 车厢
 
 static func bus() -> ArrayMesh:
 	if _bus: return _bus
@@ -139,7 +139,7 @@ static func leaf() -> ArrayMesh:
 
 ## 爸妈车里头：坐在后排右边往前看。尺寸照着街车「越野」的外壳
 static func cabin(paint: Color) -> ArrayMesh:
-	if _cabin: return _cabin
+	if _cabin.has(paint): return _cabin[paint]
 	var s := Shaper.new(313)
 	var hide := Color("8d6a4c")
 	var ink := Color("22262b")
@@ -196,5 +196,5 @@ static func cabin(paint: Color) -> ArrayMesh:
 	for x: float in [-.42, .42]: s.box(x - .13, .6, .02, x + .13, .74, .12, Shaper.PAINT, hide)
 	s.pop()
 	s.box(-.76, .6, 1.4, .76, 1.08, 2.15, Shaper.PAINT, ink)
-	_cabin = s.mesh()
-	return _cabin
+	_cabin[paint] = s.mesh()
+	return _cabin[paint]

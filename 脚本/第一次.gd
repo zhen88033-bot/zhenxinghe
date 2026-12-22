@@ -83,6 +83,7 @@ func _exit_tree() -> void:
 func aim() -> Node3D:
 	var toy: Node3D = hands.nearest()
 	if toy: return toy
+	if nurse.trip.aim(): return nurse.trip.aim()
 	return _grip if offer() else null
 
 # ───────── 每一帧 ─────────
@@ -423,11 +424,13 @@ func _drowse(dt: float) -> void:
 	if _asleep: return
 	var n: Array = player.life.data.needs
 	var cosy: bool = nurse.in_crib() and mode == "" or player.held and nurse.steps and nurse.steps[0][0] in ["歇", "哄"]
-	var tired: bool = _night() or n[3] < 40
+	var riding: bool = nurse.trip.drowsy()
+	cosy = cosy or riding
+	var tired: bool = _night() or n[3] < 40 or riding
 	var awake: bool = hands._spin.length() > .04 or [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT].any(func(k): return player._key(k) > 0)
 	if life.years() < 1.5 and cosy and tired and not awake and not life._busy and minf(minf(n[1], n[2]), n[4]) > nurse.LOW: _still += dt
 	else: _still = maxf(0, _still - dt * 8)
-	if _still > 2.5: nurse._say("眼皮越来越沉……%s" % ("睡着了，醒来就又长大一截。不想睡就动一动" if _night() else "动一动就能醒着"), 40, 5)
+	if _still > 2.5: nurse._say("眼皮越来越沉……%s" % ("睡一觉，睁眼就快到家了。想看窗外就动一动" if riding else "睡着了，醒来就又长大一截。不想睡就动一动" if _night() else "动一动就能醒着"), 40, 5)
 	lids = smoothstep(4.0, 10.0, _still)
 	_draw_lids()
 	if _still > 11.0: _sleep()
@@ -442,6 +445,15 @@ func _draw_lids() -> void:
 func _sleep() -> void:
 	_asleep = true
 	_still = 0.0
+	if nurse.trip.drowsy():   # 回家路上睡着了：眼睛闭一会儿，睁开快到了
+		nurse.trip.nap()
+		await get_tree().create_timer(.8, false).timeout
+		while is_instance_valid(self) and lids > .01:
+			lids = move_toward(lids, 0, get_process_delta_time() * .9)
+			_draw_lids()
+			await get_tree().process_frame
+		_asleep = false
+		return
 	var grow := _night()
 	var life_ = life
 	if grow: await life_.pass_days(true)

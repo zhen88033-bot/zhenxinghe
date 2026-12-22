@@ -53,7 +53,6 @@ func cradle(what: String) -> void:
 	st.last = world.day_night.date - 1
 	st.home = Place.pick(world.city, st)
 	ui.player.life.data.story = st
-	life.hospital.dress(st)
 	life._restored()
 	await world.go(true, world.birth_home.entry)
 	for i in 30: await physics_frame

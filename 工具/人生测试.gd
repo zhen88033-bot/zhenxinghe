@@ -379,19 +379,22 @@ func run() -> void:
 	p = ui.player
 	life = ui.life_story
 	await frames(30)
-	var seen_ward := false
 	for i in 400:
-		var ward: Node3D = life.hospital.birth
-		if ward and p.locked and p.global_position.distance_to(ward.global_position)<.1:
-			if not seen_ward and ui.travel._curtain.modulate.a<.05:
-				seen_ward = true
-				await shot("产房")
 		if life.active() and not p.locked: break
 		await physics_frame
 	await frames(60)
-	check(seen_ward, "出生时在附属医院产房看到病床")
+	var trip = life.household.nurse.trip
 	check(life.active(), "开始一生")
-	check(ui.travel.in_city and life.at_home(),"从产房自动出院回家")
+	check(p.global_position.distance_to(life.hospital.birth.global_position) < .4 and trip.stage == "产房" and trip._list.all(func(q): return q.actor.visible), "出生时躺在附属医院产房，家里人守着")
+	await shot("产房")
+	# 抱着出院、坐车回家在 婴儿出门测试.gd 里细测；这里从面板直接回家
+	while ui.travel._busy: await physics_frame
+	life.go_home()
+	for i in 400:
+		if life.at_home() and not p.locked: break
+		await physics_frame
+	await frames(30)
+	check(ui.travel.in_city and life.at_home() and trip.stage == "","面板里能直接回家")
 	await frames(330)
 	check(not life.opened and not paused,"出院后自由探索，不自动播放")
 	check(p.baby != null and p.lying and p._cam_y < .3 and life.household.nurse.in_crib(),"刚出生躺在摇篮里，用婴儿模型")
@@ -816,14 +819,12 @@ func run() -> void:
 	check(life.page == "回顾" and life.opened, "一生回顾")
 	await shot("一生回顾")
 	life.run("投胎")
-	seen_ward = false
 	for i in 400:
-		if p.locked and p.global_position.distance_to(life.hospital.birth.global_position)<.1: seen_ward = true
 		if life.active() and life.s.alive and not p.locked: break
 		await physics_frame
 	await frames(90)
-	check(seen_ward,"重新投胎也经过产房")
-	check(life.s.alive and life.stage() == "婴儿" and life.at_home(), "重新投胎")
+	check(p.global_position.distance_to(life.hospital.birth.global_position) < .4,"重新投胎也从产房开始")
+	check(life.s.alive and life.stage() == "婴儿", "重新投胎")
 	check(not life.s.home.is_empty() and ui.travel.birth_home.info.home == life.s.home, "家落在城里已有的楼里")  # 细测在 住宅测试.gd
 	unload_current_scene()
 	await frames(5)
