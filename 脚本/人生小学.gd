@@ -230,7 +230,7 @@ func participate(room) -> bool:
 			room._tell("打了满满一勺土豆炖牛肉，和同桌一起吃午饭。")
 	return true
 
-# 坐标和街上.gd 一致。取学校附近有倒计时信号灯的平面路口，斑马线中心距路口 11 米。
+# 坐标和街上.gd 一致。取学校附近有红绿灯的路口，斑马线的位置由 路口.gd 给出。
 func crossing(flow, gate: Vector2) -> int:
 	var tile := Vector2i((gate/Network.TILE).floor())
 	var best := -1
@@ -245,9 +245,12 @@ func crossing(flow, gate: Vector2) -> int:
 					if not flow._allowed(e,false): continue
 					var end: Vector2 = flow._start(e^1)
 					var length: float = flow._start(e).distance_to(end)
-					if length<30 or length>260 or not flow.streets._junction(flow.net.edges[e^1]): continue
-					var delta: Vector2 = gate-(end-flow._direction(e)*11)
-					if absf(delta.dot(flow._direction(e).orthogonal()))<flow.net.widths[i]/2+2: continue
+					if length>260: continue
+					if end.distance_to(gate)>distance+60: continue
+					var stripes: Dictionary = flow.cross.crosswalk(e)
+					if stripes.is_empty(): continue
+					var delta: Vector2 = gate-stripes.center
+					if absf(delta.dot(stripes.across))<stripes.half+2: continue
 					if delta.length()<distance:
 						distance = delta.length()
 						best = e
@@ -266,10 +269,10 @@ func walk(d: Dictionary) -> void:
 		life.close()
 		life.classroom.guide()
 		return
-	var dir: Vector2 = flow._direction(e)
-	var center: Vector2 = flow._start(e^1)-dir*11
-	var across := dir.orthogonal()*signf((gate-center).dot(dir.orthogonal()))
-	var start: Vector2 = center-across*(flow.net.widths[e>>1]*0.5+1.6)-flow.streets.base
+	var stripes: Dictionary = flow.cross.crosswalk(e)
+	var center: Vector2 = stripes.center
+	var across: Vector2 = stripes.across*signf((gate-center).dot(stripes.across))
+	var start: Vector2 = center-across*(stripes.half+1.6)-flow.streets.base
 	var marker := Marker3D.new()
 	life.world.city.add_child(marker)
 	marker.position = Vector3(start.x,0.35,start.y)
@@ -286,22 +289,22 @@ func check_walk(d: Dictionary) -> void:
 	var flow = life.world.get_node("街上")
 	var e: int = d.edge
 	if not flow.streets.lights.has(e): return
-	var dir: Vector2 = flow._direction(e)
-	var center: Vector2 = flow._start(e^1)-dir*11
-	var across := dir.orthogonal()*signf((gate_pos(flow)-center).dot(dir.orthogonal()))
+	var stripes: Dictionary = flow.cross.crosswalk(e)
+	var center: Vector2 = stripes.center
+	var dir: Vector2 = stripes.arm.axis
+	var across: Vector2 = stripes.across*signf((gate_pos(flow)-center).dot(stripes.across))
 	var p: Vector3 = life.world.where()
 	var delta := Vector2(p.x,p.z)-center
-	var half: float = flow.net.widths[e>>1]*0.5
+	var half: float = stripes.half
 	var side := delta.dot(across)
-	var phase: int = flow.streets.phase(flow.streets.lights[e].axis)
-	var clear := phase >= 26 and phase < 43
-	for car in flow.cars:
+	var clear: bool = flow.cross.walk_light(stripes.j,stripes.arm)[0] == 0
+	for car in flow.cars+flow.riders:
 		if not car.visible: continue
 		var offset := Vector2(car.position.x,car.position.z)-center
 		if absf(offset.dot(across)) < half+0.5 and absf(offset.dot(dir)) < car.half+1.8+car.speed*0.6:
 			clear = false
 			break
-	var on_stripes := absf(delta.dot(dir)) <= 1.8
+	var on_stripes := absf(delta.dot(dir)) <= 2.0
 	if side >= half:
 		d.edge = -1
 		if "过街" in d.done and "冒险" not in d.done:

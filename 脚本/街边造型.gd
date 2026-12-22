@@ -65,13 +65,9 @@ func model(key: String) -> Mesh:
 			s.box(-0.055,0,0,0.055,3.5,0.11,METAL,Shaper.C.alu)
 			s.box(-1.94,2.36,-0.1,1.94,3.6,0,METAL,WHITE)
 			s.box(-1.89,2.41,-0.12,1.89,3.55,-0.1,METAL,BLUE)
-		"信号":
-			s.box(-0.09,0,-0.09,0.09,6.3,0.09,METAL,Shaper.C.steel)
-			s.box(-0.08,6.1,-4.8,0.08,6.27,0,METAL,Shaper.C.alu)
-			s.box(-0.22,5.24,-4.83,0.05,6.13,-2.11,METAL,DARK)
-			for i in 3:
-				var p := Vector3(-0.22,5.68,-4.52+i*0.49)
-				s.tube(p,p-Vector3.RIGHT*0.04,0.2,0.2,18,METAL,Color("101319"),true)
+		"信号大","信号小": _gantry(s,key=="信号大")
+		"人行灯": _walk_signal(s)
+		"单车标": _bike_mark(s)
 		"停车位":
 			for z in [-1.14,1.14]: s.box(-3,0,z-0.045,3,0.02,z+0.045,Shaper.PLAIN,WHITE)
 			for x in [-3,3]: s.box(x-0.045,0,-1.14,x+0.045,0.02,1.14,Shaper.PLAIN,WHITE)
@@ -217,6 +213,113 @@ func _pavilion(s: Shaper) -> void:
 	s.tube(Vector3(4.6,3.85,3.3),Vector3(4.6,4.75,3.3),0.17,0.17,14,Shaper.CHROME,Shaper.C.alu)
 	s.lathe(Vector3(4.6,4.75,3.3),[[0.18,0],[0.33,0.06],[0.33,0.14],[0.01,0.36]],14,Shaper.CHROME,Shaper.C.alu)
 
+# 悬臂红绿灯，正面朝 -Z 对着来车，立柱在来车的右手边，横臂往 +X 伸到车道上方。
+# 大路口两组灯：左转箭头和直行圆灯；小路口一组。亮着的那一盏由 街道设施.gd 另外贴上去。
+const HEADS := {"信号大":[6.3,4.3],"信号小":[3.5]}
+const TIMER := {"信号大":2.75,"信号小":1.95}
+const HEAD_Y := 5.95
+
+func _gantry(s: Shaper, large: bool) -> void:
+	var key := "信号大" if large else "信号小"
+	var paint := Color("aeb6ba")
+	var tip: float = HEADS[key][0]+0.9
+	s.tube(Vector3.ZERO,Vector3.UP*0.05,0.3,0.3,20,METAL,Shaper.C.steel,true)
+	for i in 6:
+		var o := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/6)*0.235
+		s.tube(o+Vector3.UP*0.05,o+Vector3.UP*0.11,0.025,0.025,6,METAL,DARK,true)
+	s.tube(Vector3.UP*0.05,Vector3.UP*6.75,0.15,0.105,18,METAL,paint,true)
+	s.ell(Vector3.UP*6.75,Vector3(0.12,0.06,0.12),14,5,METAL,paint)
+	s.box(-0.09,1.0,-0.17,0.09,1.42,-0.12,METAL,Shaper.C.steel)
+	var arm := []
+	for i in 9:
+		var t := i/8.0
+		arm.append(Vector3(tip*t,6.22+0.36*sin(t*PI/2),0))
+	for i in 8: s.tube(arm[i],arm[i+1],lerpf(0.095,0.05,i/8.0),lerpf(0.095,0.05,(i+1)/8.0),14,METAL,paint,i==7)
+	s.tube(Vector3(0,6.05,0),Vector3(0,6.4,0),0.17,0.17,16,METAL,Shaper.C.steel,true)
+	for x: float in HEADS[key]:
+		s.box(x-0.8,HEAD_Y-0.27,-0.11,x+0.8,HEAD_Y+0.27,0.09,METAL,DARK)
+		s.box(x-0.86,HEAD_Y-0.33,0.08,x+0.86,HEAD_Y+0.33,0.1,METAL,Color("151b20"))
+		for d: float in [-0.5,0.5]: s.box(x+d-0.03,HEAD_Y+0.25,-0.03,x+d+0.03,6.62,0.03,METAL,Shaper.C.steel)
+		for i in 3:
+			var c := Vector3(x+0.5-i*0.5,HEAD_Y,-0.11)
+			s.tube(c,c+Vector3.FORWARD*0.012,0.19,0.19,22,METAL,Color("0b0f12"),true)
+			_visor(s,c,0.205,0.2)
+	var t: float = TIMER[key]
+	s.box(t-0.42,HEAD_Y-0.3,-0.11,t+0.42,HEAD_Y+0.3,0.09,METAL,DARK)
+	s.box(t-0.37,HEAD_Y-0.25,-0.118,t+0.37,HEAD_Y+0.25,-0.11,METAL,Color("0b0f12"))
+	for d: float in [-0.25,0.25]: s.box(t+d-0.03,HEAD_Y+0.28,-0.03,t+d+0.03,6.5,0.03,METAL,Shaper.C.steel)
+
+# 灯罩上半圈的遮阳檐
+func _visor(s: Shaper, c: Vector3, r: float, depth: float) -> void:
+	var n := 14
+	for i in n:
+		var a := deg_to_rad(-20+220.0*i/n)
+		var b := deg_to_rad(-20+220.0*(i+1)/n)
+		var p := c+Vector3(cos(a),sin(a),0)*r
+		var q := c+Vector3(cos(b),sin(b),0)*r
+		var out := Vector3.FORWARD*depth
+		s.quad(p,q,q+out,p+out,(p-c).normalized(),METAL,DARK)
+		s.quad(p,q,q+out,p+out,(c-p).normalized(),METAL,Color("151b20"))
+
+func _walk_signal(s: Shaper) -> void:
+	s.tube(Vector3.ZERO,Vector3.UP*0.04,0.15,0.15,14,METAL,Shaper.C.steel,true)
+	s.tube(Vector3.UP*0.04,Vector3.UP*3.0,0.055,0.05,12,METAL,Color("aeb6ba"),true)
+	s.box(-0.19,2.05,-0.13,0.19,2.95,0.05,METAL,DARK)
+	for y: float in [2.7,2.3]:
+		s.box(-0.15,y-0.16,-0.138,0.15,y+0.16,-0.13,METAL,Color("0b0f12"))
+		s.box(-0.18,y+0.16,-0.26,0.18,y+0.18,-0.12,METAL,DARK)
+	s.box(-0.08,1.0,-0.11,0.08,1.25,-0.05,METAL,GOLD)
+	s.tube(Vector3(0,1.12,-0.11),Vector3(0,1.12,-0.13),0.035,0.035,12,METAL,RED,true)
+
+# 亮着的灯：圆的、左转箭头、站着和走着的人。朝 -Z，画在原点
+func lit(shape: String, tint: Color) -> Mesh:
+	var key := "亮"+shape+tint.to_html()
+	if cache.has(key): return cache[key]
+	var s := Shaper.new()
+	var bar := func(a: Vector2, b: Vector2, w: float) -> void:
+		var u := (b-a).normalized().orthogonal()*w/2
+		var p := [a-u,b-u,b+u,a+u].map(func(q: Vector2) -> Vector3: return Vector3(-q.x,q.y,0))
+		s.quad(p[0],p[1],p[2],p[3],Vector3.FORWARD,Shaper.PLAIN,tint)
+	match shape:
+		"圆": s.tube(Vector3.ZERO,Vector3.FORWARD*0.01,0.18,0.17,22,Shaper.PLAIN,tint,true)
+		"左":
+			bar.call(Vector2(-0.12,0),Vector2(0.16,0),0.06)
+			bar.call(Vector2(-0.15,0.0),Vector2(-0.01,0.12),0.06)
+			bar.call(Vector2(-0.15,0.0),Vector2(-0.01,-0.12),0.06)
+		"站","走":
+			s.tube(Vector3(0,0.1,0),Vector3(0,0.1,-0.008),0.033,0.033,12,Shaper.PLAIN,tint,true)
+			bar.call(Vector2(0,0.06),Vector2(0,-0.03),0.06)
+			var far := 0.055 if shape=="走" else 0.018
+			bar.call(Vector2(0.0,-0.02),Vector2(far,-0.14),0.027)
+			bar.call(Vector2(0.0,-0.02),Vector2(-far,-0.14),0.027)
+			bar.call(Vector2(0,0.05),Vector2(0.07 if shape=="走" else 0.045,-0.03),0.02)
+			bar.call(Vector2(0,0.05),Vector2(-0.07 if shape=="走" else -0.045,-0.03),0.02)
+	var mesh := s.mesh()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = tint
+	mat.emission_enabled = true
+	mat.emission = tint
+	mat.emission_energy_multiplier = 1.5
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0,mat)
+	cache[key] = mesh
+	return mesh
+
+# 地上的自行车标记，车头朝 +X
+func _bike_mark(s: Shaper) -> void:
+	var y := Vector3.UP*0.014
+	var line := func(a: Vector2, b: Vector2) -> void:
+		var u := (b-a).normalized().orthogonal()*0.045
+		s.quad(v3(a-u)+y,v3(b-u)+y,v3(b+u)+y,v3(a+u)+y,Vector3.UP,Shaper.PLAIN,WHITE)
+	for x: float in [-0.52,0.52]:
+		for i in 18:
+			line.call(Vector2(x,0.28)+Vector2.from_angle(i*TAU/18)*0.32,Vector2(x,0.28)+Vector2.from_angle((i+1)*TAU/18)*0.32)
+	for q in [[-0.52,0.28,-0.2,-0.22],[-0.2,-0.22,0.33,-0.22],[0.33,-0.22,0.0,0.28],[0.0,0.28,-0.52,0.28],[0.0,0.28,-0.25,-0.32],[0.52,0.28,0.28,-0.38],[0.28,-0.38,0.45,-0.4],[-0.38,-0.33,-0.12,-0.33]]:
+		line.call(Vector2(q[0],q[1]),Vector2(q[2],q[3]))
+
+static func v3(p: Vector2) -> Vector3: return Vector3(p.x,0,p.y)
+
 func _outdoor_unit(s: Shaper,o: Vector3) -> void:
 	s.push(Transform3D(Basis.IDENTITY,o))
 	s.box(-0.5,0.12,-0.25,0.5,0.95,0.25,Shaper.GLOSS,Color("d9d9d2"))
@@ -356,8 +459,9 @@ func _gate(s: Shaper) -> void:
 	s.box(-2.74,0,0,-2.27,1.16,0.42,METAL,GOLD)
 	for i in 12: s.box(-2.5+i*0.42,1,0,-2.08+i*0.42,1.14,0.12,METAL,RED if i%2 else WHITE)
 
-func _bike(s: Shaper, motor: bool) -> void:
-	var color := TEAL if motor else GOLD
+## rolling 时把轮子的轴心记进 UV2，跟着街车着色器转；曲柄和脚撑另算
+func _bike(s: Shaper, motor: bool, rolling := false, color := Color(0,0,0,0)) -> void:
+	if color.a==0: color = TEAL if motor else GOLD
 	var tire := 0.044 if motor else 0.027
 	var r := 0.33-tire
 	var axle := Vector3.BACK
@@ -365,6 +469,7 @@ func _bike(s: Shaper, motor: bool) -> void:
 	for x: float in [-0.55,0.55]:
 		var c := Vector3(x,0.33,0)
 		var arch := []
+		var first: int = s._surface(Shaper.PLAIN).s.size()
 		for i in 24:
 			var a := Vector2.from_angle(i*TAU/24)
 			var b := Vector2.from_angle((i+1)*TAU/24)
@@ -374,6 +479,10 @@ func _bike(s: Shaper, motor: bool) -> void:
 			s.tube(c+v*(r-tire),c+u*(r-tire),0.012,0.012,5,Shaper.GLOSS,steel)
 			if i%2==0: s.tube(c+axle*(0.02 if i%4 else -0.02),c+v*(r-tire),0.005,0.005,4,Shaper.GLOSS,steel)
 			if i in range(1,13): arch.append(c+v*0.36)
+		if rolling:
+			var marks: PackedVector2Array = s.surf.solid.s
+			for i in range(first,marks.size()): marks[i] = Vector2(0.33,-x)
+			s.surf.solid.s = marks
 		s.path(arch,0.023,6,Shaper.GLOSS,color)
 		var hub := 0.115 if motor and x<0 else 0.036
 		s.tube(c-axle*0.077,c+axle*0.077,hub,hub,12,METAL,DARK,true,METAL,steel)
@@ -388,8 +497,8 @@ func _bike(s: Shaper, motor: bool) -> void:
 	s.ell(Vector3(-0.23,0.9,0),Vector3(0.15,0.053,0.109),12,6,Shaper.PLAIN,DARK)
 	for k: float in [-1,1]:
 		s.tube(Vector3(0.34,1.04,k*0.15),Vector3(0.31,1.04,k*0.28),0.026,0.026,8,Shaper.PLAIN,DARK,true)
-		s.tube(Vector3(0,0.31,k*0.072),Vector3(k*0.11,0.31+k*0.07,k*0.072),0.016,0.016,6,METAL,steel)
-		s.box(k*0.11-0.036,0.29+k*0.07,k*0.12-0.06,k*0.11+0.036,0.33+k*0.07,k*0.12+0.06,METAL,DARK)
+		if not rolling: s.tube(Vector3(0,0.31,k*0.072),Vector3(k*0.11,0.31+k*0.07,k*0.072),0.016,0.016,6,METAL,steel)
+		if not rolling: s.box(k*0.11-0.036,0.29+k*0.07,k*0.12-0.06,k*0.11+0.036,0.33+k*0.07,k*0.12+0.06,METAL,DARK)
 		for x: float in [0.44,0.69]:
 			s.tube(Vector3(x,0.74,k*0.12),Vector3(x,0.96,k*0.15),0.009,0.009,5,METAL,DARK)
 	for i in 4:
@@ -398,7 +507,7 @@ func _bike(s: Shaper, motor: bool) -> void:
 		s.path([Vector3(0.44,y,-z),Vector3(0.69,y,-z),Vector3(0.69,y,z),Vector3(0.44,y,z),Vector3(0.44,y,-z)],0.009,5,METAL,DARK)
 	s.box(0.395,0.72,-0.125,0.7,0.74,0.125,METAL,DARK)
 	s.tube(Vector3(0,0.31,-0.075),Vector3(0,0.31,0.075),0.087,0.087,16,METAL,DARK,true,METAL,steel)
-	s.tube(Vector3(-0.07,0.31,0),Vector3(-0.22,0.008,0.2),0.013,0.013,5,METAL,DARK)
+	if not rolling: s.tube(Vector3(-0.07,0.31,0),Vector3(-0.22,0.008,0.2),0.013,0.013,5,METAL,DARK)
 	if motor:
 		s.box(-0.2,0.33,-0.11,0.09,0.66,0.11,Shaper.GLOSS,color)
 		s.box(-0.21,0.64,-0.12,0.1,0.69,0.12,Shaper.PLAIN,DARK)
