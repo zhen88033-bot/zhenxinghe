@@ -32,6 +32,19 @@ func run() -> void:
 	root.add_child(wall)
 	for i in 3: await physics_frame
 	assert(p.cam.position.z < .9 and p.cam.position.z > .6)
+	# 背着墙慢慢爬开（婴儿的速度），镜头要匀着退，不能停一下跳一格
+	p.set_physics_process(false)
+	p.global_position = Vector3.ZERO
+	p.look_to(0, 0)
+	for i in 30: p._follow(1 / 60.0)
+	var boom := p._boom
+	for i in 120:
+		p.global_position.z -= 0.55 / 60
+		p._follow(1 / 60.0)
+		assert(absf(p._boom - boom - 0.55 / 60) < 0.002, "慢慢离开墙时镜头一格一格地跳")
+		boom = p._boom
+	p.global_position = Vector3.ZERO
+	p.set_physics_process(true)
 	wall.queue_free()
 	for i in 30: await physics_frame
 	assert(p.cam.position.z > 3)
