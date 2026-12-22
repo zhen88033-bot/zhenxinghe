@@ -12,6 +12,14 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 		push_error(label)
 
+## 流星停在路东侧，前面的村路往西拐，直着开会冲出路面撞上巷口的垃圾箱。
+## 先直行让过旁边停的跑车，再顺着路打方向。
+func bend(v: DriveVehicle) -> float:
+	var at := v.global_position
+	if at.z < 24: return 0.0
+	var to := Vector3(54, 0, 56) - at
+	return clampf(-angle_difference(v.global_rotation.y, atan2(-to.z, to.x)) * 4, -1, 1)
+
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
 		quit(2)
@@ -48,7 +56,8 @@ func run() -> void:
 		v.use()
 		check(p.riding == v and v.wheels.size() == 4, "上车")
 		var start := v.global_position
-		for i in 150: p._ride_move(1,0,false,1.0/60)
+		for i in 150: p._ride_move(1,bend(v) if v == comet else 0.0,false,1.0/60)
+		check(v.condition > 99, str(v.name) + " 驶出时没有碰撞")
 		print(v.name, " 行驶距离 ", v.global_position.distance_to(start))
 		var sports_car := v in [sport, city_sport]
 		check(v.global_position.distance_to(start) > (23.0 if sports_car else 13.0), "从停车点驶出")
@@ -187,6 +196,7 @@ func run() -> void:
 		var mask := v.collision_mask
 		v.collision_mask = 0
 		v.mount(p,false)
+		v.service() # 前面几段撞过墙，车况差会削弱动力，修好了再测极速
 		for i in 480: p._ride_move(1,0,false,1.0/60)
 		print(v.name, " 仅按 W 时速 ", v.speed * 3.6)
 		check(is_equal_approx(v.speed, expected), str(v.name) + " 仅按 W 达到极速")

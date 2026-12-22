@@ -81,7 +81,6 @@ func setup(ui: CanvasLayer) -> void:
 	hide()
 	childhood.life = self
 	schoolday.life = self
-	hud.add_child(schoolday.showpiece)
 	add_child(childhood)
 	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
@@ -209,6 +208,7 @@ func _restored() -> void:
 	if not s.alive: _show_review.call_deferred()
 
 func _refresh_rooms() -> void:
+	if not active() or stage()!="小学" or not s.alive: schoolday.sites.clear()
 	for c in classrooms: c.refresh()
 	kinder.refresh()
 	home_scenes.refresh()
@@ -309,6 +309,9 @@ func _talk(i: int) -> void:
 		result.told = true
 		home_scenes.gesture("欢呼" if result.total >= 480 else ("拍肩" if i == 1 else "叹气"), i)
 		hud.say("「中考 %d 分。」%s" % [result.total, result.words], 5)
+		return
+	if st=="小学":
+		schoolday.family(who)
 		return
 	# 叛逆期：说不了两句就数落起来，顶嘴顶急了摔门
 	var r: float = s.get("rebel", 0.0)
@@ -569,6 +572,7 @@ func handle(e: InputEvent) -> bool:
 		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
+	if stage()=="小学" and schoolday.sites.key(e.physical_keycode): return true
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()
 		return true
@@ -591,7 +595,6 @@ func open() -> void:
 
 func close() -> void:
 	if not opened: return
-	if schoolday.showpiece.in_book: schoolday.showpiece.hide()
 	childhood.finish()
 	opened = false
 	if page != "回顾": page = ""
@@ -608,7 +611,6 @@ func _layout() -> void:
 			buttons[i].position = _origin + Vector2(36+width*i,126)
 		return
 	_origin = ((size - Vector2(780, _height)) * 0.5).round()
-	if page == "上学日": schoolday.showpiece.position = _origin + Vector2(38,326)
 	for i in buttons.size():
 		buttons[i].size.x = 352
 		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
@@ -677,7 +679,6 @@ func run(code: String) -> void:
 				refresh()
 
 func refresh() -> void:
-	schoolday.showpiece.hide()
 	childhood.visible = page == "童年"
 	actions.clear()
 	for b in buttons: b.hide()
@@ -856,3 +857,8 @@ func allows(app: String) -> bool:
 		"住房与车辆","装修": return a >= 18
 		"学业": return false
 	return true
+
+func _exit_tree() -> void:
+	# 自由探索没有出生住宅，独立创建的书桌不会随住宅一起释放。
+	if is_instance_valid(home_scenes) and not home_scenes.get_parent():
+		home_scenes.free()

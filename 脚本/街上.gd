@@ -6,6 +6,8 @@ var last_hour := -1.0
 var last_date := -1
 const Network := preload("res://脚本/路网.gd")
 const Models := preload("res://脚本/街景造型.gd")
+const Junctions := preload("res://脚本/路口.gd")
+const Riding := preload("res://脚本/骑行造型.gd")
 var neighborhood := preload("res://脚本/街坊.gd").new()
 var net: Network
 var world: Travel
@@ -13,12 +15,12 @@ var levels: PackedVector2Array = Network.DATA.get_meta("levels")
 var kinds: PackedByteArray = Network.DATA.get_meta("kinds")
 var people: Array[Actor] = []
 var cars: Array[Actor] = []
+var riders: Array[Actor] = []  # 骑自行车、电动车的，走最右边的自行车道
+var cross := Junctions.new()
+var _cells := {}   # 每帧把看得见的车按 24 米一格分好，免得两两相比
 var timer := 0.0
 var last := Vector2.INF
 var rng := RandomNumberGenerator.new()
-var clock := 0.0
-var lamps := {}
-var junctions := {}
 var builder := preload("res://脚本/地铁车厢.gd").new()
 
 func _exit_tree() -> void:
@@ -28,44 +30,12 @@ func rush() -> bool:
 	var hour := world.day_night.hour
 	return world.in_city and ((hour >= 7 and hour < 9) or (hour >= 17 and hour < 19))
 
+## 边 e 尽头的直行灯：0 绿 1 黄 2 红，没有路口是 -1
 func signal_phase(e: int) -> int:
-	var node := net.edges[e^1]
-	if not junctions.has(node):
-		var count := 0
-		var k := first[node]
-		while k >= 0:
-			if net.widths[k>>1] >= 6: count += 1
-			k = following[k]
-		junctions[node] = count >= 3
-	if not junctions[node]: return -1
-	var d := _direction(e)
-	var t := fmod(clock + node%34 + (17 if absf(d.x)>absf(d.y) else 0),34)
-	return 0 if t < 14 else (1 if t < 16 else 2)
-
-func signals(near: Array[int], center: Vector2) -> void:
-	var keep := {}
-	for i in near:
-		for e in [2*i,2*i+1]:
-			if not _allowed(e,false) or center.distance_to(_start(e^1)) > 120: continue
-			if signal_phase(e) < 0: continue
-			keep[e] = true
-			if lamps.has(e): continue
-			var pole := Node3D.new()
-			add_child(pole)
-			var d := _direction(e)
-			var p := _start(e^1)-d*4-d.orthogonal()*(net.widths[i]*0.5+0.3)
-			pole.position = Vector3(p.x,levels[i][1-e%2],p.y)
-			pole.rotation.y = atan2(-d.x,-d.y)
-			builder.box(pole,Vector3(0,2,0),Vector3(0.11,4,0.11),"364752")
-			builder.box(pole,Vector3(0,3.6,0),Vector3(0.52,1.4,0.3),"18222a")
-			for n in 3:
-				var tint: String = ["20ff91","ffc637","ff3535"][n]
-				builder.box(pole,Vector3(0,3.18+n*0.42,0.17),Vector3(0.32,0.32,0.05),tint).mesh.material = DetailMat.paint(tint,DetailMat.PAINT,true,1.0)
-			lamps[e] = pole
-	for e in lamps.keys():
-		if not keep.has(e):
-			lamps[e].queue_free()
-			lamps.erase(e)
+	cross.learn(e>>1)
+	if not cross.entries.has(e): return -1
+	var q: Dictionary = cross.entries[e]
+	return cross.light(q.j,q.arm.group)[0]
 
 # 出租车使用独立有向图，避免改动支持步行的地图导航。
 var driving_graph: AStar2D
@@ -101,14 +71,16 @@ func taxi_path(a: Vector2, b: Vector2) -> PackedVector3Array:
 # 乘客车辆和周围的街车共用同一套信号。只检查同层同向、尚未越过的停车线。
 func stop_distance(at: Vector3, forward: Vector3, half_length: float) -> float:
 	var d := Vector2(forward.x,forward.z).normalized()
+	var p := Vector2(at.x,at.z)
 	var gap := INF
-	for e in lamps:
-		if signal_phase(e)<=0 or d.dot(_direction(e))<0.84: continue
-		if absf(at.y-levels[e>>1][1-e%2])>3: continue
-		var delta := _start(e^1)-Vector2(at.x,at.z)
-		var ahead := delta.dot(d)
-		if ahead<half_length or absf(delta.cross(d))>net.widths[e>>1]*0.5+2: continue
-		gap = minf(gap,maxf(0,ahead-half_length-3))
+	for q: Dictionary in cross.entries.values():
+		var arm: Junctions.Arm = q.arm
+		var j: Junctions.Junction = q.j
+		if d.dot(-arm.axis)<0.84 or absf(at.y-j.y)>3 or p.distance_squared_to(j.center)>14400: continue
+		if cross.light(j,arm.group)[0]==0: continue
+		var left := (p-j.center).dot(arm.axis)-arm.stop-half_length
+		if left<-1 or absf((p-j.center).dot(arm.right)-cross._side(j,arm,q.road,arm.stop))>q.road.half: continue
+		gap = minf(gap,maxf(0,left-0.4))
 	return gap
 
 # 有向边编号也是起点在 edges 里的下标。链表避免给每个路口分配数组。
@@ -121,12 +93,28 @@ class Actor extends MeshInstance3D:
 	## car、van、bus、rider；行人为空。half 是半个车长，跟车和停线都按它算。
 	var kind := ""
 	var half := 2.1
+	var wide := 0.93
+	var radius := 0.33
+	## 从左数第几条机动车道；骑车的用 slot 记偏左还是偏右
+	var lane := 0
+	var slot := 0.0
+	## 过路口：plan 是打算走的弯道，turn 是正在走的弯道，turn_at 是走了多远
+	var plan := {}
+	var turn := {}
+	var turn_at := 0.0
+	var waited := 0.0
+	var nap := 0.0  # 停稳以后隔一小会儿再看一次路况
+	var sit := 0.0
+	## 行人绕路口：剩下的路点、正在过的斑马线、走完后接着走的边
+	var trek := []
+	var trek_out := []
+	var trek_j: Junctions.Junction
+	var over: Junctions.Arm
 	## 结伴的行人跟着 lead 走，自己不找路。
 	var neighbor: Neighbor
 	var lead: Actor
 	## 行人偶尔停下看手机，剩余秒数。
 	var rest := 0.0
-	var outer := false
 	var cooldown := 0.0
 	var umbrella: MeshInstance3D
 	var foot := false
@@ -139,6 +127,11 @@ class Actor extends MeshInstance3D:
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
 
+	func leave_crossing() -> void:
+		if over: over.walkers.erase(self)
+		over = null
+		trek = []
+
 	func walk(distance: float) -> void:
 		phase += distance*4.8
 		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
@@ -150,8 +143,7 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 	net = network
 	name = "街上"
 	world.add_child(self)
-	streets.setup(self,gates)
-	neighborhood.setup(world,self)
+	cross.setup(self)
 	first.resize(net.points.size())
 	first.fill(-1)
 	following.resize(net.edges.size())
@@ -159,67 +151,56 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 		var id := net.edges[e]
 		following[e] = first[id]
 		first[id] = e
-	var taxi_body := Models.car(Color("ffbc46"),false)
-	for paint in ["d8d8ce","384b68","963936","5c736d","aaaeb3","34323b"]:
-		var wagon := cars.size()%8 == 0
-		var body := Models.car(Color(paint),wagon)
-		for i in 7:
-			var car := Actor.new()
-			car.taxi = i == 1
-			car.kind = "taxi" if car.taxi else "car"
-			car.mesh = taxi_body if car.taxi else body
-			if car.taxi:
-				builder.box(car,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),"128579")
-				builder.sign_text(car,Vector3(0,1.55,0.17),"TAXI",0.0025)
-			var blades := preload("res://脚本/雨刷.gd").new()
-			car.add_child(blades)
-			blades.fit(Vector3(0,.98,-1.318),Vector3(0,.64 if wagon and not car.taxi else .48,.56),Vector3.RIGHT)
-			_pool(car,cars)
-	_vehicles()
-	_walkers()
-
-# 面包车、小货车、公交和骑电动车送外卖的，混进车流里。前三辆保持轿车，测试要用。
-func _vehicles() -> void:
-	var extra: Array[Actor] = []
-	for i in 6:
-		var van := Actor.new()
-		van.kind = "van"
-		van.half = 2.3
-		van.mesh = Models.van(Color(["f0efe8","2e5d8a","c7c2b5","8a2f2a","e8e4d8","4c6b52"][i]),i%2==1)
-		extra.append(van)
-	for paint in ["1d8a5a","2a6fb0","c6452f"]:
-		var bus := Actor.new()
-		bus.kind = "bus"
-		bus.half = 5.5
-		bus.mesh = Models.bus(Color(paint))
-		extra.append(bus)
-	for i in 8:
-		var coat := Color(["f2b51d","1f8fe0","f2b51d","2fa86a","1f8fe0","e0643a","f2b51d","1f8fe0"][i])
-		var rider := Actor.new()
-		rider.kind = "rider"
-		rider.half = 0.9
-		var parts := Models.walker(coat,i%3==2,"外卖骑手",Color("2b2e36"))
-		rider.mesh = parts[0]
-		for side in [-1,1]:
-			var arm := MeshInstance3D.new()
-			arm.mesh = parts[1]
-			arm.position = Vector3(side*0.226,1.35,0)
-			arm.rotation.x = 1.1
-			rider.add_child(arm)
-			var leg := MeshInstance3D.new()
-			leg.mesh = parts[2]
-			leg.position = Vector3(side*0.1,0.846,0)
-			rider.add_child(leg)
-		extra.append(rider)
-	for a in extra: _pool(a,cars)
-	# 固定种子打散，避免少车时全是同一种。
+	streets.setup(self,gates)
+	neighborhood.setup(world,self)
+	# 前三辆保持轿车，测试要用；后面按固定种子打散，少车时也不会全是一种。
+	var row := []
+	for i in 42: row.append(["轿车","出租","越野","轿车","两厢","出租","越野"][i%7])
+	for i in 7: row.append(["面包","货车"][i%2])
+	for i in 4: row.append("公交")
 	var shuffle := RandomNumberGenerator.new()
 	shuffle.seed = 9071
-	for i in range(cars.size()-1,3,-1):
+	for i in range(row.size()-1,3,-1):
 		var j := shuffle.randi_range(3,i)
-		var t := cars[i]
-		cars[i] = cars[j]
-		cars[j] = t
+		var t: String = row[i]
+		row[i] = row[j]
+		row[j] = t
+	row[1] = "出租"
+	for i in row.size(): _pool(_vehicle(row[i],i),cars)
+	for i in 34: _pool(_rider(i),riders)
+	_walkers()
+
+const PAINTS := ["e9eae6","20242b","8d949b","e9eae6","2c4a78","9c2f33","c9ccce","4d5a52","6b4a35","dfe2e4"]
+func _vehicle(style: String, i: int) -> Actor:
+	var car := Actor.new()
+	car.taxi = style=="出租"
+	car.kind = {"出租":"taxi","面包":"van","货车":"van","公交":"bus"}.get(style,"car")
+	var model := Models.Vehicle.model(style)
+	car.mesh = model.mesh
+	car.half = model.half
+	car.wide = model.wide
+	car.radius = model.r
+	var paint := Color(PAINTS[(i*7+i/10)%PAINTS.size()])
+	if car.taxi: paint = Color("f2b23c") if i%3 else Color("2f8f86")
+	elif style=="公交": paint = Color(["1d8a5a","2a6fb0","c6452f"][i%3])
+	car.set_instance_shader_parameter("coat",paint)
+	if car.taxi:
+		builder.box(car,Vector3(0,1.55,0.05),Vector3(0.84,0.2,0.26),"128579")
+		builder.sign_text(car,Vector3(0,1.55,0.19),"TAXI",0.0023)
+	if model.has("glass"):
+		var blades := preload("res://脚本/雨刷.gd").new()
+		car.add_child(blades)
+		blades.fit(model.glass[0],model.glass[1],Vector3.RIGHT)
+	return car
+
+func _rider(i: int) -> Actor:
+	var a := Actor.new()
+	a.kind = "rider"
+	a.half = 0.95
+	a.wide = 0.36
+	a.slot = [-0.45,0.45,0.0][i%3]
+	a.limbs = Riding.assemble(a,i)
+	return a
 
 # 外套、裤子、发型和背包各不相同，下雨时各撑各的伞。
 func _walkers() -> void:
@@ -296,6 +277,7 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 			if action in ["放学","下班","下夜班","收摊回家"]: side ^= 1
 			var edge := e+side
 			var along := length*fposmod(person_seed*.000173+day.hour*60/length,1)
+			if not _walkable(edge,along): continue
 			var pos := _start(edge)+_direction(edge)*along+_lane(edge,true)
 			var dist := pos.distance_to(center)
 			if dist<(10 if initial or jumped else 65) or dist>145: continue
@@ -316,6 +298,7 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 		a.along = choice[5]
 		a.lead = null
 		a.rest = 0
+		a.leave_crossing()
 		a.offset = _lane(a.edge,true)
 		a.speed = _cruise(a)
 		_place(a,0)
@@ -347,10 +330,49 @@ func _allowed(e: int, foot: bool) -> bool:
 
 func _lane(e: int, foot: bool) -> Vector2:
 	var w := net.widths[e>>1]
-	var shift := w*0.5-0.45 if foot else minf(w*0.25,2.8)
-	if foot and streets.active.has(e): shift = w*0.5+1.35
-	elif foot and streets.active.has(e^1): shift = -w*0.5-1.35
-	return -_direction(e).orthogonal()*shift
+	if not foot: return right(e)*_lane_side(e,99)
+	var shift := w*0.5-0.45
+	if streets.active.has(e): shift = w*0.5+1.35
+	elif streets.active.has(e^1): shift = -w*0.5-1.35
+	return right(e)*shift
+
+func right(e: int) -> Vector2:
+	return -_direction(e).orthogonal()
+
+var _lane_cache := {}
+func _lanes(e: int) -> Array:
+	if not _lane_cache.has(e): _lane_cache[e] = Junctions.lanes(net.widths[e>>1],kinds[e>>1]&8!=0,levels[e>>1][e%2])
+	return _lane_cache[e]
+
+var _verges := {}
+## 巷子接到大路上时，网里的节点在大路中间；行人离它还有这么远就得拐上人行道
+func _verge(e: int) -> float:
+	if _verges.has(e): return _verges[e]
+	var id := net.edges[e^1]
+	var far := 0.0
+	var k := first[id]
+	while k>=0:
+		if k!=(e^1) and net.widths[k>>1]>=5.5 and absf(_direction(k).dot(_direction(e)))<0.8: far = maxf(far,net.widths[k>>1]*0.5+1.35)
+		k = following[k]
+	var j := cross.at_node(id)
+	if j and net.widths[e>>1]<5.5:
+		for a in j.arms: far = maxf(far,a.start)
+	_verges[e] = far
+	return far
+
+func _walkable(e: int, along: float) -> bool:
+	return cross.usable(e,along,true) and along>=_verge(e^1) and along<=_start(e).distance_to(_start(e^1))-_verge(e)
+
+## 第 lane 条车道的中线离路中线多远，行驶方向右手为正
+func _lane_side(e: int, lane: int) -> float:
+	var q := _lanes(e)
+	return q[2]+(clampi(lane,0,q[0]-1)+0.5)*q[1]
+
+func _side(a: Actor, e: int) -> float:
+	if a.kind != "rider": return _lane_side(e,a.lane)
+	var w := net.widths[e>>1]
+	if Junctions.bike_width(w,kinds[e>>1]&8!=0,levels[e>>1][e%2])>0: return w*0.5-1.25+a.slot
+	return w*0.5-0.95+a.slot*0.4
 
 # 骑手不上高架，公交不进窄路。
 func _fits(a: Actor, e: int) -> bool:
@@ -360,45 +382,61 @@ func _fits(a: Actor, e: int) -> bool:
 	return true
 
 func _next(a: Actor) -> int:
-	var e := first[net.edges[a.edge^1]]
+	var node := net.edges[a.edge^1]
+	var e := first[node]
 	var best := -1
 	var score := -0.65
 	var forward := _direction(a.edge)
 	while e >= 0:
 		if e != (a.edge^1) and _fits(a,e) and absf(levels[e>>1][e%2]-levels[a.edge>>1][1-a.edge%2]) < 0.9:
 			var value := forward.dot(_direction(e))+rng.randf_range(0,1.6 if not a.foot else 0.22)
-			if value > score:
+			if value > score and not (a.foot and _jaywalk(a,e,node)):
 				score = value
 				best = e
 		e = following[e]
+	# 前面都得横穿车道，就掉头往回走。
+	if best<0 and a.foot and a.offset.dot(_lane(a.edge^1,true))>0: return a.edge^1
 	return best
+
+# 从现在的位置走到 e 的人行道，会不会横穿车道。过马路只能走斑马线
+func _jaywalk(a: Actor, e: int, node: int) -> bool:
+	var p := Vector2(a.position.x,a.position.z)
+	var q := _start(e)+_lane(e,true)+_direction(e)*2
+	var k := first[node]
+	while k>=0:
+		if net.widths[k>>1]>=5.5 and Geometry2D.segment_intersects_segment(p,q,net.points[node],net.points[node]+_direction(k)*(net.widths[k>>1]+8))!=null: return true
+		k = following[k]
+	return false
 
 func _place(a: Actor, distance: float) -> void:
 	var e := a.edge
 	var d := _direction(e)
-	var lane := _lane(e,a.foot)
-	if not a.foot and net.widths[e>>1] >= 13:
-		lane = lane.normalized()*(4.9 if a.outer else 1.7)
-	if a.kind == "rider":
-		lane = lane.normalized()*maxf(net.widths[e>>1]*0.5-1.1,1.2)
-	a.offset = a.offset.move_toward(lane,distance*0.32)
+	var lane := _lane(e,true) if a.foot else right(e)*_side(a,e)
+	a.offset = lane if distance==0 and a.offset==Vector2.ZERO else a.offset.move_toward(lane,distance*(0.32 if a.foot else 0.16))
 	var p := _start(e)+d*a.along+a.offset
 	var y := levels[e>>1]
 	var length := _start(e).distance_to(_start(e^1))
 	a.position = Vector3(p.x,lerpf(y[e%2],y[1-e%2],a.along/length),p.y)
+	if a.foot and (streets.active.has(e) or streets.active.has(e^1)): a.position.y += 0.055
+	_steer(a,d,distance)
+	_roll(a,distance)
+
+func _steer(a: Actor, d: Vector2, distance: float) -> void:
 	var yaw := atan2(-d.x,-d.y)
 	a.rotation.y = yaw if distance == 0 else rotate_toward(a.rotation.y,yaw,distance*0.6)
+
+func _roll(a: Actor, distance: float) -> void:
 	if a.foot: a.walk(distance)
-	elif a.kind!="rider" and distance>0:
-		var radius := 0.48 if a.kind=="bus" else (0.34 if a.kind=="van" else 0.32)
-		a.phase = fposmod(a.phase+distance/radius,TAU)
+	elif distance>0:
+		a.phase = fposmod(a.phase+distance/a.radius,TAU)
 		a.set_instance_shader_parameter("wheel_angle",a.phase)
+		if a.kind=="rider": Riding.pedal(a.limbs,distance)
 
 func _cruise(a: Actor) -> float:
 	if a.foot: return 1.32*a.pace
 	var road: float = (0.55 if rush() else 1.0)*a.pace*[20.0,16.0,12.0,10.0,8.0,6.0][kinds[a.edge>>1]&7]
 	match a.kind:
-		"rider": return minf(road,7.5*a.pace)
+		"rider": return minf(road,(6.6 if a.limbs[0].get_meta("motor") else 4.3)*a.pace)
 		"bus": return road*0.78
 		"van": return road*0.92
 	return road
@@ -406,6 +444,7 @@ func _cruise(a: Actor) -> float:
 func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: bool, cap: int) -> void:
 	for i in range(cap,pool.size()):
 		if pool[i].lead and pool[i].lead.visible: continue
+		if not pool[i].turn.is_empty(): continue
 		var p := pool[i].position
 		if center.distance_to(Vector2(p.x,p.z)) > 65: pool[i].hide()
 	if near.is_empty(): return
@@ -418,20 +457,23 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 			if not _fits(a,e): continue
 			var length := _start(e).distance_to(_start(e^1))
 			if length < 1: continue
+			var along := rng.randf()*length
+			if not cross.usable(e,along,a.foot): continue
 			a.edge = e
-			a.outer = false
+			a.along = along
+			a.lane = rng.randi_range(0,_lanes(e)[0]-1)
 			a.cooldown = 0
 			a.lead = null
 			a.rest = 0
-			a.along = rng.randf()*length
-			a.offset = _lane(e,a.foot)
-			if not a.foot and net.widths[e>>1]>=13: a.offset = a.offset.normalized()*1.7
+			a.waited = 0
+			a.plan = {}
+			a.offset = Vector2.ZERO
 			_place(a,0)
 			var dist := Vector2(a.position.x,a.position.z).distance_to(center)
 			if dist < (10 if initial else 65) or dist > (145 if a.foot else 240): continue
 			var clear := true
 			for other in pool:
-				if other.visible and a.position.distance_to(other.position) < (7 if a.foot else 20):
+				if other.visible and a.position.distance_to(other.position) < (7.0 if a.foot or a.kind=="rider" else 9.0+a.half+other.half):
 					clear = false
 					break
 			if clear:
@@ -447,6 +489,7 @@ func _pair(a: Actor, pool: Array[Actor], cap: int) -> void:
 		_dress(b,a.neighbor.identity+"伴",a.neighbor.person_seed+8420,a.neighbor.activity)
 		b.lead = a
 		b.rest = 0
+		b.leave_crossing()
 		b.edge = a.edge
 		b.along = a.along
 		b.speed = a.speed
@@ -456,7 +499,7 @@ func _pair(a: Actor, pool: Array[Actor], cap: int) -> void:
 
 func _follow(a: Actor, step: float) -> void:
 	var l := a.lead
-	var side := l.offset.normalized() if l.offset.length_squared() > 0.01 else -_direction(l.edge).orthogonal()
+	var side := Vector2(l.basis.x.x,l.basis.x.z).normalized()
 	a.edge = l.edge
 	a.along = l.along
 	a.speed = l.speed
@@ -482,10 +525,13 @@ func _populate(center: Vector2, initial: bool) -> void:
 		for z in range(-1,2):
 			for i in net.tiles.get(tile+Vector2i(x,z),[]):
 				if center.distance_squared_to(_start(2*i)) < 300*300: near.append(i)
-	signals(near,center)
+	for i in near: cross.learn(i)
 	var late := world.day_night.hour < 5 or world.day_night.hour >= 23
 	var crowd := _crowd(world.in_city)
 	_seed_pool(cars,near,center,initial,crowd.x >> int(late))
+	# 骑车的单独算名额：下雨少一半，深夜更少。
+	var wet := world.day_night.sky_state.y > 0
+	_seed_pool(riders,near,center,initial,mini(riders.size(),int(crowd.x*(0.4 if wet else 0.8))) >> int(late))
 	_locals(near,center,initial,crowd.y >> int(late))
 
 func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
@@ -494,65 +540,413 @@ func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
 	if absf(v.y) > 2.5 or v.dot(d) <= 0 or absf(v.dot(a.basis.x.normalized())) > width: return INF
 	return v.dot(d)
 
-func _advance(a: Actor, dt: float, player: Vector3) -> void:
-	var target := _cruise(a)
+var _crowds := {}  # 行人也分格
+
+func _index() -> void:
+	_cells.clear()
+	_crowds.clear()
+	for p in people:
+		if p.visible: _crowds.get_or_add(Vector2i(floori(p.position.x/24),floori(p.position.z/24)),[]).append(p)
+	for pool in [cars,riders]:
+		for a: Actor in pool:
+			if a.visible: _cells.get_or_add(Vector2i(floori(a.position.x/24),floori(a.position.z/24)),[]).append(a)
+
+func _around(p: Vector3, cells := _cells) -> Array:
+	var r := []
+	var k := Vector2i(floori(p.x/24),floori(p.z/24))
+	for x in range(k.x-1,k.x+2):
+		for z in range(k.y-1,k.y+2):
+			var c = cells.get(Vector2i(x,z))
+			if c: r.append_array(c)
+	return r
+
+# 离前车 room 米时最多开多快：前车在走就跟着，停着就稳稳刹住。
+static func _brake(room: float, lead: float) -> float:
+	return sqrt(maxf(0,lead*lead+8*(room-1.2)))
+
+# 直行看正前方：[还能走多远, 最高速度]
+func _look(a: Actor, others: Array, player: Vector3) -> Vector2:
+	var d := -a.basis.z.normalized()
+	var x := a.basis.x.normalized()
+	var r := Vector2(INF,INF)
+	for other: Actor in others:
+		if other==a: continue
+		var v := other.position-a.position
+		if absf(v.y)>2.5: continue
+		var front := v.dot(d)
+		if front<=0 or front>42: continue
+		var c := absf(d.dot(other.basis.z))
+		var s := sqrt(maxf(0,1-c*c))
+		if absf(v.dot(x))>a.wide+other.wide*c+other.half*s+0.25: continue
+		var room := front-a.half-other.half*c-other.wide*s
+		r.x = minf(r.x,room-0.8)
+		r.y = minf(r.y,_brake(room,other.speed*maxf(0,-d.dot(other.basis.z))))
+	for walker: Actor in _around(a.position,_crowds):
+		var room := _gap(a,walker.position,a.wide+0.5)-a.half-0.3
+		r = Vector2(minf(r.x,room-0.8),minf(r.y,_brake(room,0)))
 	var driving := world.player.riding != null
-	# 车长超出轿车的部分，跟车、停线和让人都要多留出来。
-	var extra := 0.0 if a.foot else a.half-2.1
-	var gap := _gap(a,player,2.4 if driving else (0.75 if a.foot else 1.45)) - (3 if driving else 1) - extra
-	if a.foot and a.rest > 0:
-		a.rest -= dt
-		target = 0
-	if not a.foot:
-		gap = minf(gap,streets.stop_gap(a.edge,a.along)+2.5-extra)
-		gap = minf(gap,neighborhood.stop_distance(a)-extra)
-		for other in cars:
-			if other != a and other.visible and a.position.distance_squared_to(other.position) < 1600+other.half*other.half*4:
-				gap = minf(gap,_gap(a,other.position,1.95)-(a.half+other.half-1.6))
-		a.cooldown -= dt
-		var left := _start(a.edge^1).distance_to(_start(a.edge))-a.along
-		if gap < 17 and left > 23+extra and net.widths[a.edge>>1] >= 13 and a.cooldown <= 0 and a.kind != "rider":
-			var side := a.basis.x*(-3.2 if a.outer else 3.2)
-			var safe := player.distance_to(a.position+side) > 10
-			for other in cars:
-				if other == a or not other.visible: continue
-				var relative := other.position-a.position-side
-				if absf(relative.dot(a.basis.x)) < 2.4 and relative.length() < 16+other.half+extra: safe = false
-			if safe:
-				a.outer = not a.outer
-				a.cooldown = 5
-		if signal_phase(a.edge) > 0 and left > 2.5:
-			# 按剩余刹车距离限速，到线后保持静止，绿灯时重新加速。
-			var free := maxf(0,left-5-extra)
-			target = minf(target,sqrt(12*free))
-			if free < 0.04: target = 0
-			if free < a.speed*dt: gap = minf(gap,free+2.5)
-		for walker in people:
-			if walker.visible and a.position.distance_squared_to(walker.position) < 625:
-				gap = minf(gap,_gap(a,walker.position,1.28)-0.6-extra)
-	target = clampf((gap-(0.45 if a.foot else 3.0))*1.3,0,target)
-	a.speed = move_toward(a.speed,target,dt*(12 if target < a.speed else 3))
-	var step := minf(a.speed*dt,maxf(0,gap-(0.3 if a.foot else 2.5)))
+	var room := _gap(a,player,a.wide+(1.5 if driving else 0.6))-a.half-(2.4 if driving else 0.4)
+	return Vector2(minf(r.x,room-0.8),minf(r.y,_brake(room,0)))
+
+# 弯道上顺着行车线往前看，不看车头正前方。
+func _look_turn(a: Actor, others: Array, player: Vector3) -> Vector2:
+	var far := a.half+a.speed*1.3+4
+	var close := []
+	for o: Actor in others:
+		var v := o.position-a.position
+		if o==a or absf(v.y)>2.5 or v.length_squared()>pow(far+o.half+1.5,2): continue
+		if v.dot(-a.basis.z)<-o.half: continue
+		close.append(o)
+	var walkers := []
+	for w: Actor in _around(a.position,_crowds):
+		if w.position.distance_squared_to(a.position)<pow(far+2,2): walkers.append(w)
+	var s := a.half
+	while s<far:
+		var p: Vector2
+		var ahead: Vector2
+		var on := a.turn_at+s
+		if on<=a.turn.length:
+			p = Junctions.sample(a.turn,on)
+			ahead = Junctions.sample(a.turn,on+1)-Junctions.sample(a.turn,on-1)
+		else:
+			ahead = _direction(a.turn.edge)
+			p = a.turn.points[-1]+ahead*(on-a.turn.length)
+		ahead = ahead.normalized()
+		for o: Actor in close:
+			var v := Vector2(o.position.x,o.position.z)-p
+			var f := Vector2(-o.basis.z.x,-o.basis.z.z)
+			# 已经在车尾后面、不挡道的不算。
+			if absf(v.dot(f))>o.half+a.wide*absf(f.cross(ahead))+0.2 or absf(v.cross(f))>o.wide+a.wide+0.2: continue
+			if (o.position-a.position).dot(-a.basis.z)<0 and s<=a.half+0.1: continue
+			var room := s-a.half
+			return Vector2(room-0.8,_brake(room,o.speed*maxf(0,f.dot(ahead))))
+		for w: Actor in walkers:
+			if Vector2(w.position.x,w.position.z).distance_to(p)<a.wide+0.7: return Vector2(s-a.half-1.2,_brake(s-a.half-0.5,0))
+		if absf(player.y-a.position.y)<2.5 and Vector2(player.x,player.z).distance_to(p)<a.wide+(1.6 if world.player.riding else 0.7): return Vector2(s-a.half-1.2,_brake(s-a.half-0.5,0))
+		s += 1.5
+	return Vector2(INF,INF)
+
+# 从现在这条车道能走的方向里挑一个出口。
+func _decide(a: Actor, q: Dictionary) -> void:
+	var j: Junctions.Junction = q.j
+	var need := 7.0 if a.kind=="bus" else 5.5
+	var all := cross.choices(j,q.arm,need)
+	if a.kind=="rider":
+		for kind in all.keys():
+			all[kind] = all[kind].filter(func(o: Array) -> bool: return _fits(a,o[1].chain[0]))
+			if all[kind].is_empty(): all.erase(kind)
+	if all.is_empty(): return
+	var ways: Array = all.keys() if a.kind=="rider" else cross.moves(j,q.arm,a.lane,_lanes(a.edge)[0]).filter(func(k: int) -> bool: return all.has(k))
+	if ways.is_empty(): ways = all.keys()
+	# 直行的最多。
+	var pick: int = Junctions.AHEAD if Junctions.AHEAD in ways and rng.randf()<0.62 else ways[rng.randi_range(0,ways.size()-1)]
+	var way: Array = all[pick][rng.randi_range(0,all[pick].size()-1)]
+	var out: int = cross._locate(j,way[0],way[1],way[0].leave)[0]
+	var old := a.lane
+	var n: int = _lanes(out)[0]
+	a.lane = 0 if pick==Junctions.LEFT else (n-1 if pick==Junctions.RIGHT else clampi(old-(0 if old==0 else _lanes(a.edge)[0]-n),0,n-1))
+	var goal := _side(a,out)
+	var lane := a.lane
+	a.lane = old
+	a.plan = cross.curve(j,q.arm,q.road,_side(a,a.edge),way[0],way[1],goal).duplicate()
+	a.plan.j = j
+	a.plan.from = q.arm
+	a.plan.lane = lane
+
+# 停止线前拿主意：看灯、看出口堵不堵、看路口里剩下的车和人会不会撞上。
+func _may_enter(a: Actor, q: Dictionary, left: float) -> bool:
+	var j: Junctions.Junction = q.j
+	var state: Array = cross.light(j,q.arm.group,a.plan.kind==Junctions.LEFT)
+	if a.plan.kind!=Junctions.RIGHT:
+		if state[0]==2: return false
+		if state[0]==1 and left>a.speed*a.speed/9: return false
+	if left>a.speed*0.7+3: return true
+	var side := cross._side(j,q.arm,q.road,q.arm.cross)-_side(a,a.edge)
+	if cross.busy(q.arm,j,side,a.wide+1.2): return false
+	var bound := 1
+	for o: Actor in j.inside.keys():
+		if not o.visible or o.turn.is_empty() or o.turn.j!=j:
+			j.inside.erase(o)
+			continue
+		if o==a: continue
+		if o.turn.edge==a.plan.edge and o.turn.lane==a.plan.lane and o.kind!="rider": bound += 1
+		if o.turn.from==q.arm and (o.kind=="rider")==(a.kind=="rider"): continue
+		if _clash(a,o): return false
+	# 出口已经排到路口边上就不进，免得堵在路口中间。
+	var p: Vector2 = a.plan.points[-1]
+	var d := _direction(a.plan.edge)
+	for o in _around(Vector3(p.x,0,p.y)):
+		if o==a or not o.turn.is_empty() or o.speed>2.5: continue
+		var v := Vector2(o.position.x,o.position.z)-p
+		if absf(v.cross(d))<a.wide+o.wide and v.dot(d)>-3 and v.dot(d)-o.half<bound*(a.half*2+1.8): return false
+	# 小路口没有左转相位：让对面直行的先走，等久了再插过去。
+	if a.plan.kind==Junctions.LEFT and not j.big and a.waited<9:
+		for o in _around(Vector3(j.center.x,0,j.center.y)):
+			if o==a or not o.turn.is_empty() or o.speed<1.5 or not cross.entries.has(o.edge): continue
+			var other: Dictionary = cross.entries[o.edge]
+			if other.j==j and other.arm!=q.arm and other.arm.axis.dot(-q.arm.axis)>0.7 and other.along-o.along<26: return false
+	return true
+
+# 我要走的线和它剩下的线，会不会挨到一起。
+func _clash(a: Actor, o: Actor) -> bool:
+	var near := a.wide+o.wide+0.5
+	var rest := []
+	var s: float = o.turn_at-o.half
+	while s<o.turn.length+o.half:
+		rest.append(Junctions.sample(o.turn,s))
+		s += 2.5
+	s = 0
+	while s<=a.plan.length:
+		var p := Junctions.sample(a.plan,s)
+		for q: Vector2 in rest:
+			if p.distance_squared_to(q)<near*near: return true
+		s += 2.5
+	return false
+
+func _stop_turn(a: Actor) -> void:
+	if a.turn.is_empty(): return
+	a.turn.j.inside.erase(a)
+	a.turn = {}
+
+func _drop(a: Actor) -> void:
+	a.hide()
+	a.leave_crossing()
+	_stop_turn(a)
+	a.plan = {}
+
+func _advance(a: Actor, dt: float, player: Vector3) -> void:
+	if a.foot:
+		_stroll(a,dt,player)
+		return
+	if a.speed==0 and a.waited>0.5:
+		a.nap -= dt
+		if a.nap>0:
+			a.waited += dt
+			return
+		a.nap = 0.15
+	if _cells.is_empty(): _index()
+	var others := _around(a.position)
+	if not a.turn.is_empty():
+		_turning(a,dt,player,others)
+		_shine(a)
+		return
+	var target := _cruise(a)
+	var look := _look(a,others,player)
+	# 广场中段那条斑马线有自己的灯，返回的是按 2.1 米半车长算的距离。
+	var line := neighborhood.stop_distance(a)-(a.half-2.1)-2.5
+	look = Vector2(minf(look.x,line),minf(look.y,sqrt(maxf(0,8*line))))
+	a.cooldown -= dt
+	var held := false
+	var q: Dictionary = cross.entries.get(a.edge,{})
+	if not q.is_empty():
+		var left: float = q.along-a.along-a.half-0.3
+		if left<50 and left>-0.6:
+			if a.plan.is_empty(): _decide(a,q)
+			if a.plan.is_empty():
+				_drop(a)
+				return
+			if not _may_enter(a,q,left):
+				held = true
+				look = Vector2(minf(look.x,maxf(0,left)),minf(look.y,sqrt(8*maxf(0,left))))
+			elif a.plan.kind!=Junctions.AHEAD: look.y = minf(look.y,sqrt(30+8*maxf(0,left)))
+	if look.y<target*0.6 and not held and a.cooldown<=0: _overtake(a,q,others)
+	target = minf(target,look.y)
+	a.speed = move_toward(a.speed,target,dt*(12 if target < a.speed else 2.6))
+	var step := minf(a.speed*dt,maxf(0,look.x))
 	if step == 0: a.speed = 0
+	a.waited = a.waited+dt if a.speed<0.3 else 0.0
 	a.along += step
+	if not a.plan.is_empty() and not q.is_empty() and a.along>=q.along:
+		a.turn = a.plan
+		a.plan = {}
+		a.turn_at = a.along-q.along
+		a.turn.j.inside[a] = true
+		_on_curve(a,step)
+		_shine(a)
+		return
 	while true:
 		var length := _start(a.edge).distance_to(_start(a.edge^1))
 		if a.along < length: break
 		a.along -= length
 		a.edge = _next(a)
+		a.plan = {}
 		if a.edge < 0:
-			a.hide()
+			_drop(a)
 			return
-		if a.foot and rng.randf() < 0.07: a.rest = rng.randf_range(2.5,7)
+	_place(a,step)
+	_shine(a)
+
+func _shine(a: Actor) -> void:
+	a.set_instance_shader_parameter("glow",1.0 if world.day_night.sun_height < 4 else 0.05)
+
+func _overtake(a: Actor, q: Dictionary, others: Array) -> void:
+	if not q.is_empty() and q.along-a.along<28: return
+	var here := _side(a,a.edge)
+	var tries := []
+	if a.kind=="rider":
+		tries = [[a.lane,-a.slot if a.slot!=0 else 0.45]]
+	else:
+		var n: int = _lanes(a.edge)[0]
+		for k in [a.lane-1,a.lane+1]:
+			if k>=0 and k<n: tries.append([k,a.slot])
+	for t: Array in tries:
+		var old := [a.lane,a.slot]
+		a.lane = t[0]
+		a.slot = t[1]
+		var side := a.basis.x*(_side(a,a.edge)-here)
+		var safe := world.where().distance_to(a.position+side)>8
+		for o: Actor in others:
+			if o==a: continue
+			var v := o.position-a.position-side
+			var merging: bool = o.edge==a.edge and o.kind!="rider" and a.kind!="rider" and o.lane==a.lane
+			if (merging or absf(v.dot(a.basis.x))<a.wide+o.wide+0.3) and absf(v.dot(a.basis.z))<a.half+o.half+(3.0 if a.kind=="rider" else 8.0): safe = false
+		if safe:
+			a.cooldown = 5
+			a.plan = {}
+			return
+		a.lane = old[0]
+		a.slot = old[1]
+
+func _turning(a: Actor, dt: float, player: Vector3, others: Array) -> void:
+	var c := a.turn
+	var target := minf(_cruise(a),[7.5,12.0,5.5][c.kind])
+	var look := _look_turn(a,others,player)
+	# 出口的斑马线上有人，停在线外让人先走。
+	var line: float = c.length-(c.to.leave-c.to.start-Junctions.CROSS_FROM)-a.half-0.8-a.turn_at
+	if line>-0.5 and line<14 and c.to.painted and cross.busy(c.to,c.j,c.side,a.wide+1.8):
+		look = Vector2(minf(look.x,maxf(0,line)),minf(look.y,sqrt(8*maxf(0,line))))
+	target = minf(target,look.y)
+	a.speed = move_toward(a.speed,target,dt*(12 if target<a.speed else 2.6))
+	var step := minf(a.speed*dt,maxf(0,look.x))
+	if step==0: a.speed = 0
+	a.waited = a.waited+dt if a.speed<0.3 else 0.0
+	a.turn_at += step
+	if a.turn_at<c.length:
+		_on_curve(a,step)
+		return
+	a.edge = c.edge
+	a.along = c.along+a.turn_at-c.length
+	a.lane = c.lane
+	a.offset = right(a.edge)*_side(a,a.edge)
+	a.cooldown = 3
+	_stop_turn(a)
+	_place(a,maxf(step,0.001))
+
+func _on_curve(a: Actor, step: float) -> void:
+	var p := Junctions.sample(a.turn,a.turn_at)
+	var reach := a.half*0.55
+	var d := Junctions.sample(a.turn,a.turn_at+reach)-Junctions.sample(a.turn,a.turn_at-reach)
+	a.position = Vector3(p.x,move_toward(a.position.y,a.turn.j.y+0.02,step*0.05),p.y)
+	_steer(a,d.normalized(),maxf(step,0.0001))
+	_roll(a,step)
+
+# ───────── 行人 ─────────
+func _stroll(a: Actor, dt: float, player: Vector3) -> void:
+	if not a.trek.is_empty():
+		_trek(a,dt,player)
+		return
+	var target := _cruise(a)
+	if a.rest > 0:
+		a.rest -= dt
+		target = 0
+	var gap := _gap(a,player,2.4 if world.player.riding else 0.75)-1
+	target = clampf((gap-0.45)*1.3,0,target)
+	a.speed = move_toward(a.speed,target,dt*(12 if target<a.speed else 3))
+	var step := minf(a.speed*dt,maxf(0,gap-0.3))
+	if step == 0: a.speed = 0
+	a.along += step
+	var q: Dictionary = cross.foot_entries.get(a.edge,{})
+	if not q.is_empty() and a.along>=q.along:
+		if not _plan_walk(a,q): _drop(a)
+		return
+	while true:
+		var length := _start(a.edge).distance_to(_start(a.edge^1))
+		var verge := _verge(a.edge) if q.is_empty() else 0.0
+		if a.along < length-verge: break
+		var from := a.edge
+		var next := _next(a)
+		# 走不通的窄巷就掉头，大路上的才离场。
+		if next>=0 and not cross.usable(next,maxf(1,_verge(next^1)),true) and not cross.foot_entries.has(next): next = -1
+		if next<0 and net.widths[from>>1]<5.5 and length>verge+3: next = from^1
+		if next<0:
+			_drop(a)
+			return
+		a.edge = next
+		if verge>0 or _verge(next^1)>0 or next==(from^1):
+			var p := Vector2(a.position.x,a.position.z)
+			a.along = maxf((p-_start(next)).dot(_direction(next)),_verge(next^1))
+			a.offset = p-_start(next)-_direction(next)*a.along
+			if next==(from^1): break
+		else: a.along -= length
+		if rng.randf() < 0.07: a.rest = rng.randf_range(2.5,7)
 	_place(a,step)
 	if a.rest > 0: a.limbs[2].rotation.x = 1.25
-	if not a.foot: a.set_instance_shader_parameter("glow",1.0 if world.day_night.sun_height < 4 else 0.05)
+
+# 到了路口：挑一个去处，沿转角和斑马线走过去。
+func _plan_walk(a: Actor, q: Dictionary) -> bool:
+	var j: Junctions.Junction = q.j
+	var arm: Junctions.Arm = q.arm
+	var p := Vector2(a.position.x,a.position.z)-j.center
+	var side := 1 if p.dot(arm.right)>(arm.lo+arm.hi)/2 else -1
+	var best := -INF
+	a.trek = []
+	for to in j.arms:
+		for s: int in [-1,1]:
+			if to==arm and s==side: continue
+			var out := cross.walk_out(j,to,s)
+			if out.is_empty(): continue
+			var path := cross.stroll(j,arm,side,to,s,a.neighbor.person_seed%27*0.1-1.3)
+			var streets_over := path.filter(func(v: Array) -> bool: return v[1]!=null).size()
+			if streets_over>2: continue
+			var value := (0.0 if to==arm else -to.axis.dot(arm.axis))-0.22*streets_over+rng.randf()*1.5
+			if value<=best: continue
+			best = value
+			a.trek = path
+			a.trek_out = out
+	a.trek_j = j
+	return not a.trek.is_empty()
+
+func _trek(a: Actor, dt: float, player: Vector3) -> void:
+	var goal: Array = a.trek[0]
+	var p := Vector2(a.position.x,a.position.z)
+	var j := a.trek_j
+	var target := _cruise(a)
+	if goal[1]:
+		if not a.over:
+			var state := cross.walk_light(j,goal[1])
+			if state[0]==0 and state[1]>p.distance_to(goal[0])/1.75:
+				a.over = goal[1]
+				a.over.walkers.append(a)
+			else:
+				target = 0
+				if a.speed==0:
+					a.nap -= dt
+					if a.nap>0: return
+					a.nap = 0.2
+		# 过街走快些，绿灯快完时小跑。
+		if a.over:
+			var state := cross.walk_light(j,a.over)
+			target = clampf(p.distance_to(goal[0])/maxf(state[1]-1,0.5) if state[0]==0 else 2.8,1.45,2.8)
+	var gap := _gap(a,player,2.4 if world.player.riding else 0.75)-1
+	target = clampf((gap-0.45)*1.3,0,target)
+	a.speed = move_toward(a.speed,target,dt*(12 if target<a.speed else 3))
+	var step := a.speed*dt
+	var d := p.direction_to(goal[0])
+	if d!=Vector2.ZERO: a.rotation.y = rotate_toward(a.rotation.y,atan2(-d.x,-d.y),dt*5)
+	p = p.move_toward(goal[0],step)
+	a.position = Vector3(p.x,j.y+(0.035 if a.over else 0.06),p.y)
+	a.walk(step)
+	if p.distance_to(goal[0])>0.05: return
+	a.trek.pop_front()
+	if a.over:
+		a.over.walkers.erase(a)
+		a.over = null
+	if not a.trek.is_empty(): return
+	a.edge = a.trek_out[0]
+	a.along = a.trek_out[1]
+	a.offset = p-_start(a.edge)-_direction(a.edge)*a.along
 
 func _physics_process(dt: float) -> void:
-	clock += dt
-	for e in lamps:
-		var phase := signal_phase(e)
-		for i in 3: lamps[e].get_child(i+2).visible = i == phase
 	position = -world.origin()
 	var player := world.where()
 	var center := Vector2(player.x,player.z)
@@ -561,11 +955,16 @@ func _physics_process(dt: float) -> void:
 	neighborhood.tick(dt,player,visible)
 	if not visible: return
 	streets.update(center,dt)
-	for pool in [cars,people]:
+	_index()
+	for pool in [cars,riders,people]:
 		for a: Actor in pool:
-			if not a.visible or a.lead: continue
+			if not a.visible:
+				if a.over: a.leave_crossing()
+				if not a.turn.is_empty(): _stop_turn(a)
+				continue
+			if a.lead: continue
 			if initial or center.distance_to(Vector2(a.position.x,a.position.z)) > (175 if a.foot else 275):
-				a.hide()
+				_drop(a)
 			else: _advance(a,dt,player)
 	for a in people:
 		if not a.visible or not a.lead: continue

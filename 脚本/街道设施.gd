@@ -1,8 +1,8 @@
 extends Node3D
 ## 随街上节点一起换原点。按有向边保留近处设施，所有距离都是米。
 const Models := preload("res://脚本/街边造型.gd")
+const Junctions := preload("res://脚本/路口.gd")
 const Network := preload("res://脚本/路网.gd")
-const STOP := 14.0
 const COLORS := [Color("41ff89"),Color("ffce32"),Color("ff392f")]
 var models := Models.new()
 var flow: Node3D
@@ -10,7 +10,9 @@ var net: Network
 var gates := {}
 var active := {}
 var lights := {}
-var elapsed := 0.0
+var cross: Junctions
+var crossings := {}   # 路口 -> 搭好的节点
+var heads := []       # 正在显示的灯：{j, group, left, walk, on, timer, …}
 var last := Vector2.INF
 var base: Vector2
 var mongol := SystemFont.new()
@@ -18,6 +20,7 @@ var mongol := SystemFont.new()
 func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 	flow = owner_flow
 	net = flow.net
+	cross = flow.cross
 	gates = entrances
 	var origin: Vector3 = flow.world.city.position
 	base = Vector2(origin.x,origin.z)
@@ -25,42 +28,25 @@ func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 	name = "街道设施"
 	flow.add_child(self)
 
-func _junction(id: int) -> bool:
-	var e: int = flow.first[id]
-	var count := 0
-	while e >= 0:
-		if net.widths[e>>1] >= 5.5 and flow.levels[e>>1][e%2] < 0.2: count += 1
-		e = flow.following[e]
-	return count >= 3
-
-func phase(axis: int) -> int:
-	return (floori(elapsed)+axis*24)%48
-
-func stop_gap(e: int, along: float) -> float:
-	if not lights.has(e): return INF
-	var l: Dictionary = lights[e]
-	var gap: float = l.line-along
-	if gap < 0 or phase(l.axis)<21: return INF
-	return gap
-
 func _tick() -> void:
-	for l: Dictionary in lights.values():
-		var t := phase(l.axis)
-		var state := 0 if t<21 else 1 if t<24 else 2
-		l.bulb.position.z = -4.52+state*0.49
-		l.bulb.modulate = COLORS[state]
-		l.timer.modulate = COLORS[state]
-		l.timer.text = "%02d" % ([21,24,48][state]-t)
+	for h: Dictionary in heads:
+		var state: Array = cross.walk_light(h.j,h.arm) if h.walk else cross.light(h.j,h.arm.group,h.left)
+		var word := "走" if h.walk and state[0]==0 else "站" if h.walk else "左" if h.left else "圆"
+		h.on.mesh = models.lit(word,COLORS[state[0]])
+		h.on.position = Vector3(0,2.3 if state[0]==0 else 2.7,-0.142) if h.walk else Vector3(h.x+[-0.5,0.0,0.5][state[0]],Models.HEAD_Y,-0.126)
+		if h.timer:
+			h.timer.modulate = COLORS[state[0]]
+			h.timer.text = "%02d" % ceili(state[1])
 
 func update(center: Vector2, dt: float) -> void:
 	if not flow.world.in_city or flow.world.player.global_position.y > 110:
 		if not active.is_empty(): _prune({})
 		last = Vector2.INF
 		return
-	var second := floori(elapsed)
-	elapsed += dt
+	var second := floori(cross.elapsed)
+	cross.elapsed += dt
 	if last.distance_squared_to(center)<144:
-		if floori(elapsed)!=second: _tick()
+		if floori(cross.elapsed)!=second: _tick()
 		return
 	last = center
 	var tile := Vector2i((center/Network.TILE).floor())
@@ -73,6 +59,7 @@ func update(center: Vector2, dt: float) -> void:
 				var a: Vector2 = flow._start(e)
 				if a.distance_squared_to(center)>300*300: continue
 				near.append(e)
+				cross.learn(i)
 				if (flow.kinds[i]&7) not in [2,3,4] or net.widths[i]<5.5: continue
 				var levels: Vector2 = flow.levels[i]
 				if levels.x>0.15 or levels.y>0.15: continue
@@ -80,17 +67,28 @@ func update(center: Vector2, dt: float) -> void:
 				if a.distance_to(b)<5 or center.distance_to((a+b)*0.5)>178: continue
 				wanted[e] = true
 				if not (flow.kinds[i]&8): wanted[e+1] = true
-	_prune(wanted)
+	var plazas := {}
+	for q: Dictionary in cross.entries.values():
+		if q.j.center.distance_to(center)<190: plazas[q.j] = true
+	_prune(wanted,plazas)
+	for j in plazas:
+		if not crossings.has(j): _build_junction(j)
 	for e: int in wanted:
 		if not active.has(e): _build(e,near)
 	_tick()
 
-func _prune(wanted: Dictionary) -> void:
+func _prune(wanted: Dictionary, plazas := {}) -> void:
 	for e in active.keys():
 		if wanted.has(e): continue
 		active[e].queue_free()
 		active.erase(e)
-		lights.erase(e)
+	for j in crossings.keys():
+		if plazas.has(j): continue
+		crossings[j].queue_free()
+		crossings.erase(j)
+		heads = heads.filter(func(h: Dictionary) -> bool: return h.j!=j)
+		for e in lights.keys():
+			if lights[e].j==j: lights.erase(e)
 
 func _put(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -114,26 +112,193 @@ func _label(parent: Node3D, title: String, pos: Vector3, height: float, yaw := P
 	parent.add_child(label)
 	return label
 
-func _cross(root: Node3D, e: int, length: float, w: float, one: bool, incoming: bool) -> void:
-	# 斑马线横跨整幅路，双向道路的停止线只画来车半幅。
-	var key := str([w,one,incoming])
-	if not models.cache.has(key):
-		var s := Shaper.new()
-		for i in floori(w/0.85):
-			var z := w/2-0.16-i*0.85
-			s.box(9.2,0.012,z-0.43,12.8,0.023,z,Shaper.PLAIN,Models.WHITE)
-		if incoming: s.box(8,0.013,-w/2 if one else 0,8.38,0.024,w/2,Shaper.PLAIN,Models.WHITE)
-		models.cache[key] = s.mesh()
-	if incoming:
-		var pole := _put(root,"信号",Vector3(length-8.6,0,w/2+0.54))
-		var d: Vector2 = flow._direction(e)
-		lights[e] = {axis=int(absf(d.x)<absf(d.y)),line=length-STOP-2.35,
-			bulb=_label(pole,"●",Vector3(-0.29,5.68,-4.52),0.46,-PI/2),
-			timer=_label(pole,"",Vector3(-0.29,5.68,-2.78),0.69,-PI/2)}
-	var paint := MeshInstance3D.new()
-	paint.mesh = models.cache[key]
-	paint.position.x = (length-22) if incoming else 0.0
+# 整个路口一次搭好：铺面盖住各条路自己的车道线，四角人行道转弯，每臂一条直直的斑马线。
+func _build_junction(j: Junctions.Junction) -> void:
+	var root := Node3D.new()
+	root.name = "路口"
+	root.position = Vector3(j.center.x,j.y,j.center.y)
+	add_child(root)
+	crossings[j] = root
+	var n := j.arms.size()
+	var area := PackedVector2Array()
+	var kerb := PackedVector2Array()
+	for k in n:
+		var a := j.arms[k]
+		var out := a.start+(Junctions.END if a.painted else 0.0)
+		var side := cross.edges_at(j,a,out)
+		area.append_array([a.axis*out+a.right*side.x,a.axis*out+a.right*side.y])
+		kerb.append_array([a.at(base*-1+j.center,out,side.x-WALK_CLEAR),a.at(base*-1+j.center,out,side.y+WALK_CLEAR)])
+		for p: Vector2 in j.corners[k].inner: area.append(p-j.center)
+		for i in 13: kerb.append(j.corners[k].inner[i].lerp(j.corners[k].outer[i],0.55)-base)
+	root.add_child(_plate(area))
+	flow.world.city.clear_props(kerb)
+	var s := Shaper.new()
+	for k in n: _corner(s,j,k)
+	for a in j.arms: _paint(s,j,a)
+	var paint := s.build("标线")
+	paint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(paint)
+	for k in n:
+		for i in [2,6,10]:
+			var p: Vector2 = j.corners[k].inner[i].lerp(j.corners[k].outer[i],0.1)-j.center
+			_prop(root,"石墩",Vector3(p.x,0.05,p.y))
+	for a in j.arms:
+		if a.painted:
+			for side: int in [-1,1]: _walk_light(root,j,a,side)
+		if a.roads.any(func(r: Junctions.Road) -> bool: return r.coming_in): _gantry(root,j,a)
+	_tick()
+
+const WALK_CLEAR := 2.0  # 斑马线口和转角上，离路沿这么近的树和灯杆要让开
+
+func _plate(area: PackedVector2Array) -> MeshInstance3D:
+	var order := Geometry2D.triangulate_polygon(area)
+	if order.is_empty():
+		area = Geometry2D.convex_hull(area)
+		order = Geometry2D.triangulate_polygon(area)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	for i in range(0,order.size(),3):
+		var tri := [area[order[i]],area[order[i+1]],area[order[i+2]]]
+		if (tri[1]-tri[0]).cross(tri[2]-tri[0])<0: tri.reverse()
+		for p: Vector2 in tri:
+			points.append(Vector3(p.x,0.02,p.y))
+			normals.append(Vector3.UP)
+			colors.append(Color(1,0,0))
+			uv.append(p)
+			uv2.append(Vector2(-1,1))
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mesh.surface_set_material(0,preload("res://资源/街道.tres"))
+	var node := MeshInstance3D.new()
+	node.name = "铺面"
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
+func _corner(s: Shaper, j: Junctions.Junction, k: int) -> void:
+	var inner: PackedVector2Array = j.corners[k].inner
+	var outer: PackedVector2Array = j.corners[k].outer
+	var at := func(i: int, off: float, y: float) -> Vector3:
+		var p := inner[i].lerp(outer[i],off/Junctions.WALK)-j.center
+		return Vector3(p.x,y,p.y)
+	for i in 12:
+		for band in [[0.0,0.21,0.075,Shaper.CONCRETE,Models.WHITE],[0.21,1.66,0.058,Shaper.PAVE,Color("aaa397")],
+				[1.66,2.06,0.066,Shaper.PLAIN,Models.GOLD],[2.06,4.4,0.058,Shaper.PAVE,Color("aaa397")]]:
+			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4])
+		var a: Vector3 = at.call(i,0.0,-0.1)
+		var b: Vector3 = at.call(i+1,0.0,-0.1)
+		var up := Vector3.UP*0.175
+		var face: Vector3 = (at.call(i,0.0,0.0)-at.call(i,1.0,0.0)).normalized()
+		s.quad(a,b,b+up,a+up,face,Shaper.CONCRETE,Models.WHITE)
+		a = at.call(i,4.4,-0.1)
+		b = at.call(i+1,4.4,-0.1)
+		s.quad(a,b,b+Vector3.UP*0.158,a+Vector3.UP*0.158,-face,Shaper.CONCRETE,Color("666865"))
+
+func _paint(s: Shaper, j: Junctions.Junction, a: Junctions.Arm) -> void:
+	if not a.painted: return
+	s.push(Transform3D(Basis(Vector3.UP,-a.axis.angle()),Vector3.ZERO))
+	var edge := cross.edges_at(j,a,a.cross)
+	var room := edge.y-edge.x-0.9
+	var count := floori((room+0.5)/0.95)
+	var first := (edge.x+edge.y)/2-(count*0.95-0.5)/2
+	for i in count:
+		s.box(a.start+Junctions.CROSS_FROM,0.0,first+i*0.95,a.start+Junctions.CROSS_TO,0.033,first+i*0.95+0.45,Shaper.PLAIN,Models.WHITE)
+	# 斑马线口：路沿放平成坡，铺提示盲道。
+	for side: float in [-1,1]:
+		var z := edge.y if side>0 else edge.x
+		var ramp := [minf(z,z+side*0.24),maxf(z,z+side*0.24)]
+		s.box(a.start+1.0,0.0,ramp[0],a.start+5.0,0.079,ramp[1],Shaper.CONCRETE,Color("8f8b82"))
+		for i in 3:
+			var near := z+side*(0.42+i*0.4)
+			s.box(a.start+1.2,0.0,minf(near,near+side*0.36),a.start+4.8,0.068,maxf(near,near+side*0.36),Shaper.PLAIN,Color("ffcf61") if i%2 else Models.GOLD)
+	for r in a.roads:
+		if not r.coming_in: continue
+		var c := cross._side(j,a,r,a.stop)
+		s.box(a.stop,0.0,c-r.half+0.35,a.stop+0.35,0.033,c+(r.half-0.35 if not r.going_out else -0.2),Shaper.PLAIN,Models.WHITE)
+		if j.arms.size()<3 or r.half<3.4: continue
+		var one := not r.going_out
+		var q := Junctions.lanes(r.half*2,one,0)
+		c = cross._side(j,a,r,a.stop+6)
+		for lane in q[0]: _arrow(s,a.stop+4,c-(q[2]+(lane+0.5)*q[1]),cross.moves(j,a,lane,q[0]))
+	s.pop()
+
+# 车道里的导向箭头。车往 -X 开，左手是 +Z
+func _arrow(s: Shaper, x: float, z: float, ways: Array) -> void:
+	var y := 0.016
+	var flat := func(pts: Array) -> void:
+		var p := pts.map(func(q: Vector2) -> Vector3: return Vector3(x-q.x,y,z-q.y))
+		s.quad(p[0],p[1],p[2],p[3],Vector3.UP,Shaper.PLAIN,Models.WHITE)
+	# 下面用 q=(往前, 往右)
+	var fork := Junctions.AHEAD in ways
+	flat.call([Vector2(-4,-0.08),Vector2(-0.6 if not fork else 0.6,-0.08),Vector2(-0.6 if not fork else 0.6,0.08),Vector2(-4,0.08)])
+	if fork: flat.call([Vector2(0.6,-0.32),Vector2(2.0,0),Vector2(2.0,0),Vector2(0.6,0.32)])
+	for d: int in [-1,1]:
+		if not (Junctions.LEFT if d<0 else Junctions.RIGHT) in ways: continue
+		var from := -1.5 if fork else -0.6
+		flat.call([Vector2(from-0.3,0.08*d),Vector2(from,0.08*d),Vector2(from+0.3,0.62*d),Vector2(from-0.05,0.62*d)])
+		flat.call([Vector2(from-0.55,0.6*d),Vector2(from+0.8,0.6*d),Vector2(from+0.12,1.2*d),Vector2(from+0.12,1.2*d)])
+
+func _face(node: Node3D, look: Vector2) -> void:
+	node.rotation.y = atan2(-look.x,-look.y)
+
+# 每臂斑马线两头各立一盏行人灯，隔着马路对着要过街的人。
+func _walk_light(root: Node3D, j: Junctions.Junction, a: Junctions.Arm, side: int) -> void:
+	var edge := cross.edges_at(j,a,a.start+0.5)
+	var p := a.axis*(a.start+0.5)+a.right*(edge.y+0.6 if side>0 else edge.x-0.6)
+	var pole := _put(root,"人行灯",Vector3(p.x,0.05,p.y))
+	_face(pole,-a.right*side)
+	heads.append({j=j,arm=a,walk=true,left=false,x=0.0,on=_lamp(pole),timer=null})
+
+func _lamp(pole: Node3D) -> MeshInstance3D:
+	var on := MeshInstance3D.new()
+	on.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pole.add_child(on)
+	return on
+
+# 每臂来车一根悬臂灯，立在路口对面、司机正前方的右手边。
+func _gantry(root: Node3D, j: Junctions.Junction, a: Junctions.Arm) -> void:
+	var lane := 0.0
+	for r in a.roads:
+		if r.coming_in: lane = cross._side(j,a,r,a.stop)-r.half
+	var p := Vector2.INF
+	for b in j.arms:
+		# 对面有路：立在那条路出口一侧，斑马线外沿。
+		if b==a or b.axis.dot(-a.axis)<0.8: continue
+		p = b.axis*(b.start+(Junctions.CROSS_TO+0.8 if b.painted else 0.0))+b.right*(cross.edges_at(j,b,b.start+5).y+0.7)
+	if p==Vector2.INF:
+		# 丁字路口没有正对面的路：立在对面人行道上，正对来车的右边线。
+		var best := INF
+		for q in j.corners:
+			for i in 13:
+				var at: Vector2 = q.inner[i].lerp(q.outer[i],0.16)-j.center
+				if at.dot(a.axis)>0: continue
+				var off := absf(at.dot(a.right)-lane)
+				if off>=best: continue
+				best = off
+				p = at
+	if p==Vector2.INF: return
+	var key := "信号大" if j.big else "信号小"
+	var pole := _put(root,key,Vector3(p.x,0.05,p.y))
+	_face(pole,a.axis)
+	var timer := _label(pole,"",Vector3(Models.TIMER[key],Models.HEAD_Y,-0.125),0.44,PI)
+	timer.visibility_range_end = 140
+	for i in Models.HEADS[key].size():
+		var left: bool = j.big and i==0
+		heads.append({j=j,arm=a,walk=false,left=left,x=Models.HEADS[key][i],on=_lamp(pole),timer=null if left else timer})
+	for r in a.roads:
+		if not r.coming_in: continue
+		for e in cross.entries:
+			if cross.entries[e].road==r: lights[e] = {j=j,arm=a,line=cross.entries[e].along,timer=timer,pole=pole}
 
 func _build(e: int, near: Array[int]) -> void:
 	var a: Vector2 = flow._start(e)
@@ -147,26 +312,23 @@ func _build(e: int, near: Array[int]) -> void:
 	root.rotation.y = -d.angle()
 	add_child(root)
 	active[e] = root
-	var start := _junction(net.edges[e])
-	var end := _junction(net.edges[e^1])
-	var lo := 8.0 if start else 0.0
-	var hi := length-(8.0 if end else 0.0)
+	var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
+	var lo := span.x
+	var hi := minf(span.y,length)
+	var start := lo>0
+	var end := hi<length
 	if hi-lo<2: return
-	if length >= (30 if start and end else 19):
-		if end: _cross(root,e,length,w,one,true)
-		if start and one: _cross(root,e,length,w,one,false)
-		# 斑马线口的路沿立一排石墩，挡车不挡人。
-		for x in ([9.4] if start else [])+([length-9.4] if end else []):
-			for k in 3: _prop(root,"石墩",Vector3(x+k*1.6*signf(length*0.5-x),0,w/2+0.35))
 	var edge := w/2
 	var walk := _put(root,"步道",Vector3(lo,0,edge))
 	walk.scale.x = hi-lo
-	if start: lo += 7
-	if end: hi -= 7
+	if start: lo += 9
+	if end: hi -= 9
 	if hi-lo<9: return
 	var mid := (lo+hi)/2
 	var seed_id := absi(hash(e))
 	if e%2==0: _put(root,"井盖",Vector3(lo+2,0,edge-1.2))
+	if Junctions.bike_width(w,one,flow.levels[e>>1][e%2])>0:
+		for x: float in [lo+4,hi-4]: _put(root,"单车标",Vector3(x,0,edge-1.35)).visibility_range_end = 90
 	if w>=10:
 		for i in mini(3,floori((hi-lo)/4)):
 			_put(root,"护栏",Vector3(lo+2+i*4,0,edge+0.32))

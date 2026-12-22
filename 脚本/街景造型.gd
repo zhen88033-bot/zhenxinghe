@@ -6,13 +6,13 @@ const Figure := preload("res://脚本/人物造型.gd")
 const Vehicle := preload("res://脚本/街车造型.gd")
 
 static func car(paint: Color, wagon: bool) -> Mesh:
-	return Vehicle.new().sedan(paint,wagon)
+	return Vehicle.model("越野" if wagon else "轿车",paint).mesh
 
 static func van(paint: Color, cargo: bool) -> Mesh:
-	return Vehicle.new().utility(paint,cargo)
+	return Vehicle.model("货车" if cargo else "面包",paint).mesh
 
 static func bus(paint: Color) -> Mesh:
-	return Vehicle.new().utility(paint,false,true)
+	return Vehicle.model("公交",paint).mesh
 
 const Gait := preload("res://脚本/步态.gd")
 

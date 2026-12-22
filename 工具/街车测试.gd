@@ -11,23 +11,36 @@ func run() -> void:
 	var failed := false
 	var models := [Cars.car(Color("b83d33"),false),Cars.car(Color("316484"),true),
 		Cars.van(Color("e6e2d8"),false),Cars.van(Color("247898"),true),Cars.bus(Color("198979")),
-		props.model("单车"),props.model("电动车")]
+		props.model("单车"),props.model("电动车"),Cars.Vehicle.model("两厢",Color("dfe2e4")).mesh]
 	for i in models.size():
 		var m := MeshInstance3D.new()
 		m.mesh = models[i]
-		m.position.x = [0,3.3,8,11.5,19,30,32][i]
+		m.position.x = [0,3.3,8,11.5,19,30,32,-3.3][i]
 		scene.add_child(m)
 		var b := m.mesh.get_aabb()
 		print(i," ",b," 三角面 ",m.mesh.surface_get_array_index_len(0)/3)
 		if not b.is_finite() or absf(b.position.y)>0.012: failed = true
+		if i<5 and m.mesh.surface_get_array_index_len(0)/3<9000: failed = true
 		if i<5:
 			var axes := {}
 			var arrays := m.mesh.surface_get_arrays(0)
 			for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
 				if uv.x>0: axes[uv] = true
 			if axes.size()!=2: failed = true
-			var half: float = [2.1,2.1,2.3,2.3,5.5][i]
-			if maxf(absf(b.position.z),absf(b.end.z))>half+0.08 or b.size.z<half*1.98: failed = true
+			var half: float = [2.35,2.32,2.45,2.95,5.6][i]
+			if maxf(absf(b.position.z),absf(b.end.z))>half+(0.12 if i==4 else 0.08) or b.size.z<half*1.98: failed = true
+	var riding := preload("res://脚本/骑行造型.gd")
+	for i in 5:
+		var a := MeshInstance3D.new()
+		scene.add_child(a)
+		a.position = Vector3(38+i*1.6,0,0)
+		var limbs := riding.assemble(a,i)
+		# 脚要踩在踏板或脚踏上，不能悬空或穿到地下。
+		for leg in limbs:
+			var ankle: Vector3 = a.global_transform.affine_inverse()*leg.get_child(0).get_child(0).global_position
+			if ankle.y<0.15 or ankle.y>0.62:
+				print("脚踝高度不对 ",i," ",ankle)
+				failed = true
 	if DisplayServer.get_name()=="headless":
 		quit(int(failed))
 		return
@@ -57,7 +70,10 @@ func run() -> void:
 		[Vector3(3.6,2.4,-7.2),Vector3(9.3,1,0)],
 		[Vector3(29,3.3,-10),Vector3(19,1.6,0)],
 		[Vector3(30,1.22,-3.35),Vector3(31,0.52,0)],
-		[Vector3(15.8,2.2,5.4),Vector3(11,1.1,0)]]
+		[Vector3(15.8,2.2,5.4),Vector3(11,1.1,0)],
+		[Vector3(-6.2,1.6,-4.6),Vector3(-2.9,0.7,0)],
+		[Vector3(37.2,1.7,-4.4),Vector3(40.8,0.85,0)],
+		[Vector3(46.5,1.5,1.2),Vector3(41.4,0.8,0)]]
 	for i in shots.size():
 		cam.position = shots[i][0]
 		cam.look_at(shots[i][1])

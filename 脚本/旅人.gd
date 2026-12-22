@@ -36,6 +36,22 @@ func _part(parent: Node3D, shape: Mesh) -> MeshInstance3D:
 	parent.add_child(part)
 	return part
 
+## 一样的部件大家共用一份网格：全班校服就两种颜色，不用每人从头做一遍。只记弱引用，没人穿了自己释放
+static var _shared := {}
+
+static func _shape(key: Array, draw: Callable) -> Mesh:
+	var kept: WeakRef = _shared.get(key)
+	var made: Mesh = kept.get_ref() if kept else null
+	if made: return made
+	if _shared.size() >= 512:
+		for k in _shared.keys():
+			if _shared[k].get_ref() == null: _shared.erase(k)
+	var figure := Figure.new()
+	draw.call(figure)
+	made = figure.mesh()
+	_shared[key] = weakref(made)
+	return made
+
 func _joint(at: Vector3) -> Node3D:
 	var joint := Node3D.new()
 	add_child(joint)
@@ -48,49 +64,35 @@ func _ready() -> void:
 	if look:
 		_dress()
 		return
-	var navy := pants
-	var skin := skin_tone
-	var torso := Figure.new()
 	body.add_child(head)
 	head.position = NECK
-	var face := Figure.new()
-	face.push(Transform3D(Basis.IDENTITY,-NECK))
-	face.head(skin,hair,long_hair,true,gear)
-	face.pop()
-	_part(head,face.mesh())
-	var fringe := Figure.new()
-	fringe.fringe()
-	tail = _part(body,fringe.mesh())
+	_part(head,_shape(["脸",skin_tone,hair,long_hair,gear],func(f):
+		f.push(Transform3D(Basis.IDENTITY,-NECK))
+		f.head(skin_tone,hair,long_hair,true,gear)
+		f.pop()))
+	tail = _part(body,_shape(["穗子"],func(f): f.fringe()))
 	tail.position = Vector3(-.095,1.372,-.154)
 	tail.visible = gear  # 围巾的穗子跟着围巾走
-	torso.jacket(coat)
-	if gear:
-		torso.pack(Color("a55932"))
-		torso.scarf()
-	_part(body,torso.mesh())
-	var upper := Figure.new()
-	upper.sleeve(coat,false)
-	var lower := Figure.new()
-	lower.sleeve(coat,true)
-	var thigh := Figure.new()
-	thigh.trousers(navy,true)
-	var calf := Figure.new()
-	calf.shin(navy,0,0)
-	var boot := Figure.new()
-	boot.boot(-Gait.ANKLE)
-	var shoes := boot.mesh()
-	var pupil := Figure.new()
-	pupil.ell(Vector3.ZERO,Vector3(.016,.62,.011),12,8,Shaper.PLAIN,Figure.INK)
-	pupil.ell(Vector3(0,-.12,-.004),Vector3(.012,.42,.009),10,6,Shaper.PLAIN,Color("804732"))
-	pupil.ell(Vector3(0,.056,-.008),Vector3(.009,.39,.007),10,6,Shaper.PLAIN,Figure.INK)
-	pupil.ell(Vector3(-.004,.22,-.014),Vector3(.004,.125,.003),8,4,Shaper.PLAIN,Color.WHITE)
-	var meshes := [upper.mesh(),lower.mesh(),thigh.mesh(),calf.mesh(),pupil.mesh()]
+	_part(body,_shape(["外套",coat,gear],func(f):
+		f.jacket(coat)
+		if gear:
+			f.pack(Color("a55932"))
+			f.scarf()))
+	var shoes := _shape(["鞋"],func(f): f.boot(-Gait.ANKLE))
+	var meshes := [
+		_shape(["上袖",coat],func(f): f.sleeve(coat,false)),
+		_shape(["下袖",coat],func(f): f.sleeve(coat,true)),
+		_shape(["大腿",pants],func(f): f.trousers(pants,true)),
+		_shape(["小腿",pants],func(f): f.shin(pants,0,0)),
+		_shape(["眼"],func(f):
+			f.ell(Vector3.ZERO,Vector3(.016,.62,.011),12,8,Shaper.PLAIN,Figure.INK)
+			f.ell(Vector3(0,-.12,-.004),Vector3(.012,.42,.009),10,6,Shaper.PLAIN,Color("804732"))
+			f.ell(Vector3(0,.056,-.008),Vector3(.009,.39,.007),10,6,Shaper.PLAIN,Figure.INK)
+			f.ell(Vector3(-.004,.22,-.014),Vector3(.004,.125,.003),8,4,Shaper.PLAIN,Color.WHITE))]
 	for side in [-1,1]:
 		arms.append(_part(self,meshes[0]))
 		sleeves.append(_part(self,meshes[1]))
-		var palm := Figure.new()
-		palm.hand(side,skin)
-		hands.append(_part(self,palm.mesh()))
+		hands.append(_part(self,_shape(["手",side,skin_tone],func(f): f.hand(side,skin_tone))))
 		var leg := _joint(Vector3(side*.105,.83,0))
 		legs.append(leg)
 		_part(leg,meshes[2])
