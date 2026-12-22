@@ -64,10 +64,10 @@ static func place_square(city: City) -> void:
 func _square() -> void:
 	_clear(-71,170,84,112,0.36)
 	_begin("广场铺装",-71,170,0.36)
-	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.PAVE,Color("b3aa9d"))  # 新华里楼前
+	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.SLAB,Color("b3aa9d"))  # 新华里楼前
 	for side in [-1,1]:
 		s.at(0,0,side*86)
-		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.PAVE,Color("ada59a"))
+		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.SLAB,Color("ada59a"))
 		for x in [-65,-43,43,65]:
 			s.box(x-8,0.14,-18,x+8,0.18,18,Shaper.PLAIN,Color("647849"))
 		s.pop()
@@ -224,7 +224,7 @@ func _crossing() -> void:
 func _old_town() -> void:
 	_clear(-1290,2524,225,52,0.16)
 	_begin("大召广场",-1150,2520,0.16)
-	s.box(-66,0,-24,85,0.09,38,Shaper.PAVE,Color("b9afa0"))
+	s.box(-66,0,-24,85,0.09,38,Shaper.SLAB,Color("b9afa0"))
 	for x in range(-60,81,14):
 		s.box(x,0.09,-24,x+0.45,0.1,38,Shaper.PLAIN,Color("847a6a"))
 	_sign("大召",0,6,-24,1.1)
@@ -245,7 +245,7 @@ func _old_town() -> void:
 			_sign(["烧麦","奶茶","手把肉","糖焙子","羊杂","皮画","铜器","酸奶","茶庄"][posmod(i,9)],0,3.7,5.45,0.7)
 			s.pop()
 		s.pop()
-	s.box(-96,0,-8,96,0.09,8,Shaper.PAVE,Color("a29a8c"))
+	s.box(-96,0,-8,96,0.09,8,Shaper.SLAB,Color("a29a8c"))
 	for z in [-5,5]:
 		s.solid_box(89,0,z-0.45,90,6,z+0.45,Shaper.WOOD,RED)
 	s.box(89,4,-6,90.2,6,6,Shaper.WOOD,Color("423034"))
@@ -291,7 +291,7 @@ func _station(east: bool) -> void:
 	_begin(title+"候车厅",x,z,yaw)
 	var d := 38 if east else 22
 	var h := 23 if east else 15
-	s.box(-w,0,-d,w,0.12,d+95,Shaper.PAVE,Color("bdb8af"))
+	s.box(-w,0,-d,w,0.12,d+95,Shaper.SLAB,Color("bdb8af"))
 	for side in [-1,1]:
 		# 中央留出直达站厅的通道，花池沿两侧布置。
 		for offset in range(24,w-5,24):
@@ -329,7 +329,7 @@ func _station(east: bool) -> void:
 	for i in (6 if east else 3):
 		var p := -d-12-i*27
 		var length := 240 if east else 279
-		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.PAVE,Color("a8a7a1"))
+		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.SLAB,Color("a8a7a1"))
 		s.solid_box(-length,6,p-6,length,6.45,p+6,Shaper.METAL,IVORY)
 		for k in range(-length+10,length,30):
 			s.solid_box(k,0,p-0.4,k+0.65,6,p+0.4,Shaper.METAL,IVORY)
@@ -345,7 +345,7 @@ func _trail(points: Array,w: float,color: Color) -> void:
 		var m := (a+b)*0.5
 		var l := a.distance_to(b)*0.5
 		s.at(m.x,0,m.y,-(b-a).angle())
-		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.PAVE,color)
+		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.SLAB,color)
 		s.pop()
 
 func _park() -> void:
@@ -435,7 +435,7 @@ func _mountain() -> void:
 			var x := Vector3.UP.cross(axis).normalized()
 			var length := a.distance_to(b)/2+0.22
 			s.push(Transform3D(Basis(x,axis.cross(x),axis),(a+b)*0.5))
-			s.solid_box(-1.8,-1.7,-length,1.8,0,length,Shaper.PAVE,Color("bca98b"))
+			s.solid_box(-1.8,-1.7,-length,1.8,0,length,Shaper.SLAB,Color("bca98b"))
 			s.pop()
 			a = b
 	s.at(0,heights[Vector2i(10,4)],0)
