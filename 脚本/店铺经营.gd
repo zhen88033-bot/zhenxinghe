@@ -53,6 +53,7 @@ static func valid(book: Variant) -> bool:
 	for id in SHOPS:
 		var r = book.stores.get(id)
 		if not r is Dictionary or not r.get("stock") is Dictionary: return false
+		if not r.get("incident",false) is bool or not r.get("due",false) is bool: return false
 		for key in ["cash","score","sales","supply","rent","wages"]:
 			if not r.get(key) is int or r[key] < (-1000000000 if key=="cash" else 0) or r[key]>1000000000: return false
 		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size(): return false
@@ -91,7 +92,7 @@ static func demand(kind: String,h: int,weekend: bool,weather: int,rng: RandomNum
 	if weather in [1,3,6]: n -= 2
 	return maxi(n,0)
 
-static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng: RandomNumberGenerator) -> int:
+static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng: RandomNumberGenerator,held: Dictionary) -> int:
 	var spec: Dictionary = SHOPS[id]
 	var r: Dictionary = book.stores[id]
 	if h==0:
@@ -119,17 +120,17 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 	for item in items:
 		var count := visitors/items.size()
 		if count>0:
-			var qty := mini(count,r.stock[item])
+			var qty := mini(count,r.stock[item]-int(held.get(item,0)))
 			if qty>0:
 				purchase(book,id,date,h,{item:qty},{cash=PRICE[item]*qty})
 				sold += qty
 	for i in visitors%items.size():
 		var item: String = items[rng.randi_range(0,items.size()-1)]
-		if purchase(book,id,date,h,{item:1},{cash=PRICE[item]}).is_empty(): sold += 1
+		if r.stock[item]>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]}).is_empty(): sold += 1
 	if visitors>0: r.score = clampi(r.score+(1 if sold==visitors else -2),0,100)
 	return sold
 
-static func advance(book: Dictionary,target: int,preview := -1,report := Callable()) -> void:
+static func advance(book: Dictionary,target: int,preview := -1,report := Callable(),held := {}) -> void:
 	if target < book.last: return
 	var rng := RandomNumberGenerator.new()
 	for tick in range(book.last+1,target+1):
@@ -138,7 +139,7 @@ static func advance(book: Dictionary,target: int,preview := -1,report := Callabl
 		var override: int = preview if date==floori(target/24.0) else book.preview if date==floori(book.last/24.0) else -1
 		var weather := Climate.forecast(date,h,override)
 		for id in SHOPS:
-			var sold := settle(book,id,date,h,weather,rng)
+			var sold := settle(book,id,date,h,weather,rng,held)
 			if report.is_valid(): report.call(id,date,h,sold,book.stores[id])
 	book.last = target
 	book.preview = preview
