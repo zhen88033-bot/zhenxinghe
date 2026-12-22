@@ -1,14 +1,109 @@
 extends RefCounted
-## 只存当天做过的事。时刻、课次、同学和车流都从世界读取。
 const Story := preload("res://脚本/人生档案.gd")
 const Network := preload("res://脚本/路网.gd")
-const END := Story.PERIODS[-1] + Story.PERIOD_HOURS
-const AFTER := ["写作业","去同学家","小区玩","偷偷去网吧"]
+const Course := preload("res://脚本/小学课程.gd")
+const END := 16.5
+const CLUBS := ["编程","绘画","合唱","科技制作","书法","棋类"]
+const THEMES := ["认识新朋友","阅读和作业习惯","试试兴趣社团","和朋友探索校园","班级竞赛与合作","成长与毕业留言"]
 var life
-var showpiece := preload("res://脚本/小学演出.gd").new()
+var sites := preload("res://脚本/小学校园生活.gd").new()
 var hint := ""
 var reminder := 0.0
 var timer := 0.0
+var hand: Node3D
+var sheet: Node3D
+var clock := 0.0
+
+func grade() -> int:
+	return clampi(int(life.years())-5,1,6)
+
+func roster() -> void:
+	var s:Dictionary = life.s
+	var rng := RandomNumberGenerator.new()
+	rng.seed = s.seed+912
+	while s.mates.size()<49:
+		var girl := rng.randf()<.5
+		s.mates.append({"n":Story.person_name(rng,girl),"s":"女" if girl else "男","k":rng.randi(),"f":30})
+	var names := {s.name:true}
+	for i in s.mates.size():
+		var m:Dictionary = s.mates[i]
+		rng.seed = m.k
+		while names.has(m.n): m.n = Story.person_name(rng,m.s=="女")
+		names[m.n] = true
+		if m.has("memory"): continue
+		m.background = Story.FAMILIES.keys()[rng.randi()%Story.FAMILIES.size()]
+		m.trait_name = ["腼腆","热心","好胜","开朗"][rng.randi()%4]
+		m.interest = CLUBS[rng.randi()%6]
+		m.ability = rng.randi_range(35,85)
+		m.familiar = 0
+		m.trust = 20
+		m.common = []
+		m.rival = 0
+		m.memory = []
+		m.growth = []
+		m.friends = [(i+1)%49,(i+48)%49,(i+rng.randi_range(2,47))%49]
+		m.item = ["贴纸","卡牌","漂亮石头"][i%3]
+	if s.teachers.size()!=Course.BANK.size():
+		s.teachers.clear()
+		for name in Course.BANK:
+			var i:int = s.teachers.size()
+			s.teachers.append({"n":Course.STAFF[i]+"老师","sub":Course.BASE.get(name,name),"k":name,"f":50,"s":"男" if i%3==1 else "女","t":posmod(i+s.seed,4),"tone":fmod(i*.382,.99)})
+		s.head = 0
+	if not s.has("pupil"):
+		s.pupil = {"money":0,"trust":40,"items":{"卡牌":1,"铅笔":2},"clubs":[],"week":-1,"spring":-1,"records":[]}
+	sites.setup(self)
+
+func permitted(action:String) -> bool:
+	var limit:int = {"独行":2,"管钱":2,"购物":3,"电子":4,"外出":4}[action]
+	var bonus := int(life.s.pupil.trust>=65)-int(life.s.pupil.trust<30)
+	if life.s.get("away",[]).count(true)==2 and action=="独行": bonus+=1
+	if life.s.wealth==0 and action=="电子": limit+=1
+	return grade()+bonus>=limit
+
+func reward(action:String,amount:int=0) -> bool:
+	var d:=today()
+	if action in d.done: return false
+	if d.done.size()>=120: d.done.pop_front()
+	d.done.append(action)
+	var p:Dictionary=life.s.pupil
+	p.money+=amount
+	if action in ["写作业","整理书包","晚间整理","早餐聊天","晚餐聊天","归还失物"]:
+		p.trust=mini(100,p.trust+2)
+	return true
+
+func bond(m:Dictionary,event:String) -> void:
+	if not reward(str(m.k)+event): return
+	m.familiar=mini(100,m.familiar+6)
+	m.f=mini(100,m.f+(6 if grade()==1 else 3))
+	m.trust=mini(100,m.trust+(6 if event in ["借文具","分享零食","做客"] else 2))
+	if m.interest in life.s.pupil.clubs and m.interest not in m.common: m.common.append(m.interest)
+	if grade()>=5: m.rival=clampi(100-int(absf(m.ability-Story.avg_study(life.s))*3),0,100)
+	m.memory.append([life.day.date,event])
+	if m.memory.size()>15: m.memory.pop_front()
+
+func talk(m:Dictionary) -> void:
+	bond(m,"认识" if m.familiar==0 else "聊天")
+	var last:String=m.memory[-2][1] if m.memory.size()>1 else "初次见面"
+	var detail:="上回一起"+last if last!="初次见面" else "初次见面"
+	if not m.common.is_empty(): detail+=" · 都喜欢"+m.interest
+	life.hud.say("%s · %s · %s家庭 · 喜欢%s，好友%s。%s\n亲密%d 信任%d 熟悉%d 竞争%d　1 交换 2 借还 3 分零食 4 结伴 5 做客 6 留言"%[m.n,m.trait_name,m.background,m.interest,life.s.mates[m.friends[0]].n,detail,m.f,m.trust,m.familiar,m.rival],7)
+
+func family(who:String) -> void:
+	var p:Dictionary=life.s.pupil
+	var cal:=Time.get_date_dict_from_unix_time(life.day.date*86400)
+	var week:=floori((life.day.date+3)/7.0)
+	var words:= "今天在学校交到新朋友了吗？" if grade()<6 else "长大时身体会有变化，有烦恼随时跟我聊。"
+	if p.week!=week:
+		p.week=week
+		var money:int=5+life.s.wealth*3
+		p.money+=money
+		words+=" 这周给你%d元。"%money
+	if cal.month in [1,2] and not Story.school_day(life.day.date) and p.spring!=cal.year and ((cal.month==1 and cal.day>=20) or cal.month==2):
+		p.spring=cal.year
+		p.money+=20
+		words+=" 春节红包收好！"
+	reward("早餐聊天" if life.day.hour<10 else ("晚餐聊天" if life.day.hour>=17 else "午间聊天"))
+	life.hud.say(who+"："+words+"  零花钱 %d 元"%p.money,5)
 
 func today() -> Dictionary:
 	var s: Dictionary = life.s
@@ -21,11 +116,14 @@ func carer() -> String:
 	return life.childhood.carers().back()
 
 func tick(dt: float) -> void:
-	if life.stage() != "小学" or life.player.locked or life.hud._midway(): return
+	if life.stage()!="小学": return
+	sites.tick(dt)
+	if life.player.locked or life.hud._midway(): return
 	reminder -= dt
 	timer -= dt
 	if timer > 0: return
 	timer = 0.12
+	sites.refresh()
 	if not Story.school_day(life.day.date): return
 	var d := today()
 	var h: float = life.day.hour
@@ -33,12 +131,14 @@ func tick(dt: float) -> void:
 		if "铃响" not in d.done:
 			d.done.append("铃响")
 			ring()
-			showpiece.play("闹钟")
-			life.hud.say("叮铃铃！%s喊你起床了，按 Tab 打开上学日" % carer(), 6)
+			life.hud.say("叮铃铃！%s喊你起床了，床头按 E，书包在书桌旁" % carer(), 6)
 		elif h >= 7.2 and "催" not in d.done:
 			d.done.append("催")
 			life.hud.say("%s：快穿衣服，早饭都要凉了！" % carer(), 5)
-	if d.edge >= 0 and life.world.in_city and h < END: check_walk(d)
+	if life.world.in_city and h < END and "过街" not in d.done and d.edge<0 and life.classroom.room.global_position.distance_to(life.player.global_position)<610:
+		var flow=life.world.get_node("街上")
+		d.edge=crossing(flow,gate_pos(flow))
+	if d.edge>=0 and life.world.in_city and h<END: check_walk(d)
 
 func ring() -> void:
 	var sound := AudioStreamWAV.new()
@@ -60,94 +160,79 @@ func ring() -> void:
 	bell.play()
 
 func lines() -> Array[String]:
-	var d := today()
-	var h: float = life.day.hour
-	var activity := "早读　" + ("周一升旗　" if monday() else "") + "08:00 上课　09:40 课间操"
-	var msg := ""
-	if h >= END:
-		msg = "放学啦！今天上了 %d 节课，%s。" % [life.s.class_today,"作业已完成" if "写作业" in d.done else "别忘了作业"]
-	elif d.edge >= 0 and not life.at_home(): msg = "走斑马线，留意行人提示和来车。过街后跟导航去教室。"
-	elif life.classroom.near(): msg = "到座位按 E 坐下，空格参加活动或上完这节课。"
-	elif "起床" not in d.done: msg = "叮铃铃！%s：快起来，校服放在床头了！" % carer()
-	elif "穿衣" not in d.done: msg = "%s：扣好扣子，别忘了红领巾。" % carer()
-	elif "早饭" not in d.done: msg = "%s：快吃，牛奶还热着呢，八点就上课啦！" % carer()
-	else: msg = "书包背好。自己走到学校，还是让%s送？" % carer()
-	return [life.day.clock() + "　·　" + life.classroom.class_title(), activity,
-		"11:30 午饭　14:00 下午课　15:40 放学", msg, d.note]
+	var p:Dictionary=life.s.pupil
+	var names:PackedStringArray=[]
+	for i in 7: names.append(Course.course(grade(),life.day.date,i))
+	if Story.exam_kind(life.s,life.day.date)!="":
+		names.clear()
+		for sub in Story.subjects(life.s,life.day.date): names.append(life.classroom.sub_label(sub))
+		names[0]="期末考试 · "+names[0]
+	var rights:PackedStringArray=[]
+	for right in ["独行","管钱","购物","电子","外出"]:
+		if permitted(right): rights.append(right)
+	return [life.classroom.class_title()+" · "+THEMES[grade()-1]+"　"+life.day.clock(),
+		" / ".join(names),"08:00 上课　09:30 操场做操　11:20 午休　14:40 户外　16:30 放学",
+		"零花钱 %d 元　家人信任 %d　%s"%[p.money,p.trust," ".join(rights)],
+		"收藏："+"、".join(p.items.keys()),"对准物件按 E，课间找同学聊天。校门西侧有小卖铺。"]
 
 func menu() -> void:
-	var d := today()
-	var h: float = life.day.hour
-	var preview := "放学" if h >= END else "步行"
-	if life.at_home() and h < 11.5:
-		preview = "闹钟"
-		for action in ["赖床","起床","穿衣","早饭"]:
-			if action in d.done: preview = action
-	showpiece.play(preview,true)
-	if h >= END:
-		for item in AFTER:
-			var title: String = "回家写作业" if item == "写作业" else item
-			if item == "去同学家": title = "去%s家玩" % life.s.mates[0].n
-			life.add(title + ("　✓" if item in d.done else ""), "学"+item, item not in d.done and h < 22)
-	elif life.classroom.near() and d.edge < 0:
-		life.add("跟导航去教室", "学导航")
-		life.add("进班坐好", "学入座", life.classroom.inside())
-	elif d.edge >= 0 and not life.at_home():
-		life.add("继续步行", "收起")
-	elif h < 11.5:
-		if not life.at_home(): life.add("回家准备", "回家")
-		elif "起床" not in d.done:
-			life.add("关闹钟起床", "学起床")
-			life.add("再睡十分钟", "学赖床", "赖床" not in d.done)
-		elif "穿衣" not in d.done: life.add("穿校服，系红领巾", "学穿衣")
-		elif "早饭" not in d.done: life.add("吃鸡蛋，喝牛奶", "学早饭")
-		else:
-			life.add("步行　·　自己过路口", "学步行")
-			life.add("让%s送到校门" % carer(), "学送")
-	else: life.add("跟导航去教室", "学导航")
-	life.add("返回", "")
-	life.add("收起", "收起")
+	life.add("导航到本班教室","学导航")
+	life.add("收起","收起")
 
-func act(item: String) -> void:
-	var d := today()
-	if item in d.done: return
-	match item:
-		"导航":
-			life.close()
-			life.classroom.guide()
-			return
-		"入座":
-			life.close()
-			if life.classroom.inside(): life.classroom.sit()
-			return
-		"送":
-			d.edge = -1
-			showpiece.play("电动车" if life.s.wealth == 0 else "送")
-			await life.go_school()
-			return
-		"步行":
-			await walk(d)
-			return
-		"赖床":
-			life.day.advance_time(1.0/6)
-			d.note = "%s又敲了敲门：这回真得起来了！" % carer()
-		"起床":
-			life.day.advance_time(2.0/60)
-			d.note = "揉揉眼睛，掀开被子。"
-		"穿衣":
-			life.day.advance_time(5.0/60)
-			d.note = "校服穿好了，红领巾也系正了。"
-		"早饭":
-			life.day.advance_time(0.15)
-			meal()
-			d.note = "吃饱了，把作业本装进书包。"
-		_:
-			if item not in AFTER or life.day.hour < END or life.day.hour >= 22: return
-			d.done.append(item)
-			await after_school(item, d)
-			return
-	d.done.append(item)
-	life.refresh()
+func act(item:String) -> void:
+	if item=="导航":
+		life.close()
+		life.classroom.guide()
+
+func recess() -> String:
+	if not Story.school_day(life.day.date): return ""
+	var t:=floori(life.day.hour*60+.000001)
+	if t>=390 and t<480: return "早读"
+	if t>=570 and t<590: return "课间操"
+	if t>=680 and t<840: return "午休"
+	if t>=880 and t<900: return "户外"
+	if t>=990: return "放学"
+	return ""
+
+func reading(c,code:int) -> bool:
+	if recess()!="早读" or code not in [KEY_7,KEY_8,KEY_9]: return false
+	var item:String={KEY_7:"背课文",KEY_8:"背单词",KEY_9:"补作业"}[code]
+	if code==KEY_9 and life.s.get("hw",[]).is_empty():
+		c._tell("没有欠交的作业。")
+		return true
+	var name:String = life.s.hw[0] if code==KEY_9 else ("英语" if code==KEY_8 else "语文")
+	c.question = Course.question(name,grade(),life.day.date,today().done.size())
+	c.question.me=true
+	c.question.reading=item
+	c._set_mode("记笔记" if code==KEY_9 else "课外书")
+	return true
+
+func clear_pose() -> void:
+	if is_instance_valid(hand): hand.hide()
+	if is_instance_valid(sheet): sheet.queue_free()
+	hand=null
+	sheet=null
+
+func pose(c,dt:float) -> void:
+	clock+=dt
+	if not hand:
+		hand=sites.hands
+		sheet=Node3D.new()
+		c.room.add_child(sheet)
+		sheet.position=c.seats[c.my_seat]+Vector3(-.46,.79,0)
+		sites.part(sheet,Vector3.ZERO,Vector3(.27,.012,.33),"fff4d8")
+		sites.part(sheet,Vector3(.02,.075,.03),Vector3(.013,.14,.013),"e58a26").rotation.x=.35
+		sites.caption(sheet,"",Vector3(0,.01,0),.002).rotation=Vector3(-PI/2,PI/2,0)
+	hand.visible=c.hand_t>0 or c.mode in ["记笔记","画画","课外书"]
+	if hand.visible:
+		hand.reset_pose(true)
+		hand.reach(1,Vector3(.21,1.62+sin(clock*6)*.03,-.32) if c.hand_t>0 else Vector3(.14+.06*sin(clock*4),1.35,-.49))
+		hand.reach(0,Vector3(-.18,1.28,-.5))
+	sheet.visible=c.mode in ["记笔记","画画","课外书"] and c.exam==""
+	if sheet.visible:
+		sheet.get_child(1).visible=c.mode!="课外书"
+		sheet.get_child(1).position.z=.07*sin(clock*4)
+		sheet.get_child(2).text={"画画":"☆  /\\  ☆","记笔记":c.course_of(c.period) if c.period>=0 else "练习","课外书":"小河弯弯\n穿过草原"}[c.mode]
 
 func meal() -> void:
 	life.player.life.change(1, 38)
@@ -155,80 +240,6 @@ func meal() -> void:
 
 func gain(skill: String, amount: float) -> void:
 	life.s.skills[skill] = minf(100, life.s.skills[skill]+amount)
-
-func after_school(item: String, d: Dictionary) -> void:
-	life.close()
-	match item:
-		"写作业":
-			if not life.at_home(): await life.go_home()
-			life.day.advance_time(0.75)
-			gain("数学",0.18)
-			gain("语文",0.12)
-			d.note = "订正了两道错题，收好明天要交的作业。"
-		"去同学家":
-			var friend: Dictionary = life.s.mates[0]
-			life.day.advance_time(1.0)
-			friend.f = mini(100,friend.f+5)
-			gain("社交",0.2)
-			d.note = "在%s家拼完一艘积木船，约好明天一起走。" % friend.n
-		"小区玩":
-			var home = life.world.birth_home
-			await life.world.go(true,home.outside,"回到"+home.plan.address)
-			life.day.advance_time(0.65)
-			gain("运动",0.25)
-			life.player.life.change(5,8)
-			d.note = "在小区追着球跑了好几圈，踢进了一个球！"
-		"偷偷去网吧":
-			life.day.advance_time(0.5)
-			life.player.life.change(5,-5)
-			d.note = "偷偷溜去网吧，刚到门口就被网管拦下了。"
-	Story.remember(life.s,d.date,d.note)
-	showpiece.play(item)
-	life.hud.say(d.note+"　Tab 还可以安排放学时间",5)
-
-func monday() -> bool:
-	return Time.get_date_dict_from_unix_time(life.day.date*86400).weekday == 1
-
-func recess() -> String:
-	if not Story.school_day(life.day.date): return ""
-	var h: float = life.day.hour
-	var done: Array = today().done
-	if h >= 5.5 and h < 8:
-		if h < 7.75 and "早读" not in done: return "早读"
-		if monday() and "升旗" not in done: return "升旗"
-	if h >= Story.PERIODS[1]+Story.PERIOD_HOURS and h < Story.PERIODS[2] and "课间操" not in done: return "课间操"
-	if h >= 11.5 and h < 14 and "午饭" not in done: return "午饭"
-	if h >= END: return "放学"
-	return ""
-
-func participate(room) -> bool:
-	var item := recess()
-	if item == "": return false
-	if item == "放学":
-		room.stand_up()
-		life.page = "上学日"
-		life.open()
-		return true
-	today().done.append(item)
-	showpiece.play(item)
-	match item:
-		"早读":
-			life.day.advance_time(7.75-life.day.hour)
-			gain("语文",0.1)
-			room._tell("早读声响起来了，你和同桌一起背完了《静夜思》。")
-		"升旗":
-			life.day.advance_time(7.97-life.day.hour if life.day.hour < 7.97 else 0)
-			life.player.life.change(5,3)
-			room._tell("周一升旗，跟着全班在操场立正，向国旗敬礼。")
-		"课间操":
-			life.day.advance_time(minf(0.12,Story.PERIODS[2]-life.day.hour))
-			gain("运动",0.15)
-			room._tell("一二三四，伸展、踢腿！跟着广播做完了课间操。")
-		"午饭":
-			life.day.advance_time(minf(0.5,14-life.day.hour))
-			meal()
-			room._tell("打了满满一勺土豆炖牛肉，和同桌一起吃午饭。")
-	return true
 
 # 坐标和街上.gd 一致。取学校附近有红绿灯的路口，斑马线的位置由 路口.gd 给出。
 func crossing(flow, gate: Vector2) -> int:
@@ -261,30 +272,6 @@ func gate_pos(flow) -> Vector2:
 	var p: Vector3 = life.world.city.to_local(gate.global_position)
 	return flow.streets.base + Vector2(p.x,p.z)
 
-func walk(d: Dictionary) -> void:
-	var flow = life.world.get_node("街上")
-	var gate := gate_pos(flow)
-	var e := crossing(flow,gate)
-	if e < 0:
-		life.close()
-		life.classroom.guide()
-		return
-	var stripes: Dictionary = flow.cross.crosswalk(e)
-	var center: Vector2 = stripes.center
-	var across: Vector2 = stripes.across*signf((gate-center).dot(stripes.across))
-	var start: Vector2 = center-across*(stripes.half+1.6)-flow.streets.base
-	var marker := Marker3D.new()
-	life.world.city.add_child(marker)
-	marker.position = Vector3(start.x,0.35,start.y)
-	marker.rotation.y = atan2(-across.x,-across.y)
-	life.close()
-	showpiece.play("步行")
-	life.day.advance_time(0.22)
-	await life.world.go(true,marker,"走到了学校附近的路口，留意行人信号")
-	marker.queue_free()
-	d.edge = e
-	hint = ""
-
 func check_walk(d: Dictionary) -> void:
 	var flow = life.world.get_node("街上")
 	var e: int = d.edge
@@ -296,6 +283,7 @@ func check_walk(d: Dictionary) -> void:
 	var p: Vector3 = life.world.where()
 	var delta := Vector2(p.x,p.z)-center
 	var half: float = stripes.half
+	if absf(delta.dot(dir))>5 or delta.length()>half+6: return
 	var side := delta.dot(across)
 	var clear: bool = flow.cross.walk_light(stripes.j,stripes.arm)[0] == 0
 	for car in flow.cars+flow.riders:
@@ -306,6 +294,7 @@ func check_walk(d: Dictionary) -> void:
 			break
 	var on_stripes := absf(delta.dot(dir)) <= 2.0
 	if side >= half:
+		if "过街" not in d.done: return
 		d.edge = -1
 		if "过街" in d.done and "冒险" not in d.done:
 			d.note = "看灯走斑马线，安全过街！"
@@ -328,3 +317,6 @@ func check_walk(d: Dictionary) -> void:
 		reminder = 4
 		hint = msg
 		life.hud.say(msg,5)
+
+func monday() -> bool:
+	return Time.get_date_dict_from_unix_time(life.day.date*86400).weekday==1

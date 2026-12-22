@@ -63,6 +63,21 @@ func recheck() -> void:
 	for p in people:
 		if present(p) and p.act == "": _settle_now(p)
 
+## 换上新做的模型（年纪大了、爷爷奶奶来了），人还在原处
+func swap(i: int, fresh: Node3D) -> void:
+	var p := people[i]
+	fresh.position = p.actor.position
+	fresh.rotation = p.actor.rotation
+	fresh.visible = p.actor.visible
+	var spot: StaticBody3D = fresh.get_child(-1)
+	spot.label = p.spot.label
+	spot.collision_layer = p.spot.collision_layer
+	p.actor.hide()
+	p.spot.collision_layer = 0
+	p.actor = fresh
+	p.spot = spot
+	p.fade = 0.0
+
 ## 读档、投胎、过完日子：按现在几点直接各就各位
 func refresh() -> void:
 	_day = -1
@@ -78,10 +93,21 @@ func _schedule() -> void:
 	if date == _day and sick == _stay_home: return
 	_day = date
 	_stay_home = sick
+	life.dress_family()
 	for p in people: p.plan = Plan.plan(life.s, p.who, date, sick)
 
+# 亲子同行时由路上的模型接管，交接完成后按当前作息归位。
+var escort := -1
+
+func set_escort(who: int) -> void:
+	if escort == who: return
+	var old := escort
+	escort = who
+	for p in people:
+		if p.who == old or p.who == who: _settle_now(p)
+
 func present(p: Person) -> bool:
-	return life.active() and life.s.alive and p.who in Plan.members(life.s, life.day.date)
+	return p.who != escort and life.active() and life.s.alive and p.who in Plan.members(life.s, life.day.date)
 
 ## 在屋里、能搭上话的人
 func at_home_names() -> Array[String]:
@@ -121,7 +147,7 @@ func _process(dt: float) -> void:
 		if life.home_scenes._gesture != "" and life.home_scenes._gesture_who == p.who: continue
 		if act != p.act and p.steps.is_empty() and p.stay <= 0: _begin(p, act)
 		_live(p, dt)
-	home.tv_glow.visible = people.any(func(p): return p.act == "看电视" and p.steps.is_empty() and present(p))
+	home.tv_glow.visible = home.tv_glow.get_meta('学生看电视',false) or people.any(func(p): return p.act == "看电视" and p.steps.is_empty() and present(p))
 	if home.tv_glow.visible:
 		var t := Time.get_ticks_msec() * .001
 		home.tv_glow.material_override.albedo_color = Color.from_hsv(fposmod(floorf(t / 3.1) * .37, 1), .35, .62 + .16 * sin(floorf(t * 2.3) * 1.9))
@@ -278,6 +304,7 @@ func _fade(p: Person, v: float) -> void:
 
 # ───────── 每一帧 ─────────
 func _live(p: Person, dt: float) -> void:
+	p.actor.wear(p.out or p.act in Plan.OUT)   # 安全帽、警帽出门才戴，在家摘了
 	p.stay = maxf(0, p.stay - dt)
 	var words := "走在路上"
 	if p.steps.is_empty(): words = DOING.get(p.act, "")
@@ -313,6 +340,14 @@ func _stand(p: Person, dt: float) -> void:
 	_turn(p, home.to_local(life.player.global_position), dt)
 	p.actor.position = p.at
 	p.actor.pose(p.yaw, 0, 0, false, false)
+	_glance(p)
+
+## 站在跟前说话时看着你的脸，你矮就低下头
+func _glance(p: Person) -> void:
+	var to: Vector3 = p.actor.to_local(life.player.eye()) - Vector3(0, 1.55, 0)
+	var yaw := atan2(-to.x, -to.z)
+	if to.length() > 4 or absf(yaw) > 1.6: return
+	p.actor.head.rotation = Vector3(clampf(atan2(to.y, Vector2(to.x, to.z).length()), -.6, .4), clampf(yaw, -1.0, 1.0), 0)
 
 func _step(p: Person, dt: float) -> void:
 	var q: Array = p.steps[0]
@@ -437,6 +472,7 @@ func _do(p: Person, dt: float) -> void:
 			return
 		a.position = p.at.lerp(seat, smoothstep(.35, 1, k))
 		p.yaw = yaw
+		a.position.y += .83 * (1 - a.scale.y) * smoothstep(.35, 1, k)   # 个子矮的也坐在垫子上，不陷进去
 		_sit(p, t)
 		return
 	if p.act == "扫地": look = p.at + Vector3(sin(p.yaw), 0, cos(p.yaw)) * -1.0
@@ -487,7 +523,7 @@ func _do(p: Person, dt: float) -> void:
 				a.bend(-.4)
 				for i in 2: a.reach(i, Vector3((i * 2 - 1) * (.12 + .08 * absf(sin(t * 3))), .9, -.45))
 				a.head.rotation = Vector3(.1, 0, .1 * sin(t * 1.5))
-			else: a.head.rotation.x = -.15
+			else: _glance(p)
 		"陪你写作业":
 			a.bend(-.12)
 			a.head.rotation.x = -.25
@@ -538,7 +574,7 @@ func _lie(p: Person, spot: Dictionary, k: float) -> void:
 	a.reset_pose(false)
 	a.position = p.at.lerp(spot.seat, smoothstep(.3, 1, k))
 	# 平躺：头朝床头，脸朝上
-	a.basis = Basis(Vector3.RIGHT, -PI / 2 * smoothstep(.3, 1, k)) * Basis(Vector3.UP, PI)
+	a.basis = Basis(Vector3.RIGHT, -PI / 2 * smoothstep(.3, 1, k)) * Basis(Vector3.UP, PI) * Basis.from_scale(a.scale)
 	for leg in a.legs: leg.visible = k < .95   # 腿在被子里
 	for i in 2: a.reach(i, Vector3((i * 2 - 1) * .13, 1.0, -.17 - .012 * sin(p.beat * 1.5)))   # 手搭在肚子上，一起一伏
 	a.expression(.9 if p.stay > 0 else 0.0)

@@ -267,6 +267,8 @@ func _door(roots: Dictionary, d: Dictionary) -> void:
 	b.title = d.name
 	b.open_angle = rad_to_deg(d.ang)
 	b.is_open = d.open > 0
+	b.hinge = 0.05
+	b.gap = 0.02 if d.name == "西间内门" else 0.008
 	b.collision_layer = 3
 	b.collision_mask = 0
 	b.position = v3(d.h)

@@ -6,12 +6,16 @@ var lens := Camera3D.new()
 var light := OmniLight3D.new()
 var adult: Actor
 var role := ""
+var story := {}
+var years := 0.0
 var lounge: Node3D
 var hidden_nodes: Array[Node] = []
 var previous: Camera3D
 
 func start(life) -> void:
 	name = "小时候"
+	story = life.s
+	years = life.years()
 	lounge = life.world.birth_home
 	lounge.add_child(self)
 	for node in life.hud.get_children() + life.family + [life.player]:
@@ -43,10 +47,7 @@ func cast_parent(who: String) -> void:
 		adult.queue_free()
 	role = who
 	adult = Actor.new()
-	adult.gear = false
-	adult.long_hair = who in ["妈妈","奶奶"]
-	adult.coat = Color("b0565a") if adult.long_hair else Color("4b5a6e")
-	adult.hair = Color("aaa09a") if who in ["奶奶","爷爷"] else Color("36242a")
+	adult.look = preload("res://脚本/父母造型.gd").of(story,["爸爸","妈妈","爷爷","奶奶"].find(who),years,true)
 	add_child(adult)
 
 func shot(at: Vector3, focus: Vector3, angle: float) -> void:

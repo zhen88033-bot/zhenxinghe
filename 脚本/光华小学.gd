@@ -33,6 +33,7 @@ func _ready() -> void:
 	_wall(s,59,-22,59,47)
 	_fence(s,-52,-2,49,true)
 	_gate(s)
+	primary_desks = true
 	lined = true
 	facade_color = Color("9cbdd7")
 	_block(-15,-12,66,14,5,"教学楼",0,true)

@@ -478,7 +478,7 @@ func _houses() -> void:
 			var s := Shaper.new(5)
 			if k[1] == Shaper.C.iron: s.leaf_gate(1.38, 2.15, not k[2])
 			else:
-				s.box(0, 0.06, -0.02, 1.38, 2.0, 0.02, Shaper.METAL, k[1])
+				s.box(0.01, 0.07, -0.02, 1.37, 1.99, 0.02, Shaper.METAL, k[1])
 				for y: float in [0.08, 1.0, 1.92]: s.box(0, y, -0.04, 1.38, y + 0.06, 0.04, Shaper.METAL, Shaper.dim(k[1], 0.7))
 				for x: float in [0.0, 1.32]: s.box(x, 0.06, -0.04, x + 0.06, 2.0, 0.04, Shaper.METAL, Shaper.dim(k[1], 0.7))
 				for i in 6: s.tube(Vector3(0.12 + i * 0.228, 2.0, 0), Vector3(0.12 + i * 0.228, 2.16, 0), 0.016, 0.002, 4, Shaper.METAL, Shaper.dim(k[1], 0.7))
@@ -747,17 +747,27 @@ func _gatehouse(s: Shaper, rng: RandomNumberGenerator, wall: Array, lived: bool)
 		for k: int in [-1, 1]: s.decal(Vector3(k * 1.62, 1.35, 0.262), 0.22, 1.45, Shaper.AT.couplet_r if k > 0 else Shaper.AT.couplet_l)
 	s.solid_box(-1.42, -0.2, -0.5, 1.42, 0.03, 0.9, Shaper.CONCRETE, Shaper.C.conc, {ny = null})
 
+# 门扇扫过的地方，院里的地最高高出门槛多少；地势高的那家门要跟着抬
+func _gate_lift(gt: Transform3D) -> float:
+	var top := 0.03
+	for x: float in [-1.4, -0.7, 0.0, 0.7, 1.4]:
+		for z: float in [-1.4, -0.7, 0.0, 0.1]: top = maxf(top, _drop(_flat(gt * Vector3(x, 0, z))).y)
+	return top - 0.03
+
 func _add_gate(parent: Node3D, gf: Transform3D, nm: String, open: bool) -> void:
 	var h := Node3D.new()
 	h.name = "大门"
 	h.transform = gf
+	h.position.y += _gate_lift((parent as Node3D).transform * gf)
 	parent.add_child(h)
 	var first: Door
 	for right in [false, true]:
 		var d := Door.new()
 		d.name = "右扇" if right else "左扇"
 		d.title = "大门"
-		d.open_angle = -98.0 if right else 98.0
+		d.open_angle = -88.0 if right else 88.0  # 门柱比门扇厚，开过直角就扎进去了
+		d.hinge = 0.05
+		d.gap = 0.008
 		d.is_open = open
 		d.sync_to_physics = false
 		d.collision_layer = 3
@@ -769,6 +779,7 @@ func _add_gate(parent: Node3D, gf: Transform3D, nm: String, open: bool) -> void:
 		mi.name = "门扇"
 		mi.mesh = door_mesh[nm + ("右" if right else "左")]
 		mi.position.x = x
+		mi.scale.y = minf(1, (2.295 - h.position.y - 0.03) / 2.15)  # 抬高了的门削矮些，别顶着门楼
 		mi.visibility_range_end = 220
 		d.add_child(mi)
 		var cs := CollisionShape3D.new()

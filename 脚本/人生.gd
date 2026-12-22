@@ -7,6 +7,7 @@ const Place := preload("res://脚本/落户.gd")
 const Survival := preload("res://脚本/生存.gd")
 const Household := preload("res://脚本/家人.gd")
 const Actor := preload("res://脚本/旅人.gd")
+const Looks := preload("res://脚本/父母造型.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Classroom := preload("res://脚本/人生课堂.gd")
 const Kindergarten := preload("res://脚本/人生幼儿园.gd")
@@ -16,6 +17,7 @@ const GARDEN := "星河幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
 const Look := preload("res://脚本/界面样式.gd")
+const Cover := preload("res://脚本/加载幕.gd")
 const WEEK := "日一二三四五六"
 const WEALTH := ["紧巴巴","普通","宽裕"]
 
@@ -78,7 +80,6 @@ func setup(ui: CanvasLayer) -> void:
 	hide()
 	childhood.life = self
 	schoolday.life = self
-	hud.add_child(schoolday.showpiece)
 	add_child(childhood)
 	_base = {"cam":player._cam_y}  # 步速、起跳以设置为准：人生里是默认值，自由探索用玩家自己的
 	rng.randomize()
@@ -107,6 +108,7 @@ func setup(ui: CanvasLayer) -> void:
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
+		Cover.holding = Cover.up()  # 投胎、去产房都在加载幕后面办完，掀开就是产房
 		_begin.call_deferred()
 	else:
 		_restored.call_deferred()
@@ -131,6 +133,7 @@ func start_life(seed: int) -> void:
 	page = ""
 	if opened: close()
 	_restored()
+	hospital.dress(s)
 	hospital.parents.show()
 	var caption := "%s　%s　附属医院产房　·　%s出生了" % [Story.date_text(day.date),day.clock().split(" ")[-1],s.name]
 	await world.go(true,world.birth_home.entry,"家人把你抱回了%s" % world.birth_home.plan.address,hospital.birth,caption)
@@ -178,6 +181,7 @@ func _restored() -> void:
 	var on := active()
 	_residence(on)
 	hospital.parents.visible = on and years()<1.2 and world.in_city and player.global_position.distance_to(hospital.birth.global_position)<6
+	if hospital.parents.visible: hospital.dress(s)
 	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
 	world.quick = not on
@@ -195,6 +199,7 @@ func _restored() -> void:
 	if not s.alive: _show_review.call_deferred()
 
 func _refresh_rooms() -> void:
+	if not active() or stage()!="小学" or not s.alive: schoolday.sites.clear()
 	for c in classrooms: c.refresh()
 	kinder.refresh()
 	home_scenes.refresh()
@@ -237,31 +242,32 @@ func _apply_age() -> void:
 
 # ---------------------------------------------------------------- 家人
 
-func _make_person(coat: Color, hair: Color, girl: bool, pants := Color("39404f")) -> Actor:
-	var p := Actor.new()
-	p.coat = coat
-	p.hair = hair
-	p.long_hair = girl
-	p.pants = pants
-	p.gear = false
-	return p
-
 func _place_family() -> void:
 	var room := world.birth_home
-	if family.is_empty():
-		var looks := [[Color("4b5a6e"), Color("2b2326"), false], [Color("b0565a"), Color("3a2722"), true]]
-		for i in 4:
-			var look: Array = looks[i%2]
-			var p := _make_person(look[0], Color("aaa09a") if i>=2 else look[1], look[2])
-			room.add_child(p)
-			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
-			family.append(p)
+	dress_family()
+	if household == null or not is_instance_valid(household) or household.home != room:
 		household = Household.new()
 		room.add_child(household)
 		household.setup(self, room, family)
 	else: household.recheck()
-	for i in family.size():
-		family[i].scale = Vector3.ONE * (1.0 if years() < 50 else 0.97)
+
+## 职业、家境、性子各家不同；年纪大了重做一回，头发慢慢白。爷爷奶奶要来带你时才做
+func dress_family() -> void:
+	var here := Household.Plan.members(s, day.date)
+	for i in 4:
+		var look := Looks.of(s, i, years()) if i < 2 or i in here else {}
+		if i < family.size() and (look.is_empty() or family[i].look == look): continue
+		var p := Actor.new()
+		p.look = look
+		p.gear = false
+		world.birth_home.add_child(p)
+		if look: p.scale = Vector3.ONE * look.height
+		Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
+		if i < family.size():
+			household.swap(i, p)
+			family[i].queue_free()
+			family[i] = p
+		else: family.append(p)
 
 ## 和爸妈说话：按年龄、成绩、身体说不同的话
 func _talk(i: int) -> void:
@@ -286,6 +292,9 @@ func _talk(i: int) -> void:
 		result.told = true
 		home_scenes.gesture("欢呼" if result.total >= 480 else ("拍肩" if i == 1 else "叹气"), i)
 		hud.say("「中考 %d 分。」%s" % [result.total, result.words], 5)
+		return
+	if st=="小学":
+		schoolday.family(who)
 		return
 	# 叛逆期：说不了两句就数落起来，顶嘴顶急了摔门
 	var r: float = s.get("rebel", 0.0)
@@ -536,6 +545,7 @@ func handle(e: InputEvent) -> bool:
 		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
+	if stage()=="小学" and schoolday.sites.key(e.physical_keycode): return true
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()
 		return true
@@ -555,7 +565,6 @@ func open() -> void:
 
 func close() -> void:
 	if not opened: return
-	if schoolday.showpiece.in_book: schoolday.showpiece.hide()
 	childhood.finish()
 	opened = false
 	if page != "回顾": page = ""
@@ -572,7 +581,6 @@ func _layout() -> void:
 			buttons[i].position = _origin + Vector2(36+width*i,126)
 		return
 	_origin = ((size - Vector2(780, _height)) * 0.5).round()
-	if page == "上学日": schoolday.showpiece.position = _origin + Vector2(38,326)
 	for i in buttons.size():
 		buttons[i].size.x = 352
 		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
@@ -591,6 +599,10 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
+	if kinder.enabled and kinder.holding and code in ["回家","过日子","医院","上学"]:
+		close()
+		hud.say("放学后到园门口和家长一起走",3)
+		return
 	if page == "上学日" and code.begins_with("学"):
 		schoolday.act(code.substr(1))
 		return
@@ -636,7 +648,6 @@ func run(code: String) -> void:
 				refresh()
 
 func refresh() -> void:
-	schoolday.showpiece.hide()
 	childhood.visible = page == "童年"
 	actions.clear()
 	for b in buttons: b.hide()
@@ -814,3 +825,8 @@ func allows(app: String) -> bool:
 		"住房与车辆","装修": return a >= 18
 		"学业": return false
 	return true
+
+func _exit_tree() -> void:
+	# 自由探索没有出生住宅，独立创建的书桌不会随住宅一起释放。
+	if is_instance_valid(home_scenes) and not home_scenes.get_parent():
+		home_scenes.free()

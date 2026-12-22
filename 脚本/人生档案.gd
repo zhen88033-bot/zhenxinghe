@@ -297,7 +297,8 @@ static func teacher_of(s: Dictionary, course: String) -> Dictionary:
 
 ## 一门课算在哪项学业上：物理算理科，历史算文科，小学的科学、道德与法治也一样
 static func skill_of(s: Dictionary, course: String) -> String:
-	if course in SUBJECTS: return course
+	if course in SKILLS: return course
+	if course in preload("res://脚本/小学课程.gd").BASE: return preload("res://脚本/小学课程.gd").BASE[course]
 	for k in COURSES_ALL:
 		if course in COURSES_ALL[k]: return k
 	if course == "科学": return "理科"
@@ -318,7 +319,7 @@ static func rebel_word(s: Dictionary) -> String:
 
 ## 同学的底子，跟着种子走，考试时上下浮动
 static func mate_level(m: Dictionary, day: int) -> float:
-	return 38.0 + float(posmod(m.k, 50)) + sin(float(posmod(m.k, 997) + day)) * 7.0
+	return m.get("ability",38.0 + float(posmod(m.k, 50))) + sin(float(posmod(m.k, 997) + day)) * 7.0
 
 ## 开学：九月初和二月二十日之后的头一个上学日
 static func term_start(day: int) -> bool:
@@ -355,7 +356,7 @@ static func room_stage(st: String) -> bool:
 
 ## 期末、中考要在考场里亲历的学段
 static func exam_room(st: String) -> bool:
-	return st in ["初中","初三复读"]
+	return st in ["小学","初中","初三复读"]
 
 ## 一张卷子的分：底子看这一科的学业，答对的题加分，当天困不困、心情好不好也有影响
 static func paper_score(s: Dictionary, sub: String, full: int, right: int, asked: int, state: float, rng: RandomNumberGenerator) -> int:
@@ -368,11 +369,15 @@ static func state_bonus(needs: Array) -> float:
 	return ((needs[3] - 60.0) * 0.4 + (needs[5] - 60.0) * 0.3) / 750.0
 
 ## 判卷、排名。subs 里 -1 是缺考，-2 是作弊记零分
+static func subjects(s:Dictionary, day:int) -> Array:
+	if stage(s, day) == "小学" and age(s,day) < 8: return ["语文","数学","理科","文科"]
+	return SUBJECTS
+
 static func grade_exam(s: Dictionary, day: int, kind: String, subs: Dictionary) -> Dictionary:
 	var full := 150 if kind == "中考" else 100
 	var total := 0
-	for k in SUBJECTS: total += maxi(0, int(subs.get(k, -1)))
-	var pct := total * 100.0 / (full * SUBJECTS.size())
+	for k in subjects(s,day): total += maxi(0, int(subs.get(k, -1)))
+	var pct := total * 100.0 / (full * subjects(s,day).size())
 	var rank := 1
 	for m in s.mates:
 		if mate_level(m, day) > pct: rank += 1
@@ -413,7 +418,7 @@ static func after_exam(s: Dictionary, r: Dictionary, day: int, rng: RandomNumber
 		remember(s, day, "参加了中考")
 		out.append(["中考考完了。七月十日出分，按 Tab 回家查分", true])
 		return out
-	s.term = r.total * 1.0 / SUBJECTS.size()
+	s.term = r.total * 1.0 / subjects(s,day).size()
 	var line := "期末考试，总分 %d，全班第 %d 名（共 %d 人）。%s" % [r.total, r.rank, r.n, r.words]
 	out.append([line, true])
 	if r.rank == 1: remember(s, day, "期末考了全班第一")
@@ -699,7 +704,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 		var in_class: bool = lived and room_stage(st)  # 有真教室的学段，亲历那天按上了几节课算
 		var attended: bool = not in_class or s.class_today > 0
 		if in_class:
-			effort = clampf(s.class_today / 6.0, 0.0, 1.0)
+			effort = clampf(s.class_today / (7.0 if st=="小学" else 6.0), 0.0, 1.0)
 			if s.class_today == 0:
 				s.absent += 1
 				out.append(["今天一节课都没上，老师记了旷课", false])
@@ -729,7 +734,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 			var subs := {}
 			var live: bool = lived and exam_room(st)
 			var paper: Dictionary = s.get("paper", {})
-			for k in SUBJECTS:
+			for k in subjects(s,day):
 				if live: subs[k] = int(paper.get("subs", {}).get(k, -1)) if paper.get("day", -1) == day else -1
 				else: subs[k] = paper_score(s, k, 150 if kind == "中考" else 100, 0, 0, state_bonus(s.get("_needs", [])), rng)
 			r0 = grade_exam(s, day, kind, subs)
@@ -948,11 +953,25 @@ static func valid(s: Variant) -> bool:
 	if s.name.length() > 12 or s.wealth < 0 or s.wealth > 2 or s.body < 0 or s.body > 100: return false
 	if s.risks.size() != 7 or s.kin.size() != 2 or s.kin_alive.size() != 2: return false
 	# 家庭类型和不在身边的家人是后加的，老存档里可以没有
+	if not s.get("园内托管",false) is bool or not s.get("入园日期",0) is int or not s.get("接走日期",0) is int: return false
+	if s.get("亲子同行","") not in ["","星河幼儿园","出生的家"]: return false
+	if s.has("画册"):
+		if not s.画册 is Array or var_to_bytes(s.画册).size()>530000: return false
+		for page in s.画册:
+			if not page is String: return false
+	if s.has("pupil"):
+		var p=s.pupil
+		if not p is Dictionary or not p.get("money") is int or p.money<0 or not p.get("trust") is int or p.trust<0 or p.trust>100: return false
+		if not p.get("savings",0) is int or p.get("savings",0)<0: return false
+		if not p.get("week") is int or not p.get("spring") is int or not p.get("clubs") is Array or not p.get("records") is Array: return false
+		if not p.get("items") is Dictionary or p.items.size()>32 or p.clubs.size()>6 or p.records.size()>24: return false
+		for item in p.items:
+			if not item is String or not p.items[item] is int or p.items[item]<=0: return false
 	if s.has("primary"):
 		var primary = s.primary
 		if not primary is Dictionary or not primary.get("date") is int or not primary.get("edge") is int: return false
 		if not primary.get("done") is Array or not primary.get("note") is String: return false
-		if primary.done.size() > 32 or primary.note.length() > 120: return false
+		if primary.done.size() > 128 or primary.note.length() > 120: return false
 		for task in primary.done:
 			if not task is String: return false
 	if s.has("home") and not load("res://脚本/落户.gd").valid(s.home): return false
@@ -986,9 +1005,13 @@ static func valid(s: Variant) -> bool:
 	for k in PLANS:
 		var x = s.plan.get(k)
 		if not x is int or x < 0 or x >= PLANS[k].size(): return false
-	if s.mates.size() > 40 or s.teachers.size() > 10 or s.memories.size() > 120 or s.ills.size() > 20 or s.events.size() > 40: return false
+	if s.mates.size() > 49 or s.teachers.size() > 13 or s.memories.size() > 120 or s.ills.size() > 20 or s.events.size() > 40: return false
 	for m in s.mates:
 		if not m is Dictionary or not m.get("n") is String or not m.get("f") is int or not m.get("k") is int: return false
+		if m.has("memory"):
+			if not m.memory is Array or m.memory.size()>15 or not m.get("growth") is Array or not m.get("friends") is Array or m.friends.size()!=3: return false
+			for id in m.friends:
+				if not id is int or id<0 or id>=s.mates.size(): return false
 	for t in s.teachers:
 		if not t is Dictionary or not t.get("n") is String or not t.get("sub") is String or not t.get("t") is int: return false
 	for m in s.memories:

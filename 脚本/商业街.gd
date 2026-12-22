@@ -77,8 +77,9 @@ func _physics_process(_dt: float) -> void:
 	var room: Node3D = rooms["超市"]
 	var pos := room.to_local(player.global_position)
 	if absf(pos.x)>5.5 or absf(pos.z)>5 or absf(pos.y)>1 or player.locked:
+		var had := pushing
 		cancel_cart()
-		player.notice.emit("购物车已归还，未结账商品已放回")
+		if had: player.notice.emit("购物车已归还，未结账商品已放回")
 		return
 	var facing := -player.cam.global_basis.z
 	facing.y = 0

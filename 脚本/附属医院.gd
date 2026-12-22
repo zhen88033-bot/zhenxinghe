@@ -10,6 +10,7 @@ const RED := Color("bb3946")
 const MINT := Color("a7d7ce")
 var s := Shaper.new()
 var life: Control
+const Cover := preload("res://脚本/加载幕.gd")
 var parents := Node3D.new()
 var birth := Marker3D.new()
 var entry := Marker3D.new()
@@ -23,14 +24,6 @@ func setup(controller: Control) -> void:
 	life.world.city.clear_site(transform,Vector2(50,38))
 	add_child(parents)
 	parents.hide()
-	for i in 2:
-		var visitor := Actor.new()
-		visitor.gear = false
-		visitor.long_hair = i==1
-		visitor.coat = [BLUE,Color("b0565a")][i]
-		visitor.position = Vector3(-22.15+i*2.3,.08,-5.78)
-		visitor.rotation.y = -2.2 if i==0 else 2.2
-		parents.add_child(visitor)
 	add_child(birth)
 	add_child(entry)
 	birth.name = "产房婴儿床"
@@ -44,13 +37,25 @@ func setup(controller: Control) -> void:
 	add_child(s.build("门诊住院楼"))
 	s = null
 
+## 守在产床边的就是这家的爸妈，和回家以后见到的是同样的人
+func dress(story: Dictionary) -> void:
+	for old in parents.get_children():
+		parents.remove_child(old)
+		old.queue_free()
+	for i in 2:
+		var visitor := Actor.new()
+		visitor.look = preload("res://脚本/父母造型.gd").of(story,i,0,true)
+		visitor.position = Vector3(-22.15+i*2.3,.08,-5.78)
+		visitor.rotation.y = -2.2 if i==0 else 2.2
+		parents.add_child(visitor)
+
 # 从婴儿床看去，家人俯身伸手，把孩子抱起。只在出生过场更新。
 func _process(dt: float) -> void:
-	if not parents.visible or not life.player.locked:
+	if parents.get_child_count() < 2 or not parents.visible or not life.player.locked:
 		_cradle_time = 0
 		return
 	if life.player.global_position.distance_to(birth.global_position) > .2: return
-	_cradle_time += dt
+	if not Cover.up(): _cradle_time += dt  # 等加载幕掀开才俯下身来
 	var u := smoothstep(.45,1.9,_cradle_time)
 	for i in 2:
 		var person := parents.get_child(i) as Actor

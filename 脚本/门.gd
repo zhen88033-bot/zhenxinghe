@@ -6,8 +6,11 @@ extends AnimatableBody3D
 @export_range(-180, 180) var open_angle := 100.0
 @export var is_open := false
 @export var other_leaf: Door  ## 双扇门的另一扇
+@export var hinge := 0.0  ## 合页离门扇中线多远，往开门那边算。0 是绕中线转，门扇会蹭进门框；取门扇半厚就不蹭
+@export var gap := 0.0  ## 门缝：门扇两边和上头各让开多少，免得和门框贴在同一个面上闪
 
 var _base := 0.0
+var _home := Vector3.ZERO
 var _t := 0.0
 const BLOCK_MASK := 1 << 2 | 1 << 1  # 玩家，和停在门洞里的三轮车
 const RETRY_SECONDS := 0.08
@@ -17,10 +20,22 @@ var _query: PhysicsShapeQueryParameters3D
 
 func _ready() -> void:
 	_base = rotation.y
+	_home = position
+	if gap: _fit()
 	_t = 1.0 if is_open else 0.0
 	if is_open: _apply()
 	_set_solid(not is_open)
 	set_physics_process(false)
+
+const SILL := 0.016  # 门底离地，刚好高过铺的地砖
+
+# 门扇往里收一圈，留出门缝
+func _fit() -> void:
+	var leaf: MeshInstance3D = $门扇
+	var box := leaf.mesh.get_aabb()
+	var k := Vector3((box.size.x - gap * 2) / box.size.x, (box.size.y - gap - SILL) / box.size.y, 1)
+	var low := Vector3(box.position.x, box.position.y, 0)
+	leaf.transform = leaf.transform * Transform3D(Basis.from_scale(k), low + Vector3(gap, SILL, 0) - low * k)
 
 func prompt() -> String:
 	return ("关上" if is_open else "打开") + title
@@ -68,7 +83,13 @@ func _blocked() -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(_query, 8).any(func(h): return h.collider is Player or h.collider is Trike)
 
 func _apply() -> void:
-	rotation.y = _base + deg_to_rad(open_angle) * smoothstep(0.0, 1.0, _t)
+	var a := deg_to_rad(open_angle) * smoothstep(0.0, 1.0, _t)
+	rotation.y = _base + a
+	if hinge:
+		# 合页钉在门扇的面上：绕着它转，门扇的厚度始终留在门洞这边。
+		var side := -signf(open_angle) if $门扇.position.x >= 0.0 else signf(open_angle)
+		var pin := Vector3(0, 0, hinge * side)
+		position = _home + Basis(Vector3.UP, _base) * (pin - pin.rotated(Vector3.UP, a))
 
 func _set_solid(v: bool) -> void:
 	if get_collision_layer_value(1) != v:
