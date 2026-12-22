@@ -14,6 +14,7 @@ var _grid := {}     # 小格 -> [[片, 第几个数], ...]
 var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _details := preload("res://脚本/市区近景.gd").new()
+var travel: Travel
 var _at := Vector2i.MAX
 var estates := preload("res://脚本/小区.gd").new()
 
@@ -107,7 +108,12 @@ func follow(p: Vector3) -> void:
 	estates.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
-	if k == _at: return
+	if travel:
+		_details.interiors.hour = travel.day_night.hour
+		_details.interiors.fast = travel.player.flying or travel.player.riding!=null or travel.player.velocity.length()>12
+	if k == _at:
+		_details.interiors.update(self,q)
+		return
 	_at = k
 	var want := {}
 	if k != Vector2i.MAX:
@@ -119,6 +125,14 @@ func follow(p: Vector3) -> void:
 		_live.erase(c)
 	for c in want:
 		if not _live.has(c): _live[c] = _build(c)
+	_details.interiors.update(self,q)
+
+func solid_at(center: Vector3) -> CollisionShape3D:
+	var body = _live.get(Vector2i(floori(center.x/CELL),floori(center.z/CELL)))
+	if body:
+		for cs in body.get_children():
+			if absf(cs.position.x-center.x)<0.05 and absf(cs.position.z-center.z)<0.05 and cs.position.y-cs.shape.size.y/2<0.5: return cs
+	return null
 
 func unload_details() -> void:
 	_details.reset()
@@ -165,6 +179,9 @@ func _ready() -> void:
 ## 人要是落在楼里（换了规划以后，老存档站的地方可能盖了楼），挪到最近的墙外。p 是市区坐标
 func outside(p: Vector3) -> Vector3:
 	if p.y > 3.0: return p
+	if not _details.interiors.current.is_empty() and _details.interiors.inside(_details.interiors.current,p): return p
+	for bay in _details.interiors.active.values():
+		if bay.near and _details.interiors.inside(bay,p): return p
 	for again in 4:
 		var moved := false
 		for x in range(-1, 2):

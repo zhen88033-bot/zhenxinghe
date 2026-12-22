@@ -53,6 +53,7 @@ func _notification(what: int) -> void:
 			if is_instance_valid(node) and not node.get_parent(): node.free()
 
 func _ready() -> void:
+	city.travel = self
 	_city_at = city.position
 	RenderingServer.global_shader_parameter_set("detail_origin", city.position)
 	_home = player.position
@@ -216,6 +217,7 @@ func arrange(v: bool) -> void:
 func settle(d: Dictionary) -> void:
 	if in_city:
 		_rebase(_base_for(player.global_position + _base))
+		city.follow(player.global_position)
 		if player.riding == null: player.global_position = city.to_global(city.outside(city.to_local(player.global_position)))
 	_home = d.town_home
 	_home_yaw = d.town_home_yaw

@@ -263,7 +263,9 @@ void fragment(){
 			vec3 sc=c<.2?vec3(.46,.045,.03):c<.34?vec3(.035,.10,.28):c<.48?vec3(.04,.19,.10):c<.6?vec3(.42,.20,.035):c<.72?vec3(.055,.05,.05):c<.86?vec3(.22,.115,.06):vec3(.05,.20,.24);
 			sc*=.86+.14*mix(step(.03,fract(u/1.05)),1.,clamp(fwidth(u)*4.-.3,0.,1.));  // 招牌是一块块铝塑板拼的
 			float hour=weather_sky.w;
-			float open=smoothstep(6.+c*3.,6.2+c*3.,hour)*(1.-smoothstep(20.+c*3.6,20.2+c*3.6,hour));
+			// 沿街内景.business，背面 id.x 从铺面相反的一端数
+			float shift=float((int(floor(seed*65536.))*73+int(id.x)*397)%1009)/1009.;
+			float open=step(6.1+shift*3.,hour)*(1.-step(20.1+shift*3.6,hour));
 			float shutter=win*step(y,fh)*(1.-open);
 			a=mix(a,vec3(.13,.14,.16)*(.87+.13*cos(y*72.)*(1.-far)),shutter);
 			em*=1.-shutter;
