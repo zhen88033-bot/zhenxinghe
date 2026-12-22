@@ -1,5 +1,6 @@
 extends Node3D
 ## 地点统一转到村庄坐标。按游戏时钟排班，步态和信号用物理秒，暂停天色时仍能过街。
+const Story := preload("res://脚本/人生档案.gd")
 const Resident := preload("res://脚本/居民.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const PAL := ["b8424c","38798b","c79457","615586","467258","963f67","5375a4","e68b6e"]
@@ -28,14 +29,14 @@ func setup(travel: Travel, flow) -> void:
 	var city := world.city
 	var base := city.transform
 	sites["新华广场"] = base*city.get_node("地标/新华广场").transform*Transform3D(Basis.IDENTITY,Vector3.UP*0.16)
-	var schools := ["呼和浩特市第十九中学","内蒙古师范大学附属中学","内蒙古大学南校区"]
+	var schools := ["呼和浩特市第十九中学","内蒙古师范大学附属中学","内蒙古大学南校区","新城区光华小学"]
 	for index in schools.size():
 		var school: String = schools[index]
 		var node: Node3D = city.get_node(school)
 		var gate: Node3D = node.get_node("北门" if school.ends_with("南校区") else "校门口")
 		var at := base*node.transform*gate.transform
 		at.origin.y -= 0.17
-		_school(["十九中","附中","内大北门"][index],at,index)
+		_school(["十九中","附中","内大北门","光华小学"][index],at,index,(base*node.transform).affine_inverse()*at)
 	var home: Transform3D = base*world.house.transform*world.house.get_node("家楼下").transform
 	home.origin.y -= 0.04
 	sites["城市的家"] = home
@@ -49,27 +50,94 @@ func setup(travel: Travel, flow) -> void:
 	# 同一户的人从同一栋楼出发。只模拟楼外可见的路程。
 	for i in residents.size():
 		var r := residents[i]
-		var first := 24.0
-		var last := 0.0
-		for event in r.schedule:
-			first = minf(first,event.begin)
-			last = maxf(last,event.end)
-		var x := (i%9-4)*0.87
-		r.plan(first-0.45,first,"城市的家","出门",Vector2(x,-5),Vector2(x,6),1.1,i%3,true)
-		r.plan(last,last+0.45,"城市的家","回家",Vector2(x,6),Vector2(x,-5),1.1,i%3,true)
+		for off in [false,true]:
+			var first := 24.0
+			var last := 0.0
+			for event in r.schedule:
+				if bool(event.get("holiday",false)) != off: continue
+				first = minf(first,event.begin)
+				last = maxf(last,event.end)
+			if first >= last: continue
+			var x := (i%9-4)*0.87
+			r.plan(first-0.45,first,"城市的家","出门",Vector2(x,-5),Vector2(x,6),1.1,0,true)
+			r.schedule.back().holiday = off
+			r.plan(last,last+0.45,"城市的家","回家",Vector2(x,6),Vector2(x,-5),1.1,0,true)
+			r.schedule.back().holiday = off
 
-func _school(title: String, at: Transform3D, index: int) -> void:
+func _leisure(person: Resident, i: int) -> void:
+	var z := -18.0+i*.91
+	person.plan(9.0+(i%4)*.25,11.5,"新华广场","跑步",Vector2(-32,z),Vector2(28,z),2.25,i)
+	person.schedule.back().holiday = true
+	person.plan(15.5,17.8+i%3*.26,"新华广场","散步",Vector2(31,z),Vector2(5,z),1.13,i*2)
+	person.schedule.back().holiday = true
+
+func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> void:
 	sites[title] = at
-	var guard := _person(["周师傅","刘师傅","吴师傅"][index],"保安",701+index,"283750")
+	var guard := _person(["周师傅","刘师傅","吴师傅","陈师傅"][index],"保安",701+index,"283750")
 	guard.plan(6,22,title,"看门",Vector2(4,-9))
+	# 教室局部 -X 是黑板。十九中北排初一七班、附中二层、光华一层二班。
+	var room: Vector3 = [Vector3(7,1.51,-74.3),Vector3(209.5,3.695,80.3),Vector3.ZERO,Vector3(-23,.095,-15.3)][index]
+	var sign_x := -1.0 if index==1 else 1.0
+	var mid: float = [-5,-6.23,0,-5.35][index]
+	var end: float = [16.85,17.4,16.65,15.82][index]
+	if index != 2:
+		var teacher := _person(["赵老师","杨老师","","常老师"][index],"教师",751+index,"47625e")
+		teacher.calendar = "上学日"
+		var desk := gate.affine_inverse()*(room+Vector3((-3.45 if index==0 else -4.73)*sign_x,.16 if index==1 else 0.0,mid*sign_x))
+		var towards := Vector2.RIGHT.rotated(gate.basis.get_euler().y)*sign_x
+		var prep := 7.7
+		for bell in Story.PERIODS:
+			teacher.route(prep,bell,title,"备课" if bell!=14 else "午休",[desk],towards)
+			prep = bell+Story.PERIOD_HOURS
+			teacher.route(bell,prep,title,"讲课",[desk],towards)
 	for i in 6:
-		var student := _person(["许","孟","苏"][index]+["晴","朗","小宇","辰","小雨","宁"][i],"学生",101+index*100+i,"3163a3" if i%2==0 else "e4ebfb",0.91+i*0.012)
-		var x := (i%3-1)*0.94
-		var outside := Vector2(x,1.5)
-		var inside := Vector2(x,-29)
-		var delay := 10.0*floori(i/3.0)
-		student.plan(6.75,8.5,title,"上学",outside,inside,1.42,delay,true)
-		student.plan(16,18.5,title,"放学",inside,outside,1.27,delay,true)
+		var student := _person(["许","孟","苏","林"][index]+["晴","朗","小宇","辰","小雨","宁"][i],["初中生","高中生","大学生","小学生"][index],101+index*100+i,["3163a3","243a68","459687","53a5c6"][index] if i%2==0 else "e4ebfb",[.88,.94,.96,.70][index]+i*.012)
+		student.calendar = "上学日"
+		student.hobby = ["我喜欢画校园里的树。","我想参加校队。","最近在练口琴。","周末我爱去广场跑步。","我在攒零花钱买漫画。","我最爱上数学课。"][i]
+		_leisure(student,index*6+i)
+		var x := (i%3-1)*.76
+		var start := 7.08+i*.065
+		var leave := end+i*.032
+		if index==2:
+			student.plan(start,8,title,"上学",Vector2(x,1.5),Vector2(x,-29),1,0,true)
+			student.plan(leave,18,title,"放学",Vector2(x,-29),Vector2(x,1.5),1,0,true)
+			continue
+		var path: PackedVector3Array
+		match index:
+			0: path = [Vector3(x,.095,15),Vector3(x,.095,-51),Vector3(1.46,.095,-54.44),Vector3(1.46,1.51,-57),Vector3(1.46,1.51,-72.6)]
+			1: path = [Vector3(218+x,.095,-14),Vector3(218+x,.095,64),Vector3(218+x,3.695,72),Vector3(218+x,3.695,78.6)]
+			3: path = [Vector3(-57,.06,3+x),Vector3(-57,.06,-6+x),Vector3(-31.5,.06,-6+x),Vector3(-31.5,.095,-13.6)]
+		var high := index==1
+		var row := i%3
+		var seat_x := (-2.25+row*1.12 if high else (-.94 if index==0 else -1.94)+row*1.3)
+		var seat_z := mid+(1.175 if high else 0.0)+(1 if i<3 else -1)*(.325 if high else .34)
+		var aisle := seat_z+(1 if i<3 else -1)*.91
+		var door := -2.85 if index==0 else -4.35 if high else -3.85
+		var passage := -1.92 if index==0 else -3.4 if high else -2.92
+		for point in [Vector2(door,1.7),Vector2(door,-.85),Vector2(passage,-.85),Vector2(passage,aisle),Vector2(seat_x,aisle),Vector2(seat_x,seat_z)]:
+			path.append(room+Vector3(point.x,0,point.y)*sign_x)
+		path = gate.affine_inverse()*path
+		var seat := path[-1]
+		var facing := Vector2.LEFT.rotated(gate.basis.get_euler().y)*sign_x
+		var arrive := 7.79+i*.038
+		student.route(start,arrive,title,"上学",path)
+		var cursor := arrive
+		for bell in Story.PERIODS:
+			if cursor < bell:
+				if bell==14.0:
+					student.route(cursor,12.25,title,"吃午饭",[seat],facing,true)
+					student.route(12.25,14,title,"午休",[seat],facing,true)
+				else:
+					student.route(cursor,bell,title,"自习" if bell==8.0 else "课间",[seat],facing,bell==8.0)
+			cursor = bell+Story.PERIOD_HOURS
+			student.route(bell,cursor,title,"上课",[seat],facing,true)
+			student.schedule.back().class_id = index
+		student.route(cursor,leave,title,"自习",[seat],facing,true)
+		path = path.duplicate()
+		path.reverse()
+		student.route(leave,leave+.75,title,"放学",path)
+		if i%2==0:
+			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-28+index*2+i*.8),Vector2(22,-28+index*2+i*.8),2.3 if i==2 else 1.16,i)
 
 func _plaza() -> void:
 	var plaza := "新华广场"
@@ -85,16 +153,44 @@ func _plaza() -> void:
 		var buyer := _person(["方平","沈月","何音"][i],"顾客",901+i)
 		buyer.plan(18.25,22.5,plaza,"买夜宵",Vector2(x,22.6))
 		buyer.plan(8.5,11.5,plaza,"购物",Vector2(4+i,22.6))
+	var service := Shaper.new()
 	for i in 6:
 		var worker := _person(["郑秋","安然","李乐","曹晨","乔溪","阿木"][i],"上班族",1001+i)
-		var start := Vector2(-5+(i%3),48)
-		var metro := Vector2(start.x,31)
-		var delay := floori(i/3.0)*5.2
-		worker.plan(7,9.5,plaza,"上班",start,metro,1.6,delay,true)
-		worker.plan(11.5,14,plaza,"吃午饭",Vector2(3.8+(i%3)*1.1,22.65+floori(i/3.0)*1.25))
-		worker.plan(17,18.75,plaza,"下班",metro,start,1.3,delay,true)
-		var dancer := _person(["韩姨","兰姨","孙姨","乌兰","张叔","杨姨"][i],"街坊",1101+i)
-		dancer.plan(18.5,22,plaza,"广场舞",Vector2(-15+(i%3)*2.4,15+floori(i/3.0)*2.7))
+		worker.calendar = "工作日"
+		worker.hobby = ["我负责广场失物登记。","下班去跑两圈！","我帮游客查公交。","最近在学摄影。","我负责整理活动报名表。","我爱吃广场上的烧麦。"][i]
+		_leisure(worker,24+i)
+		var x := -32.0+i*1.65
+		var start := Vector3(-7+i*.88,0,47)
+		var desk := Vector3(x,0,25)
+		var lunch := Vector3(3.8+(i%3)*1.1,0,22.65+floori(i/3.0)*1.25)
+		var shift := i*.075
+		worker.route(7.45+shift,8.48+shift,plaza,"上班",[start,Vector3(x,0,32),desk])
+		worker.route(8.48+shift,11.2+shift,plaza,"办公",[desk],Vector2.UP)
+		worker.route(11.2+shift,11.6+shift,plaza,"去吃饭",[desk,Vector3(x,0,28),Vector3(lunch.x,0,28),lunch])
+		worker.route(11.6+shift,13.1+shift,plaza,"吃午饭",[lunch],Vector2.UP)
+		worker.route(13.1+shift,13.65+shift,plaza,"返岗",[lunch,Vector3(lunch.x,0,28),Vector3(x,0,28),desk])
+		worker.route(13.65+shift,17+shift,plaza,"办公",[desk],Vector2.UP)
+		worker.route(17+shift,17.9+shift,plaza,"下班",[desk,Vector3(x,0,32),start])
+		if i%2==1: worker.plan(17.9+shift,19.25+shift,plaza,"跑步",Vector2(start.x,47),Vector2(-40,47),2.3)
+		service.solid_box(x-.8,0,24.05,x+.8,.89,24.6,Shaper.WOOD,Color("486567"))
+		service.box(x-.82,.89,24,x+.82,.94,24.65,Shaper.WOOD,Color("e6be8b"))
+		service.box(x-.25,.94,24.4,x+.25,.97,24.63,Shaper.PLAIN,Models.DARK)
+		service.box(x-.26,.95,24.38,x+.26,1.31,24.42,Shaper.PLAIN,Models.DARK)
+		service.box(x-.23,.98,24.42,x+.23,1.28,24.43,Shaper.PLAIN,Color("83baca"))
+		var dancer := _person(["韩姨","兰姨","孙姨","乌兰","张叔","杨姨"][i],"退休居民",1101+i,"",.87+i*.014)
+		dancer.hobby = ["今晚上我领舞。","我每天早起压压腿。","我最喜欢和兰姨走一圈。","跳舞的歌是我选的。","晨练完再去买菜。","晚饭后还来这儿碰头。"][i]
+		var spot := Vector2(-15+(i%3)*2.4,15+floori(i/3.0)*2.7)
+		dancer.plan(5.9+shift,7.4+shift,plaza,"散步",Vector2(-38,spot.y+i),Vector2(-4,spot.y+i),.84,i)
+		dancer.plan(7.4+shift,8.1+shift,plaza,"晨练",spot)
+		dancer.plan(16+shift,18.5+shift,plaza,"遛弯",Vector2(-36,spot.y+i),Vector2(-4,spot.y+i),.91,i)
+		dancer.plan(18.5+shift,21.2+shift,plaza,"广场舞",spot)
+	for x in [-32.8,-22.95]:
+		service.box(x-.05,0,24.2,x+.05,3,24.3,Shaper.METAL,Models.DARK)
+	service.box(-33,2.85,23.6,-22.8,3.04,25.8,Shaper.PLAIN,Color("286669"))
+	var booth := service.build("广场便民服务台")
+	add_child(booth)
+	booth.transform = sites[plaza]
+	Models.signboard(booth,"新华广场    ·    便民服务",Vector3(-27.9,2.51,25.77),.32)
 	for i in 5:
 		var pair := i<2
 		var guest := _person(["唐禾","林川","王岩","豆豆","宋蕊"][i],"情侣" if pair else "一家三口",1201 if pair else 1202,"",0.66 if i==3 else 1.0)
@@ -212,7 +308,11 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	for i in lights.size(): lights[i].visible = green == (i%2==1)
 	var progress := clampf((phase-11)/duration,0,1)
 	var returning := int(seconds/cycle)%2 == 1
+	var date := world.day_night.date
+	var school_day := Story.school_day(date)
+	var weekend := posmod(date+3,7)>=5
 	for person in residents:
+		person.holiday = (person.calendar=="上学日" and not school_day) or (person.calendar=="工作日" and weekend)
 		if nearby.is_empty(): person.retire()
 		else: person.update(hour,seconds,nearby,progress,returning)
 
