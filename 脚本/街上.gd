@@ -14,6 +14,7 @@ var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停�
 var parked := 0                # 这一帧用了几个替身
 var _boxes := {}               # 同款车共用一个碰撞盒
 var neighborhood := preload("res://脚本/街坊.gd").new()
+var buses := preload("res://脚本/公交.gd").new()   # 真实线路的公交车和站台
 var net: Network
 var world: Travel
 var levels: PackedVector2Array = Network.DATA.get_meta("levels")
@@ -203,12 +204,13 @@ func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
 		following[e] = first[id]
 		first[id] = e
 	streets.setup(self,gates)
+	buses.setup(self)
 	neighborhood.setup(world,self)
 	# 前三辆保持轿车，测试要用；后面按固定种子打散，少车时也不会全是一种。
 	var row := []
 	for i in 42: row.append(["轿车","出租","越野","轿车","两厢","出租","越野"][i%7])
 	for i in 7: row.append(["面包","货车"][i%2])
-	for i in 4: row.append("公交")
+	for i in 4: row.append(["轿车","越野","两厢","面包"][i])
 	var shuffle := RandomNumberGenerator.new()
 	shuffle.seed = 9071
 	for i in range(row.size()-1,3,-1):
@@ -225,7 +227,7 @@ const PAINTS := ["e9eae6","20242b","8d949b","e9eae6","2c4a78","9c2f33","c9ccce",
 func _vehicle(style: String, i: int) -> Actor:
 	var car := Actor.new()
 	car.taxi = style=="出租"
-	car.kind = {"出租":"taxi","面包":"van","货车":"van","公交":"bus"}.get(style,"car")
+	car.kind = {"出租":"taxi","面包":"van","货车":"van"}.get(style,"car")
 	var model := Models.Vehicle.model(style)
 	car.mesh = model.mesh
 	car.half = model.half
@@ -233,7 +235,6 @@ func _vehicle(style: String, i: int) -> Actor:
 	car.radius = model.r
 	var paint := Color(PAINTS[(i*7+i/10)%PAINTS.size()])
 	if car.taxi: paint = Color("f2b23c") if i%3 else Color("2f8f86")
-	elif style=="公交": paint = Color(["1d8a5a","2a6fb0","c6452f"][i%3])
 	car.set_instance_shader_parameter("coat",paint)
 	if car.taxi:
 		builder.box(car,Vector3(0,1.55,0.05),Vector3(0.84,0.2,0.26),"128579")
@@ -359,6 +360,33 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 		a.show()
 		present[choice[1]] = true
 		if choice[2]%7==0: _pair(a,people,cap)
+
+## 公交车也是一个 Actor，别的车照着它跟车、让行；怎么开由 公交.gd 管
+func new_actor() -> Actor: return Actor.new()
+
+## 有人从公交后门下来：借一个闲着的行人，从 at 走上人行道
+func alight(at: Vector3, e: int) -> void:
+	if e<0 or not _allowed(e,true): return
+	var day := world.day_night
+	for a in people:
+		if a.visible or a.lead: continue
+		for again in 30:
+			var person_seed := rng.randi()&0x7fffffff
+			var action := Neighbor.outing(person_seed,day.hour,Neighbor.Story.school_day(day.date),posmod(day.date+3,7)>=5)
+			if action.is_empty(): continue
+			_dress(a,"乘客%d"%person_seed,person_seed,action)
+			a.leave_crossing()
+			a.edge = e
+			var v := Vector2(at.x,at.z)-_start(e)
+			a.along = clampf(v.dot(_direction(e)),0,_start(e).distance_to(_start(e^1)))
+			a.offset = v-_direction(e)*a.along
+			a.rest = 0
+			a.lead = null
+			a.speed = 0.6
+			_place(a,0.001)
+			a.show()
+			return
+		return
 
 func _pool(actor: Actor, pool: Array[Actor]) -> void:
 	actor.hide()
@@ -603,7 +631,7 @@ func _side(a: Actor, e: int) -> float:
 	if Junctions.bike_width(w,kinds[e>>1]&8!=0,levels[e>>1][e%2])>0: return w*0.5-1.25+a.slot
 	return w*0.5-0.95+a.slot*0.4
 
-# 骑手不上高架，公交不进窄路。
+# 骑手不上高架，大车不进窄路。
 func _fits(a: Actor, e: int) -> bool:
 	if not _allowed(e,a.foot): return false
 	if a.kind == "rider": return maxf(levels[e>>1].x,levels[e>>1].y) < 1.0
@@ -794,7 +822,7 @@ func _index() -> void:
 	_crowds.clear()
 	for p in people:
 		if p.visible: _crowds.get_or_add(Vector2i(floori(p.position.x/24),floori(p.position.z/24)),[]).append(p)
-	for pool in [cars,riders,guests]:
+	for pool in [cars,riders,guests,buses.actors]:
 		for a: Actor in pool:
 			if a.visible: _cells.get_or_add(Vector2i(floori(a.position.x/24),floori(a.position.z/24)),[]).append(a)
 
@@ -1209,6 +1237,7 @@ func _physics_process(dt: float) -> void:
 	streets.update(center,dt)
 	_index()
 	_hulls(player)
+	buses.tick(dt,center)
 	for pool in [cars,riders,people]:
 		for a: Actor in pool:
 			if not a.visible:
