@@ -85,7 +85,8 @@ func _process(_dt: float) -> void:
 					_add(KEY_1,"吃饭",690,84)
 					_add(KEY_2,"喝水",808,84)
 		var air := player.flying or player.riding is SkyFalcon
-		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else ("哭" if player.crawling or player.held else "跳跃")),right,bottom,124)
+		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else ("哭" if player.crawling or player.held and player.baby else "跳跃")),right,bottom,124)
+		if hud.travel and hud.transport.fleet.seated(): _add(KEY_ENTER,"眯会儿",right-294,bottom-128)
 		_add(KEY_V,"视角",right-294,bottom)
 		if air: _add(KEY_C,"下降",right,bottom-144)
 		if player.riding:

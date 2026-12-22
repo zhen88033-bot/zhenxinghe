@@ -32,7 +32,9 @@ var speed_now := 0.0
 var leg_left := 0.0
 var shade := ColorRect.new()
 var base: Vector2
-var bus_stops := []
+var fleet            # 公交.gd
+var planner
+var journey := {}    # 正在引路的行程：{legs, step, title, at}
 
 func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	world = travel
@@ -61,7 +63,12 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	models.add_child(camera)
 	camera.far = 12000
 	camera.current = false
-	build_stops()
+	fleet = flow.buses
+	planner = preload("res://脚本/公交查询.gd").new(fleet)
+	atlas.fleet = fleet
+	fleet.boarded.connect(_boarded)
+	fleet.called.connect(_called)
+	fleet.left_bus.connect(_alighted)
 	theme = Look.THEME
 	shade.color = Look.SHADE
 	add_child(shade)
@@ -139,6 +146,7 @@ func open() -> void:
 	if player.flying or player.riding is SkyFalcon:
 		world.notice.emit("请先落地、离机")
 		return
+	if fleet.napping: return
 	if player.riding and absf(player.riding.speed)>0.4:
 		world.notice.emit("请先停稳车辆")
 		return
@@ -158,7 +166,8 @@ func home() -> void:
 		section(car.model+"    /    车况 %d%%"%ceili(car.condition))
 		action("道路救援   ·   维修与补能",service)
 	if not world.in_city:
-		section("市区交通   ·   按 G 进城后使用")
+		if not car: bus_menu()
+		section("打车、骑行、铁路　·　进城后使用")
 		return
 	var delta := here()-GARAGE
 	if absf(delta.x)<17 and absf(delta.z)<22:
@@ -277,116 +286,206 @@ func taxis() -> void:
 			choices[name_key] = Vector3(pt.x,0.2,pt.y)
 	for title in choices:
 		action(title+"    %.1f km"%(here().distance_to(choices[title])/1000),start.bind("出租车",title,[[title,choices[title]]]))
-	for stop in bus_stops:
-		action("公交站    "+stop[0],start.bind("出租车",stop[0],[stop]))
-const LINES := preload("res://脚本/公交线路.gd").LINES
-var routes := {}
+	for q in near_stops(6):
+		var at: Vector3 = fleet.spots[q[1]]
+		action("公交站    "+fleet.names[q[1]],start.bind("出租车",fleet.names[q[1]],[[fleet.names[q[1]],Vector3(at.x-base.x,at.y,at.z-base.y)]]))
 
-# 公交轨迹通常落在车道中，按道路宽度把站亭挪到顺行一侧的人行道上。
-func shelter(point: Vector3, axis: Vector2) -> Vector3:
-	var pos := base+flat(point)
-	var center := Vector2i((pos/500.0).floor())
-	var best := 35.0
-	var result := point+Vector3(-axis.y,0,axis.x)*8
-	for x in range(-1,2):
-		for z in range(-1,2):
-			for i in flow.net.tiles.get(center+Vector2i(x,z),[]):
-				var e: int = i*2
-				var dir: Vector2 = flow._direction(e)
-				if dir.dot(axis)<0: dir = -dir
-				if dir.dot(axis)<0.75 or flow.net.widths[i]<5.5: continue
-				var closest := Geometry2D.get_closest_point_to_segment(pos,flow._start(e),flow._start(e^1))
-				var score := pos.distance_to(closest)+10*(1-dir.dot(axis))
-				if score>=best: continue
-				best = score
-				var p: Vector2 = closest-base-dir.orthogonal()*(flow.net.widths[i]*0.5+2)
-				result = Vector3(p.x,0.12,p.y)
-	return result
+# ───────── 公交 ─────────
+# 面板只管查和引路。车在街上按线路跑，要自己走到站台，等车来了从前门上。
+func spot() -> Vector2: return flat(world.where())
 
-func build_stops() -> void:
-	for title in LINES:
-		var route := []
-		var number: String = title.get_slice("(",0)
-		for row in LINES[title]:
-			var point := Vector3(row[1],0.22,row[2])
-			var stop := [row[0],point,row[3]]
-			route.append(stop)
-			var key := "公交 · "+str(row[0])
-			if not atlas.places.has(key): atlas.places[key] = base+flat(point)
-			var shared := false
-			for old in bus_stops:
-				if old[1].distance_to(point)<10:
-					shared = true
-					break
-			if shared: continue
-			bus_stops.append(stop)
-			var axis := Vector2.RIGHT
-			if row[3].size()>=2: axis = Vector2(row[3][-2],row[3][-1]).direction_to(flat(point))
-			elif LINES[title].size()>1:
-				var next: Array = LINES[title][1]
-				axis = flat(point).direction_to(Vector2(next[1],next[2]))
-			var site := shelter(point,axis)
-			if point.distance_to(AIR)<70: site = AIR+Vector3(22,0,16)
-			world.city.clear_site(Transform3D(Basis.IDENTITY,site),Vector2(3,3))
-			models.signpost(models,site,row[0],number,open,0.0 if site.distance_to(AIR)<70 else atan2(axis.y,-axis.x))
-		routes[title] = route
+func near_stops(count: int, reach := 1200.0) -> Array:
+	var r := []
+	var seen := {}
+	for q in fleet.stops.around(spot(),reach):
+		if seen.has(fleet.names[q[1]]): continue
+		seen[fleet.names[q[1]]] = true
+		r.append(q)
+		if r.size()>=count: break
+	return r
+
+func note(words: String) -> void:
+	var label := Label.new()
+	label.text = words
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size",18)
+	label.add_theme_color_override("font_color",Look.INK)
+	list.add_child(label)
+
+func numbers(ids: PackedInt32Array, most := 7) -> String:
+	var names := []
+	for id in ids:
+		if not fleet.lines[id].n in names: names.append(fleet.lines[id].n)
+	return "、".join(names.slice(0,most))+(" 等 %d 条"%names.size() if names.size()>most else "")
 
 func bus_menu() -> void:
-	section("公交    /    300 米内可候车")
-	var nearest: Array
-	var best := INF
-	for title in routes:
-		var route: Array = routes[title]
-		var found := -1
-		var radius := 300.0
-		for i in route.size()-1:
-			var d := here().distance_to(route[i][1])
-			if d < best:
-				nearest = route[i]
-				best = d
-			if d < radius:
-				found = i
-				radius = d
-		if found >= 0:
-			action("%s  ·  %s  %d m   →  %s"%[title.get_slice("(",0),route[found][0],roundi(radius),route[-1][0]],destinations.bind(title,found))
-	action("导航到最近车站    %s  %d m"%[nearest[0],roundi(best)],navigate.bind(nearest[1],nearest[0]))
-	action("浏览全部线路",directory)
+	section("公交    /    走到站台等车，前门上后门下")
+	if not journey.is_empty(): action("结束引路    "+journey.title,stop_guide)
+	action("怎么坐公交去…",ways)
+	var near := near_stops(3)
+	for q in near:
+		action("走到  %s    %d m    %s"%[fleet.names[q[1]],roundi(q[0]),numbers(fleet.served[q[1]],3)],navigate_stop.bind(q[1]))
+	if near.is_empty(): note("一公里内没有公交站")
+	action("查线路、查站点",finder)
 
-func directory() -> void:
+func navigate_stop(i: int) -> void:
+	var at: Vector3 = fleet.stops.waiting_at(i)
+	close()
+	atlas.navigate(flat(at),fleet.names[i])
+
+func ways() -> void:
 	reset_list()
 	action("‹   返回",home)
-	for title in routes:
-		action(title,stations.bind(title))
+	section("坐公交去哪儿    /    也可以先在地图上标记")
+	if atlas.target.is_finite() and journey.is_empty(): action("地图标记    "+atlas.destination,advise.bind(atlas.target,atlas.destination))
+	var choices := {"布袋沟":Vector2(0,20)}
+	for title in HUBS: choices[title] = base+flat(HUBS[title])
+	for title in ["新华广场","出生的家","城市的家","星河幼儿园","星河小学","星河中学","星河高级中学","星河大学北门","附属医院","内蒙古博物院"]:
+		if atlas.places.has(title): choices[title] = atlas.places[title]
+	for title in choices:
+		var d := spot().distance_to(choices[title])
+		if d>300: action("%s    %.1f km"%[title,d/1000],advise.bind(choices[title],title))
+	action("找别的站点",finder)
 
-func stations(title: String) -> void:
-	reset_list()
-	action("‹   返回线路",directory)
-	for stop in routes[title]:
-		action("导航    "+stop[0],navigate.bind(stop[1],stop[0]))
-
-func destinations(title: String, index: int) -> void:
+func finder() -> void:
 	reset_list()
 	action("‹   返回",home)
-	var route: Array = routes[title]
-	section(title+"    /    选择下车站")
-	for j in range(index+1,route.size()):
-		action("%d 站    %s"%[j-index,route[j][0]],board.bind(title,index,j))
+	section("线路和站点    /    %d 条线，%d 个站台"%[fleet.lines.size(),fleet.names.size()])
+	var field := LineEdit.new()
+	field.placeholder_text = "输入站名或几路车，比如 博物院、4路"
+	field.add_theme_font_size_override("font_size",20)
+	field.custom_minimum_size.y = 46
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Look.SLIP
+	paper.border_color = Look.INK
+	paper.set_border_width_all(2)
+	paper.set_content_margin_all(10)
+	for state in ["normal","focus"]: field.add_theme_stylebox_override(state,paper)
+	field.add_theme_color_override("font_color",Look.INK)
+	field.add_theme_color_override("font_placeholder_color",Look.WORN)
+	field.add_theme_color_override("caret_color",Look.INK)
+	list.add_child(field)
+	var found := VBoxContainer.new()
+	found.add_theme_constant_override("separation",8)
+	list.add_child(found)
+	field.text_changed.connect(_search.bind(found))
+	field.grab_focus()
 
-func board(title: String, from: int, to: int) -> void:
-	var route: Array = routes[title]
-	world.player.global_position = world.city.to_global(route[from][1])
-	start("公交",title.get_slice("(",0),route.slice(from+1,to+1))
+func _search(words: String, found: VBoxContainer) -> void:
+	for child in found.get_children():
+		found.remove_child(child)
+		child.queue_free()
+	var top := list
+	list = found        # 借用 action、section 往结果栏里加
+	var r: Dictionary = planner.search(words)
+	for id in r.lines: action("%s    →  %s"%[fleet.lines[id].n,fleet.bound(fleet.lines[id])],route_page.bind(id))
+	for i in r.stops: action("%s    %s"%[fleet.names[i],numbers(fleet.served[i],4)],advise.bind(flat(fleet.spots[i]),fleet.names[i]))
+	if r.lines.is_empty() and r.stops.is_empty() and words.strip_edges(): note("没找到「%s」"%words.strip_edges())
+	list = top
+
+func route_page(id: int) -> void:
+	reset_list()
+	action("‹   返回",finder)
+	var line: Dictionary = fleet.lines[id]
+	section("%s    开往 %s"%[line.n,fleet.bound(line)])
+	note("首班 %s　末班 %s　票价 %d 元　%d 站　%.1f 公里%s"%[fleet.stops.clock_text(line.from),fleet.stops.clock_text(line.to),line.fare,line.stops.size(),
+		(line.at[-1]-line.at[0])/1000,"　补充线路，现实中没有" if line.own else ""])
+	for other in fleet.lines.size():
+		if other!=id and fleet.lines[other].n==line.n: action("看对向    →  "+fleet.bound(fleet.lines[other]),route_page.bind(other))
+	for i in line.stops.size():
+		action("%d    %s"%[i+1,fleet.names[line.stops[i]]],advise.bind(flat(fleet.spots[line.stops[i]]),fleet.names[line.stops[i]]))
+
+func leg_text(leg: Dictionary) -> String:
+	var line: Dictionary = fleet.lines[leg.line]
+	return "%s（往 %s）　%s 上车　坐 %d 站　%s 下车　%d 元"%[line.n,fleet.bound(line),fleet.names[line.stops[leg.on]],leg.off-leg.on,fleet.names[line.stops[leg.off]],line.fare]
+
+func advise(to: Vector2, title: String) -> void:
+	reset_list()
+	action("‹   返回",ways)
+	section("去  "+title)
+	var r: Dictionary = planner.plan(spot(),to)
+	if r.is_empty():
+		note("这会儿没有能到的公交。末班车多在晚上九点前后，天亮再来，或者先打车。")
+		return
+	if r.legs.is_empty():
+		note("离得近，走过去更快，约 %d 分钟。"%maxi(1,roundi(r.walk/60)))
+		action("步行导航",func() -> void:
+			close()
+			atlas.navigate(to,title))
+		return
+	var last := spot()
+	for leg in r.legs:
+		var line: Dictionary = fleet.lines[leg.line]
+		var on := flat(fleet.spots[line.stops[leg.on]])
+		note("步行 %d 米到 %s"%[roundi(last.distance_to(on)*1.2/10)*10,fleet.names[line.stops[leg.on]]])
+		note("● "+leg_text(leg))
+		last = flat(fleet.spots[line.stops[leg.off]])
+	note("下车步行 %d 米到 %s"%[roundi(last.distance_to(to)*1.2/10)*10,title])
+	note("全程约 %d 分钟，换乘 %d 次。车上可以坐下眯一会儿，睁眼就到。"%[maxi(1,roundi(r.seconds/60)),r.legs.size()-1])
+	action("开始引路",begin_guide.bind(r.legs,to,title))
+
+## 引路：先走到站台，上了车提醒在哪下，下了车接着指下一段
+func begin_guide(legs: Array, to: Vector2, title: String) -> void:
+	if visible: close()
+	journey = {legs=legs,step=0,title=title,at=to}
+	_lead()
+
+func stop_guide() -> void:
+	journey = {}
+	fleet.guide = {}
+	atlas.clear()
+	if visible: home()
+
+func _lead() -> void:
+	if journey.step>=journey.legs.size():
+		var goal := journey
+		journey = {}
+		fleet.guide = {}
+		atlas.navigate(goal.at,goal.title)
+		world.notice.emit("公交坐完了　走过去就是 "+goal.title)
+		return
+	var leg: Dictionary = journey.legs[journey.step]
+	var line: Dictionary = fleet.lines[leg.line]
+	fleet.guide = {line=leg.line,off=leg.off}
+	atlas.navigate(flat(fleet.stops.waiting_at(line.stops[leg.on])),fleet.names[line.stops[leg.on]])
+	world.notice.emit("去 %s 站台等 %s，往 %s 方向"%[fleet.names[line.stops[leg.on]],line.n,fleet.bound(line)])
+
+func _boarded(line: Dictionary) -> void:
+	if journey.is_empty(): return
+	var leg: Dictionary = journey.legs[journey.step]
+	var off: int = fleet.lines[leg.line].stops[leg.off]
+	# 别的线也到那一站，一样算坐对了
+	var id: int = fleet.aboard.id
+	var index: int = line.stops.find(off,fleet.aboard.next)
+	if index<0:
+		world.notice.emit("这是 %s，不到 %s，下一站可以下车"%[line.n,fleet.names[off]])
+		return
+	fleet.guide = {line=id,off=index}
+	atlas.navigate(flat(fleet.spots[off]),fleet.names[off])
+	world.notice.emit("坐对了　%d 站后在 %s 下车"%[index-fleet.aboard.next+(0 if fleet.aboard.dwell>=0 else 1),fleet.names[off]])
+
+func _called(platform: int) -> void:
+	if journey.is_empty(): return
+	var leg: Dictionary = journey.legs[journey.step]
+	if platform==fleet.lines[leg.line].stops[leg.off]: world.notice.emit("%s 到了　该下车了，走后门"%fleet.names[platform])
+
+func _alighted() -> void:
+	if journey.is_empty(): return
+	var leg: Dictionary = journey.legs[journey.step]
+	var off: Vector3 = fleet.spots[fleet.lines[leg.line].stops[leg.off]]
+	if spot().distance_to(flat(off))<90:
+		journey.step += 1
+		_lead()
+	else:
+		# 提前下了，或者坐过了：从这儿重新算
+		var r: Dictionary = planner.plan(spot(),journey.at)
+		if r.is_empty(): stop_guide()
+		else: begin_guide(r.legs,journey.at,journey.title)
 
 func make_path() -> PackedVector3Array:
 	var goal: Vector3 = stops[0][1]
 	var points := PackedVector3Array()
 	match kind:
-		"公交":
-			points.append(here())
-			var coords: Array = stops[0][2]
-			for i in range(0,coords.size(),2):
-				points.append(Vector3(coords[i],0.18,coords[i+1]))
-			points.append(goal)
 		"出租车":
 			var road: PackedVector3Array = flow.taxi_path(flat(hailed.position) if hailed else base+flat(here()),base+flat(goal))
 			for pt in road:
@@ -455,17 +554,17 @@ func skip() -> void:
 
 func _process(dt: float) -> void:
 	if not riding or get_tree().paused: return
-	var speed: float = {"出租车":14,"公交":11,"普速":32,"高铁":72,"飞机":155}[kind]
-	var road := kind in ["公交","出租车"]
+	var speed: float = {"出租车":14,"普速":32,"高铁":72,"飞机":155}[kind]
+	var road := kind == "出租车"
 	if road and flow.rush(): speed *= 0.6
-	var word := ("下一站  " if kind=="公交" else "前往  ")+str(stops[0][0])
+	var word := "前往  "+str(stops[0][0])
 	if wait>0:
 		wait -= dt
 		word = "出租车接驾中" if kind=="出租车" else "停靠中    "+word
 	var step := minf(dt,0.1)*4
 	var limit := INF
 	if road and not quick and wait<=0:
-		limit = flow.stop_distance(world.where(),-coach.basis.z,5.0 if kind=="公交" else 2.2)
+		limit = flow.stop_distance(world.where(),-coach.basis.z,2.2)
 		speed = minf(speed,sqrt(10.0*limit))
 		if limit<0.5: word = "等候信号灯    "+word
 	var decel := 4.5 if road else (5.0 if kind=="飞机" else 1.8)

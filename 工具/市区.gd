@@ -877,14 +877,19 @@ func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int) 
 					s.quad(v3(p, lp), v3(q, lq), v3(q, yq + 0.9), v3(p, yp + 0.9), v3(n * e), side)
 					s.quad(v3(ip, yp), v3(iq, yq), v3(iq, yq + 0.9), v3(ip, yp + 0.9), v3(n * -e), side)
 					s.quad(v3(p, yp + 0.9), v3(q, yq + 0.9), v3(iq, yq + 0.9), v3(ip, yp + 0.9), Vector3.UP, side)
-					if k > 0: s.quad(v3(p, yp - 0.25), v3(ip, yp - 0.25), v3(ip, yp + 0.9), v3(p, yp + 0.9), v3(-d), side)  # 断口的端头
-					if to < cuts: s.quad(v3(q, yq - 0.25), v3(iq, yq - 0.25), v3(iq, yq + 0.9), v3(q, yq + 0.9), v3(d), side)
+					# 两头都封上：断口可能正好在两段的接头，不封就看得见空心
+					s.quad(v3(p, yp - 0.25), v3(ip, yp - 0.25), v3(ip, yp + 0.9), v3(p, yp + 0.9), v3(-d), side)  # 断口的端头
+					s.quad(v3(q, yq - 0.25), v3(iq, yq - 0.25), v3(iq, yq + 0.9), v3(q, yq + 0.9), v3(d), side)
 					for t: Vector3 in [v3(p, lp), v3(q, lq), v3(q, yq + 0.9), v3(p, lp), v3(q, yq + 0.9), v3(p, yp + 0.9)]: deck.p.append(t)
 				k = to
 		# 整条路的两头顶在别的路上，也收一条
 		var whole: Array = joints.roads[me].p
 		for tip: Array in [[a, ra, ua, ya, -d, whole[0]], [b, rb, ub, yb, d, whole[-1]]]:
-			if tip[0].distance_to(Vector2(tip[5][0], tip[5][1])) < 0.1 and joints.opens(tip[0], tip[4], tip[2], me):
+			if tip[0].distance_to(Vector2(tip[5][0], tip[5][1])) >= 0.1: continue
+			# 两段桥拐着弯对接，外侧会裂开一道楔形的缝，桥头多铺半米盖住
+			var lap: Vector2 = tip[0] + tip[4] * 0.6
+			_plate(s, deck, [v3(tip[0] - tip[1], tip[3] - 0.03), v3(tip[0] + tip[1], tip[3] - 0.03), v3(lap + tip[1], tip[3] - 0.03), v3(lap - tip[1], tip[3] - 0.03)])
+			if joints.opens(tip[0], tip[4], tip[2], me):
 				_skirt(s, deck, v3(tip[0] - tip[1], tip[3]), v3(tip[0] + tip[1], tip[3]), joints.brim(tip[0] - tip[1], tip[0] + tip[1], tip[4], tip[2], me))
 		s.quad(v3(a - ra, la), v3(a + ra, la), v3(b + rb, lb), v3(b - rb, lb), Vector3.DOWN, side)
 		for q: Vector3 in [v3(a - ra, ya), v3(a + ra, ya), v3(b + rb, yb), v3(a - ra, ya), v3(b + rb, yb), v3(b - rb, yb)]: deck.p.append(q)
@@ -907,6 +912,12 @@ func _skirt(s: Sheet, deck: Sheet, a: Vector3, b: Vector3, feet: Array) -> void:
 	var tris := [[a, b, at[1]], [a, at[1], at[0]]]
 	if at[2] != null: tris.append([a, at[0], at[2]])
 	if at[3] != null: tris.append([b, at[1], at[3]])
+	_asphalt(s, deck, tris)
+
+func _plate(s: Sheet, deck: Sheet, q: Array) -> void: _asphalt(s, deck, [[q[0], q[1], q[2]], [q[0], q[2], q[3]]])
+
+func _asphalt(s: Sheet, deck: Sheet, tris: Array) -> void:
+	var a: Vector3 = tris[0][0]
 	var near := (Vector2(a.x, a.z) / 100).floor() * 100  # 着色器把离中心一千米外的当路沿，坐标要收小
 	for t: Array in tris:
 		var i := s.p.size()

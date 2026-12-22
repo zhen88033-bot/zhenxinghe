@@ -30,8 +30,11 @@ func check(value: bool, label: String) -> void:
 		push_error(label)
 		fails += 1
 
+# 课堂按画面帧更新。电脑忙时好几个物理帧才有一个画面帧，所以两样都要等够
 func frames(n: int) -> void:
+	var drawn := Engine.get_process_frames()+mini(n,4)
 	for i in n: await physics_frame
+	while Engine.get_process_frames()<drawn: await process_frame
 
 func shot(title: String) -> void:
 	if not shots: return
@@ -195,9 +198,8 @@ func junior_scenes(room: Node3D) -> void:
 	check(room.my_seat == 7 and room.chart != null and room.chart.text.contains(s.name), "按班主任排的座位坐，后墙贴着座位表")
 	room.mates.clear()
 	day.hour = 8.9
-	for i in 60:
-		if not room.mates.is_empty(): break
-		await physics_frame
+	var end := Time.get_ticks_msec()+10000  # 同学按画面帧一点点做出来，数真实时间，不数物理帧
+	while room.mates.is_empty() and Time.get_ticks_msec()<end: await process_frame
 	room.sit()
 	day.hour = 8.93
 	# 打铃在 _process 里。机器忙时几个物理帧会挤在同一个画面帧里，只数物理帧，教室可能还没轮到打铃
@@ -746,9 +748,8 @@ func run() -> void:
 	await frames(5)
 	check(small.inside(), "走进了教室")
 	day.hour = 7.4
-	for i in 60:
-		if not small.mates.is_empty(): break
-		await physics_frame
+	var end := Time.get_ticks_msec()+10000  # 同学按画面帧一点点做出来，数真实时间，不数物理帧
+	while small.mates.is_empty() and Time.get_ticks_msec()<end: await process_frame
 	check(small.mates.size() == 49, "49 个同学坐在小学教室里")
 	small.sit()
 	small.key(KEY_7)
@@ -805,9 +806,8 @@ func run() -> void:
 	var room: Node3D = life.classroom
 	check(room.enabled, "教室挂出来了")
 	day.hour = 7.95
-	for i in 60:
-		if not room.mates.is_empty(): break
-		await physics_frame
+	var limit := Time.get_ticks_msec()+10000  # 同学按画面帧一点点做出来，数真实时间，不数物理帧
+	while room.mates.is_empty() and Time.get_ticks_msec()<limit: await process_frame
 	check(room.mates.size() == 17, "17 个同学坐在教室里")
 	room.sit()
 	await frames(5)

@@ -27,6 +27,7 @@ var condition := 100.0
 var pedal := false
 var basement_ground: StaticBody3D
 
+var _level: Transform3D  # 平地上碰撞盒的位置
 var _life_synced := Vector2(-1,-1)
 
 func service() -> void:
@@ -72,6 +73,7 @@ func _ready() -> void:
 	collision_mask |= CROWD_MASK
 	_sound.bus = "Trike"
 	initial_transform = transform
+	_level = _shape.transform
 	for wheel in _frame.find_children("*轮", "MeshInstance3D", true, false):
 		wheels.append(wheel)
 		var hub: Vector3 = wheel.position if wheel.get_parent() == _frame else wheel.get_parent().transform * wheel.position
@@ -86,7 +88,7 @@ func _ready() -> void:
 	_probe.exclude = [get_rid()]
 	set_lamp(false)
 
-# 车身碰撞盒始终水平，坡度由轮子采样处理，避免车头把上坡当成墙。
+# 坡度由轮子采样处理，碰撞盒跟着车身仰俯，避免车头把上坡当成墙。
 func set_terrain(village: StaticBody3D, wild: StaticBody3D, roads: StaticBody3D) -> void:
 	add_collision_exception_with(village)
 	add_collision_exception_with(wild)
@@ -303,9 +305,8 @@ func _settle(dt: float) -> void:
 		_fall = 0.0
 		global_position.y = clampf(lerpf(global_position.y, y, k), y, y + MAX_SUSPENSION_GAP)
 	_frame.rotation.z = lerpf(_frame.rotation.z, atan2(f - (l + r) / 2, front - rear), k)
-	# 碰撞盒跟着车身俯仰。盒子一直放平的话，坡过一成三，车头或车尾就顶在坡面上开不动
-	_shape.rotation.z = clampf(_frame.rotation.z, -0.35, 0.35)
 	_frame.rotation.x = lerpf(_frame.rotation.x, atan2(l - r, track * 2), k)
+	_shape.transform = Transform3D(Basis(Vector3.BACK, _frame.rotation.z)) * _level
 
 func _ground(at: Vector3) -> float:
 	var wheel := global_transform * at
