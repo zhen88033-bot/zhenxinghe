@@ -101,9 +101,9 @@ func _process(_dt: float) -> void:
 		if more and hud.dream.state != Dream.DREAMING:
 			_add(KEY_G,"回村" if hud.travel.in_city else "进城",100,208)
 			_add(KEY_J,"回家",218,208)
-			_add(KEY_K,"十九中",336,208)
-			_add(KEY_B,"附中",454,208)
-			_add(KEY_U,"内大",572,208)
+			_add(KEY_K,"星河中学",336,208)
+			_add(KEY_B,"星河高中",454,208)
+			_add(KEY_U,"星河大学",572,208)
 			_add(KEY_Z,"倒时",100,326)
 			_add(KEY_T,"停／走",218,326)
 			_add(KEY_X,"快进",336,326)

@@ -178,7 +178,7 @@ transform = Transform3D(-0.359002, 0, 0.933337, 0, 1, 0, -0.933337, 0, -0.359002
 [node name="城市的家" parent="市区" instance=ExtResource("20_chengjia")]
 transform = Transform3D(0.9982398, 0, 0.0593064, 0, 1, 0, -0.0593064, 0, 0.9982398, 4723.1, 0, -4399.3)
 
-[node name="新城区光华小学" type="Area3D" parent="市区" groups=["地名"]]
+[node name="星河小学" type="Area3D" parent="市区" groups=["地名"]]
 position = Vector3(3158, 0, -1496)
 rotation = Vector3(0, 0.285, 0)
 collision_layer = 0
@@ -187,11 +187,11 @@ monitoring = false
 monitorable = false
 script = ExtResource("guanghua")
 
-[node name="校门口" type="Marker3D" parent="市区/新城区光华小学"]
+[node name="校门口" type="Marker3D" parent="市区/星河小学"]
 position = Vector3(-56, 0.25, -6)
 rotation = Vector3(0, -1.570796, 0)
 
-[node name="祥泰幼儿园" type="Area3D" parent="市区" groups=["地名"]]
+[node name="星河幼儿园" type="Area3D" parent="市区" groups=["地名"]]
 position = Vector3(3406, 0, -1214)
 rotation = Vector3(0, 0.2783, 0)
 collision_layer = 0
@@ -200,15 +200,15 @@ monitoring = false
 monitorable = false
 script = ExtResource("kindergarten")
 
-[node name="范围" type="CollisionShape3D" parent="市区/祥泰幼儿园"]
+[node name="范围" type="CollisionShape3D" parent="市区/星河幼儿园"]
 position = Vector3(15, 3, 0)
 shape = SubResource("KindergartenZone")
 
-[node name="园门口" type="Marker3D" parent="市区/祥泰幼儿园"]
+[node name="园门口" type="Marker3D" parent="市区/星河幼儿园"]
 position = Vector3(-4, 0.25, 0)
 rotation = Vector3(0, -1.570796, 0)
 
-[node name="呼和浩特市第十九中学" type="Area3D" parent="市区" groups=["地名"]]
+[node name="星河中学" type="Area3D" parent="市区" groups=["地名"]]
 position = Vector3(2466, 0, -782)
 rotation = Vector3(0, 0.308, 0)
 collision_layer = 0
@@ -217,14 +217,14 @@ monitoring = false
 monitorable = false
 script = ExtResource("21_school")
 
-[node name="范围" type="CollisionShape3D" parent="市区/呼和浩特市第十九中学"]
+[node name="范围" type="CollisionShape3D" parent="市区/星河中学"]
 position = Vector3(0, 0, -142)
 shape = SubResource("SchoolZone")
 
-[node name="校门口" type="Marker3D" parent="市区/呼和浩特市第十九中学"]
+[node name="校门口" type="Marker3D" parent="市区/星河中学"]
 position = Vector3(0, 0.25, 15)
 
-[node name="内蒙古师范大学附属中学" type="Area3D" parent="市区" groups=["地名"]]
+[node name="星河高级中学" type="Area3D" parent="市区" groups=["地名"]]
 position = Vector3(1802, 0, 1325)
 rotation = Vector3(0, 0.31, 0)
 collision_layer = 0
@@ -233,24 +233,24 @@ monitoring = false
 monitorable = false
 script = ExtResource("imnu")
 
-[node name="范围" type="CollisionShape3D" parent="市区/内蒙古师范大学附属中学"]
+[node name="范围" type="CollisionShape3D" parent="市区/星河高级中学"]
 position = Vector3(162, 0, 105)
 shape = SubResource("ImnuZone")
 
-[node name="南院" type="CollisionShape3D" parent="市区/内蒙古师范大学附属中学"]
+[node name="南院" type="CollisionShape3D" parent="市区/星河高级中学"]
 position = Vector3(220, 0, 255)
 shape = SubResource("ImnuSouth")
 
-[node name="校门口" type="Marker3D" parent="市区/内蒙古师范大学附属中学"]
+[node name="校门口" type="Marker3D" parent="市区/星河高级中学"]
 position = Vector3(218, 0.25, -14)
 rotation = Vector3(0, 3.141593, 0)
 
-[node name="内蒙古大学南校区" parent="市区" groups=["地名"] instance=ExtResource("imu")]
+[node name="星河大学南校区" parent="市区" groups=["地名"] instance=ExtResource("imu")]
 position = Vector3(1378.22, 0, 6611.39)
 rotation = Vector3(0, 0.3005, 0)
 script = ExtResource("imu_script")
 
-[node name="北门" type="Marker3D" parent="市区/内蒙古大学南校区"]
+[node name="北门" type="Marker3D" parent="市区/星河大学南校区"]
 position = Vector3(0, 0.25, -17)
 rotation = Vector3(0, 3.141593, 0)
 

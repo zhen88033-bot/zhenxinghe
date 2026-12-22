@@ -1,5 +1,5 @@
 extends "res://脚本/附中内景.gd"
-## 附中能走进去的单体建筑：科创中心、体育馆、食堂、美育中心礼堂、天文台、生态温室。
+## 星河高级中学能走进去的单体建筑：科创中心、体育馆、食堂、美育中心礼堂、天文台、生态温室。
 ## 每座馆的陈设各做一个网格，坐标以建筑中心为原点，走远后不画。
 const RED := Color("af5540")
 const STONE := Color("d6cbb6")
@@ -260,7 +260,7 @@ func _podium(s: Shaper, x: float, y: float, z: float, yaw: float) -> void:
 	s.at(x, y, z, yaw)
 	s.solid_box(-0.45, 0, -0.28, 0.45, 1.05, 0.28, Shaper.WOOD, Color("6a231b"))
 	s.hexa([Vector3(-0.6, 1.02, -0.4), Vector3(0.6, 1.02, -0.4), Vector3(0.6, 1.02, 0.36), Vector3(-0.6, 1.02, 0.36), Vector3(-0.6, 1.22, -0.4), Vector3(0.6, 1.22, -0.4), Vector3(0.6, 1.1, 0.36), Vector3(-0.6, 1.1, 0.36)], Shaper.GLOSS, Color("7d2a20"))
-	_say(s, 0, 0.75, 0.3, "内蒙古师范大学附属中学", 0.072, GOLD)
+	_say(s, 0, 0.75, 0.3, "星河高级中学", 0.072, GOLD)
 	s.tube(Vector3(0.1, 1.15, -0.2), Vector3(0.05, 1.5, 0.02), 0.008, 0.008, 5, Shaper.METAL, DARK)
 	s.pop()
 
@@ -285,9 +285,9 @@ func _lecture(s: Shaper) -> void:
 	s.box(-5.2, 0.3, 0, 5.2, 3.5, 0.1, Shaper.GLOSS, DARK)
 	_lit(s, -5.1, 0.4, 5.1, 3.4, 0.105, Color("2b62bd"))
 	_say(s, 0, 2.35, 0.13, "大学西街10号学术讲座", 0.62)
-	_say(s, 0, 1.45, 0.13, "内蒙古师大附中科创中心学术报告厅", 0.3)
+	_say(s, 0, 1.45, 0.13, "星河高级中学科创中心学术报告厅", 0.3)
 	s.box(-6, 3.75, 0, 6, 4.3, 0.1, Shaper.PLAIN, DARK)
-	_say(s, 0, 4.02, 0.12, "内 蒙 古 师 范 大 学 附 属 中 学", 0.36, Color("ff4b30"))
+	_say(s, 0, 4.02, 0.12, "星 河 高 级 中 学", 0.36, Color("ff4b30"))
 	_drape(s, -6.1, -5.2, 0, 3.75, 0.15, GILT)
 	_drape(s, 5.2, 6.1, 0, 3.75, 0.15, GILT)
 	s.pop()
@@ -648,7 +648,7 @@ func _auditorium(s: Shaper) -> void:
 	s.box(-39.74, 1, -8.7, -39.62, 10.5, 8.7, Shaper.CLOTH, Color("3a1a1c"))
 	s.at(-39.6, 1, 0, PI/2)
 	_screen(s, -5.4, 0.8, 5.4, 6.2, Color("2c5fb8"), "为学生可持续发展和一生幸福奠基", 0.6)
-	_say(s, 0, 2.4, 0.08, "内蒙古师范大学附属中学", 0.42)
+	_say(s, 0, 2.4, 0.08, "星河高级中学", 0.42)
 	for side in [-1, 1]:
 		_drape(s, side*7.2-1.5, side*7.2+1.5, 0, 9, 0.6, CLOTH_RED)
 		_drape(s, side*7.6-1.1, side*7.6+1.1, 0, 9, 5, CLOTH_RED)
@@ -656,7 +656,7 @@ func _auditorium(s: Shaper) -> void:
 	s.at(-29.6, 0, 0, PI/2)
 	_drape(s, -8.7, 8.7, 8.4, 10.5, 0.1, CLOTH_RED)
 	s.box(-8.7, 7.7, 0, 8.7, 8.4, 0.2, Shaper.PLAIN, DARK)
-	_say(s, 0, 8.05, 0.22, "内 蒙 古 师 范 大 学 附 属 中 学 美 育 中 心", 0.5, Color("ff5a32"))
+	_say(s, 0, 8.05, 0.22, "星 河 高 级 中 学 美 育 中 心", 0.5, Color("ff5a32"))
 	for side in [-1, 1]:
 		_drape(s, side*7.8-0.9, side*7.8+0.9, 1, 8.4, 0.1, Color("8f1c18"))
 	s.pop()

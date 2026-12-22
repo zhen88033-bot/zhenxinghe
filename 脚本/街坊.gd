@@ -28,14 +28,14 @@ func setup(travel: Travel, flow) -> void:
 	var city := world.city
 	var base := city.transform
 	sites["新华广场"] = base*city.get_node("地标/新华广场").transform*Transform3D(Basis.IDENTITY,Vector3.UP*0.16)
-	var schools := ["呼和浩特市第十九中学","内蒙古师范大学附属中学","内蒙古大学南校区"]
+	var schools := ["星河中学","星河高级中学","星河大学南校区"]
 	for index in schools.size():
 		var school: String = schools[index]
 		var node: Node3D = city.get_node(school)
 		var gate: Node3D = node.get_node("北门" if school.ends_with("南校区") else "校门口")
 		var at := base*node.transform*gate.transform
 		at.origin.y -= 0.17
-		_school(["十九中","附中","内大北门"][index],at,index)
+		_school(["星河中学","星河高级中学","星河大学北门"][index],at,index)
 	var home: Transform3D = base*world.house.transform*world.house.get_node("家楼下").transform
 	home.origin.y -= 0.04
 	sites["城市的家"] = home

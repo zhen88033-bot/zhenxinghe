@@ -119,7 +119,7 @@ func run() -> void:
 	tap("营")
 	check(phone.city.tent.visible,"营地")
 	phone.d.needs.fill(100.0)
-	arrive("内大北门")
+	arrive("星河大学北门")
 	app("学业")
 	tap("入学")
 	for i in 3: tap("上课")
