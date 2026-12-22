@@ -1,0 +1,236 @@
+extends SceneTree
+## DREAM_TEST=1，APPDATA 隔离后 --headless --fixed-fps 60 --script res://工具/沿街内景测试.gd
+var fails := 0
+var city: City
+var actor := CharacterBody3D.new()
+var cam: Camera3D
+var render := DisplayServer.get_name()!="headless"
+var shared
+var stream
+var folder := "res://.godot/沿街实拍/"
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool,msg: String) -> void:
+	if not ok:
+		fails += 1
+		print("失败 ",msg)
+
+func fixture(w: float,d: float,h: float,data: Color,theme := "") -> void:
+	if city: city.free()
+	city = City.new()
+	var holder := Node3D.new()
+	holder.name = "楼"
+	city.add_child(holder)
+	var mi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.use_colors = true
+	mm.mesh = city._details._mass()
+	mm.instance_count = 1
+	var center := Vector3(0,0,-d/2)
+	mm.set_instance_transform(0,Transform3D(Basis(Vector3.UP,PI)*Basis.from_scale(Vector3(w,h,d)),center))
+	mm.set_instance_color(0,Color("c9b79a"))
+	mm.set_instance_custom_data(0,data)
+	mm.custom_aabb = AABB(center-Vector3(w,h,d),Vector3(w,h,d)*2)
+	mi.multimesh = mm
+	holder.add_child(mi)
+	city.boxes[Vector2i(0,-1)] = PackedFloat32Array([0,-d/2,w/2,d/2,PI,0,h])
+	if data.r==7:
+		city.places = [{k="商场",n="白桦商城",gx=0.0,gz=0.0,gyaw=0.0,w=w,h=h}]
+	if theme!="": city.places = [{k=theme,n=theme,x=0,z=60,quiet=true}]
+	root.add_child(city)
+	stream = city._details.interiors
+	if shared:
+		stream.art = shared.art
+		stream.mall = shared.mall
+	else:
+		stream.warm()
+		shared = stream
+	if not render:
+		# Dummy 后端读不回运行时新建的 MultiMesh，直接提供同一份近景格输入。
+		city._details.indexed[mi] = true
+		city._details.cells[Vector2i(0,-1)] = [["楼",Transform3D(Basis.from_scale(Vector3(-w,h,-d)),center),data,mm,0,Transform3D(Basis.from_scale(Vector3(-w,h,-d)),center),Color.WHITE]]
+	city.follow(Vector3(0,0,4))
+
+func walk(to: Vector3) -> bool:
+	for i in 600:
+		var delta := to-actor.position
+		delta.y = 0
+		if delta.length()<0.055: return true
+		actor.velocity = delta.normalized()*4+Vector3.DOWN*0.6
+		var was := actor.position
+		actor.move_and_slide()
+		city.follow(actor.position)
+		if actor.position.distance_squared_to(was)<0.000001: break
+		await physics_frame
+	print("停在 ",actor.position," 目标 ",to)
+	return false
+
+func shot(title: String,eye: Vector3,target: Vector3) -> void:
+	if not render: return
+	cam.look_at_from_position(eye,target)
+	for i in 14: await RenderingServer.frame_post_draw
+	var gpu := 0.0
+	for i in 10:
+		await RenderingServer.frame_post_draw
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())/10
+	root.get_texture().get_image().save_png(folder+title+".png")
+	print(title," GPU %.2f 绘制 %d 图元 %d" % [gpu,root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)])
+
+func run() -> void:
+	var floor_body := StaticBody3D.new()
+	root.add_child(floor_body)
+	preload("res://脚本/沿街陈设.gd").block(floor_body,0,-0.2,0,300,0.2,300)
+	var shape := CollisionShape3D.new()
+	shape.shape = CapsuleShape3D.new()
+	shape.shape.radius = 0.25
+	shape.shape.height = 1.78
+	shape.position.y = 0.89
+	actor.add_child(shape)
+	actor.floor_snap_length = 0.25
+	root.add_child(actor)
+	if render:
+		DirAccess.make_dir_recursive_absolute(folder)
+		cam = Camera3D.new()
+		root.add_child(cam)
+		cam.fov = 72
+		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
+		RenderingServer.global_shader_parameter_set("weather_sky",Vector4(0,0,0,12))
+	fixture(42.3,13,10.8,Color(2,3.6,0.31,0.35))
+	await physics_frame
+	for kind in 10:
+		var totals := []
+		for close in [true,false]:
+			var maximum := 0
+			for v in 2:
+				var mesh: Mesh = stream.art.model(kind,v,close)
+				maximum = maxi(maximum,mesh.get_faces().size()/3)
+			totals.append(maximum)
+			check(maximum<=(15000 if close else 2000),"预算 %s %s" % [kind,maximum])
+		print(kind," ",totals)
+	var b: Dictionary = stream.active.values()[0]
+	var entry: Vector3 = b.face*Vector3(b.door,0,0)
+	print(b.title," ",entry)
+	actor.position = entry+Vector3(0,0.02,2)
+	await shot("门口",entry+Vector3(0,1.6,3),entry+Vector3(0,1.45,-3))
+	check(await walk(entry+Vector3(0,0,-1)),"进店")
+	check(await walk(b.face*Vector3(0,0,-4)),"进到店中")
+	await shot("店内",b.face*Vector3(0,1.6,-0.5),b.face*Vector3(0,1.3,-6))
+	stream.hour = 1
+	city.follow(actor.position)
+	check(stream.active.has(b.key),"打烊留人")
+	check(await walk(entry+Vector3(0,0,-1)),"回门口")
+	check(await walk(entry+Vector3(0,0,2)),"离店")
+	check(stream.active.is_empty(),"打烊关门")
+	await physics_frame
+	check(actor.test_move(actor.transform,Vector3(0,0,-3)),"打烊不能进")
+	print("门脸峰值 ",stream.peak)
+	await shops()
+	for w in [118.0,39.2438888549805]: await mall_walk(w)
+	for key in ["果摊","花桶"]:
+		var total: int = city._details.parts.model(key).get_faces().size()/3
+		check(total<(3000 if key=="果摊" else 2000),key)
+		print(key," ",total)
+	print("沿街测试失败 ",fails)
+	quit(int(fails>0))
+
+func shops() -> void:
+	var fronts := {}
+	var types := {}
+	var names := ["烟酒茶行","水果超市","便民大药房","文具图书","鲜花礼品","兰州拉面","奶茶甜品","网红火锅","运动鞋店","美发沙龙"]
+	for i in names.size(): check(stream.layout(names[i])==i,"分类 "+names[i])
+	for theme in ["","医院","商场"]:
+		fixture(113.9,13,10.8,Color(2,3.6,0.0,0.35),theme)
+		var cell: Node = city._details.live[Vector2i(0,-1)]
+		var bays: Array = cell.get_meta("bays")
+		for b in bays:
+			var again: int = floori(city._details._dice(b.seed_id+2,b.i)*8)
+			check(b.front==again and b.index==bays.size()-1-b.i and b.layout==stream.layout(b.title),"种子、方向、分类")
+			check(is_equal_approx(b.door,city._details.Parts.DOORS[again]*b.w/4.2),"门位")
+			if fronts.has(b.front) and types.has(b.layout): continue
+			fronts[b.front] = true
+			types[b.layout] = true
+			var entry: Vector3 = b.face*Vector3(b.door,0,0)
+			actor.position = entry+Vector3(0,0.04,1.82)
+			for j in 33: city.follow(actor.position)
+			await physics_frame
+			check(stream.active.has(b.key) and b.near,"近档 "+b.title)
+			var near := 0
+			var mid := 0
+			for bay in stream.active.values():
+				if bay.near: near += 1
+				else: mid += 1
+				check(budget(bay.root).y<=(8 if bay.near else 2) and (bay.near or bay.root.find_children("*","StaticBody3D",true,false).is_empty()),"中档无碰撞")
+			check(near<=8 and mid<=24 and mid>0,"数量")
+			var door := entry+Vector3(0,0,-0.87)
+			for target in [door,b.face*Vector3(0.23,0,-1.1),b.face*Vector3(0.23,0,-5.8),b.face*Vector3(-0.23,0,-5.8),b.face*Vector3(-0.23,0,-1.1),door,entry+Vector3(0,0,1.8)]:
+				check(await walk(target),"进出 "+b.title+" 门型 "+str(b.front))
+			print("实走 ",b.title," 门型 ",b.front," 布局 ",b.layout)
+		print("商铺分帧峰值 ",stream.peak)
+	check(fronts.size()==8 and types.size()==10,"门型布局覆盖 "+str([fronts.keys(),types.keys()]))
+	var sample: Dictionary = city._details.live[Vector2i(0,-1)].get_meta("bays")[13]
+	var at: Vector3 = sample.face*Vector3(0,0.15,-3)
+	stream.clear()
+	stream.hour = 2
+	city.follow(at)
+	check(city.outside(at)==at and stream.active.has(sample.key),"闭店读档")
+	var before: Vector3 = sample.root.global_position
+	city.position = Vector3(850,0,-430)
+	city.follow(city.to_global(at))
+	await physics_frame
+	check(sample.root.global_position.is_equal_approx(before+city.position),"原点平移")
+	check(stream.shells[sample.center].node.global_position==city.position and stream.shells[sample.center].cs.disabled,"开洞跟随")
+	actor.position = city.to_global(at)
+	check(actor.test_move(actor.transform,Vector3(3,0,0)) and not actor.test_move(actor.transform,Vector3(0,0,1)),"平移后侧墙与通道")
+	city.position = Vector3.ZERO
+	stream.hour = 12
+	var far := Vector3(0,0,57)
+	city.follow(far)
+	await physics_frame
+	var baseline := city.get_child_count()
+	for i in 20:
+		for j in 33: city.follow(Vector3(0,0,5))
+		await physics_frame
+		check(stream.active.size()>0,"重载")
+		city.follow(far)
+		await physics_frame
+		check(stream.active.is_empty() and stream.shells.is_empty() and city.get_child_count()==baseline and not city.solid_at(sample.center).disabled,"回收 "+str(i))
+	stream.fast = true
+	city.follow(Vector3(0,0,4))
+	check(stream.active.is_empty(),"飞行跳过")
+
+func budget(node: Node) -> Vector2i:
+	var result := Vector2i.ZERO
+	if node is MeshInstance3D: result = Vector2i(node.mesh.get_faces().size()/3,1)
+	if node is MultiMeshInstance3D: result = Vector2i(node.multimesh.mesh.get_faces().size()/3*node.multimesh.instance_count,1)
+	if node is Label3D: result = Vector2i(node.text.length()*4,1)
+	for child in node.get_children(): result += budget(child)
+	return result
+
+func mall_walk(w: float) -> void:
+	fixture(w,66 if w>40 else 39.6,31.2,Color(7,5.2,0.37,0.6))
+	for i in 30:
+		city.follow(Vector3(0,0,4))
+		await physics_frame
+	actor.position = Vector3(4.35,0.06,3)
+	for target in [Vector3(4.35,0,-10),Vector3(0,0,-13),Vector3(0,0,-27)]:
+		check(await walk(target),"进商场上楼")
+	check(actor.position.y>5.1,"二楼 "+str(actor.position))
+	await shot("中庭",Vector3(6,6.9,-27),Vector3(0,5,-14))
+	check(await walk(Vector3(0,0,-12)),"下楼")
+	check(actor.position.y<0.2,"一楼 "+str(actor.position))
+	check(await walk(Vector3(4.35,0,-9)),"回门厅")
+	check(await walk(Vector3(4.35,0,3)),"出商场")
+	var counts := budget(stream.current.root)
+	print(w," 米商场 预算 ",counts," 峰值 ",stream.peak)
+	check(counts.x<=250000 and counts.y<=60,"商场预算")
+	actor.position = Vector3(0.92,0.03,3)
+	check(await walk(Vector3(0.92,0,-3)),"旋转门进入")
+	check(await walk(Vector3(0.92,0,3)),"旋转门离开")
+	city.follow(Vector3(0,0,75))
+	check(not stream.current.is_empty(),"滞回")
+	city.follow(Vector3(0,0,95))
+	check(stream.current.is_empty() and stream.shells.is_empty(),"商场回收")

@@ -2,7 +2,7 @@ extends SceneTree
 ## 能走进去的居民楼和写字楼：玩家自己开门、爬楼、坐电梯进人家，进大堂、坐电梯到公司；住在里头的人出门上班、坐到工位上、下班回家。
 ## 要开窗口跑（无界面模式读不到批量楼房），画面关着、不抢焦点，几项可以同时跑：
 ##   $env:DREAM_TEST=1; Godot --path . --windowed --resolution 320x180 --disable-vsync --fixed-fps 60 --audio-driver Dummy --script res://工具/楼里测试.gd -- 板楼
-## 后面写 名册、板楼、高层、写字楼、上班、下班、下楼、存档 只测一项；不写全测。
+## 后面写 名册、板楼、高层、写字楼、同楼、上班、下班、下楼、存档 只测一项；不写全测。
 const Folk := preload("res://脚本/户籍.gd")
 const Saves := preload("res://脚本/存档.gd")
 var fails := 0
@@ -47,12 +47,13 @@ func run() -> void:
 	await world.go(true, city.get_node("进城的地方"))
 	world.notice.connect(func(words): said = words)
 	var want := OS.get_cmdline_user_args()
-	if want.is_empty(): want = ["名册", "板楼", "高层", "写字楼", "上班", "下班", "下楼", "存档"]
+	if want.is_empty(): want = ["名册", "板楼", "高层", "写字楼", "同楼", "上班", "下班", "下楼", "存档"]
 	for k in want:
 		match k:
 			"名册": roster()
 			"板楼", "高层": await flat(k)
 			"写字楼": await office()
+			"同楼": await together()
 			"上班": await commute(true)
 			"下班": await commute(false)
 			"下楼": await leave("板楼"); await leave("高层")
@@ -245,6 +246,42 @@ func office() -> void:
 	await put(Vector3(g.x + 200, .5, g.y))
 	await frames(40)
 	check((T.tower == null or T.tower.info.at != t.at) and not city.box_at(t.at).is_empty(), "走远了写字楼还原")
+
+# 裙楼底下的店铺（沿街内景.gd）和正中的大堂在同一栋楼里，两边都得进得去
+func together() -> void:
+	var t: Dictionary = Folk.around(city, Vector2(508, 1025), 60, "towers")[0]
+	var g := Folk.lobby_step(t)
+	await put(Vector3(g.x, .2, g.y))
+	await frames(60)
+	var o: Node3D = T.tower
+	if not check(o != null, "大堂开着"): return
+	var shops: Array = city._details.interiors.active.values().filter(func(b): return b.near and Vector2(b.center.x, b.center.z).distance_to(t.at) < .3)
+	if not check(shops.size() > 0, "同一栋楼底下开着 %d 家店" % shops.size()): return
+	check(not o._podium[0].visible and shops[0].item[3].get_instance_transform(shops[0].item[4]).basis.x.length() < .1, "裙楼没有画重")
+	shops.sort_custom(func(a, b): return a.face.origin.distance_to(Vector3(g.x, 0, g.y)) < b.face.origin.distance_to(Vector3(g.x, 0, g.y)))
+	var b: Dictionary = shops[0]
+	var door := Node3D.new()
+	door.transform = b.face
+	city.add_child(door)
+	await walk(door, Vector2(b.door, 1.6), b.title + " 门口")
+	check(await walk(door, Vector2(b.door, -.87), b.title + " 进店") and await walk(door, Vector2(.23, -1.1), "店中间") and await walk(door, Vector2(.23, -5.5), "往里走") and city.in_shop(here()), "走进大堂隔壁的「%s」" % b.title)
+	await frames(60)
+	check(p.is_on_floor() and T.tower == o, "在店里站得稳，楼也没换")
+	for q in [Vector2(.23, -1.1), Vector2(b.door, -.87), Vector2(b.door, 1.6)]: await walk(door, q, "出店")
+	check(await walk(o, Vector2(0, -o.hz - 1.6), "大堂门口") and await walk(o, Vector2(0, -o.hz + 3), "进大堂"), "再走进大堂")
+	p.global_position = o.to_global(Vector3(0, o.level(3) + .1, -3))
+	await frames(40)
+	check(p.is_on_floor() and T.tower == o and o._podium[0].visible, "上了楼，底下的店收起来，裙楼自己画")
+	await put(Vector3(g.x, .2, g.y))
+	await frames(40)
+	check(not o._podium[0].visible, "下楼，店又开了")
+	var was: Vector3 = b.center
+	await put(Vector3(g.x + 150, .5, g.y))
+	await frames(60)
+	check(T.tower == null or T.tower.info.at != t.at, "走远了写字楼收起来")
+	check(b.item[3].get_instance_transform(b.item[4]).basis.x.length() > 1, "裙楼还原")
+	check(not city.box_at(Vector2(was.x, was.z)).is_empty(), "照旧挡人")
+	door.queue_free()
 
 # ───────── 上下班 ─────────
 # 挑一个路最近的，跟在他身后走完全程

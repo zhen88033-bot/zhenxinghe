@@ -11,6 +11,7 @@ const SIZE := {"窗":Vector2(2.04,1.51),"窗简":Vector2(2.04,1.51),"窗窄":Vec
 	"商场橱窗":Vector2(8,5.2),"商场柱":Vector2(1,5.2),"广告框":Vector2(10,12),"带窗":Vector2(3.9,3.6),"遮雨棚":Vector2(2.04,1.51)}
 const BAY := 1.1       # 封阳台挑出去多少，与 楼房.gdshader 一致
 const SHOPFRONTS := 8  # 铺面有几种
+const DOORS := [0.0,-1.15,1.15,0.0,-1.15,1.15,0.0,-1.15]
 var cache := {}
 
 func model(key: String) -> Mesh:
@@ -75,7 +76,8 @@ func model(key: String) -> Mesh:
 				_b(s,minf(-k*0.09,l),0.02+i*0.58,0,maxf(-k*0.09,l),0.56+i*0.58,0.09,Shaper.CONCRETE,Color("cfc5b3"))
 		"竖灯箱": _blade(s)
 		"果摊","米袋","花桶","餐桌","蒸笼","转灯","药柜","广告牌": _goods(s,key)
-		_: _shopfront(s,int(key.trim_prefix("铺面")))
+		"门扇": _leaves(s,0)
+		_: _shopfront(s,int(key.right(1)),key.begins_with("开铺"))
 	cache[key] = s.mesh()
 	return cache[key]
 
@@ -242,18 +244,34 @@ func _cottage_door(s: Shaper) -> void:
 	for k: float in [-0.56,0.56]: s.box(k-0.055,0.35,0.09,k+0.055,2.1,0.1,Shaper.PLAIN,Color("b92f24"))
 
 # 临街铺面，一个开间 4.2 米、层高 3.6 米：柱子、台阶、玻璃门、橱窗分格、雨篷、招牌和射灯
-func _shopfront(s: Shaper,i: int) -> void:
+func _leaves(s: Shaper,door: float) -> void:
+	for k: float in [-1,1]:
+		var a := door+k*0.78
+		var b := door+k*0.03
+		for x: float in [b,door+k*0.68]: _b(s,minf(x,x+k*0.05),0.12,0,maxf(x,x+k*0.05),2.14,0.12,Shaper.GLOSS,DARK)
+		for y in [0.12,2.09]: _b(s,minf(b,a),y,0,maxf(b,a),y+(0.16 if y<1 else 0.05),0.12,Shaper.GLOSS,DARK)
+		s.path([Vector3(door+k*0.13,0.85,0.12),Vector3(door+k*0.13,0.85,0.19),Vector3(door+k*0.13,1.45,0.19),Vector3(door+k*0.13,1.45,0.12)],0.016,8,Shaper.CHROME,STEEL)
+	# 门口的小零件：营业牌、推拉牌、门底踢板、地弹簧、电表箱
+	for k: float in [-1,1]:
+		s.box(door+k*0.4-0.24,0.28,0.1,door+k*0.4+0.24,0.44,0.125,Shaper.CHROME,STEEL)
+		s.box(door+k*0.36-0.05,1.2,0,door+k*0.36+0.05,1.3,0.02,Shaper.PLAIN,WHITE)
+		s.tube(Vector3(door+k*0.74,2.12,0.1),Vector3(door+k*0.74,2.2,0.1),0.025,0.025,8,Shaper.CHROME,STEEL,true)
+	s.box(door+0.2,1.62,0,door+0.56,1.86,0.03,Shaper.PLAIN,Color("a8322a"))
+	s.box(door+0.23,1.65,0.03,door+0.53,1.83,0.034,Shaper.PLAIN,WHITE)
+
+func _shopfront(s: Shaper,i: int,separate := false) -> void:
 	var accent: Color = [Color("a63a2c"),Color("2f5b86"),Color("3f7566"),Color("4a4038"),Color("7a4a2c"),Color("2e3338"),Color("8c3b46"),Color("5b6b4a")][i]
 	for k: float in [-1,1]:
 		s.box(k*2.1-0.13,0,0,k*2.1+0.13,2.5,0.2,Shaper.WALL_TILE,Color("bdb3a4"))
 		s.box(k*2.1-0.16,0,0,k*2.1+0.16,0.28,0.25,Shaper.CONCRETE,Color("8f8a81"))
-	var door: float = [0.0,-1.15,1.15,0.0,-1.15,1.15,0.0,-1.15][i]
+	var door: float = DOORS[i]
 	var timber := i in [4,7]  # 木门脸
 	var frame := Shaper.WOOD if timber else Shaper.GLOSS
 	var bar := accent.lightened(0.12) if timber else (DARK if i in [3,5] else ALU)
 	# 橱窗：下面一截踢脚，竖梃、横梃
 	for q in [[-1.95,door-0.8],[door+0.8,1.95]]:
 		if q[1]-q[0]<0.2: continue
+		if separate: s.glass(Vector3(q[0],0.48,0.012),Vector3(q[1],0.48,0.012),Vector3(q[1],2.35,0.012),Vector3(q[0],2.35,0.012),Vector3.BACK)
 		_b(s,q[0],0,0,q[1],0.42,0.14,Shaper.WOOD if timber else Shaper.WALL_TILE,accent)
 		_b(s,q[0],0,0,q[1],0.07,0.17,Shaper.METAL,DARK)
 		_b(s,q[0],0.42,0,q[1],0.48,0.2,frame,bar)
@@ -273,13 +291,11 @@ func _shopfront(s: Shaper,i: int) -> void:
 			var x := lerpf(q[0],q[1],(j+0.5)/n)
 			_poster(s,x,i+j,accent)
 	# 对开玻璃门
+	if not separate: _leaves(s,door)
 	for k: float in [-1,1]:
 		var a := door+k*0.78
 		_b(s,minf(a,a-k*0.06),0.1,0,maxf(a,a-k*0.06),2.4,0.16,Shaper.GLOSS,DARK)
-		var b := door+k*0.03
-		for x: float in [b,door+k*0.68]: _b(s,minf(x,x+k*0.05),0.12,0,maxf(x,x+k*0.05),2.14,0.12,Shaper.GLOSS,DARK)
-		for y in [0.12,2.09]: _b(s,minf(b,a),y,0,maxf(b,a),y+(0.16 if y<1 else 0.05),0.12,Shaper.GLOSS,DARK)
-		s.path([Vector3(door+k*0.13,0.85,0.12),Vector3(door+k*0.13,0.85,0.19),Vector3(door+k*0.13,1.45,0.19),Vector3(door+k*0.13,1.45,0.12)],0.016,8,Shaper.CHROME,STEEL)
+
 	_b(s,door-0.8,2.34,0,door+0.8,2.4,0.16,Shaper.GLOSS,DARK)
 	s.box(door-0.95,0,0,door+0.95,0.1,0.7,Shaper.CONCRETE,Color("a5a097"))
 	s.box(door-0.6,0.1,0.12,door+0.6,0.115,0.6,Shaper.PLAIN,accent.darkened(0.3))
@@ -318,13 +334,6 @@ func _shopfront(s: Shaper,i: int) -> void:
 		s.path([Vector3(x,3.45,0.28),Vector3(x,3.62,0.4),Vector3(x,3.62,0.72),Vector3(x,3.55,0.78)],0.013,6,Shaper.METAL,DARK)
 		s.tube(Vector3(x,3.56,0.77),Vector3(x,3.46,0.7),0.035,0.085,10,Shaper.METAL,DARK,true,Shaper.PLAIN,WHITE)
 
-	# 门口的小零件：营业牌、推拉牌、门底踢板、地弹簧、电表箱
-	for k: float in [-1,1]:
-		s.box(door+k*0.4-0.24,0.28,0.1,door+k*0.4+0.24,0.44,0.125,Shaper.CHROME,STEEL)
-		s.box(door+k*0.36-0.05,1.2,0,door+k*0.36+0.05,1.3,0.02,Shaper.PLAIN,WHITE)
-		s.tube(Vector3(door+k*0.74,2.12,0.1),Vector3(door+k*0.74,2.2,0.1),0.025,0.025,8,Shaper.CHROME,STEEL,true)
-	s.box(door+0.2,1.62,0,door+0.56,1.86,0.03,Shaper.PLAIN,Color("a8322a"))
-	s.box(door+0.23,1.65,0.03,door+0.53,1.83,0.034,Shaper.PLAIN,WHITE)
 	s.box(1.99,1.35,0.2,2.17,1.75,0.27,Shaper.GLOSS,Color("a9aea9"))
 	s.tube(Vector3(2.08,1.75,0.23),Vector3(2.08,2.5,0.23),0.016,0.016,6,Shaper.PLAIN,WHITE)
 
@@ -399,7 +408,10 @@ func _crate(s: Shaper,x: float,y: float,z: float,c: Color,r: float) -> void:
 	var nx := floori(0.5/(r*2))
 	var nz := floori(0.36/(r*2))
 	for i in nx:
-		for j in nz: s.ell(Vector3(x+(i-(nx-1)/2.0)*r*2.02,y+0.14+s.rnd(0,0.03),z+(j-(nz-1)/2.0)*r*2.02),Vector3.ONE*r,7,5,Shaper.GLOSS,s.vary(c,0.15))
+		for j in nz:
+			var p := Vector3(x+(i-(nx-1)/2.0)*r*2.02,y+0.13+s.rnd(0,0.03),z+(j-(nz-1)/2.0)*r*2.02)
+			# 箱口以下看不见，只做上半个果子。
+			s.lathe(p,[[r,-0.008],[r*0.8,r*0.65],[0,r]],5,Shaper.GLOSS,s.vary(c,0.15))
 
 # 店门口摆的东西。原点在墙根，占门脸一侧一米多宽
 func _goods(s: Shaper,key: String) -> void:
@@ -424,7 +436,7 @@ func _goods(s: Shaper,key: String) -> void:
 				for k in 9:
 					var p := o+Vector3(s.rnd(-0.13,0.13),s.rnd(0.5,0.72),s.rnd(-0.13,0.13))
 					s.tube(o+Vector3.UP*0.28,p,0.006,0.005,4,Shaper.PLAIN,Color("4c7a3f"))
-					s.ell(p,Vector3(0.05,0.045,0.05),7,5,Shaper.PLAIN,s.vary(c,0.12))
+					s.lathe(p,[[0,-0.045],[0.057,0.012],[0.015,0.046]],6,Shaper.PLAIN,s.vary(c,0.12))
 					s.leaf(p-Vector3.UP*0.14,Vector3(s.rnd(-1,1),0.4,s.rnd(-1,1)),0.16,0.05,Color("4c7a3f"),0.1,1)
 		"餐桌":
 			s.tube(Vector3(0,0.7,0.62),Vector3(0,0.74,0.62),0.33,0.33,24,Shaper.WOOD,Color("9c6e44"),true)

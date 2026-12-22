@@ -38,7 +38,7 @@ func setup(parent: City) -> void:
 
 ## 几件大的先在加载时做好
 func warm() -> void:
-	for q in [["商场大门",_mall_door],["门诊大门",_clinic_door],["救护车",_ambulance],["急诊门",_side_door.bind(RED)],["侧楼门",_side_door.bind(Color("1f6f78"))]]: _mesh(q[0],q[1])
+	for q in [["旋转门扇",_rotor],["商场大门",_mall_door],["门诊大门",_clinic_door],["救护车",_ambulance],["急诊门",_side_door.bind(RED)],["侧楼门",_side_door.bind(Color("1f6f78"))]]: _mesh(q[0],q[1])
 
 static func at(p: Dictionary) -> Vector2:
 	return Vector2(p.gx,p.gz) if p.has("gyaw") and p.k!="板楼" and p.k!="高层" else Vector2(p.x,p.z)
@@ -85,6 +85,12 @@ func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: fl
 
 func follow(p: Vector3) -> void:
 	var here := Vector2(p.x,p.z)
+	for node in _live.values():
+		if not node.has_meta("rotor"): continue
+		var rotor: Node3D = node.get_meta("rotor")
+		var q: Vector3 = rotor.get_parent().transform.affine_inverse()*p-rotor.position
+		if q.length_squared()<7 and absf(q.x)<1.8:
+			rotor.rotation.y = 0.5+PI/4-atan2(q.z,q.x)
 	for q in _bars:
 		var gate: Node3D = q[1]
 		var d := Vector2(gate.position.x,gate.position.z).distance_to(here)
@@ -396,6 +402,9 @@ func _mall(root: Node3D, p: Dictionary) -> void:
 	root.add_child(o)
 	_letters(o,p.n,Vector3(0,p.h-3.6,0.42),minf(3.4,p.w*0.235/p.n.length()),Color("fff0cf"))
 	_model(o,"商场大门",_mall_door,Vector3.ZERO)
+	var rotor := _model(o,"旋转门扇",_rotor,Vector3(0,0,0.15))
+	rotor.name = "旋转门扇"
+	root.set_meta("rotor",rotor)
 	_label(o,"正 门　营业时间 10:00—22:00",Vector3(0,3.47,2.02),0.2,Color("fff0cf"))
 	_label(o,"推",Vector3(-4.35,1.35,0.32),0.12,Color.WHITE)
 	_label(o,"拉",Vector3(4.35,1.35,0.32),0.12,Color.WHITE)
@@ -457,10 +466,15 @@ func _mall_door(s: Shaper) -> void:
 		for k: float in [-1.0,1.0]:
 			var a := side*4.35+k*0.04
 			var b := side*4.35+k*1.04
+			# 两扇固定向门厅内敞开，避开入口通道
+			s.at(b,0,0.12,-k*PI/2)
+			s.at(-b,0,-0.12)
 			for x: float in [a,b]: s.box(x-0.035,0.02,0.1,x+0.035,2.5,0.2,Shaper.CHROME,alu)
 			for y: float in [0.02,2.42]: s.box(minf(a,b),y,0.1,maxf(a,b),y+(0.2 if y<1 else 0.08),0.2,Shaper.CHROME,alu)
 			s.path([Vector3(a+k*0.12,0.75,0.2),Vector3(a+k*0.12,0.75,0.3),Vector3(a+k*0.12,1.75,0.3),Vector3(a+k*0.12,1.75,0.2)],0.02,8,Shaper.CHROME,alu)
 			s.box(a+k*0.3-0.04,1.28,0.19,a+k*0.3+0.2,1.42,0.205,Shaper.PLAIN,RED)
+			s.pop()
+			s.pop()
 		s.box(side*4.35-1.1,2.5,0.05,side*4.35+1.1,2.58,0.24,Shaper.CHROME,alu)
 		s.box(side*4.35-1.0,0,0.35,side*4.35+1.0,0.02,1.7,Shaper.PLAIN,Color("4b3b38"))
 	# 旋转门：圆筒、顶盖、四扇
@@ -478,20 +492,24 @@ func _mall_door(s: Shaper) -> void:
 		s.tube(u,u+Vector3.UP*2.7,0.045,0.045,8,Shaper.CHROME,alu)
 	s.tube(c+Vector3.UP*2.7,c+Vector3.UP*3.6,2.05,2.05,40,Shaper.METAL,steel,true)
 	for y: float in [2.68,3.58]: s.tube(c+Vector3.UP*y,c+Vector3.UP*(y+0.05),2.09,2.09,40,Shaper.CHROME,alu,true)
-	for i in 4:
-		var u := Vector3(cos(0.5+i*PI/2),0,sin(0.5+i*PI/2))
-		if u.z<-0.2: continue
-		s.glass(c,c+u*1.85,c+u*1.85+Vector3.UP*2.6,c+Vector3.UP*2.6,u.cross(Vector3.UP))
-		s.tube(c+u*1.85+Vector3.UP*0.03,c+u*1.85+Vector3.UP*2.6,0.03,0.03,6,Shaper.CHROME,alu)
-		for y: float in [0.06,1.05,2.58]: s.tube(c+Vector3.UP*y,c+u*1.85+Vector3.UP*y,0.03,0.03,6,Shaper.CHROME,alu)
+
 	s.tube(c,c+Vector3.UP*2.7,0.06,0.06,10,Shaper.CHROME,alu)
 	s.tube(c,c+Vector3.UP*0.03,2.05,2.05,40,Shaper.QUARTZ,Color("4a4745"),true)
-	s.col(-2,0,0,2,3,1.2)
+	s.col(-0.08,0,0,0.08,2.7,0.24)
 	for i in 6:  # 挡车桩
 		var x := -7.5+i*3.0
 		s.tube(Vector3(x,0,6.6),Vector3(x,0.85,6.6),0.09,0.09,14,Shaper.CHROME,alu,true)
 		s.tube(Vector3(x,0.66,6.6),Vector3(x,0.74,6.6),0.094,0.094,14,Shaper.PLAIN,GOLD)
 		s.col(x-0.09,0,6.51,x+0.09,0.85,6.69)
+
+func _rotor(s: Shaper) -> void:
+	var c := Vector3.ZERO
+	var alu := Color("c9ced0")
+	for i in 4:
+		var u := Vector3(cos(0.5+i*PI/2),0,sin(0.5+i*PI/2))
+		s.glass(c,c+u*1.85,c+u*1.85+Vector3.UP*2.6,c+Vector3.UP*2.6,u.cross(Vector3.UP))
+		s.tube(c+u*1.85+Vector3.UP*0.03,c+u*1.85+Vector3.UP*2.6,0.03,0.03,6,Shaper.CHROME,alu)
+		for y: float in [0.06,1.05,2.58]: s.tube(c+Vector3.UP*y,c+u*1.85+Vector3.UP*y,0.03,0.03,6,Shaper.CHROME,alu)
 
 func _letters(parent: Node3D, words: String, pos: Vector3, h: float, color: Color, yaw := 0.0) -> Node3D:
 	var mi := Parts.letters(words,h,color,clampf(h*400,120,900))

@@ -38,6 +38,8 @@ var spots := {}          # 地方 -> {at, look, seat}，坐标是这栋楼的
 var grid
 var ground               # 大堂的走格
 var _tower: MultiMesh
+var _podium: Array[MultiMeshInstance3D] = []
+var _front: Shaper
 var _leaves: Array[MeshInstance3D] = []
 var _open := 0.0
 var callers: Array = []  # 大门要给谁开：楼里.gd 每帧给
@@ -126,8 +128,8 @@ func _shell() -> void:
 	s.quad(Vector3(-.5, 1, -.5), Vector3(.5, 1, -.5), Vector3(.5, 1, .5), Vector3(-.5, 1, .5), Vector3.UP, LIT, Color.WHITE)
 	var m := s.mesh()
 	m.surface_set_material(0, preload("res://资源/楼房.tres"))
-	var list := [["裙楼", _paint_mm(m, [low])], ["塔楼", _paint_mm(_tower_mesh(), [high])],
-		["体块", _paint_mm(Near.new().mass_mesh(func(part: int, _n: int) -> bool: return part > 0), [low, high])]]
+	var mass: Mesh = Near.new().mass_mesh(func(part: int, _n: int) -> bool: return part > 0)
+	var list := [["裙楼", _paint_mm(m, [low])], ["塔楼", _paint_mm(_tower_mesh(), [high])], ["裙楼体块", _paint_mm(mass, [low])], ["体块", _paint_mm(mass, [high])]]
 	_tower = list[1][1]
 	for q in list:
 		var mi := MultiMeshInstance3D.new()
@@ -135,12 +137,16 @@ func _shell() -> void:
 		mi.multimesh = q[1]
 		mi.custom_aabb = AABB(Vector3(-hx, 0, -hz), Vector3(hx * 2, info.low.size.y + info.high.size.y, hz * 2)).grow(20)
 		body.add_child(mi)
+		if q[0].begins_with("裙楼"): _podium.append(mi)
 	# 挡人的墙：裙楼四面（正门空着）、塔楼四面、屋面
 	s = Shaper.new()
 	var w := wide / 2
 	var top := base
-	s.col(-hx, -G, -hz, -w, top, -hz + .2)
-	s.col(w, -G, -hz, hx, top, -hz + .2)
+	for k: float in [-1.0, 1.0]:
+		s.col(minf(k * w, k * hx), -G, -hz, maxf(k * w, k * hx), top, -hz + .2)
+	_front = Shaper.new()
+	_front.solids = s.solids.duplicate()
+	s.solids.clear()
 	s.col(-w, 3.1, -hz, w, top, -hz + .2)
 	s.col(-hx, -G, hz - .2, hx, top, hz)
 	s.col(-hx, -G, -hz, -hx + .2, top, hz)
@@ -153,6 +159,15 @@ func _shell() -> void:
 	s.col(-tx - .16, up - .2, -tz - .16, tx + .16, up, tz + .16)
 	s.quad(Vector3(0, -5, 0), Vector3(.01, -5, 0), Vector3(.01, -5, .01), Vector3(0, -5, .01), Vector3.DOWN, Shaper.PLAIN, WHITE)
 	add_child(s.build("挡"))
+	_front.quad(Vector3(0, -5, 0), Vector3(.01, -5, 0), Vector3(.01, -5, .01), Vector3(0, -5, .01), Vector3.DOWN, Shaper.PLAIN, WHITE)
+	var wall := _front.build("门脸")
+	_front = null
+	add_child(wall)
+
+## 裙楼底下的店开着（见 沿街内景.gd）：门脸由那边画；cut 是有店能走进去，大堂两边的墙也让给那边
+func shopfront(shown: bool, cut: bool) -> void:
+	for mi in _podium: mi.visible = not shown
+	get_node("门脸/碰撞").collision_layer = 0 if cut else 1
 
 # 楼板，电梯井那块空着
 func _ring(s: Shaper, x: float, z: float, y0: float, y1: float, mat := -9, c := WHITE) -> void:

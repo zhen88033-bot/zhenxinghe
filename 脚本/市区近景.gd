@@ -7,6 +7,7 @@ const MASS := 900.0   # 多近的片换成有体块的楼
 const HIDDEN := 0.001
 const Parts := preload("res://脚本/楼房细部.gd")
 const Trees := preload("res://脚本/树木.gd")
+const Props := preload("res://脚本/街边造型.gd")
 const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
 	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"竖灯箱":120.0}  # 小零件画到多远
 const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚"]  # 太细或太高，影子看不出来，不投
@@ -20,6 +21,7 @@ const THEMES := [[["医院"],260.0,["便民大药房","康复器械","鲜花果�
 ## 店名里带这些字的，门口摆什么
 const DISPLAY := [["果摊",["水果","果篮"]],["花桶",["鲜花"]],["米袋",["粮油","五谷","干货","豆腐"]],["蒸笼",["包子","面馆","拉面","莜面","早餐","熟食","焙子","羊杂"]],
 	["餐桌",["奶茶","咖啡","火锅","烤肉","汉堡","家常","快餐","粥铺","小饭桌"]],["转灯",["美发"]],["药柜",["药"]],["广告牌",["服饰","女装","美甲","鞋","眼镜","打印","书店","舞蹈","托管","宾馆","五金","手机","数码"]]]
+var interiors := preload("res://脚本/沿街内景.gd").new()
 var cells := {}
 var indexed := {}
 var live := {}
@@ -35,12 +37,14 @@ var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden
 
 ## 加载时先把零件做好，免得第一次走到哪栋楼跟前卡一下
 func warm() -> void:
-	var keys := SMALL.keys()+["窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔"]
-	for i in Parts.SHOPFRONTS: keys.append("铺面%d" % i)
+	interiors.warm()
+	interiors.arrays = _mass().surface_get_arrays(0)
+	var keys := SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔"]
+	for i in Parts.SHOPFRONTS: keys.append_array(["铺面%d" % i,"开铺%d" % i])
 	for key: String in keys: meshes[key] = parts.model(key)
-	_mass()
 
 func reset() -> void:
+	interiors.clear()
 	for c in _hidden.keys(): _return_trees(c)
 	for node in live.values():
 		if node: node.queue_free()
@@ -145,10 +149,14 @@ func update(city: Node3D, pos: Vector3) -> void:
 			indexed[mi] = true
 			var mm := mi.multimesh
 			for i in mm.instance_count:
-				var t := mi.transform * mm.get_instance_transform(i)
+				var local := mm.get_instance_transform(i)
+				var t := mi.transform * local
 				if t.basis.x.length() < 0.01: continue
 				var c := Vector2i(floori(t.origin.x/CELL),floori(t.origin.z/CELL))
-				cells.get_or_add(c,[]).append([group,t,mm.get_instance_custom_data(i) if group=="楼" else Color.BLACK,mm,i])
+				var data := mm.get_instance_custom_data(i) if group=="楼" else Color.BLACK
+				var item := [group,t,data,mm,i]
+				if roundi(data.r) in [2,7]: item.append_array([local,mm.get_instance_color(i)])
+				cells.get_or_add(c,[]).append(item)
 	for c: Vector2i in wanted:
 		if live.has(c): continue
 		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
@@ -222,17 +230,31 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 	root.position = Vector3(c.x*CELL,0,c.y*CELL)
 	city.add_child(root)
 	var batches := {}
+	var solid := DisplayServer.get_name()!="headless"  # 无头运行读不到批量里的位置，树和灯全在原点
 	for item in cells[c]:
 		var t: Transform3D = item[1]
 		t.origin -= root.position
 		match item[0]:
-			"楼": _facade(batches,t,item[2],root)
+			"楼":
+				root.set_meta("source",item)
+				if roundi(item[2].r)==7 and city is City:
+					var size := t.basis.get_scale()
+					var base := t.orthonormalized().rotated_local(Vector3.UP,PI)
+					base.origin += root.position+base.basis.z*size.z/2
+					for place in interiors.malls(city):
+						if base.origin.distance_to(Vector3(place.gx,0,place.gz))>0.4: continue
+						if not root.has_meta("malls"): root.set_meta("malls",[])
+						root.get_meta("malls").append({key=base.origin,item=item,i=0,center=item[1].origin,face=base,
+							seed_id=floori(item[2].b*65536),w=size.x,height=size.y,depth=size.z})
+						break
+				_facade(batches,t,item[2],root)
 			"平房": _cottage(batches,t)
 			"路灯":
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
 				batches.get_or_add("灯座",[]).append(t)
+				if solid: Props.block(root,"路灯",t)
 			"树":
-				Trees.plant(root,t)
+				if solid: Trees.plant(root,t)
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])
@@ -252,6 +274,7 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 		mi.name = key
 		mi.multimesh = mm
 		root.add_child(mi)
+	interiors.revision += 1
 	return root
 
 func _lamp() -> Mesh:
@@ -270,7 +293,7 @@ func _part(groups: Dictionary,t: Transform3D,key: String,p: Vector3,size := Vect
 
 # 零件按标准尺寸画，这里拉伸到实际的宽高
 func _fit(groups: Dictionary,t: Transform3D,key: String,p: Vector3,w: float,h: float) -> void:
-	var nominal: Vector2 = Parts.SIZE["铺面" if key.begins_with("铺面") else key]
+	var nominal: Vector2 = Parts.SIZE["铺面" if key.begins_with("铺面") or key.begins_with("开铺") else key]
 	_part(groups,t,key,p,Vector3(w/nominal.x,h/nominal.y,1))
 
 func _dice(a: int,b: int) -> float:
@@ -329,7 +352,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 		if kind==2:
 			for i in cols:
 				if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
-				_fit(groups,face,"铺面%d"%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
+				_fit(groups,face,("开铺%d" if side==2 and root and root.has_meta("source") and t.origin.y<1 else "铺面%d")%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
 			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7),hall)
 			if side==2 and hall:
 				if not meshes.has("大堂"): meshes["大堂"] = preload("res://脚本/写字楼.gd").portal()
@@ -422,11 +445,21 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float
 			for side: float in [-1,1]:
 				var l := _word(root,face*Transform3D(Basis(Vector3.UP,side*PI/2),Vector3(x+w*0.5+side*0.1,fh*1.32,0.52)),"\n".join(title.left(4).split("")),Vector3.ZERO,0.0052,46)
 				l.line_spacing = -14
+		var front := floori(_dice(seed_id+2,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
+		var door: float = Parts.DOORS[front]
+		if root.has_meta("source"):
+			var item: Array = root.get_meta("source")
+			var base := Transform3D(face.basis,face.origin+root.position)
+			var frame := base.translated_local(Vector3(x,0,0))
+			var slot: int = groups.get("门扇",[]).size()
+			_part(groups,face,"门扇",Vector3(x+door*w/4.2,0,0),Vector3(w/4.2,fh/3.6,1))
+			if not root.has_meta("bays"): root.set_meta("bays",[])
+			root.get_meta("bays").append({key=frame.origin,cell=root,slot=slot,frame=groups["门扇"][slot],item=item,center=item[1].origin,base=base,face=frame,
+				title=title,w=w,fh=fh,i=i,index=cols-1-i,seed_id=seed_id,front=front,door=door*w/4.2,
+				layout=interiors.layout(title),variant=(seed_id+i)%2,near=false})
 		var kind := _display(title)
 		if kind.is_empty(): continue
 		# 摆在没有门的那一侧
-		var front := floori(_dice(seed_id+2,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
-		var door: float = [0.0,-1.15,1.15,0.0,-1.15,1.15,0.0,-1.15][front]
 		var at := Vector3(x+(1.45 if door<=0 else -1.45)*w/4.2,0,0.2)
 		if kind=="转灯": at = Vector3(x-w*0.5+0.02,0,0.18)
 		_part(groups,face,kind,at)

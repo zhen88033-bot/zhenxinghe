@@ -137,7 +137,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 		path.reverse()
 		student.route(leave,leave+.75,title,"放学",path)
 		if i%2==0:
-			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-28+index*2+i*.8),Vector2(22,-28+index*2+i*.8),2.3 if i==2 else 1.16,i)
+			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-21+index*2+i*.8),Vector2(22,-21+index*2+i*.8),2.3 if i==2 else 1.16,i)
 
 func _plaza() -> void:
 	var plaza := "新华广场"
@@ -147,6 +147,7 @@ func _plaza() -> void:
 		add_child(stall)
 		stall.transform = sites[plaza]*Transform3D(Basis.IDENTITY,Vector3(x,0,21))
 		stall.hide()
+		stall.get_node("路边碰撞").collision_layer = 0
 		stalls.append(stall)
 		var vendor := _person(["燕姐","马叔","小夏"][i],"店员",801+i,"a4372c")
 		vendor.plan(8 if i==0 else 18,22.5,plaza,"出摊",Vector2(x,20.71))
@@ -275,6 +276,7 @@ func _crosswalk(flow) -> void:
 			road.add_child(lamp)
 			lights.append(lamp)
 	road.add_child(s.build("斑马线"))
+	for side in [-1,1]: preload("res://脚本/街边造型.gd").block(road,"站杆",Transform3D(Basis.IDENTITY,Vector3((half+0.5)*side,0,2)))
 	var police := _person("郝警官","交警",501,"c1df31")
 	police.plan(7,19,"广场公交站","执勤",Vector2(-half-1,4))
 	# 三位乘客在旁边真实的公交站台上等车
@@ -302,6 +304,9 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	var hour := world.day_night.hour
 	for i in stalls.size():
 		stalls[i].visible = nearby.has("新华广场") and hour >= (8 if i==0 else 18) and hour<22.5
+		var layer := DriveVehicle.CROWD_MASK if stalls[i].visible else 0  # 收了摊就不挡路
+		var body: StaticBody3D = stalls[i].get_node("路边碰撞")
+		if body.collision_layer!=layer: body.collision_layer = layer
 	$舞灯.visible = nearby.has("新华广场") and hour>=18.5 and hour<22
 	road.visible = nearby.has("广场公交站")
 	# 先给车流两秒清空，绿灯期间走完一程，下一轮反向走回。

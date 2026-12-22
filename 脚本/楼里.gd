@@ -98,6 +98,7 @@ func follow(p: Vector3) -> void:
 	_wait = .3
 	if world.dream.state != Dream.AWAKE: return
 	_lay_street()
+	if city.in_shop(_you): return     # 人在底下的店里，楼先别换
 	if not _choose_house(): _choose_tower()
 
 func clear() -> void:
@@ -218,6 +219,7 @@ func _close_house() -> void:
 
 func _open_tower(t: Dictionary) -> bool:
 	var front: Transform3D = t.form * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -t.low.size.z / 2))
+	city._details.interiors.leave(t.at)
 	if not city._details.take(city, t, front, Vector2(4.5, 5.0), {lobby = true}): return false
 	_tower_boxes = city.lift_box(t.at)
 	if _tower_boxes.is_empty():
@@ -235,6 +237,7 @@ func _open_tower(t: Dictionary) -> bool:
 func _close_tower() -> void:
 	if tower == null: return
 	for p in people.duplicate(): if p.frame == tower: _drop(p)
+	city._details.interiors.leave(tower.info.at)
 	city.drop_box(_tower_boxes)
 	city._details.give(city, tower.info.at)
 	city.remove_child(tower)
@@ -266,6 +269,8 @@ func arrive(p: Vector3) -> bool:
 	for t in Folk.around(city, q2, 60.0, "towers"):
 		var q: Vector3 = t.form.affine_inverse() * p
 		if absf(q.x) > t.low.size.x / 2 or absf(q.z) > t.low.size.z / 2: continue
+		var bays := Folk.lobby(t.low.size)
+		if q.y < t.low.size.y - 1 and absf(q.x) > maxf(bays[1] * bays[2] / 2, Tower.CX): continue
 		if not _open_tower(t): return false
 		if not _in_tower(p):
 			_close_tower()
