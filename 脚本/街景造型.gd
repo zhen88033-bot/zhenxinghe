@@ -158,6 +158,7 @@ static func stall(title: String, cloth: Color) -> Node3D:
 			s.ell(Vector3(x+0.115*(j-1),1.125,0.54),Vector3.ONE*0.093,8,5,Shaper.PLAIN,[Color("ffc571"),Color("c94d22"),Color("b9cf6b")][i%3])
 	var node := s.build(title)
 	signboard(node,title,Vector3(0,2.28,1.14),0.23)
+	preload("res://脚本/街边造型.gd").block(node,"摊子",Transform3D.IDENTITY)
 	var light := OmniLight3D.new()
 	light.position = Vector3(0,2.05,0.94)
 	light.light_color = Color("ffca85")

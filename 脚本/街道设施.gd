@@ -98,6 +98,7 @@ func _put(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance
 	node.position = pos
 	node.rotation.y = yaw
 	parent.add_child(node)
+	Models.block(parent,key,node.transform)
 	return node
 
 func _label(parent: Node3D, title: String, pos: Vector3, height: float, yaw := PI) -> Label3D:
