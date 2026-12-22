@@ -12,6 +12,7 @@ signal flow_changed(on: bool)  ## 按 T 停住或接着走
 @export_range(1, 240, 0.5, "or_greater") var day_minutes := 24.0  ## 过完一整天要多少分钟
 @export var running := true  ## 时间走不走
 @export var scrub_speed := 1.5  ## 按住 Z、X 每秒拨几个小时
+var pace := 1.0  ## 钟走多快的倍数。上学赶路时由 上学路.gd 放慢
 var locked_time := false  ## 人生里时间不能停、不能拨，天气不能换
 @export_range(-66, 66) var latitude := 40.84  ## 呼和浩特的纬度，北纬
 @export_range(-180, 180) var longitude := 111.75  ## 呼和浩特的经度，东经：比北京时间的 120 度靠西，正午约在 12:33
@@ -47,7 +48,8 @@ const MOON_DAILY := 12.1907  # 月亮每天比太阳落后多少度，29.53 天�
 const MOON_COLOR := Color(.70, .79, 1.0)
 const ZONE := 8.0  # 钟表走北京时间
 ## 呼和浩特的四季：冬长夏短。春分入春，六月入夏，九月入秋，十一月入冬
-const SEASON_START := [[3, 21], [6, 1], [9, 1], [11, 1]]
+const Climate := preload("res://脚本/日历天气.gd")
+const SEASON_START := Climate.SEASON_START
 
 var season := 0.0  ## 今天太阳直射的纬度，由日期算出：夏至 23.4，冬至 -23.4
 
@@ -74,22 +76,12 @@ var weather := ""
 var flash := 0.0
 
 func _forecast() -> void:
-	var now_q := quarter()
-	var local_day := posmod(date,3)
-	var start: float = [14.0, 8.0, 16.5][local_day]
-	var t := hour - start
-	var mode := preview
-	if mode < 0:
-		match now_q:
-			0: mode = 1 if t >= 0 and t < 3 else 0
-			1: mode = 3 if t >= 0 and t < 2 else (4 if t >= 2 and t < 4 else 2)
-			2: mode = 5
-			3: mode = 6 if t >= -3 and t < 3 else 7
+	var mode := Climate.forecast(date,hour,preview)
 	if weather_mode != mode: _sky_at = INF
 	weather_mode = mode
 	weather = ["春 · 风起杨柳絮","春 · 沙尘","夏 · 晴","夏 · 雷雨","夏 · 雨后","秋 · 落叶","冬 · 降雪","冬 · 晴雪"][mode]
 	var wet := 1.0 if mode == 3 else 0.0
-	if mode == 4: wet = 0.85 if preview >= 0 else 1.0-smoothstep(2.0,4.0,t)
+	if mode == 4: wet = 0.85 if preview >= 0 else 1.0-smoothstep(2.0,4.0,Climate.offset(date,hour))
 	var awake := 1.0-dream
 	climate = Vector4(2.0 if mode == 1 else float(mode in [0,3]),wet,float(mode == 5),float(mode >= 6))*awake
 	sky_state = Vector4(float(mode == 1)*awake,float(mode == 3)*awake,float(mode == 4)*wet*awake,hour)
@@ -125,12 +117,7 @@ static func random_date(year: int) -> int:
 
 ## 今天是第几季：0 春，1 夏，2 秋，3 冬
 func quarter() -> int:
-	var d := Time.get_date_dict_from_unix_time(date * 86400)
-	var md: int = d.month * 100 + d.day
-	var q := 3
-	for i in 4:
-		if md >= SEASON_START[i][0] * 100 + SEASON_START[i][1]: q = i
-	return q
+	return Climate.quarter(date)
 
 ## 下一季开头那天
 func next_season_day() -> int:
@@ -323,7 +310,7 @@ func _process(dt: float) -> void:
 	if _scrubbing:
 		hour += turn * scrub_speed * dt
 		notice.emit(clock())
-	elif running: advance_time(dt * 24.0 / (day_minutes * 60.0))
+	elif running: advance_time(dt * pace * 24.0 / (day_minutes * 60.0))
 	_refresh_probes(dt)
 
 ## 现在几点，比如“12月21日 傍晚 18:40”

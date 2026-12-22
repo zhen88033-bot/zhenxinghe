@@ -15,6 +15,7 @@ var activity := ""
 var variant := 0
 var last_chat := -10000
 var hobby := ""
+var struck: Callable  # 被玩家的车撞到时交给 街上.gd
 
 func setup(travel: Travel) -> void:
 	world = travel
@@ -29,7 +30,10 @@ func setup(travel: Travel) -> void:
 	get_parent().visibility_changed.connect(_visibility)
 
 func _visibility() -> void:
-	collision_layer = 2 if is_visible_in_tree() else 0
+	collision_layer = 2 | DriveVehicle.CROWD_MASK if is_visible_in_tree() else 0
+
+func bumped(v: Vector3, normal: Vector3) -> float:
+	return struck.call(v,normal)
 
 func assign(id: String, seed_id: int, action: String) -> void:
 	if identity != id: last_chat = -10000
