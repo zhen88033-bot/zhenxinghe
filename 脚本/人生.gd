@@ -251,7 +251,8 @@ func _apply_age() -> void:
 	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
 	player.lying = player.crawling and a < CRAWL
 	player.can_open = a >= 3
-	player.set_body(.36 if player.crawling else (h if a < 3 else 1.75))
+	player.set_body(.24 if player.crawling else (h if a < 3 else 1.75))
+	if player.crawling: player.step_height = .18   # 趴得低，坎还是一样过
 	if player.lying: player._cam_y = .18
 	player.can_drive = a >= 18 and s.alive
 	if not player.locked: player.cam.position.y = player._cam_y

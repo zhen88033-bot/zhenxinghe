@@ -137,8 +137,12 @@ func _help(sec: float) -> void:
 		keys = {"WASD":"走动", "Shift":"跑", "空格":"跳", "E":"互动", "V":"视角", "F":"飞行"}
 	if player.baby:
 		keys = {"按住空格":"哭"}
+		var hands: bool = life_story.years() >= .25
 		if player.held: keys.merge({"W A D":"探身，往那边去", "按住 S":"打挺下来"})
-		elif not player.lying: keys = {"WASD":"爬" if player.crawling else "走动", "E":"要抱"}.merged(keys if player.crawling else {})
+		elif not player.lying: keys = {"WASD":"爬" if player.crawling else "走动", "E":"抓东西、要抱"}.merged(keys if player.crawling else {})
+		elif life_story.years() >= 4.0 / 12: keys.merge({"A D":"左右晃，翻身", "按住 W":"趴着抬头"})
+		if player.full: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
+		elif hands and not keys.has("E"): keys["E"] = "抓"
 		keys.merge({"鼠标":"看", "V":"视角", "Tab":"人生", "F1":"指南", "Esc":"设置"})
 		$按键.set_items(keys)
 		return
