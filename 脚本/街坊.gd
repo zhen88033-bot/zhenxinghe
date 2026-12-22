@@ -274,15 +274,18 @@ func _crosswalk(flow) -> void:
 			lamp.position = Vector3(x-0.19*side,2.55-i*0.39,2)
 			road.add_child(lamp)
 			lights.append(lamp)
-	s.box(half+0.94,0,8,half+1.05,2.82,8.1,Shaper.METAL,Models.DARK)
-	s.box(half-0.1,2,7.95,half+2.1,2.78,8.15,Shaper.PLAIN,Color("22695d"))
-	Models.signboard(road,"新华广场\n公交站",Vector3(half+1,2.4,8.17),0.28)
 	road.add_child(s.build("斑马线"))
 	var police := _person("郝警官","交警",501,"c1df31")
 	police.plan(7,19,"广场公交站","执勤",Vector2(-half-1,4))
+	# 三位乘客在旁边真实的公交站台上等车
+	var waiting := Vector2(half+0.8,6)
+	for q in flow.buses.stops.around(Vector2(road.position.x,road.position.z),60):
+		var spot: Vector3 = road.transform.affine_inverse()*flow.buses.stops.waiting_at(q[1])
+		waiting = Vector2(spot.x+0.5*signf(spot.x),spot.z)
+		break
 	for i in 3:
 		var passenger := _person(["鲁文","钱丽","高原"][i],"乘客",502+i)
-		passenger.plan(6,21,"广场公交站","等公交",Vector2(half+0.8,5+i))
+		passenger.plan(6,21,"广场公交站","等公交",waiting+Vector2(0,1-i))
 	for i in 2:
 		var walker := _person(["徐青","谢明"][i],"街坊",505+i)
 		walker.plan(6,22,"广场公交站","过马路",Vector2(-half-0.6,i-0.5),Vector2(half+0.6,i-0.5))

@@ -21,8 +21,19 @@ func check(value: bool, label: String) -> void:
 		push_error(label)
 		fails += 1
 
+# 课堂按画面帧更新。电脑忙时好几个物理帧才有一个画面帧，所以两样都要等够
 func frames(n: int) -> void:
+	var drawn := Engine.get_process_frames()+mini(n,4)
 	for i in n: await physics_frame
+	while Engine.get_process_frames()<drawn: await process_frame
+
+# 同学和考题是按画面帧一点点做出来的，电脑忙的时候一个画面帧顶好几个物理帧，所以数真实时间，不数物理帧
+func until(done: Callable, seconds := 10.0) -> bool:
+	var end := Time.get_ticks_msec()+seconds*1000
+	while not done.call():
+		if Time.get_ticks_msec()>end: return false
+		await process_frame
+	return true
 
 func shot(title: String) -> void:
 	if not shots: return
@@ -111,9 +122,7 @@ func run() -> void:
 	await frames(5)
 	check(small.inside(), "走进了教室")
 	day.hour = 7.4
-	for i in 60:
-		if not small.mates.is_empty(): break
-		await physics_frame
+	await until(func() -> bool: return not small.mates.is_empty())
 	check(small.mates.size() == 49, "49 个同学坐在小学教室里")
 	small.sit()
 	small.key(KEY_7)
@@ -229,7 +238,9 @@ func run() -> void:
 		day.hour=small.starts[i]+.01
 		await frames(5)
 		for j in 3:
-			await frames(2)
+			if not await until(func() -> bool: return small.question.get("exam",false)):
+				check(false,"第 %d 科第 %d 题发下来了"%[i+1,j+1])
+				break
 			small.key(KEY_1+small.question.answer)
 		small.key(KEY_SPACE)
 		await frames(5)
@@ -255,7 +266,9 @@ func run() -> void:
 		day.hour=small.starts[i]+.01
 		await frames(5)
 		for j in 3:
-			await frames(2)
+			if not await until(func() -> bool: return small.question.get("exam",false)):
+				check(false,"第 %d 科第 %d 题发下来了"%[i+1,j+1])
+				break
 			small.key(KEY_1+small.question.answer)
 		small.key(KEY_SPACE)
 		await frames(5)

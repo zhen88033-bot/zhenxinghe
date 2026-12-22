@@ -1,5 +1,5 @@
 // 农家院的程序化材质。顶点色 RGB 是底色，A 是材质编号：
-// 0 普通 1 红砖 2 抹灰 3 瓦 4 土 5 木 6 木板 7 金属 8 叶 9 铺地砖 10 瓷砖 11 发光 13 草 14 毛 15 水泥 16 菜地 17 大地 18 布 19 卷帘 20 远处房子的平面瓦（瓦垄用凹凸画）
+// 0 普通 1 红砖 2 抹灰 3 瓦 4 土 5 木 6 木板 7 金属 8 叶 9 铺地砖 10 瓷砖 11 发光（UV.x 多亮，UV.y 是 1 就只在天黑后亮） 13 草 14 毛 15 水泥 16 菜地 17 大地 18 布 19 卷帘 20 远处房子的平面瓦（瓦垄用凹凸画）
 // 楼房里的：21 烤漆、塑料、瓷 22 墙砖 60×30 23 地砖 80×80 24 灰木纹板 25 墙漆 26 屏幕（自己发光，不管白天黑夜）27 绗缝的被面 28 石英石台面 29 不锈钢、镜子
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D village_mask : filter_linear_mipmap, repeat_disable, hint_default_black;  // 村庄图：到边界的距离，R 土巷 G 水泥路 B 踩实的土 A 村里
@@ -81,7 +81,7 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 	else if(m==7){a*=.82+.3*nB.x;a=mix(a,vec3(.16,.07,.03),smoothstep(.66,.82,nM.x*.5+nB.y*.55)*.55);gl=.6;}
 	else if(m==9){vec2 b=bond(uv,vec2(.25,.125),.010,f);a=mix(vec3(.10,.085,.07),a*(.6+.6*b.y)*(.75+.5*nM.x),b.x);a=mix(a,vec3(.16,.125,.09),smoothstep(.5,.75,nB.x*.6+nM.y*.4)*.6);gl=.1;}
 	else if(m==10){vec2 b=bond(uv,vec2(.20,.10),.0035,f);a=mix(vec3(.50,.475,.43),a*(.92+.12*b.y),b.x);a*=.86+.2*nB.x;a=mix(a,a*vec3(.66,.57,.47),smoothstep(.95,.1,v_local.y+nM.x*.3)*.55);gl=.75*b.x;}
-	else if(m==11){em=a*tuv.x*glow;a=mix(vec3(.13,.135,.14),a*.3,lamp_night);gl=.9*(1.-lamp_night);}
+	else if(m==11){em=a*tuv.x*glow*(tuv.y>.5?lamp_night:1.);a=mix(vec3(.13,.135,.14),a*.3,lamp_night);gl=.9*(1.-lamp_night);}
 	else if(m==13){float s=max(nS.x,nS2.y);a*=.45+.75*sk.x*sk.x+.45*s*s;
 		a=mix(a,vec3(.31,.185,.045)*(.4+2.*a.g),climate.z*.76);}
 	else if(m==14){vec2 ce=cell(uv*27.+tn1(uv*.06+.7,fwv.x*vec2(.06,0.),fwv.y*vec2(0.,.06)).xy*1.5);a*=mix(1.08-.50*ce.x*ce.x,.9,clamp(f*60.,0.,1.))*(.82+.3*nM.x);}

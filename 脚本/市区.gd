@@ -141,6 +141,8 @@ func _ready() -> void:
 	estates.setup(self)
 	if has_node("地标/新华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
+		_details.warm()
+		estates.warm()
 
 ## 人要是落在楼里（换了规划以后，老存档站的地方可能盖了楼），挪到最近的墙外。p 是市区坐标
 func outside(p: Vector3) -> Vector3:

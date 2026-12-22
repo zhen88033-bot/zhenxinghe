@@ -92,6 +92,7 @@ func _ready() -> void:
 	day_night.notice.connect(say)
 	player.fly_changed.connect(func(_f): _help(8))
 	player.ride_changed.connect(func(v): _help(12 if v else 6))
+	if travel: transport.fleet.sat.connect(func(): _help(8))
 	if dream:
 		dream.notice.connect(say)
 		dream.changed.connect(func(_d):
@@ -132,6 +133,8 @@ func _help(sec: float) -> void:
 		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
 	elif player.riding:
 		keys = {"W":"加速", "S":"刹车或倒车", "A D":"转向", "空格":"急刹", "V":"视角", "L":"车灯", "E":"下车"}
+	elif travel and transport.fleet.seated():
+		keys = {"E":"起身", "回车":"眯一会儿", "鼠标":"看"}
 	elif player.flying:
 		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
 	else:
@@ -322,12 +325,17 @@ func _input(e: InputEvent) -> void:
 		return
 	if travel and e is InputEventKey and e.pressed and not e.echo:
 		if transport.visible and not transport.riding:
+			if get_viewport().gui_get_focus_owner() is LineEdit and e.physical_keycode != KEY_ESCAPE: return  # 正在输站名
 			if e.physical_keycode in [KEY_O,KEY_ESCAPE]: transport.close()
 			get_viewport().set_input_as_handled()
 			return
 		if transport.riding and e.physical_keycode == KEY_ENTER and not get_tree().paused:
 			transport.skip()
 			get_viewport().set_input_as_handled()
+			return
+		if transport.fleet.seated() and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not get_tree().paused:
+			get_viewport().set_input_as_handled()
+			transport.fleet.nap()
 			return
 		if e.physical_keycode == KEY_O and not get_tree().paused and not daily.showtime.action:
 			transport.open()

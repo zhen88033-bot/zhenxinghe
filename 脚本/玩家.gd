@@ -36,7 +36,8 @@ const Baby := preload("res://脚本/小宝宝.gd")
 var baby: Baby
 var crawling := false
 var lying := false   ## 还不会爬，只能躺着转头
-var held := false    ## 被大人抱着，位置由 抱娃.gd 管
+var held := false    ## 被大人抱着，位置由 抱娃.gd 管；坐公交时也是，由 公交.gd 管
+var sunk := 0.0      ## 坐着时眼睛低，脚底落到地板下面多少米；存档时加回来
 var can_open := true ## 够得着门把手
 var lie_yaw := 0.0   ## 躺着时脚朝哪边
 var step_height := STEP

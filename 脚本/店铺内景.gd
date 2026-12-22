@@ -61,7 +61,11 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		box(room,Vector3(side*2.6,h-0.16,0),Vector3(0.3,0.08,6),"fff6cf")
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
-	sign_text(room,Vector3(0,3.16,5.2),title,0.007)
+	if title == "商场":  # 门脸高，招牌做成立体大字
+		var word := preload("res://脚本/楼房细部.gd").letters("新 华 商 场",1.25,Color("fff0cf"),500)
+		word.position = Vector3(0,5.0,5.3)
+		room.add_child(word)
+	else: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
 	_front(room,tint,h,solo)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
