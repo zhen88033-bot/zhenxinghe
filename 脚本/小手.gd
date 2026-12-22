@@ -39,7 +39,6 @@ func setup(owner_nurse) -> void:
 	home = nurse.home
 	player = nurse.player
 	name = "小手"
-	player.aid = nearest
 	_arm.name = "小胳膊"
 	var s := Shaper.new()
 	s.ell(Vector3(0, 0, .13), Vector3(.034, .034, .1), 16, 10, Shaper.CLOTH, Baby.GOLD)
@@ -56,8 +55,7 @@ func setup(owner_nurse) -> void:
 
 func _exit_tree() -> void:
 	if is_instance_valid(_arm): _arm.queue_free()
-	if is_instance_valid(player) and player.aid.get_object() == self:
-		player.aid = Callable()
+	if is_instance_valid(player):
 		player.full = ""
 		player.tilt = 0.0
 
@@ -69,13 +67,24 @@ func lay() -> void:
 	toys.clear()
 	angle = 0.0
 	lift = 0.0
-	if not life.active() or life.years() >= 3: return
+	nurse.first.lay()
+	if not life.active(): return
+	if life.years() >= 3:   # 小时候攥着不放的那样，大了还摆在床头
+		if life.years() < 18 and life.s.get("comfort", "") in Toy.KINDS: _add(life.s.comfort, home.bed.position + Vector3(.3, .13, .32)).hold_still(true)
+		return
 	var cot: Vector3 = home.crib.position
 	_add("布老虎", cot + Vector3(-.24, .12, -.1))
 	_add("摇铃", cot + Vector3(.24, .1, .06))
 	_add("皮球", Vector3(.75, .1, 2.9))
 	_add("木勺", Vector3(-.5, .06, 2.75))
 	_add("积木", Vector3(-.85, .08, 2.05))
+	var pet: String = life.s.get("comfort", "布老虎")
+	if pet != "布老虎":   # 认准的那样挨着枕头放
+		for toy in toys:
+			if toy.title == pet:
+				toy.lay_at = cot + Vector3(-.05, .14, .2)
+				toy.position = toy.lay_at
+	if life.s.get("zhua", "") in nurse.first.RING: _add(life.s.zhua, Vector3(.95, .1, 2.2))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(life.s.seed) + 71
 	var nooks: Array = home.nooks.duplicate()
@@ -146,6 +155,7 @@ func take(toy) -> void:
 	_armed = false
 	player.full = "松手"
 	life.hud._help(6)
+	nurse.first.picked(toy)
 
 ## 松开手，东西掉下去
 func drop() -> void:
@@ -230,7 +240,7 @@ func tick(dt: float) -> void:
 		player.roll = 0.0
 		player.lift = 0.0
 	elif player.lying: _rock(dt)
-	else: _duck(dt)
+	elif nurse.first.mode == "": _duck(dt)
 
 func _hold(dt: float) -> void:
 	_near = minf(1, _near + dt * 3.5)

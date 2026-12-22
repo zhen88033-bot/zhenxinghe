@@ -91,12 +91,6 @@ func cradle(what: String) -> void:
 				await shot("过日子·" + act)
 				break
 		return
-	life.childhood.begin("妈妈")
-	for scene in ["叫人", "学走路"]:
-		life.childhood.switch_to(scene)
-		for i in 100: await process_frame
-		await shot("抱孩子·" + scene)
-	life.childhood.finish()
 	life.close()
 	for i in 20: await physics_frame
 	ui.hide()

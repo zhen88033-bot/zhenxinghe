@@ -113,7 +113,7 @@ func today() -> Dictionary:
 	return s.primary
 
 func carer() -> String:
-	return life.childhood.carers().back()
+	return Story.carers(life.s).back()
 
 func tick(dt: float) -> void:
 	if life.stage()!="小学": return

@@ -124,13 +124,16 @@ func run() -> void:
 		print("  路%d 第%d段 (%.1f, %.1f) 高%.1f 车道%.1f %s 共%d" % [id,q[1],q[2].x,q[2].y,q[3],q[4],q[5],roads[id].size()])
 	quit(1 if blocked.size()+holes.size()>0 else 0)
 
-# 桥面在多高。正好打在两块三角形的接缝上会漏过去，挪一点再试
+# 桥面在多高。正好打在两块三角形的接缝上会漏过去，落空或者打到桥板底面，挪一点再试
 func _floor(p: Vector2, guess: float) -> float:
+	var best := NAN
 	for off: Vector2 in [Vector2.ZERO,Vector2(0.17,0.11),Vector2(-0.13,0.19)]:
 		var q := p+off
 		var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x,guess+2.5,q.y),Vector3(q.x,guess-1.5,q.y),1))
-		if r: return r.position.y
-	return NAN
+		if not r: continue
+		if is_nan(best) or r.position.y>best: best = r.position.y
+		if best>guess-0.8: break
+	return best
 
 func _ground(p: Vector2) -> float:
 	var r := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x,900,p.y),Vector3(p.x,-1,p.y),2))
