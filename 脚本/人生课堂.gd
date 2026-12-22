@@ -61,6 +61,7 @@ var room := Node3D.new()
 var ui := Control.new()
 var _bold := Look.bold()
 var mates: Array = []      # [Actor, 档案, 座位号]
+var _coming: Array = []    # 还没做齐的全班，做齐了才放进 mates
 var teacher: Actor
 var teacher_info := {}
 var seat_spot: StaticBody3D
@@ -150,8 +151,7 @@ func refresh() -> void:
 	_relabel(on)
 	if not on:
 		if seated: stand_up()
-		for m in mates: m[0].queue_free()
-		mates.clear()
+		_dismiss()
 		_built_for = ""
 		if teacher:
 			teacher.queue_free()
@@ -173,8 +173,7 @@ func refresh() -> void:
 	_update_chart()
 	var key: String = s.mates[0].n + str(s.seed) + str(room.position) + str(my_seat)
 	if key != _built_for:
-		for m in mates: m[0].queue_free()
-		mates.clear()
+		_dismiss()
 		_built_for = key
 
 func _make_seats() -> void:
@@ -307,11 +306,20 @@ func guide() -> void:
 
 # ---------------------------------------------------------------- 人
 
-func _build() -> void:
+func _dismiss() -> void:
+	for m in mates + _coming: m[0].queue_free()
+	mates.clear()
+	_coming.clear()
+
+## 把全班摆出来。一次做完要卡一秒多，所以每帧只做几毫秒，做齐了再一起露面，返回真
+func _build() -> bool:
+	var began := Time.get_ticks_usec()
 	var s := story()
 	var k: float = Story.height(s, life.now()) / 1.7
 	var free := _free_seats()
-	for i in mini(s.mates.size(), free.size()):
+	var count := mini(s.mates.size(), free.size())
+	while _coming.size() < count:
+		var i := _coming.size()
 		var info: Dictionary = s.mates[i]
 		var rng := RandomNumberGenerator.new()
 		rng.seed = info.k
@@ -323,13 +331,18 @@ func _build() -> void:
 		a.skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
 		a.long_hair = girl and rng.randf() < 0.75
 		a.gear = false
+		a.hide()
 		room.add_child(a)
 		a.scale = Vector3.ONE * k * rng.randf_range(0.94, 1.06)
 		var spot := Spot.make(a, Vector3(0, 0, 0), Vector3(0.55, 1.6, 0.55), "和%s聊天" % info.n, _chat.bind(i))
 		spot.collision_layer = 0
-		mates.append([a, info, free[i], spot, rng.randf()])
+		_coming.append([a, info, free[i], spot, rng.randf()])
+		if Time.get_ticks_usec() - began > 4000 and _coming.size() < count: return false
+	mates = _coming
+	_coming = []
 	_seat_all()
 	_update_chart()
+	return true
 
 ## 除了自己的座位，同学按顺序坐
 func _free_seats() -> Array:
@@ -880,8 +893,7 @@ func _process(dt: float) -> void:
 		_bell(period, now_period)
 		period = now_period
 	if close and school_time() and mates.is_empty():
-		_build()
-		if small and period<0: _recess()
+		if _build() and small and period<0: _recess()
 	var present := school_time()
 	for m in mates:
 		var away:bool=small and life.schoolday.sites.peer.get("k",-1)==m[1].k
