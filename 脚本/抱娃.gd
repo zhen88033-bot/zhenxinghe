@@ -1,5 +1,6 @@
 extends Node
 ## 婴儿时期：哭一声有人来，被抱着时往哪边探身大人就往哪边走，打挺就下地。
+## 自己待着时：东西扔远了有人捡；溜出大人的视线太久会来找，爬到灶台边、家门外会追过来抱走。手和身子在 小手.gd。
 ## 大人是 家人.gd 里的那个人，被你叫来时先放下手里的事（归这里管），完了接着过自己的日子。
 ## 坐标用家里的。设计见 婴儿时期设计.md。
 const Story := preload("res://脚本/人生档案.gd")
@@ -11,6 +12,11 @@ const TAP := .25        ## 比这短是咿呀，长了是哭
 const LOW := 25.0       ## 需求低到这儿，不用哭也有人来
 const TIRED := 150.0    ## 抱这么久胳膊就酸了，要坐下
 const RUG := Vector3(0, 0, 2.6)
+const PATIENCE := 32.0  ## 多久没看见你就要找
+const HURRY := 1.55     ## 追你时比平常走路快多少
+const FIELD := 1.15     ## 眼角余光能看到多偏
+const PLAYFUL := ["陪你","看电视","看书","看手机","扫地","浇花","收拾东西"]   ## 干着这些会顺手给你捡东西
+const Hands := preload("res://脚本/小手.gd")
 
 var life                # 人生.gd
 var house               # 家人.gd
@@ -30,6 +36,7 @@ var _path := PackedVector3Array()
 var _goal := Vector3.INF
 var _repath := 0.0
 var _from := Vector3.ZERO    # 抱起来以前眼睛在哪（世界坐标）
+var _low := false            # 是从床底、桌底抱出来的
 var _to := Vector3.ZERO      # 放下以后眼睛在哪
 var _tried := []
 var _idle := 0.0
@@ -42,6 +49,22 @@ var _rest := 0.0
 var _voice := AudioStreamPlayer.new()
 var _coo := AudioStreamPlayer.new()
 static var _sounds := {}
+var hands := Hands.new()
+var caught := 0              # 被追回来几回
+var unseen := 0.0            # 多久没人看见你了
+var _last := Vector3.ZERO    # 上回看见你在哪
+var _blink := 0.0
+var _lost: Array = []        # 你扔出去的东西：[哪样, 过了多久]
+var _item: RigidBody3D = null   # 大人手里替你拿着的
+var _fetches := 0            # 这一阵捡了几回
+var _fetch_rest := 0.0
+var _trail: Array[Vector3] = []   # 你爬出家门以后走过的路
+var _at := 0                 # 大人顺着这条路走到第几个点
+var _away := 0.0
+var _places: Array[Vector3] = []
+var _opened := false
+var _still := Vector3.ZERO
+var _cooed := false
 
 func setup(owner_life, household, room: Node3D) -> void:
 	life = owner_life
@@ -54,6 +77,8 @@ func setup(owner_life, household, room: Node3D) -> void:
 	_voice.stream = sound(true)
 	_coo.stream = sound(false)
 	_coo.volume_db = -14
+	add_child(hands)
+	hands.setup(self)
 
 func owns(p) -> bool: return p == who
 
@@ -64,6 +89,11 @@ func _exit_tree() -> void:
 func reset(place := true) -> void:
 	if who != null: _free()
 	_silence()
+	hands.drop()
+	unseen = 0.0
+	_lost.clear()
+	_trail.clear()
+	_away = 0.0
 	_rest = 1.0
 	_clock = life.now()
 	if held:
@@ -90,11 +120,16 @@ func tick(dt: float) -> void:
 		if who != null or held: reset()
 		return
 	_body()
+	hands.tick(dt)
 	_listen(dt)
+	_track(dt)
+	_fetch_rest -= dt
+	if _fetch_rest <= 0: _fetches = 0
 	_rest = maxf(0, _rest - dt)
 	if who == null:
 		if crying: _cried += dt
 		if not life.at_home():
+			if _trail.size() and _outside(dt): return
 			if crying and loud > .6 and _cried > 3.0:
 				_cried = 0.0
 				life._go_home("家人循着哭声找过来，把你抱了回去")
@@ -105,8 +140,10 @@ func tick(dt: float) -> void:
 		elif _rest <= 0 and _worst() < LOW:
 			var p = _nearest(INF)
 			if p != null: _come(p)
+		elif _rest <= 0: _mind(dt)
 	elif not house.present(who): reset()
 	if who != null: _drive(dt)
+	if _item: _item.global_position = who.actor.hands[1].global_position
 
 ## 小孩子饿得快，尿布也湿得快；身子不舒服时自己觉得出来
 func _body() -> void:
@@ -155,6 +192,10 @@ func _silence() -> void:
 	_voice.stop()
 
 func _babble() -> void:
+	_cooed = true
+	if hands.grasp:
+		hands.taste()
+		return
 	_coo.pitch_scale = randf_range(.9, 1.2)
 	_coo.play()
 	if held: _say("%s学着你的声音：%s" % [NAMES[who.who], ["啊——呜——","哦？是吗？","咿呀，咿呀"].pick_random()], 6, 2.5)
@@ -232,6 +273,11 @@ func _come(p) -> void:
 
 func _free() -> void:
 	var p = who
+	_put_item(home.floor_near(p.at) + Vector3.UP * .1)
+	if _opened and _door().is_open: _door().toggle()
+	_opened = false
+	unseen = 0.0
+	if p.at.z > home.plan.d - .6: p.at = home.floor_near(Vector3(0, 0, home.plan.d - .75))
 	who = null
 	steps.clear()
 	_rest = 4.0
@@ -255,6 +301,7 @@ func _next(more := []) -> void:
 	steps = more + steps
 	t = 0.0
 	_goal = Vector3.INF
+	if steps.is_empty(): _free()
 
 func _then(list: Array) -> void:
 	steps = list
@@ -289,6 +336,62 @@ func _drive(dt: float) -> void:
 			if t >= what[1]:
 				p.act = "照看"
 				p.place = ""
+				_next()
+		"追":
+			# 你往哪儿爬，他就往哪儿追
+			if t > 40: return _free()
+			if not life.at_home():
+				if _trail.is_empty(): return _free()
+				return _next([["跟"]])
+			if _go(p, _beside(p), dt * HURRY): _next([["逗"]] if hands.hidden_under() else [])
+		"喊":
+			house._stand(p, dt)
+			p.actor.head.rotation.y = .9 * sin(t * 3)
+			if t > what[1]: _next()
+		"找": _search(p, dt)
+		"逗": _peekaboo(p, dt)
+		"捡": _pick_up(p, what[1])
+		"递": _hand_over(p, what[1], dt)
+		"拿": _take_away(p, what[1], dt)
+		"收":
+			_face(p, home.spots["台子%d" % (p.who % 2)].look, dt)
+			if t > .8:
+				var toy := _item
+				_item = null
+				var top: Vector3 = home.spots["台子%d" % (p.who % 2)].look
+				toy.global_position = home.to_global(Vector3(top.x, .81, top.z - .38))
+				toy.away = 240.0
+				_next()
+		"开门":
+			house._idle(p)
+			if not _door().is_open:
+				_door().toggle()
+				_opened = true
+			if _door()._t > .85: _next()
+		"关门":
+			house._idle(p)
+			if _door().is_open: _door().toggle()
+			_opened = false
+			_next()
+		"跟":
+			if _trail.is_empty(): return _then([["关门"]])
+			_at = mini(_at, _trail.size() - 1)
+			if house._walk(p, _trail[_at], dt * HURRY) and _at < _trail.size() - 1: _at += 1
+			if life.at_home(): _then([["回"], ["关门"]])
+			elif p.at.distance_to(_you()) < .75: _next()
+		"陪":
+			# 在外头被放下来了：跟在后头，让你自己爬一会儿
+			_at = mini(_at, _trail.size() - 1)
+			if p.at.distance_to(_you()) > 1.0 and _at < _trail.size() - 1:
+				if house._walk(p, _trail[_at + 1], dt): _at += 1
+			else: house._stand(p, dt)
+			if life.at_home(): _then([["回"], ["关门"]])
+			elif t > 25 or crying and t > 1: _next()
+		"回":
+			_at = mini(_at, _trail.size() - 1)
+			if _at < 0 or house._walk(p, _trail[_at], dt): _at -= 1
+			if _at < 0:
+				_trail.clear()
 				_next()
 		"来":
 			if absf(_you().y) > 1.2 or not life.at_home() or t > 40: return _free()
@@ -327,6 +430,7 @@ func _drive(dt: float) -> void:
 			_carry(p, dt)
 		"放": _lower(p, dt)
 	if who == null: return
+	if _item and steps and steps[0][0] not in ["捡", "递", "拿"]: a.reach(1, Vector3(.22, 1.04, -.32))
 	if held and steps and steps[0][0] not in ["抱", "放"]:
 		_cradle(p)
 		player.carried(a.to_global(ARMS), 0.0 if leaning else angle_difference(facing, p.yaw), dt)
@@ -351,13 +455,13 @@ func _face(p, at: Vector3, dt: float) -> void:
 # 一手托着屁股，一手护着背
 func _cradle(p) -> void:
 	p.actor.reach(0, ARMS + Vector3(-.03, -.27, .03))
-	p.actor.reach(1, ARMS + Vector3(.12, -.17, .02))
+	if _item == null and steps[0][0] != "捡": p.actor.reach(1, ARMS + Vector3(.12, -.17, .02))
 	p.actor.head.rotation = Vector3(-.3, .3, 0)
 
 # 弯腰伸手：k 是弯下去几成，at 是手要够到的地方（世界坐标）
 func _stoop(p, k: float, at: Vector3) -> void:
 	_idle_pose(p)
-	if home.to_local(at).y < .4:
+	if home.to_local(at).y - p.at.y < .4:
 		p.actor.squat(1.3 * k)
 		p.actor.position.y += .018 * k
 	p.actor.bend(-.62 * k)
@@ -376,24 +480,30 @@ func _lift(p, dt: float) -> void:
 		_stoop(p, smoothstep(0, .42, u), player.eye())
 		if u < .45: return
 		if player.eye().distance_to(p.actor.global_position) > 1.7:   # 你爬开了，跟过去
-			_then([["来"], ["抱"], ["猜"]])
+			steps.push_front(["追"] if life.at_home() else ["跟"])
+			t = 0.0
+			_goal = Vector3.INF
 			return
 		held = true
 		player.held = true
 		_from = player.eye()
+		_low = hands.hidden_under()
 		_hint("探身", "看着想去的地方按 W，%s就抱你过去；按住 S 打挺就能下来" % NAMES[p.who])
 		life.hud._help(8)
 	var up := smoothstep(.45, 1, u)
 	_stoop(p, 1 - up, _from.lerp(p.actor.to_global(ARMS), up))
 	var arms: Vector3 = p.actor.to_global(ARMS)
 	if up > .6: _cradle(p)
-	player.carried(_from.lerp(arms, up), 0, dt)
+	# 从床底、桌底先拖出来，再抱起来
+	var out: Vector3 = home.to_global(p.at + Vector3(-sin(p.yaw), .25, -cos(p.yaw)) * Vector3(.35, 1, .35))
+	player.carried(_from.lerp(arms, up) if not _low else _from.lerp(out, minf(up * 2, 1)).lerp(arms, maxf(0, up * 2 - 1)), 0, dt)
 	if u >= 1: _next()
 
 ## 放下：crib 为真放摇篮或地毯，不然就放在脚边。还不会爬的总是挑近的摇篮、地毯放
 func _put_down(crib: bool) -> void:
 	var p = who
 	var get_up: Array = [["站"]] if p.ease > 0 else []
+	if p.at.z > home.plan.d: return _then([["放", ""], ["陪"], ["抱"], ["回"], ["关门"], ["到", home.floor_near(RUG)], ["放", ""]])
 	if not crib and not player.lying: return _then(get_up + [["放", ""]])
 	var bed: Vector3 = home.spots["摇篮"].at
 	var rug: Vector3 = home.floor_near(RUG)
@@ -410,6 +520,7 @@ func _length(a: Vector3, b: Vector3) -> float:
 func _spot_for(place: String) -> Vector3:
 	if place == "摇篮": return home.crib.global_position
 	var p = who
+	if p.at.z > home.plan.d: return home.to_global(p.at + Vector3.UP * .05)
 	var ahead := Vector3(-sin(p.yaw), 0, -cos(p.yaw))
 	# 面前是墙或家具就换个方向，别把你放进柜子里
 	for k: float in [0.0, .8, -.8, 1.6, -1.6, 2.4, -2.4, PI]:
@@ -539,6 +650,13 @@ func _carry(p, dt: float) -> void:
 	_idle += dt
 	_watch(dt)
 	if fmod(_hold, 20.0) < dt: _warm(p.who, 1)
+	if _lost and p.ease <= 0 and not leaning:
+		_lost[1] += dt
+		var toy: RigidBody3D = _lost[0]
+		if _lost[1] > 1.3 and is_instance_valid(toy) and not toy.freeze:
+			_lost.clear()
+			_then(_fetch(p, toy) + [["递", toy], ["歇"]])
+			return _tidy(p, toy)
 	if f != 0 or s != 0:
 		_idle = 0.0
 		leaning = true
@@ -616,6 +734,270 @@ func at_window() -> bool:
 	var hit := eye + look * far
 	var base: float = Place.GROUND + (home.plan.home.floor - 1) * home.block.fh
 	return far < 3.2 and home.block.holes_back.any(func(q): return hit.x > q[0] and hit.x < q[1] and hit.y > q[2] - base and hit.y < q[3] - base)
+
+# ───────── 看着你 ─────────
+func _door() -> Door: return home.get_node("家门")
+
+## 他这会儿看得见你吗：在眼前这一片，中间没有墙、没有家具挡着
+func sees(p) -> bool:
+	if not _free_hands(p) or p.act == "睡觉": return false
+	var eye: Vector3 = p.actor.to_global(Vector3(0, 1.5, -.12))
+	var way := home.to_local(player.eye()) - home.to_local(eye)
+	if way.length() > 7: return false
+	if absf(angle_difference(p.yaw + p.actor.head.rotation.y, atan2(-way.x, -way.z))) > FIELD: return false
+	return hands._clear(eye, player.eye())
+
+## 手上忙着，隔一会儿扭头瞅一眼。只往上回看见你的地方瞅（家人.gd 摆好动作以后调）
+func peek(p) -> void:
+	if not player.crawling or player.lying or not p.steps.is_empty() or p.act in ["睡觉", "陪你"]: return
+	var c := fmod(p.beat + p.who * 5.0, 13.0)
+	if c > 1.8: return
+	var way: Vector3 = _last - p.at
+	p.actor.head.rotation.y = clampf(angle_difference(p.yaw, atan2(-way.x, -way.z)), -1.25, 1.25) * sin(PI * c / 1.8)
+	if p.act == "洗碗" and c < .1 and _you().distance_to(p.at) < 6: _say("水声停了一下，%s回头看了一眼" % NAMES[p.who], 50, 2.5)
+
+func _awake() -> Array: return house.people.filter(func(p): return _free_hands(p) and p.act != "睡觉")
+
+## 不能待的地方：灶台边、开着的家门口、别墅的楼梯口。空的就是没事
+func danger() -> String:
+	var you := _you()
+	var stove: Vector3 = home.spots["灶台"].look
+	if Vector2(you.x - stove.x, you.z - stove.z).length() < 1.05: return "哎！那儿烫，可不能去！"
+	if _door().is_open and you.z > home.plan.d - .9 and absf(you.x) < 1: return "哎！往哪儿跑！"
+	if home.villa() and you.z > home.plan.d - 1.3 and you.x < -home.block.h - .5: return "哎！楼梯可爬不得！"
+	return ""
+
+func _mind(dt: float) -> void:
+	if _lost: return _go_fetch(dt)
+	if not player.crawling or player.lying: return
+	unseen += dt
+	_blink -= dt
+	if _blink > 0: return
+	_blink = .2
+	var awake := _awake()
+	for p in awake:
+		if not sees(p): continue
+		unseen = 0.0
+		_last = _you()
+		var words := danger()
+		if words:
+			_start(p, "%s：%s" % [NAMES[p.who], words], [["起"], ["追"], ["抱"], ["到", home.floor_near(RUG)], ["放", ""]])
+			caught += 1
+		return
+	if unseen < PATIENCE: return
+	var p = _nearest_of(awake)
+	if p == null: return
+	_places.assign([_last, RUG, home.spots["摇篮"].at, home.spots["灶台"].at, home.spots["洗手"].at])
+	_start(p, "%s：咦，孩子呢？刚才还在这儿的" % NAMES[p.who], [["起"], ["喊", 1.2], ["找"], ["追"], ["抱"], ["到", home.floor_near(RUG)], ["放", ""]])
+
+func _nearest_of(list: Array):
+	var best = null
+	for p in list:
+		if best == null or _length(p.at, _you()) < _length(best.at, _you()): best = p
+	return best
+
+func _start(p, words: String, list: Array) -> void:
+	house._release(p)
+	who = p
+	_tried.clear()
+	_hold = 0.0
+	_at = 0
+	_say(words, 0, 3)
+	_then(list)
+
+## 一处一处找过去，看见你了就喊出来
+func _search(p, dt: float) -> void:
+	if not life.at_home(): return _then([["到", Vector3(0, 0, home.plan.d - .75)], ["开门"], ["跟"], ["抱"], ["回"], ["关门"], ["到", home.floor_near(RUG)], ["放", ""]])
+	if t > .6 and sees(p) or p.at.distance_to(_you()) < 1.0 and not hands.hidden_under():
+		_say("%s：原来在这儿呢！" % NAMES[p.who], 0, 3)
+		caught += 1
+		return _next()
+	if _cooed:   # 你自己出了声
+		_cooed = false
+		_places.assign([_you()])
+		_goal = Vector3.INF
+	if _places.is_empty():   # 都找遍了，那就是趴在哪儿底下
+		caught += 1
+		return _next()
+	if _go(p, home.floor_near(_places[0]), dt * 1.15):
+		_hold += dt
+		p.actor.head.rotation.y = 1.2 * sin(_hold * 4)
+		if _hold > 1.6:
+			_hold = 0.0
+			_places.pop_front()
+
+## 你藏在底下不出声，他就装作找不着
+func _peekaboo(p, dt: float) -> void:
+	if t <= dt:
+		_still = _you()
+		_cooed = false
+		_say("%s：咦——宝宝藏哪儿去了呀？床上没有……柜子里也没有……" % NAMES[p.who], 0, 4)
+	if t < 4.5 and not _cooed and not crying:
+		house._idle(p)
+		p.actor.head.rotation.y = 1.1 * sin(t * 1.6)
+		if _still.distance_to(_you()) > .35:   # 又爬走了
+			steps.pop_front()
+			steps.push_front(["追"])
+			t = 0.0
+			_goal = Vector3.INF
+		return
+	_say("%s：找——到——你——啦！" % NAMES[p.who], 0, 3)
+	player.life.change(5, 10)
+	_warm(p.who, 2)
+	_next()
+
+## 爬到家门外头去了，沿路记着，大人好顺着找过来
+func _track(dt: float) -> void:
+	if held or not player.crawling or player.lying: return
+	if life.at_home():
+		if who == null:
+			_trail.clear()
+			_away = 0.0
+		return
+	var you := _you()
+	if _trail.is_empty():
+		if you.length() > home.plan.d + 4: return   # 不是自己爬出来的
+		_trail.append_array([Vector3(0, 0, home.plan.d - .75), Vector3(0, 0, home.plan.d + .3)])
+		_away = 0.0
+	if _trail[-1].distance_to(you) > .25: _trail.append(you)
+
+## 出来找你。返回 true 就是有人管了
+func _outside(dt: float) -> bool:
+	_away += dt
+	var p = _nearest_of(_awake())
+	if p == null and _away > 12: p = _nearest_of(house.people.filter(_free_hands))
+	if p == null and _away > 15:
+		life._go_home("对门邻居开门看见你，把你抱了回来")
+		return true
+	if p == null or _away < 5: return false
+	caught += 1
+	_start(p, "%s：门怎么开着？孩子呢！" % NAMES[p.who], [["起"], ["到", Vector3(0, 0, home.plan.d - .75)], ["开门"], ["跟"], ["抱"], ["回"], ["关门"], ["到", home.floor_near(RUG)], ["放", ""]])
+	return true
+
+## 头一回翻身，在跟前的人替你高兴
+func cheer() -> void:
+	for p in _awake():
+		if (life.s.rolled == 1 or life.day.date % 4 == 0) and (sees(p) or p.act == "陪你"):
+			_warm(p.who, 1)
+			return _say("%s：哎哟，会翻身啦！真棒！" % NAMES[p.who], 40, 3)
+
+# ───────── 捡东西 ─────────
+## 东西从你手里出去了，过一会儿看看滚到哪儿了
+func lost(toy) -> void: _lost = [toy, 0.0]
+
+func _go_fetch(dt: float) -> void:
+	var toy: RigidBody3D = _lost[0]
+	_lost[1] += dt
+	if not is_instance_valid(toy) or toy.freeze or _lost[1] > 12: return _lost.clear()
+	if _lost[1] < 1.2 or toy.linear_velocity.length() > .3: return
+	if player.eye().distance_to(toy.global_position) < hands.REACH: return _lost.clear()
+	var near := _awake().filter(func(q): return q.act in PLAYFUL and q.steps.is_empty() and _length(q.at, _you()) < 7)
+	var p = _nearest_of(near)
+	if p == null: return
+	_lost.clear()
+	_start(p, "", [["起"]] + _fetch(p, toy) + [["来"], ["递", toy]])
+	_tidy(p, toy)
+
+func _fetch(p, toy) -> Array:
+	return [["到", home.floor_near(home.to_local(toy.global_position))], ["捡", toy]]
+
+## 捡多了就不捡了，把东西收走。脾气好的捡得多，晚上累了捡得少
+func _tidy(p, toy) -> void:
+	_fetches += 1
+	_fetch_rest = 90.0
+	var most: int = [4, 7, 4, 3][Plan._trait(life.s, p.who)] - (1 if life.day.hour > 19 else 0)
+	var me: String = NAMES[p.who]
+	if _fetches <= most:
+		return _say("%s：%s" % [me, ["哎哟，掉啦？给你捡", "又掉啦？", "你是不是故意的呀？", "嘿，扔上瘾了是吧", "再扔可不捡了啊", "最后一回了啊", "真是最后一回了"][mini(_fetches - 1, 6)]], 0, 3)
+	_fetches = 0
+	_say("%s笑着直摇头：不捡了不捡了，%s归我了" % [me, toy.title], 0, 3.5)
+	player.life.change(5, 5)
+	var end: Array = [["到", home.spots["台子%d" % (p.who % 2)].at], ["收", toy]]
+	if held: end.append(["歇"])
+	_then(([] if held else [["起"]]) + _fetch(p, toy) + end)
+
+func _pick_up(p, toy) -> void:
+	var u := t / 1.2
+	if _item == null and (toy.freeze or toy.global_position.distance_to(home.to_global(p.at)) > 1.15):
+		if not toy.freeze: _say("%s弯腰够了够：滚到里头去了，够不着" % NAMES[p.who], 0, 3)
+		return _enough()
+	_stoop(p, sin(PI * minf(u, 1)), toy.global_position if _item == null else home.to_global(p.at + Vector3(-sin(p.yaw), .1, -cos(p.yaw)) * Vector3(.4, 1, .4)))
+	if u > .5 and _item == null:
+		_item = toy
+		toy.hold_still(true)
+	if u >= 1:
+		if toy.told: _tell(p, toy)
+		_next()
+
+## 手上这件事算了：抱着就接着抱，没抱就去忙自己的
+func _enough() -> void:
+	if held: _then([["歇"]])
+	else: _free()
+
+func _hand_over(p, toy, dt: float) -> void:
+	var u := t / 1.1
+	if not held:
+		house._turn(p, _you(), dt)
+		_stoop(p, sin(PI * minf(u, 1)), player.eye())
+	else: p.actor.reach(1, ARMS + Vector3(.16, -.16, -.2))
+	if u > .5 and _item:
+		_item = null
+		if hands.grasp == null and life.years() >= hands.GRASP: hands.take(toy)
+		else: toy.put(player.eye() + Vector3.UP * .05)
+	if u < 1: return
+	if steps.size() > 1: _next()
+	else: _enough()
+
+func _put_item(at: Vector3) -> void:
+	if _item == null: return
+	var toy := _item
+	_item = null
+	toy.put(home.to_global(at))
+
+## 你把手里的东西举给他看：旧物有来历，玩具逗你一句
+func shown(p, toy) -> void:
+	if who == null: house.attend(p.who, 3.5)
+	if toy.told: return _tell(p, toy)
+	player.life.change(5, 2)
+	_say("%s：%s" % [NAMES[p.who], ["给我呀？谢谢宝宝。喏，还给你", "这是%s，%s" % [toy.title, toy.title], "哟，%s！宝宝真有劲儿" % toy.title][life.rng.randi_range(0, 2)]], 0, 3)
+
+func _tell(p, toy) -> void:
+	var words: String = toy.told
+	if words.contains("%s"): words = words % ("我" if toy.owner_who == p.who else ["你爸爸", "你妈妈"][toy.owner_who])
+	_say("%s接过%s看了半天：%s" % [NAMES[p.who], toy.title, words], 0, 6)
+	var all: Array = life.s.get_or_add("finds", [])
+	if toy.title in all: return
+	all.append(toy.title)
+	player.life.change(5, 8)
+	_warm(p.who, 3)
+	Story.remember(life.s, life.day.date, "我从家里的角落翻出一样%s，%s讲了它的来历。" % [toy.title, NAMES[p.who]])
+
+## 小东西进了嘴，看见的人赶紧过来拿走
+func spit_out(toy) -> void:
+	if held:
+		if steps and steps[0][0] == "歇":
+			_say("%s：哎！这个不能吃，快吐出来" % NAMES[who.who], 0, 3)
+			_then([["拿", toy], ["歇"]])
+		return
+	if who != null: return
+	var p = _nearest_of(_awake().filter(func(q): return sees(q) or _length(q.at, _you()) < 3.5))
+	if p != null: _start(p, "%s：哎！这个不能吃！快吐出来" % NAMES[p.who], [["起"], ["追"], ["拿", toy]])
+
+func _take_away(p, toy, dt: float) -> void:
+	var u := t / 1.1
+	if not held:
+		house._turn(p, _you(), dt)
+		_stoop(p, sin(PI * minf(u, 1)), player.eye())
+	if u > .5 and _item == null:
+		if hands.grasp != toy: return _enough()   # 你先扔了
+		hands.drop()
+		_item = toy
+		toy.hold_still(true)
+	if u < 1: return
+	if toy.told: _tell(p, toy)
+	_put_item(home.floor_near(RUG + Vector3(-1, 0, .4)) + Vector3.UP * .1)
+	if steps.size() > 1: _next()
+	else: _free()
 
 func _props(p) -> void:
 	var a: Node3D = p.actor

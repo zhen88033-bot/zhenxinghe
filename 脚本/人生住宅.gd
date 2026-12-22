@@ -49,6 +49,7 @@ var _hands: Array[MeshInstance3D] = []
 var _minute := -1
 var tv_glow: MeshInstance3D    # 有人看电视时亮着的屏幕
 var spots := {}                # 家人用得着的地方：名字 -> {at 站哪, look 看哪, seat 坐在哪（没有就是站着）}，见 家人.gd
+var nooks := []                # 床底、桌底这些只有小娃娃钻得进去的地方
 var grid: AStarGrid2D          # 屋里能走的格子，照着家具和墙的碰撞铺
 const CELL := 0.1
 
@@ -381,10 +382,11 @@ func _master(r: Vector2) -> void:
 	bed.position = Vector3(x, .48, .42)
 	add_child(bed)
 	for i in 2: _spot("床%d" % i, Vector3(x + .9, 0, 2.7), Vector3(x, .5, 1.4), Vector3(x + [-.45, .45][i], .62, 2.36))
-	if not kang:
-		for dx in [-.84,.84]:
-			for z in [.4,2.36]: art.box(x+dx-.055,0,z-.055,x+dx+.055,.15,z+.055,Shaper.WOOD,wood)
-	art.solid_box(x - .93, 0 if kang else .12, .3, x + .93, .38, 2.5, Shaper.BRICK if kang else Shaper.WOOD, Color("a4694f") if kang else wood)
+	art.solid_box(x - .93, 0.0 if kang else .27, .3, x + .93, .38, 2.5, Shaper.BRICK if kang else Shaper.WOOD, Color("a4694f") if kang else wood)
+	if not kang:   # 床腿，底下空着，爬得进去
+		for a: float in [x - .89, x + .89]:
+			for b: float in [.34, 2.46]: art.box(a - .035, 0, b - .035, a + .035, .27, b + .035, Shaper.WOOD, wood)
+		nooks.append_array([Vector3(x + .35, 0, 1.1), Vector3(x + .08, 0, 1.85)])
 	art.box(x - .9, .38, .34, x + .9, .48, 2.46, Shaper.CLOTH, CREAM)
 	art.box(x - .92, .48, 1.0, x + .92, .56, 2.48, Shaper.QUILT, plan.color)
 	for u in [-.45, .45]: art.ell(Vector3(x + u, .54, .7), Vector3(.4, .1, .24), 16, 8, Shaper.CLOTH, CREAM)
@@ -401,7 +403,7 @@ func _master(r: Vector2) -> void:
 	# 衣柜靠后墙
 	_wardrobe(r.x + .02, r.x + 1.55 + .25 * plan.level)
 	for side: float in [-1, 1]:
-		art.box(x + side * .88 - .04, .12, .34, x + side * .88 + .04, .43, 2.49, Shaper.WOOD, wood.lightened(.15))
+		art.box(x + side * .88 - .04, .27, .34, x + side * .88 + .04, .43, 2.49, Shaper.WOOD, wood.lightened(.15))
 	for i in 5:
 		var u := x - .72 + .36 * i
 		art.tube(Vector3(u, .561, 1.18), Vector3(u + .043, .561, 2.22), .012, .004, 6, Shaper.CLOTH, plan.color.lightened(.1))
@@ -435,7 +437,10 @@ func _master(r: Vector2) -> void:
 func _kid_room(r: Vector2) -> void:
 	var x := r.x + .55
 	bed.position = Vector3(x, .46, .42)   # 有自己的屋就睡自己的床
-	art.solid_box(x - .5, 0, .3, x + .5, .36, 2.3, Shaper.WOOD, wood.lightened(.2))
+	art.solid_box(x - .5, .27, .3, x + .5, .36, 2.3, Shaper.WOOD, wood.lightened(.2))
+	for a: float in [x - .46, x + .46]:
+		for b: float in [.34, 2.26]: art.box(a - .035, 0, b - .035, a + .035, .27, b + .035, Shaper.WOOD, wood.lightened(.2))
+	nooks.append(Vector3(x + .05, 0, 1.2))
 	art.box(x - .47, .36, .33, x + .47, .46, 2.27, Shaper.CLOTH, CREAM)
 	art.box(x - .49, .46, .95, x + .49, .53, 2.29, Shaper.QUILT, fabric.lightened(.2))
 	art.ell(Vector3(x, .52, .62), Vector3(.34, .09, .2), 14, 7, Shaper.CLOTH, CREAM)
@@ -514,6 +519,7 @@ func _table(x: float, z: float, r: float) -> void:
 	art.col(x-r,.68,z-r,x+r,.73,z+r)
 	Shapes.soft_box(art,x-r,.68,z-r,x+r,.73,z+r,.012,Shaper.WOOD,wood)
 	art.box(x-r+.05,.61,z-r+.05,x+r-.05,.68,z+r-.05,Shaper.WOOD,wood.darkened(.14))
+	nooks.append(Vector3(x + .12, 0, z - .08))
 	for a: float in [-1, 1]:
 		for b: float in [-1, 1]: art.box(x + a * (r - .05) - .025, 0, z + b * (r - .05) - .025, x + a * (r - .05) + .025, .68, z + b * (r - .05) + .025, Shaper.WOOD, wood)
 	for a: float in [-1, 1]:
@@ -662,7 +668,10 @@ func _lounge(h: float, d: float) -> void:
 	if plan.level == 0:
 		art.box(-.73,.463,.47,-.51,.467,.71,Shaper.CLOTH,fabric.lightened(.25))
 	if plan.level == 0:  # 长条木沙发，铺块垫子
-		art.solid_box(-1.1, 0, .32, 1.1, .4, .92, Shaper.WOOD, wood)
+		art.solid_box(-1.1, .3, .32, 1.1, .4, .92, Shaper.WOOD, wood)
+		for x: float in [-1.05, 0, 1.05]:
+			for z: float in [.36, .88]: art.box(x - .035, 0, z - .035, x + .035, .3, z + .035, Shaper.WOOD, wood)
+		nooks.append(Vector3(.45, 0, .6))
 		art.box(-1.08, .4, .36, 1.08, .46, .92, Shaper.CLOTH, fabric)
 		art.box(-1.1, .4, .26, 1.1, .9, .33, Shaper.PLANK, wood)
 	else:
@@ -674,6 +683,7 @@ func _lounge(h: float, d: float) -> void:
 			for j in styles["沙发"]+1:
 				art.ell(Vector3(x+(j-styles["沙发"]*.5)*.19,.69,.502),Vector3(.019,.019,.008),8,4,Shaper.CLOTH,fabric.darkened(.2))
 		for x in [-.97, .97]: art.ell(Vector3(x, .65, .68), Vector3(.18, .2, .13), 12, 6, Shaper.CLOTH, BRASS)
+	nooks.append(Vector3(-h + .28, 0, 1.25))   # 花几与电视柜之间的边茶几底下
 	for i in 2: _spot("沙发%d" % i, Vector3([-.4, .4][i], 0, 1.4), Vector3([-.4, .4][i], .9, 4), Vector3([-.52, .52][i], -.36, .74 if plan.level else .62))
 	art.box(-1.28, .004, 1.33, 1.28, .012, 3.3, Shaper.WOOL, plan.color)
 	for z in [1.41, 3.18]: art.box(-1.27, .012, z, 1.27, .016, z + .035, Shaper.CLOTH, CREAM)

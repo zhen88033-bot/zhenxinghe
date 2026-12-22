@@ -50,6 +50,7 @@ var _origin := Vector2.ZERO
 var _sign_t := 0.0
 var _busy := false
 var schoolday := preload("res://脚本/人生小学.gd").new()
+var commute := preload("res://脚本/上学路.gd").new()  # 上学放学：步行、通学公交、爸妈开车
 var childhood := preload("res://脚本/人生童年.gd").new()
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
@@ -104,6 +105,8 @@ func setup(ui: CanvasLayer) -> void:
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
 	home_scenes.setup(self)
+	add_child(commute)
+	commute.setup(self)
 	world.city.add_child(hospital)
 	hospital.setup(self)
 	player.life.restored.connect(_restored)
@@ -215,6 +218,7 @@ func _restored() -> void:
 	if not s.alive: _show_review.call_deferred()
 
 func _refresh_rooms() -> void:
+	commute.reset()
 	if not active() or stage()!="小学" or not s.alive: schoolday.sites.clear()
 	for c in classrooms: c.refresh()
 	kinder.refresh()
@@ -258,7 +262,8 @@ func _apply_age() -> void:
 	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
 	player.lying = player.crawling and a < CRAWL
 	player.can_open = a >= 3
-	player.set_body(.36 if player.crawling else (h if a < 3 else 1.75))
+	player.set_body(.24 if player.crawling else (h if a < 3 else 1.75))
+	if player.crawling: player.step_height = .18   # 趴得低，坎还是一样过
 	if player.lying: player._cam_y = .18
 	player.can_drive = a >= 18 and s.alive
 	if not player.locked: player.cam.position.y = player._cam_y
@@ -495,7 +500,7 @@ func go_school() -> void:
 	var parent := "妈妈" if Story.at_home(s, 1) else ("爸爸" if Story.at_home(s, 0) else "奶奶")
 	var ride := "爸爸开车送你到了" if years() < 12 or s.wealth == 2 else ("坐公交到了" if years() < 18 else "骑车到了")
 	if st == "幼儿园": ride = "%s牵着你走到了" % parent
-	elif st == "小学": ride = schoolday.carer() + ("骑电动车送你到了" if s.wealth == 0 else "开车送你到了")
+	elif st == "小学": ride = commute.ride_text()
 	close()
 	day.advance_time(0.12 if st == "小学" else 0.5)
 	if gate == null:
@@ -579,6 +584,7 @@ func handle(e: InputEvent) -> bool:
 		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
+	if commute.key(e.physical_keycode): return true
 	if stage()=="小学" and schoolday.sites.key(e.physical_keycode): return true
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()

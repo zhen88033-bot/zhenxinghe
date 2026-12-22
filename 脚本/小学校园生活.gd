@@ -357,7 +357,7 @@ func use(name:String) -> void:
 			words="穿好蓝白校服"
 		"整理书包":
 			day.reward("晚间整理" if h>=16 else name)
-			words="书包已整理，%d 科作业待写。出门后步行或按 O 乘车。"%life.s.get("hw",[]).size()
+			words="书包已整理，%d 科作业待写。"%life.s.get("hw",[]).size()+(life.commute.words() if h<11.5 else "")
 			if h<14: life.classroom.guide()
 		"复习","预习","阅读":
 			var subject:="数学" if name!="阅读" else "语文"

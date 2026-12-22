@@ -22,6 +22,8 @@ func run() -> void:
 	var travel: Travel = ui.travel
 	var s := travel.city.get_node("新华商业街")
 	ui.day_night.running = false
+	ui.day_night.date = DayNight.day_of(2026,12,22) # 周二，全部营业
+	ui.day_night.hour = 12
 	for i in 40: await physics_frame
 	travel.arrange(true)
 	p.global_position = travel.city.get_node("进城的地方").global_position
@@ -114,11 +116,36 @@ func run() -> void:
 	check(p.global_position.distance_to(s.east.global_position)<6 and p.life.data.ticket==0,"到东站")
 	s.transact("返程")
 	check(p.global_position.distance_to(s.rooms["火车站"].global_position)<7,"返程")
+	ui.day_night.hour = 22
+	check(s.transact("上楼").contains("打烊") and not p.locked,"闭店不能上楼")
+	ui.day_night.hour = 15
 	for action in ["上楼","下楼"]:
+		if action=="下楼": ui.day_night.hour = 22
 		s.transact(action)
 		for i in 225: await physics_frame
 		var pos: Vector3 = s.rooms["商场"].to_local(p.global_position)
 		check(not p.locked and absf(pos.y-(3.6 if action=="上楼" else 0.05))<0.2,"扶梯 "+str(pos))
+	p.global_position = shop.to_global(Vector3(0,0.1,3))
+	p.look_to(shop.global_rotation.y,0)
+	p.velocity = Vector3.ZERO
+	ui.day_night.hour = 23
+	for i in 4: await physics_frame
+	var cash: int = p.life.data.cash
+	check(s.transact("零食").contains("打烊") and p.life.data.cash==cash,"打烊停止结账")
+	check(not s.fronts.x01.lights.visible and not s.fronts.x01.door.visible,"店内留出口")
+	p.touch_keys[KEY_S] = 1.0
+	for i in 82: await physics_frame
+	p.touch_keys.clear()
+	for i in 4: await physics_frame
+	check(shop.to_local(p.global_position).z>5.55 and s.fronts.x01.door.visible,"走出后落闸")
+	p.global_position = shop.to_global(Vector3(0,0.12,6))
+	await physics_frame
+	check(p.test_move(p.global_transform,shop.global_basis*Vector3(0,0,-3)),"闸门碰撞")
+	p.life.data.enabled = false
+	var last: int = p.life.data.shops.last
+	ui.day_night.advance_time(9)
+	for i in 3: await physics_frame
+	check(p.life.data.shops.last>last and s.fronts.x01.lights.visible,"关闭生存后照常开店")
 	travel.arrange(false)
 	unload_current_scene()
 	await create_timer(0.5).timeout

@@ -46,7 +46,7 @@ func layout(half: float, depth: float) -> void:
 	d = depth
 	# 铺寻路格之前只预留落地物件，网格在接下来几帧按房间建。
 	a.at(-h+.285,0,1.2)
-	a.col(-.207,0,-.211,.207,.4,.211)
+	a.col(-.207,.35,-.211,.207,.45,.211)
 	a.pop()
 	var length := minf(.49,h-1.29)
 	a.at(.81-h,0,d-.056,PI)
@@ -268,7 +268,10 @@ func _living() -> void:
 	_picture("山水画",_pose(.063-h,2.02,3.13,PI/2),.71,.48,S.AT.picture)
 	_picture("福字",_pose(0,2.36,d-.03,PI),.39,.39,S.AT.fu)
 	a.at(-h+.285,0,1.2)
-	a.box(-.207,0,-.211,.207,.4,.211,S.WOOD,wood)
+	a.box(-.207,.35,-.211,.207,.4,.211,S.WOOD,wood)
+	for dx in [-.18,.18]:
+		for dz in [-.18,.18]:
+			a.box(dx-.018,0,dz-.018,dx+.018,.35,dz+.018,S.WOOD,wood)
 	Shapes.soft_box(a,-.22,.4,-.22,.22,.45,.22,.015,S.WOOD,wood.lightened(.12))
 	a.pop()
 	_record("边茶几",Vector3(-h+.285,0,1.2))

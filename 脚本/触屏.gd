@@ -162,7 +162,7 @@ func _sync() -> void:
 	keys[KEY_A] = maxf(0,-axis.x)
 	keys[KEY_D] = maxf(0,axis.x)
 	if axis.length() >= hud.settings.v.sprint / 100.0 - 0.00001: keys[KEY_SHIFT] = 1.0
-	for code in [KEY_SPACE,KEY_C]:
+	for code in [KEY_SPACE,KEY_C,KEY_E]:
 		if code in held: keys[code] = 1.0
 	hud.day_night.touch_turn = float(KEY_X in held)-float(KEY_Z in held)
 	queue_redraw()

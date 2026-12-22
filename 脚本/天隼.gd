@@ -65,6 +65,7 @@ func fly(gas: float, turn: float, lift: float, dt: float, afterburner: bool) -> 
 	if bounded.x != destination.x or bounded.z != destination.z: speed = 0
 	var hit := move_and_collide(bounded - global_position)
 	if hit:
+		if hit.get_collider().has_method("bumped"): hit.get_collider().bumped(motion / dt, hit.get_normal())
 		if absf(hit.get_normal().y) > 0.65: climb = 0
 		else: speed = 0
 		if lift > 0 and climb > 0: move_and_collide(Vector3.UP * maxf(0, hit.get_remainder().y))
