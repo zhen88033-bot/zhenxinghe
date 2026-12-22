@@ -19,6 +19,7 @@ const RED := Color("9d3c32")
 var city: City
 var s: Shaper
 var group: Node3D
+var near := preload("res://脚本/市区近景.gd").new()
 
 func build(parent: City) -> void:
 	city = parent
@@ -100,6 +101,8 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	var indices := Geometry2D.triangulate_polygon(p)
 	var shape := ConcavePolygonShape3D.new()
 	var faces := PackedVector3Array()
+	var walls := []
+	var groups := {}
 	for i in indices:
 		var v := Vector3(p[i].x,h,p[i].y)
 		s.v(v,Vector3.UP,Color("969898"),Shaper.PLAIN)
@@ -117,31 +120,33 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 			faces.append(s.xf*v)
 		s.box(-w,0,-0.2,w,top,0,Shaper.PLAIN,color)
 		if front>=0:
-			s.box(-w,0,0,w,5,0.12,Shaper.GLOSS,GLASS)
-			for k in range(1,int(w*2),6):
-				s.box(k-w,0,0,k-w+0.4,5,0.22,Shaper.METAL,IVORY)
-			s.box(-w,5,0,w,5.36,1.7,Shaper.METAL,Color("534a44"))
-			s.box(-w,5.36,0,w,5.48,1.7,Shaper.PLAIN,GOLD)
-			for k in range(0,int(w*2)-8,12):
-				s.box(k-w+1,7,0,minf(w,k-w+11),15,0.15,Shaper.PLAIN,[GLASS,RED,Color("806449")][(k/12)%3])
+			var t := s.xf*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,0.0))
+			t = t*Transform3D(Basis.from_scale(Vector3(w*2,top,0.3)),Vector3.ZERO)
+			var data := Color(7,maxf(4.6,top/roundf(top/5.2)),fposmod(id*0.137+i*0.31,1.0),0.6)
+			walls.append([t,color,data])
+			if w>5: near._mall(groups,t,data,group,[2],0.0,false)
 			if i==front:
-				_sign(title,0,top-5,0.45,3.5)
-				for k in range(-int(w)+10,int(w)-8,24):
-					_sign(["咖啡","书店","焙子","茶饮","服饰"][absi(k/24)%5],k,3.9,0.4,0.85)
+				var word := near.Parts.letters(title,minf(3.4,w*0.42/title.length()),Color("fff0cf"))
+				word.transform = s.xf*Transform3D(Basis.IDENTITY,Vector3(0,top-3.6,0.55))
+				group.add_child(word)
 		else:
+			var t := s.xf*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)*Transform3D(Basis.from_scale(Vector3(w*2,top,0.1)),Vector3.ZERO)
+			walls.append([t,color,Color(1,4,fposmod(id*0.137,1.0),0.35)])
 			for y in range(3,int(top),4):  # 层间板、中横梃
-				s.box(-w,y,0,w,y+0.55,0.21,Shaper.METAL,Color("8b969c"),{nz=null})
-				s.box(-w,y+0.55,0,w,y+0.64,0.34,Shaper.METAL,IVORY,{nz=null})
-				if y+3<top: s.box(-w,y+2.7,0,w,y+2.76,0.1,Shaper.METAL,Color("56636a"),{nz=null})
-			for k in range(1,int(w*2),2):  # 每两米一根竖梃，四根里粗一根
-				var rib := (k-1)%8==0
-				s.box(k-w,0,0,k-w+(0.4 if rib else 0.09),top,0.42 if rib else 0.16,Shaper.METAL,IVORY if rib else Color("56636a"),{nz=null})
+				s.box(-w,y,0,w,y+0.1,0.21,Shaper.METAL,Color("8b969c"),{nz=null})
+				s.box(-w,y+0.92,0,w,y+1.0,0.34,Shaper.METAL,IVORY,{nz=null})
+			var n := maxi(1,floori(w*2/1.6))  # 竖梃对着着色器里的分格，三根里粗一根
+			for k in n+1:
+				var x := k*w*2/n-w
+				var rib := k%3==0
+				s.box(x-(0.09 if rib else 0.035),0,0,x+(0.09 if rib else 0.035),top,0.46 if rib else 0.16,Shaper.METAL,IVORY if rib else Color("56636a"),{nz=null})
 		for q in [[-1.1,-0.8,0.16],[-0.8,-0.4,0.3],[-0.4,0.0,0.5]]:
 			s.box(-w,top+q[0],0,w,top+q[1],q[2],Shaper.METAL,IVORY,{nz=null})
 		s.box(-w,top,-0.3,w,top+1.2,0,Shaper.PLAIN,color)
 		s.box(-w,top+1.2,-0.36,w,top+1.32,0.08,Shaper.METAL,IVORY)
 		s.pop()
 	_rooftop(p,h,color)
+	_hang(walls,groups)
 	shape.backface_collision = true
 	shape.set_faces(faces)
 	var body := StaticBody3D.new()
@@ -150,6 +155,35 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	cs.shape = shape
 	body.add_child(cs)
 	group.add_child(body)
+
+# 墙面是贴着轮廓的一片片薄楼板，和别处的楼用同一个着色器；挂上去的零件一种一批
+func _hang(walls: Array,groups: Dictionary) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = near.mass_mesh(func(part: int,_n: int) -> bool: return part==0)
+	mm.instance_count = walls.size()
+	for i in walls.size():
+		mm.set_instance_transform(i,walls[i][0])
+		mm.set_instance_color(i,walls[i][1])
+		mm.set_instance_custom_data(i,walls[i][2])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "墙面"
+	mi.multimesh = mm
+	group.add_child(mi)
+	for key: String in groups:
+		mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = near.meshes[key]
+		mm.instance_count = groups[key].size()
+		for i in groups[key].size(): mm.set_instance_transform(i,groups[key][i])
+		mi = MultiMeshInstance3D.new()
+		mi.name = key
+		mi.multimesh = mm
+		mi.visibility_range_end = 420
+		if key=="灯带": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.add_child(mi)
 
 # 屋顶：电梯机房、冷却塔、风管和天线，摆得下才摆
 func _rooftop(p: PackedVector2Array,h: float,color: Color) -> void:
