@@ -7,6 +7,10 @@ signal quitting  ## 退出前通知一声，村里借此自动存档
 static func mobile() -> bool:
 	return OS.has_feature("android") or OS.has_environment("DREAM_TOUCH")
 
+## 不锁鼠标：触屏，或者在跑测试。用 --script 启动时主循环上挂着脚本，忘了设 DREAM_TEST 也认得出来
+static func free_mouse() -> bool:
+	return mobile() or OS.has_environment("DREAM_TEST") or Engine.get_main_loop().get_script() != null
+
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]

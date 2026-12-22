@@ -189,7 +189,7 @@ func _pause(v: bool, guide := false) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	# 自动测试时不锁鼠标，免得影响正在用电脑的人
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.mobile() or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标

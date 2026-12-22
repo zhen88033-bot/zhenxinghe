@@ -2,6 +2,7 @@ extends Control
 const Rail := preload("res://脚本/地铁线路.gd")
 const Car := preload("res://脚本/地铁站.gd")
 const Look := preload("res://脚本/界面样式.gd")
+const Settings := preload("res://脚本/设置.gd")
 enum Phase { STREET, CHOOSE, HALL, SCAN, PASS, LIFT, WAIT, BOARD, RUN, STOP, PLATFORM }
 var rail := Rail.new()
 var world: Travel
@@ -121,7 +122,7 @@ func enter(title: String, via_b := false) -> void:
 	capture_mouse()
 
 func capture_mouse() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if OS.has_feature("android") or OS.has_environment("DREAM_TEST") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func choose() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
