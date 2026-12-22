@@ -200,7 +200,10 @@ func junior_scenes(room: Node3D) -> void:
 		await physics_frame
 	room.sit()
 	day.hour = 8.93
-	await frames(3)
+	# 打铃在 _process 里。机器忙时几个物理帧会挤在同一个画面帧里，只数物理帧，教室可能还没轮到打铃
+	for i in 10:
+		if room.period == 1: break
+		await process_frame
 	check(room.period == 1 and room._rise_t > 0, "上课铃响，全班起立")
 	var standing := 0
 	for m in room.mates:
