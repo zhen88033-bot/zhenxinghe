@@ -99,5 +99,5 @@ void fragment() {
 	c *= 1.0 - 0.5 * edge;
 	// 一点颗粒，免得暗部出色阶。
 	c += (hash(FRAGCOORD.xy + fract(t) * 91.0) - 0.5) * 0.012;
-	COLOR = vec4(max(c, vec3(0.0)), 1.0);
+	COLOR = vec4(max(c, vec3(0.0)), COLOR.a);  // 跟着加载幕一起淡出
 }

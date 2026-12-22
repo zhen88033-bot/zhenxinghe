@@ -16,6 +16,7 @@ const GARDEN := "星河幼儿园"
 const FONT := preload("res://资源/字体.tres")
 const Saves := preload("res://脚本/存档.gd")
 const Look := preload("res://脚本/界面样式.gd")
+const Cover := preload("res://脚本/加载幕.gd")
 const WEEK := "日一二三四五六"
 const WEALTH := ["紧巴巴","普通","宽裕"]
 
@@ -107,6 +108,7 @@ func setup(ui: CanvasLayer) -> void:
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
+		Cover.holding = Cover.up()  # 投胎、去产房都在加载幕后面办完，掀开就是产房
 		_begin.call_deferred()
 	else:
 		_restored.call_deferred()
