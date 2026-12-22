@@ -12,7 +12,7 @@ class Counter extends StaticBody3D:
 	func use() -> void:
 		street.use_service(service)
 
-func box(root: Node3D,p: Vector3,size: Vector3,tint: String,solid := false) -> void:
+func box(root: Node3D,p: Vector3,size: Vector3,tint: String,solid := false) -> MeshInstance3D:
 	var kind := DetailMat.guess(tint,size)
 	if tint == INK and size.y <= 0.2 and size.x > 10: kind = DetailMat.CEILING
 	elif tint == "526e79": kind = DetailMat.GLASS
@@ -30,8 +30,9 @@ func box(root: Node3D,p: Vector3,size: Vector3,tint: String,solid := false) -> v
 		shape.shape.size = size
 		shape.position = p
 		root.add_child(shape)
+	return part
 
-func sign_text(root: Node3D,p: Vector3,title: String,scale_px: float) -> void:
+func sign_text(root: Node3D,p: Vector3,title: String,scale_px: float) -> Label3D:
 	var label := Label3D.new()
 	label.font = preload("res://资源/字体.tres")
 	label.text = title
@@ -41,6 +42,7 @@ func sign_text(root: Node3D,p: Vector3,title: String,scale_px: float) -> void:
 	label.outline_size = 7
 	label.visibility_range_end = 100
 	root.add_child(label)
+	return label
 
 func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := true) -> void:
 	var tint: String = spec[0]
@@ -59,7 +61,11 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		box(room,Vector3(side*2.6,h-0.16,0),Vector3(0.3,0.08,6),"fff6cf")
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
-	sign_text(room,Vector3(0,3.16,5.2),title,0.007)
+	if title == "商场":  # 门脸高，招牌做成立体大字
+		var word := preload("res://脚本/楼房细部.gd").letters("新 华 商 场",1.25,Color("fff0cf"),500)
+		word.position = Vector3(0,5.0,5.3)
+		room.add_child(word)
+	else: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
 	_front(room,tint,h,solo)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
@@ -95,7 +101,10 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		for row in 3:
 			box(room,Vector3(x,0.38+row*0.49,0.4),Vector3(1.1,0.07,3.2),CREAM)
 			for j in 9:
-				box(room,Vector3(x-signf(x)*0.44,0.61+row*0.49,j*0.34-0.95),Vector3(0.24,0.38,0.27),[tint,"e7ad32","b6553a","73ad9b"][(j/3+row)%4])
+				var pack := box(room,Vector3(x-signf(x)*0.44,0.61+row*0.49,j*0.34-0.95),Vector3(0.24,0.38,0.27),[tint,"e7ad32","b6553a","73ad9b"][(j/3+row)%4])
+				if title!="加油站":
+					var items: Array = street.catalog(title).goods.keys()
+					street.display(pack,items[(j+row)%items.size()])
 	if title == "汽修店":
 		box(room,Vector3(-4.4,0.7,1),Vector3(1.2,1.4,3),tint,true)
 		for j in 3:
@@ -196,7 +205,7 @@ func forecourt(room: Node3D) -> void:
 	s.solid_box(-11,5,7,11,5.9,15,Shaper.PAINT,Color("23659c"))
 	s.box(-11.05,5.05,6.95,11.05,5.3,15.05,Shaper.PAINT,Color("f2f0de"))
 	for x: float in [-7.0,0,7.0]: s.box(x-0.6,4.95,10,x+0.6,5,12,Shaper.GLOW,Color("fff6df"))
-	s.box(-11,0.0,5.6,11,0.03,30,Shaper.PAVE,Color("6b6c6e"))
+	s.box(-11,0.0,5.6,11,0.03,30,Shaper.SLAB,Color("6b6c6e"))
 	var mi := s.build("加油站罩棚")
 	room.add_child(mi)
 	sign_text(room,Vector3(0,5.45,15.1),"新 华 加 油 站",0.012)
@@ -236,8 +245,11 @@ func counter(root: Node3D,at: Vector3,action: String,tint: String,street: Node3D
 	match action:
 		"零食","饮料","洗漱包","买药","选便当","选矿泉水","购物","补给":
 			for i in 7:
-				box(desk,Vector3((i-3)*0.29,1.25,0),Vector3(0.22,0.4,0.33),["e0a337","51a3b3","b53f37"][i%3])
-				box(desk,Vector3((i-3)*0.29,1.25,0.17),Vector3(0.18,0.12,0.02),CREAM)
+				var pack := Node3D.new()
+				desk.add_child(pack)
+				if action!="补给": street.display(pack,action)
+				box(pack,Vector3((i-3)*0.29,1.25,0),Vector3(0.22,0.4,0.33),["e0a337","51a3b3","b53f37"][i%3])
+				box(pack,Vector3((i-3)*0.29,1.25,0.17),Vector3(0.18,0.12,0.02),CREAM)
 		"睡觉","回家休息":
 			box(desk,Vector3(-0.8,0.69,0),Vector3(0.45,0.18,0.8),"fffafa")
 			box(desk,Vector3(0.4,0.68,0),Vector3(1.4,0.15,1),tint)
@@ -288,3 +300,38 @@ func mall(room: Node3D,tint: String,street: Node3D) -> void:
 	counter(room,Vector3(1.55,0,2.3),"上楼",tint,street)
 	counter(room,Vector3(3.4,3.6,-4.2),"下楼",tint,street)
 	counter(room,Vector3(-2,3.6,-4),"美食街",tint,street)
+
+func storefront(room: StaticBody3D,hours: String) -> Dictionary:
+	var shutter := StaticBody3D.new()
+	shutter.name = "卷帘门"
+	room.add_child(shutter)
+	shutter.position.z = 5.0
+	box(shutter,Vector3(0,1.35,0),Vector3(2.9,2.7,0.12),"536677",true)
+	for i in 19:
+		box(shutter,Vector3(0,0.1+i*0.14,0.075),Vector3(2.88,0.028,0.04),"879aa6")
+	box(shutter,Vector3(0,1.56,0.12),Vector3(2.1,0.83,0.07),"793b35")
+	sign_text(shutter,Vector3(0,1.7,0.18),"已打烊",0.005)
+	sign_text(shutter,Vector3(0,1.37,0.18),hours,0.00275)
+	box(room,Vector3(2.5,1.53,5.2),Vector3(1.82,0.72,0.08),INK)
+	var status := sign_text(room,Vector3(2.5,1.66,5.26),"营业中",0.0038)
+	sign_text(room,Vector3(2.5,1.4,5.26),hours,0.00235)
+	var lights := Node3D.new()
+	room.add_child(lights)
+	var mat := StandardMaterial3D.new()
+	mat.emission_enabled = true
+	mat.emission = Color("ffdc94")
+	mat.emission_energy_multiplier = 2.4
+	for x in [-2.6,2.6]:
+		var strip := box(lights,Vector3(x,3.35,0),Vector3(0.32,0.08,6),"fff6cf")
+		strip.material_override = mat
+	var rail := box(lights,Vector3(0,2.64,5.6),Vector3(10.7,0.05,0.04),"ffe6a6")
+	rail.material_override = mat
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(0,2.45,2)
+	lamp.light_color = Color("ffedcc")
+	lamp.omni_range = 6
+	lamp.light_energy = 3
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 36
+	lights.add_child(lamp)
+	return {door=shutter,lights=lights,status=status}

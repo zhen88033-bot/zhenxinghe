@@ -1,6 +1,11 @@
 extends StaticBody3D
-## 每个居民只建一次，调时、换区时根据日程重新定位。碰撞只供互动射线使用。
+## 每个居民只建一次，调时、换区时根据日程重新定位。碰撞挡人挡车，也供互动射线使用。
 const Models := preload("res://脚本/街景造型.gd")
+const Fall := preload("res://脚本/跌倒.gd")
+var fall: Fall
+var spot := Vector3.ZERO  # 倒在哪
+var lag := Vector3.ZERO   # 爬起来以后离日程上的位置还差多远，快走几步追上
+var _dodge := 0.0         # 正从玩家哪一侧绕过去
 var world: Travel
 var job: String
 var address: String
@@ -58,7 +63,44 @@ func route(begin: float, end: float, site: String, action: String, points: Packe
 	for i in range(1,points.size()): length += points[i-1].distance_to(points[i])
 	schedule.append({begin=begin,end=end,site=site,action=action,points=points,length=length,facing=facing,sit=sit})
 
+func bumped(v: Vector3, _normal: Vector3) -> float:
+	if fall: return 1.0
+	if v.length()<Fall.SOFT: return 0.0
+	fall = Fall.new(v,rotation.y,get_world_3d().direct_space_state,global_position)
+	spot = position
+	collision_layer = 0
+	world.notice.emit("撞倒了%s！快慢下来，等人起来再走" % name)
+	return 0.8
+
+# 照着日程走，停不下来，迎面碰上玩家就从旁边让过去，免得把人顶着走。
+func _sidestep(at: Vector3, d: Vector3) -> Vector3:
+	var rel := at-world.where()
+	var along := rel.dot(d)
+	if world.player.riding or absf(rel.y)>1.5 or absf(along)>=0.85:
+		_dodge = 0
+		return at
+	var across := d.cross(Vector3.UP)
+	var off := rel.dot(across)
+	var need := sqrt(0.85*0.85-along*along)
+	if _dodge==0: _dodge = 1.0 if off>=0 else -1.0
+	return at if absf(off)>=need else at+across*(_dodge*need-off)
+
+func _stagger(at: Vector3) -> Vector3:
+	var dt := get_physics_process_delta_time()
+	if fall:
+		if spot.distance_squared_to(at)>1600: fall = null
+		else:
+			spot += fall.step(dt,world.get_node("街上").escape(spot,fall))
+			if not fall.done(): return spot
+			fall = null
+			lag = spot-at
+	if lag==Vector3.ZERO: return at
+	lag = lag.move_toward(Vector3.ZERO,dt*2.2)
+	return at+lag
+
 func retire() -> void:
+	fall = null
+	lag = Vector3.ZERO
 	if visible:
 		hide()
 		collision_layer = 0
@@ -117,20 +159,27 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 		elif action in ["吃午饭","买夜宵","购物"]: direction = Vector2.UP
 		var site: Transform3D = nearby[event.site]
 		var at := site*Vector3(p.x,y,p.y)
+		var yaw := site.basis.get_euler().y+atan2(-direction.x,-direction.y)
+		if moving: at = _sidestep(at,Vector3(-sin(yaw),0,-cos(yaw)))
+		if fall or lag!=Vector3.ZERO: at = _stagger(at)
 		var jumped := not visible or position.distance_squared_to(at)>4
 		position = at
-		rotation.y = site.basis.get_euler().y+atan2(-direction.x,-direction.y)
+		rotation.y = yaw if not fall else lerp_angle(rotation.y,fall.facing,0.3)
 		activity = action
 		place = event.site
 		if not visible:
 			show()
-		collision_layer = 2 if fade<0.5 else 0
+		collision_layer = 2 | DriveVehicle.CROWD_MASK if fade<0.5 and not fall else 0
 		if body.transparency != fade:
 			body.transparency = fade
 			for limb in limbs: limb.transparency = fade
 			for part in details: part.transparency = fade
 		if bag: bag.visible = not seated and activity!="办公"
 		_pose(seconds,moving and (world.day_night.running or not (event.has("points") or event.one_way)))
+		if fall:
+			body.rotation.x = fall.lean()
+			body.position.y = fall.lift()
+			fall.sprawl(limbs)
 		if jumped: reset_physics_interpolation()
 		return
 	retire()

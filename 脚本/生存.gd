@@ -8,7 +8,8 @@ const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
 const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
 const Citizen := preload("res://脚本/市民档案.gd")
 const Story := preload("res://脚本/人生档案.gd")
-const INITIAL := {"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const Shops := preload("res://脚本/店铺经营.gd")
+const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}}
@@ -16,8 +17,14 @@ var data := INITIAL.duplicate(true)
 
 static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
-	if d is Dictionary and d.has("story") and not Story.valid(d.story): return false
+	if d is Dictionary and d.has("story"):
+		if not Story.valid(d.story): return false
+		var switches = d.story.get("interior", {})
+		if not switches is Dictionary: return false
+		for key in switches:
+			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	if not Shops.valid(d.get("shops",{})): return false
 	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
@@ -106,3 +113,9 @@ func advance(hours: float, running := false, sleeping := false) -> void:
 
 func reward() -> int:
 	return (18 if data.job in ["东院大门","十字路口"] else 48) + (12 if data.bonus > 0 else 0) + (5 if data.needs[5] >= 70 else 0)
+
+func sync_shops(day: DayNight) -> void:
+	var tick := day.date*24+floori(day._awake_hour if day.dream>0 else day.hour)
+	if data.shops.is_empty(): data.shops = Shops.create(tick,day.preview)
+	elif tick!=data.shops.last or day.preview!=data.shops.preview:
+		Shops.advance(data.shops,tick,day.preview)

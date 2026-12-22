@@ -605,7 +605,8 @@ func _look(b: Bus, at: Vector3) -> void:
 		if gap<INF: note.call(gap-(1.5 if player.riding else 0.0),0.0,null)
 	# 被一辆不动的车堵久了，让它离场，免得整条线堵死
 	var blocker = who_stops[0]
-	if b.stuck>22 and blocker and blocker.kind!="bus" and blocker.speed<0.2:
+	# 只清街上的车流，玩家停的车、爸妈接送的车不能动
+	if b.stuck>22 and blocker and blocker.speed<0.2 and (blocker in flow.cars or blocker in flow.riders):
 		# 人正看着就再等等，别在眼前凭空消失
 		var v: Vector3 = blocker.position-at
 		if b.stuck<60 and v.length()<70 and v.normalized().dot(-player.cam.global_basis.z)>0.5: return

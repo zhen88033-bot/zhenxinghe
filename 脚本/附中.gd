@@ -13,9 +13,9 @@ func _ready() -> void:
 	_queue_halls()
 	var crew := WorkerThreadPool.add_group_task(_draw_job,_jobs.size(),-1,true)
 	var s := Shaper.new(1960)
-	s.solid_box(3,-0.1,0,321,0.055,229,Shaper.PAVE,STONE)
-	s.solid_box(122,-0.1,229,318,0.055,280,Shaper.PAVE,STONE)
-	s.solid_box(187,-0.1,-17,245,0.055,0,Shaper.PAVE,STONE)
+	s.solid_box(3,-0.1,0,321,0.055,229,Shaper.SLAB,STONE)
+	s.solid_box(122,-0.1,229,318,0.055,280,Shaper.SLAB,STONE)
+	s.solid_box(187,-0.1,-17,245,0.055,0,Shaper.SLAB,STONE)
 	var fence := [Vector2(190,0),Vector2(3,0),Vector2(3,229),Vector2(122,229),
 		Vector2(122,280),Vector2(318,280),Vector2(321,0),Vector2(236,0)]
 	for i in fence.size()-1:
@@ -56,7 +56,7 @@ func _entrance(s: Shaper) -> void:
 	_clock(s)
 	for side in [-1,1]:
 		var x: float = 218+side*26
-		s.box(x-10,0,29,x+10,0.13,56,Shaper.PLAIN,GRASS)
+		s.box(x-10,0,29,x+10,0.13,56,Shaper.LAWN,GRASS)
 		for z in [31,40,49,55]:
 			_tree(s,x,z)
 		for i in 3:
@@ -178,13 +178,13 @@ func _wing(s: Shaper, x: float, z: float, w: float, d: float, floors: int) -> vo
 func _sports(s: Shaper) -> void:
 	for i in 6:
 		s.at(15+i*16.6,0.085,41 if i==0 or i==5 else 33,PI/2)
-		s.box(-16,-0.04,-8,16,0,8,Shaper.PLAIN,Color("428572"))
+		s.box(-16,-0.04,-8,16,0,8,Shaper.TRACK,Color("428572"))
 		_court(s)
 		s.pop()
 	s.at(54,0,140)
-	s.box(-46,0.05,-42,46,0.08,42,Shaper.PLAIN,BLUE)
+	s.box(-46,0.05,-42,46,0.08,42,Shaper.TRACK,BLUE)
 	for side in [-1,1]:
-		s.tube(Vector3(0,0.055,42*side),Vector3(0,0.077,42*side),46,46,72,Shaper.PLAIN,BLUE,true)
+		s.tube(Vector3(0,0.055,42*side),Vector3(0,0.077,42*side),46,46,72,Shaper.TRACK,BLUE,true)
 	for lane in 9:
 		var r := 36.5+lane*1.18
 		var line: Array = []
@@ -195,7 +195,7 @@ func _sports(s: Shaper) -> void:
 		line.append(line[0])
 		s.path(line,0.038,4,Shaper.PLAIN,WHITE)
 	for i in 14:
-		s.box(-34,0.075,-52.5+i*7.5,34,0.1,-45+i*7.5,Shaper.PLAIN,GRASS if i%2==0 else Color("50764a"))
+		s.box(-34,0.075,-52.5+i*7.5,34,0.1,-45+i*7.5,Shaper.LAWN,GRASS if i%2==0 else Color("50764a"))
 	for side in [-1,1]:
 		s.box(side*33.6-0.07,0.1,-52,side*33.6+0.07,0.12,52,Shaper.PLAIN,WHITE)
 		s.at(0,0,side*52,0 if side==1 else PI)
@@ -233,8 +233,8 @@ func _tree(s: Shaper, x: float, z: float) -> void:
 
 func _garden(s: Shaper) -> void:
 	s.box(164,0,188,277,0.09,226,Shaper.PLAIN,GRASS)
-	s.box(164,0.09,205,277,0.11,209,Shaper.PAVE,STONE)
-	s.box(217,0.09,185,223,0.12,228,Shaper.PAVE,STONE)
+	s.box(164,0.09,205,277,0.11,209,Shaper.SLAB,STONE)
+	s.box(217,0.09,185,223,0.12,228,Shaper.SLAB,STONE)
 	for i in 12:
 		for z in [193,221]:
 			if i!=5 and i!=6: _tree(s,169+i*9,z)

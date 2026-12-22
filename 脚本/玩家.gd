@@ -41,6 +41,11 @@ var sunk := 0.0      ## 坐着时眼睛低，脚底落到地板下面多少米�
 var can_open := true ## 够得着门把手
 var lie_yaw := 0.0   ## 躺着时脚朝哪边
 var step_height := STEP
+var full := ""       ## 手里攥着东西时准星下的提示；攥着就腾不出手来碰别的
+var aid := Callable() ## 小娃娃够小东西时帮着找，见 小手.gd
+var tilt := 0.0      ## 翻身时视线跟着歪
+var roll := 0.0      ## 躺着翻到哪儿：0 仰着，正负 PI 趴着
+var lift := 0.0      ## 趴着时头抬起几成
 var stepping := false  # 学步时左右键由节奏判定接收，前后仍能走开
 
 func set_baby(height: float, crawl: bool) -> void:
@@ -78,9 +83,8 @@ func carried(at: Vector3, turn: float, dt: float) -> void:
 	_yaw += turn
 	global_position = at - Vector3.UP * _cam_y
 	_look(dt)
-	if target:
-		target = null
-		hint.emit("")
+	target = aid.call() if full == "" and aid.is_valid() else null
+	hint.emit(full if full else (target.prompt() if target else ""))
 
 var _camera_probe := PhysicsShapeQueryParameters3D.new()
 var _boom := 0.0
@@ -103,6 +107,7 @@ var _step_hit := KinematicCollision3D.new()
 @onready var steps: AudioStreamPlayer = $脚步
 
 func _ready() -> void:
+	collision_mask |= DriveVehicle.CROWD_MASK
 	_avatar.name = "旅人"
 	_avatar.hide()
 	add_child(_avatar)
@@ -258,7 +263,7 @@ func look_to(yaw: float, pitch: float) -> void:
 	_look()
 
 func _look(dt := 0.0) -> void:
-	cam.rotation = Vector3(_pitch, _yaw, 0)
+	cam.rotation = Vector3(_pitch, _yaw, tilt)
 	# 鼠标输入可能落在两个物理帧之间，转向时同步更新镜位和角色朝向。
 	# 只有物理帧推进镜头回弹，避免鼠标事件频率影响跟随速度。
 	if not locked and (_outside() or dt > 0.0):
@@ -424,8 +429,10 @@ func _follow(dt: float, bob := 0.0) -> void:
 				baby.position.y = _cam_y - .41*baby.scale.x   # 脸对着眼睛的位置
 				return
 			if lying:   # 仰面躺着，头在这儿，脚朝 lie_yaw
-				baby.rotation = Vector3(PI/2,lie_yaw,0)
-				baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*baby.scale.x
+				var size: float = baby.scale.x
+				baby.basis = Basis(Vector3.UP,lie_yaw)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,PI/2)*Basis.from_scale(Vector3.ONE*size)
+				baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*size
+				baby.face.rotation.x += lift
 				return
 			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
 			if crawling: baby.crawl(_bob*3,weight)
@@ -441,6 +448,10 @@ func _find_target() -> void:
 		target = null
 		hint.emit("离机" if riding.height < .16 and riding.speed < .2 else "")
 		return
+	if full:
+		target = null
+		hint.emit(full)
+		return
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D
@@ -452,7 +463,8 @@ func _find_target() -> void:
 		var query := PhysicsRayQueryParameters3D.create(from, hit - cam.global_basis.z * 0.01, ray.collision_mask, _camera_probe.exclude)
 		if from.distance_to(hit) > ray.target_position.length() or get_world_3d().direct_space_state.intersect_ray(query).get("collider") != d:
 			d = null
-	if d is Door and not can_open: d = null
+	if d is Door and not can_open or d and d.has_method("can_use") and not d.can_use(): d = null
+	if d == null and baby and aid.is_valid(): d = aid.call()
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

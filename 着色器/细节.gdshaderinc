@@ -1,6 +1,9 @@
 // 城里通用的表面细节：楼、地标、店里和街上的设施都过一遍，免得平涂得像塑料。
 // 只按世界坐标取噪声，不靠 UV，方块拼的东西也能用。噪声图是 资源/贴图/噪声.res（项目设置 → 着色器全局量 detail_noise）。
-global uniform sampler2D detail_noise : filter_linear_mipmap, repeat_enable;
+#ifndef DETAIL_FILTER
+#define DETAIL_FILTER filter_linear_mipmap
+#endif
+global uniform sampler2D detail_noise : DETAIL_FILTER, repeat_enable;
 global uniform vec3 detail_origin;  // 市区整体挪过多少（远行.gd 换原点时写），减掉它花纹才不会跟着跳
 
 float dh21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}

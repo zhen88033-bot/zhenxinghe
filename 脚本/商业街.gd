@@ -16,9 +16,71 @@ const STORES := {
 	"商场":["963f68","购物","上楼"],
 	"火车站":["385277","买票","候车","乘车"]
 }
-const PRICE := {"零食":6,"饮料":3,"洗漱包":5,"点菜":16,"买药":8,
-	"加油":12,"补给":14,"修车":15,"喷漆":10,"改装":45,"开房":20,"购物":12,
-	"美食街":18,"上网":3,"游戏":6,"存钱":10,"租房":30,"买房":300,"装修":40,"买票":8}
+const Economy := preload("res://脚本/店铺经营.gd")
+const PRICE := Economy.PRICE
+var ids := {}
+var services := {}
+var fronts := {}
+var packs := {}
+var last_tick := -9999999
+var exiting := ""
+var clock: DayNight
+
+func catalog(title: String) -> Dictionary:
+	return Economy.SHOPS[ids[title]]
+
+func display(pack: Node3D,item: String) -> void:
+	if not packs.has(item): packs[item] = []
+	packs[item].append(pack)
+
+func update_stock(id: String) -> void:
+	var spec: Dictionary = Economy.SHOPS[id]
+	for item in spec.goods:
+		var count: int = player.life.data.shops.stores[id].stock[item]
+		var list: Array = packs.get(item,[])
+		var visible_count := ceili(float(count)*list.size()/spec.goods[item][1])
+		for i in list.size(): list[i].visible = i<visible_count
+
+func inside(id: String) -> bool:
+	var pos: Vector3 = rooms[Economy.SHOPS[id].title].to_local(player.global_position)
+	return absf(pos.x)<5.5 and pos.z>=-5 and pos.z<5.55 and pos.y>=-1 and pos.y<7.2
+
+func close_door(id: String,closed: bool) -> void:
+	var door: StaticBody3D = fronts[id].door
+	door.visible = closed
+	door.collision_layer = 1 if closed else 0
+	door.collision_mask = 1 if closed else 0
+
+func _process(_dt: float) -> void:
+	if not exiting.is_empty() and not inside(exiting):
+		close_door(exiting,true)
+		exiting = ""
+	sync()
+
+func sync() -> void:
+	player.life.sync_shops(clock)
+	var tick := clock.date*24+floori(clock.hour)
+	if last_tick==tick: return
+	last_tick = tick
+	exiting = ""
+	for id in fronts:
+		var spec: Dictionary = Economy.SHOPS[id]
+		var opened := Economy.opened(spec,clock.date,floori(clock.hour))
+		var front: Dictionary = fronts[id]
+		front.lights.visible = opened
+		front.status.text = "营业中" if opened else "已打烊"
+		front.status.modulate = Color("acffd7" if opened else "ffad93")
+		if not opened and inside(id): exiting = id
+		close_door(id,not opened and exiting!=id)
+		if not opened and spec.title=="超市" and pushing: cancel_cart()
+		update_stock(id)
+
+func unavailable(action: String) -> String:
+	if not services.has(action) or action in ["下楼","用餐","淋浴","睡觉","服药","医院导航"]: return ""
+	var spec: Dictionary = Economy.SHOPS[services[action]]
+	if not Economy.opened(spec,clock.date,floori(clock.hour)): return "已打烊 · "+Economy.schedule(spec)
+	return ""
+
 const PanelScript := preload("res://脚本/生活面板.gd")
 var daily: PanelScript
 var player: Player
@@ -37,6 +99,12 @@ func setup(panel,metro) -> void:
 	name = "新华商业街"
 	daily = panel
 	player = panel.world.player
+	clock = daily.world.day_night
+	for id in Economy.SHOPS:
+		var title: String = Economy.SHOPS[id].title
+		ids[title] = id
+		for action in STORES[title].slice(1): services[action] = id
+	services["美食街"] = ids["商场"]
 	var city := daily.world.city
 	transform = city.get_node("地标/新华广场").transform.translated_local(Vector3.UP * 0.16)
 	var i := 0
@@ -53,6 +121,7 @@ func setup(panel,metro) -> void:
 		room.rotation.y = PI if title in ["加油站","汽修店"] else PI/2
 		rooms[title] = room
 		builder.build(room,title,STORES[title],self,solo)
+		if ids.has(title): fronts[ids[title]] = builder.storefront(room,Economy.schedule(catalog(title)))
 		daily.atlas.places[title] = daily.atlas.flat(room.to_global(Vector3(0,0,6)))
 	builder.row(self,Vector3(-91,0,-14),101)
 	builder.forecourt(rooms["加油站"])
@@ -64,6 +133,7 @@ func setup(panel,metro) -> void:
 	refresh()
 
 func refresh() -> void:
+	last_tick = -9999999
 	cancel_cart()
 	var d := player.life.data
 	decor.visible = d.decor
@@ -94,11 +164,16 @@ func _physics_process(_dt: float) -> void:
 	cart.rotation.y = player.cam.global_rotation.y-room.global_rotation.y
 
 func prompt(action: String) -> String:
+	sync()
+	var reason := unavailable(action)
+	if reason!="": return reason
+	if services.has(action) and Economy.SHOPS[services[action]].goods.has(action):
+		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · 清晨 5 点补货"
 	var d := player.life.data
 	match action:
 		"选便当": return "放入便当 ¥10"
 		"选矿泉水": return "放入矿泉水 ¥2"
-		"结账": return "结账 ¥%d" % (basket.x*10+basket.y*2)
+		"结账": return "结账 ¥%d" % (basket.x*PRICE["选便当"]+basket.y*PRICE["选矿泉水"])
 		"推车": return "归还购物车" if pushing else "推购物车"
 		"服药": return "服药 ×%d" % d.medicine
 		"买票": return "呼和浩特东站 · ¥8"
@@ -119,6 +194,9 @@ func use_service(action: String) -> void:
 	player.notice.emit(transact(action))
 
 func transact(action: String) -> String:
+	sync()
+	var reason := unavailable(action)
+	if reason!="": return reason
 	var life := player.life
 	var d := life.data
 	if action == "医院导航":
@@ -129,14 +207,40 @@ func transact(action: String) -> String:
 		return "商场 · "+action
 	if not d.enabled: return "按 I 开启生存玩法后使用服务"
 	var cost: int = PRICE.get(action,0)
-	if action == "结账": cost = basket.x*10+basket.y*2
+	if action in ["选便当","选矿泉水","结账"]: cost = 0
 	if action == "返程": cost = 8
 	if d.cash < cost: return "现金不足，还差 ¥%d" % (cost-d.cash)
+	var id: String = services.get(action,"")
+	var order := {}
+	if action=="结账":
+		if basket==Vector2i.ZERO: return "购物车为空"
+		if d.food+basket.x>9 or d.water+basket.y>9: return "背包容量不足"
+		if basket.x: order["选便当"] = basket.x
+		if basket.y: order["选矿泉水"] = basket.y
+	elif id!="" and Economy.SHOPS[id].goods.has(action):
+		match action:
+			"选便当","选矿泉水":
+				if not pushing: return "请先到入口推购物车"
+				if d.shops.stores[id].stock[action]<=(basket.x if action=="选便当" else basket.y): return "库存不足"
+			"零食","购物":
+				if d.food>=9: return "背包已满"
+			"饮料":
+				if d.water>=9: return "背包已满"
+			"买药":
+				if d.medicine>=9: return "药盒已满"
+			"点菜":
+				if d.meal: return "已点菜，请到餐桌用餐"
+		if action not in ["选便当","选矿泉水"]: order[action] = 1
+	if not order.is_empty():
+		reason = Economy.purchase(d.shops,id,clock.date,floori(clock.hour),order,d)
+		if reason!="": return reason
+		cost = 0
+		update_stock(id)
 	var hours := 0.0
 	var message := action+"完成"
 	match action:
 		"零食","饮料","购物","补给":
-			if action != "饮料" and d.food >= 9 or action in ["饮料","补给"] and d.water >= 9: return "背包已满"
+			if action=="补给" and (d.food>=9 or d.water>=9): return "背包已满"
 			if action != "饮料": d.food += 1
 			if action in ["饮料","补给"]: d.water += 1
 			message = "已装入背包，按 I 食用"
@@ -152,20 +256,16 @@ func transact(action: String) -> String:
 			set_physics_process(true)
 			return "在货架选购，再到收银台结账"
 		"选便当","选矿泉水":
-			if not pushing: return "请先到入口推购物车"
 			var food := action == "选便当"
 			if (d.food+basket.x if food else d.water+basket.y) >= 9: return "背包容量不足"
 			basket += Vector2i.RIGHT if food else Vector2i.DOWN
 			goods.show()
-			return "便当 ×%d　水 ×%d　合计 ¥%d" % [basket.x,basket.y,basket.x*10+basket.y*2]
+			return "便当 ×%d　水 ×%d　合计 ¥%d" % [basket.x,basket.y,basket.x*PRICE["选便当"]+basket.y*PRICE["选矿泉水"]]
 		"结账":
-			if basket == Vector2i.ZERO: return "购物车为空"
-			if d.food+basket.x>9 or d.water+basket.y>9: return "背包容量不足"
 			d.food += basket.x
 			d.water += basket.y
 			cancel_cart()
 		"点菜":
-			if d.meal: return "已点菜，请到餐桌用餐"
 			d.meal = true
 			dinner.show()
 			message = "热菜已上桌，请到餐桌用餐"
@@ -186,7 +286,6 @@ func transact(action: String) -> String:
 			life.change(0,30)
 			message = "健康恢复至 %d" % d.needs[0]
 		"买药":
-			if d.medicine >= 9: return "药盒已满"
 			d.medicine += 1
 			message = "药品 ×%d　到旁边饮水处服药" % d.medicine
 		"加油","修车","喷漆","改装":
@@ -253,6 +352,7 @@ func transact(action: String) -> String:
 			arrive(rooms["火车站"])
 		_: return "暂无服务"
 	d.cash -= cost
+	if cost>0 and id!="" and action!="存钱": Economy.income(d.shops.stores[id],cost)
 	if hours > 0: daily.world.day_night.advance_time(hours)
 	daily.sleeping = false
 	return message+"　现金 ¥%d" % d.cash

@@ -32,7 +32,6 @@ var booth:Node3D
 var mascot:Node3D
 
 func clear() -> void:
-	if is_instance_valid(house) and house.get_parent(): house.get_parent().tv_glow.set_meta("学生看电视",false)
 	for n in [yard,house,friend,hands,outfit]:
 		if is_instance_valid(n): n.queue_free()
 	yard=null
@@ -358,7 +357,7 @@ func use(name:String) -> void:
 			words="穿好蓝白校服"
 		"整理书包":
 			day.reward("晚间整理" if h>=16 else name)
-			words="书包已整理，%d 科作业待写。出门后步行或按 O 乘车。"%life.s.get("hw",[]).size()
+			words="书包已整理，%d 科作业待写。"%life.s.get("hw",[]).size()+(life.commute.words() if h<11.5 else "")
 			if h<14: life.classroom.guide()
 		"复习","预习","阅读":
 			var subject:="数学" if name!="阅读" else "语文"
@@ -367,8 +366,7 @@ func use(name:String) -> void:
 			words="%s · %s　%s　%s"%[name,row[0],row[1],row[2]]
 		"电视":
 			var screen=life.world.birth_home.tv_glow
-			screen.visible=not screen.get_meta("学生看电视",false)
-			screen.set_meta("学生看电视",screen.visible)
+			life.world.birth_home.controls["电视"].use()
 			words="电视开了" if screen.visible else "电视关了"
 		"收藏盒":
 			var items:PackedStringArray=[]

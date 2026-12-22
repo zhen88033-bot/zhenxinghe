@@ -19,6 +19,7 @@ const RED := Color("9d3c32")
 var city: City
 var s: Shaper
 var group: Node3D
+var near := preload("res://脚本/市区近景.gd").new()
 
 func build(parent: City) -> void:
 	city = parent
@@ -64,10 +65,10 @@ static func place_square(city: City) -> void:
 func _square() -> void:
 	_clear(-71,170,84,112,0.36)
 	_begin("广场铺装",-71,170,0.36)
-	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.PAVE,Color("b3aa9d"))  # 新华里楼前
+	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.SLAB,Color("b3aa9d"))  # 新华里楼前
 	for side in [-1,1]:
 		s.at(0,0,side*86)
-		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.PAVE,Color("ada59a"))
+		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.SLAB,Color("ada59a"))
 		for x in [-65,-43,43,65]:
 			s.box(x-8,0.14,-18,x+8,0.18,18,Shaper.PLAIN,Color("647849"))
 		s.pop()
@@ -100,6 +101,8 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	var indices := Geometry2D.triangulate_polygon(p)
 	var shape := ConcavePolygonShape3D.new()
 	var faces := PackedVector3Array()
+	var walls := []
+	var groups := {}
 	for i in indices:
 		var v := Vector3(p[i].x,h,p[i].y)
 		s.v(v,Vector3.UP,Color("969898"),Shaper.PLAIN)
@@ -117,31 +120,33 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 			faces.append(s.xf*v)
 		s.box(-w,0,-0.2,w,top,0,Shaper.PLAIN,color)
 		if front>=0:
-			s.box(-w,0,0,w,5,0.12,Shaper.GLOSS,GLASS)
-			for k in range(1,int(w*2),6):
-				s.box(k-w,0,0,k-w+0.4,5,0.22,Shaper.METAL,IVORY)
-			s.box(-w,5,0,w,5.36,1.7,Shaper.METAL,Color("534a44"))
-			s.box(-w,5.36,0,w,5.48,1.7,Shaper.PLAIN,GOLD)
-			for k in range(0,int(w*2)-8,12):
-				s.box(k-w+1,7,0,minf(w,k-w+11),15,0.15,Shaper.PLAIN,[GLASS,RED,Color("806449")][(k/12)%3])
+			var t := s.xf*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,0.0))
+			t = t*Transform3D(Basis.from_scale(Vector3(w*2,top,0.3)),Vector3.ZERO)
+			var data := Color(7,maxf(4.6,top/roundf(top/5.2)),fposmod(id*0.137+i*0.31,1.0),0.6)
+			walls.append([t,color,data])
+			if w>5: near._mall(groups,t,data,group,[2],0.0,false)
 			if i==front:
-				_sign(title,0,top-5,0.45,3.5)
-				for k in range(-int(w)+10,int(w)-8,24):
-					_sign(["咖啡","书店","焙子","茶饮","服饰"][absi(k/24)%5],k,3.9,0.4,0.85)
+				var word := near.Parts.letters(title,minf(3.4,w*0.42/title.length()),Color("fff0cf"))
+				word.transform = s.xf*Transform3D(Basis.IDENTITY,Vector3(0,top-3.6,0.55))
+				group.add_child(word)
 		else:
+			var t := s.xf*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)*Transform3D(Basis.from_scale(Vector3(w*2,top,0.1)),Vector3.ZERO)
+			walls.append([t,color,Color(1,4,fposmod(id*0.137,1.0),0.35)])
 			for y in range(3,int(top),4):  # 层间板、中横梃
-				s.box(-w,y,0,w,y+0.55,0.21,Shaper.METAL,Color("8b969c"),{nz=null})
-				s.box(-w,y+0.55,0,w,y+0.64,0.34,Shaper.METAL,IVORY,{nz=null})
-				if y+3<top: s.box(-w,y+2.7,0,w,y+2.76,0.1,Shaper.METAL,Color("56636a"),{nz=null})
-			for k in range(1,int(w*2),2):  # 每两米一根竖梃，四根里粗一根
-				var rib := (k-1)%8==0
-				s.box(k-w,0,0,k-w+(0.4 if rib else 0.09),top,0.42 if rib else 0.16,Shaper.METAL,IVORY if rib else Color("56636a"),{nz=null})
+				s.box(-w,y,0,w,y+0.1,0.21,Shaper.METAL,Color("8b969c"),{nz=null})
+				s.box(-w,y+0.92,0,w,y+1.0,0.34,Shaper.METAL,IVORY,{nz=null})
+			var n := maxi(1,floori(w*2/1.6))  # 竖梃对着着色器里的分格，三根里粗一根
+			for k in n+1:
+				var x := k*w*2/n-w
+				var rib := k%3==0
+				s.box(x-(0.09 if rib else 0.035),0,0,x+(0.09 if rib else 0.035),top,0.46 if rib else 0.16,Shaper.METAL,IVORY if rib else Color("56636a"),{nz=null})
 		for q in [[-1.1,-0.8,0.16],[-0.8,-0.4,0.3],[-0.4,0.0,0.5]]:
 			s.box(-w,top+q[0],0,w,top+q[1],q[2],Shaper.METAL,IVORY,{nz=null})
 		s.box(-w,top,-0.3,w,top+1.2,0,Shaper.PLAIN,color)
 		s.box(-w,top+1.2,-0.36,w,top+1.32,0.08,Shaper.METAL,IVORY)
 		s.pop()
 	_rooftop(p,h,color)
+	_hang(walls,groups)
 	shape.backface_collision = true
 	shape.set_faces(faces)
 	var body := StaticBody3D.new()
@@ -150,6 +155,35 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	cs.shape = shape
 	body.add_child(cs)
 	group.add_child(body)
+
+# 墙面是贴着轮廓的一片片薄楼板，和别处的楼用同一个着色器；挂上去的零件一种一批
+func _hang(walls: Array,groups: Dictionary) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = near.mass_mesh(func(part: int,_n: int) -> bool: return part==0)
+	mm.instance_count = walls.size()
+	for i in walls.size():
+		mm.set_instance_transform(i,walls[i][0])
+		mm.set_instance_color(i,walls[i][1])
+		mm.set_instance_custom_data(i,walls[i][2])
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "墙面"
+	mi.multimesh = mm
+	group.add_child(mi)
+	for key: String in groups:
+		mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = near.meshes[key]
+		mm.instance_count = groups[key].size()
+		for i in groups[key].size(): mm.set_instance_transform(i,groups[key][i])
+		mi = MultiMeshInstance3D.new()
+		mi.name = key
+		mi.multimesh = mm
+		mi.visibility_range_end = 420
+		if key=="灯带": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.add_child(mi)
 
 # 屋顶：电梯机房、冷却塔、风管和天线，摆得下才摆
 func _rooftop(p: PackedVector2Array,h: float,color: Color) -> void:
@@ -224,7 +258,7 @@ func _crossing() -> void:
 func _old_town() -> void:
 	_clear(-1290,2524,225,52,0.16)
 	_begin("大召广场",-1150,2520,0.16)
-	s.box(-66,0,-24,85,0.09,38,Shaper.PAVE,Color("b9afa0"))
+	s.box(-66,0,-24,85,0.09,38,Shaper.SLAB,Color("b9afa0"))
 	for x in range(-60,81,14):
 		s.box(x,0.09,-24,x+0.45,0.1,38,Shaper.PLAIN,Color("847a6a"))
 	_sign("大召",0,6,-24,1.1)
@@ -245,7 +279,7 @@ func _old_town() -> void:
 			_sign(["烧麦","奶茶","手把肉","糖焙子","羊杂","皮画","铜器","酸奶","茶庄"][posmod(i,9)],0,3.7,5.45,0.7)
 			s.pop()
 		s.pop()
-	s.box(-96,0,-8,96,0.09,8,Shaper.PAVE,Color("a29a8c"))
+	s.box(-96,0,-8,96,0.09,8,Shaper.SLAB,Color("a29a8c"))
 	for z in [-5,5]:
 		s.solid_box(89,0,z-0.45,90,6,z+0.45,Shaper.WOOD,RED)
 	s.box(89,4,-6,90.2,6,6,Shaper.WOOD,Color("423034"))
@@ -291,7 +325,7 @@ func _station(east: bool) -> void:
 	_begin(title+"候车厅",x,z,yaw)
 	var d := 38 if east else 22
 	var h := 23 if east else 15
-	s.box(-w,0,-d,w,0.12,d+95,Shaper.PAVE,Color("bdb8af"))
+	s.box(-w,0,-d,w,0.12,d+95,Shaper.SLAB,Color("bdb8af"))
 	for side in [-1,1]:
 		# 中央留出直达站厅的通道，花池沿两侧布置。
 		for offset in range(24,w-5,24):
@@ -329,7 +363,7 @@ func _station(east: bool) -> void:
 	for i in (6 if east else 3):
 		var p := -d-12-i*27
 		var length := 240 if east else 279
-		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.PAVE,Color("a8a7a1"))
+		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.SLAB,Color("a8a7a1"))
 		s.solid_box(-length,6,p-6,length,6.45,p+6,Shaper.METAL,IVORY)
 		for k in range(-length+10,length,30):
 			s.solid_box(k,0,p-0.4,k+0.65,6,p+0.4,Shaper.METAL,IVORY)
@@ -345,7 +379,7 @@ func _trail(points: Array,w: float,color: Color) -> void:
 		var m := (a+b)*0.5
 		var l := a.distance_to(b)*0.5
 		s.at(m.x,0,m.y,-(b-a).angle())
-		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.PAVE,color)
+		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.SLAB,color)
 		s.pop()
 
 func _park() -> void:
@@ -435,7 +469,7 @@ func _mountain() -> void:
 			var x := Vector3.UP.cross(axis).normalized()
 			var length := a.distance_to(b)/2+0.22
 			s.push(Transform3D(Basis(x,axis.cross(x),axis),(a+b)*0.5))
-			s.solid_box(-1.8,-1.7,-length,1.8,0,length,Shaper.PAVE,Color("bca98b"))
+			s.solid_box(-1.8,-1.7,-length,1.8,0,length,Shaper.SLAB,Color("bca98b"))
 			s.pop()
 			a = b
 	s.at(0,heights[Vector2i(10,4)],0)

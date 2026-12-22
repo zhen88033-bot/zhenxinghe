@@ -192,15 +192,19 @@ func _corner(s: Shaper, j: Junctions.Junction, k: int) -> void:
 	var at := func(i: int, off: float, y: float) -> Vector3:
 		var p := inner[i].lerp(outer[i],off/Junctions.WALK)-j.center
 		return Vector3(p.x,y,p.y)
+	var along := 1.0  # 沿路沿量的长度，路缘石按它分块
 	for i in 12:
-		for band in [[0.0,0.21,0.075,Shaper.CONCRETE,Models.WHITE],[0.21,1.66,0.058,Shaper.PAVE,Color("aaa397")],
-				[1.66,2.06,0.066,Shaper.PLAIN,Models.GOLD],[2.06,4.4,0.058,Shaper.PAVE,Color("aaa397")]]:
-			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4])
+		var from := along
+		along += inner[i].distance_to(inner[i+1])
+		var uv := PackedVector2Array([Vector2(from,0),Vector2(along,0),Vector2(along,0),Vector2(from,0)])
+		for band in [[0.0,0.21,0.075,Shaper.KERB,Models.WHITE],[0.21,1.66,0.058,Shaper.SLAB,Color("aaa397")],
+				[1.66,2.06,0.066,Shaper.BLIND,Models.GOLD],[2.06,4.4,0.058,Shaper.SLAB,Color("aaa397")]]:
+			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4],uv)
 		var a: Vector3 = at.call(i,0.0,-0.1)
 		var b: Vector3 = at.call(i+1,0.0,-0.1)
 		var up := Vector3.UP*0.175
 		var face: Vector3 = (at.call(i,0.0,0.0)-at.call(i,1.0,0.0)).normalized()
-		s.quad(a,b,b+up,a+up,face,Shaper.CONCRETE,Models.WHITE)
+		s.quad(a,b,b+up,a+up,face,Shaper.KERB,Models.WHITE,uv)
 		a = at.call(i,4.4,-0.1)
 		b = at.call(i+1,4.4,-0.1)
 		s.quad(a,b,b+Vector3.UP*0.158,a+Vector3.UP*0.158,-face,Shaper.CONCRETE,Color("666865"))

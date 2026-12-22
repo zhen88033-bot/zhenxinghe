@@ -18,14 +18,14 @@ func _ready() -> void:
 	# 补出西侧小巷直通南边的既有街道。
 	city.clear_site(transform.translated_local(Vector3(-57,0,109)),Vector2(40,32))
 	var s := Shaper.new(89)
-	s.solid_box(-62,-0.1,-64,-52,0.045,130,Shaper.PAVE,Color("898780"))
+	s.solid_box(-62,-0.1,-64,-52,0.045,130,Shaper.SLAB,Color("898780"))
 	for z in range(-57,128,9):
 		if abs(z+6)<8: continue
 		s.solid_box(-66,0,z-1.6,-62,0.32,z+1.6,Shaper.CONCRETE,TRIM)
 		s.box(-65.8,0.32,z-1.4,-62.2,0.35,z+1.4,Shaper.SOIL,Color("644f3c"))
 		_tree(s,-64,z)
-	s.solid_box(-52,-0.1,-22,59,0.06,47,Shaper.PAVE,Color("c1b9ac"))
-	s.solid_box(-52,-0.1,-58,11,0.06,-22,Shaper.PAVE,TILE)
+	s.solid_box(-52,-0.1,-22,59,0.06,47,Shaper.SLAB,Color("c1b9ac"))
+	s.solid_box(-52,-0.1,-58,11,0.06,-22,Shaper.SLAB,TILE)
 	_fence(s,-52,-58,48,true)
 	_wall(s,-52,-58,11,-58)
 	_wall(s,11,-58,11,-22)
@@ -173,9 +173,10 @@ func _field(s: Shaper) -> void:
 		var r := 21.5-layer*5
 		var h := 0.01+layer*0.01
 		var color := RED if layer == 0 else TURF
-		s.box(-21,-0.01,-r,21,h,r,Shaper.PLAIN,color)
+		var mat := Shaper.TRACK if layer == 0 else Shaper.LAWN
+		s.box(-21,-0.01,-r,21,h,r,mat,color)
 		for x in [-21,21]:
-			s.tube(Vector3(x,0,0),Vector3(x,h+0.002,0),r,r,72,Shaper.PLAIN,color,true)
+			s.tube(Vector3(x,0,0),Vector3(x,h+0.002,0),r,r,72,mat,color,true)
 	for i in 6:
 		var r := 16.5+i*0.97
 		var line := []
@@ -186,7 +187,7 @@ func _field(s: Shaper) -> void:
 		line.append(line[0])
 		s.path(line,0.044,5,Shaper.PLAIN,WHITE)
 	for x in range(-27,28,6):
-		s.box(x-1.5,0.021,-14.9,x+1.5,0.023,14.9,Shaper.PLAIN,TURF.lightened(0.046))
+		s.box(x-1.5,0.021,-14.9,x+1.5,0.023,14.9,Shaper.LAWN,TURF.lightened(0.046))
 	for z in [-15,15]:
 		s.box(-29,0.024,z-0.06,29,0.034,z+0.06,Shaper.PLAIN,WHITE)
 	for x in [-29,0,29]:
@@ -213,7 +214,7 @@ func _field(s: Shaper) -> void:
 	s.pop()
 
 func _south(s: Shaper) -> void:
-	s.solid_box(-52,-0.1,47,59,0.06,82,Shaper.PAVE,TILE)
+	s.solid_box(-52,-0.1,47,59,0.06,82,Shaper.SLAB,TILE)
 	_wall(s,-52,47,-52,59)
 	_wall(s,-52,66,-52,82)
 	_wall(s,-52,82,59,82)
