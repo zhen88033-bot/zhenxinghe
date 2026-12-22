@@ -45,7 +45,10 @@ var aid := Callable() ## 小娃娃够小东西时帮着找，见 小手.gd
 var tilt := 0.0      ## 翻身时视线跟着歪
 var roll := 0.0      ## 躺着翻到哪儿：0 仰着，正负 PI 趴着
 var lift := 0.0      ## 趴着时头抬起几成
-var stepping := false  # 学步时左右键由节奏判定接收，前后仍能走开
+var steady := false  ## 扶着站、学走路时脚下由 第一次.gd 管
+var posture := ""    ## 扶、走、跌；空的就是爬
+var sway := 0.0      ## 学走路时身子歪多少
+var pace := 0.0      ## 学走路迈到哪儿了
 
 func set_baby(height: float, crawl: bool) -> void:
 	crawling = crawl
@@ -284,7 +287,9 @@ func running_input() -> bool:
 func _physics_process(dt: float) -> void:
 	var f := clampf(_key(KEY_W) + _key(KEY_UP) - _key(KEY_S) - _key(KEY_DOWN), -1, 1)
 	var s := clampf(_key(KEY_D) + _key(KEY_RIGHT) - _key(KEY_A) - _key(KEY_LEFT), -1, 1)
-	if stepping: s = 0
+	if steady:
+		f = 0
+		s = 0
 	if held: return
 	if lying:
 		f = 0
@@ -434,7 +439,13 @@ func _follow(dt: float, bob := 0.0) -> void:
 				baby.face.rotation.x += lift
 				return
 			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
-			if crawling: baby.crawl(_bob*3,weight)
+			if posture == "跌": baby.sit(1)
+			elif posture:   # 扶着或者张着胳膊找平衡
+				baby.walk(pace,1.0)
+				baby.rotation.z = -sway*.6
+				for i in 2:
+					baby.arms[i].rotation = Vector3(1.35 if posture == "扶" else .5,0,(i*2-1)*(.15 if posture == "扶" else 1.1))
+			elif crawling: baby.crawl(_bob*3,weight)
 			else: baby.walk(_bob*2,weight)
 		return
 	if _avatar.visible:

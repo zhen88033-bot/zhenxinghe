@@ -426,61 +426,24 @@ func run() -> void:
 	life._restored()
 	check(st.life_lock and is_equal_approx(p.walk_speed, 0.55), "回到人生又锁住")
 	await shot("婴儿")
-	var book = life.childhood
+	# 小时候的头几回在屋里自己做（婴儿第一次测试.gd），这里只看面板和跳过日子时怎么补
 	var original: Dictionary = life.s.duplicate(true)
-	life.s.away = [true,true]
-	book.begin()
-	check(book.next_scene() == "" and not life.opened, "未满八个月不催叫人")
-	check("奶奶" in book.carers(), "留守宝宝由爷爷奶奶带")
-	life.s.born -= 40
-	life.s.away = [false,true]
-	life.run("童年")
-	check(book.scene == "叫人" and "爸爸" in life.actions and "妈妈" not in life.actions, "第一次叫在家的大人")
-	life.run("爸爸")
-	book._process(.94)
-	check(book.stage.role=="爸爸" and book.stage.baby.mouth.scale.y>.4,"爸爸回应，宝宝张嘴")
-	await shot("第一声")
-	life.run("")
-	life.s.born -= 110
-	life.run("童年")
-	life.run("迈步")
-	await shot("学步")
-	book._process(1.3)
-	check(book.scene == "摔倒" and book.cry.playing, "漏拍跌坐哭泣")
-	book._process(.67)
-	check(book.stage.baby.tears[0].visible and book.stage.baby.torso.position.y<.1,"坐下流泪")
-	await shot("跌坐")
-	book._process(.9)
-	await shot("安慰")
-	life.run("迈步")
-	book._process(book.BEAT)
-	book.key(KEY_D)
-	check(book.scene == "摔倒" and not life.s.has("first_steps"), "错脚也会摔倒")
-	for attempt in 2:
-		life.run("迈步" if attempt == 0 else "学走路")
-		if attempt == 1: life.run("迈步")
-		for j in 4:
-			book._process(book.BEAT)
-			if attempt == 0: book.key(KEY_A if j%2 == 0 else KEY_D)
-			else: life.run("左脚" if j%2 == 0 else "右脚")
-		check(book.scene == "抱住" and p.walk_speed > 0.55, "四步走到怀里，提前学会走路")
-		book._process(2.1)
-		check(not p.crawling and book.stage.baby.position.y>.7,"家人把孩子抱起来")
-		await shot("抱住")
-	check(life.s.memories.size() == original.memories.size()+2 and Story.valid(life.s), "两次第一次只记一次")
+	check(Story.carers({"kin_alive":[true,true], "away":[true,true]}).has("奶奶"), "留守宝宝由爷爷奶奶带")
+	life.open()
+	check("童年" not in life.actions and "睡觉" not in life.actions, "面板里没有小时候的按钮")
 	life.close()
-	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == "爸爸", "童年记事随存档保留")
+	life.s.born = ui.day_night.date - 450
+	life.First.fill(life.s, ui.day_night.date, life.rng)
+	check(life.s.first_word == life.s.first_steps and life.s.has("zhua") and life.s.has("comfort") and Story.valid(life.s), "日子跳过去，头几回按家里情形补上")
+	var count: int = life.s.memories.size()
+	life.First.fill(life.s, ui.day_night.date, life.rng)
+	check(life.s.memories.size() == count, "补过的不重复记")
+	check(Saves.save_game(current_scene, ui.dream, ui.travel) and Saves.read_file(Saves.PATH).life.story.first_word == life.s.first_word, "头几回随存档保留")
 	life.s.born -= 730
 	life._apply_age()
-	check(p.baby == null,"三岁切换回儿童角色")
-	life.open()
-	check("童年" not in life.actions, "三岁进入幼儿园")
-	life.close()
+	check(p.baby == null, "三岁切换回儿童角色")
 	p.life.data.story = original
 	life._restored()
-	if "--childhood" in OS.get_cmdline_user_args():
-		quit(1 if fails else 0)
-		return
 	# 过日子
 	var age0: float = life.years()
 	life.open()
