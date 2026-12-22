@@ -3,6 +3,7 @@ extends Control
 
 const VILLAGE := "res://场景/主场景.tscn"
 const Saves := preload("res://脚本/存档.gd")
+const Cover := preload("res://脚本/加载幕.gd")
 const RED := Color("b8322a")  # 窗花红
 const BLUE := Color("1f3e7a")  # 搪瓷蓝边
 const MOTE := Color("cdd8ff")  # 雾里浮起的微光
@@ -182,15 +183,25 @@ func _process(dt: float) -> void:
 	var progress := []
 	match ResourceLoader.load_threaded_get_status(VILLAGE, progress):
 		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			if not progress.is_empty(): $进度.value = maxf($进度.value, progress[0])
+			if not progress.is_empty(): $进度.value = maxf($进度.value, progress[0] * Cover.LOADED)
 		ResourceLoader.THREAD_LOAD_LOADED:
-			$进度.value = 1.0
-			$状态.text = "正在布置场景…"
 			set_process(false)
-			# 在主线程实例化大场景之前，先让进度条画完最后一帧。
-			await get_tree().process_frame
-			if get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(VILLAGE)) != OK: _fail()
+			_build_world()
 		_: _fail()
+
+# 搭世界要好几秒，加载幕会一边搭一边补画，见 脚本/加载幕.gd
+func _build_world() -> void:
+	$状态.text = "正在布置场景…"
+	var tree := get_tree()
+	Cover.raise(self, [$星夜, $大字, $状态, $进度], $进度)
+	var cover := Cover._cover
+	await tree.process_frame
+	await tree.process_frame
+	cover.start()
+	if tree.change_scene_to_packed(ResourceLoader.load_threaded_get(VILLAGE)) != OK:
+		cover.cancel(self)
+		return _fail()
+	tree.scene_changed.connect(cover.lower, CONNECT_ONE_SHOT)
 
 func _fail() -> void:
 	Saves.pending = false

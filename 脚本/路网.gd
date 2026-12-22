@@ -1,4 +1,5 @@
 extends RefCounted
+const Cover := preload("res://脚本/加载幕.gd")
 ## 统一使用 Travel.where() 的村庄坐标。每条边最长 60 米。
 const DATA := preload("res://资源/地图.res")
 const TILE := 500.0
@@ -11,8 +12,11 @@ var graph := AStar2D.new()
 
 func _init() -> void:
 	graph.reserve_space(points.size())
-	for i in points.size(): graph.add_point(i,points[i])
+	for i in points.size():
+		if Cover.busy and i % 2000 == 0: Cover.pulse()
+		graph.add_point(i,points[i])
 	for i in widths.size():
+		if Cover.busy and i % 1000 == 0: Cover.pulse()
 		var a := edges[2*i]
 		graph.connect_points(a,edges[2*i+1])
 		tiles.get_or_add(Vector2i((points[a]/TILE).floor()),[]).append(i)

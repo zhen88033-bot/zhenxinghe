@@ -23,6 +23,9 @@ func _ready() -> void:
 	_sports(s)
 	_garden(s)
 	_halls(s)
+	while Shaper.Cover.busy and not WorkerThreadPool.is_group_task_completed(crew):
+		Shaper.Cover.tick()
+		OS.delay_usec(500)
 	WorkerThreadPool.wait_for_group_task_completion(crew)
 	_place_jobs()
 	_academic(s)

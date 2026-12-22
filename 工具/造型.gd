@@ -1,5 +1,6 @@
 class_name Shaper
 extends RefCounted
+const Cover := preload("res://脚本/加载幕.gd")
 ## 造型工具：用几行代码造墙、坡屋顶、窗、门、家具和植物，材质和两个院子完全一致。
 ##
 ## 坐标：x 向东，y 向上，z 向南，单位是米。用法：
@@ -37,7 +38,12 @@ var surf := {}   # 表面名 -> {p, n, c, u, s}
 var solids := [] # [Transform3D, 尺寸]
 var xf := Transform3D.IDENTITY
 var _stack: Array[Transform3D] = []
-var _tri := []
+# 攒着的顶点，满三个出一个三角形
+var _vp := PackedVector3Array()
+var _vn := PackedVector3Array()
+var _vc := PackedColorArray()
+var _vu := PackedVector2Array()
+var _vs := PackedFloat32Array()
 var _seed := 20240817
 
 func _init(random_seed := 20240817) -> void:
@@ -73,41 +79,101 @@ func at(x: float, y: float, z: float, yaw := 0.0) -> void:
 	push(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y, z)))
 
 # ───────── 基本形状 ─────────
-func v(p: Vector3, n: Vector3, c: Color, mat: int, u := 0.0, w := 0.0, sway := 0.0) -> void:
-	_tri.append([xf * p, (xf.basis * n).normalized(), c, mat, Vector2(u, w), sway])
-	if _tri.size() < 3:
-		return
-	var q := [0, 1, 2]
-	# Godot 以顺时针为正面
-	if (_tri[1][0] - _tri[0][0]).cross(_tri[2][0] - _tri[0][0]).dot(_tri[0][1]) > 0:
-		q = [0, 2, 1]
-	var k := "glass" if mat < 0 else ("two" if mat in [LEAF, CLOTH] else ("atlas" if mat == ATLAS else ("home" if mat == PICTURE else "solid")))
+# 进村时要拼几百万个顶点，这几个函数最费时：不建临时数组，也不重复算同一个顶点。
+func _surface(mat: int) -> Dictionary:
+	if Cover.busy: Cover.tick()
+	var k := "glass" if mat < 0 else ("two" if mat == LEAF or mat == CLOTH else ("atlas" if mat == ATLAS else ("home" if mat == PICTURE else "solid")))
 	if not surf.has(k):
 		surf[k] = {p = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), u = PackedVector2Array(), s = PackedVector2Array()}
-	var s: Dictionary = surf[k]
-	for i in q:
-		var t: Array = _tri[i]
-		s.p.append(t[0])
-		s.n.append(t[1])
-		s.c.append(Color(t[2], maxi(t[3], 0) / 255.0))
-		s.u.append(t[4])
-		s.s.append(Vector2(t[5], 0))
-	_tri.clear()
+	return surf[k]
+
+func v(p: Vector3, n: Vector3, c: Color, mat: int, u := 0.0, w := 0.0, sway := 0.0) -> void:
+	_vp.append(xf * p)
+	_vn.append((xf.basis * n).normalized())
+	_vc.append(Color(c, maxi(mat, 0) / 255.0))
+	_vu.append(Vector2(u, w))
+	_vs.append(sway)
+	if _vp.size() < 3:
+		return
+	var s := _surface(mat)
+	# Godot 以顺时针为正面
+	var flip := (_vp[1] - _vp[0]).cross(_vp[2] - _vp[0]).dot(_vn[0]) > 0
+	for i: int in [0, 2, 1] if flip else [0, 1, 2]:
+		s.p.append(_vp[i])
+		s.n.append(_vn[i])
+		s.c.append(_vc[i])
+		s.u.append(_vu[i])
+		s.s.append(Vector2(_vs[i], 0))
+	_vp.clear()
+	_vn.clear()
+	_vc.clear()
+	_vu.clear()
+	_vs.clear()
+
+## 四个角各有法线的一块面，拆成 0 1 2、0 2 3 两个三角形，和逐个 v() 的结果一样
+func patch(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3, color: Color, mat: int) -> void:
+	var t := xf.basis
+	_patch(xf * a, xf * b, xf * c, xf * d, (t * na).normalized(), (t * nb).normalized(), (t * nc).normalized(), (t * nd).normalized(),
+		color, mat, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0.0)
+
+func _patch(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3,
+		color: Color, mat: int, ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2, sway: float) -> void:
+	var s := _surface(mat)
+	var p: PackedVector3Array = s.p
+	var n: PackedVector3Array = s.n
+	var u: PackedVector2Array = s.u
+	p.append(a)
+	n.append(na)
+	u.append(ua)
+	if (b - a).cross(c - a).dot(na) > 0:
+		p.append(c); p.append(b)
+		n.append(nc); n.append(nb)
+		u.append(uc); u.append(ub)
+	else:
+		p.append(b); p.append(c)
+		n.append(nb); n.append(nc)
+		u.append(ub); u.append(uc)
+	p.append(a)
+	n.append(na)
+	u.append(ua)
+	if (c - a).cross(d - a).dot(na) > 0:
+		p.append(d); p.append(c)
+		n.append(nd); n.append(nc)
+		u.append(ud); u.append(uc)
+	else:
+		p.append(c); p.append(d)
+		n.append(nc); n.append(nd)
+		u.append(uc); u.append(ud)
+	var tint := Color(color, maxi(mat, 0) / 255.0)
+	var colors: PackedColorArray = s.c
+	var sways: PackedVector2Array = s.s
+	var bend := Vector2(sway, 0)
+	for i in 6:
+		colors.append(tint)
+		sways.append(bend)
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, mat: int, color: Color, uv := PackedVector2Array(), sway := 0.0) -> void:
 	if n == Vector3.ZERO:
 		n = (b - a).cross(d - a).normalized()
+	var q := (xf.basis * n).normalized()
 	if uv.is_empty():
-		uv = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
-	var p := [a, b, c, d]
-	for j: int in [0, 1, 2, 0, 2, 3]:
-		v(p[j], n, color, mat, uv[j].x, uv[j].y, sway)
+		_patch(xf * a, xf * b, xf * c, xf * d, q, q, q, q, color, mat, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, sway)
+	else:
+		_patch(xf * a, xf * b, xf * c, xf * d, q, q, q, q, color, mat, uv[0], uv[1], uv[2], uv[3], sway)
 
 func glass(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
 	quad(a, b, c, d, n, -1, C.alu)
 
 ## 方块。faces 可以单独指定某一面：{px = [材质, 颜色]}，给 null 就不画那面。px/nx 东西，py/ny 上下，pz/nz 南北
 func box(x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, mat: int, c: Color, faces := {}) -> void:
+	if faces.is_empty():
+		quad(Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3.RIGHT, mat, c)
+		quad(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3.LEFT, mat, c)
+		quad(Vector3(x0, y1, z0), Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0), Vector3.UP, mat, c)
+		quad(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3.DOWN, mat, c)
+		quad(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x0, y1, z1), Vector3.BACK, mat, c)
+		quad(Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y0, z0), Vector3.FORWARD, mat, c)
+		return
 	for f in [
 			["px", Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x1, y0, z1), Vector3.RIGHT],
 			["nx", Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x0, y1, z0), Vector3.LEFT],
@@ -144,11 +210,11 @@ func tube(a: Vector3, b: Vector3, r0: float, r1: float, sides: int, mat: int, c:
 	var d := (b - a).normalized()
 	var u := (Vector3.RIGHT if absf(d.y) > 0.9 else Vector3.UP).cross(d).normalized()
 	var w := d.cross(u)
+	var n1 := u * cos(0.0) + w * sin(0.0)
 	for i in sides:
-		var n0 := u * cos(float(i) / sides * TAU) + w * sin(float(i) / sides * TAU)
-		var n1 := u * cos(float(i + 1) / sides * TAU) + w * sin(float(i + 1) / sides * TAU)
-		for k in [[a + n0 * r0, n0], [a + n1 * r0, n1], [b + n1 * r1, n1], [a + n0 * r0, n0], [b + n1 * r1, n1], [b + n0 * r1, n0]]:
-			v(k[0], k[1], c, mat)
+		var n0 := n1
+		n1 = u * cos(float(i + 1) / sides * TAU) + w * sin(float(i + 1) / sides * TAU)
+		patch(a + n0 * r0, a + n1 * r0, b + n1 * r1, b + n0 * r1, n0, n1, n1, n0, c, mat)
 		if capped:
 			var m := mat if cap_mat == -2 else cap_mat
 			var e := c if cap_color.a == 0 else cap_color
@@ -161,22 +227,24 @@ func path(pts: Array, r: float, sides: int, mat: int, c: Color) -> void:
 	for i in pts.size() - 1:
 		tube(pts[i], pts[i + 1], r, r, sides, mat, c)
 
-func _ell_point(o: Vector3, r: Vector3, a: float, b: float, amp: float) -> Array:
-	var n := Vector3(cos(b) * cos(a), sin(b), cos(b) * sin(a))
-	var k := 1 + amp * sin(n.x * 9 + n.y * 7 + 2) * sin(n.z * 8 + n.y * 5)
-	return [o + n * r * k, (n / r).normalized()]
-
 ## 椭球；amp 让表面凹凸不平
 func ell(o: Vector3, r: Vector3, sides: int, rings: int, mat: int, c: Color, amp := 0.0) -> void:
+	var t := xf.basis
+	var p := PackedVector3Array()
+	var q := PackedVector3Array()
+	for j in rings + 1:
+		var b := float(j) / rings * PI - PI / 2
+		for i in sides + 1:
+			var a := float(i) / sides * TAU
+			var n := Vector3(cos(b) * cos(a), sin(b), cos(b) * sin(a))
+			var k := 1 + amp * sin(n.x * 9 + n.y * 7 + 2) * sin(n.z * 8 + n.y * 5)
+			p.append(xf * (o + n * r * k))
+			q.append((t * (n / r).normalized()).normalized())
 	for j in rings:
 		for i in sides:
-			var a0 := float(i) / sides * TAU
-			var a1 := float(i + 1) / sides * TAU
-			var b0 := float(j) / rings * PI - PI / 2
-			var b1 := float(j + 1) / rings * PI - PI / 2
-			var p := [_ell_point(o, r, a0, b0, amp), _ell_point(o, r, a1, b0, amp), _ell_point(o, r, a1, b1, amp), _ell_point(o, r, a0, b1, amp)]
-			for k in [0, 1, 2, 0, 2, 3]:
-				v(p[k][0], p[k][1], c, mat)
+			var e := j * (sides + 1) + i
+			var f := e + sides + 1
+			_patch(p[e], p[e + 1], p[f + 1], p[f], q[e], q[e + 1], q[f + 1], q[f], c, mat, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0.0)
 
 ## 旋转体（缸、碗、瓶）。profile：[[半径, 高度], …] 从下往上
 func lathe(o: Vector3, profile: Array, sides: int, mat: int, c: Color) -> void:
@@ -193,8 +261,7 @@ func lathe(o: Vector3, profile: Array, sides: int, mat: int, c: Color) -> void:
 			for q in [[i, r0, y0], [i + 1, r0, y0], [i + 1, r1, y1], [i, r1, y1]]:
 				var t := float(q[0]) / sides * TAU
 				p.append([o + Vector3(cos(t) * q[1], q[2], sin(t) * q[1]), Vector3(cos(t) * (y1 - y0) / l, (r0 - r1) / l, sin(t) * (y1 - y0) / l)])
-			for k in [0, 1, 2, 0, 2, 3]:
-				v(p[k][0], p[k][1], c, mat)
+			patch(p[0][0], p[1][0], p[2][0], p[3][0], p[0][1], p[1][1], p[2][1], p[3][1], c, mat)
 
 ## 叶片，从 p 往 d 方向长：沿叶脉微微对折，叶尖下垂。cuts 是分段数，1 段给树叶，2 段给近处的菜
 func leaf(p: Vector3, d: Vector3, l: float, w: float, c: Color, sway := 0.4, cuts := 2) -> void:
