@@ -124,6 +124,30 @@ func rooms() -> void:
 			check(hits.is_empty(), "%s %d 开间，走动不穿墙、不穿家具 %s" % [kind, st.home.bays, hits.keys()])
 
 ## 上班出门、下楼、走远，再回家。你跟在后头
+## 你坐到家那层，楼下一直有人按：门得先开，让你下得去，再去接他
+func contested(home) -> void:
+	var lift: Lift = home.block.lift
+	var top: int = home.plan.home.floor - 1
+	for i in 60 * 60:   # 等家里人用完
+		if not lift.moving and lift.want < 0 and lift._door == 0.0: break
+		await physics_frame
+	if lift.stop == top: lift.call_to(0)
+	for i in 60 * 40:
+		if lift.stop != top and not lift.moving and lift.want < 0: break
+		await physics_frame
+	lift.call_to(top)
+	var opened := 0
+	var gone := false
+	for i in 60 * 60:
+		await physics_frame
+		if lift.stop == top and not lift.moving and lift._door >= 1.0: opened += 1
+		if lift.moving or lift.stop == top: lift.call_to(0)
+		if opened and lift.stop == 0 and not lift.moving:
+			gone = true
+			break
+	check(opened >= 60, "高层　楼下有人抢着按，到站照样先开门 %.1f 秒" % (opened / 60.0))
+	check(gone, "高层　开过门再下去接人")
+
 func commute(kind: String) -> void:
 	var st := pick(kind, func(q): return q.home.floor <= 6 and q.home.floor > (1 if kind in ["板楼","高层"] else 0) and Plan.shift(q, 0, world.day_night.date).x > 6.5 and Plan.shift(q, 0, world.day_night.date).y < 23)
 	st.born = world.day_night.date - int(14 * 365.25)
@@ -153,7 +177,9 @@ func commute(kind: String) -> void:
 	check(jump < .4, "%s　一路走着，没有凭空挪地方（一帧最多 %.2f 米）" % [kind, jump])
 	check(absf(home.to_global(Vector3(0, lowest, 0)).y - home.block.gate.global_position.y) < .35, "%s　走到楼外的地面" % kind)
 	check(used.has("门") and (kind != "高层" or used.has("梯")), "%s　开门%s" % [kind, "、坐电梯" if kind == "高层" else ""])
-	check(not home.get_node("家门").is_open, "%s　随手把家门带上了" % kind)
+	# 这会儿妈妈也许正好开门出去上班，那就不算爸爸没关
+	check(not home.get_node("家门").is_open or life.household.people.any(func(q): return q != dad and q.opened == "家门"), "%s　随手把家门带上了" % kind)
+	if kind == "高层": await contested(home)
 	# 快下班了
 	world.day_night.hour = t.y - .03
 	await frames(5)
