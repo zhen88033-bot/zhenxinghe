@@ -28,19 +28,9 @@ func house(at: Vector3,size: Vector3,data: Color,color: Color,hospital := false)
 	mi.multimesh = mm
 	cell.add_child(mi)
 	var groups := {}
+	cell.set_meta("source",["楼",t,data,mm,0,t,color])
 	near._facade(groups,t,data,cell)
-	hang(cell,groups)
-
-func hang(cell: Node3D,groups: Dictionary) -> void:
-	for key in groups:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = near.meshes[key]
-		mm.instance_count = groups[key].size()
-		for i in groups[key].size(): mm.set_instance_transform(i,groups[key][i])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		cell.add_child(mi)
+	near.hang(cell,groups)
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()

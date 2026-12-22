@@ -79,15 +79,7 @@ func setup(owner_life, what: String) -> void:
 	_lamp.distance_fade_enabled = true
 	_lamp.distance_fade_begin = 40
 	add_child(_lamp)
-	var sign_ := Label3D.new()
-	sign_.font = preload("res://资源/字体.tres")
-	sign_.text = trade[0]
-	sign_.font_size = 72
-	sign_.pixel_size = .0056
-	sign_.outline_size = 0
-	sign_.modulate = Color("fff4d6")
-	sign_.position = Vector3(0, 3.12, 1.62)
-	add_child(sign_)
+	preload("res://脚本/招牌.gd").new().mount(self, Transform3D(Basis.IDENTITY, Vector3(0, 2.83, 1.6)), trade[0], 4.2, .64)
 
 func _goods(s: Shaper) -> void:
 	var rng := RandomNumberGenerator.new()

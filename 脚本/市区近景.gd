@@ -8,8 +8,9 @@ const HIDDEN := 0.001
 const Parts := preload("res://脚本/楼房细部.gd")
 const Trees := preload("res://脚本/树木.gd")
 const Props := preload("res://脚本/街边造型.gd")
+const Signs := preload("res://脚本/招牌.gd")
 const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
-	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"竖灯箱":120.0}  # 小零件画到多远
+	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"侧挂·竖牌":120.0,"侧挂·圆牌":120.0,"侧挂·幌子":120.0,"侧挂·灯笼串":120.0}  # 小零件画到多远
 const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚"]  # 太细或太高，影子看不出来，不投
 const NAMES := ["兰州拉面","水果超市","烟酒茶行","五金建材","美发沙龙","手机维修","羊杂碎","文具图书","洗衣干洗","眼镜配镜","奶茶甜品","粮油副食",
 	"五谷杂粮","鲜花礼品","牛肉面馆","茶叶专卖","童装童鞋","打印复印","莜面大王","家常炒菜","窗帘布艺","宠物用品","早餐包子","熟食凉菜"]
@@ -27,6 +28,8 @@ var indexed := {}
 var live := {}
 var meshes := {}
 var parts := Parts.new()
+var signs := Signs.new()
+var _lit := -1        # 上次看店招该亮该灭是几点（一小时分二十份）
 var center := Vector2i.MAX
 var _hidden := {}     # 小格 -> [[批量, 第几个, 原来的位置], …]
 var _queue: Array[Vector2i] = []
@@ -39,9 +42,12 @@ var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden
 func warm() -> void:
 	interiors.warm()
 	interiors.arrays = _mass().surface_get_arrays(0)
-	var keys := SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔"]
+	var keys := signs.names()+SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔"]
 	for i in Parts.SHOPFRONTS: keys.append_array(["铺面%d" % i,"开铺%d" % i])
-	for key: String in keys: meshes[key] = parts.model(key)
+	for key: String in keys: meshes[key] = _model(key)
+	for name: String in Signs.FONTS: Signs.font(name).get_string_size("店")  # 头一次用系统字体要现找现读
+
+func _model(key: String) -> Mesh: return signs.model(key) if Signs.owns(key) else parts.model(key)
 
 func reset() -> void:
 	interiors.clear()
@@ -113,7 +119,27 @@ func _again(city: Node3D,q: Dictionary) -> void:
 		if live[c]: live[c].queue_free()
 		live[c] = _build(city,c)
 
+## 天黑以后，打了烊的店招牌上的字也跟着灭；底板的灯由 招牌.gdshader 按同一个钟点关
+func _switch() -> void:
+	var now := floori(interiors.hour*20)
+	if now==_lit: return
+	_lit = now
+	for node in live.values(): if node: _shade(node)
+
+func _shade(root: Node3D) -> void:
+	var dark: bool = interiors.hour<6.5 or interiors.hour>19.0
+	for q in root.get_meta("lettering",[]):
+		var off: bool = dark and not interiors.business(q[1],q[2],interiors.hour)
+		if off==q[3]: continue
+		q[3] = off
+		for l: Label3D in q[0]:
+			var ink: Color = l.modulate*(0.16 if off else 1/0.16)
+			ink.a = 1
+			l.modulate = ink
+			l.outline_modulate = ink
+
 func update(city: Node3D, pos: Vector3) -> void:
+	_switch()
 	var k := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
 	if pos.y > 180: k = Vector2i.MAX
 	if k == center:
@@ -259,23 +285,37 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])
 				mm.set_instance_transform(item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
+	hang(root,batches)
+	_shade(root)
+	interiors.revision += 1
+	return root
+
+## 攒好的零件一种一批挂上去。招牌这类每家底色不同的，颜色记在 root 的 tints 里，顺序和位置对得上
+func hang(root: Node3D,batches: Dictionary) -> void:
+	var tints: Dictionary = root.get_meta("tints",{})
 	for key in batches:
 		var list: Array = batches[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = tints.has(key)
 		mm.mesh = meshes[key]
 		mm.instance_count = list.size()
-		for i in list.size(): mm.set_instance_transform(i,list[i])
+		for i in list.size():
+			mm.set_instance_transform(i,list[i])
+			if tints.has(key): mm.set_instance_custom_data(i,tints[key][i])
 		var mi := MultiMeshInstance3D.new()
 		if SMALL.has(key):
 			mi.visibility_range_end = SMALL[key]
 			mi.visibility_range_end_margin = 8
-		if key in FLAT: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key in FLAT or Signs.owns(key) and not key.begins_with("侧挂"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.name = key
 		mi.multimesh = mm
 		root.add_child(mi)
-	interiors.revision += 1
-	return root
+
+func _sign(groups: Dictionary,root: Node3D,t: Transform3D,key: String,tint: Color) -> void:
+	if not root.has_meta("tints"): root.set_meta("tints",{})
+	root.get_meta("tints").get_or_add(key,[]).append(tint)
+	_part(groups,t,key,Vector3.ZERO)
 
 func _lamp() -> Mesh:
 	var s := Shaper.new()
@@ -288,7 +328,7 @@ func _lamp() -> Mesh:
 	return s.mesh()
 
 func _part(groups: Dictionary,t: Transform3D,key: String,p: Vector3,size := Vector3.ONE) -> void:
-	if not meshes.has(key): meshes[key] = parts.model(key)
+	if not meshes.has(key): meshes[key] = _model(key)
 	groups.get_or_add(key,[]).append(t*Transform3D(Basis.from_scale(size),p))
 
 # 零件按标准尺寸画，这里拉伸到实际的宽高
@@ -418,7 +458,7 @@ func _is_hospital(root: Node3D,t: Transform3D) -> bool:
 	var q: Dictionary = city.estates.nearest(p,["医院"],160.0)[1]
 	return not q.is_empty() and Geometry2D.is_point_in_polygon(p,q.poly)
 
-# 店招上的字、挑出来的竖灯箱、门口摆的东西。只有近处看得清，远了不画
+# 店招（样式见 招牌.gd）、墙上侧挂的牌子、门口摆的东西。只有近处看得清，远了不画
 func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := []) -> void:
 	var names: Array = NAMES
 	var city := root.get_parent() as City
@@ -439,12 +479,22 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float
 		var pool: Array = pools[trade] if pools[trade].size() else names
 		var title: String = pool[(seed_id+i/3)%pool.size()]
 		var x := (i+0.5)*w-w*cols/2
-		_word(root,face,title,Vector3(x,fh*0.825,0.31),0.0098,62)
+		var look := Signs.design(title,seed_id)
+		var tint := Color(look.board,((seed_id*73+(cols-1-i)*397)%1009)/1009.0)  # 几点亮灯跟着这家店几点开门
+		var tall := fh*0.27
+		var board := face*Transform3D(Basis.IDENTITY,Vector3(x,fh*0.69,0.28))
+		_sign(groups,root,board*Transform3D(Basis.from_scale(Vector3(w/Signs.W,tall/Signs.H,1)),Vector3.ZERO),Signs.key(look,title),tint)
+		var spot := signs.letter(root,board,title,look,w,tall)
+		var words: Array = spot[2]
+		if spot[1]>0: _sign(groups,root,board*Transform3D(Basis.from_scale(Vector3.ONE*spot[1]),spot[0]),"图标·"+look.icon,tint)
 		if i%2==seed_id%2:
-			_part(groups,face,"竖灯箱",Vector3(x+w*0.5,fh*1.32,0))
-			for side: float in [-1,1]:
-				var l := _word(root,face*Transform3D(Basis(Vector3.UP,side*PI/2),Vector3(x+w*0.5+side*0.1,fh*1.32,0.52)),"\n".join(title.left(4).split("")),Vector3.ZERO,0.0052,46)
-				l.line_spacing = -14
+			var hook := face*Transform3D(Basis.IDENTITY,Vector3(x+w*0.5,fh*1.32,0))
+			var kind := Signs.blade(look)
+			_sign(groups,root,hook,"侧挂·"+kind,tint)
+			words.append_array(signs.blade_text(root,hook,title,look))
+			if kind=="圆牌": for side: float in [-1,1]: _sign(groups,root,hook*Transform3D(Basis(Vector3.UP,side*PI/2),Vector3(side*0.055,0,0.54)),"图标·"+look.icon,tint)
+		if not root.has_meta("lettering"): root.set_meta("lettering",[])
+		root.get_meta("lettering").append([words,seed_id,cols-1-i,false])
 		var front := floori(_dice(seed_id+2,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
 		var door: float = Parts.DOORS[front]
 		if root.has_meta("source"):
