@@ -18,6 +18,7 @@ signal speed_changed(speed: float)  ## 滚轮调了飞行速度
 @export var center := Vector2(110, 85)  ## 活动范围的圆心，在村子中间
 
 const STEP := 0.42
+const BOOM_SLACK := 0.04  # 镜头收近时最多容许落后多少米
 var preferences := {}  # 与设置面板共享，单独加载角色时沿用原值
 ## 这几样由 设置.gd 调
 var invert_y := false
@@ -325,7 +326,16 @@ func _clear_distance(origin: Vector3, offset: Vector3) -> float:
 	_camera_probe.motion = Vector3.ZERO
 	if not space.intersect_shape(_camera_probe, 1).is_empty(): return 0.0
 	_camera_probe.motion = offset
-	return offset.length() * space.cast_motion(_camera_probe)[0]
+	var hit := space.cast_motion(_camera_probe)
+	var clear := hit[0]
+	# 引擎只二分 8 次，3 米多的臂长一格就有 1.3 厘米，婴儿爬得慢，镜头会一格一格地跳。
+	# 在碰上的地方前后再细扫一遍。要退一格再起扫：起点就贴着墙的话引擎会当没碰到。
+	if clear < 1.0:
+		var from := maxf(0.0, clear - (hit[1] - clear))
+		_camera_probe.transform.origin = origin + offset * from
+		_camera_probe.motion = offset * (hit[1] - from)
+		clear = from + (hit[1] - from) * space.cast_motion(_camera_probe)[0]
+	return offset.length() * clear
 
 # 镜头在人或车外面。天隼始终从机外看。
 func _outside() -> bool:
@@ -352,13 +362,18 @@ func _follow(dt: float, bob := 0.0) -> void:
 	var offset := b.y * 0.88 if riding else b.x * side
 	var start := eye() + _slip - Vector3.UP * _drop
 	var pivot := start
-	if not offset.is_zero_approx(): pivot += offset.normalized() * _clear_distance(start, offset)
+	# 支点离墙留 2 厘米，正好贴着墙会被当成卡在墙里，臂长一下归零
+	if not offset.is_zero_approx(): pivot += offset.normalized() * maxf(0.0, _clear_distance(start, offset) - 0.02)
 	var length: float = preferences.get("follow", 3.25)
 	if riding is SkyFalcon: length = preferences.get("sky_distance", 15)
 	elif riding is DawnJet: length = preferences.get("dawn_distance", 8)
 	elif riding: length = preferences.get("car_distance", 6)
 	var limit := _clear_distance(pivot, b.z * length)
-	_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10 * preferences.get("pullback", 100) / 100.0)))
+	if limit < _boom:
+		# 仰视时地面几毫米的起伏会放大成镜头前后弹，差一点点就缓着收；探测球半径比 BOOM_SLACK 大得多，不会穿墙。
+		_boom = minf(limit + BOOM_SLACK, lerpf(_boom, limit, 1.0 - exp(-dt * 10)))
+	else:
+		_boom = minf(limit, lerpf(_boom, length, 1.0 - exp(-dt * 10 * preferences.get("pullback", 100) / 100.0)))
 	cam.global_position = pivot + b.z * _boom
 	# 从准星线上与眼睛齐平的位置查找目标，镜头后退不改变交互距离。
 	ray.position.z = -_boom

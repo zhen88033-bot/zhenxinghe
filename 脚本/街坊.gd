@@ -225,6 +225,8 @@ func _crosswalk(flow) -> void:
 		var p := (a+b)*0.5
 		var dist := p.distance_squared_to(Vector2(plaza.x,plaza.z))
 		if dist >= best: continue
+		# 离红绿灯路口远一点，不和那边的斑马线挤在一起。
+		if not flow.cross.clear_of(p,70): continue
 		best = dist
 		divided = bool(flow.kinds[i]&8)
 		half = w/2
