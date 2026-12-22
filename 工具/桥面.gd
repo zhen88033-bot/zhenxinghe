@@ -354,11 +354,13 @@ func brim(a: Vector2, b: Vector2, out: Vector2, y: float, me: int) -> Array:
 	var way := (b-a).normalized()
 	for q: Array in [[a,-way],[b,way]]:
 		var side := []
-		for off: float in [0.4,foot_at[0]*0.35,foot_at[0]*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找
-			side = _fall(q[0]+out*off,q[1],y,me,onto,maxf(3.0,foot_at[0]))
-			if side:
-				side = [q[0]+out*(off if off>0.4 else 0.0)+q[1]*side[0],side[1]]
-				break
+		var least := INF
+		for off: float in [0.4,foot_at[0]*0.35,foot_at[0]*0.7]:  # 桥角外头不一定正对着邻路，往坡脚那边挪着找，挑最缓的
+			var f := _fall(q[0]+out*off,q[1],y,me,onto,maxf(3.0,foot_at[0]))
+			if f.is_empty() or f[1]/f[0]>=least: continue
+			least = f[1]/f[0]
+			side = [q[0]+out*(off if off>0.4 else 0.0)+q[1]*f[0],f[1]]
+			if least<=0.25: break
 		r.append(side)
 	return r
 
