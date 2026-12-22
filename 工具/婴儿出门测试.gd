@@ -100,7 +100,7 @@ func ride_home() -> void:
 	keys([])
 	check(world.where().distance_to(at) > .8, "路上往旁边探身，他就往那边走（%.1f 米）" % world.where().distance_to(at))
 	check(await wait_for(func(): return trip.car.aboard, 150), "接着走出医院，抱着上了车")
-	var t := Time.get_ticks_msec()
+	var left_at: float = world.day_night.date + world.day_night.hour / 24.0   # 出生的钟点是随机的，只看走了多久
 	var spin := 0.0
 	var got := false
 	for i in 60 * 700:   # 一路看着窗外，不打盹
@@ -113,7 +113,8 @@ func ride_home() -> void:
 		await watch()
 	keys([])
 	check(got, "一路开到家附近")
-	check(world.day_night.hour < 14, "路上的钟走得慢，到家还是白天（%.1f 点）" % world.day_night.hour)
+	var spent: float = (world.day_night.date + world.day_night.hour / 24.0 - left_at) * 24.0
+	check(spent < 2, "路上的钟走得慢，一路用了 %.1f 个钟头" % spent)
 	check(await wait_for(func(): return nurse.in_crib() and nurse.who == null, 400), "下车、上楼、放进摇篮")
 	check(dark < .01, "从产房到摇篮一次没黑过屏（最黑 %.2f）" % dark)
 	check(leap < .8, "睁着眼时没有跳过（一帧最多 %.2f 米）" % leap)

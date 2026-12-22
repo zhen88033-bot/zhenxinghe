@@ -59,20 +59,29 @@ static func place_square(city: City) -> void:
 	for n in city.get_children():
 		if n.name=="进城的地方" or n.name.begins_with("广场"):
 			n.transform = shift * n.transform
+			if n is DriveVehicle: n.position += target.basis*Vector3(24,0,0)  # 车队停到中轴东边，不压玻璃采光带
 	plaza.transform = target
+	# 烘焙的旧广场只留位置，模样由 脚本/新华广场.gd 照实景重搭
+	(plaza as MeshInstance3D).mesh = null
+	for n in plaza.get_children(): n.free()
+	(city.get_node("进城的地方") as Node3D).transform = target.translated_local(Vector3(0,0.25,35))
+	# 占着广场的写字楼和它的车场不再摆。要赶在 小区.gd 按序号记下这些地方之前
+	city.places = city.places.filter(func(p: Dictionary) -> bool:
+		var q := target.affine_inverse()*Vector3(p.x,0,p.z)
+		return absf(q.x-5)>95 or absf(q.z-9)>141)
+	var real := preload("res://脚本/新华广场.gd").new()  # 先占个位置，商铺和地铁要接它；_square 里才搭
+	real.transform = target
+	city.add_child(real)
 	city.get_node("地名/新华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
-	_clear(-71,170,84,112,0.36)
-	_begin("广场铺装",-71,170,0.36)
-	s.solid_box(-127,-0.05,-113,-82,0.14,113,Shaper.SLAB,Color("b3aa9d"))  # 新华里楼前
-	for side in [-1,1]:
-		s.at(0,0,side*86)
-		s.solid_box(-82,-0.05,-24,82,0.14,24,Shaper.SLAB,Color("ada59a"))
-		for x in [-65,-43,43,65]:
-			s.box(x-8,0.14,-18,x+8,0.18,18,Shaper.PLAIN,Color("647849"))
-		s.pop()
-	_finish()
+	# 新华里从广场里挪到西边路对面，给西侧绿地腾出地方；烘焙的位置见 工具/城区规划.gd 的 _square_side
+	var frame := Transform3D(Basis(Vector3.UP,0.36),Vector3(-71,0,170))
+	city.shift_building(frame*Vector3(-91,0,-14),frame.basis*Vector3(-29,0,0))
+	for q in [[5.5,9.5,95.5,140.5],[-98,-9,12,51],[4,-196,60,38]]:
+		var at := frame*Vector3(q[0],0,q[1])
+		_clear(at.x,at.z,q[2],q[3],0.36)
+	city.get_node("新华广场实景").build()
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	group = Node3D.new()

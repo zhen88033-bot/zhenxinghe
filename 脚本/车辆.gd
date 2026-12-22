@@ -11,7 +11,7 @@ extends CharacterBody3D
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4
-const CROWD_MASK := 1 << 6  ## 街上的车和行人：挡人挡车，不挡镜头
+const CROWD_MASK := 1 << 6  ## 街上的车、行人和路边物件：挡人挡车，不挡镜头
 const MAX_SUSPENSION_GAP := 0.04
 const MAX_DOWNHILL_GRADE := 0.5
 var front: float

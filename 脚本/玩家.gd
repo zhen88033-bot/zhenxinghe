@@ -101,6 +101,7 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _bob := 0.0
 var _cam_y := 0.0
+var shop_seated := false
 var _drop := 0.0  # 上台阶后镜头平滑跟上
 var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
 var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
@@ -394,7 +395,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	var weak := not life.can_run() and not riding and not flying
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
-		cam.position = Vector3(0, _cam_y + bob * bob_scale - _drop + breath, 0) + _slip
+		cam.position = Vector3(0, _cam_y - (0.36 if shop_seated else 0.0) + bob * bob_scale - _drop + breath, 0) + _slip
 		if baby: baby.hide()
 		_avatar.visible = not baby and (carry or weak)
 		if _avatar.visible:
@@ -406,7 +407,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	var b := cam.global_basis
 	var side: float = [0.52, -0.52, 0.0][preferences.get("shoulder", 0)]
 	var offset := b.y * 0.88 if riding else b.x * side
-	var start := eye() + _slip - Vector3.UP * _drop
+	var start := eye() + _slip - Vector3.UP * (_drop + (0.36 if shop_seated else 0.0))
 	var pivot := start
 	# 支点离墙留 2 厘米，正好贴着墙会被当成卡在墙里，臂长一下归零
 	if not offset.is_zero_approx(): pivot += offset.normalized() * maxf(0.0, _clear_distance(start, offset) - 0.02)
@@ -452,6 +453,10 @@ func _follow(dt: float, bob := 0.0) -> void:
 			else: baby.walk(_bob*2,weight)
 		return
 	if _avatar.visible:
+		if shop_seated:
+			_avatar.position = Vector3.DOWN*0.36
+			_avatar.sit(_yaw)
+			return
 		_avatar.position = Vector3.ZERO
 		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
 		_avatar.pose(_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
