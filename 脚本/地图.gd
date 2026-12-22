@@ -283,8 +283,10 @@ func _input(e: InputEvent) -> void:
 	if not expanded: return
 	if e is InputEventKey:
 		if e.pressed and not e.echo:
-			if e.physical_keycode in [KEY_N, KEY_ESCAPE]: closed.emit()
-			elif e.physical_keycode == KEY_P:
+			# 按键在这里就截住了，轮不到设置去翻译备用键，得自己认
+			var code: Key = travel.player.secondary_keys.get(e.physical_keycode, e.physical_keycode)
+			if code in [KEY_N, KEY_ESCAPE]: closed.emit()
+			elif code == KEY_P:
 				if seeking_pillow(): clear()
 				else: _action("星河枕")
 		get_viewport().set_input_as_handled()
