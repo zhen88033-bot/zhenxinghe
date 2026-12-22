@@ -60,6 +60,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
 	sign_text(room,Vector3(0,3.16,5.2),title,0.007)
+	_front(room,tint,h)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
 		if action == "上楼":
@@ -107,6 +108,73 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D) -> void:
 			tire.rotation.z = PI/2
 			tire.visibility_range_end = 100
 			room.add_child(tire)
+
+# 店面外观：招牌边框、檐口、橱窗分格、弧面布篷、壁灯、花箱、屋顶设备。正面在 z=5，朝 +Z
+func _front(room: StaticBody3D,tint: String,h: float) -> void:
+	var s := Shaper.new(absi(hash(tint)))
+	var trim := Color("ded5c6")
+	var dark := Color(INK)
+	var gold := Color("e9c983")
+	for q in [[0.1,0.22,0.1],[0.22,0.36,0.2],[0.36,0.54,0.32]]:
+		s.box(-5.6-q[2],h+q[0],-5.25-q[2],5.6+q[2],h+q[1],5.25+q[2],Shaper.CONCRETE,trim)
+	for q in [[-5.6,-5.25,5.6,-5.05],[-5.6,5.05,5.6,5.25],[-5.6,-5.05,-5.4,5.05],[5.4,-5.05,5.6,5.05]]:
+		s.box(q[0],h+0.54,q[1],q[2],h+1.0,q[3],Shaper.CONCRETE,Color(CREAM))
+		s.box(q[0]-0.05,h+1.0,q[1]-0.05,q[2]+0.05,h+1.07,q[3]+0.05,Shaper.METAL,dark)
+	for y: float in [2.76,h-0.14]: s.box(-5.5,y,5.13,5.5,y+0.08,5.26,Shaper.GLOSS,gold)
+	for x: float in [-5.5,5.42]: s.box(x,2.76,5.13,x+0.08,h-0.06,5.26,Shaper.GLOSS,gold)
+	for x: float in [-3.6,0,3.6]:
+		s.path([Vector3(x,h-0.03,5.2),Vector3(x,h+0.12,5.62),Vector3(x,h+0.08,5.86),Vector3(x,h,5.94)],0.018,8,Shaper.METAL,dark)
+		s.tube(Vector3(x,h+0.02,5.93),Vector3(x,h-0.13,5.82),0.045,0.12,14,Shaper.METAL,dark,true,Shaper.PLAIN,Color("fff3d6"))
+	for side: float in [-1,1]:
+		var a := minf(side*1.5,side*5.4)
+		for i in 5:
+			var x := side*(1.62+i*0.93)
+			s.box(x-0.025,0.92,5.08,x+0.025,2.66,5.15,Shaper.GLOSS,dark)
+		s.box(a,0.88,5.08,a+3.9,0.96,5.28,Shaper.WOOD,Color(OAK))
+		s.box(a,2.12,5.08,a+3.9,2.16,5.14,Shaper.GLOSS,dark)
+		for i in 4:  # 木裙板上的线脚
+			var x := a+0.12+i*0.96
+			for q in [[x,0.14,x+0.78,0.19],[x,0.73,x+0.78,0.78],[x,0.19,x+0.05,0.73],[x+0.73,0.19,x+0.78,0.73]]:
+				s.box(q[0],q[1],5.18,q[2],q[3],5.215,Shaper.WOOD,Color(OAK).lightened(0.15))
+		_awning(s,a,a+3.9,Color(tint))
+		for x: float in [a+0.03,a+3.87]:
+			s.tube(Vector3(x,2.14,5.1),Vector3(x,2.16,6.08),0.018,0.018,8,Shaper.METAL,dark)
+		# 侧墙：壁柱、勒脚、落水管
+		for i in 4:
+			var z := -4.9+i*3.25
+			s.box(side*5.6-0.08,0,z-0.16,side*5.6+0.08,h+0.1,z+0.16,Shaper.CONCRETE,trim)
+		s.box(side*5.6-0.07,0,-5.1,side*5.6+0.07,0.5,5.0,Shaper.CONCRETE,Color("9c978c"))
+		s.tube(Vector3(side*5.66,0.1,-3.6),Vector3(side*5.66,h+0.2,-3.6),0.055,0.055,10,Shaper.PLAIN,Color("b9b8b0"))
+		box(room,Vector3(side*2.2,0.21,5.5),Vector3(1.0,0.42,0.42),"8f6a4c",true)
+		for i in 60:  # 花箱里的矮灌木
+			var o := Vector3(side*2.2+s.rnd(-0.42,0.42),0.42+s.rnd(0,0.28),5.5+s.rnd(-0.15,0.15))
+			var dir := Vector3(s.rnd(-1,1),s.rnd(0.2,1),s.rnd(-1,1))
+			for k in 3: s.leaf(o,dir.rotated(Vector3.UP,k*2.1),s.rnd(0.1,0.18),0.07,s.vary(Shaper.C.leaf,0.3),0.15,1)
+	var props := preload("res://脚本/街边造型.gd").new()
+	for x: float in [-3.2,-1.6]: props._outdoor_unit(s,Vector3(x,h+0.1,-2))
+	s.tube(Vector3(3,h,-2),Vector3(3,h+1.2,-2),0.2,0.2,14,Shaper.CHROME,Shaper.C.alu)
+	s.lathe(Vector3(3,h+1.2,-2),[[0.21,0],[0.38,0.07],[0.38,0.16],[0.01,0.4]],14,Shaper.CHROME,Shaper.C.alu)
+	var mi := MeshInstance3D.new()
+	mi.name = "店面"
+	mi.mesh = s.mesh()
+	mi.visibility_range_end = 220
+	room.add_child(mi)
+
+# 弧面布篷，前沿是一片片圆边
+func _awning(s: Shaper,x0: float,x1: float,color: Color) -> void:
+	for j in 10:
+		var a := lerpf(x0,x1,j/10.0)*Vector3.RIGHT
+		var b := lerpf(x0,x1,(j+1)/10.0)*Vector3.RIGHT
+		var cloth := Color(CREAM) if j%2 else color
+		for m in 6:
+			var u := Vector3(0,cos(m*PI/12),sin(m*PI/12))
+			var v := Vector3(0,cos((m+1)*PI/12),sin((m+1)*PI/12))
+			var p := Vector3(0,2.16,5.2)+u*Vector3(0,0.48,0.9)
+			var q := Vector3(0,2.16,5.2)+v*Vector3(0,0.48,0.9)
+			s.patch(p+a,p+b,q+b,q+a,u,u,v,v,cloth,Shaper.CLOTH)
+			var c := a.lerp(b,m/6.0)
+			var d := a.lerp(b,(m+1)/6.0)
+			s.quad(c+Vector3(0,2.16,6.1),d+Vector3(0,2.16,6.1),d+Vector3(0,2.06-0.06*sin((m+1)*PI/6),6.11),c+Vector3(0,2.06-0.06*sin(m*PI/6),6.11),Vector3.BACK,Shaper.CLOTH,cloth)
 
 func counter(root: Node3D,at: Vector3,action: String,tint: String,street: Node3D) -> void:
 	var desk := Counter.new()

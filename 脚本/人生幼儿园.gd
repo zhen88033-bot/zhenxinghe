@@ -107,6 +107,8 @@ func refresh() -> void:
 		_clear()
 		_built_for = key
 	if is_instance_valid(home) and (not on or home.get_parent() != life.world.birth_home):
+		if is_instance_valid(life.household) and home.get_parent() == life.world.birth_home:
+			life.household.set_escort(-1)
 		home.queue_free()
 		home = null
 	if on and life.world.birth_home and not is_instance_valid(home):

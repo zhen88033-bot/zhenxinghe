@@ -46,4 +46,3 @@ func here() -> Vector3:
 func reward(skill: String, amount := .25) -> void:
 	var skills: Dictionary = kg.story().skills
 	skills[skill] = minf(100,skills[skill]+amount)
-

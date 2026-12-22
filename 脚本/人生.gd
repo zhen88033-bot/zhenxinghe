@@ -5,6 +5,7 @@ const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Place := preload("res://脚本/落户.gd")
 const Survival := preload("res://脚本/生存.gd")
+const Household := preload("res://脚本/家人.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Classroom := preload("res://脚本/人生课堂.gd")
@@ -39,7 +40,8 @@ var classroom: Node3D:
 		for c in classrooms:
 			if c.enabled: return c
 		return classrooms[0]
-var family: Array = []  # [爸爸, 妈妈] 的 Actor
+var family: Array = []  # [爸爸, 妈妈, 爷爷, 奶奶] 的 Actor，不在身边的藏着
+var household: Household  # 他们各自过日子
 var _base := {}
 var _origin := Vector2.ZERO
 var _sign_t := 0.0
@@ -150,6 +152,7 @@ func _residence(on: bool) -> void:
 	if old:
 		if home_scenes.get_parent() == old: old.remove_child(home_scenes)
 		family.clear()
+		household = null
 		old.close()
 		world.city.remove_child(old)
 		old.queue_free()
@@ -187,6 +190,7 @@ func _restored() -> void:
 	if s.memories.is_empty(): return
 	_apply_age()
 	_place_family()
+	household.refresh()
 	_refresh_rooms()
 	if not s.alive: _show_review.call_deferred()
 
@@ -244,24 +248,19 @@ func _make_person(coat: Color, hair: Color, girl: bool, pants := Color("39404f")
 
 func _place_family() -> void:
 	var room := world.birth_home
-	var elders := not Story.at_home(s,0) and not Story.at_home(s,1) and years()<3
 	if family.is_empty():
 		var looks := [[Color("4b5a6e"), Color("2b2326"), false], [Color("b0565a"), Color("3a2722"), true]]
-		for i in (4 if elders else 2):
+		for i in 4:
 			var look: Array = looks[i%2]
 			var p := _make_person(look[0], Color("aaa09a") if i>=2 else look[1], look[2])
 			room.add_child(p)
-			p.position = [Vector3(-.68,.02,1.7), Vector3(.68,.02,1.9)][i%2]
-			p.pose(PI * (1.09 if i%2 == 0 else .91), 0, 0, false, false)
 			Spot.make(p, Vector3.ZERO, Vector3(0.6, 1.8, 0.6), "", _talk.bind(i))
 			family.append(p)
+		household = Household.new()
+		room.add_child(household)
+		household.setup(self, room, family)
+	else: household.recheck()
 	for i in family.size():
-		var alive: bool = active() and s.alive and (elders if i>=2 else Story.at_home(s,i))
-		family[i].visible = alive
-		var spot: StaticBody3D = family[i].get_child(-1)
-		spot.label = "和%s说话" % ["爸爸","妈妈","爷爷","奶奶"][i]
-		if years()<3: spot.label += " · "+childhood.next_scene()
-		spot.collision_layer = 2 if alive else 0
 		family[i].scale = Vector3.ONE * (1.0 if years() < 50 else 0.97)
 
 ## 和爸妈说话：按年龄、成绩、身体说不同的话
@@ -273,6 +272,7 @@ func _talk(i: int) -> void:
 	if a < 3:
 		childhood.begin(who)
 		return
+	household.attend(i)
 	# 拿成绩给爸妈看：期末成绩单、刚查到的中考分
 	var result: Dictionary = s.get("result", {})
 	if result.get("kind", "") == "期末" and not result.get("seen", true) and day.date - int(result.day) <= 20:
@@ -305,6 +305,13 @@ func _talk(i: int) -> void:
 			s.rebel = maxf(0, r - 3)
 			player.life.change(5, 1)
 			hud.say("%s　你嘟囔了一句「知道了」，心里其实软了一点" % nag, 5)
+		return
+	# 平常说话，一半时候说的是他自己手上的事
+	var own := household.line(i)
+	var asleep := household.doing(i) == "睡觉"
+	if own and (asleep or s.injury == "" and s.pending == "" and rng.randf() < 0.6):
+		player.life.change(5, 1 if asleep else 3)
+		hud.say(own, 4)
 		return
 	if s.injury != "": line = "%s：好好歇着，%s快点好起来" % [who, s.injury]
 	elif s.pending != "": line = "%s：这条路你自己想清楚，我们都支持你" % who

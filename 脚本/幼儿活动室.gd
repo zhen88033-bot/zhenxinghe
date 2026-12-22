@@ -280,4 +280,3 @@ func tick(dt: float) -> void:
 		a.head.rotation.x = .11*cos(phase)
 		if kg.activity in ["早饭","午饭","画画"]:
 			a.reach(1,Vector3(.17,1.13+.23*sin(phase*3),-.32))
-

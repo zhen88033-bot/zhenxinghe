@@ -128,11 +128,7 @@ func journey(to: String) -> void:
 	trail.clear()
 	talk_spot.collision_layer = 2 if companion.visible else 0
 	ride_spot.collision_layer = talk_spot.collision_layer
-	for i in life.family.size():
-		var a = life.family[i]
-		if ["爸爸","妈妈","爷爷","奶奶"][i]!=kg.carer(): continue
-		a.visible = to==""
-		a.get_child(-1).collision_layer = 2 if a.visible else 0
+	life.household.set_escort(life.household.NAMES.find(kg.carer()) if companion.visible else -1)
 	if to=="": return
 	companion.global_position = life.player.global_position+life.player.cam.global_basis.x*.83
 	if to=="出生的家" and is_instance_valid(kg.guardian): companion.global_position = kg.guardian.global_position
@@ -230,16 +226,10 @@ func _process(dt: float) -> void:
 		ate = false
 		for b in books: b.show()
 		for b in wake_items: b.collision_layer = 2
-	dinner.visible = life.day.hour>=17 and not ate
+	dinner.visible = life.day.hour>=life.household.Plan.supper_at(kg.story(),day,kg.leave_day==day) and not ate
 	plate.collision_layer = 2 if dinner.visible else 0
-	if dinner.visible:
-		for a in life.family:
-			if a.visible:
-				a.pose(kg._yaw_to(a.position,dinner.position),0,0,false,false)
-				a.reach(0,Vector3(-.14,1.12+.26*sin(clock*3+a.position.x),-.32))
 	if watched:
 		bunny.position.z = 2.1+.18*sin(clock*2)
 		bunny.position.y = .73+.08*absf(sin(clock*6))
 	if dreaming:
 		for row in stars: row[0].position.y = 1+.15*sin(clock*2+row[0].position.x)
-

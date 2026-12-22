@@ -195,4 +195,3 @@ func tick(dt: float) -> void:
 			if ball.position.distance_to(first.position)<.54 and speed.x>0: speed.x *= -.7
 			if ball.position.x>31.5 and absf(ball.position.z-5.4)<1.4: finish("进球了！")
 			elif ball.position.z<2 or ball.position.z>7.8 or ball.position.x>33 or ball.position.x<20: finish("出界，回到开球点。",false)
-

@@ -217,4 +217,3 @@ func tick() -> void:
 	if life.player.target==sheet and Input.is_physical_key_pressed(KEY_E) and not life.opened:
 		draw_point()
 	else: previous.x = -1
-

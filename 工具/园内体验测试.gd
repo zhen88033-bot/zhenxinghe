@@ -65,6 +65,8 @@ func run() -> void:
 	life.kinder.home.go()
 	await frames(3)
 	check(life.kinder.home.companion.visible and not p.locked,"家长在身边送上学")
+	var escort: int = life.household.escort
+	check(escort>=0 and not life.family[escort].visible,"送园途中家里没有重复的家长")
 	life.kinder.home.ride()
 	await frames(160)
 	var kg: Node3D = life.kinder
@@ -186,6 +188,7 @@ func run() -> void:
 	kg.home.talk()
 	kg.home.ride()
 	await frames(180)
+	check(life.household.escort == -1,"接回家后恢复家人作息")
 	check(life.at_home() and not kg.holding,"与家长交接回家")
 	kg.home.wash()
 	kg.home.dress(1)

@@ -50,6 +50,9 @@ func begin(parent := "") -> void:
 		start_at = life.player.global_position
 	var names := carers()
 	who = parent if parent in names else names.back()
+	# 没指名就找在屋里的那个
+	var here: Array[String] = life.household.at_home_names()
+	if parent == "" and not here.is_empty() and who not in here: who = here.back()
 	life.page = "童年"
 	steps = 0
 	switch_to(next_scene())

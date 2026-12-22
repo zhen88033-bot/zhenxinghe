@@ -15,6 +15,15 @@ func _initialize() -> void:
 	OS.set_environment("DREAM_TEST", "1")
 	run.call_deferred()
 
+## 爸妈各过各的，白天多半在上班：等到晚上，找个在家的
+func parent_home() -> int:
+	for hour: float in [20.5, 21.3, 7.0]:
+		ui.day_night.hour = hour
+		await frames(5)
+		for i in 2:
+			if life.family[i].visible: return i
+	return 0
+
 func check(value: bool, label: String) -> void:
 	print(("通过  " if value else "失败  ") + label)
 	if not value:
@@ -284,7 +293,7 @@ func junior_scenes(room: Node3D) -> void:
 		await physics_frame
 	await frames(10)
 	check(life.at_home() and life.home_scenes.visible, "回到家，床尾摆着书桌")
-	var who := 1 if life.family[1].visible else 0
+	var who := await parent_home()
 	life._talk(who)
 	check(s.result.seen and life.home_scenes._gesture != "", "把成绩单递给爸妈，爸妈有反应")
 	await frames(200)
@@ -311,6 +320,7 @@ func junior_scenes(room: Node3D) -> void:
 	await frames(200)
 	s.rebel = 50.0
 	s.injury = ""
+	who = await parent_home()
 	life._talk(who)
 	check(life.home_scenes._gesture == "数落" and s.rebel < 50, "叛逆期，说两句爸妈就数落起来")
 	await frames(200)
@@ -330,6 +340,7 @@ func junior_scenes(room: Node3D) -> void:
 	check(s.zk_seen and life.home_scenes.screen.text.contains("603"), "一科一科查到总分 603")
 	life.handle(_key(KEY_E))
 	check(not p.locked and life.home_scenes.busy == "", "查完起身，自己走开")
+	who = await parent_home()
 	life._talk(who)
 	check(s.result.told and life.home_scenes._gesture == "欢呼", "告诉爸妈考了 603，爸妈举起手来")
 	await frames(200)
