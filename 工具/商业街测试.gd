@@ -50,6 +50,26 @@ func run() -> void:
 	p.global_position = travel.city.get_node("进城的地方").global_position
 	for i in 5: await physics_frame
 	check(s.rooms.size()==12,"12 店")
+	check(s.sites.entries.size()==9,"六间沿街底商和三间商场铺位")
+	for title in s.sites.entries:
+		var front: Vector3 = s.to_global(s.sites.entries[title])
+		var venue: Node3D = s.rooms[title]
+		travel.city.follow(front)
+		p.global_position=front+Vector3.UP*.06
+		p.velocity=Vector3.ZERO
+		for i in 4: await physics_frame
+		check(s.daily.atlas.places[title].distance_to(s.daily.atlas.flat(front+travel.origin()))<.1,"地图入口 "+title)
+		var path := venue.to_global(Vector3(0,0,3))-front
+		check(not p.test_move(p.global_transform.translated(Vector3.UP*.1),path),"人行道至店内被挡 "+title)
+		p.look_to(venue.global_rotation.y,0)
+		p.touch_keys[KEY_W]=1.0
+		for step in 330:
+			await physics_frame
+			if venue.to_local(p.global_position).z<4.1: break
+		p.touch_keys.clear()
+		check(venue.to_local(p.global_position).z<4.1,"从街上步行穿过入口 "+title)
+		var indoor := travel.city.to_local(venue.global_position)
+		check(travel.city.outside(indoor).is_equal_approx(indoor),"读档仍在店内 "+title)
 	for room: Node3D in s.rooms.values():
 		p.global_position = room.to_global(Vector3(0,0.1,6))
 		p.look_to(room.global_rotation.y,0)

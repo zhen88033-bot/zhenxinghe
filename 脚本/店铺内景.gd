@@ -62,7 +62,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
 	if title == "商场":  # 门脸高，招牌做成立体大字
-		var word := preload("res://脚本/楼房细部.gd").letters("新 华 商 场",1.25,Color("fff0cf"),500)
+		var word := preload("res://脚本/楼房细部.gd").letters("百 货 · 扶 梯",.82,Color("fff0cf"),500)
 		word.position = Vector3(0,5.0,5.3)
 		room.add_child(word)
 	else: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
@@ -167,7 +167,7 @@ func _front(room: StaticBody3D,tint: String,h: float,solo: bool) -> void:
 	mi.visibility_range_end = 220
 	room.add_child(mi)
 
-## 新华里：一排门脸顶上的过梁和两头、背后的墙，楼上的住宅压在它上面。at 是这排店的正中，朝 +X
+## 新华里：步廊顶上的过梁和两头、背后的墙，楼上的住宅压在它上面。at 是这排店的正中，朝 +X
 func row(street: Node3D,at: Vector3,length: float) -> void:
 	var s := Shaper.new(11)
 	var l := length/2

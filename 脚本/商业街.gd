@@ -1,6 +1,6 @@
 extends Node3D
 ## 广场局部坐标。每间店以地面中心为原点，入口朝 +Z，随市区一起换原点。
-## 广场西边一排：新华里（九间门脸，楼上住人，楼体由 工具/城区规划.gd 的 _square_side 烘焙）、独栋的商场、临新华大街的加油站和汽修店。
+## 按市区地块布置临街底商和新华商场，新华里保留车站与住宅。
 const Rooms := preload("res://脚本/店铺内景.gd")
 const STORES := {
 	"便利店":["13756b","零食","饮料","洗漱包"],
@@ -93,6 +93,7 @@ var shopping := preload("res://脚本/店内购物.gd").new()
 var decor: Node3D
 var goods: Node3D
 var builder := Rooms.new()
+var sites := preload("res://脚本/店铺选址.gd").new()
 
 func setup(panel,metro) -> void:
 	name = "新华商业街"
@@ -106,22 +107,28 @@ func setup(panel,metro) -> void:
 	services["美食街"] = ids["商场"]
 	var city := daily.world.city
 	transform = city.get_node("地标/新华广场").transform.translated_local(Vector3.UP * 0.16)
-	var i := 0
+	sites.place(city,self)
 	for title in STORES:
 		var room := StaticBody3D.new()
 		room.name = title
 		add_child(room)
-		var solo: bool = title in ["商场","加油站","汽修店"]
-		if title=="商场": room.position = Vector3(-91,0,75)
-		elif solo: room.position = Vector3(-93 if title=="汽修店" else -110,0,-84)
+		var solo: bool = title=="加油站"
+		if sites.locations.has(title):
+			room.transform=sites.locations[title]
+		elif solo:
+			room.position = Vector3(-110,0,-84)
+			room.rotation.y = PI
+		elif title in ["火车站","小区住宅"]:
+			room.position = Vector3(-91,0,-58 if title=="火车站" else -47)
+			room.rotation.y = PI/2
 		else:
-			room.position = Vector3(-91,0,30-i*11)
-			i += 1
-		room.rotation.y = PI if title in ["加油站","汽修店"] else PI/2
+			push_error("未找到门店 "+title)
+			return
 		rooms[title] = room
 		builder.build(room,title,STORES[title],self,solo)
 		if ids.has(title): fronts[ids[title]] = builder.storefront(room,Economy.schedule(catalog(title)))
-		daily.atlas.places[title] = daily.atlas.flat(room.to_global(Vector3(0,0,6)))
+		var entrance: Vector3 = sites.entries.get(title,room.transform*Vector3(0,0,6))
+		daily.atlas.places[title] = daily.atlas.flat(to_global(entrance))
 	builder.row(self,Vector3(-91,0,-14),101)
 	builder.forecourt(rooms["加油站"])
 	east = metro.gates["呼和浩特东站"]

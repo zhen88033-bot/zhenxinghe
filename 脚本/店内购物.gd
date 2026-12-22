@@ -146,6 +146,7 @@ func hint(node: Node) -> String:
 	var id: String = node.id
 	if not present(id): return "店员不在岗"
 	if a=="推车": return "归还推车和商品" if street.pushing else "推购物车"
+	if a=="店员" and id==store_id and picked: a="收银"
 	if a=="店员":
 		var name_tag: String = staff[id].title
 		if id=="x04" and not p.life.held.has("买药"): return name_tag+" · 说说哪里不舒服"
@@ -180,6 +181,7 @@ func interact(node: Node) -> String:
 	var id: String = node.id
 	if not present(id): return "店员不在岗，暂时无法办理"
 	if not p.life.data.enabled: return "按 I 开启生存玩法"
+	if a=="店员" and id==store_id and picked: return checkout(id)
 	if a=="店员":
 		if id=="x03" and seat!="": return dine()
 		if id=="x04" and not p.life.held.has("买药"): return pharmacy()
