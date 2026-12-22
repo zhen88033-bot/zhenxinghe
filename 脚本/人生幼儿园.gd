@@ -212,7 +212,7 @@ func _build() -> void:
 	for row in [["数学","林老师","287d78"],["语文","苏老师","ce8037"],["体育","高老师","346ab4"]]:
 		staff[row[0]] = adult(row[2],row[0] != "体育")
 		staff[row[0]].set_meta("名字",row[1])
-	guardian = adult("b0565a" if carer()=="妈妈" else "4b5a6e",carer()!="爸爸")
+	guardian = kin()
 	hand = Spot.make(guardian,Vector3.ZERO,Vector3(.7,1.8,.7),"",meet)
 	for i in kids.size(): escorts.append(adult(["745679","477986","bc7848"][i%3],i%2==0))
 	room = preload("res://脚本/幼儿活动室.gd").new()
@@ -221,6 +221,15 @@ func _build() -> void:
 		add_child(node)
 		node.setup(self)
 	activity = ""
+
+## 来接送的家长，和家里的是同一个人
+func kin() -> Actor:
+	var a := Actor.new()
+	a.look = preload("res://脚本/父母造型.gd").of(story(), life.household.NAMES.find(carer()), life.years())
+	a.scale = Vector3.ONE * a.look.height
+	add_child(a)
+	a.hide()
+	return a
 
 func adult(color: String, hair: bool) -> Actor:
 	var a := Actor.new()

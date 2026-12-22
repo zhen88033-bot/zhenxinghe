@@ -78,7 +78,7 @@ func setup(g) -> void:
 		star.modulate = Color("ffde69")
 		stars.append([star,item(self,star.position,Vector3.ONE*.46,"拾起今天的梦",collect.bind(i))])
 	starry(false)
-	companion = kg.adult("b0565a" if kg.carer()=="妈妈" else "4b5a6e",kg.carer()!="爸爸")
+	companion = kg.kin()
 	companion.reparent(self,false)
 	talk_spot = item(companion,Vector3(0,.96,0),Vector3(.53,1.78,.55),"和"+kg.carer()+"聊聊天",talk)
 	box(companion,Vector3(.43,.76,-.16),Vector3(.34,.38,.22),"c44d3e")
