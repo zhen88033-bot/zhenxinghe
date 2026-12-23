@@ -405,10 +405,10 @@ func gable_end(x: float, th: float, zs: float, ys: float, zr: float, yr: float, 
 			Vector3(a, h0, q[0]), Vector3(b, h0, q[0]), Vector3(b, h1, q[1]), Vector3(a, h1, q[1])], BRICK, c)
 
 ## 朝南的窗，带玻璃；给了 curtain 颜色就挂两片窗帘
-func window_s(x0: float, x1: float, y0: float, y1: float, z: float, c: Color, panes := 3, curtain := Color(0, 0, 0, 0)) -> void:
+func window_s(x0: float, x1: float, y0: float, y1: float, z: float, c: Color, panes := 3, curtain := Color(0, 0, 0, 0), sill_overhang := 0.06) -> void:
 	var t := 0.05
 	var d := 0.04
-	box(x0 - 0.06, y0 - 0.07, z - 0.17, x1 + 0.06, y0, z + 0.21, CONCRETE, C.white)
+	box(x0 - sill_overhang, y0 - 0.07, z - 0.17, x1 + sill_overhang, y0, z + 0.21, CONCRETE, C.white)
 	box(x0, y0, z - d, x0 + t, y1, z + d, METAL, c)
 	box(x1 - t, y0, z - d, x1, y1, z + d, METAL, c)
 	box(x0, y1 - t, z - d, x1, y1, z + d, METAL, c)
