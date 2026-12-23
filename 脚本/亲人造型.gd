@@ -14,13 +14,15 @@ func collar(c: Color, tip := .05, off := .012, open := .012) -> void:
 		for j in 6:
 			var h := j / 5.0
 			var line := PackedVector3Array()
-			for i in 15:
-				var u := i / 14.0
+			for i in 17:
+				var u := i / 16.0
 				var near := 1 - (u if side > 0 else 1 - u)  # 1 在前面
 				var k := smoothstep(.6, 1.0, near)
 				var phi: float = lerpf(open / .06, PI, u) if side > 0 else lerpf(PI, TAU - open / .06, u)
-				var low := 1.364 - tip * k - .004 * near
-				line.append(spot(trunk, phi + side * .22 * k * (1 - h), lerpf(low, 1.404 - .012 * near, h), lerpf(off + .002, .007, h) + (.005 if off > .01 else .001) * sin(h * PI)))
+				var low := lerpf(1.369, 1.360, near) - tip * k
+				var high := 1.414 - .022 * near
+				# 领子中间拱起来，翻下来的边搭在肩上
+				line.append(proud(trunk, phi + side * .22 * k * (1 - h), lerpf(low, high, h), lerpf(minf(off + .002, .015), .010, h) + (.005 if off > .01 else .003) * sin(h * PI)))
 			rows.append(line)
 		sheet(rows, c, CLOTH)
 
@@ -38,7 +40,7 @@ func necktie(c: Color, low := .98) -> void:
 ## 敞开的外套：领口往下到 stop 是翻领
 func open_coat(c: Color, y0: float, stop: float, lapel: float, wide := .02, mat := CLOTH) -> void:
 	var gap := func(y): return maxf(wide * smoothstep(1.0, .8, y), lerpf(.004, .062, smoothstep(stop, 1.36, y)))
-	shell(trunk, y0, 1.385, .016, c, mat, gap)
+	shell(trunk, y0, 1.386, .016, c, mat, gap)
 	for side in [-1, 1]:
 		var rows := []
 		for y in steps(stop, 1.375, .02):
@@ -49,7 +51,7 @@ func open_coat(c: Color, y0: float, stop: float, lapel: float, wide := .02, mat 
 			rows.append(PackedVector3Array([a, a.lerp(b, .5), b]) if side > 0 else PackedVector3Array([b, a.lerp(b, .5), a]))
 		sheet(rows, c.lightened(.06), mat)
 		seam([front(side * (gap.call(1.3) + lapel * .55), 1.3, .028), front(side * (gap.call(1.315) + lapel + .006), 1.315, .028)], .003, c.darkened(.3))
-	collar(c.lightened(.04), .0, .03, .05)
+	collar(c.lightened(.04), .0, .020, .05)
 
 func shirt(c: Color, y0 := .93, placket := true) -> void:
 	shell(trunk, y0, 1.39, .006, c, CLOTH)
@@ -67,7 +69,7 @@ func garment() -> void:
 	var inner: Color = look.inner
 	var pants: Color = look.pants
 	var dark := c.darkened(.22)
-	shell(trunk, .7, .945, .002, pants, CLOTH)
+	shell(trunk, .655, .945, .002, pants, CLOTH, Callable(), 28, .018)
 	loft([[1.3, .06, .06, 0], [1.36, .06, .06, 0], [1.40, .047 if look.woman else .058, .050 if look.woman else .058, .002], [1.425, .043 if look.woman else .054, .046 if look.woman else .054, .002]], look.skin, SKIN, 16, .03)
 	match look.top:
 		"衬衫", "短袖衬衫":
@@ -80,8 +82,13 @@ func garment() -> void:
 			belt()
 			for side in [-1, 1]:
 				pocket(side * .1, 1.18, .072, .072, .01, c)
-				box(side * .175 - .035, 1.332, -.028, side * .175 + .035, 1.346, .028, CLOTH, look.trim)
-				for k in 2: box(side * .16 + side * k * .02 - .004, 1.345, -.024, side * .16 + side * k * .02 + .004, 1.35, .024, GLOSS, GOLD if look.job == "警察" else STEEL)
+				# 肩章顺着肩线斜着
+				for k in 3:
+					var epaulet := []
+					for x in ([.112, .135, .158, .180, .194] if k == 0 else [.150 + k * .016, .158 + k * .016]):
+						var y := ridge(x) + (.013 if k == 0 else .0155)
+						epaulet.append(PackedVector3Array([Vector3(side * x, y - .006, -.030), Vector3(side * x, y, -.024), Vector3(side * x, y, .024), Vector3(side * x, y - .006, .030)]))
+					sheet(epaulet, look.trim if k == 0 else GOLD if look.job == "警察" else STEEL, CLOTH if k == 0 else GLOSS)
 			tag(.1, 1.245, .05, .015, .014, STEEL, GLOSS)
 			tag(-.1, 1.245, .055, .014, .014, look.trim)
 		"夹克", "工装", "皮夹克":
@@ -160,9 +167,9 @@ func garment() -> void:
 		"刷手服":
 			shell(trunk, .79, 1.375, .012, c, CLOTH)
 			hem(.782, .015, dark)
-			panel(1.26, 1.385, func(y): return .004 + .046 * smoothstep(1.26, 1.37, y), .0135, look.skin, SKIN)
+			panel(1.26, 1.385, func(y): return .004 + .046 * smoothstep(1.26, 1.37, y), .0175, look.skin, SKIN)
 			for side in [-1, 1]:
-				seam([front(0, 1.255, .015), front(side * .028, 1.31, .015), front(side * .05, 1.37, .014), spot(trunk, side * 1.6, 1.392, .012)], .007, look.trim, CLOTH)
+				seam([front(0, 1.255, .018), front(side * .028, 1.31, .019), front(side * .05, 1.37, .019), spot(trunk, side * 1.6, 1.392, .012)], .007, look.trim, CLOTH)
 				pocket(side * .1, .87, .085, .085, .014, c)
 			pocket(-.095, 1.17, .064, .064, .013, c)
 		"棉马甲":
@@ -186,7 +193,7 @@ func garment() -> void:
 				ell(front(0, y, .024), Vector3(.009, .009, .007), 8, 5, CLOTH, look.trim)
 		"连衣裙":
 			shell(trunk, .72, 1.36, .008, c, CLOTH)
-			panel(1.28, 1.385, func(y): return .02 + .04 * smoothstep(1.28, 1.37, y), .0095, look.skin, SKIN)
+			panel(1.28, 1.385, func(y): return .02 + .04 * smoothstep(1.28, 1.37, y), .0125, look.skin, SKIN)
 			for side in [-1, 1]: seam([front(0, 1.275, .012), front(side * .024, 1.285, .012), front(side * .055, 1.345, .011), spot(trunk, side * 1.6, 1.38, .01)], .006, look.trim, CLOTH)
 			shell(trunk, .955, .985, .013, look.trim, CLOTH)
 			ell(front(-.08, .968, .016), Vector3(.028, .018, .01), 10, 6, CLOTH, look.trim.darkened(.1))
@@ -307,8 +314,10 @@ func arm(lower: bool) -> void:
 	if not lower:
 		var bare: bool = look.sleeves == "短"
 		if bare: loft(_unit(fat.call([[0, .054], [.2, .053], [.3775, .049], [.45, .042], [.5, .022], [.51, .001]]), w), look.skin, SKIN, 18, .05)
-		loft(_unit(fat.call([[-.49, .001], [-.482, .024], [-.45, .044], [-.3775, .06], [-.2, .064], [.05, .064], [.16, .066]] if bare else
-			[[-.49, .001], [-.482, .024], [-.45, .044], [-.3775, .06], [-.2, .062], [.1, .06], [.3775, .055], [.46, .046], [.51, .024], [.52, .001]]), w), c, CLOTH, 20, .04)
+		wear = 2
+		loft(_unit(fat.call([[-.49, .001], [-.482, .024], [-.455, .043], [-.41, .057], [-.35, .063], [-.2, .063], [.05, .063], [.16, .068]] if bare else
+			[[-.49, .001], [-.482, .024], [-.455, .043], [-.41, .057], [-.35, .062], [-.2, .062], [.1, .058], [.3775, .054], [.46, .046], [.51, .024], [.52, .001]]), w), c, CLOTH, 20, .035)
+		wear = 0
 		if bare: loft(_unit(fat.call([[.13, .067], [.17, .068]]), w), c.darkened(.2), CLOTH, 20, .02)
 		if "红袖章" in look.gear:
 			loft(_unit([[-.18, .074 * b], [.14, .07 * b]], w), Color("cc2f28"), CLOTH, 20, .08)
@@ -316,7 +325,9 @@ func arm(lower: bool) -> void:
 		return
 	loft(_unit(fat.call([[-.52, .001], [-.51, .022], [-.45, .042], [-.36, .05], [-.1, .048], [.2, .04], [.42, .034], [.5, .033]]), w), look.skin, SKIN, 18, .05)
 	if look.sleeves == "长":
-		loft(_unit(fat.call([[-.525, .001], [-.515, .025], [-.46, .047], [-.36, .055], [-.1, .054], [.2, .048], [.4, .045]]), w), c, CLOTH, 20, .04)
+		wear = 3
+		loft(_unit(fat.call([[-.525, .001], [-.515, .025], [-.46, .047], [-.36, .055], [-.1, .053], [.12, .048], [.3, .0465], [.4, .046]]), w), c, CLOTH, 20, .035)
+		wear = 0
 		loft(_unit(fat.call([[.29, .049], [.4, .047]]), w), look.cuff, CLOTH, 20, .05)
 		if "袖套" in look.gear:
 			loft(_unit(fat.call([[-.42, .054], [-.38, .063], [-.1, .064], [.25, .058], [.36, .051]]), w), look.trim.darkened(.1), CLOTH, 20, .04)
@@ -344,7 +355,9 @@ func thigh() -> void:
 		c = look.skin.lerp(Color("5a4742"), .28)  # 丝袜
 		loft([[-.46, .03, .034, 0], [-.42, .05, .053, 0], [-.3, .062, .066, 0], [.02, minf(.078, hip), .085, 0]], c, SKIN, 18, .05)
 		return
-	loft([[-.468, .012, .014, 0], [-.45, .044 * b, .048 * b, 0], [-.4, .062 * b, .066 * b, 0], [-.3, .068 * b, .074 * b, 0], [-.12, minf(.089 * b, hip + .006), .096 * b, 0], [0, hip, .108 * b, 0], [.07, hip * .75, .09 * b, 0]], c, CLOTH, 22, .03)
+	wear = 6
+	loft([[-.468, .012, .014, 0], [-.45, .044 * b, .048 * b, 0], [-.4, .062 * b, .066 * b, 0], [-.3, .067 * b, .074 * b, -.002], [-.12, minf(.084 * b, hip + .003), .093 * b, -.002], [-.02, hip, .098 * b, 0], [.03, hip * .82, .082 * b, 0], [.07, hip * .45, .046 * b, 0]], c, CLOTH, 22, .03)
+	wear = 0
 	if look.knees != "":
 		var leg := [[-.45, .06 * b, .066 * b, 0], [-.3, .069 * b, .075 * b, 0], [-.2, .076 * b, .084 * b, 0]]
 		tag(0, -.345, .072, .09, .005, c.lerp(Color("9a927e"), .45) if look.knees == "补丁" else BLACK, CLOTH if look.knees == "补丁" else GLOSS, false, leg)
@@ -373,7 +386,9 @@ func calf() -> void:
 		loft([[-.33, .036, .04, .002], [-.25, .04, .045, .006], [-.13, .053, .06, .012], [0, .051, .054, 0], [.05, .02, .02, 0]], look.skin.lerp(Color("5a4742"), .28), SKIN, 18, .03)
 		return
 	var wide: float = {"直筒": .062, "收腿": .05, "阔腿": .086}[look.legs]
-	loft([[-.335, wide, wide * 1.12, -.004], [-.29, wide, wide * 1.1, 0], [-.14, lerpf(.062, wide, .5), .072, .004], [-.03, .062, .068, 0], [.02, .058, .062, 0], [.06, .014, .016, 0]], c, CLOTH, 22, .025)
+	wear = 7
+	loft([[-.335, wide * .97, wide * 1.10, -.004], [-.318, wide * 1.03, wide * 1.15, -.004], [-.296, wide * .97, wide * 1.07, -.001], [-.274, wide * 1.0, wide * 1.10, 0], [-.14, lerpf(.060, wide, .5), .071, .006], [-.03, .061, .067, .001], [.02, .058, .062, 0], [.06, .014, .016, 0]], c, CLOTH, 22, .015)
+	wear = 0
 	if look.legs == "收腿": loft([[-.325, .052, .058, 0], [-.29, .053, .059, 0]], c.darkened(.2), CLOTH, 20, .02)
 	elif look.wealth and look.top in ["西装", "衬衫", "制服"]: seam([Vector3(0, -.32, -wide * 1.12 - .004), Vector3(0, -.15, -.071), Vector3(0, 0, -.067)], .0025, c.lightened(.1))
 

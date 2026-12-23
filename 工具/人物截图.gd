@@ -98,7 +98,19 @@ func studio() -> void:
 			cam.position = Vector3(0,1.5,-9)
 			cam.look_at(Vector3(0,1.5,0))
 			await shot("近看%d%s" % [part,["正","斜"][turn]])
+	for part in 3:
+		for i in 9: people[i].visible = i/3 == part
+		for view in [["上身",1.12,.86,[0.0,.6,PI-.45]],["腿脚",.42,.94,[.5]]]:
+			for t in view[3].size():
+				for i in 3:
+					people[part*3+i].rotation.y = view[3][t]
+					people[part*3+i].position.x = (1-i)*.56
+				cam.size = view[2]
+				cam.position = Vector3(0,view[1],-9)
+				cam.look_at(Vector3(0,view[1],0))
+				await shot("%s%d%s" % [view[0],part,["正","斜","背"][t] if view[3].size() > 1 else ""])
 	for p in people: p.hide()
+	await wardrobe(stage)
 	for i in 3:
 		var b := Baby.new()
 		stage.add_child(b)
@@ -110,6 +122,50 @@ func studio() -> void:
 	cam.position = Vector3(0,.4,-9)
 	cam.look_at(Vector3(0,.4,0))
 	await shot("宝宝")
+
+## 每种发型一颗头，每种上衣一个人，再来几个走着跑着的
+func wardrobe(stage: Node3D) -> void:
+	var show := Node3D.new()
+	stage.add_child(show)
+	var cuts := ["平头","短碎发","偏分","背头","碎发","秃顶","短发","波波头","长直发","双马尾","卷发","大波浪","马尾","丸子头","低髻","麻花辫"]
+	for i in 16:
+		var f := Actor.Figure.new()
+		f.person(Color("f0c09b"),Color(["2f2224","4a3029","6b4a34","333246"][i%4]),i > 5,{"style":cuts[i],"seed":i*37})
+		f.skull(true)
+		f.hairdo()
+		var m := MeshInstance3D.new()
+		m.mesh = f.mesh()
+		show.add_child(m)
+		m.position = Vector3((3.5-i%8)*.37,.16-(i/8)*.62,0)
+	cam.size = 1.72
+	cam.position = Vector3(0,1.38,-9)
+	cam.look_at(Vector3(0,1.38,0))
+	for view in [["正",.35],["背",PI-.5]]:
+		for m in show.get_children(): m.rotation.y = view[1]
+		await shot("发型"+view[0])
+	for c in show.get_children(): c.free()
+	var tops := ["衬衫","制服","夹克","工装","西装","圆领","毛衣","开衫","翻领衫","卫衣","大褂","棉马甲","棉袄","连衣裙"]
+	for i in 14:
+		var l: Dictionary = Looks.look(i/7,"公务员",1,i%4,32,11).duplicate()
+		l.merge({"top":tops[i],"gear":[],"sleeves":"长"},true)
+		traveller(show,Vector3((3-i%7)*.62,-(i/7)*4,0),.45,{"look":l})
+	cam.size = 2.4
+	for row in 2:
+		cam.position = Vector3(0,.95-row*4,-9)
+		cam.look_at(Vector3(0,.95-row*4,0))
+		await shot("上衣%d" % row)
+	for c in show.get_children(): c.free()
+	for i in 6:
+		if i < 3:
+			var a := traveller(show,Vector3((2.5-i)*.8,0,0),0,[{},{"gear":false,"coat":Color("2d5b9a"),"long_hair":true},{"look":Looks.look(1,"银行职员",2,1,32,11)}][i])
+			a.pose(1.2,0,.9,false,false,false,false,false,Vector3(0,0,-[1.5,5.4,1.5][i]))
+			a.expression(1)
+		else: passer(show,Vector3((2.5-i)*.8,0,0),1.2,["963936","5c736d","2d5b9a"][i-3],i != 4,["上班族","大学生","小学生"][i-3],i,1.0)
+	cam.size = 2.7
+	cam.position = Vector3(0,.85,-9)
+	cam.look_at(Vector3(0,.85,0))
+	await shot("走动")
+	show.free()
 
 func world(what: String) -> void:
 	change_scene_to_file("res://场景/主场景.tscn")

@@ -393,6 +393,7 @@ func _bring(s: Stand, walk: bool) -> void:
 	w.node.mesh = parts[0]
 	for i in [0,2]:
 		w.limbs[i].mesh = parts[1]
+		w.limbs[i].position.x = (i-1)*Models.shoulder(parts)
 		w.limbs[i].get_child(0).mesh = parts[5]
 		w.limbs[i+1].mesh = parts[2]
 		var knee := w.limbs[i+1].get_child(0)

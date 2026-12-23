@@ -16,13 +16,16 @@ static func bus(paint: Color) -> Mesh:
 
 const Gait := preload("res://脚本/步态.gd")
 
+## 肩膀在哪：女的窄一点
+static func shoulder(parts: Array) -> float: return parts[0].get_meta("肩",.212)
+
 static func pedestrian(parent: Node3D, parts: Array, cutoff := 0.0) -> Array[MeshInstance3D]:
 	var limbs: Array[MeshInstance3D] = []
 	for side in [-1,1]:
 		for arm in [true,false]:
 			var limb := MeshInstance3D.new()
 			limb.mesh = parts[1 if arm else 2]
-			limb.position = Vector3(side*.212,1.285,0) if arm else Vector3(side*.1,.846,0)
+			limb.position = Vector3(side*shoulder(parts),1.285,0) if arm else Vector3(side*.1,.846,0)
 			limb.visibility_range_end = cutoff
 			parent.add_child(limb)
 			limbs.append(limb)
@@ -102,11 +105,14 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 		arm.pop()
 		leg.trousers(pants,false)
 		return [s.mesh(),arm.mesh(),leg.mesh()]
-	arm.loft([[-.335,.022,.022,0],[-.32,.044,.045,0],[-.27,.054,.055,0],[-.1,.060,.061,0],[0,.060,.062,0],[.045,.036,.038,0],[.058,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
+	arm.wear = 4
+	arm.loft([[-.335,.022,.022,0],[-.32,.044,.045,0],[-.27,.054,.055,0],[-.1,.058,.060,0],[-.01,.061,.063,0],[.028,.052,.054,0],[.048,.030,.031,0],[.056,.001,.001,0]],coat,Shaper.CLOTH,16,.026)
 	var fore := Figure.new()
 	fore.fine = false
-	fore.loft([[-.235,.047,.048,0],[-.19,.050,.051,0],[0,.054,.055,0],[.035,.036,.036,0],[.05,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
-	fore.loft([[-.252,.040,.041,0],[-.246,.049,.050,0],[-.205,.052,.053,0]],coat.darkened(.28),Shaper.CLOTH,14,.02)
+	fore.wear = 5
+	fore.loft([[-.222,.044,.045,0],[-.210,.053,.054,0],[-.19,.053,.054,0],[-.15,.049,.050,0],[0,.053,.054,0],[.035,.036,.036,0],[.05,.001,.001,0]],coat,Shaper.CLOTH,16,.024)
+	fore.wear = 0
+	fore.loft([[-.254,.034,.035,0],[-.248,.043,.044,0],[-.212,.045,.046,0]],coat.darkened(.28),Shaper.CLOTH,16,.02)
 	fore.at(0,-.285,-.004)
 	fore.hand(0,skin)
 	fore.pop()
@@ -116,7 +122,9 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 	calf.shin(pants,0,0)
 	var boot := Figure.new()
 	boot.boot(-Gait.ANKLE)
-	return [s.mesh(),arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
+	var body := s.mesh()
+	body.set_meta("肩",.190 if long_hair else .212)
+	return [body,arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
 
 static func _gear(s: Figure, role: String, coat: Color) -> void:
 	if role in ["交警","环卫工人","外卖骑手"]:  # 反光条

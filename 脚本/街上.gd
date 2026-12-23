@@ -297,6 +297,7 @@ func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
 	a.pace = (.72 if role==5 else 1.42 if action=="夜跑" else .9)+n.variant*.09
 	for i in [0,2]:
 		a.limbs[i].mesh = parts[1]
+		a.limbs[i].position.x = (i-1)*Models.shoulder(parts)
 		a.limbs[i].get_child(0).mesh = parts[5]
 		a.limbs[i+1].mesh = parts[2]
 		var knee := a.limbs[i+1].get_child(0)

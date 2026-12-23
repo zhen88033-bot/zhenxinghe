@@ -129,7 +129,7 @@ static func look(who: int, job: String, wealth: int, temper: int, age: int, seed
 		d.belly += .012
 	d.height = rng.randf_range(.9, .965) if woman else rng.randf_range(.97, 1.045)
 	if elder: d.height -= .04
-	d.shoulder = (.196 if woman else .226) * lerpf(1, d.build, .8)
+	d.shoulder = (.188 if woman else .218) * lerpf(1, d.build, .8)
 	d.jaw = rng.randf_range(.84, .95) if woman else rng.randf_range(.97, 1.1)
 	d.nose = rng.randf_range(.8, 1.0) if woman else rng.randf_range(1.0, 1.3)
 	# 肤色、头发

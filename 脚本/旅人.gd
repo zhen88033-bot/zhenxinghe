@@ -68,7 +68,7 @@ func _ready() -> void:
 	body.add_child(head)
 	head.position = NECK
 	head.scale = Vector3.ONE*.95
-	shoulder = .204 if long_hair else .226
+	shoulder = .190 if long_hair else .216
 	var more := {}
 	if style: more.style = style
 	if gear: more.merge({"hat":"毛线帽","hat_color":Color("2b4a66"),"style":"碎发","iris":Color("2f7f96"),"temper":0})

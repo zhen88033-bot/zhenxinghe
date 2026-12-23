@@ -26,6 +26,7 @@ var look := {}
 var trunk: Array   # 身体的轮廓：[高度, 半宽, 半深, 前后]
 var face_rows: Array
 var fine := true   # 路人用粗一档的网格
+var wear := 0      # 正在做的布料是身上哪一块，着色器按这个画衣褶：1 躯干 2 上臂 3 小臂 4 路人上臂 5 路人小臂 6 大腿 7 小腿
 
 func _init() -> void:
 	super()
@@ -108,6 +109,7 @@ func grid(rows: Array, normals: Array, color: Color, mat: int, closed: bool, tin
 	var id := maxi(mat, 0) / 255.0
 	var flat := Color(color, id)
 	var turned := xf.basis
+	var part := Vector2(wear if mat == CLOTH or mat == GLOSS else 0, 0)
 	for j in rows.size():
 		var row: PackedVector3Array = rows[j]
 		var line: PackedVector3Array = normals[j]
@@ -115,7 +117,7 @@ func grid(rows: Array, normals: Array, color: Color, mat: int, closed: bool, tin
 		for i in n:
 			_n.append((turned * line[i]).normalized())
 			_u.append(Vector2.ZERO)
-			_w.append(Vector2.ZERO)
+			_w.append(part)
 			_c.append(Color(tint[j][i], id) if tint else (Color(columns[i], id) if columns else flat))
 	for j in rows.size() - 1:
 		var a := first + j * n
@@ -209,11 +211,11 @@ func form(rows: Array, color: Color, count := 12, mat := CLOTH) -> void:
 func _trunk() -> Array:
 	var rows: Array
 	if look.woman:
-		rows = [[.7, .1, .08, 0], [.745, .17, .114, 0], [.8, .19, .128, 0], [.88, .183, .124, 0], [.98, .152, .108, 0], [1.07, .158, .115, -.005],
-			[1.17, .176, .134, -.014], [1.26, .186, .113, -.003], [1.325, .158, .087, 0], [1.365, .088, .069, 0], [1.4, .058, .058, 0], [1.425, .053, .055, 0]]
+		rows = [[.655, .022, .045, 0], [.70, .102, .084, 0], [.745, .17, .114, 0], [.8, .19, .128, 0], [.88, .183, .124, 0], [.98, .152, .108, 0], [1.07, .158, .115, -.005],
+			[1.17, .174, .134, -.014], [1.25, .180, .116, -.004], [1.30, .177, .098, 0], [1.335, .158, .083, .002], [1.360, .124, .072, .003], [1.383, .082, .063, .002], [1.402, .059, .058, 0], [1.425, .053, .055, 0]]
 	else:
-		rows = [[.7, .1, .08, 0], [.745, .168, .11, 0], [.8, .186, .122, 0], [.88, .184, .121, 0], [.97, .176, .118, 0], [1.08, .188, .125, 0],
-			[1.19, .205, .13, -.004], [1.28, .212, .116, 0], [1.335, .178, .093, 0], [1.372, .104, .075, 0], [1.4, .068, .067, 0], [1.425, .061, .063, 0]]
+		rows = [[.655, .022, .045, 0], [.70, .102, .084, 0], [.745, .168, .11, 0], [.8, .186, .122, 0], [.88, .184, .121, 0], [.97, .176, .118, 0], [1.08, .188, .125, 0],
+			[1.19, .201, .13, -.004], [1.265, .207, .119, 0], [1.313, .203, .104, 0], [1.345, .181, .089, .002], [1.369, .139, .077, .003], [1.390, .092, .069, .002], [1.407, .069, .066, 0], [1.425, .061, .063, 0]]
 	for r in rows:
 		var fat: float = lerpf(1.0, look.build, smoothstep(1.4, 1.25, r[0]))
 		var paunch: float = look.belly * exp(-pow((r[0] - .96) / .13, 2))
@@ -283,19 +285,30 @@ func steps(y0: float, y1: float, gap := .02) -> PackedFloat32Array:
 func loft(rows: Array, color: Color, mat := PLAIN, sides := 24, gap := .02) -> void:
 	shell(rows, rows[0][0], rows[-1][0], 0, color, mat, Callable(), sides, gap)
 
-## 裹在轮廓外面的一层。gap(y) 是前面敞开的半宽，不给就是合着的
-func shell(rows: Array, y0: float, y1: float, off: float, color: Color, mat := CLOTH, open := Callable(), sides := 28, gap := .025) -> void:
+## 裹在轮廓外面的一层。gap(y) 是前面敞开的半宽，不给就是合着的。swell(y) 是另外鼓出来多少
+func shell(rows: Array, y0: float, y1: float, base: float, color: Color, mat := CLOTH, open := Callable(), sides := 28, gap := .025, swell := Callable()) -> void:
 	var out := []
+	var before := wear
+	var body := is_same(rows, trunk)
+	if body and y1 - y0 > .2: wear = 1
 	for y in steps(y0, y1, gap):
+		var off := base + (float(swell.call(y)) if swell.is_valid() else 0.0)
 		var line := PackedVector3Array()
-		if open.is_valid():
-			var r := at_y(rows, y)
-			var g := asin(clampf(float(open.call(y)) / (r.x + off), 0, 1))
-			for i in sides + 1: line.append(spot(rows, lerpf(g, TAU - g, float(i) / sides), y, off))
-		else:
-			for i in sides: line.append(spot(rows, TAU * i / sides, y, off))
+		var level := maxf(y, .80) if body and off > .004 else y  # 衣摆直着垂下来，不跟着胯往里收，不然大腿会戳出来
+		var g := asin(clampf(float(open.call(y)) / (at_y(rows, level).x + off), 0, 1)) if open.is_valid() else 0.0
+		for i in (sides + 1 if open.is_valid() else sides):
+			var phi := lerpf(g, TAU - g, float(i) / sides)
+			var p := proud(rows, phi, y, off) if body and y > 1.29 else spot(rows, phi, level, off)
+			line.append(Vector3(p.x, p.y if y > 1.29 else y, p.z))
 		out.append(line)
 	sheet(out, color, mat, not open.is_valid())
+	wear = before
+
+## 离开轮廓 off，顺着表面的朝向量，不像 spot 只往水平方向推；肩膀这种斜面上用它
+func proud(rows: Array, phi: float, y: float, off: float) -> Vector3:
+	var up := spot(rows, phi, y + .004) - spot(rows, phi, y - .004)
+	var round_way := spot(rows, phi + .05, y) - spot(rows, phi - .05, y)
+	return spot(rows, phi, y) + up.cross(round_way).normalized() * off
 
 ## 贴在身前（或背后）的一片，half(y) 是半宽
 func panel(y0: float, y1: float, half: Callable, off: float, color: Color, mat := CLOTH, back := false, rows := trunk) -> void:
@@ -355,6 +368,40 @@ func strap(x: float, w: float, y0: float, y1: float, off: float, color: Color, m
 		for i in 5: line.append(front(x + (i / 4.0 - .5) * w * (-1 if back else 1), y, off + (.004 if i > 0 and i < 4 else 0.0), trunk, back))
 		out.append(line)
 	sheet(out, color, mat)
+
+## 离中线 x 处，肩膀有多高
+func ridge(x: float) -> float:
+	var low := 1.26
+	var high := 1.42
+	for i in 12:
+		var y := (low + high) * .5
+		if at_y(trunk, y).x > absf(x) + .002: low = y
+		else: high = y
+	return low
+
+## 从身前翻过肩膀到背后的一条厚带子，一整条不断开。y0、y1 是前后两头的高度
+func webbing(x: float, w: float, y0: float, y1: float, off: float, thick: float, color: Color) -> void:
+	var ribs := []  # 带子横着分六道，每道各贴各的肩线，带子才会顺着肩膀斜下去
+	for q in [[-.5, -.4], [-.5, .5], [-.36, 1.0], [.36, 1.0], [.5, .5], [.5, -.4]]:
+		var u: float = x + q[0] * w
+		var low := ridge(u)
+		var path := PackedVector3Array()
+		for i in 12: path.append(front(u, lerpf(y0, low, sin(i / 12.0 * PI / 2))))
+		path.append((front(u, low) + front(u, low, 0, trunk, true)) * .5)
+		for i in 10: path.append(front(u, lerpf(low, y1, 1 - cos((i + 1) / 10.0 * PI / 2)), 0, trunk, true))
+		var raised := PackedVector3Array()
+		for i in path.size():
+			var t := path[mini(i + 1, path.size() - 1)] - path[maxi(0, i - 1)]
+			var n := Vector3.RIGHT.cross(t).normalized()
+			if n.dot(path[i] - Vector3(u, 1.15, 0)) < 0: n = -n
+			raised.append(path[i] + n * (off + q[1] * thick))
+		ribs.append(raised)
+	var out := []
+	for i in ribs[0].size():
+		var line := PackedVector3Array()
+		for rib in ribs: line.append(rib[i])
+		out.append(line)
+	sheet(out, color, CLOTH, true)
 
 func buttons(y0: float, y1: float, n: int, off: float, color: Color, x := 0.0) -> void:
 	for i in n: ell(front(x, lerpf(y0, y1, i / maxf(1, n - 1)), off), Vector3(.007, .007, .004), 8, 4, GLOSS, color)
@@ -522,6 +569,7 @@ func _glasses() -> void:
 
 # ───────── 头发 ─────────
 
+var puff := .02
 ## 贴着头皮的一层。line 是 [角度, 发际线高度] 的列表（0 是额头正中），bulk 是厚度，top 是头顶另外加的蓬松
 func cap_hair(line: Array, bulk: float, top := 0.0, ripple := .0025, waves := 23, lean := 0.0) -> void:
 	var n := 52 if fine else 34
@@ -529,9 +577,10 @@ func cap_hair(line: Array, bulk: float, top := 0.0, ripple := .0025, waves := 23
 		bulk = minf(bulk, .01)
 		top = 0
 		ripple = .001
+	puff = bulk + top * .9
 	var out := []
-	for j in 13:
-		var s := j / 12.0
+	for j in 15:
+		var s := j / 14.0
 		var row := PackedVector3Array()
 		for i in n:
 			var deg := i * 360.0 / n
@@ -558,34 +607,63 @@ func lock(points: Array, width: float, thick: float, tint := 0.0) -> void:
 	if covered() and points.any(func(q): return q.y > 1.69): return
 	var curve := PackedVector3Array()
 	var cuts := 5 if fine else 3
+	if points.size() > 5: cuts = 3 if fine else 2
 	for i in points.size() - 1:
 		for k in cuts:
 			curve.append((points[i] as Vector3).cubic_interpolate(points[i + 1], points[maxi(0, i - 1)], points[mini(points.size() - 1, i + 2)], k / float(cuts)))
 	curve.append(points[-1])
 	var out := []
 	var last := curve.size() - 1
+	var first := _p.size()
 	for i in curve.size():
 		var t := (curve[mini(i + 1, last)] - curve[maxi(0, i - 1)]).normalized()
 		var up := (curve[i] - Vector3(0, minf(curve[i].y, SKULL.y), SKULL.z)).slide(t).normalized()
 		var side := t.cross(up)
 		var u := i / float(last)
-		var k := minf(1, .55 + 1.6 * u) * pow(maxf(0, 1 - pow(u, 2.4)), .75) + .004
+		# 根部收着埋进头发里，中段最宽，末梢是尖的；断面靠外一侧鼓、贴头一侧平
+		var k := smoothstep(-.35, .42, u) * pow(maxf(0, 1 - pow(u, 2.6)), .8) + .003
 		var row := PackedVector3Array()
-		for a in 8: row.append(curve[i] + side * cos(a * TAU / 8) * width * k + up * sin(a * TAU / 8) * thick * k)
+		for a in 8:
+			var s := sin(a * TAU / 8)
+			row.append(curve[i] + side * cos(a * TAU / 8) * width * k + up * s * thick * k * (1.15 if s > 0 else .6))
 		out.append(row)
 	sheet(out, look.hair.lightened(tint), HAIR, true)
+	for i in curve.size():  # 着色器顺着发束画发丝、让发梢亮一点
+		for a in 8: _u[first + i * 8 + a] = Vector2(.02 + .98 * i / last, a / 8.0)
 
 ## 垂下来的长发：从后脑勺往下，里外两面
-func curtain(rows: Array, from: float, amp := .004, waves := 15) -> void:
+func curtain(rows: Array, from: float, short := .05) -> void:
 	for inner in [false, true]:
 		var out := []
-		for y in steps(rows[0][0], rows[-1][0], .02):
+		for y in steps(rows[0][0] + short, rows[-1][0], .035):
 			var line := PackedVector3Array()
-			for i in 37:
-				var phi := deg_to_rad(lerpf(from, 360 - from, (36 - i if inner else i) / 36.0))
-				line.append(spot(rows, phi, y, (-.014 if inner else 0.0) + amp * sin(phi * waves + y * 9)))
+			for i in 25:
+				var phi := deg_to_rad(lerpf(from, 360 - from, (24 - i if inner else i) / 24.0))
+				line.append(spot(rows, phi, y, -.016 if inner else -.004))
 			out.append(line)
-		sheet(out, look.hair.darkened(.18 if inner else 0.0), HAIR, false, 0.0 if inner else .05)
+		sheet(out, look.hair.darkened(.22 if inner else .10), HAIR, false)
+
+## 一缕挨着一缕垂下来的长发。jag 是发梢参差多少，curl 是打卷的幅度，turns 是从上到下卷几圈
+func strands(rows: Array, n: int, from: float, top: float, width: float, jag: float, curl := 0.0, turns := 1.6) -> void:
+	var low: float = rows[0][0]
+	for layer in 2:  # 底下一层错开半格，缝里看得见头发而不是脖子
+		var m := n - layer
+		for i in m:
+			var u := (i + layer * .5) / (n - 1.0)
+			var deg := lerpf(from, 360 - from, u)
+			var end: float = low - jag * [.2, .9, .5, 1.0, .1, .7][(i * 5 + look.seed + layer * 2) % 6] + layer * .02
+			var pts := []
+			var count := (9 if fine else 7) if curl else 5
+			for k in count:
+				var t := k / (count - 1.0)
+				var y := lerpf(top, end, t)
+				var grow := curl * smoothstep(.12, .55, t)
+				var a := t * turns * TAU + i * 1.9 + layer
+				var q := spot(rows, deg_to_rad(deg) + sin(a) * grow / .16, maxf(y, low), (.004 if layer == 0 else -.004) + cos(a) * grow * .8)
+				q.y = y
+				if t > .8 and not curl: q.z -= .012 * (t - .8) * 5  # 发梢微微往里扣
+				pts.append(q)
+			lock(pts, width, .015 if not curl else .021, .035 * ((i + layer) % 3))
 
 const SHORT := [[0, 1.672], [38, 1.664], [58, 1.61], [72, 1.545], [84, 1.538], [100, 1.57], [122, 1.5], [180, 1.463]]
 const LADY := [[0, 1.678], [35, 1.66], [62, 1.59], [80, 1.545], [110, 1.52], [180, 1.47]]
@@ -600,8 +678,9 @@ func hairdo() -> void:
 		"平头": cap_hair(SHORT, .007, .006, .001, 40)
 		"寸头", "短碎发":
 			cap_hair(SHORT, .013, .02, .002, 40)
-			_bangs(7, 11.5, 1.622, .020, 5, .7)
-			_nape(6, 1.474)
+			_nape(7, 1.474)
+			_crown(9, 1.650, .030, .001, bits)
+			_bangs(7, 11.5, 1.622, .021, 5, .7)
 		"偏分":
 			cap_hair(SHORT, .016, .022, .003, 19, .006)
 			for i in 6:
@@ -615,13 +694,12 @@ func hairdo() -> void:
 			for i in 7: lock([scalp((i - 3) * 13, 1.668, .008), scalp((i - 3) * 14, 1.715, .030), scalp((i - 3) * 22, 1.754, .020), scalp((i - 3) * 30 + 180, 1.70, .010)], .024, .013, .03 * (i % 2))
 			_nape(6, 1.468)
 		"碎发":
-			cap_hair(SHORT, .018, .026, .005, 17)
-			_bangs(7, 14, 1.594, .029, 7, 1)
-			for i in 9:  # 头顶翘起来的几撮
-				var d := i * 40.0 + 12
-				lock([scalp(d, 1.752, .014), scalp(d + 12, 1.728, .046), scalp(d + 26, 1.672, .056 + bits.randf_range(0, .010))], .030, .016, .035 * (i % 3))
-			_sides(1.488)
+			cap_hair(SHORT, .018, .022, .003, 17)
 			_nape(8, 1.452)
+			_sides(1.488)
+			_crown(11, 1.640, .034, .014, bits)
+			_bangs(7, 14, 1.590, .030, 7, 1)
+			if look.seed % 3 == 0 and not hat: lock([scalp(170, 1.755, .02), Vector3(.004, 1.812, -.004), Vector3(.026, 1.838, -.040), Vector3(.050, 1.820, -.066)], .009, .006, .03)  # 一根呆毛
 		"胎发":
 			cap_hair([[0, 1.69], [45, 1.675], [70, 1.60], [90, 1.56], [180, 1.50]], .010, .010, .002, 20)
 			for i in 5: lock([scalp((i - 2) * 9, 1.752, .010), scalp((i - 2) * 15 + 5, 1.72, .028), scalp((i - 2) * 17 + 14, 1.652, .016)], .026, .011, .03 * (i % 2))
@@ -635,14 +713,16 @@ func hairdo() -> void:
 			_nape(6, 1.448)
 		"波波头":
 			cap_hair(LADY, .02, .016, .002, 17)
-			curtain([[1.408, .13, .115, .018], [1.43, .152, .137, .012], [1.5, .168, .16, 0], [1.6, .17, .17, -.006], [1.66, .158, .158, -.008]], 66, .003)
-			_bangs(7, 14.5, 1.592, .031, 0, .35)
+			var bob := [[1.402, .128, .112, .016], [1.43, .150, .137, .010], [1.5, .166, .160, 0], [1.6, .168, .170, -.006], [1.70, .128, .132, -.008]]
+			curtain(bob, 70, .03)
+			strands(bob, 12, 66, 1.71, .040, .010)
+			_bangs(7, 14.5, 1.592, .032, 0, .35)
 			for side in [-1, 1]: lock([scalp(side * 52, 1.71, .024), Vector3(side * .160, 1.60, -.085), Vector3(side * .160, 1.48, -.080), Vector3(side * .128, 1.405, -.092)], .030, .013)
 		"长直发":
 			cap_hair(LADY, .02, .016, .002, 17)
-			var fall := [[1.17, .1, .045, .135], [1.24, .125, .06, .122], [1.35, .14, .085, .085], [1.45, .15, .125, .035], [1.55, .164, .16, 0], [1.66, .158, .158, -.008]]
-			curtain(fall, 78, .003)
-			_tips(fall, 9, 84, 1.30, .17, .034)
+			var fall := [[1.17, .1, .045, .135], [1.24, .125, .06, .122], [1.35, .14, .085, .085], [1.45, .15, .125, .035], [1.55, .164, .163, 0], [1.62, .164, .166, -.006], [1.70, .128, .132, -.008]]
+			curtain(fall, 80, .06)
+			strands(fall, 11, 80, 1.71, .037, .07)
 			_bangs(7, 14, 1.594, .030, 3, .6)
 			_framing(1.36)
 		"双马尾":
@@ -660,19 +740,10 @@ func hairdo() -> void:
 		"卷发", "大波浪":
 			var long: bool = style == "大波浪"
 			cap_hair(LADY, .026, .024, .004, 13)
-			var wave := [[1.20, .135, .07, .115], [1.30, .150, .088, .092], [1.38, .168, .118, .05], [1.47, .170, .145, .02], [1.56, .178, .17, 0], [1.66, .162, .162, -.008]] if long else [[1.36, .140, .125, .03], [1.42, .168, .150, .014], [1.5, .180, .168, .004], [1.6, .180, .176, -.006], [1.68, .160, .160, -.008]]
-			curtain(wave, 74, .008, 11)
-			for i in 13:  # 一卷一卷垂着的发束，左右扭着
-				var phi := deg_to_rad(lerpf(66, 294, i / 12.0))
-				var low := (1.16 if long else 1.335) + .018 * (i % 3)
-				var pts := []
-				for k in 7:
-					var y := lerpf(1.64, low, k / 6.0)
-					pts.append(spot(wave, phi + .085 * (1 if k % 2 else -1), maxf(y, wave[0][0]), .012 + .014 * (k % 2)) + Vector3.UP * minf(0, y - wave[0][0]))
-				lock(pts, .032, .020, .035 * (i % 3))
-			for i in 7:
-				var d := (i - 2) * 15.0
-				lock([scalp(d * .4 - 10, 1.752, .024), scalp(d * .8, 1.726, .046), scalp(d + 9, 1.665, .046), scalp(d + 1, 1.624, .034), scalp(d + 14, 1.594, .018)], .030, .015, .035 * (i % 3))
+			var wave := [[1.19, .125, .065, .115], [1.30, .148, .088, .090], [1.38, .166, .118, .05], [1.47, .170, .145, .02], [1.56, .172, .166, 0], [1.63, .168, .168, -.006], [1.71, .124, .128, -.008]] if long else [[1.385, .148, .130, .024], [1.43, .172, .152, .012], [1.5, .182, .170, .004], [1.6, .174, .175, -.006], [1.71, .124, .128, -.008]]
+			curtain(wave, 78, .05)
+			strands(wave, 11 if long else 10, 70, 1.71, .038, .04 if long else .03, .020 if long else .024, 2.1 if long else 1.5)
+			_bangs(6, 15, 1.600, .034, 15, .5)
 			_framing(1.40 if long else 1.45, .012)
 		"马尾":
 			cap_hair(LADY, .015, .014, .003, 24)
@@ -686,21 +757,27 @@ func hairdo() -> void:
 		"丸子头":
 			cap_hair(LADY, .014, .013, .003, 24)
 			_part()
-			ell(scalp(180, 1.66, .045), Vector3(.056, .052, .048), 16, 10, HAIR, look.hair.lightened(.03), .07)
+			_bun(scalp(180, 1.68, .052), .054)
 			tube(scalp(180, 1.655, .004), scalp(180, 1.66, .03), .042, .04, 14, CLOTH, look.accent)
 		"低髻":
 			cap_hair([[0, 1.682], [35, 1.664], [62, 1.592], [80, 1.55], [110, 1.52], [180, 1.462]], .013, .014, .003, 24)
 			_part()
-			ell(Vector3(0, 1.478, .137), Vector3(.054, .045, .036), 16, 10, HAIR, look.hair.lightened(.02), .07)
+			_bun(Vector3(0, 1.478, .140), .046)
 			seam([Vector3(-.045, 1.487, .158), Vector3(0, 1.482, .177), Vector3(.045, 1.487, .158)], .006, look.accent, GLOSS)
 		"麻花辫":
 			cap_hair(LADY, .015, .014, .003, 24)
 			_part()
-			for i in 9:
-				var u := i / 8.0
-				ell(Vector3(.09 + .035 * sin(u * 2.4), 1.455 - u * .29, lerpf(.06, -.13, smoothstep(0, .55, u))) + Vector3(.008 * (i % 2 * 2 - 1), 0, 0), Vector3(.030, .027, .026) * (1 - u * .25), 10, 7, HAIR, look.hair.lightened(.04 * (i % 2)))
+			# 三股编成一条，从耳后绕到胸前
+			for k in 3:
+				var rope := []
+				for i in 34:
+					var u := i / 33.0
+					var a := u * TAU * 3.1 + k * TAU / 3
+					var slim := (1 - u * .28) * smoothstep(-.12, .08, u)
+					rope.append(Vector3(.09 + .035 * sin(u * 2.4) + .0165 * sin(a) * slim, 1.475 - u * .325, lerpf(.06, -.135, smoothstep(0, .55, u)) + .0105 * sin(a * 2) * slim))
+				seam(rope, .0185, look.hair.lightened(.035 * k), HAIR, .0125)
 			ell(Vector3(.113, 1.14, -.135), Vector3(.017, .012, .017), 10, 6, CLOTH, look.accent)
-			ell(Vector3(.113, 1.112, -.135), Vector3(.015, .026, .015), 10, 6, HAIR, look.hair)
+			for i in 3: lock([Vector3(.113, 1.142, -.135), Vector3(.113 + (i - 1) * .010, 1.115, -.138), Vector3(.113 + (i - 1) * .006, 1.075 - .008 * (i % 2), -.134)], .012, .010, .03 * i)
 	if look.woman and "发卡" in look.gear and not hat:  # 爱花草的人头上别一朵小花
 		var at := scalp(-56, 1.655, .036)
 		for i in 5: ell(at + Vector3(-.004, .013 * sin(i * TAU / 5), .013 * cos(i * TAU / 5)), Vector3(.007, .011, .011), 8, 5, PLAIN, look.accent.lightened(.2))
@@ -710,9 +787,31 @@ func hairdo() -> void:
 func _bangs(n: int, gap: float, low: float, width: float, lean: float, messy: float) -> void:
 	for i in n:
 		var d := (i - (n - 1) * .5) * gap
-		var tip := low - .014 * smoothstep(20, 46, absf(d)) + messy * .012 * sin(i * 2.3 + float(look.seed))
-		if covered(): lock([scalp(d * .95, 1.678, .004), scalp(d, 1.645, .018), scalp(d + lean, minf(tip, 1.60), .016)], width * .95, .010, .03 * (i % 2))
-		else: lock([scalp(d * .35, 1.754, .012), scalp(d * .75, 1.722, .034), scalp(d, 1.664, .034), scalp(d + lean, tip, .018)], width, .012, .03 * (i % 2))
+		# 宽窄、长短交替着来，一绺一绺的，不像梳子齿
+		var big: float = [1.18, .80, 1.10, .86, 1.22, .78, 1.12][(i + look.seed) % 7]
+		var tip := low - .016 * smoothstep(18, 46, absf(d)) + .012 * messy * sin(i * 2.3 + float(look.seed)) + .010 * (1 - big)
+		var sweep := lean + 3.5 * messy * sin(i * 1.7 + look.seed)
+		if covered(): lock([scalp(d * .95, 1.678, .004), scalp(d, 1.645, .018), scalp(d + lean, minf(tip, 1.60), .016)], width * .95 * big, .010, .03 * (i % 2))
+		else: lock([scalp(d * .3, 1.757, puff - .010), scalp(d * .72, 1.726, puff + .006), scalp(d - sweep * .2, 1.668, .037), scalp(d + sweep, tip, .017)], width * big, .013, .03 * (i % 2))
+
+## 从发旋往四周披下来的一层，发梢微微翘着
+func _crown(n: int, low: float, width: float, lift: float, bits: RandomNumberGenerator) -> void:
+	for i in n:
+		var d := (i + .5) * 360.0 / n
+		var ahead := maxf(0, cos(deg_to_rad(d)))  # 前面让给刘海
+		var tip := low - .035 * (1 - ahead) + bits.randf_range(-.012, .012)
+		lock([scalp(d - 14, 1.757, puff - .012), scalp(d - 6, 1.735, puff + .005), scalp(d + 2, 1.695, puff + .009), scalp(d + 10, tip, puff + lift)], width * bits.randf_range(.9, 1.15), .012, .03 * (i % 3))
+
+## 盘起来的发髻：一团底子，外面绕着几圈发束
+func _bun(o: Vector3, r: float) -> void:
+	ell(o, Vector3(r, r * .94, r * .82), 16, 10, HAIR, look.hair)
+	for k in 3:
+		var ring := []
+		for i in 17:
+			var a := i / 16.0 * PI * 1.15 + k * TAU / 3
+			var b := lerpf(-1.1, 1.1, i / 16.0)
+			ring.append(o + Vector3(cos(a) * cos(b), sin(a) * cos(b), sin(b) * .84) * r * .93)
+		seam(ring, r * .30, look.hair.lightened(.03 * k), HAIR, r * .16)
 
 ## 鬓角
 func _sides(low: float) -> void:
@@ -730,12 +829,7 @@ func _framing(low: float, curl := 0.0) -> void:
 	for side in [-1, 1]:
 		lock([scalp(side * 56, 1.688 if covered() else 1.715, .022), Vector3(side * .158, 1.60, -.082), Vector3(side * (.156 + curl), 1.50, -.086), Vector3(side * (.142 - curl), lerpf(1.50, low, .55), -.092), Vector3(side * .128, low, -.098)], .022, .012, .03)
 
-## 长发末梢的一排尖
-func _tips(rows: Array, n: int, from: float, start: float, drop: float, width: float) -> void:
-	for i in n:
-		var phi := deg_to_rad(lerpf(from, 360 - from, i / (n - 1.0)))
-		var end: Vector3 = spot(rows, phi, rows[0][0], .004)
-		lock([spot(rows, phi, start + .06, -.004), spot(rows, phi, start, .003), end, end + Vector3(0, start - rows[0][0] - drop - .02 * (i % 2), 0)], width, .014, .03 * (i % 2))
+
 
 ## 从头顶分开，梳到两边耳后
 func _part() -> void:
@@ -754,8 +848,23 @@ func _part() -> void:
 func headwear() -> void:
 	var c: Color = look.hat_color
 	var dome := func(low: float, r: float, high: float, col: Color, mat: int) -> void:
-		loft([[low, SKULL_R.x + r, SKULL_R.z + r, -.008], [low + (high - low) * .35, (SKULL_R.x + r) * .97, (SKULL_R.z + r) * .97, -.006], [low + (high - low) * .7, (SKULL_R.x + r) * .77, (SKULL_R.z + r) * .77, -.004],
-			[low + (high - low) * .92, (SKULL_R.x + r) * .42, (SKULL_R.z + r) * .42, 0], [high, .004, .004, 0]], col, mat, 32, .015)
+		var knit: bool = look.hat == "毛线帽"
+		var rows := []
+		for j in 15:
+			var a := j / 14.0 * PI / 2
+			var line := PackedVector3Array()
+			for i in 96 if knit and fine else 48 if knit else 36:
+				var phi := i * TAU / (96 if knit and fine else 48 if knit else 36)
+				var k := pow(cos(a), .86) + .0001 + (.014 * sin(phi * 24) * cos(a) if knit else 0.0)
+				line.append(Vector3(sin(phi) * (SKULL_R.x + r) * k, low + (high - low) * sin(a), -.008 * cos(a) - cos(phi) * (SKULL_R.z + r) * k))
+			rows.append(line)
+		var ribs := []
+		if knit:  # 一道一道的针脚，凹下去的深一点
+			for line in rows:
+				var tones := PackedColorArray()
+				for i in line.size(): tones.append(col.darkened(.16 * smoothstep(.2, -.6, sin(i * TAU / line.size() * 24))))
+				ribs.append(tones)
+		sheet(rows, col, mat, true, 0.0, ribs)
 	match look.hat:
 		"安全帽", "矿帽":
 			dome.call(1.655, .024, 1.81, c, GLOSS)
@@ -797,7 +906,7 @@ func headwear() -> void:
 			loft([[1.725, .125, .09, .02], [1.75, .132, .1, .02], [1.803, .118, .088, .022], [1.812, .004, .004, .022]], WHITE, CLOTH, 28, .01)
 			tag(0, 1.764, .16, .009, .003, Color("4a86b8"), CLOTH, false, [[1.725, .125, .09, .02], [1.75, .132, .1, .02], [1.803, .118, .088, .022]])
 		"毛线帽":
-			dome.call(1.645, .025, 1.8, c, CLOTH)
+			dome.call(1.645, .027, 1.815, c, CLOTH)
 			shell([[1.625, .172, .176, -.008], [1.68, .175, .179, -.008]], 1.625, 1.68, .003, c.darkened(.15), CLOTH)
 			for i in 40: tube(spot([[1.625, .178, .182, -.008], [1.68, .181, .185, -.008]], i * TAU / 40, 1.63), spot([[1.625, .178, .182, -.008], [1.68, .181, .185, -.008]], i * TAU / 40, 1.676), .004, .004, 4, CLOTH, c.darkened(.05))
 
@@ -829,14 +938,25 @@ func jacket(coat: Color) -> void:
 	var pale := coat.lerp(Color.WHITE, .72 if coat.get_luminance() < .5 else .0) if coat.get_luminance() < .5 else coat.darkened(.16)
 	var n := 28 if fine else 22
 	var gap := .025 if fine else .04
-	shell(trunk, .775, 1.272, .016, coat, CLOTH, Callable(), n, gap)
-	shell(trunk, 1.262, 1.387, .0185, pale, CLOTH, Callable(), n, .014)
+	# 下摆鼓出来一圈，再收进罗纹里
+	var swell := func(y): return .016 * exp(-pow((y - .824) / .036, 2))
+	shell(trunk, .782, 1.272, .016, coat, CLOTH, Callable(), n, gap, swell)
+	wear = 1
+	shell(trunk, 1.262, 1.395, .0185, pale, CLOTH, Callable(), n, .012)
+	wear = 0
 	shell(trunk, 1.250, 1.264, .0195, trim, DETAIL, Callable(), n)
-	shell(trunk, .752, .796, .0195, trim, CLOTH, Callable(), n)
-	shell(trunk, .770, .776, .0205, pale, DETAIL, Callable(), n)
+	shell(trunk, .744, .800, .0175, trim, CLOTH, Callable(), n, .014)
+	shell(trunk, .768, .774, .0187, pale, DETAIL, Callable(), n)
 	loft([[1.360, .084, .078, 0], [1.375, .078, .078, 0], [1.408, .074, .076, -.002], [1.424, .073, .075, -.004], [1.427, .062, .064, -.002]], trim, CLOTH, 20, .02)
 	# 拉链
-	panel(.756, 1.352, func(_y): return .0075, .0215, STEEL, DETAIL)
+	var zip := []
+	for y in steps(.750, 1.352):
+		var line := PackedVector3Array()
+		for i in 5:
+			var q := front((i / 4.0 - .5) * .015, maxf(y, .80), .0215 + float(swell.call(y)))
+			line.append(Vector3(q.x, y, q.z))
+		zip.append(line)
+	sheet(zip, STEEL, DETAIL)
 	tag(0, 1.296, .013, .030, .027, GOLD, GLOSS)
 	for side in [-1, 1]:
 		seam([front(side * .080, .872, .0185), front(side * .125, .965, .0185)], .0042, trim)
@@ -859,26 +979,29 @@ func boot(base: float) -> void:
 	pop()
 
 func trousers(pants: Color, split: bool) -> void:
-	loft([[-.468, .012, .014, 0], [-.45, .046, .050, 0], [-.4, .064, .068, 0], [-.3, .071, .077, 0], [-.12, .084, .090, 0], [0, .086, .094, 0], [.07, .060, .070, 0]], pants, CLOTH, 20 if fine else 14, .04)
-	seam([Vector3(.0725, -.32, 0), Vector3(.0845, -.12, 0), Vector3(.0865, 0, 0)], .0022, pants.lightened(.22))
+	wear = 6
+	loft([[-.468, .012, .014, 0], [-.45, .044, .048, 0], [-.4, .061, .066, -.002], [-.3, .067, .074, -.003], [-.12, .074, .086, -.002], [-.03, .070, .084, 0], [.02, .058, .068, 0], [.06, .032, .038, 0]], pants, CLOTH, 22 if fine else 16, .035)
+	wear = 0
 	if not split: shin(pants, -.4, .846)
 
 func shin(pants: Color, offset: float, height: float) -> void:
 	at(0, offset, 0)
-	loft([[-.318, .056, .064, .004], [-.29, .062, .070, .002], [-.14, .064, .074, .004], [-.03, .063, .069, 0], [.02, .059, .063, 0], [.06, .014, .016, 0]], pants, CLOTH, 20 if fine else 14, .035)
-	loft([[-.322, .0585, .0665, .004], [-.300, .0625, .0705, .003]], pants.darkened(.22), CLOTH, 20 if fine else 14, .02)
+	# 小腿肚往后鼓一点，裤脚堆在鞋面上
+	wear = 7
+	loft([[-.326, .056, .065, .002], [-.314, .0625, .0715, .000], [-.296, .0585, .0665, .002], [-.276, .0610, .0695, .000], [-.255, .0570, .0650, .003], [-.14, .0590, .0700, .008], [-.05, .0605, .0665, .002], [.02, .057, .061, 0], [.06, .014, .016, 0]], pants, CLOTH, 22 if fine else 16, .012 if fine else .018)
+	wear = 0
+	loft([[-.328, .0585, .0675, .002], [-.318, .0632, .0722, .000]], pants.darkened(.22), CLOTH, 22 if fine else 16, .02)
 	pop()
 	if height > 0: boot(-height)
 
 func pack(leather: Color) -> void:
 	var edge := leather.darkened(.36)
 	for side in [-1, 1]:
-		var x: float = side * .115
-		strap(x, .042, 1.0, 1.325, .025, edge)
-		strap(x, .042, 1.18, 1.325, .025, edge, CLOTH, true)
-		seam([front(x, 1.318, .026), Vector3(x, 1.372, -.040), Vector3(x, 1.384, .012), Vector3(x, 1.366, .062), front(x, 1.318, .026, trunk, true)], .0205, edge, CLOTH)
+		var x: float = side * (.100 if look.woman else .112)
+		webbing(x, .042, 1.0, 1.16, .023, .009, edge)
 		seam([front(x, 1.004, .028), spot(trunk, side * 1.25, .945, .030), spot(trunk, side * 2.0, .93, .036)], .0100, edge, CLOTH)
-		tag(x, 1.13, .050, .026, .033, GOLD, GLOSS)
+		var clip := front(x, 1.13, .020)
+		box(x - .026, 1.117, clip.z - .021, x + .026, 1.143, clip.z + .004, GLOSS, GOLD)
 	loft([[.855, .01, .01, .21], [.866, .140, .070, .21], [.89, .170, .096, .21], [.96, .184, .107, .21], [1.18, .182, .104, .21], [1.25, .158, .088, .21], [1.283, .10, .055, .21], [1.29, .01, .01, .21]], leather, CLOTH, 26, .03)
 	loft([[1.116, .186, .108, .214], [1.13, .190, .112, .215], [1.215, .187, .108, .215], [1.268, .150, .084, .215], [1.292, .07, .04, .215], [1.298, .001, .001, .215]], leather.lightened(.16), CLOTH, 26, .02)
 	loft([[1.110, .187, .109, .214], [1.120, .190, .112, .214]], edge, DETAIL, 26, .02)
@@ -889,10 +1012,10 @@ func pack(leather: Color) -> void:
 		box(x - .012, 1.070, .296, x + .012, 1.225, .322, CLOTH, edge)
 		box(x - .018, 1.085, .312, x + .018, 1.118, .327, GLOSS, GOLD)
 	seam([Vector3(-.055, 1.27, .200), Vector3(-.042, 1.325, .200), Vector3(.042, 1.325, .200), Vector3(.055, 1.27, .200)], .010, edge, CLOTH)
-	ell(Vector3(0, 1.172, .318), Vector3(.040, .040, .009), 18, 5, CLOTH, INK)
+	ell(Vector3(0, 1.172, .325), Vector3(.040, .040, .009), 18, 5, CLOTH, INK)
 	for i in 5:
 		var d := Vector3(sin(i * TAU / 5), cos(i * TAU / 5), 0)
-		tube(Vector3(0, 1.172, .327), Vector3(0, 1.172, .327) + d * .029, .010, .001, 6, DETAIL, GOLD)
+		tube(Vector3(0, 1.172, .334), Vector3(0, 1.172, .334) + d * .029, .010, .001, 6, DETAIL, GOLD)
 
 func scarf() -> void:
 	var orange := Color("e76735")
@@ -926,12 +1049,16 @@ func sleeve(coat: Color, lower: bool) -> void:
 	# 旅人的手臂按关节距离伸缩，局部 Y 正方向指向手腕。
 	var n := 20
 	if not lower:
-		loft([[-.49, .01, .01, 0], [-.482, .17, .17, 0], [-.45, .31, .31, 0], [-.3775, .405, .405, 0], [-.2, .42, .42, 0], [.1, .405, .405, 0], [.3775, .37, .37, 0], [.46, .30, .30, 0], [.51, .16, .16, 0], [.52, .01, .01, 0]], coat, CLOTH, n, .05)
+		wear = 2
+		loft([[-.49, .01, .01, 0], [-.482, .15, .15, 0], [-.455, .28, .28, 0], [-.41, .375, .375, 0], [-.35, .415, .415, 0], [-.2, .415, .415, 0], [.1, .390, .390, 0], [.3775, .365, .365, 0], [.46, .30, .30, 0], [.51, .16, .16, 0], [.52, .01, .01, 0]], coat, CLOTH, n, .035)
+		wear = 0
 		var pale := coat.lerp(Color.WHITE, .72) if coat.get_luminance() < .5 else coat.darkened(.16)
-		for q in [-.012, .012]: seam([Vector3(.418, -.30, q * 6), Vector3(.424, -.1, q * 6), Vector3(.408, .15, q * 6), Vector3(.375, .38, q * 6)], .012, pale, DETAIL)
+		for q in [-.012, .012]: seam([Vector3(.415, -.34, q * 6), Vector3(.418, -.2, q * 6), Vector3(.400, .05, q * 6), Vector3(.372, .36, q * 6)], .012, pale, DETAIL)
 		return
-	loft([[-.525, .01, .01, 0], [-.515, .19, .19, 0], [-.46, .37, .37, 0], [-.36, .440, .440, 0], [-.1, .435, .435, 0], [.2, .400, .400, 0], [.34, .385, .385, 0]], coat, CLOTH, n, .05)
-	loft([[.29, .400, .400, 0], [.32, .420, .420, 0], [.41, .385, .385, 0], [.425, .30, .30, 0]], coat.darkened(.28), CLOTH, n, .03)
+	wear = 3
+	loft([[-.525, .01, .01, 0], [-.515, .19, .19, 0], [-.46, .36, .36, 0], [-.36, .430, .430, 0], [-.1, .420, .420, 0], [.1, .400, .400, 0], [.22, .415, .415, 0], [.29, .425, .425, 0], [.325, .37, .37, 0]], coat, CLOTH, n, .035)
+	wear = 0
+	loft([[.300, .350, .350, 0], [.315, .372, .372, 0], [.36, .352, .352, 0], [.41, .345, .345, 0], [.425, .28, .28, 0]], coat.darkened(.28), CLOTH, n, .022)
 
 ## 手：掌心朝里，四指并拢微微弯着，拇指在前
 func hand(side: int, skin: Color) -> void:
