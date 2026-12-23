@@ -441,7 +441,7 @@ func _apply() -> void:
 	sun_height = rad_to_deg(asin(dir.y))
 	var night := 1.0 - smoothstep(-13.0, -4.0, sun_height)  # 星星看得见多少
 	var day := smoothstep(-6.0, 12.0, sun_height)
-	var sun := smoothstep(-1.2, 16.0, sun_height)
+	var sun := smoothstep(-1.2, 9.0, sun_height)  # 早晚斜着照的日光要压得过天光，才分得出向阳背阴
 
 	# 日光和星光不会同时亮，阴影贴图始终只归一盏灯用
 	var star := 1.0 - smoothstep(-11.0, -3.0, sun_height)
@@ -462,7 +462,7 @@ func _apply() -> void:
 	if sun > 0:
 		_aim_light(sunlight, dir)
 		sunlight.light_color = _color("sun").linear_to_srgb()
-		sunlight.light_energy = 2.15 * sun * shade
+		sunlight.light_energy = 2.35 * sun * shade
 	sunlight.visible = sun > 0
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
@@ -491,8 +491,8 @@ func _apply() -> void:
 	_env.ambient_light_color = _color("ambient")
 	_env.ambient_light_sky_contribution = lerpf(0.5, 0.78, day * (1.0 - dream))  # 白天多用天空和地面映来的光，背光面才有冷暖
 	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
-	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
-	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.8, day) + 0.75 * dusk
+	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(-1.0, 6.0, sun_height))
+	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.74, day) + 0.75 * dusk
 	_env.ambient_light_energy *= lerpf(0.58,1.0,shade)
 	_env.ambient_light_energy += flash
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day) * volume_scale

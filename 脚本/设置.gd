@@ -14,7 +14,7 @@ static func free_mouse() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
-const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":true, "shadow":false, "volume_fog":false, "ao":false, "lod":2}
+const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":true, "volume_fog":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
@@ -275,6 +275,10 @@ func _ready() -> void:
 	if not cfg.has_section_key("settings", "light_version") and cfg.get_value("settings", "tonemap", 3) == 3 and not cfg.get_value("settings", "ssil", false) and not mobile():
 		cfg.set_value("settings", "tonemap", 4)
 		cfg.set_value("settings", "ssil", true)
+	# 桌面默认重新打开阴影和遮蔽：没有影子，楼、树、车都像浮在地上。两项都还是老默认（关）的才跟着换
+	if not cfg.has_section_key("settings", "shadow_version") and not mobile() and not cfg.get_value("settings", "shadow", true) and not cfg.get_value("settings", "ao", true):
+		cfg.set_value("settings", "shadow", true)
+		cfg.set_value("settings", "ao", true)
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
@@ -553,6 +557,7 @@ func _flush() -> void:
 	cfg.set_value("settings", "light_version", 1)
 	if not mobile(): cfg.set_value("settings", "fps120_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
+	if not mobile(): cfg.set_value("settings", "shadow_version", 1)
 	for key in v:
 		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:

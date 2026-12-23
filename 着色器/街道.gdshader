@@ -5,6 +5,7 @@ global uniform vec4 climate;
 #include "res://着色器/地面.gdshaderinc"
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float lamp_night;
+global uniform float lamp_real;  // 1 近处有真的路灯（脚本/街灯.gd），这里只画远处的
 varying float ground;
 void vertex(){ground=VERTEX.y;}
 void fragment(){
@@ -65,8 +66,8 @@ void fragment(){
 	// 路灯照在地上一团一团的光
 	float s=x>0.?0.:.5,z=(fract(l/40.+s)-.5)*40.;vec2 e=vec2((hw-1.5-abs(x))/7.5,z/14.);
 	float pool=mix(exp(-dot(e,e)),.42,clamp(fl*.06-.15,0.,1.));
-	if(plate)pool=.16;
-	EMISSION=(a+.015)*vec3(1.,.60,.28)*(.12+1.25*pool)*COLOR.r*lamp_night;
+	if(plate)pool=.45;  // 路口铺面上没有灯杆，靠四周的灯一起照
+	EMISSION=(a+.012)*vec3(1.,.66,.36)*(.10+1.15*pool*(plate?1.:mix(1.,mix(.55,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real)))*COLOR.r*lamp_night;
 	float basin=.84*n.x+.16*m.y+.065*smoothstep(.45,.9,(plate?.3:abs(x)/hw));
 	float wet=climate.y*(.13+.87*smoothstep(.53,.61,basin));
 	float ice=climate.w*smoothstep(.48,.62,m.x);

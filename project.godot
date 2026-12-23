@@ -110,6 +110,10 @@ lamp_night={
 "type": "float",
 "value": 1.0
 }
+lamp_real={
+"type": "float",
+"value": 0.0
+}
 star_dream={
 "type": "float",
 "value": 1.0

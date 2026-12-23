@@ -4,6 +4,7 @@ varying vec3 pos;
 varying vec3 normal;
 varying flat float lit;
 varying flat float kind;
+global uniform float lamp_night;
 void vertex(){
 	pos=VERTEX;
 	normal=NORMAL;
@@ -65,6 +66,6 @@ void fragment(){
 	float up=(INV_VIEW_MATRIX*vec4(r,0.)).y;
 	c+=gloss*(rim*.35+smoothstep(.15,.9,up)*.22+(kind==29.?.18+.12*up:0.));
 	ALBEDO=c*.28;
-	EMISSION=c*(bounce*shade+lit*1.45);
+	EMISSION=c*(bounce*shade*mix(.78,1.,lamp_night)+lit*1.45);  // 白天外头亮，屋里显得暗一些
 	ROUGHNESS=.62;
 }
