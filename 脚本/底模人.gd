@@ -7,6 +7,7 @@ const SOLID := preload("res://着色器/头像.gdshader")
 const CLEAR := preload("res://着色器/头像透明.gdshader")
 const EDGE := preload("res://着色器/头像描边.gdshader")
 const SHINE := preload("res://资源/底模/女生_高光.png")
+const TWINS := preload("res://资源/底模/双马尾.glb")
 const GIRL := preload("res://资源/底模/女生.glb")
 const BASE_SKIN := Color("f0c09b")  # 底模的肤色当作这个，别的肤色按比例调
 const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
@@ -33,7 +34,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	process_priority = 100
 	add_child(_seen)
 	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
-	var model: Node3D = GIRL.instantiate()
+	var model: Node3D = (TWINS if actor.style == "双马尾" else GIRL).instantiate()
 	add_child(model)
 	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
 	bones = model.find_children("*","Skeleton3D",true,false)[0]
@@ -65,7 +66,7 @@ func _process(_dt: float) -> void:
 
 func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 	var title := old.resource_name
-	var key := [title,hair if "HAIR" in title or "Brow" in title else null,skin if "SKIN" in title else null]
+	var key := [old.get_instance_id(),hair if "HAIR" in title or "Brow" in title else null,skin if "SKIN" in title else null]
 	var kept: WeakRef = _paints.get(key)
 	if kept and kept.get_ref(): return kept.get_ref()
 	var m := ShaderMaterial.new()

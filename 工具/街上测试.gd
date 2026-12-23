@@ -160,6 +160,24 @@ func variety(flow) -> void:
 		for i in 40: flow._physics_process(0.05)
 		check(mate != null and (not lead.visible or (mate.visible and mate.position.distance_to(lead.position)<1.0)),"结伴同行")
 
+func student_models(flow) -> void:
+	var a = flow.people[0]
+	for seed_id in [24001,16002,3,24001]:
+		flow._dress(a,"测试路人%d"%seed_id,seed_id,"上学")
+		a.show()
+		if seed_id == 3:
+			check(a.student == null and a.layers == 1 and a.limbs[0].visible,"换回普通路人")
+			continue
+		var style := "双马尾" if seed_id == 24001 else "长直发"
+		check(a.student != null and a.student.style == style and a.layers == 0 and not a.limbs[0].visible,style+"路人")
+		if not a.student: continue
+		a.speed = 1.2
+		a.walk(.25)
+		a.umbrella.show()
+		a.student._process(0)
+		check(a.student.legs[0] == a.limbs[1] and a.student.hands[0].position.is_equal_approx(Vector3(-.226,.96,-.32)),style+"走路撑伞")
+		check(a.neighbor.collision_layer != 0 and a.neighbor.prompt().contains("上学"),style+"可以交谈")
+
 func run() -> void:
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -195,6 +213,7 @@ func run() -> void:
 		check(n.title==title and n.identity==id,"再次相遇身份不变")
 	intersections(flow)
 	variety(flow)
+	student_models(flow)
 	travel.arrange(false)
 	travel.player.global_position = before
 	await process_frame

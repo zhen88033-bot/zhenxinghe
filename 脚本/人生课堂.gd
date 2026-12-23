@@ -322,17 +322,8 @@ func _build() -> bool:
 	while _coming.size() < count:
 		var i := _coming.size()
 		var info: Dictionary = s.mates[i]
-		var rng := RandomNumberGenerator.new()
-		rng.seed = info.k
-		var girl: bool = info.s == "女"
 		var a := Actor.new()
-		a.coat = Color("2d5b9a").lerp(Color("e9eef2"), 0.0 if rng.randf() < 0.7 else 0.85)
-		a.pants = Color("26324a")
-		a.hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
-		a.skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
-		a.long_hair = girl and rng.randf() < 0.75
-		a.modern = girl
-		a.trim = 1.0 - .25 * fposmod(info.k * .618, 1.0)  # 太长会从椅背里穿出来
+		var rng := a.classmate(info)
 		a.gear = false
 		a.hide()
 		room.add_child(a)

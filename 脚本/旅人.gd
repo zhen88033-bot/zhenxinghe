@@ -62,6 +62,24 @@ func _joint(at: Vector3) -> Node3D:
 	joint.position = at
 	return joint
 
+## 教室和放学结伴用同一份档案。返回随机数生成器，让身高和动作继续沿用原来的顺序。
+func classmate(info: Dictionary) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = info.k
+	var girl: bool = info.s == "女"
+	coat = Color("2d5b9a").lerp(Color("e9eef2"), 0.0 if rng.randf() < 0.7 else 0.85)
+	pants = Color("26324a")
+	hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
+	skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
+	long_hair = girl and rng.randf() < 0.75
+	modern = girl
+	trim = 1.0 - .25 * fposmod(info.k * .618, 1.0)  # 太长会从椅背里穿出来
+	if girl and int(info.k) % 4 == 0:
+		style = "双马尾"
+		long_hair = true
+		trim = 0.0
+	return rng
+
 func _ready() -> void:
 	add_child(body)
 	add_child(props)
