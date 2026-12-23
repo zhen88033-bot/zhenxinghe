@@ -42,23 +42,33 @@ void fragment(){
 	if(kind==31){
 		// 深色隔热玻璃，沿上缘加深，斜视时增强天空反光。
 		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
-		float sky=smoothstep(-0.17,0.46,ray.y);
-		color*=0.56+0.52*sky;
-		color+=vec3(0.05,0.08,0.11)*(0.2+edge)*sky;  // 真的反射由 脚本/街上反射.gd 拍，这里只留一点底
-		color*=1.0-0.31*smoothstep(1.26,1.65,local.y);
+		float sky=smoothstep(0.03,0.32,ray.y);
+		color*=0.23+0.46*sky;
+		color+=vec3(0.05,0.08,0.11)*(0.14+edge)*sky;  // 街上反射.gd 提供实时反射，这里只补天光底色
+		color*=1.0-0.52*smoothstep(1.05,1.58,local.y);
+		// 胶条沿窗框内缘逐渐过渡到玻璃。
+		if(part==40)color*=0.32+0.68*smoothstep(.0,.036,UV.x);
 		rough=0.06;
 	}else if(kind==11){
 		EMISSION=color*UV.x*glow;
 		color=mix(color*.75,color*.32,lamp_night);
 		rough=0.2;
-	}else if(kind==21){
-		color+=vec3(.055,.068,.079)*edge;
+	}else if(kind==21||kind==29){
+		color+=vec3(.035,.041,.054)*edge;
+		rough=.29;
 		rough-=climate.y*.12;
 		if(paint){
 			// 清漆层：朝天的面映一点天光，地平线附近最亮。
 			vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
-			color+=vec3(.10,.13,.17)*(.10+edge)*smoothstep(-.05,.5,ray.y);
-			rough=.2;
+			float horizon=1.-smoothstep(.0,.17,abs(ray.y-.12));
+			color*=.52+.35*smoothstep(-.32,.23,ray.y);
+			color+=vec3(.11,.14,.18)*(.09+edge)*(smoothstep(.0,.5,ray.y)+horizon);
+			rough=.23-climate.y*.1;
+			CLEARCOAT=.55;
+			CLEARCOAT_ROUGHNESS=.19;
+		}else if(kind==29||UV2.x>0.){
+			METALLIC=.48;
+			color*=.72;
 		}
 	}
 	ALBEDO=color;
