@@ -8,7 +8,6 @@ varying vec3 pos;
 varying vec3 normal;
 varying vec3 eye;
 varying flat float kind;
-global uniform float lamp_night;
 void vertex(){
 	pos=VERTEX;
 	normal=NORMAL;
@@ -143,7 +142,6 @@ void fragment(){
 		if(ground) light*=.78+.22*pow(abs(cos(pos.x*1.1)*cos(pos.z*1.65)),3.);
 		if(room>1.5&&abs(n.y)<.1) light*=.76+.24*smoothstep(0.,.42,mod(pos.y,5.2));
 	}
-	light*=mix(.78,1.,lamp_night);  // 白天外头亮，屋里显得暗一些
 	// 发亮的面映屋里
 	float rim=pow(1.-clamp(dot(n,v),0.,1.),5.);
 	vec3 r=reflect(-v,n);
