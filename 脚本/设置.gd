@@ -14,7 +14,7 @@ static func free_mouse() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240, 200]
-const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "shadow":false, "volume_fog":false, "lod":2}
+const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "volume_fog":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
@@ -273,6 +273,9 @@ func _ready() -> void:
 				cfg.set_value("settings", "fxaa", false)
 			if cfg.get_value("settings", "shadow", true) and cfg.get_value("settings", "ao", true) and cfg.get_value("settings", "ssil", true):
 				for key in ["shadow", "ao", "ssil"]: cfg.set_value("settings", key, false)
+	# 影子改用替身投以后省了一大半，重新默认打开。只迁移一次、只动上一版整组关掉的，之后手动关掉的照样保留
+	if not mobile() and not cfg.has_section_key("settings", "shade_version") and not ["shadow", "ao", "ssil"].any(func(key: String) -> bool: return cfg.get_value("settings", key, false)):
+		cfg.set_value("settings", "shadow", true)
 	# 旧版会把整页默认值一起写入配置，只迁移原来的默认组合。
 	if not cfg.has_section_key("settings", "arrival_version") and cfg.get_value("settings", "start", 0) == 0 and cfg.get_value("settings", "arrival", 1290) == 1290:
 		cfg.set_value("settings", "start", 5)
@@ -442,6 +445,7 @@ func _apply_world(page := "") -> void:
 		env.glow_enabled = v.glow > 0
 		env.glow_intensity = v.glow / 100.0
 		day.shadow_distance = v.distance
+		day.shadows = v.shadow
 		for light in [day.sunlight, day.starlight]:
 			light.shadow_enabled = v.shadow
 		day.set_shadow_reach(v.distance)
@@ -559,6 +563,7 @@ func _flush() -> void:
 	if not mobile(): cfg.set_value("settings", "fps200_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
 	if not mobile(): cfg.set_value("settings", "shadow_version", 1)
+	if not mobile(): cfg.set_value("settings", "shade_version", 1)
 	for key in v:
 		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:

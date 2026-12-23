@@ -13,6 +13,7 @@ global uniform vec4 climate;
 global uniform vec4 weather_sky;
 global uniform float lamp_night;
 global uniform float lamp_real;
+global uniform float town_light;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
 varying vec3 v_p;
 varying flat vec3 v_s;
@@ -309,6 +310,15 @@ void fragment(){
 			em+=lc*1.6*bar(y,H-1.6,H-.7,fwidth(y))*lamp_night*step(.3,city_lights);}
 	}
 	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.66,.36)*mix(.30,mix(.07,.30,smoothstep(45.,80.,length(VERTEX))),lamp_real)*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
+	// 天光遮蔽：街面窄，越靠近地面看见的天越少；挑出来的底面、女儿墙根、窗洞上沿更暗。只压天光，不压日光
+	float ao=1.;
+	if(k!=5){
+		if(v_n.y<-.4)ao=.42;
+		else if(v_n.y>.4){if(v_part==0&&k!=3&&k!=4)ao=mix(.55,1.,smoothstep(0.,1.6,min(v_s.x*.5-abs(v_p.x),v_s.z*.5-abs(v_p.z))-.2));}
+		else{ao=mix(.62,1.,smoothstep(0.,clamp(H*.7,4.,16.),y));
+			if(v_part==0&&k!=1&&k!=3&&k!=4)ao*=1.-.22*smoothstep(1.3,0.,H-y);}  // 檐口底下
+	}
+	AO=mix(1.,ao,town_light);
 	// 下雨：墙面变深，玻璃更亮
 	a=mix(a,a*.7,climate.y*.5*(1.-gl));
 	vec2 sp=vec2((abs(v_n.x)>abs(v_n.z)?v_p.z:v_p.x),v_p.y),sx=dFdx(sp),sy=dFdy(sp);

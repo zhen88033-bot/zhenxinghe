@@ -154,6 +154,7 @@ func _staff(x: float,z: float,coat: Color) -> void:
 	person.long_hair = int(absf(x))%2==0
 	person.hair = BLUE if coat == MINT else Color("432f2b")
 	person.coat = coat
+	person.grown("护士" if coat == MINT and person.long_hair else "医生", person.long_hair, hash([x,z]), 35)
 	person.position = Vector3(x,.08,z)
 	person.rotation.y = PI
 	add_child(person)

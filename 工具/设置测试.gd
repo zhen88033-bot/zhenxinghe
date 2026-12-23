@@ -57,9 +57,9 @@ func run() -> void:
 		old.load(Settings.FILE)
 		check(old.get_value("settings", "cap30_restored", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
 		m.free()
-	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。保留修改过的组合
-	for q in [[{}, false, false], [{"fps200_version":1, "shadow":true, "ao":true}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, false, false], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
-			[{"fps120_version":1, "shadow_version":1, "shadow":false, "ao":false}, false, false]]:
+	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。上一版整组关掉的重新打开阴影，只迁移一次；改过的组合保留
+	for q in [[{}, true, false], [{"fps200_version":1, "shadow":true, "ao":true}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, true, false], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
+			[{"fps200_version":1, "shadow_version":1, "shadow":false, "ao":false}, true, false], [{"fps200_version":1, "shade_version":1, "shadow":false, "ao":false}, false, false]]:
 		var old := ConfigFile.new()
 		for key in q[0]: old.set_value("settings", key, q[0][key])
 		old.save(Settings.FILE)

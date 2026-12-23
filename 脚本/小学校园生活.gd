@@ -183,6 +183,7 @@ func build_yard() -> void:
 		caption(n,"%s %d元"%[name,GOODS[name]],Vector3(0,-.21,.32),.004)
 	var vendor:=Actor.new()
 	vendor.gear=false
+	vendor.grown("开小卖部的",false,11,46,false)
 	booth.add_child(vendor)
 	vendor.position=Vector3(0,.1,-.25)
 	vendor.pose(PI,0,0,false,false)
@@ -231,6 +232,7 @@ func build_yard() -> void:
 	guide=Actor.new()
 	guide.gear=false
 	guide.coat=Color("d44c35")
+	guide.grown("公务员",false,23,32)
 	yard.add_child(guide)
 	guide.position=Vector3(-14,.08,-1)
 	guide.pose(PI,0,0,false,false)

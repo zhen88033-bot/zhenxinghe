@@ -129,22 +129,23 @@ func clear_props(area: PackedVector2Array) -> void:
 				var o := mi.transform * mi.multimesh.get_instance_transform(i).origin
 				_props.get_or_add(Vector2i((Vector2(o.x,o.z)/CELL).floor()),[]).append([mi.multimesh,i,Vector2(o.x,o.z)])
 	var gone := []
-	var shown := false
+	var touched := {}
 	for x in range(floori(rect.position.x/CELL),floori(rect.end.x/CELL)+1):
 		for z in range(floori(rect.position.y/CELL),floori(rect.end.y/CELL)+1):
 			var c := Vector2i(x,z)
 			for q in _props.get(c,[]):
 				if not Geometry2D.is_point_in_polygon(q[2],area): continue
 				gone.append([q,c])
-				if _details.live.has(c): shown = true
+				if _details.live.get(c): touched[c] = true
 	if gone.is_empty(): return
-	if shown: _details.reset()  # 换成近景的树先还回来，免得走远后又冒出来
+	for c in touched: _details._return_trees(c)
 	for q in gone:
 		var mm: MultiMesh = q[0][0]
 		var i: int = q[0][1]
 		mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*0.001),mm.get_instance_transform(i).origin+Vector3.DOWN*50))
 		if _details.cells.has(q[1]): _details.cells[q[1]] = _details.cells[q[1]].filter(func(v: Array) -> bool: return v[3]!=mm or v[4]!=i)
 		_props[q[1]].erase(q[0])
+	for c in touched: _details.rebuild_props(self,c)
 
 ## 脚本/远行.gd 每个物理帧告诉它人在哪
 func follow(p: Vector3) -> void:

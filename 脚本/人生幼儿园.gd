@@ -205,6 +205,7 @@ func _build() -> void:
 	t.long_hair = true
 	t.hair = Color("2a1f1f")
 	t.gear = false
+	t.grown("小学老师", true, s.seed + 5, 29)
 	add_child(t)
 	teacher = t
 	teacher.set_meta("名字", s.teachers[0].n if not s.teachers.is_empty() else "李老师")
@@ -236,6 +237,7 @@ func adult(color: String, hair: bool) -> Actor:
 	a.coat = Color(color)
 	a.long_hair = hair
 	a.gear = false
+	a.grown("小学老师" if hair else "公务员", hair, color.hash(), 31)
 	add_child(a)
 	a.hide()
 	return a
@@ -372,6 +374,7 @@ func _audience() -> void:
 		a.hair = Color("1d1719")
 		a.gear = false
 		if i in [3, 4] and Story.at_home(story(), i - 3): a.look = preload("res://脚本/父母造型.gd").of(story(), i - 3, life.years())  # 自己的爸妈站在正中间
+		else: a.grown(["会计", "公务员", "律师"][i % 3] if a.long_hair else ["公务员", "事业单位职员", "开出租的"][i % 3], a.long_hair, rng.randi(), 33)
 		add_child(a)
 		a.position = Vector3(13.0 + i * 1.1, 0.06, 9.3 + rng.randf_range(-0.15, 0.1))
 		a.pose(0, 0, 0, false, false)
