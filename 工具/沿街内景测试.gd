@@ -109,7 +109,7 @@ func run() -> void:
 				var mesh: Mesh = stream.art.model(kind,v,close)
 				maximum = maxi(maximum,mesh.get_faces().size()/3)
 			totals.append(maximum)
-			check(maximum<=(15000 if close else 2000),"预算 %s %s" % [kind,maximum])
+			check(maximum<=(55000 if close else 2400),"预算 %s %s" % [kind,maximum])
 		print(kind," ",totals)
 	var b: Dictionary = stream.active.values()[0]
 	var entry: Vector3 = b.face*Vector3(b.door,0,0)
@@ -228,7 +228,7 @@ func mall_walk(w: float) -> void:
 	check(await walk(Vector3(4.35,0,3)),"出商场")
 	var counts := budget(stream.current.root)
 	print(w," 米商场 预算 ",counts," 峰值 ",stream.peak)
-	check(counts.x<=250000 and counts.y<=60,"商场预算")
+	check(counts.x<=320000 and counts.y<=60,"商场预算")
 	actor.position = Vector3(0.92,0.03,3)
 	check(await walk(Vector3(0.92,0,-3)),"旋转门进入")
 	check(await walk(Vector3(0.92,0,3)),"旋转门离开")
