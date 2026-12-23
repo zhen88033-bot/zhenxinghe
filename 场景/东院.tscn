@@ -360,8 +360,11 @@ instance_shader_parameters/glow = 16.0
 
 [node name="光" parent="北房/灯" index="0" unique_id=1420583923]
 light_color = Color(1, 0.85430586, 0.6799757, 1)
-light_energy = 1.5
-omni_range = 24.0
+light_energy = 1.22
+light_size = 0.115
+shadow_normal_bias = 0.6
+omni_range = 16.0
+omni_attenuation = 1.08
 
 [node name="西间" type="Node3D" parent="." unique_id=1586579840]
 
@@ -394,8 +397,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.225, 2.3, -11.2)
 
 [node name="光" parent="西间/灯" index="0" unique_id=1786406413]
 light_color = Color(1, 0.8209799, 0.60124344, 1)
-light_energy = 1.4
-omni_range = 17.0
+light_energy = 1.12
+light_size = 0.105
+shadow_normal_bias = 0.6
+omni_range = 11.0
+omni_attenuation = 1.08
 
 [node name="室内" type="ReflectionProbe" parent="西间" unique_id=70077353]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.225, 1.5, -11)
@@ -440,8 +446,11 @@ instance_shader_parameters/glow = 10.0
 
 [node name="光" parent="中间/灯" index="0" unique_id=1786406413]
 light_color = Color(1, 0.85430586, 0.6651851, 1)
-light_energy = 1.35
-omni_range = 17.0
+light_energy = 1.06
+light_size = 0.11
+shadow_normal_bias = 0.6
+omni_range = 11.0
+omni_attenuation = 1.08
 
 [node name="室内" type="ReflectionProbe" parent="中间" unique_id=2098068501]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.45, 1.5, -11)
@@ -485,8 +494,11 @@ instance_shader_parameters/glow = 5.0
 
 [node name="光" parent="东间/灯" index="0" unique_id=1786406413]
 light_color = Color(1, 0.80946815, 0.58383155, 1)
-light_energy = 0.9
-omni_range = 15.0
+light_energy = 0.81
+light_size = 0.1
+shadow_normal_bias = 0.6
+omni_range = 11.0
+omni_attenuation = 1.08
 
 [node name="室内" type="ReflectionProbe" parent="东间" unique_id=84856131]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.225, 1.5, -11)
@@ -505,8 +517,11 @@ ambient_color_energy = 0.3
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.45, 2.3, -11)
 
 [node name="光" parent="炕屋/灯" index="0"]
-light_energy = 1.4
-omni_range = 12.0
+light_energy = 1.12
+light_size = 0.105
+shadow_normal_bias = 0.6
+omni_range = 10.0
+omni_attenuation = 1.08
 
 [node name="东墙菜园" type="Node3D" parent="." unique_id=1103236776]
 
