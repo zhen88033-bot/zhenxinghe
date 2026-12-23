@@ -1,8 +1,9 @@
 extends RefCounted
 ## 地块、楼体分开建模。地块用于裙楼，楼体轮廓用于塔楼。
 const Data := preload("res://脚本/街区数据.gd")
+const Park := preload("res://脚本/游乐园.gd")
 const DEST := {
-	"振华广场": Vector2(15,306), "维多利购物中心": Vector2(152,476),
+	"星河乐园": Vector2(-56,-3), "振华广场": Vector2(15,306), "维多利购物中心": Vector2(152,476),
 	"海亮广场": Vector2(110,675), "民族商场": Vector2(-110,870),
 	"中山西路地下通道": Vector2(-160,927), "大召广场": Vector2(-1150,2518),
 	"塞上老街": Vector2(-1290,2530), "万达广场": Vector2(5600,-1629),
@@ -65,23 +66,30 @@ static func place_square(city: City) -> void:
 	(plaza as MeshInstance3D).mesh = null
 	for n in plaza.get_children(): n.free()
 	(city.get_node("进城的地方") as Node3D).transform = target.translated_local(Vector3(0,0.25,35))
+	var lot := Transform2D(-Park.SITE.basis.get_euler().y,Vector2(Park.SITE.origin.x,Park.SITE.origin.z)).affine_inverse()
 	# 占着广场的写字楼和它的车场不再摆。要赶在 小区.gd 按序号记下这些地方之前
 	city.places = city.places.filter(func(p: Dictionary) -> bool:
 		var q := target.affine_inverse()*Vector3(p.x,0,p.z)
+		if Geometry2D.is_point_in_polygon(lot*Vector2(q.x,q.z),PackedVector2Array(Park.LOT)): return false   # 广场北面的写字楼让给游乐园
 		return absf(q.x-5)>95 or absf(q.z-9)>141)
 	var real := preload("res://脚本/新华广场.gd").new()  # 先占个位置，商铺和地铁要接它；_square 里才搭
 	real.transform = target
 	city.add_child(real)
+	city.park = Park.new()
+	city.park.transform = target*Park.SITE
+	city.add_child(city.park)
 	city.get_node("地名/新华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
 	# 新华里从广场里挪到西边路对面，给西侧绿地腾出地方；烘焙的位置见 工具/城区规划.gd 的 _square_side
 	var frame := Transform3D(Basis(Vector3.UP,0.36),Vector3(-71,0,170))
 	city.shift_building(frame*Vector3(-91,0,-14),frame.basis*Vector3(-29,0,0))
-	for q in [[5.5,9.5,95.5,140.5],[-98,-9,12,51],[4,-196,60,38]]:
+	for q in [[5.5,9.5,95.5,140.5],[-98,-9,12,51]]:
 		var at := frame*Vector3(q[0],0,q[1])
 		_clear(at.x,at.z,q[2],q[3],0.36)
+	city.clear_site(city.park.transform,Vector2(100,92),[PackedVector2Array(Park.LOT)])
 	city.get_node("新华广场实景").build()
+	city.park.build()
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	group = Node3D.new()

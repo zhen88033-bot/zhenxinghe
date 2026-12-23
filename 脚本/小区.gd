@@ -72,6 +72,7 @@ func openings(a: Vector2, d: Vector2, length: float, edge: float) -> Array[Vecto
 				var half := 10.0 if p.k in ["小学","中学","医院"] else 6.0
 				if p.has("gyaw") and not p.k in ["菜市场","卫生站"]: _opening(r,Vector2(p.gx,p.gz)-a,d,length,edge,half)
 				if p.has("bx"): _opening(r,Vector2(p.bx,p.bz)-a,d,length,edge,5.0)
+	if city.park: for gate: Vector2 in city.park.doors(): _opening(r,gate-a,d,length,edge,11.0)
 	# 写字楼的大堂门口也要空出来
 	for t in Folk.around(city,a+d*length/2,length/2+20,"towers"):
 		var bays := Folk.lobby(t.low.size)
