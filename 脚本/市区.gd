@@ -28,36 +28,69 @@ func in_site(site: Array, p: Vector3) -> bool:
 	if absf(q.x) >= site[1].x or absf(q.z) >= site[1].y: return false
 	return site[2].is_empty() or site[2].any(func(polygon): return Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), polygon))
 
+# 用烘焙碰撞框的完整底面判断。中心在地块外的长楼也可能横穿新建筑。
+static func footprint_hits(center: Vector2, axis: Vector2, half_size: Vector2, half: Vector2, plots: Array) -> bool:
+	var x := axis * half_size.x
+	var z := axis.orthogonal() * half_size.y
+	var reach := x.abs() + z.abs() + half
+	if absf(center.x) >= reach.x or absf(center.y) >= reach.y: return false
+	if plots.is_empty():
+		return absf(center.dot(axis)) < half_size.x + half.dot(axis.abs()) and absf(center.dot(axis.orthogonal())) < half_size.y + half.dot(axis.orthogonal().abs())
+	var corners := PackedVector2Array([center-x-z, center+x-z, center+x+z, center-x+z])
+	for polygon in plots:
+		if not Geometry2D.intersect_polygons(corners, polygon).is_empty(): return true
+	return false
+
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
 func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 	_details.reset()
 	var back := at.affine_inverse()
 	cleared.append([at, half, plots, back])
-	var taken := func(p: Vector3) -> bool:
-		var q := back * p
-		if absf(q.x) >= half.x or absf(q.z) >= half.y: return false
-		for polygon in plots:
-			if Geometry2D.is_point_in_polygon(Vector2(q.x,q.z),polygon): return true
-		return plots.is_empty()
-	for group in ["楼", "平房", "树", "路灯"]:
-		for mi: MultiMeshInstance3D in get_node(group).get_children():
-			if Cover.busy: Cover.pulse()
-			var mm := mi.multimesh
-			if not (mi.transform * mm.custom_aabb).grow(half.length()).has_point(Vector3(at.origin.x, 1, at.origin.z)): continue
-			for i in mm.instance_count:
-				var t := mm.get_instance_transform(i)
-				if taken.call(mi.transform * t.origin): mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
-	var k := Vector2i(floori(at.origin.x / chunk), floori(at.origin.z / chunk))
-	for x in range(k.x - 1, k.x + 2):
-		for z in range(k.y - 1, k.y + 2):
+	# 同一中心的裙楼和塔楼一起处理，显示和碰撞使用同一份结果。
+	var removed := {}
+	var radius := half.length() + 100.0
+	var lo := Vector2i(((Vector2(at.origin.x, at.origin.z) - Vector2.ONE * radius) / chunk).floor())
+	var hi := Vector2i(((Vector2(at.origin.x, at.origin.z) + Vector2.ONE * radius) / chunk).floor())
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
 			var c := Vector2i(x, z)
 			if not boxes.has(c): continue
 			var b: PackedFloat32Array = boxes[c]
-			var keep := PackedFloat32Array()
+			var changed := false
 			for i in range(0, b.size(), 7):
 				if Cover.busy and i % 700 == 0: Cover.pulse()
-				if not taken.call(Vector3(b[i], 0, b[i + 1])): keep.append_array(b.slice(i, i + 7))
-			if keep.size() != b.size(): boxes[c] = keep
+				if b[i+2] <= 0: continue
+				var q := back * Vector3(b[i], 0, b[i+1])
+				if absf(q.x) > half.x + 100 or absf(q.z) > half.y + 100: continue
+				var axis := back.basis * Vector3.RIGHT.rotated(Vector3.UP, b[i+4])
+				if footprint_hits(Vector2(q.x,q.z), Vector2(axis.x,axis.z), Vector2(b[i+2],b[i+3]), half, plots):
+					# 实例相对分片存储，再加回原点有毫米级舍入误差。
+					var key := Vector2i((Vector2(b[i], b[i+1]) * 100).round())
+					for dx in range(-1, 2):
+						for dz in range(-1, 2): removed[key + Vector2i(dx, dz)] = true
+					changed = true
+			if not changed: continue
+			# 保持已建索引与室内系统记录的偏移不变。
+			for i in range(0, b.size(), 7):
+				if not removed.has(Vector2i((Vector2(b[i], b[i+1]) * 100).round())): continue
+				b[i+2] = 0
+				b[i+3] = 0
+				_refit(b, i)
+			boxes[c] = b
+	for group in ["楼", "平房", "围墙", "树", "路灯"]:
+		if not has_node(group): continue
+		var building: bool = group in ["楼", "平房", "围墙"]
+		if building and removed.is_empty(): continue
+		for mi: MultiMeshInstance3D in get_node(group).get_children():
+			if Cover.busy: Cover.pulse()
+			var mm := mi.multimesh
+			if not (mi.transform * mm.custom_aabb).grow(radius if building else half.length()).has_point(Vector3(at.origin.x, 1, at.origin.z)): continue
+			for i in mm.instance_count:
+				var t := mm.get_instance_transform(i)
+				var o := mi.transform * t.origin
+				var taken := removed.has(Vector2i((Vector2(o.x,o.z) * 100).round())) if building else in_site(cleared[-1], o)
+				if taken:
+					mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
 
 ## 把 p 处的楼整栋挪 by 那么远：实例和碰撞一起走。那里没有楼就什么也不做
 func shift_building(p: Vector3, by: Vector3) -> void:

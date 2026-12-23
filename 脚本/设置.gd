@@ -13,8 +13,8 @@ static func free_mouse() -> bool:
 
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
-const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
-const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":true, "volume_fog":false, "lod":2}
+const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240, 200]
+const DESKTOP_DEFAULTS := {"cap":10, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "shadow":false, "volume_fog":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
@@ -46,7 +46,7 @@ const PAGES := {
 		"borderless": ["无边框窗口", false],
 		"always_top": ["窗口置顶", false],
 		"vsync": ["垂直同步", true],
-		"cap": ["帧率上限", 0, ["不限", "30", "45", "60", "75", "90", "120", "144", "165", "240"]],
+		"cap": ["帧率上限", 0, ["不限", "30", "45", "60", "75", "90", "120", "144", "165", "240", "200"]],
 		"scale": ["3D 渲染比例", 100, 50, 150, 5, "%"],
 		"msaa": ["多重采样", 1, ["关闭", "2×", "4×", "8×"]],
 		"fxaa": ["快速抗锯齿 FXAA", false],
@@ -260,25 +260,21 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cfg := ConfigFile.new()
 	if not OS.has_environment("DREAM_BENCHMARK"): cfg.load(FILE)
-	# 旧版整页保存，连默认值也会覆盖新版。只在首次升级时应用桌面性能配置。
-	if not mobile() and not cfg.has_section_key("settings", "fps120_version"):
-		for key in DESKTOP_DEFAULTS:
-			cfg.set_value("settings", key, DESKTOP_DEFAULTS[key])
-	# 桌面默认帧率从 120 改成 30。还是老默认的才跟着换，自己调过的不动
-	if not mobile() and not cfg.has_section_key("settings", "cap30_version") and cfg.get_value("settings", "cap", 6) == 6:
-		cfg.set_value("settings", "cap", 1)
+	# 200 追加到末尾，旧配置中 240 仍是第 9 项。只迁移旧桌面默认组合一次。
+	if not mobile() and not cfg.has_section_key("settings", "fps200_version"):
+		var previous := 1 if cfg.has_section_key("settings", "cap30_version") else 6
+		if cfg.get_value("settings", "cap", previous) == previous:
+			cfg.set_value("settings", "cap", DESKTOP_DEFAULTS.cap)
+			if not cfg.get_value("settings", "taa", false) and cfg.get_value("settings", "fxaa", true):
+				cfg.set_value("settings", "fxaa", false)
+			if cfg.get_value("settings", "shadow", true) and cfg.get_value("settings", "ao", true) and cfg.get_value("settings", "ssil", true):
+				for key in ["shadow", "ao", "ssil"]: cfg.set_value("settings", key, false)
 	# 旧版会把整页默认值一起写入配置，只迁移原来的默认组合。
 	if not cfg.has_section_key("settings", "arrival_version") and cfg.get_value("settings", "start", 0) == 0 and cfg.get_value("settings", "arrival", 1290) == 1290:
 		cfg.set_value("settings", "start", 5)
 		cfg.set_value("settings", "arrival", -5)
-	# 光照换过一次默认值（AgX、间接光）。两项都还是老默认的才跟着换，自己调过的不动
-	if not cfg.has_section_key("settings", "light_version") and cfg.get_value("settings", "tonemap", 3) == 3 and not cfg.get_value("settings", "ssil", false) and not mobile():
+	if not mobile() and not cfg.has_section_key("settings", "light_version") and cfg.get_value("settings", "tonemap", 3) == 3:
 		cfg.set_value("settings", "tonemap", 4)
-		cfg.set_value("settings", "ssil", true)
-	# 桌面默认重新打开阴影和遮蔽：没有影子，楼、树、车都像浮在地上。两项都还是老默认（关）的才跟着换
-	if not cfg.has_section_key("settings", "shadow_version") and not mobile() and not cfg.get_value("settings", "shadow", true) and not cfg.get_value("settings", "ao", true):
-		cfg.set_value("settings", "shadow", true)
-		cfg.set_value("settings", "ao", true)
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
@@ -555,7 +551,7 @@ func _flush() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "arrival_version", 2)
 	cfg.set_value("settings", "light_version", 1)
-	if not mobile(): cfg.set_value("settings", "fps120_version", 1)
+	if not mobile(): cfg.set_value("settings", "fps200_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
 	if not mobile(): cfg.set_value("settings", "shadow_version", 1)
 	for key in v:

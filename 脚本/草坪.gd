@@ -24,6 +24,7 @@ class Job:
 	var i := 0
 	var list := []
 	var rng := RandomNumberGenerator.new()
+	var sheets: Array
 	var houses: Array
 	var roads: Array
 	var sites: Array
@@ -49,7 +50,10 @@ func _process(_dt: float) -> void:
 	var k := Vector2i(floori(p.x / SIZE), floori(p.z / SIZE))
 	if k != center: _move(k)
 	# 一块要算好几毫秒，摊到几帧里，免得走动时一顿一顿。刚到一个地方时多给一点
-	var until := Time.get_ticks_usec() + (4000 if pending.size() > 20 else 1500)
+	if not _job and pending.is_empty(): return
+	var budget := 4000 if pending.size() > 20 else 1500
+	if Engine.max_fps == 0 or Engine.max_fps >= 165: budget = 900 if pending.size() > 20 else 450
+	var until := Time.get_ticks_usec() + budget
 	while Time.get_ticks_usec() < until and (_job or not pending.is_empty()):
 		if not _job: _job = _start(pending.pop_back())
 		if _job: _sow(until)
@@ -84,10 +88,10 @@ func _thin(key: Vector2i) -> void:
 	if tile: tile.multimesh.visible_instance_count = ceili(tile.multimesh.instance_count * SHARE[_ring(key)])
 
 ## p 处最上面那层地面要是草坪，返回 [高度, 底色]，不是就返回空数组
-func lawn(p: Vector2) -> Array:
+func lawn(p: Vector2, sheets := _sheets) -> Array:
 	var best := []
 	var top := -INF
-	for s in _sheets:
+	for s in sheets:
 		if not s[2].has_point(p): continue
 		if s.size() == 3:  # 走到这一片才拆开
 			var a: Array = s[0].surface_get_arrays(0)
@@ -118,11 +122,13 @@ func _houses(mid: Vector2) -> Array:
 func _start(key: Vector2i) -> Job:
 	var origin := Vector2(key) * SIZE
 	var area := Rect2(origin, Vector2.ONE * SIZE)
-	if not _sheets.any(func(s): return s[2].intersects(area)):
+	var sheets := _sheets.filter(func(s): return s[2].intersects(area))
+	if sheets.is_empty():
 		live[key] = null
 		return null
 	var job := Job.new()
 	job.key = key
+	job.sheets = sheets
 	job.rng.seed = hash(key)
 	job.houses = _houses(area.get_center())
 	var at := travel.wild.position - city.position  # 马路那几层是按旷野的原点记的
@@ -153,9 +159,9 @@ func _spot(job: Job, p: Vector2) -> Array:
 	for h in job.houses:
 		var q: Vector2 = (p - h[0]).rotated(h[1]).abs()
 		if q.x < h[2].x and q.y < h[2].y: return []
-	var ground := lawn(p)
-	if ground.is_empty(): return []
 	for q in job.sites: if city.in_site(q, Vector3(p.x, 0, p.y)): return []
+	var ground := lawn(p, job.sheets)
+	if ground.is_empty(): return []
 	for q in job.roads: if not q.hit(p - job.shift).is_empty(): return []
 	return ground
 
