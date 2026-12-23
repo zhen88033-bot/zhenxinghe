@@ -40,12 +40,12 @@ func setup(owner_nurse) -> void:
 	player = nurse.player
 	name = "小手"
 	_arm.name = "小胳膊"
-	var s := Shaper.new()
+	var s := Baby.Figure.new()
 	s.ell(Vector3(0, 0, .13), Vector3(.034, .034, .1), 16, 10, Shaper.CLOTH, Baby.GOLD)
 	s.ell(Vector3(0, 0, .045), Vector3(.031, .031, .016), 16, 8, Shaper.CLOTH, Baby.MILK)
-	s.ell(Vector3.ZERO, Vector3(.03, .026, .036), 16, 10, Shaper.PLAIN, Baby.SKIN)
-	for i in 4: s.ell(Vector3(-.02 + i * .0125, .004, -.032), Vector3(.0075, .009, .015), 10, 7, Shaper.PLAIN, Baby.SKIN)
-	s.ell(Vector3(-.031, .004, -.008), Vector3(.009, .009, .016), 10, 7, Shaper.PLAIN, Baby.SKIN)
+	s.ell(Vector3.ZERO, Vector3(.03, .026, .036), 16, 10, Baby.Figure.SKIN, Baby.SKIN)
+	for i in 4: s.ell(Vector3(-.02 + i * .0125, .004, -.032), Vector3(.0075, .009, .015), 10, 7, Baby.Figure.SKIN, Baby.SKIN)
+	s.ell(Vector3(-.031, .004, -.008), Vector3(.009, .009, .016), 10, 7, Baby.Figure.SKIN, Baby.SKIN)
 	var part := MeshInstance3D.new()
 	part.mesh = s.mesh()
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

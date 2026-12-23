@@ -22,7 +22,7 @@ static func pedestrian(parent: Node3D, parts: Array, cutoff := 0.0) -> Array[Mes
 		for arm in [true,false]:
 			var limb := MeshInstance3D.new()
 			limb.mesh = parts[1 if arm else 2]
-			limb.position = Vector3(side*.241,1.295,0) if arm else Vector3(side*.1,.846,0)
+			limb.position = Vector3(side*.212,1.285,0) if arm else Vector3(side*.1,.846,0)
 			limb.visibility_range_end = cutoff
 			parent.add_child(limb)
 			limbs.append(limb)
@@ -64,57 +64,70 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 	var skin := Color("f2bf99").lerp(Color("b87959"),(style%7)*.11)
 	var hair := Color(["47302f","292435","533b32","272731"][style%4])
 	if senior: hair = hair.lerp(Color("d9d4c9"),.42+.12*(style%5))
-	if role == "小学生": s.push(Transform3D(Basis.from_scale(Vector3(1.13,1.1,1.13)),Vector3.DOWN*.14))
-	s.head(skin,hair,long_hair,false)
-	s.portrait(hair,style,long_hair,senior)
-	if role == "小学生": s.pop()
+	s.fine = false
+	var cap: Array = {"保安":["保安帽",coat.darkened(.2)],"交警":["警帽",Color("e9ecef")],"快递员":["棒球帽",coat],"环卫工人":["棒球帽",coat],"外卖骑手":["头盔",coat],"护士":["护士帽",Color.WHITE]}.get(role,["",Color.WHITE])
+	if role == "护士" and not long_hair: cap = ["",Color.WHITE]
+	s.person(skin,hair,long_hair,{"hat":cap[0],"hat_color":cap[1],"gear":["眼镜"] if style%4 == 0 or senior and style%2 == 1 else [],"age":68 if senior else 16 if pupil else 28,
+		"eyes":1.08 if pupil else .9 if senior else .98,"seed":style*37,"temper":style%4,"beard":"山羊胡" if senior and not long_hair and style%3 == 0 else "",
+		"style":["短发","低髻"][style%2] if senior and long_hair else ["偏分","背头","秃顶"][style%3] if senior else (Figure.GIRLS if pupil else ["长直发","马尾","波波头","低髻","大波浪"])[style%5] if long_hair else Figure.BOYS[style%4]})
+	var big := 1.07 if role == "小学生" else .95  # 小孩头大
+	var neck := Vector3(0,1.39,0)
+	s.push(Transform3D(Basis.from_scale(Vector3.ONE*big),neck*(1-big)))
+	s.skull(true)
+	s.hairdo()
+	if cap[0]: s.headwear()
+	s.pop()
 	s.jacket(coat)
 	if not separate_bag and (pupil or role in ["快递员","上班族"]):
 		s.pack(bag_color(role,style))
 	if role == "小学生":
 		for side in [-1,1]:
-			s.path([Vector3(side*.115,1.38,-.064),Vector3(0,1.29,-.162),Vector3(side*.048,1.16+side*.034,-.17)],.023,7,Shaper.CLOTH,Color("ce2531"))
+			s.seam([Vector3(side*.088,1.395,.01),s.front(side*.062,1.345,.026),s.front(0,1.285,.030),s.front(side*.034,1.20+side*.020,.026)],.017,Color("e0303c"),Shaper.CLOTH,.022)
+		s.ell(s.front(0,1.287,.034),Vector3(.020,.017,.014),10,6,Shaper.CLOTH,Color("c22430"))
 	if role in ["上班族","教师"]:
 		for side in [-1,1]:
-			s.path([Vector3(side*.105,1.38,-.07),Vector3(side*.064,1.29,-.16),Vector3(0,1.14,-.17)],.009,6,Shaper.CLOTH,Color("298d99"))
-		s.box(-.054,1.05,-.177,.054,1.15,-.16,Shaper.PLAIN,Color.WHITE)
-		s.box(-.04,1.08,-.18,-.005,1.135,-.177,Shaper.PLAIN,coat)
+			s.seam([Vector3(side*.082,1.395,-.01),s.front(side*.066,1.32,.026),s.front(side*.034,1.22,.028),s.front(0,1.135,.028)],.0045,Color("298d99"),Shaper.CLOTH)
+		s.tag(0,1.09,.066,.088,.031,Color.WHITE,Shaper.GLOSS)
+		s.tag(-.014,1.10,.026,.036,.034,coat.lightened(.2))
+		s.tag(0,1.064,.046,.006,.034,DARK)
 	if senior: s.scarf()
-	if pupil: role = "学生"
 	_gear(s,role,coat)
 	var arm := Figure.new()
 	var leg := Figure.new()
+	for f in [arm,leg]: f.fine = false
 	if role == "外卖骑手":
-		arm.form([[-.518,.044,.046,-.045],[-.29,.067,.071,.013],[-.1,.079,.085,0],[0,.073,.072,0],[.055,.001,.001,0]],coat,10)
-		arm.ell(Vector3(0,-.56,-.05),Vector3(.046,.076,.05),8,5,Shaper.PLAIN,skin)
+		arm.loft([[-.518,.040,.042,-.045],[-.29,.054,.057,.010],[-.1,.060,.063,0],[0,.060,.062,0],[.045,.034,.034,0],[.055,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
+		arm.at(0,-.57,-.05)
+		arm.hand(0,skin)
+		arm.pop()
 		leg.trousers(pants,false)
 		return [s.mesh(),arm.mesh(),leg.mesh()]
-	arm.form([[-.34,.023,.024,0],[-.29,.07,.072,0],[-.1,.079,.085,0],[0,.083,.085,0],[.054,.05,.05,0],[.065,.001,.001,0]],coat,10)
+	arm.loft([[-.335,.022,.022,0],[-.32,.044,.045,0],[-.27,.054,.055,0],[-.1,.060,.061,0],[0,.060,.062,0],[.045,.036,.038,0],[.058,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
 	var fore := Figure.new()
-	fore.form([[-.245,.052,.055,0],[-.186,.066,.066,0],[0,.07,.072,0],[.05,.024,.024,0]],coat,10)
-	fore.tube(Vector3.DOWN*.25,Vector3.DOWN*.193,.058,.067,10,Shaper.PLAIN,coat.darkened(.24),true)
-	fore.ell(Vector3(0,-.284,-.01),Vector3(.043,.071,.048),8,5,Shaper.PLAIN,skin)
-	fore.ell(Vector3(0,-.27,-.05),Vector3(.021,.038,.021),6,4,Shaper.PLAIN,skin)
+	fore.fine = false
+	fore.loft([[-.235,.047,.048,0],[-.19,.050,.051,0],[0,.054,.055,0],[.035,.036,.036,0],[.05,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
+	fore.loft([[-.252,.040,.041,0],[-.246,.049,.050,0],[-.205,.052,.053,0]],coat.darkened(.28),Shaper.CLOTH,14,.02)
+	fore.at(0,-.285,-.004)
+	fore.hand(0,skin)
+	fore.pop()
 	leg.trousers(pants,true)
 	var calf := Figure.new()
+	calf.fine = false
 	calf.shin(pants,0,0)
 	var boot := Figure.new()
 	boot.boot(-Gait.ANKLE)
 	return [s.mesh(),arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
 
-static func _gear(s: Shaper, role: String, coat: Color) -> void:
-	if role in ["保安","交警","快递员","环卫工人","外卖骑手"]:
-		var cap := Color.WHITE if role == "交警" else coat
-		s.ell(Vector3(0,1.72,0),Vector3(0.18,0.125,0.19),12,6,Shaper.PLAIN,cap)
-		s.box(-0.14,1.66,-0.245,0.14,1.69,0,Shaper.PLAIN,cap.darkened(.32))
-	if role in ["交警","环卫工人","外卖骑手","学生"]:
-		s.push(Transform3D(Basis.from_scale(Vector3(1,1,.71)),Vector3.ZERO))
-		s.tube(Vector3.UP*1.01,Vector3.UP*1.05,.208,.214,16,Shaper.CLOTH,Color.WHITE)
-		s.tube(Vector3.UP*1.24,Vector3.UP*1.28,.239,.239,16,Shaper.CLOTH,Color.WHITE)
-		s.pop()
+static func _gear(s: Figure, role: String, coat: Color) -> void:
+	if role in ["交警","环卫工人","外卖骑手"]:  # 反光条
+		for y in [.985,1.13]: s.shell(s.trunk,y,y+.034,.021,Color("eef1ec"),Shaper.GLOSS,Callable(),22)
+		for side in [-1,1]:
+			for back in [false,true]: s.strap(side*.115,.028,1.16,1.32,.021,Color("eef1ec"),Shaper.GLOSS,back)
 	if role == "医生":
-		s.box(0.045,1.17,-0.16,0.15,1.3,-0.095,Shaper.PLAIN,Color("39aea9"))
-		s.box(-0.115,1.444,-0.18,0.115,1.536,-0.106,Shaper.PLAIN,Color("99d7ee"))
+		s.tag(.095,1.2,.066,.070,.021,Color("e8eeee"))
+		for k in 2: s.seam([s.front(.085+k*.016,1.21,.024),s.front(.085+k*.016,1.25,.024)],.0036,[Color("2c4f9a"),Color("b83a34")][k])
+		for side in [-1,1]: s.seam([Vector3(side*.082,1.395,0),s.front(side*.062,1.30,.028),s.front(side*.03,1.18,.028),s.front(0,1.12,.028)],.006,Color("2d3d52"),Shaper.GLOSS)
+		s.ell(s.front(0,1.105,.030),Vector3(.019,.019,.008),14,6,Shaper.CHROME,Color("b9bec4"))
 	if role == "环卫工人":
 		s.tube(Vector3(0.21,1.29,-0.08),Vector3(0.32,0.17,-0.61),0.021,0.021,6,Shaper.PLAIN,DARK)
 		s.box(0.09,0,-0.69,0.55,0.18,-0.56,Shaper.PLAIN,Color("b88643"))

@@ -165,7 +165,7 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 	if courier: _node(a,_box()).set_instance_shader_parameter("coat",coat)
 	var grip := Vector3(0.24,1.06,-0.33) if kind!="踏板" else Vector3(0.27,1.08,-0.37)
 	for side: float in [-1,1]:
-		var arm := _node(a,parts[1],body.transform*Vector3(side*0.235,1.295,0))
+		var arm := _node(a,parts[1],body.transform*Vector3(side*0.212,1.285,0))
 		var fore := _node(arm,parts[5],Vector3.DOWN*ARM)
 		_reach(arm,fore,grip*Vector3(side,1,1),ARM,FORE,Vector3(side*0.6,-1,0.3))
 	var limbs: Array[MeshInstance3D] = []
