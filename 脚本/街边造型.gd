@@ -26,6 +26,8 @@ const SOLID := {
 	"石墩":[[Vector3.ZERO,0.16,0.65]],
 	"邮筒":[[Vector3(0,0.65,0),Vector3(0.54,1.3,0.46)]],
 	"报刊亭":[[Vector3(0,1.22,-0.05),Vector3(2.4,2.44,1.7)]],
+	"阅报栏":[[Vector3(0,1.15,0),Vector3(2.7,2.3,0.2)]],
+	"监控杆":[[Vector3.ZERO,0.08,4.2]],
 	"灯箱":[[Vector3(0,1.2,0),Vector3(1.36,2.4,0.22)]],
 	"外摆":[[Vector3.ZERO,0.45,0.75],[Vector3.ZERO,0.05,2.3],[Vector3(-0.8,0,0),0.2,0.47],[Vector3(0.8,0,0),0.2,0.47]],
 	"路灯":[[Vector3.ZERO,0.27,0.2],[Vector3.ZERO,0.17,9.0]],
@@ -123,9 +125,15 @@ func model(key: String) -> Mesh:
 			for x in [-2.45,-1.25,0,1.25,2.45]:
 				s.path([Vector3(x,0.55,-0.8),Vector3(x,0.76,-0.78),Vector3(x,0.76,-0.35),Vector3(x,0.55,-0.35)],0.024,7,METAL,DARK)
 		"路牌":
-			s.box(-0.055,0,0,0.055,3.5,0.11,METAL,Shaper.C.alu)
+			s.tube(Vector3(0,0,0.055),Vector3(0,3.62,0.055),0.055,0.05,12,METAL,Shaper.C.alu,true)
+			s.tube(Vector3(0,0,0.055),Vector3(0,0.05,0.055),0.14,0.14,16,METAL,Shaper.C.steel,true)
+			for y in [2.62,3.32]:  # 抱箍
+				s.box(-0.09,y,-0.01,0.09,y+0.06,0.12,METAL,Shaper.C.steel)
+				s.box(-1.75,y+0.01,-0.005,1.75,y+0.05,0.02,METAL,Shaper.C.steel)
 			s.box(-1.94,2.36,-0.1,1.94,3.6,0,METAL,WHITE)
 			s.box(-1.89,2.41,-0.12,1.89,3.55,-0.1,METAL,BLUE)
+			for y in [2.45,3.12,3.49]: s.box(-1.84,y,-0.124,1.84,y+0.018,-0.12,Shaper.PLAIN,WHITE)
+			for x in [-1.84,1.822]: s.box(x,2.45,-0.124,x+0.018,3.508,-0.12,Shaper.PLAIN,WHITE)
 		"信号大","信号小": _gantry(s,key=="信号大")
 		"人行灯": _walk_signal(s)
 		"单车标": _bike_mark(s)
@@ -154,10 +162,21 @@ func model(key: String) -> Mesh:
 				var o := Vector3.RIGHT.rotated(Vector3.UP,j*PI/4)*0.152
 				s.tube(o+Vector3.UP*0.12,o+Vector3.UP*0.15,0.018,0.018,6,METAL,DARK,true)
 		"配电箱":
-			s.box(-0.61,0,-0.31,0.61,1.5,0.31,METAL,Color("859695"))
-			s.box(-0.65,1.5,-0.35,0.65,1.57,0.35,METAL,DARK)
-			for i in 6: s.box(-0.45,0.22+i*0.06,-0.33,0.45,0.24+i*0.06,-0.31,METAL,DARK)
-			s.box(-0.18,0.92,-0.33,0.18,1.21,-0.31,METAL,GOLD)
+			var grey := Color("859695")
+			s.box(-0.65,0,-0.35,0.65,0.14,0.35,Shaper.CONCRETE,Color("9c978c"))
+			s.box(-0.61,0.14,-0.31,0.61,1.5,0.31,METAL,grey)
+			s.box(-0.65,1.5,-0.35,0.65,1.54,0.35,METAL,DARK)
+			s.box(-0.6,1.54,-0.3,0.6,1.57,0.3,METAL,DARK)
+			for x in [-0.3,0.3]:  # 两扇门：门缝、合页、把手、散热百叶
+				s.box(x-0.28,0.18,-0.325,x+0.28,1.45,-0.31,METAL,grey.lightened(0.08))
+				for i in 6: s.box(x-0.2,0.26+i*0.05,-0.335,x+0.2,0.285+i*0.05,-0.325,METAL,DARK)
+				for y in [0.3,1.3]: s.box(signf(x)*0.585-0.015,y,-0.34,signf(x)*0.585+0.015,y+0.1,-0.31,METAL,Shaper.C.steel)
+				s.box(signf(x)*0.07-0.018,0.78,-0.35,signf(x)*0.07+0.018,0.95,-0.325,Shaper.CHROME,Shaper.C.steel)
+			s.quad(Vector3(0.42,1.05,-0.328),Vector3(0.18,1.05,-0.328),Vector3(0.3,1.27,-0.328),Vector3(0.3,1.27,-0.328),Vector3.FORWARD,Shaper.PLAIN,GOLD)
+			s.box(0.29,1.1,-0.331,0.31,1.19,-0.328,Shaper.PLAIN,DARK)
+			s.box(-0.46,1.02,-0.33,-0.14,1.3,-0.325,Shaper.PLAIN,WHITE)
+			for i in 4: s.box(-0.42,1.06+i*0.055,-0.333,-0.2-i%2*0.06,1.075+i*0.055,-0.33,Shaper.PLAIN,BLUE)
+			for i in 3: s.box(0.61,1.15+i*0.07,-0.2,0.62,1.18+i*0.07,0.2,METAL,DARK)
 		"长椅":
 			for x in [-0.75,0.75]:
 				s.box(x-0.04,0,-0.22,x+0.04,0.44,0.22,METAL,DARK)
@@ -194,24 +213,105 @@ func model(key: String) -> Mesh:
 			var green := Color("1f6b3a")
 			s.box(-0.27,0,-0.23,0.27,0.18,0.23,METAL,DARK)
 			s.box(-0.25,0.18,-0.21,0.25,1.18,0.21,METAL,green)
-			s.ell(Vector3.UP*1.18,Vector3(0.25,0.12,0.21),12,5,METAL,green)
-			s.box(-0.16,0.96,-0.225,0.16,1.0,-0.21,METAL,DARK)
+			s.ell(Vector3.UP*1.18,Vector3(0.25,0.12,0.21),20,8,METAL,green)
+			for y in [0.18,1.14]: s.box(-0.262,y,-0.222,0.262,y+0.04,0.222,METAL,green.lightened(0.1))
+			s.box(-0.18,0.94,-0.222,0.18,1.05,-0.21,METAL,Shaper.C.alu)
+			s.box(-0.15,0.965,-0.226,0.15,0.995,-0.222,METAL,DARK)
+			s.hexa([Vector3(-0.17,1.0,-0.27),Vector3(0.17,1.0,-0.27),Vector3(0.17,1.03,-0.21),Vector3(-0.17,1.03,-0.21),
+				Vector3(-0.17,1.012,-0.27),Vector3(0.17,1.012,-0.27),Vector3(0.17,1.05,-0.21),Vector3(-0.17,1.05,-0.21)],METAL,green.lightened(0.1))
 			s.box(-0.2,0.5,-0.218,0.2,0.78,-0.21,METAL,GOLD)
+			s.box(-0.2,0.24,-0.22,0.2,0.46,-0.21,METAL,green.darkened(0.15))
+			s.tube(Vector3(0.14,0.35,-0.22),Vector3(0.14,0.35,-0.232),0.02,0.02,10,Shaper.CHROME,Shaper.C.steel,true)
+			s.box(-0.14,0.83,-0.215,0.14,0.91,-0.21,Shaper.PLAIN,WHITE)
+			for i in 2: s.box(-0.12,0.85+i*0.028,-0.218,0.1-i*0.05,0.861+i*0.028,-0.215,Shaper.PLAIN,DARK)
 		"报刊亭":
 			var green := Color("2a6d55")
-			s.box(-1.2,0,-0.8,1.2,2.3,0.8,METAL,green)
-			s.box(-1.1,0.9,-0.82,1.1,2.0,-0.8,METAL,GLASS)
-			s.box(-1.35,2.3,-1.05,1.35,2.45,0.95,METAL,DARK)
+			s.box(-1.22,0,-0.82,1.22,0.12,0.82,Shaper.CONCRETE,Color("8f8a81"))
+			s.box(-1.2,0.12,-0.8,1.2,0.86,0.8,METAL,green)
+			for x in [-1.0,-0.5,0.0,0.5]:  # 台面下的裙板
+				s.box(x+0.03,0.2,-0.815,x+0.47,0.78,-0.8,METAL,green.lightened(0.12))
+			s.box(-1.2,0.86,0.74,1.2,2.3,0.8,METAL,green)
+			for x in [-1.2,1.14]:
+				s.box(x,0.86,-0.8,x+0.06,2.3,0.8,METAL,green)
+			s.box(-1.14,0.86,-0.78,1.14,0.88,0.74,Shaper.WOOD,Shaper.C.wood)
+			s.box(-1.14,2.0,-0.82,1.14,2.3,-0.74,METAL,green)
+			for r in 3:  # 里头一排排书报
+				s.box(-1.12,1.05+r*0.34,0.5,1.12,1.07+r*0.34,0.74,Shaper.WOOD,Shaper.C.wood_light)
+				for i in 9: s.box(-1.08+i*0.245,1.07+r*0.34,0.56+(i+r)%2*0.02,-0.88+i*0.245,1.31+r*0.34,0.6+(i+r)%2*0.02,Shaper.PLAIN,s.vary([RED,WHITE,BLUE,GOLD,WHITE,TEAL][(i*2+r)%6],0.15))
+			s.box(-1.35,2.3,-1.05,1.35,2.36,0.95,METAL,DARK)
+			s.box(-1.28,2.36,-0.98,1.28,2.44,0.88,METAL,green.lightened(0.08))
+			for i in 12:  # 前面挑出来的条纹布篷
+				var x := -1.32+i*0.22
+				var c := WHITE if i%2 else green.lightened(0.15)
+				s.quad(Vector3(x,2.28,-0.82),Vector3(x+0.22,2.28,-0.82),Vector3(x+0.22,2.03,-1.42),Vector3(x,2.03,-1.42),Vector3(0,0.92,-0.38),Shaper.CLOTH,c)
+				s.quad(Vector3(x,2.03,-1.42),Vector3(x+0.22,2.03,-1.42),Vector3(x+0.22,1.92,-1.42),Vector3(x,1.92,-1.42),Vector3.FORWARD,Shaper.CLOTH,c)
+			for x in [-1.28,1.28]: s.tube(Vector3(x,1.75,-0.8),Vector3(x,2.05,-1.4),0.014,0.014,6,METAL,Shaper.C.steel)
 			s.box(-1.12,0.86,-1.1,1.12,0.92,-0.8,METAL,Shaper.C.alu)
-			for i in 6:
-				var x := -1.0+i*0.36
-				s.box(x,0.92,-1.04,x+0.3,1.3,-1.0,Shaper.PLAIN,[RED,WHITE,BLUE,GOLD,WHITE,TEAL][i])
+			for x in [-0.9,0.9]: s.tube(Vector3(x,0.6,-0.81),Vector3(x,0.87,-1.05),0.014,0.014,6,METAL,Shaper.C.steel)
+			for i in 6:  # 台面上斜靠着的杂志，一摞报纸
+				var x := -1.05+i*0.3
+				s.box(x,0.92,-1.0+i%2*0.04,x+0.24,1.22,-0.97+i%2*0.04,Shaper.PLAIN,[RED,WHITE,BLUE,GOLD,WHITE,TEAL][i])
+				s.box(x+0.03,1.13,-1.005+i%2*0.04,x+0.21,1.18,-1.0+i%2*0.04,Shaper.PLAIN,[GOLD,RED,WHITE,DARK,BLUE,WHITE][i])
+				s.box(x+0.05,0.98,-1.005+i%2*0.04,x+0.19,1.1,-1.0+i%2*0.04,Shaper.PLAIN,[WHITE,TEAL,GOLD,RED,GOLD,RED][i])
+			for i in 5: s.box(0.76+i%2*0.01,0.92+i*0.02,-1.06,1.06+i%2*0.01,0.938+i*0.02,-0.84,Shaper.PLAIN,WHITE.darkened(0.05*(i%2)))
+			s.box(-0.1,1.9,-0.79,0.1,1.93,-0.6,Shaper.GLOSS,Color("fff1d2"))
+			s.box(1.2,1.1,-0.5,1.23,2.0,0.5,METAL,Shaper.C.alu)   # 侧面的海报框
+			s.box(1.23,1.15,-0.45,1.235,1.95,0.45,Shaper.PLAIN,GOLD)
+			s.box(1.235,1.3,-0.35,1.24,1.7,0.35,Shaper.PLAIN,RED)
 		"灯箱":
-			s.box(-0.06,0,-0.06,0.06,0.4,0.06,METAL,Shaper.C.steel)
+			for x in [-0.45,0.45]: s.box(x-0.05,0,-0.06,x+0.05,0.4,0.06,METAL,Shaper.C.steel)
+			s.box(-0.62,0,-0.14,0.62,0.05,0.14,METAL,DARK)
 			s.box(-0.68,0.4,-0.1,0.68,2.4,0.1,METAL,Shaper.C.alu)
-			s.box(-0.6,0.5,-0.11,0.6,2.3,-0.1,Shaper.PLAIN,WHITE)
-			s.box(-0.6,0.5,0.1,0.6,2.3,0.11,Shaper.PLAIN,WHITE)
-			s.box(-0.6,0.5,-0.115,0.6,0.95,-0.11,Shaper.PLAIN,TEAL)
+			s.box(-0.7,2.4,-0.13,0.7,2.46,0.13,METAL,DARK)
+			for k: float in [-1,1]:  # 两面画：远山、草坡、太阳，底下一条字
+				var f := func(x0: float,y0: float,x1: float,y1: float,d: float,c: Color) -> void: s.box(x0,y0,minf(k*0.1,k*(0.1+d)),x1,y1,maxf(k*0.1,k*(0.1+d)),Shaper.PLAIN,c)
+				f.call(-0.6,0.5,0.6,2.3,0.01,Color("bcd9e6"))
+				s.tube(Vector3(0.28,2.02,k*0.11),Vector3(0.28,2.02,k*0.112),0.12,0.12,20,Shaper.PLAIN,Color("f3c65b"),true)
+				for i in 12:
+					var x := -0.6+i*0.1
+					f.call(x,0.95,x+0.1,1.24+0.13*sin(i*0.9)+0.05*sin(i*2.1),0.012,Color("7fa6b8"))
+					f.call(x,0.95,x+0.1,1.1+0.06*sin(i*0.6+2.0),0.014,Color("6d9a58"))
+				f.call(-0.6,0.5,0.6,0.95,0.015,TEAL)
+				for i in 3: f.call(-0.5,0.62+i*0.09,0.36-i*0.22,0.655+i*0.09,0.018,WHITE)
+				for x in [-0.64,0.6]: f.call(x,0.46,x+0.04,2.34,0.022,Shaper.C.alu)
+				for y in [0.46,2.3]: f.call(-0.64,y,0.64,y+0.04,0.022,Shaper.C.alu)
+		"阅报栏":
+			for x in [-1.3,1.3]:
+				s.box(x-0.05,0,-0.05,x+0.05,2.2,0.05,METAL,DARK)
+				s.box(x-0.1,0,-0.1,x+0.1,0.08,0.1,Shaper.CONCRETE,Color("9c978c"))
+			s.box(-1.25,0.75,-0.05,1.25,2.0,0.05,METAL,Shaper.C.alu)
+			for i in 6:  # 每格一张对开的报纸
+				var x := -1.16+i%3*0.8
+				var y := 0.82+i/3*0.58
+				s.box(x,y,-0.058,x+0.72,y+0.52,-0.05,Shaper.PLAIN,Color("ebe6d6"))
+				s.box(x+0.04,y+0.42,-0.061,x+0.44,y+0.48,-0.058,Shaper.PLAIN,RED if i%2==0 else DARK)
+				s.box(x+0.4,y+0.2,-0.061,x+0.68,y+0.38,-0.058,Shaper.PLAIN,[Color("7d98a6"),Color("a98d6a"),Color("7f9a6a")][i%3])
+				for j in 8: s.box(x+0.04,y+0.04+j*0.042,-0.06,x+(0.34 if j>3 else 0.66),y+0.052+j*0.042,-0.058,Shaper.PLAIN,Color("8a877e"))
+			for x in [-1.25,-0.42,0.38,1.21]: s.box(x,0.75,-0.09,x+0.04,2.0,-0.05,METAL,Shaper.C.alu)
+			for y in [0.75,1.96]: s.box(-1.25,y,-0.09,1.25,y+0.04,-0.05,METAL,Shaper.C.alu)
+			s.hexa([Vector3(-1.5,2.2,-0.45),Vector3(1.5,2.2,-0.45),Vector3(1.5,2.2,0.3),Vector3(-1.5,2.2,0.3),
+				Vector3(-1.5,2.24,-0.45),Vector3(1.5,2.24,-0.45),Vector3(1.5,2.34,0.3),Vector3(-1.5,2.34,0.3)],METAL,Color("8c3b2e"))
+			s.box(-1.0,2.03,-0.08,1.0,2.19,-0.04,METAL,Color("8c3b2e"))
+		"监控杆":
+			s.box(-0.16,0,-0.16,0.16,0.03,0.16,METAL,Shaper.C.steel)
+			s.tube(Vector3.ZERO,Vector3.UP*4.2,0.06,0.045,12,METAL,WHITE,true)
+			s.tube(Vector3(0,4.0,0),Vector3(0,4.12,-1.0),0.03,0.025,8,METAL,WHITE)
+			s.box(-0.16,1.5,0.04,0.16,1.95,0.2,METAL,Color("c5c9c8"))
+			s.box(-0.13,1.53,0.2,0.13,1.92,0.21,METAL,Color("d5d9d8"))
+			s.tube(Vector3(0,1.95,0.09),Vector3(0,2.6,0.07),0.012,0.012,5,Shaper.PLAIN,DARK)
+			for q in [[-0.09,-0.95],[0.09,-0.7]]:  # 两只枪机
+				s.box(q[0]-0.045,3.93,q[1]-0.2,q[0]+0.045,4.02,q[1]+0.1,Shaper.GLOSS,WHITE)
+				s.box(q[0]-0.055,4.02,q[1]-0.24,q[0]+0.055,4.032,q[1]+0.1,Shaper.GLOSS,WHITE)
+				s.tube(Vector3(q[0],3.975,q[1]-0.2),Vector3(q[0],3.975,q[1]-0.212),0.032,0.032,12,Shaper.GLOSS,DARK,true)
+			s.ell(Vector3(0,3.78,-0.3),Vector3(0.09,0.1,0.09),14,8,Shaper.GLOSS,DARK)
+			s.tube(Vector3(0,3.82,-0.3),Vector3(0,4.03,-0.3),0.095,0.07,14,Shaper.GLOSS,WHITE,true)
+		"雨水箅":  # 路沿下头的铸铁箅子，长边顺着街
+			s.box(-0.4,0.0,-0.24,0.4,0.012,0.24,METAL,Color("15181a"))
+			for k: float in [-1,1]:
+				s.box(-0.42,0,k*0.23-0.03,0.42,0.024,k*0.23+0.03,METAL,Color("4c5052"))
+				s.box(k*0.39-0.03,0,-0.2,k*0.39+0.03,0.024,0.2,METAL,Color("4c5052"))
+			s.box(-0.36,0,-0.015,0.36,0.024,0.015,METAL,Color("4c5052"))
+			for i in 10: s.box(-0.335+i*0.07,0,-0.2,-0.305+i*0.07,0.022,0.2,METAL,Color("4c5052"))
 		"外摆":
 			s.tube(Vector3.ZERO,Vector3.UP*2.3,0.03,0.03,6,METAL,Shaper.C.alu)
 			for i in 8:

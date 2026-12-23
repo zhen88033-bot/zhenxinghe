@@ -87,6 +87,21 @@ func run() -> void:
 	house(Vector3(430,0,-7),Vector3(34,70.8,14.5),Color(0,2.95,.7,.42),Color("c7ad8c"))
 	house(Vector3(500,0,-16),Vector3(44,13.5,32),Color(2,4.5,.66,.4),Color("a9785f"))
 	house(Vector3(500,13.5,-16),Vector3(34,81.4,26),Color(1,3.7,.5,.3),Color("5c7484"))
+	house(Vector3(1000,0,-16),Vector3(34,70.3,26),Color(1,3.7,.514,.3),Color("6c7f88"))   # 另外两种幕墙
+	house(Vector3(1060,0,-16),Vector3(34,70.3,26),Color(1,3.7,.524,.3),Color("77736a"))
+	var props := preload("res://脚本/街边造型.gd").new()
+	var names := ["报刊亭","阅报栏","灯箱","邮筒","配电箱","监控杆","雨水箅","路牌"]
+	for i in names.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = props.model(names[i])
+		mi.position = Vector3(1200+i*3.2,0.02,0)
+		root.add_child(mi)
+	var lamp := {}
+	near.meshes["灯座"] = near._lamp()
+	for key in ["灯座","树池","道旗"]: near._part(lamp,Transform3D(Basis.IDENTITY,Vector3(1196 if key!="树池" else 1194,0,0)),key,Vector3.ZERO)
+	var street := Node3D.new()
+	root.add_child(street)
+	near.hang(street,lamp)
 	print("住宅写字楼 %d ms" % (Time.get_ticks_msec()-began)); began = Time.get_ticks_msec()
 	var clinic = load("res://脚本/附属医院.gd").new()
 	clinic.set_process(false)
@@ -114,6 +129,9 @@ func run() -> void:
 		"医院":[Vector3(222,9,34),Vector3(196,12,-30)],"医院门诊":[Vector3(209,1.7,-3),Vector3(199,3.4,-20)],"急诊":[Vector3(150,1.8,-18),Vector3(139,3,-32)],
 		"店铺":[Vector3(309,1.7,8),Vector3(300,2.3,0)],"店铺近看":[Vector3(302,1.6,4.6),Vector3(298.6,1.75,0)],"店铺二":[Vector3(288,1.6,5.5),Vector3(284,1.8,0)],
 		"板楼":[Vector3(382,2.2,18),Vector3(367,7.5,0)],"板楼近看":[Vector3(376,4.5,8),Vector3(371,5.5,0)],"高层":[Vector3(445,2.2,28),Vector3(428,13,0)],"写字楼":[Vector3(525,2.2,32),Vector3(500,22,0)],"写字楼近看":[Vector3(506,20,9),Vector3(500,22,-3)],
+		"高层近看":[Vector3(434,16,14),Vector3(427,17,0)],"楼顶":[Vector3(392,27,16),Vector3(370,18,-8)],"高层楼顶":[Vector3(470,88,30),Vector3(430,72,-8)],
+		"横遮阳板":[Vector3(1022,2.2,30),Vector3(998,22,0)],"深框":[Vector3(1082,2.2,30),Vector3(1058,22,0)],"幕墙远看":[Vector3(1130,40,230),Vector3(1010,35,-16)],
+		"街边物件":[Vector3(1203,1.7,-5.2),Vector3(1202,1.1,0)],"街边物件二":[Vector3(1215,1.7,-6.0),Vector3(1215,1.5,0)],"灯杆":[Vector3(1192.5,1.7,-6.5),Vector3(1195.5,3.6,0)],
 		"附属医院":[Vector3(624,6,29),Vector3(600,13,-15)],"附属医院门口":[Vector3(609,1.7,12),Vector3(599,3.6,-5)]}
 	var plot: Array = preload("res://脚本/街区数据.gd").PLOTS[971980269]
 	var a: Vector2 = plot[6]

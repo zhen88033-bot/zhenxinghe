@@ -39,7 +39,7 @@ static func _fresh(city: City) -> void:
 
 ## 楼门开在哪几个开间（从楼的 -X 那头数）。近景里画的单元门、能走进去的单元，都照这个来
 static func units(size: Vector3, turn: float) -> Array[int]:
-	var cols := maxi(1, floori(size.x / Place.BAY))
+	var cols := maxi(1, floori(size.x / Place.BAY + .001))
 	var shift := floori(turn * 7)
 	var r: Array[int] = []
 	for c in range(1, cols - 1):
@@ -99,14 +99,14 @@ static func around(city: City, p: Vector2, reach: float, what: String) -> Array:
 
 ## 单元门外站的地方，市区坐标
 static func doorstep(b: Dictionary, col: int) -> Vector2:
-	var cols := maxi(1, floori(b.size.x / Place.BAY))
+	var cols := maxi(1, floori(b.size.x / Place.BAY + .001))
 	return flat(b.form * Vector3((col + .5) * b.size.x / cols - b.size.x / 2, 0, -b.size.z / 2 - 2.6))
 
 static func lobby_step(t: Dictionary) -> Vector2: return flat(t.form * Vector3(0, 0, -t.low.size.z / 2 - 1.8))
 
 ## 大堂占门脸正中几个开间，左右对称：[从第几个, 几个, 一个多宽]
 static func lobby(size: Vector3) -> Array:
-	var cols := maxi(1, floori(size.x / 4.2))
+	var cols := maxi(1, floori(size.x / 4.2 + .001))
 	var n := 2 if cols % 2 == 0 else 3
 	return [(cols - n) / 2, n, size.x / cols]
 

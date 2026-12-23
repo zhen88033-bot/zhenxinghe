@@ -48,7 +48,7 @@ func measure(info: Dictionary, box: Array, data: Color) -> void:
 	e = float(info.home.front)
 	width = box[0] * 2
 	tall = box[2]
-	var cols := maxi(1, floori(width / Place.BAY))
+	var cols := maxi(1, floori(width / Place.BAY + .001))
 	cw = width / cols
 	h = cw * 0.5
 	xc = (info.home.col + 0.5) * cw - box[0]

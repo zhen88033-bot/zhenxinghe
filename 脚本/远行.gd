@@ -254,6 +254,11 @@ func snapshot() -> Dictionary:
 	return {"in_city": in_city, "town_home": _home, "town_home_yaw": _home_yaw}
 
 ## 读档先 arrange(false) 把村子摆回来，恢复完村里的东西，再按存档里的地方摆好
+## 市区坐标 p 的树是不是种在人行道上，见 街道设施.gd
+func curb(p: Vector3) -> Array:
+	var flow := get_node_or_null("街上")
+	return flow.streets.tree_pit(p) if flow and flow.streets.net else []
+
 func arrange(v: bool) -> void:
 	_shift(v)
 
