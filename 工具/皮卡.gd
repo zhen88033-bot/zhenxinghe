@@ -81,10 +81,21 @@ func exterior() -> void:
 		for x: float in [-0.6, 0.6]: box(x, 0.46, d*0.92, 0.06, 0.08, 0.1, DARK)
 		for x: float in [-1.34, 1.34]:
 			var arc := []
-			for i in 13:
-				var a := deg_to_rad(8 + i*13.7)
-				arc.append(Vector3(x + cos(a)*0.46, 0.35 + sin(a)*0.46, d*0.915))
-			s.path(arc, 0.028, 6, S.PLAIN, DARK)
+			for i in 25:
+				var a := deg_to_rad(8 + i*164.0/24)
+				var ray := Vector3(cos(a),sin(a),0)
+				var center := Vector3(x,0.35,d*0.915)
+				arc.append(center+ray*0.424)
+				if i>0:
+					var start: Vector3 = arc[i-1]
+					var finish: Vector3 = arc[i]
+					var outer := center+ray*0.477-n*0.013
+					var last := center+(start-center)*0.477/0.424-n*0.013
+					s.quad(start,finish,outer,last,n,S.GLOSS,PAINT)
+					s.quad(start,finish,finish-n*0.16,start-n*0.16,-ray,S.PLAIN,DARK)
+				if i%4==0:
+					K.disc(s,center+ray*0.458,n,0.009,STEEL,S.CHROME,0.0,8)
+			s.path(arc, 0.019, 6, S.PLAIN, DARK)
 		for x: float in [0.9, -1.8]: box(x, 0.42, d*0.83, 0.012, 0.24, 0.2, Color("1a1a1b"))
 		# 货斗：轮包、地板筋、绑绳钩
 		box(-1.34, 1.01, d*0.72, 0.84, 0.12, 0.2, S.dim(PAINT, 0.85))
@@ -100,7 +111,12 @@ func exterior() -> void:
 		box(2.21, 0.85, d*0.67, 0.04, 0.28, 0.36, DARK)
 		lens(Vector3(2.24,0.85,d*0.67), Vector3.RIGHT, 0.115, Color("fff0cc"))
 		K.ring(s, Vector3(2.242,0.85,d*0.67), Vector3.RIGHT, 0.12, 0.008, STEEL)
-		lens(Vector3(2.246,0.85,d*0.67), Vector3.RIGHT, 0.04, Color("ffffff"))
+		var lamp_center := Vector3(2.246,0.85,d*0.67)
+		K.disc(s,lamp_center,Vector3.RIGHT,0.091,Color("283341"),S.GLOSS,0.0,32)
+		K.ring(s,lamp_center,Vector3.RIGHT,0.094,0.008,TRIM,S.CHROME,32)
+		lens(lamp_center+Vector3.RIGHT*0.004,Vector3.RIGHT,0.061,Color("fff0cc"))
+		K.ring(s,lamp_center+Vector3.RIGHT*0.006,Vector3.RIGHT,0.061,0.005,STEEL)
+		K.disc(s,lamp_center+Vector3(0.008,0.022,-0.018),Vector3.RIGHT,0.013,Color.WHITE,S.GLOSS)
 		K.panel(s, Vector3(2.242, 0.72, d*0.67), Vector3.RIGHT, 0.3, 0.03, Color("ffa21c"), S.GLOW, 0.5)
 		lens(Vector3(2.283,0.51,d*0.72), Vector3.RIGHT, 0.045, Color("fff6d8"))
 		K.ring(s, Vector3(2.284,0.51,d*0.72), Vector3.RIGHT, 0.05, 0.006, STEEL)
@@ -172,11 +188,14 @@ func wheel() -> void:
 			s.pop()
 	for d: float in [-1,1]:
 		s.tube(Vector3.ZERO,Vector3(0,0,d*0.12),0.21,0.21,24,S.METAL,STEEL,true)
+		var normal := Vector3(0,0,d)
+		K.ring(s,normal*0.12,normal,0.21,0.013,TRIM,S.CHROME,32)
+		K.disc(s,normal*0.127,normal,0.082,DARK,S.GLOSS,0.0,24)
+		K.hub_bolts(s,d,0.059,0.13,6)
 		for i in 6:
 			var a := Vector3(cos(i*TAU/6),sin(i*TAU/6),0)*0.135
 			s.tube(a,a+Vector3(0,0,d*0.125),0.038,0.038,8,S.PLAIN,DARK,true)
 		K.ring(s, Vector3(0,0,d*0.117), Vector3(0,0,d), 0.29, 0.006, Color("2c2c2e"), S.PLAIN, 32)
-		K.hub_bolts(s, d, 0.075, 0.12, 6)
 		s.tube(Vector3(0,0,d*0.12), Vector3(0,0,d*0.135), 0.045, 0.04, 14, S.CHROME, STEEL, true)
 		s.tube(Vector3(0.19,0.05,d*0.12), Vector3(0.2,0.055,d*0.145), 0.006, 0.006, 5, S.PLAIN, DARK)  # 气门嘴
 
