@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform vec4 climate;
+#define NO_GLOW
 #include "res://着色器/材质.gdshaderinc"
 uniform float wind = 1.0;
 void vertex(){v_local=VERTEX;v_lnormal=NORMAL;v_mat=int(COLOR.a*255.+.5);COLOR.rgb=pow(COLOR.rgb,vec3(2.2));

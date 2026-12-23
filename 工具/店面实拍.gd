@@ -35,6 +35,7 @@ func run() -> void:
 		for p in list.slice(0,3): spots.append(Vector3(p.get("gx",p.x),0,p.get("gz",p.z)))
 	you.set_physics_process(false)
 	for p in spots:
+		await process_frame  # 隔一帧再跳，让上一片街区先释放；挤在同一帧里会撑爆着色器实例变量的名额
 		travel.city.follow(travel.city.to_global(p))
 		for cell in travel.city._details.live.values():
 			if not cell or not cell.has_meta("bays"): continue
