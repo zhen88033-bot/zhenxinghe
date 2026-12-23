@@ -36,6 +36,10 @@ vec3 dwear(vec3 a,vec3 wp,vec3 wn,float amount,out float rough){
 	return col;
 }
 
+// 等宽的条纹，周期是 1：fract(x) 大于 a 的部分是 1。f 是一个像素跨过几个周期。
+// 算的是像素里实际盖住多少，边是软的，远了自己变成均匀的 1-a，不会一根根跳
+float dstripe(float x,float a,float f){f=max(f,1e-4);vec2 p=x+vec2(.5,-.5)*f,s=floor(p)*(1.-a)+max(fract(p)-a,0.);return clamp((s.x-s.y)/f,0.,1.);}
+
 // 对缝铺的方砖：x 是砖面（缝里 0），y 是这一块的随机数。s 砖的边长，m 缝宽，都是米
 vec2 dtiles(vec2 uv,vec2 s,float m,float f){vec2 q=uv/s,id=floor(q),r=(.5-abs(q-id-.5))*s;float d=min(r.x,r.y);
 	float w=max(f,.0006);float e=clamp((d-m*.5)/w+.5,0.,1.);return vec2(mix(e,1.-m/min(s.x,s.y)*.6,clamp(f/m*.5-.3,0.,1.)),dh21(id+.5));}

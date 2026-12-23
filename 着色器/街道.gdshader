@@ -58,7 +58,7 @@ void fragment(){
 	if(verge<.7 && hw>3.9 && COLOR.r>.5){
 		vec2 grate=abs(vec2(verge-.43,mod(l+7.,26.)-13.));
 		float frame=(1.-smoothstep(.205,.205+f,grate.x))*(1.-smoothstep(.39,.39+fl,grate.y));
-		float slots=step(grate.x,.16)*step(grate.y,.34)*step(.48,fract(l*13.))*closeup;
+		float slots=step(grate.x,.16)*step(grate.y,.34)*dstripe(l*13.,.48,fl*13.)*closeup;
 		a=mix(a,mix(vec3(.092,.087,.079),vec3(.009),slots),frame*closeup);
 	}
 	if(COLOR.g>.5)a=vec3(.24,.235,.225)*(.7+.5*n.x);
