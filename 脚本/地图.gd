@@ -406,6 +406,21 @@ func _draw_campus() -> void:
 
 # 小区、学校、商场这些地块。放大了才画，再大一点写名字
 const PLOTS := {"板楼":"e3d3b4","高层":"dcc9a6","平房":"d9c4a4","商场":"e2b7a0","写字楼":"cfc4c9","小学":"e9d28f","中学":"e9d28f","幼儿园":"f0c98a","医院":"e6b3ad","公园":"bccf9c","厂房":"cfc9bd"}
+var _near_shapes := []   # 小地图只从身边这些里挑，不用每次翻遍全城
+var _near_names := []
+var _near_at := Vector2.INF
+var _near_reach := 0.0
+var _near_count := 0
+func _nearby() -> void:
+	if expanded: return
+	var need := size.length()/2/zoom+200
+	if _near_at.distance_to(origin)+need<_near_reach and _near_count==places.size()+stops.size(): return
+	_near_at = origin
+	_near_reach = need*1.3+300
+	_near_count = places.size()+stops.size()
+	_near_shapes = _shapes.filter(func(q): return q[0].distance_to(origin)<_near_reach)
+	_near_names = places.keys().filter(func(k): return (stops.get(k,places[k]) as Vector2).distance_to(origin)<_near_reach)
+
 var _shapes := []   # [地块中心, 顶点, 三角形, 颜色]，都是地图坐标。地块不会动，切三角又费，只做一次
 func _plots() -> void:
 	if zoom<0.16: return
@@ -418,8 +433,9 @@ func _plots() -> void:
 			var faces := Geometry2D.triangulate_polygon(shape)
 			if not faces.is_empty(): _shapes.append([_city+Vector2(p.x,p.z),shape,faces,PackedColorArray([Color(PLOTS.get(p.k,"d9cdb4"))])])
 	view = view.grow(160)
+	_nearby()
 	draw_set_transform(size/2-origin*zoom,0,Vector2.ONE*zoom)
-	for q in _shapes:
+	for q in _shapes if expanded else _near_shapes:
 		if view.has_point(q[0]): RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),q[2],q[1],q[3])
 	draw_set_transform(Vector2.ZERO)
 
@@ -508,7 +524,8 @@ func _draw() -> void:
 			elif not rect.has_point(a): a = b+(a-b).limit_length(size.length())
 			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
-	for key in places:
+	_nearby()
+	for key in places if expanded else _near_names:
 		if not expanded and not preferences.get("map_labels", true): break
 		if not expanded and _indoors and key == "星河枕": continue
 		var pos := screen(stops.get(key,places[key]))

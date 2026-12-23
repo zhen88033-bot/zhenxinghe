@@ -695,6 +695,7 @@ func _physics_process(dt: float) -> void:
 	if near!=_awake:
 		_awake = near
 		_clock = 0
+		_late = 0
 		if not near:
 			_roar.stop()
 			for l in _lamps: l.hide()
@@ -704,13 +705,12 @@ func _physics_process(dt: float) -> void:
 	if _clock<=0:
 		_clock = 0.5
 		_hours()
-	for r in rides: r.tick(dt,runs(r))
-	toss.tick(dt)
-	if open and Vector2(here.x,here.z).length()<230:
-		_late += dt
-		if _late>=0.012:   # 物理一秒 120 步时，游人隔一步走一次
-			crowd.tick(_late,here)
-			_late = 0.0
+	_late += dt
+	if ride or _late>=0.012:   # 物理一秒 120 步时隔一步走一次；自己坐在上面就每步都走
+		for r in rides: r.tick(_late,runs(r))
+		toss.tick(_late)
+		if open and Vector2(here.x,here.z).length()<230: crowd.tick(_late,here)
+		_late = 0.0
 	_music(dt)
 	_rumble()
 	if not ride: return
