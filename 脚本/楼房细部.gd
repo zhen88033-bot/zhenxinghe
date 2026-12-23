@@ -74,7 +74,6 @@ func model(key: String) -> Mesh:
 			for i in 5:
 				var l := k*(0.62 if i%2 else 0.4)
 				_b(s,minf(-k*0.09,l),0.02+i*0.58,0,maxf(-k*0.09,l),0.56+i*0.58,0.09,Shaper.CONCRETE,Color("cfc5b3"))
-		"竖灯箱": _blade(s)
 		"果摊","米袋","花桶","餐桌","蒸笼","转灯","药柜","广告牌": _goods(s,key)
 		"门扇": _leaves(s,0)
 		_: _shopfront(s,int(key.right(1)),key.begins_with("开铺"))
@@ -299,6 +298,8 @@ func _shopfront(s: Shaper,i: int,separate := false) -> void:
 	_b(s,door-0.8,2.34,0,door+0.8,2.4,0.16,Shaper.GLOSS,DARK)
 	s.box(door-0.95,0,0,door+0.95,0.1,0.7,Shaper.CONCRETE,Color("a5a097"))
 	s.box(door-0.6,0.1,0.12,door+0.6,0.115,0.6,Shaper.PLAIN,accent.darkened(0.3))
+	s.box(1.99,1.35,0.2,2.17,1.75,0.27,Shaper.GLOSS,Color("a9aea9"))
+	s.tube(Vector3(2.08,1.75,0.23),Vector3(2.08,2.5,0.23),0.016,0.016,6,Shaper.PLAIN,WHITE)
 	# 雨篷：弧面布篷、玻璃挑檐、平的铝板檐、外卷的斜布篷
 	if i in [0,6]:
 		var n := 14
@@ -327,15 +328,14 @@ func _shopfront(s: Shaper,i: int,separate := false) -> void:
 		for x in [-1.9,-0.65,0.65,1.9]:
 			s.box(x-0.025,2.36,0,x+0.025,2.44,1.08,Shaper.METAL,DARK)
 			s.tube(Vector3(x,3.05,0.27),Vector3(x,2.5,0.95),0.012,0.012,6,Shaper.CHROME,STEEL)
-	# 招牌四周的边框。招牌面的颜色由 楼房.gdshader 画，门头比墙凸出 0.28
+	# 真开着店的那几间，招牌由 招牌.gd 另挂；别的三面只有一圈框，面上的颜色由 楼房.gdshader 画，门头比墙凸出 0.28
+	if separate: return
 	for y in [2.5,3.4]: s.box(-2.06,y,0.2,2.06,y+0.05,0.34,Shaper.GLOSS,ALU)
 	for x in [-2.06,2.01]: s.box(x,2.5,0.2,x+0.05,3.45,0.34,Shaper.GLOSS,ALU)
 	for x in [-1.4,0,1.4]:
 		s.path([Vector3(x,3.45,0.28),Vector3(x,3.62,0.4),Vector3(x,3.62,0.72),Vector3(x,3.55,0.78)],0.013,6,Shaper.METAL,DARK)
 		s.tube(Vector3(x,3.56,0.77),Vector3(x,3.46,0.7),0.035,0.085,10,Shaper.METAL,DARK,true,Shaper.PLAIN,WHITE)
 
-	s.box(1.99,1.35,0.2,2.17,1.75,0.27,Shaper.GLOSS,Color("a9aea9"))
-	s.tube(Vector3(2.08,1.75,0.23),Vector3(2.08,2.5,0.23),0.016,0.016,6,Shaper.PLAIN,WHITE)
 
 # ───────── 店铺零件 ─────────
 # 玻璃上的海报：色底、一团主图、标题和价签
@@ -393,13 +393,6 @@ static func letters(words: String,size: float,color: Color,reach := 900.0) -> No
 		l.visibility_range_end = reach if i==4 else minf(reach,size*60)
 		root.add_child(l)
 	return root
-
-# 墙上挑出来的竖灯箱，字由 市区近景.gd 挂
-func _blade(s: Shaper) -> void:
-	lit(s,-0.09,-0.75,0.22,0.09,0.75,0.82,Color("a3382f"),0.7,Shaper.SCREEN)
-	for y: float in [-0.78,0.74]: s.box(-0.11,y,0.19,0.11,y+0.05,0.85,Shaper.GLOSS,ALU)
-	for z: float in [0.19,0.82]: s.box(-0.11,-0.75,z,0.11,0.75,z+0.03,Shaper.GLOSS,ALU)
-	for y: float in [-0.5,0.5]: s.box(-0.025,y-0.025,0,0.025,y+0.025,0.22,Shaper.METAL,DARK)
 
 func _crate(s: Shaper,x: float,y: float,z: float,c: Color,r: float) -> void:
 	s.box(x-0.27,y,z-0.2,x+0.27,y+0.05,z+0.2,Shaper.WOOD,Color("a9814f"))

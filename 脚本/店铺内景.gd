@@ -1,6 +1,8 @@
 extends RefCounted
 
 const INK := "233846"
+const PLAIN := ["商场","火车站","小区住宅"]  # 不是铺子，门头照旧；别的挂 招牌.gd 里的招牌
+var signs := preload("res://脚本/招牌.gd").new()
 const OAK := "bd865c"
 const CREAM := "f2e8d6"
 
@@ -65,8 +67,9 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		var word := preload("res://脚本/楼房细部.gd").letters("百 货 · 扶 梯",.82,Color("fff0cf"),500)
 		word.position = Vector3(0,5.0,5.3)
 		room.add_child(word)
-	else: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
-	_front(room,tint,h,solo)
+	elif title in PLAIN: sign_text(room,Vector3(0,3.16,5.2),title,0.0098)
+	else: signs.mount(room,Transform3D(Basis.IDENTITY,Vector3(0,2.76,5.15)),title,11.0,0.82)
+	_front(room,tint,h,solo,title in PLAIN)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
 		if title in ["便利店","超市","饭店","网吧","汽修店"] or action in ["买药","加油"]: continue
@@ -117,7 +120,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 			room.add_child(tire)
 
 # 店面外观：招牌边框、檐口、橱窗分格、弧面布篷、壁灯、花箱、屋顶设备。正面在 z=5，朝 +Z
-func _front(room: StaticBody3D,tint: String,h: float,solo: bool) -> void:
+func _front(room: StaticBody3D,tint: String,h: float,solo: bool,framed := true) -> void:
 	var s := Shaper.new(absi(hash(tint)))
 	var trim := Color("ded5c6")
 	var dark := Color(INK)
@@ -127,8 +130,8 @@ func _front(room: StaticBody3D,tint: String,h: float,solo: bool) -> void:
 	for q in [[-5.6,-5.25,5.6,-5.05],[-5.6,5.05,5.6,5.25],[-5.6,-5.05,-5.4,5.05],[5.4,-5.05,5.6,5.05]] if solo else []:
 		s.box(q[0],h+0.54,q[1],q[2],h+1.0,q[3],Shaper.CONCRETE,Color(CREAM))
 		s.box(q[0]-0.05,h+1.0,q[1]-0.05,q[2]+0.05,h+1.07,q[3]+0.05,Shaper.METAL,dark)
-	for y: float in [2.76,h-0.14]: s.box(-5.5,y,5.13,5.5,y+0.08,5.26,Shaper.GLOSS,gold)
-	for x: float in [-5.5,5.42]: s.box(x,2.76,5.13,x+0.08,h-0.06,5.26,Shaper.GLOSS,gold)
+	for y: float in [2.76,h-0.14] if framed else []: s.box(-5.5,y,5.13,5.5,y+0.08,5.26,Shaper.GLOSS,gold)
+	for x: float in [-5.5,5.42] if framed else []: s.box(x,2.76,5.13,x+0.08,h-0.06,5.26,Shaper.GLOSS,gold)
 	for x: float in [-3.6,0,3.6]:
 		s.path([Vector3(x,h-0.03,5.2),Vector3(x,h+0.12,5.62),Vector3(x,h+0.08,5.86),Vector3(x,h,5.94)],0.018,8,Shaper.METAL,dark)
 		s.tube(Vector3(x,h+0.02,5.93),Vector3(x,h-0.13,5.82),0.045,0.12,14,Shaper.METAL,dark,true,Shaper.PLAIN,Color("fff3d6"))
