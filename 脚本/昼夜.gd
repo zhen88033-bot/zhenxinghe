@@ -214,6 +214,12 @@ func _ready() -> void:
 	rng.seed = 7  # 每晚各家点灯的先后都一样
 	for l: Light3D in owner.find_children("*", "Light3D", true, false):
 		if l is DirectionalLight3D: continue
+		# 点光源一次要绘制六面阴影。近处保留遮挡，远处只保留灯光和灯具发光。
+		if l.shadow_enabled:
+			if not l.distance_fade_enabled: l.distance_fade_begin = 95.0
+			l.distance_fade_shadow = 8.0
+			l.distance_fade_length = 5.0
+			l.distance_fade_enabled = true
 		if l.is_in_group("自管灯"):  # 楼里的灯有自己的开关，白天也能开着
 			_own_lamps.append([l, l.light_energy])
 			continue
