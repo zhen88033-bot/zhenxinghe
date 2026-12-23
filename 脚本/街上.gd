@@ -172,6 +172,8 @@ class Actor extends MeshInstance3D:
 	var drop := 0.0
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
+	var view: Node3D      # 人群底模，照着手脚画出来的人
+	var glow := -1.0      # 车灯现在多亮
 	var shaded := true    # 手脚衣帽几十件都投影子很费，走远了就不投
 
 	func shade(on: bool) -> void:
@@ -185,8 +187,18 @@ class Actor extends MeshInstance3D:
 		over = null
 		trek = []
 
+	## 画面里看不见，手脚不用摆
+	func unseen() -> bool:
+		if not Pace.thrifty: return false
+		if not view: view = get_node_or_null("人群底模")
+		return view and view.away
+
 	func walk(distance: float) -> void:
 		phase += distance*4.8
+		if unseen():
+			for i in [1,3]: limbs[i].position.y += drop
+			drop = 0
+			return
 		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
 		position.y -= drop
 		for i in [1,3]: limbs[i].position.y += drop
@@ -706,7 +718,7 @@ func _roll(a: Actor, distance: float) -> void:
 	elif distance>0:
 		a.phase = fposmod(a.phase+distance/a.radius,TAU)
 		a.set_instance_shader_parameter("wheel_angle",a.phase)
-		if a.kind=="rider": Riding.pedal(a.limbs,distance)
+		if a.kind=="rider" and not a.unseen(): Riding.pedal(a.limbs,distance)
 
 func _cruise(a: Actor) -> float:
 	if a.stun>0: return 0.0
@@ -1076,7 +1088,10 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 	_shine(a)
 
 func _shine(a: Actor) -> void:
-	a.set_instance_shader_parameter("glow",1.0 if world.day_night.sun_height < 4 else 0.05)
+	var glow := 1.0 if world.day_night.sun_height < 4 else 0.05
+	if a.glow==glow: return
+	a.glow = glow
+	a.set_instance_shader_parameter("glow",glow)
 
 func _overtake(a: Actor, q: Dictionary, others: Array) -> void:
 	if not q.is_empty() and q.along-a.along<28: return

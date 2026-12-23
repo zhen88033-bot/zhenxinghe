@@ -406,14 +406,22 @@ func _draw_campus() -> void:
 
 # 小区、学校、商场这些地块。放大了才画，再大一点写名字
 const PLOTS := {"板楼":"e3d3b4","高层":"dcc9a6","平房":"d9c4a4","商场":"e2b7a0","写字楼":"cfc4c9","小学":"e9d28f","中学":"e9d28f","幼儿园":"f0c98a","医院":"e6b3ad","公园":"bccf9c","厂房":"cfc9bd"}
+var _shapes := []   # [地块中心, 顶点, 三角形, 颜色]，都是地图坐标。地块不会动，切三角又费，只做一次
 func _plots() -> void:
 	if zoom<0.16: return
 	var view := Rect2(origin-size/(2*zoom),size/zoom)
-	for p: Dictionary in travel.city.places:
-		if p.poly.is_empty() or not view.grow(160).has_point(_city+Vector2(p.x,p.z)): continue
-		var shape := PackedVector2Array()
-		for v: Vector2 in p.poly: shape.append(screen(_city+v))
-		if not Geometry2D.triangulate_polygon(shape).is_empty(): draw_colored_polygon(shape,Color(PLOTS.get(p.k,"d9cdb4")))
+	if _shapes.is_empty():
+		for p: Dictionary in travel.city.places:
+			if p.poly.is_empty(): continue
+			var shape := PackedVector2Array()
+			for v: Vector2 in p.poly: shape.append(_city+v)
+			var faces := Geometry2D.triangulate_polygon(shape)
+			if not faces.is_empty(): _shapes.append([_city+Vector2(p.x,p.z),shape,faces,PackedColorArray([Color(PLOTS.get(p.k,"d9cdb4"))])])
+	view = view.grow(160)
+	draw_set_transform(size/2-origin*zoom,0,Vector2.ONE*zoom)
+	for q in _shapes:
+		if view.has_point(q[0]): RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),q[2],q[1],q[3])
+	draw_set_transform(Vector2.ZERO)
 
 func _plot_names() -> void:
 	if zoom<0.75 or not expanded: return
