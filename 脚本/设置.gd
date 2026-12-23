@@ -11,9 +11,10 @@ static func mobile() -> bool:
 static func free_mouse() -> bool:
 	return mobile() or OS.has_environment("DREAM_TEST") or Engine.get_main_loop().get_script() != null
 
-const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false}
+const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
+const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":true, "shadow":false, "volume_fog":false, "ao":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
@@ -61,7 +62,7 @@ const PAGES := {
 		"distance": ["阴影距离", 72, 12, 180, 2, " 米"],
 		"ao": ["环境光遮蔽", true],
 		"ao_strength": ["遮蔽强度", 2.2, 0, 4, 0.1, ""],
-		"ssil": ["屏幕空间间接光", false],
+		"ssil": ["屏幕空间间接光", true],
 		"ssr": ["屏幕空间反射", false],
 		"fog_density": ["远景雾浓度", 100, 0, 200, 5, "%"],
 		"volume_density": ["体积雾浓度", 100, 0, 200, 5, "%"],
@@ -69,7 +70,7 @@ const PAGES := {
 		"volume_fog": ["体积雾", true],
 		"glow": ["辉光强度", 50, 0, 150, 5, "%"],
 		"bloom": ["泛光", 2, 0, 100, 1, "%"],
-		"tonemap": ["色调映射", 3, ["线性", "Reinhard", "Filmic", "ACES", "AgX"]],
+		"tonemap": ["色调映射", 4, ["线性", "Reinhard", "Filmic", "ACES", "AgX"]],
 		"brightness": ["画面亮度", 100, 50, 150, 5, "%"],
 		"exposure": ["曝光", 100, 50, 200, 5, "%"],
 		"contrast": ["对比度", 100, 50, 150, 5, "%"],
@@ -259,14 +260,25 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cfg := ConfigFile.new()
 	if not OS.has_environment("DREAM_BENCHMARK"): cfg.load(FILE)
+	# 旧版整页保存，连默认值也会覆盖新版。只在首次升级时应用桌面性能配置。
+	if not mobile() and not cfg.has_section_key("settings", "fps120_version"):
+		for key in DESKTOP_DEFAULTS:
+			cfg.set_value("settings", key, DESKTOP_DEFAULTS[key])
+	# 桌面默认帧率从 120 改成 30。还是老默认的才跟着换，自己调过的不动
+	if not mobile() and not cfg.has_section_key("settings", "cap30_version") and cfg.get_value("settings", "cap", 6) == 6:
+		cfg.set_value("settings", "cap", 1)
 	# 旧版会把整页默认值一起写入配置，只迁移原来的默认组合。
 	if not cfg.has_section_key("settings", "arrival_version") and cfg.get_value("settings", "start", 0) == 0 and cfg.get_value("settings", "arrival", 1290) == 1290:
 		cfg.set_value("settings", "start", 5)
 		cfg.set_value("settings", "arrival", -5)
+	# 光照换过一次默认值（AgX、间接光）。两项都还是老默认的才跟着换，自己调过的不动
+	if not cfg.has_section_key("settings", "light_version") and cfg.get_value("settings", "tonemap", 3) == 3 and not cfg.get_value("settings", "ssil", false) and not mobile():
+		cfg.set_value("settings", "tonemap", 4)
+		cfg.set_value("settings", "ssil", true)
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
-			_defaults[key] = MOBILE_DEFAULTS.get(key, spec[1]) if mobile() else spec[1]
+			_defaults[key] = (MOBILE_DEFAULTS if mobile() else DESKTOP_DEFAULTS).get(key, spec[1])
 			var value = _defaults[key] if key in SESSION or (mobile() and key in DESKTOP_ONLY) else cfg.get_value("settings", key, _defaults[key])
 			if spec.size() == 2:
 				v[key] = value if value is bool else _defaults[key]
@@ -412,7 +424,12 @@ func _apply_world(page := "") -> void:
 		env.ssao_intensity = v.ao_strength
 		env.ssil_enabled = v.ssil and not mobile()
 		env.ssr_enabled = v.ssr and not mobile()
-		env.tonemap_mode = v.tonemap
+		env.ssil_radius = 6.0
+		env.ssil_intensity = 1.3
+		day.tone = v.tonemap
+		day.exposure = v.exposure / 100.0
+		day.look = Vector3(v.brightness, v.contrast, v.saturation) / 100.0
+		day.refresh_tone()
 		env.glow_bloom = v.bloom / 100.0
 		day.fog_scale = v.fog_density / 100.0
 		day.volume_scale = v.volume_density / 100.0
@@ -420,11 +437,6 @@ func _apply_world(page := "") -> void:
 		env.volumetric_fog_enabled = v.volume_fog and not mobile()
 		env.glow_enabled = v.glow > 0
 		env.glow_intensity = v.glow / 100.0
-		env.tonemap_exposure = v.exposure / 100.0
-		env.adjustment_brightness = v.brightness / 100.0
-		env.adjustment_enabled = v.brightness != 100 or v.contrast != 100 or v.saturation != 100
-		env.adjustment_contrast = v.contrast / 100.0
-		env.adjustment_saturation = v.saturation / 100.0
 		day.shadow_distance = v.distance
 		for light in [day.sunlight, day.starlight]:
 			light.shadow_enabled = v.shadow
@@ -538,6 +550,9 @@ func _flush() -> void:
 	_save.stop()
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "arrival_version", 2)
+	cfg.set_value("settings", "light_version", 1)
+	if not mobile(): cfg.set_value("settings", "fps120_version", 1)
+	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
 	for key in v:
 		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:

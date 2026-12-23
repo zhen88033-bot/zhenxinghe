@@ -178,6 +178,10 @@ var _star_color: Color
 var _moon_node := 0.0  # 月亮的轨道从哪儿穿过太阳走的那条路，弧度
 var _ambient_energy := 0.0
 var fog_scale := 1.0
+var tone := 3        ## 色调映射，设置.gd 写
+var exposure := 1.0  ## 曝光，设置.gd 写
+var look := Vector3.ONE  ## 亮度、对比度、饱和度，设置.gd 写
+const AGX_EXPOSURE := 1.45  # AgX 压高光，中间调跟着暗，补回来
 var volume_scale := 1.0
 var _fog_density := 0.0
 var _cricket_db := 0.0
@@ -214,6 +218,12 @@ func _ready() -> void:
 	rng.seed = 7  # 每晚各家点灯的先后都一样
 	for l: Light3D in owner.find_children("*", "Light3D", true, false):
 		if l is DirectionalLight3D: continue
+		# 点光源一次要绘制六面阴影。近处保留遮挡，远处只保留灯光和灯具发光。
+		if l.shadow_enabled:
+			if not l.distance_fade_enabled: l.distance_fade_begin = 95.0
+			l.distance_fade_shadow = 8.0
+			l.distance_fade_length = 5.0
+			l.distance_fade_enabled = true
 		if l.is_in_group("自管灯"):  # 楼里的灯有自己的开关，白天也能开着
 			_own_lamps.append([l, l.light_energy])
 			continue
@@ -240,6 +250,18 @@ func _copy_smoke() -> void:
 func refresh_crickets() -> void:
 	var daylight := smoothstep(-6.0, 12.0, sun_height)
 	crickets.volume_db = (-55.0 if climate.w>0 or sky_state.y>0 else 0.0) + _cricket_db + cricket_gain_db + linear_to_db(maxf(1.0 - daylight, 0.001))
+
+## AgX 的高光收得柔，白墙、红招牌不会死成一片。星河夜景是照 ACES 调的颜色，梦里仍用它
+func refresh_tone() -> void:
+	var agx := tone == Environment.TONE_MAPPER_AGX and dream <= 0.0
+	_env.tonemap_mode = Environment.TONE_MAPPER_ACES if tone == Environment.TONE_MAPPER_AGX and not agx else tone
+	_env.tonemap_exposure = exposure * (AGX_EXPOSURE if agx else 1.0)
+	var saturation := look.z * (1.08 if agx else 1.0)  # AgX 会把颜色收淡一点
+	_env.adjustment_enabled = look.x != 1.0 or look.y != 1.0 or saturation != 1.0
+	_env.adjustment_brightness = look.x
+	_env.adjustment_contrast = look.y
+	_env.adjustment_saturation = saturation
+	_env.tonemap_agx_contrast = 1.6
 
 func refresh_settings() -> void:
 	_sky_at = INF
@@ -440,7 +462,7 @@ func _apply() -> void:
 	if sun > 0:
 		_aim_light(sunlight, dir)
 		sunlight.light_color = _color("sun").linear_to_srgb()
-		sunlight.light_energy = 1.9 * sun * shade
+		sunlight.light_energy = 2.15 * sun * shade
 	sunlight.visible = sun > 0
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
@@ -465,7 +487,9 @@ func _apply() -> void:
 		_sky_flip = not _sky_flip  # 值要真的变，引擎才会重算
 		_sky.set_shader_parameter("ambient_gain", 1.0001 if _sky_flip else 1.0)
 
+	refresh_tone()
 	_env.ambient_light_color = _color("ambient")
+	_env.ambient_light_sky_contribution = lerpf(0.5, 0.78, day * (1.0 - dream))  # 白天多用天空和地面映来的光，背光面才有冷暖
 	# 日落后、日出前没有直射光，把天光提一点，免得地上比深夜还黑
 	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(1.0, 12.0, sun_height))
 	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.8, day) + 0.75 * dusk

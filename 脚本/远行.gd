@@ -52,7 +52,40 @@ func _notification(what: int) -> void:
 		for node in village:
 			if is_instance_valid(node) and not node.get_parent(): node.free()
 
+# 村外的远树没有分级切换和碰撞，按树种和 256 米方格合批，仍可按视锥裁剪。
+func _batch_distant_trees() -> void:
+	var forest := get_node_or_null("../村子/远树")
+	if not forest: return
+	var groups := {}
+	for node in forest.get_children():
+		if not node is MultiMeshInstance3D: continue
+		var mm: MultiMesh = node.multimesh
+		if not mm or mm.use_colors or mm.use_custom_data: continue
+		var cell := Vector2i(floori(node.position.x / 256.0), floori(node.position.z / 256.0))
+		var key := [cell, mm.mesh]
+		if not groups.has(key): groups[key] = []
+		groups[key].append(node)
+	for group: Array in groups.values():
+		if group.size() < 2: continue
+		var first: MultiMeshInstance3D = group[0]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = first.multimesh.mesh
+		var count := 0
+		for tree in group: count += tree.multimesh.instance_count
+		batch.instance_count = count
+		var local := first.transform.affine_inverse()
+		var index := 0
+		for tree: MultiMeshInstance3D in group:
+			var offset := local * tree.transform
+			for i in tree.multimesh.instance_count:
+				batch.set_instance_transform(index, offset * tree.multimesh.get_instance_transform(i))
+				index += 1
+			if tree != first: tree.queue_free()
+		first.multimesh = batch
+
 func _ready() -> void:
+	_batch_distant_trees()
 	city.travel = self
 	_city_at = city.position
 	city.tenants.bind(self)
@@ -68,6 +101,15 @@ func _ready() -> void:
 	meadow.name = "草甸"
 	wild.add_child(meadow)
 	meadow.setup(self)
+	if not OS.has_feature("mobile"):
+		var turf := preload("res://脚本/草坪.gd").new()
+		turf.name = "草坪"
+		city.add_child(turf)
+		var mirror := preload("res://脚本/街上反射.gd").new()
+		mirror.name = "街上反射"
+		city.add_child(mirror)
+		mirror.setup(self)
+		turf.setup(self, meadow.layers.filter(func(q): return q.kind == meadow.BLOCK))
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
 	_bound()
@@ -274,6 +316,11 @@ func _floor(v: bool) -> void:
 	(wild.get_node("碰撞/平地") as CollisionShape3D).shape.plane = Plane(Vector3.UP, 0.08 if v else -0.05)
 
 # 雾、能看多远、影子、天边的灯火，都跟着人离村子和城多远慢慢变
+## p（当前原点下的坐标）在不在城里哪间屋子里
+func indoors(p: Vector3) -> bool:
+	if not in_city: return false
+	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or city.tenants.indoors(city.to_local(p))
+
 func _surround(now: bool) -> void:
 	var p := _flat(where())
 	var away := smoothstep(700, 4500, p.length())
@@ -284,10 +331,7 @@ func _surround(now: bool) -> void:
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
-	var indoors := in_city and house != null and house.indoors(player.global_position)
-	if in_city and birth_home and birth_home.indoors(player.global_position): indoors = true
-	if in_city and city.tenants.indoors(city.to_local(player.global_position)): indoors = true
-	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
+	var reach := 45.0 if indoors(player.global_position) else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5
 	# 天空一改就要重算照到地上的光，变够多了才改

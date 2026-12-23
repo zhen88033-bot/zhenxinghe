@@ -13,7 +13,9 @@ const Cover := preload("res://脚本/加载幕.gd")
 # 材质编号，与 着色器/材质.gdshaderinc 一致
 enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMIC, GLOW, ATLAS, STRAW, WOOL, CONCRETE, SOIL, TERRAIN, CLOTH, CORRUGATED, FLAT_TILE,
 	GLOSS, WALL_TILE, FLOOR_TILE, GREY_WOOD, PAINT, SCREEN, QUILT, QUARTZ, CHROME, PICTURE,  # 这一行是楼房里的；PICTURE 用 资源/贴图/家贴画.png
-	SLAB, KERB, BLIND, LAWN, TRACK}  # 城里的步道砖、路缘石、盲道、球场草皮、塑胶跑道，画法在 着色器/地面.gdshaderinc
+	SLAB, KERB, BLIND, LAWN, TRACK,  # 城里的步道砖、路缘石、盲道、球场草皮、塑胶跑道，画法在 着色器/地面.gdshaderinc
+	YARD_BRICK, FACADE, BARK, END_GRAIN, SATIN_STEEL,  # 老家院砖、门脸、树皮、木材端面、拉丝钢
+	BOARD, TERRAZZO, OLD_WALL, WAINSCOT, VENEER, RUG, FROST}  # 居民楼里的：拼装木地板、水磨石、楼道旧墙皮、墙裙漆（UV.y 是离地几成高）、门和柜子的木皮、地毯、透天光的毛玻璃
 
 const C := {
 	brick = Color("aa705a"), brick2 = Color("9c6650"), white = Color("e4e0d6"), lime = Color("dcd6c6"), tile = Color("a05c47"), tile2 = Color("8a5846"),
@@ -47,8 +49,16 @@ var _vu := PackedVector2Array()
 var _vs := PackedFloat32Array()
 var _seed := 20240817
 
+var raw := false   # 网格不合并重复的顶点，直接交给显卡：当场搭的小东西用，省下大半时间；要存盘的别用
+
 func _init(random_seed := 20240817) -> void:
 	_seed = random_seed
+
+## 游戏里走到跟前才搭的东西用这个，见 raw
+static func quick(random_seed := 20240817) -> Shaper:
+	var s := Shaper.new(random_seed)
+	s.raw = true
+	return s
 
 # ───────── 随机 ─────────
 func rf() -> float:
@@ -220,9 +230,15 @@ func tube(a: Vector3, b: Vector3, r0: float, r1: float, sides: int, mat: int, c:
 			var m := mat if cap_mat == -2 else cap_mat
 			var e := c if cap_color.a == 0 else cap_color
 			for k: Vector3 in [a, a + n0 * r0, a + n1 * r0]:
-				v(k, -d, e, m)
+				if m == END_GRAIN and r0 > 0:
+					v(k, -d, e, m, (k-a).dot(u)/r0, (k-a).dot(w)/r0)
+				else:
+					v(k, -d, e, m)
 			for k: Vector3 in [b, b + n0 * r1, b + n1 * r1]:
-				v(k, d, e, m)
+				if m == END_GRAIN and r1 > 0:
+					v(k, d, e, m, (k-b).dot(u)/r1, (k-b).dot(w)/r1)
+				else:
+					v(k, d, e, m)
 
 func path(pts: Array, r: float, sides: int, mat: int, c: Color) -> void:
 	for i in pts.size() - 1:
@@ -593,6 +609,12 @@ func mesh() -> ArrayMesh:
 		a[Mesh.ARRAY_COLOR] = surf[k].c
 		a[Mesh.ARRAY_TEX_UV] = surf[k].u
 		a[Mesh.ARRAY_TEX_UV2] = surf[k].s
+		if raw:
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			var last := am.get_surface_count() - 1
+			am.surface_set_material(last, load("res://资源/%s.tres" % SURFACES[k]))
+			am.surface_set_name(last, SURFACES[k])
+			continue
 		var st := SurfaceTool.new()
 		st.create_from_arrays(a)
 		st.index()
