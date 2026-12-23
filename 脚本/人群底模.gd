@@ -93,8 +93,8 @@ func _process(_dt: float) -> void:
 	if not actor: build()
 	elif not _worn(): _put_on()
 	if bare!=(far>(30.0 if bare else 34.0)): _line(bare)
-	# 帧数高的时候远处隔一帧摆一次，看不出来
-	if far>15 and Engine.get_frames_per_second()>80 and (Engine.get_process_frames()+get_instance_id())%2: return
+	# 帧率上限高的时候远处隔一帧摆一次，看不出来
+	if far>15 and (Engine.max_fps==0 or Engine.max_fps>90) and (Engine.get_process_frames()+get_instance_id())%2: return
 	act()
 
 func _line(on: bool) -> void:

@@ -33,7 +33,7 @@ var _now := {}
 var _id := {}
 var _last := []
 var _seen := VisibleOnScreenNotifier3D.new()
-var _turn := randi()%4
+var _turn := randi()%8
 static var _paints := {}  # 一样的材质大家共用
 var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
 
@@ -82,6 +82,7 @@ func _process(_dt: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		var far := cam.global_position.distance_to(global_position) if cam else 0.0
 		var gap := 1 if far < 6 else 2 if far < 12 else 4
+		if gap > 1 and (Engine.max_fps == 0 or Engine.max_fps > 90): gap *= 2  # 帧率上限高，一帧短，隔的时间还是一样长
 		if (Engine.get_process_frames()+_turn)%gap: return
 	follow()
 
