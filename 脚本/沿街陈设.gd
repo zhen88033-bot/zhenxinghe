@@ -70,7 +70,7 @@ func _init() -> void:
 	stuff.set_shader_parameter("room",0.0)
 	if _cp.is_empty():   # 头一个在主线程里做好，别的线程只读
 		_cube()
-		Shapes._round()
+		for n: int in [1,3]: Shapes._round(n)
 
 func finish() -> Mesh:
 	var mesh := s.mesh()
