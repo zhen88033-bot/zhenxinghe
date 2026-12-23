@@ -1,12 +1,14 @@
 // 农家院的程序化材质。顶点色 RGB 是底色，A 是材质编号：
 // 0 普通 1 红砖 2 抹灰 3 瓦 4 土 5 木 6 木板 7 金属 8 叶 9 铺地砖 10 瓷砖 11 发光（UV.x 多亮，UV.y 是 1 就只在天黑后亮） 13 草 14 毛 15 水泥 16 菜地 17 大地 18 布 19 卷帘 20 远处房子的平面瓦（瓦垄用凹凸画）
 // 楼房里的：21 烤漆、塑料、瓷 22 墙砖 60×30 23 地砖 80×80 24 灰木纹板 25 墙漆 26 屏幕（自己发光，不管白天黑夜）27 绗缝的被面 28 石英石台面 29 不锈钢、镜子
+// 居民楼里的：36 拼装木地板 37 水磨石 38 楼道旧墙皮 39 墙裙漆（UV.y 是离地几成高）40 木皮 41 短绒地毯 42 透天光的毛玻璃
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D village_mask : filter_linear_mipmap, repeat_disable, hint_default_black;  // 村庄图：到边界的距离，R 土巷 G 水泥路 B 踩实的土 A 村里
 uniform vec4 village_rect = vec4(-600.0, -620.0, 1400.0, 1400.0);
 uniform vec4 home_at = vec4(0.0, 0.0, 1.0, 0.0);  // 自家院子：共墙正中的位置，转角的余弦和正弦
 uniform vec4 yard_rect = vec4(-20.0, -14.0, 18.0, 14.0);
 instance uniform float glow = 1.0;
+global uniform vec3 day_horizon;
 global uniform float lamp_night;  // 1 点灯的时候，0 白天（灭了灯的窗是灰玻璃）
 varying vec3 v_local;
 varying vec3 v_lnormal;
@@ -33,6 +35,14 @@ vec2 bond(vec2 uv,vec2 s,float m,float f){vec2 q=uv/s;q.x+=.5*mod(floor(q.y),2.)
 vec2 tile(vec2 uv,vec2 s,float m,float f){vec2 q=uv/s,id=floor(q),r=(.5-abs(q-id-.5))*s;float d=min(r.x,r.y);
 	float w=max(f,.0006);return vec2(mix(1.,clamp((d-m*.5)/w+.5,0.,1.),clamp(m/w,0.,1.)),h21(id+.5));}
 
+// 拼装地板：12 厘米宽、1.2 米长，一行一行错开。x 板面 1 缝 0，y 这一块的随机数
+vec2 board(vec2 uv,float f){float r=floor(uv.x/.12);return tile(vec2(uv.x,uv.y+h21(vec2(r,5.))*1.2),vec2(.12,1.2),.0016,f);}
+// 水磨石：两层石子嵌在水泥浆里，远处化成一片匀色
+vec3 chips(vec3 a,vec2 uv,float f){float k=clamp(1.5-f*230.,0.,1.);if(k<=0.)return a*.97;
+	vec2 c=cell(uv*92.),d=cell(uv*187.+3.7);vec3 r=a;
+	r=mix(r,a*mix(.42,1.32,fract(d.y*7.)),smoothstep(.36,.27,d.x)*.5);
+	r=mix(r,c.y<.35?a*.40:(c.y<.72?a*1.30:a*vec3(.86,.62,.52)),smoothstep(.40,.31,c.x)*.55);return mix(a*.97,r,k);}
+
 // 每种材质的高低起伏，单位米。q 是贴着表面的坐标（瓦用沿坡坐标）
 float height(int m,vec2 q,vec2 gx,vec2 gy,float f){
 	if(m==1)return bond(q,vec2(.25,.07),.011,f).x*.006+sm(q,.23,gx,gy).x*.0022+sm(q,.9,gx,gy).y*.0008;
@@ -54,6 +64,10 @@ float height(int m,vec2 q,vec2 gx,vec2 gy,float f){
 	if(m==19)return sin(q.y/.085*6.283)*.006;
 	if(m==22)return tile(q,vec2(.6,.3),.0035,f).x*.0016;
 	if(m==25)return sm(q,.9,gx,gy).x*.0005;
+	if(m==36)return board(q,f).x*.0009;
+	if(m==38)return sm(q,.31,gx,gy).y*.0009+sm(q,.05,gx,gy).x*.0012;
+	if(m==39)return sm(q,.31,gx,gy).y*.0006;
+	if(m==41)return sm(q,1.3,gx,gy).x*.004+sm(q,.31,gx,gy).y*.002;
 	if(m==27){vec2 c=q/.11;float s=mod(floor(c.x),2.)*2.-1.;return abs(sin((c.y*2.+s*fract(c.x)*1.6+sin(c.x*2.)*.3)*3.1416))*.0045;}
 	return 0.;
 }
@@ -139,6 +153,21 @@ void surface(int m,vec3 base,vec2 tuv,float dist,out vec3 a,out vec2 hd,out floa
 	else if(m==27){a*=.90+.16*nM.x;}
 	else if(m==28){a*=.93+.12*nF.x;a=mix(a,a*.72,smoothstep(.66,.74,texture(noise_tex,uv*1.7).y)*clamp(1.-f*220.,0.,1.));gl=.7;}
 	else if(m==29){gl=1.05;}
+	else if(m==36){vec2 b=board(uv,f);float g1=texture(noise_tex,vec2(uv.x*.9,uv.y*.035)+b.y*3.7).x,g2=texture(noise_tex,vec2(uv.x*3.1,uv.y*.09)+b.y*5.1).y;
+		a*=(.80+.20*b.y)*(.78+.26*g1+.16*g2);a=mix(a*.38,a,b.x);gl=(.52+.10*nM.y)*b.x;}
+	else if(m==37){a=chips(a,uv,f)*(.84+.16*nB.x+.10*nM.x);a=mix(a,a*vec3(.72,.68,.62),smoothstep(.52,.76,nB.y*.6+nM.z*.4)*.5);
+		vec2 j=tile(uv,vec2(1.),.004,f);a=mix(a*.45,a,j.x);gl=.55*(.7+.4*nM.y)*j.x;}
+	else if(m==38){  // 旧墙皮：滚筒刷的白灰，蹭脏的一带、细裂纹
+		a*=.93+.05*nB.x+.04*nM.y;float rub=smoothstep(.9,1.3,v_local.y)*smoothstep(1.9,1.35,v_local.y);
+		a=mix(a,a*vec3(.80,.77,.72),smoothstep(.50,.72,nM.x*.6+sk.x*.4)*(.18+.45*rub)*step(an.y,.6));
+		a*=1.-.35*smoothstep(.010,.002,abs(nM.z-.5))*smoothstep(.60,.72,nB.z);gl=.05;}
+	else if(m==39){  // 墙裙漆：半亮，靠地磕掉几块露出灰底，上沿一道深线
+		a*=.92+.08*nM.x+.05*nF.y;float hh=tuv.y;float chip=smoothstep(.70,.73,nM.y*.62+nF.x*.38+.13*smoothstep(.45,.0,hh));
+		a=mix(a,vec3(.50,.49,.45)*(.8+.3*nF.z),chip);a=mix(a,a*vec3(.62,.58,.52),smoothstep(.28,.0,hh+nM.w*.12)*.6);
+		a*=1.-.45*smoothstep(.972,.980,hh);gl=.55*(1.-chip);}
+	else if(m==40){float g1=texture(noise_tex,vec2(uv.x*1.1,uv.y*.045)).x,g2=texture(noise_tex,vec2(uv.x*4.3,uv.y*.11)+.4).y;a*=.80+.20*g1+.13*g2+.05*nM.x;gl=.42;}
+	else if(m==41){float p=clamp(1.4-f*110.,0.,1.);a*=.88+.12*nM.x+.10*nB.y;a*=mix(1.,.66+.62*texture(noise_tex,uv*1.9).x,p);}
+	else if(m==42){vec3 sky=day_horizon*.62+vec3(.004,.006,.010);em=sky*a*(.80+.20*nM.x)*(.86+.24*texture(noise_tex,uv*1.3).x);a*=.25;gl=.5;}
 	float k=clamp(1.6-f*(m==20||m==3?14.:55.),0.,1.);
 	if(k>0.&&m!=0&&m!=8&&m!=11){
 		vec2 q=m==3||m==20?tuv:uv,gx=dFdx(q),gy=dFdy(q);float e=max(.0012,.6*max(length(gx),length(gy)));

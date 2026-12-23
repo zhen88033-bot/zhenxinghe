@@ -4,6 +4,7 @@ extends Node3D
 const Place := preload("res://脚本/落户.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const Near := preload("res://脚本/市区近景.gd")
+const Shapes := preload("res://工具/家居造型.gd")
 const FONT := preload("res://资源/字体.tres")
 const G := Place.GROUND
 const T := 0.2          # 外墙厚
@@ -14,7 +15,8 @@ const LOBBY := 1.95     # 高层电梯厅多深
 const LIT := 40         # 楼房着色器里不额外发亮的编号
 const CREAM := Color("e6e1d4")
 const TILE := Color("c6bda9")
-const GREEN_WALL := Color("7fa08c")
+const GREEN_WALL := Color("6f9480")
+const STONE := Color("a39c8e")      # 楼梯、楼面的水磨石
 
 var plan: Dictionary
 var cw: float           # 一个开间多宽
@@ -35,6 +37,7 @@ var every := false           # 这个单元每层中间那户都能进（见 楼
 var shut := {}               # 层 -> 还没布置的那户关着的门
 var _open_wall: MultiMesh
 var _stair_x: float
+var light: Node3D       # 楼道里的光，见 室内光.gd
 
 func high() -> bool: return plan.home.kind == "高层"
 func flats() -> bool: return plan.home.kind in ["板楼", "高层"]
@@ -100,7 +103,7 @@ func _pierced(s: Shaper, z: float, n: float, x0: float, x1: float, y1: float, ho
 
 # 和 工具/市区.gd 里的方块一样，只是开了洞；还用楼房着色器，看上去就是原来那栋
 func _shell_mesh(open: bool) -> Mesh:
-	var s := Shaper.new(1)
+	var s := Shaper.quick(1)
 	var unit := func(list: Array) -> Array:
 		var r := []
 		if not open: return r
@@ -203,7 +206,7 @@ func _facade(found: Dictionary) -> void:
 			mi.visibility_range_end = 160
 			body.add_child(mi)
 	# 外墙挡人：四面墙，单元门那里空出来
-	var s := Shaper.new()
+	var s := Shaper.quick()
 	var x0 := -h - _left_of() + 0.0
 	var x1 := x0 + width * (1.0 if flats() else 0.94)
 	var top := tall * (1.0 if flats() else 0.66) - G
@@ -248,7 +251,7 @@ func _label(parent: Node3D, words: String, at: Vector3, yaw: float, size: float,
 	l.visibility_range_end = far
 	parent.add_child(l)
 
-func _lamp(parent: Node3D, at: Vector3, reach := 5.0, energy := 0.9) -> void:
+func _lamp(parent: Node3D, at: Vector3, reach := 5.0, energy := 0.9) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.light_color = Color("fff0d6")
@@ -259,42 +262,76 @@ func _lamp(parent: Node3D, at: Vector3, reach := 5.0, energy := 0.9) -> void:
 	l.distance_fade_length = 6
 	l.add_to_group("自管灯")
 	parent.add_child(l)
+	return l
 
-# 别人家的防盗门，朝 +z 画
-func _neighbour(s: Shaper, x: float, z: float, yaw: float, c: Color) -> void:
+# 别人家的防盗门，朝 +z 画：门框、冲压门板、猫眼、锁、门垫；verse 是贴不贴春联
+func _neighbour(s: Shaper, x: float, z: float, yaw: float, c: Color, verse := true) -> void:
 	s.at(x, 0, z, yaw)
-	s.box(-0.52, 0, 0, 0.52, 2.1, 0.05, Shaper.METAL, Shaper.dim(c, 0.6))
-	s.box(-0.46, 0.02, 0.05, 0.46, 2.04, 0.075, Shaper.GLOSS, c)
-	for q in [[0.18, 0.86], [1.08, 1.88]]: s.box(-0.32, q[0], 0.075, 0.32, q[1], 0.088, Shaper.GLOSS, Shaper.dim(c, 1.25))
-	s.box(0.33, 0.96, 0.08, 0.4, 1.12, 0.13, Shaper.CHROME, Color("c9b27c"))
-	s.decal(Vector3(0, 1.46, 0.092), 0.3, 0.3, Shaper.AT.fu, "s", PI / 4)
+	var mat := int(absf(x * 7 + z * 3)) % 3
+	Shapes.stamp(s, "防盗门%s" % [[c, verse, mat]], _door_model.bind(c, verse, mat))
 	s.pop()
+
+func _door_model(s: Shaper, c: Color, verse: bool, mat: int) -> void:
+	var edge := Shaper.dim(c, 0.72)
+	for q in [[-0.53, 0.0, -0.45, 2.12], [0.45, 0.0, 0.53, 2.12], [-0.53, 2.04, 0.53, 2.12]]: s.box(q[0], q[1], 0, q[2], q[3], 0.07, Shaper.GLOSS, edge)
+	s.box(-0.45, 0.02, 0, 0.45, 2.04, 0.045, Shaper.GLOSS, c)
+	s.box(-0.45, 0, 0, 0.45, 0.02, 0.08, Shaper.CHROME, Color("8f9294"))
+	for q in [[0.16, 0.80], [1.12, 1.90]]:     # 冲压出来的两块鼓包，外面一圈线
+		for e in [[-0.33, q[0], 0.33, q[0] + 0.02], [-0.33, q[1] - 0.02, 0.33, q[1]], [-0.33, q[0], -0.31, q[1]], [0.31, q[0], 0.33, q[1]]]:
+			s.box(e[0], e[1], 0.045, e[2], e[3], 0.055, Shaper.GLOSS, Shaper.dim(c, 1.2))
+		Shapes.soft_box(s, -0.27, q[0] + 0.06, 0.04, 0.27, q[1] - 0.06, 0.057, 0.008, Shaper.GLOSS, Shaper.dim(c, 1.08))
+	s.box(0.345, 0.90, 0.045, 0.415, 1.14, 0.06, Shaper.CHROME, Color("b9a06a"))
+	s.tube(Vector3(0.38, 1.06, 0.06), Vector3(0.38, 1.06, 0.105), 0.012, 0.012, 8, Shaper.CHROME, Color("b9a06a"))
+	s.tube(Vector3(0.39, 1.06, 0.1), Vector3(0.26, 1.06, 0.1), 0.011, 0.01, 8, Shaper.CHROME, Color("b9a06a"), true)
+	s.tube(Vector3(0.38, 0.96, 0.06), Vector3(0.38, 0.96, 0.068), 0.012, 0.012, 10, Shaper.PLAIN, Color("2a2622"), true)
+	s.tube(Vector3(0, 1.0, 0.045), Vector3(0, 1.0, 0.054), 0.016, 0.014, 10, Shaper.CHROME, Color("b9a06a"), true)
+	for y: float in [0.3, 1.02, 1.74]: s.tube(Vector3(-0.45, y, 0.07), Vector3(-0.45, y + 0.12, 0.07), 0.013, 0.013, 8, Shaper.CHROME, edge, true)
+	s.decal(Vector3(0, 1.5, 0.062), 0.3, 0.3, Shaper.AT.fu, "s", PI / 4)
+	if verse:
+		s.decal(Vector3(-0.60, 1.32, 0.018), 0.13, 0.87, Shaper.AT.couplet_l, "s")
+		s.decal(Vector3(0.60, 1.32, 0.018), 0.13, 0.87, Shaper.AT.couplet_r, "s")
+		s.decal(Vector3(0, 2.21, 0.018), 0.62, 0.14, Shaper.AT.couplet_top, "s")
+	s.box(-0.32, 0.002, 0.12, 0.32, 0.014, 0.52, Shaper.RUG, [Color("6d4038"), Color("4d5a55"), Color("5c5348")][mat])
 
 func _core() -> void:
 	var zl: float = plan.d + 0.12
 	var zs := deep - RUN - MID         # 楼梯从这里起步
 	var X := h - 0.1
 	var px := -X + PASS
-	var paint := Color("e9e5d9") if high() else CREAM
+	var paint := Color("d9d5ca") if high() else Color("d3cdbd")
 	var low := GREEN_WALL if not high() else Color("cfc6b6")
 	var home: int = plan.home.floor - 1
-	# 每层：楼面、墙、别人家的门。头层、顶层、自己家那层各不一样
+	light = preload("res://脚本/室内光.gd").new()
+	add_child(light)
+	# 每层：楼面、墙、别人家的门。头层、顶层、自己家那层各不一样；过道里堆的东西三种轮着来
 	var made := {}
 	for n in storeys:
-		var kind := "%d%d%d" % [int(n == 0), int(n == storeys - 1), int(n == home or every)]
+		var kind := "%d%d%d%d" % [int(n == 0), int(n == storeys - 1), int(n == home or every), n % 3 if n > 0 else 0]
 		var y := n * fh
-		if not made.has(kind): made[kind] = _level(n == 0, n == storeys - 1, n == home or every, zl, zs, X, px, paint, low)
+		if not made.has(kind): made[kind] = _level(n == 0, n == storeys - 1, n == home or every, n % 3, zl, zs, X, px, paint, low)
 		var node: Node3D = made[kind].duplicate()
 		node.name = "%d层" % (n + 1)
 		node.position.y = y
 		add_child(node)
-		_label(node, "%dF" % (n + 1), Vector3(X - 0.05, 1.7, minf(zs - 0.35, zl + 1.0)) if not high() else Vector3(px + 0.5, 1.75, zl + 0.012), -PI / 2 if not high() else 0.0, 0.34)
-		_lamp(node, Vector3(0, 2.35, (zl + zs) / 2))
-		if n < storeys - 1: _lamp(node, Vector3(X - 0.8, 3.9, deep - 0.6), 4.0, 0.6)
+		_label(node, "%dF" % (n + 1), Vector3(X - 0.014, 1.98, minf(zs - 0.4, zl + 1.62)) if not high() else Vector3(-X + 0.42, 2.12, zl + 0.012), -PI / 2 if not high() else 0.0, 0.3)
+		light.lamp(_lamp(node, Vector3(0, fh - 0.62, (zl + zs) / 2), 5.0, 0.7), 0.5)
+		if high(): light.lamp(_lamp(node, Vector3(cw - 0.2, fh - 0.62, zl + LOBBY / 2), 4.0, 0.6), 0.6)
+		if n < storeys - 1:
+			light.lamp(_lamp(node, Vector3(px + 0.45, fh / 2 + 2.2, deep - 0.42), 3.8, 0.5), 0.3)
+			# 半层平台那扇毛玻璃窗透进来的天光
+			light.window(Vector3((px + X) / 2, y + fh / 2 + 1.75, deep - 0.25), Vector3(0, -0.35, -1), 5.5, 1.5)
+		if high():
+			_label(node, "消火栓", Vector3(X + 0.47, 1.49, zl + LOBBY - 0.052), PI, 0.13, Color("f1ece2"), 16)
+			for k: float in [-1, 1]: _label(node, "安全出口", Vector3((px + X) / 2, (fh - 0.2) - 0.13, zs - 0.08 + 0.024 * k), 0.0 if k > 0 else PI, 0.085, Color("f4fff6"), 18)
+		# 小广告
+		_label(node, ["疏通下水", "开锁换锁", "专修暖气"][n % 3], Vector3(-X + 0.014, 1.42 + n % 2 * 0.13, zl + 1.62), PI / 2, 0.075, Color("2b3a5e"), 9)
+		_label(node, ["搬家", "办宽带", "收旧家电"][n % 3], Vector3(X - 0.014, 1.5 - n % 2 * 0.1, zl + 1.55) if not high() else Vector3(0.95, 1.5, zl + 0.014), -PI / 2 if not high() else 0.0, 0.07, Color("8c2f28"), 9)
 	for kind in made: made[kind].free()
+	var right := 3 * h - 0.1 if high() else X
+	light.room(AABB(Vector3(-X - 0.1, -G, zl - 0.1), Vector3(right + X + 0.2, storeys * fh + G, deep - zl + 0.12)), Vector3(-0.3, maxi(home, 0) * fh + 1.5, zl + 0.9), 0.27, 0.22, 0.4)
 	if every:
-		var s := Shaper.new(77)
-		_neighbour(s, 0, zl - 0.09, 0, Color("6a2b1f"))
+		var s := Shaper.quick(77)
+		_neighbour(s, 0, zl - 0.09, 0, Color("6a2b1f"), false)
 		s.box(-0.54, 0, zl - 0.12, 0.54, 2.1, zl - 0.08, Shaper.METAL, Color("4a2219"))
 		s.col(-0.5, 0, zl - 0.12, 0.5, 2.08, zl - 0.02)
 		var leaf := s.build("关着的门")
@@ -307,7 +344,7 @@ func _core() -> void:
 			add_child(node)
 	# 楼梯只建一层，其余照搬
 	if storeys > 1:
-		var s := Shaper.new(12)
+		var s := Shaper.quick(12)
 		_flights(s, zs, X, px)
 		var one := s.build("楼梯")
 		one.visibility_range_end = 60
@@ -317,27 +354,39 @@ func _core() -> void:
 			add_child(node)
 	_porch()
 
-func _level(ground: bool, top: bool, mine: bool, zl: float, zs: float, X: float, px: float, paint: Color, low: Color) -> Node3D:
-	var s := Shaper.new(31)
+func _level(ground: bool, top: bool, mine: bool, mess: int, zl: float, zs: float, X: float, px: float, paint: Color, low: Color) -> Node3D:
+	var s := Shaper.quick(31)
 	var H := fh - 0.2
 	var xr := 3 * h - 0.1 if high() else X
 	var zf := deep
+	var wall := Shaper.OLD_WALL if not high() else Shaper.PAINT
+	var floor_mat := Shaper.TERRAZZO if not high() else Shaper.FLOOR_TILE
+	var tile := STONE.lightened(0.12) if not high() else TILE
+	var under := {ny = [Shaper.PAINT, Color("e9e6dd")]}     # 楼板底下是刷白的，不是地砖
 	# 楼面：平台加旁边的过道，楼梯那块空着
-	if ground: s.solid_box(-X - 0.1, -G, zl - 0.12, xr, 0, zf + T, Shaper.FLOOR_TILE, TILE)
+	if ground: s.solid_box(-X - 0.1, -G, zl - 0.12, xr, 0, zf + T, floor_mat, tile)
 	else:
-		s.solid_box(-X, -0.2, zl - 0.12, X, 0, zs, Shaper.FLOOR_TILE, TILE)
-		s.solid_box(-X, -0.2, zs, px, 0, zf, Shaper.FLOOR_TILE, TILE)
-		if high(): s.solid_box(X, -0.2, zl - 0.12, xr, 0, zl + LOBBY, Shaper.FLOOR_TILE, TILE)
-	if top: s.box(-X, H, zl, xr, H + 0.05, zf, Shaper.PLASTER, Color("efece4"))
+		s.solid_box(-X, -0.2, zl - 0.12, X, 0, zs, floor_mat, tile, under)
+		s.solid_box(-X, -0.2, zs, px, 0, zf, floor_mat, tile, under)
+		if high(): s.solid_box(X, -0.2, zl - 0.12, xr, 0, zl + LOBBY, floor_mat, tile, under)
+	if high(): s.box(X - 0.02, -0.01, zl, X + 0.12, 0.006, zl + LOBBY, Shaper.QUARTZ, Color("6d675e"))    # 过门石
+	if top: s.box(-X, H, zl, xr, H + 0.05, zf, Shaper.PAINT, Color("e9e6dd"))
 	var y1 := fh - 0.2 if not top else H
-	# 墙：下半截刷绿漆（高层贴砖），上半截刷白
+	# 墙：下半截刷绿漆（高层贴砖），上半截刷白。UV.y 是离地几成高，着色器照着磕漆、画上沿那道线
+	var skirt := Color("6c675f") if not high() else Color("7b7266")
+	var band := func(p: Vector3, q: Vector3, n: Vector3) -> void:
+		p += n * 0.012
+		q += n * 0.012
+		s.quad(p, q, q + Vector3.UP * 1.2, p + Vector3.UP * 1.2, n, Shaper.WAINSCOT if not high() else Shaper.WALL_TILE, low, PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.DOWN, Vector2.DOWN]))
+		p += n * 0.006
+		q += n * 0.006
+		s.quad(p, q, q + Vector3.UP * 0.11, p + Vector3.UP * 0.11, n, Shaper.TERRAZZO if not high() else Shaper.QUARTZ, skirt)
+		s.quad(p + Vector3.UP * 0.11, q + Vector3.UP * 0.11, q + Vector3.UP * 0.11 - n * 0.02, p + Vector3.UP * 0.11 - n * 0.02, Vector3.UP, Shaper.PAINT, skirt)
 	var strip := func(ax: float, az: float, bx: float, bz: float, nx: float, nz: float) -> void:
-		var p := Vector3(ax, 0, az) + Vector3(nx, 0, nz) * 0.012
-		var q := Vector3(bx, 0, bz) + Vector3(nx, 0, nz) * 0.012
-		s.quad(p, q, q + Vector3.UP * 1.2, p + Vector3.UP * 1.2, Vector3(nx, 0, nz), Shaper.PAINT if not high() else Shaper.WALL_TILE, low)
+		band.call(Vector3(ax, 0, az), Vector3(bx, 0, bz), Vector3(nx, 0, nz))
 	# 靠着各户的那面墙
-	if mine: s.wall_x(-X, xr, zl - 0.06, 0.12, 0, y1 + 0.2, [[-0.5, 0.5, 0, 2.08]], Shaper.PLASTER, paint)
-	else: s.wall_x(-X, xr, zl - 0.06, 0.12, 0, y1 + 0.2, [], Shaper.PLASTER, paint)
+	if mine: s.wall_x(-X, xr, zl - 0.06, 0.12, 0, y1 + 0.2, [[-0.5, 0.5, 0, 2.08]], wall, paint)
+	else: s.wall_x(-X, xr, zl - 0.06, 0.12, 0, y1 + 0.2, [], wall, paint)
 	if mine:
 		strip.call(-X, zl, -0.56, zl, 0, 1)
 		strip.call(0.56, zl, xr, zl, 0, 1)
@@ -345,52 +394,229 @@ func _level(ground: bool, top: bool, mine: bool, zl: float, zs: float, X: float,
 		strip.call(-X, zl, xr, zl, 0, 1)
 		_neighbour(s, 0, zl, 0, Color("6a2b1f"))
 	# 左墙
-	s.wall_z(zl, zf, -X - 0.05, 0.1, 0, y1 + 0.2, [], Shaper.PLASTER, paint)
+	s.wall_z(zl, zf, -X - 0.05, 0.1, 0, y1 + 0.2, [], wall, paint)
 	strip.call(-X, zl, -X, zf, 1, 0)
 	_neighbour(s, -X, zl + 0.72, PI / 2, Color("3f4a52"))
 	# 右墙：高层这边开口通电梯厅
 	if high():
-		s.wall_z(zl, zf, X + 0.05, 0.1, 0, y1 + 0.2, [[zl, zl + LOBBY, 0, 2.5]], Shaper.PLASTER, paint)
-		s.wall_z(zl, zl + LOBBY, xr + 0.05, 0.1, 0, y1 + 0.2, [], Shaper.PLASTER, paint)
+		s.wall_z(zl, zf, X + 0.05, 0.1, 0, y1 + 0.2, [[zl, zl + LOBBY, 0, 2.5]], wall, paint)
+		s.wall_z(zl, zl + LOBBY, xr + 0.05, 0.1, 0, y1 + 0.2, [], wall, paint)
+		strip.call(xr, zl, xr, zl + LOBBY, -1, 0)
 		_neighbour(s, xr, zl + LOBBY / 2, -PI / 2, Color("5b4634"))
-		s.wall_x(X, xr, zl + LOBBY + 0.12, 0.24, 0, y1 + 0.2, [[cw - 0.47, cw + 0.47, 0, 2.12]], Shaper.PLASTER, paint)
+		s.wall_x(X + 0.1, xr, zl + LOBBY + 0.12, 0.24, 0, y1 + 0.2, [[cw - 0.47, cw + 0.47, 0, 2.12]], Shaper.WALL_TILE, Color("d9d2c4"))
 		for q in [[-0.57, 0.0, -0.47, 2.22], [0.47, 0.0, 0.57, 2.22], [-0.57, 2.12, 0.57, 2.22]]: s.box(cw + q[0], q[1], zl + LOBBY - 0.02, cw + q[2], q[3], zl + LOBBY + 0.24, Shaper.CHROME, Color("a9adb0"))
 		s.box(cw - 0.2, 2.28, zl + LOBBY - 0.04, cw + 0.2, 2.44, zl + LOBBY, Shaper.GLOSS, Color("20232a"))
-		# 消火栓
-		s.box(X + 0.12, 0.75, zl + LOBBY - 0.05, X + 0.62, 1.55, zl + LOBBY, Shaper.GLOSS, Color("b32a20"))
+		s.at(X + 0.16, 0, zl + LOBBY)
+		Shapes.stamp(s, "消火栓", _hydrant.bind(0.0, 0.0))
+		s.pop()
+		_exit_sign(s, (px + X) / 2, y1 - 0.02, zs - 0.08)
 	else:
-		s.wall_z(zl, zf, X + 0.05, 0.1, 0, y1 + 0.2, [], Shaper.PLASTER, paint)
+		s.wall_z(zl, zf, X + 0.05, 0.1, 0, y1 + 0.2, [], wall, paint)
 		_neighbour(s, X, zl + 0.72, -PI / 2, Color("4a3a2c"))
 	# 前墙
 	var d := entrance()
-	s.wall_x(-X, X, zf + 0.0, 0.06, 0, y1 + 0.2, [[d.x, d.y, 0, 2.15]] if ground else [], Shaper.PLASTER, paint)
+	s.wall_x(-X, X, zf + 0.0, 0.06, 0, y1 + 0.2, [[d.x, d.y, 0, 2.15]] if ground else [], wall, paint)
 	# 过道尽头和半层平台之间的隔墙
-	s.wall_z(zf - MID, zf, px + 0.03, 0.06, 0, y1 + 0.2, [], Shaper.PLASTER, paint)
+	s.wall_z(zf - MID, zf, px + 0.03, 0.06, 0, y1 + 0.2, [], wall, paint)
+	# 楼梯间：墙裙跟着梯段斜上去，绕过半层平台
+	strip.call(X, zl + LOBBY if high() else zl, X, zs, -1, 0)
+	if not ground: strip.call(-X, zf - 0.03, px, zf - 0.03, 0, -1)
+	strip.call(px, zf - MID, px, zf - 0.03, -1, 0)
+	if not top:
+		var m := fh / 2
+		band.call(Vector3(X, fh, zs), Vector3(X, m, zf - MID), Vector3.LEFT)
+		band.call(Vector3(X, m, zf - MID), Vector3(X, m, zf - 0.03), Vector3.LEFT)
+		band.call(Vector3(px + 0.06, m, zf - 0.03), Vector3(X, m, zf - 0.03), Vector3.FORWARD)
+		band.call(Vector3(px + 0.06, m, zf - MID), Vector3(px + 0.06, m, zf - 0.03), Vector3.RIGHT)
+		_stair_window(s, (px + X) / 2 + 0.1, m, zf - 0.03, minf(0.55, (X - px) / 2 - 0.3))
+		# 半层平台墙上的壁灯
+		s.box(px + 0.38, m + 2.12, zf - 0.07, px + 0.52, m + 2.26, zf - 0.03, Shaper.PAINT, Color("d8d5cc"))
+		Shapes.glow_box(s, px + 0.39, m + 2.05, zf - 0.13, px + 0.51, m + 2.25, zf - 0.07, 1.6, Color("fff1d8"))
+	_pipes(s, zl, zs, X, y1 + 0.2)
 	if ground:
-		# 信箱、公告栏
-		for i in 5:
-			for j in 4: s.box(-X, 1.0 + j * 0.2, zs + 0.1 + i * 0.26, -X + 0.1, 1.18 + j * 0.2, zs + 0.34 + i * 0.26, Shaper.GLOSS, Color("3f6f5c"))
-		s.box(-X, 1.0, zs + 1.6, -X + 0.03, 1.8, zs + 2.6, Shaper.PAINT, Color("f2eee0"))
-		for i in 3: s.box(-X + 0.03, 1.1 + i % 2 * 0.1, zs + 1.68 + i * 0.3, -X + 0.034, 1.62 + i % 2 * 0.08, zs + 1.92 + i * 0.3, Shaper.PLAIN, [Color("f7d7a0"), Color("e8b0a8"), Color("cfe0ee")][i])
+		var wide := minf(zs + 2.62, deep - 0.75) - zs      # 公告栏能有多宽
+		s.at(-X, 0, zs)
+		Shapes.stamp(s, "信箱%.3f" % wide, _notices.bind(0.0, 0.0, wide))
+		s.pop()
 	else:
-		# 楼上过道里堆的东西：纸箱、旧花盆、自行车轮
-		s.solid_box(-X + 0.05, 0, zf - 0.62, -X + 0.55, 0.42, zf - 0.1, Shaper.CLOTH, Color("b08c5a"))
-		s.box(-X + 0.12, 0.42, zf - 0.55, -X + 0.5, 0.74, zf - 0.18, Shaper.CLOTH, Color("a07c4c"))
-		s.tube(Vector3(-X + 0.78, 0, zf - 0.3), Vector3(-X + 0.78, 0.3, zf - 0.3), 0.11, 0.16, 12, Shaper.CERAMIC, Color("a5563a"), true)
+		s.at(-X, 0, zf)
+		if mess == 1: _clutter(s, mess, 0, 0)
+		else: Shapes.stamp(s, "杂物%d" % mess, _clutter.bind(mess, 0.0, 0.0))
+		s.pop()
 	if top:
 		# 顶层：楼梯口两边的栏杆
 		_rail(s, Vector3(px + 0.05, 0, zs), Vector3((px + X) / 2, 0, zs))
-	s.box(-0.17, H - (0.0 if top else 0.06), (zl + zs) / 2 - 0.17, 0.17, H + 0.05, (zl + zs) / 2 + 0.17, Shaper.GLOW, Color("fff1d8"))
+	# 吸顶灯
+	for q in [Vector2(0, (zl + zs) / 2)] + ([Vector2(cw - 0.2, zl + LOBBY / 2)] if high() else []):
+		s.tube(Vector3(q.x, y1 - 0.035, q.y), Vector3(q.x, y1 + 0.01, q.y), 0.17, 0.17, 20, Shaper.GLOSS, Color("dcdad3"), true)
+		Shapes.glow_dome(s, Vector3(q.x, y1 - 0.035, q.y), 0.15, 0.07, 20, 1.6, Color("fff1d8"))
 	var node := s.build("层")
 	node.visibility_range_end = 60
 	return node
+
+# 半层平台的毛玻璃窗：铝合金框、窗台。只在里头有，外墙不动
+func _stair_window(s: Shaper, x: float, floor_y: float, z: float, half: float) -> void:
+	var y0 := floor_y + 1.32
+	var y1 := floor_y + 2.42
+	var alu := Color("b9bdbf")
+	s.quad(Vector3(x - half, y0, z - 0.012), Vector3(x + half, y0, z - 0.012), Vector3(x + half, y1, z - 0.012), Vector3(x - half, y1, z - 0.012), Vector3.FORWARD, Shaper.FROST, Color.WHITE)
+	for q in [[-half - 0.04, y0 - 0.04, -half, y1 + 0.04], [half, y0 - 0.04, half + 0.04, y1 + 0.04], [-0.022, y0, 0.022, y1], [-half, y0 - 0.04, half, y0], [-half, y1, half, y1 + 0.04]]:
+		s.box(x + q[0], q[1], z - 0.05, x + q[2], q[3], z, Shaper.CHROME, alu)
+	s.box(x - half - 0.08, y0 - 0.075, z - 0.12, x + half + 0.08, y0 - 0.04, z, Shaper.TERRAZZO, STONE)
+
+# 墙上的管线：电表箱、宽带箱、线槽、暖气立管和燃气管
+func _pipes(s: Shaper, zl: float, zs: float, X: float, up: float) -> void:
+	var z := zl + 0.012
+	s.at(-X, 0, zl)
+	Shapes.stamp(s, "电表箱", _meters)
+	s.pop()
+	s.tube(Vector3(-X + 0.39, 1.94, z + 0.04), Vector3(-X + 0.39, up, z + 0.04), 0.018, 0.018, 8, Shaper.PAINT, Color("dedbd2"))
+	s.box(X - 0.62, 1.62, zl, X - 0.30, 1.92, z + 0.07, Shaper.PAINT, Color("d9d8d2"))
+	s.box(X - 0.60, 1.88, z + 0.07, X - 0.32, 1.885, z + 0.073, Shaper.PLAIN, Color("8d9190"))
+	s.box(X - 0.48, 1.92, zl, X - 0.44, up, z + 0.03, Shaper.PAINT, Color("dedbd2"))
+	# 顺着左墙顶上走的线槽，分到各家
+	s.box(-X, up - 0.36, zl, -X + 0.035, up - 0.30, deep - 0.05, Shaper.PAINT, Color("dedbd2"))
+	for i in 2:     # 没进线槽的几根散线，耷拉着
+		var y := up - 0.40 - i * 0.012
+		var a := Vector3(-X + 0.02, y, zl + 1.5)
+		var last := a
+		for j in range(1, 7):
+			var t := j / 6.0
+			var p := Vector3(a.x + 0.004 * i, y - sin(t * PI) * (0.05 + 0.025 * i), lerpf(a.z, deep - 0.2, t))
+			s.tube(last, p, 0.004, 0.004, 5, Shaper.PLAIN, [Color("3c3e40"), Color("b9b6ae")][i])
+			last = p
+	# 墙角两根暖气立管、一根黄的燃气管
+	for i in 2: s.tube(Vector3(-X + 0.05, 0, zl + 0.05 + i * 0.075), Vector3(-X + 0.05, up, zl + 0.05 + i * 0.075), 0.02, 0.02, 10, Shaper.PAINT, Color("c9c6bd"))
+	if high(): return
+	var gas := Color("d3a52c")
+	s.tube(Vector3(X - 0.05, 0, zs - 0.12), Vector3(X - 0.05, up, zs - 0.12), 0.019, 0.019, 10, Shaper.GLOSS, gas)
+	for y: float in [0.5, 2.0]: s.box(X - 0.075, y, zs - 0.145, X, y + 0.025, zs - 0.095, Shaper.METAL, Color("8a8d8e"))
+
+func _meters(s: Shaper) -> void:
+	var z := 0.012
+	var grey := Color("a4a9a8")
+	s.box(0.14, 1.32, 0, 0.64, 1.94, z + 0.10, Shaper.GLOSS, grey)
+	s.box(0.16, 1.34, z + 0.10, 0.62, 1.92, z + 0.108, Shaper.GLOSS, Shaper.dim(grey, 1.12))
+	for i in 3:
+		var x := 0.20 + i * 0.135
+		s.box(x, 1.60, z + 0.108, x + 0.11, 1.82, z + 0.112, Shaper.GLOSS, Color("26302f"))
+		s.box(x + 0.02, 1.73, z + 0.112, x + 0.09, 1.775, z + 0.114, Shaper.PLAIN, Color("a9b59a"))
+		s.box(x + 0.015, 1.42, z + 0.108, x + 0.095, 1.53, z + 0.116, Shaper.PLAIN, Color("e4e2da"))
+		s.box(x + 0.04, 1.455, z + 0.116, x + 0.07, 1.505, z + 0.13, Shaper.PLAIN, Color("2f3336"))
+
+# 一楼：信箱、公告栏
+func _notices(s: Shaper, zs: float, X: float, wide: float) -> void:
+	var tin := Color("4a7565")
+	s.box(-X, 0.97, zs + 0.06, -X + 0.105, 1.80, zs + 1.42, Shaper.GLOSS, Shaper.dim(tin, 0.7))
+	for i in 5:
+		for j in 4:
+			var y := 1.0 + j * 0.195
+			var z := zs + 0.09 + i * 0.262
+			s.box(-X + 0.1, y, z, -X + 0.118, y + 0.18, z + 0.245, Shaper.GLOSS, tin)
+			s.box(-X + 0.118, y + 0.135, z + 0.04, -X + 0.121, y + 0.15, z + 0.2, Shaper.PLAIN, Color("16201c"))
+			s.box(-X + 0.118, y + 0.075, z + 0.085, -X + 0.121, y + 0.11, z + 0.16, Shaper.PLAIN, Color("dfe0d6"))
+			s.tube(Vector3(-X + 0.118, y + 0.045, z + 0.122), Vector3(-X + 0.126, y + 0.045, z + 0.122), 0.01, 0.01, 8, Shaper.CHROME, Color("c4c8ca"), true)
+	s.quad(Vector3(-X + 0.122, 1.33, zs + 0.40), Vector3(-X + 0.15, 1.36, zs + 0.40), Vector3(-X + 0.15, 1.36, zs + 0.56), Vector3(-X + 0.122, 1.33, zs + 0.56), Vector3(-0.7, 0.7, 0), Shaper.PLAIN, Color("ece8dc"))
+	var z0 := zs + 1.62
+	var z1 := wide
+	s.box(-X, 1.0, z0, -X + 0.02, 1.82, z1, Shaper.CLOTH, Color("5f7f72"))
+	for q in [[1.0, z0, 1.03, z1], [1.79, z0, 1.82, z1], [1.0, z0, 1.82, z0 + 0.03], [1.0, z1 - 0.03, 1.82, z1]]: s.box(-X, q[0], q[1], -X + 0.04, q[2], q[3], Shaper.CHROME, Color("b9bdbf"))
+	var ink := Color("4a4c50")
+	for i in 3:
+		var w := (z1 - z0 - 0.16) / 3
+		var z := z0 + 0.06 + i * (w + 0.02)
+		var y := 1.12 + i % 2 * 0.09
+		s.box(-X + 0.02, y, z, -X + 0.0235, y + 0.5, z + w, Shaper.PLAIN, [Color("eeeadf"), Color("e9c9c0"), Color("efe9d2")][i])
+		s.box(-X + 0.0235, y + 0.42, z + w * 0.2, -X + 0.0245, y + 0.455, z + w * 0.8, Shaper.PLAIN, Color("a8322a") if i != 1 else ink)
+		for k in 7: s.box(-X + 0.0235, y + 0.08 + k * 0.045, z + w * 0.1, -X + 0.0245, y + 0.09 + k * 0.045, z + w * (0.9 if k % 3 else 0.62), Shaper.PLAIN, ink)
+
+# 楼上过道尽头堆的东西，三种轮着来：纸箱花盆、自行车、水桶和旧鞋柜
+func _clutter(s: Shaper, mess: int, X: float, zf: float) -> void:
+	var z1 := zf - 0.08
+	var board := Color("b08c5a")
+	match mess:
+		0:
+			s.solid_box(-X + 0.05, 0, zf - 0.62, -X + 0.55, 0.42, z1, Shaper.PAINT, board)
+			s.box(-X + 0.05, 0.421, zf - 0.38, -X + 0.55, 0.423, zf - 0.32, Shaper.GLOSS, Color("c9ab78"))
+			s.at(-X + 0.30, 0.423, zf - 0.36, 0.2)
+			s.box(-0.19, 0, -0.17, 0.19, 0.3, 0.17, Shaper.PAINT, Color("a07c4c"))
+			s.box(-0.03, 0.3, -0.17, 0.03, 0.302, 0.17, Shaper.GLOSS, Color("c9ab78"))
+			s.pop()
+			var pot := Vector3(-X + 0.78, 0, zf - 0.3)
+			s.lathe(pot, [[0, 0], [0.10, 0], [0.145, 0.25], [0.165, 0.25], [0.165, 0.3], [0.14, 0.3], [0.13, 0.25], [0, 0.25]], 18, Shaper.PAINT, Color("a5563a"))
+			for i in 9: s.leaf(pot + Vector3.UP * 0.25, Vector3(cos(i * 2.4) * 0.35, 0.9 - 0.05 * i, sin(i * 2.4) * 0.35), 0.5 - 0.02 * i, 0.07, Color("5a7f48"), 0)
+		1:
+			s.at(-X + 0.24, 0, zf - 0.98)
+			Shapes.stamp(s, "自行车", _bicycle)
+			s.pop()
+		2:
+			s.solid_box(-X + 0.03, 0, zf - 1.0, -X + 0.36, 0.86, z1 - 0.1, Shaper.VENEER, Color("8a6440"))
+			for i in 2:
+				var z := zf - 0.99 + i * 0.41
+				s.box(-X + 0.36, 0.06, z, -X + 0.374, 0.82, z + 0.395, Shaper.VENEER, Color("97704a"))
+				s.box(-X + 0.374, 0.44, z + (0.33 if i == 0 else 0.04), -X + 0.39, 0.52, z + (0.35 if i == 0 else 0.06), Shaper.CHROME, Color("b9bdbf"))
+			for i in 2:
+				var o := Vector3(-X + 0.62 + 0.02 * i, 0, zf - 0.28 - i * 0.31)
+				s.lathe(o, [[0, 0], [0.13, 0], [0.135, 0.03], [0.135, 0.13], [0.127, 0.145], [0.135, 0.16], [0.135, 0.3], [0.1, 0.37], [0.03, 0.4], [0.028, 0.46]], 18, Shaper.GLOSS, Color("6f9fc4"))
+				s.tube(o + Vector3.UP * 0.44, o + Vector3.UP * 0.475, 0.034, 0.034, 12, Shaper.GLOSS, Color("e4e6e6"), true)
+			for i in 6: s.box(-X + 0.07, 0.86 + i * 0.012, zf - 0.82, -X + 0.32, 0.871 + i * 0.012, zf - 0.46, Shaper.PLAIN, [Color("cfcac0"), Color("b9b4a8")][i % 2])
+
+# 靠墙停着的旧自行车，顺着过道放
+func _bicycle(s: Shaper) -> void:
+	var frame := Color("2e4a63")
+	var dark := Color("26282a")
+	var steel := Color("b4b8ba")
+	s.push(Transform3D(Basis(Vector3.BACK, 0.10), Vector3.ZERO))
+	s.col(-0.12, 0, -0.85, 0.16, 1.0, 0.85)
+	for w: float in [-0.53, 0.53]:
+		var o := Vector3(0, 0.33, w)
+		for i in 24:
+			var a := i * TAU / 24
+			var b := (i + 1) * TAU / 24
+			var p := Vector3(0, cos(a), sin(a))
+			var q := Vector3(0, cos(b), sin(b))
+			s.tube(o + p * 0.315, o + q * 0.315, 0.017, 0.017, 6, Shaper.PLAIN, dark)
+			s.tube(o + p * 0.29, o + q * 0.29, 0.008, 0.008, 4, Shaper.CHROME, steel)
+			if i % 2: s.tube(o, o + p * 0.29, 0.0016, 0.0016, 3, Shaper.CHROME, steel)
+		s.tube(o - Vector3.RIGHT * 0.05, o + Vector3.RIGHT * 0.05, 0.02, 0.02, 8, Shaper.CHROME, steel, true)
+	var hub := Vector3(0, 0.33, 0.53)
+	var crank := Vector3(0, 0.30, 0.08)
+	var seat := Vector3(0, 0.80, 0.22)
+	var head := Vector3(0, 0.82, -0.34)
+	for q in [[crank, seat], [seat, head], [crank, head], [seat, hub], [crank, hub], [head, Vector3(0, 0.33, -0.53)]]: s.tube(q[0], q[1], 0.017, 0.017, 8, Shaper.GLOSS, frame, true)
+	s.tube(head, head + Vector3(0, 0.16, 0.05), 0.014, 0.014, 8, Shaper.CHROME, steel, true)
+	s.path([Vector3(-0.24, 0.97, -0.16), Vector3(-0.2, 0.98, -0.29), Vector3(0.2, 0.98, -0.29), Vector3(0.24, 0.97, -0.16)], 0.012, 8, Shaper.CHROME, steel)
+	for k: float in [-0.24, 0.24]: s.tube(Vector3(k, 0.97, -0.18), Vector3(k, 0.965, -0.08), 0.017, 0.017, 8, Shaper.PLAIN, dark, true)
+	s.tube(seat, seat + Vector3(0, 0.1, 0.02), 0.013, 0.013, 8, Shaper.CHROME, steel)
+	s.ell(seat + Vector3(0, 0.12, 0.04), Vector3(0.075, 0.035, 0.13), 12, 6, Shaper.GLOSS, dark)
+	s.tube(crank - Vector3.RIGHT * 0.05, crank + Vector3.RIGHT * 0.05, 0.075, 0.075, 16, Shaper.CHROME, steel, true)
+	s.box(-0.09, 0.62, 0.40, 0.09, 0.635, 0.80, Shaper.METAL, dark)
+	s.tube(Vector3(0.05, 0.62, 0.75), hub + Vector3.RIGHT * 0.05, 0.006, 0.006, 5, Shaper.METAL, dark)
+	s.pop()
+
+# 消火栓箱：红框、玻璃门、里头盘着的水带
+func _hydrant(s: Shaper, x: float, z: float) -> void:
+	var red := Color("a92a22")
+	s.box(x, 0.72, z - 0.03, x + 0.62, 1.60, z, Shaper.GLOSS, Color("3c2422"))
+	for q in [[0.0, 0.72, 0.05, 1.60], [0.57, 0.72, 0.62, 1.60], [0.0, 0.72, 0.62, 0.77], [0.0, 1.38, 0.62, 1.60]]: s.box(x + q[0], q[1], z - 0.05, x + q[2], q[3], z, Shaper.GLOSS, red)
+	s.tube(Vector3(x + 0.31, 1.07, z - 0.045), Vector3(x + 0.31, 1.07, z - 0.03), 0.19, 0.19, 24, Shaper.CLOTH, Color("d9d2bd"), true)
+	s.tube(Vector3(x + 0.31, 1.07, z - 0.048), Vector3(x + 0.31, 1.07, z - 0.03), 0.05, 0.05, 14, Shaper.GLOSS, red, true)
+	s.box(x + 0.53, 1.02, z - 0.065, x + 0.555, 1.12, z - 0.05, Shaper.CHROME, Color("c4c8ca"))
+
+# 楼梯口顶上的绿色疏散灯牌
+func _exit_sign(s: Shaper, x: float, y: float, z: float) -> void:
+	s.box(x - 0.19, y - 0.19, z - 0.02, x + 0.19, y - 0.03, z + 0.02, Shaper.GLOSS, Color("d8dad8"))
+	for k: float in [-1, 1]:
+		Shapes.glow_quad(s, Vector3(x - 0.175, y - 0.178, z + 0.022 * k), Vector3(x + 0.175, y - 0.178, z + 0.022 * k), Vector3(x + 0.175, y - 0.042, z + 0.022 * k), Vector3(x - 0.175, y - 0.042, z + 0.022 * k), Vector3(0, 0, k), 0.9, Color("1f9a55"))
+	for q in [-0.12, 0.12]: s.tube(Vector3(x + q, y - 0.03, z), Vector3(x + q, y + 0.03, z), 0.005, 0.005, 6, Shaper.CHROME, Color("b9bdbf"))
 
 func _rail(s: Shaper, a: Vector3, b: Vector3) -> void:
 	var n := maxi(2, roundi(Vector2(b.x - a.x, b.z - a.z).length() / 0.16))
 	for i in n + 1:
 		var p := a.lerp(b, float(i) / n)
-		s.box(p.x - 0.008, p.y, p.z - 0.008, p.x + 0.008, p.y + 0.9, p.z + 0.008, Shaper.METAL, Color("3b5a4c"))
-	s.tube(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, 0.03, 0.03, 10, Shaper.WOOD, Color("7a3a26"), true)
+		s.box(p.x - 0.008, p.y, p.z - 0.008, p.x + 0.008, p.y + 0.9, p.z + 0.008, Shaper.GLOSS, Color("3b5a4c") if not high() else Color("4a4f52"))
+	s.tube(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, 0.03, 0.03, 12, Shaper.GLOSS, Color("6b3222"), true)
+	s.tube(a + Vector3.UP * 0.14, b + Vector3.UP * 0.14, 0.009, 0.009, 6, Shaper.GLOSS, Color("3b5a4c") if not high() else Color("4a4f52"))
 	# 顺着栏杆挡一道，人不会从梯段边上掉下去
 	var mid := (a + b) / 2 + Vector3.UP * 0.5
 	var d := b - a
@@ -404,18 +630,22 @@ func _flights(s: Shaper, zs: float, X: float, px: float) -> void:
 	var z1 := deep - MID
 	var rise := fh / 16
 	var tread := RUN / 8
-	var step := Color("bdb7a9")
+	var step := STONE
+	var edge := Color("4c4a45")      # 防滑条
 	for i in 8:
 		var y := (i + 1) * rise
 		var z := zs + i * tread
-		s.box(a0, y - rise, z, mid - 0.04, y, z + tread + 0.02, Shaper.CONCRETE, step)
-		s.box(a0, y - 0.02, z - 0.02, mid - 0.04, y + 0.004, z + 0.03, Shaper.CONCRETE, Shaper.dim(step, 0.8))
+		s.box(a0, y - rise, z, mid - 0.04, y, z + tread + 0.02, Shaper.TERRAZZO, step)
+		s.box(a0, y - 0.035, z - 0.018, mid - 0.04, y, z + 0.01, Shaper.TERRAZZO, step)
+		for k in 2: s.box(a0 + 0.05, y, z + 0.012 + k * 0.024, mid - 0.09, y + 0.003, z + 0.024 + k * 0.024, Shaper.PAINT, edge)
 		var yb := fh / 2 + (i + 1) * rise
 		var zb := z1 - i * tread
-		s.box(mid + 0.04, yb - rise, zb - tread - 0.02, X, yb, zb, Shaper.CONCRETE, step)
-		s.box(mid + 0.04, yb - 0.02, zb - 0.03, X, yb + 0.004, zb + 0.02, Shaper.CONCRETE, Shaper.dim(step, 0.8))
+		s.box(mid + 0.04, yb - rise, zb - tread - 0.02, X, yb, zb, Shaper.TERRAZZO, step)
+		s.box(mid + 0.04, yb - 0.035, zb - 0.01, X, yb, zb + 0.018, Shaper.TERRAZZO, step)
+		for k in 2: s.box(mid + 0.09, yb, zb - 0.024 - k * 0.024, X - 0.05, yb + 0.003, zb - 0.012 - k * 0.024, Shaper.PAINT, edge)
 	# 半层平台
-	s.solid_box(a0 - 0.05, fh / 2 - 0.16, z1, X, fh / 2, deep, Shaper.CONCRETE, step)
+	s.box(a0 - 0.02, fh / 2 - 0.16, z1, X, fh / 2, deep, Shaper.TERRAZZO, step, {ny = [Shaper.PAINT, CREAM]})   # 边藏在隔墙里头
+	s.col(a0 - 0.05, fh / 2 - 0.16, z1, X, fh / 2, deep)
 	# 梯段底面和挡人的斜面
 	for q in [[a0, mid - 0.04, zs, 0.0, z1, fh / 2], [mid + 0.04, X, z1, fh / 2, zs, fh]]:
 		var p0 := Vector3((q[0] + q[1]) / 2, q[3], q[2])
@@ -425,15 +655,15 @@ func _flights(s: Shaper, zs: float, X: float, px: float) -> void:
 		var up := basis.y
 		s.solids.append([Transform3D(basis, (p0 + p1) / 2 - up * 0.06), Vector3(q[1] - q[0], 0.12, d.length() + 0.1)])
 		var lowq := -up * 0.2
-		s.quad(Vector3(q[0], p0.y, p0.z) + lowq, Vector3(q[1], p0.y, p0.z) + lowq, Vector3(q[1], p1.y, p1.z) + lowq, Vector3(q[0], p1.y, p1.z) + lowq, -up, Shaper.PLASTER, CREAM)
-		for x: float in [q[0], q[1]]:  # 梯段侧面
-			s.quad(Vector3(x, p0.y, p0.z) + lowq, Vector3(x, p1.y, p1.z) + lowq, Vector3(x, p1.y, p1.z), Vector3(x, p0.y, p0.z), Vector3(-1 if x == q[0] else 1, 0, 0), Shaper.PLASTER, CREAM)
+		s.quad(Vector3(q[0], p0.y, p0.z) + lowq, Vector3(q[1], p0.y, p0.z) + lowq, Vector3(q[1], p1.y, p1.z) + lowq, Vector3(q[0], p1.y, p1.z) + lowq, -up, Shaper.PAINT, CREAM)
+		for x: float in [q[0] - 0.005, q[1] + 0.005]:  # 梯段侧面，比踏步凸出一点，免得和踏步叠在一个面上闪
+			s.quad(Vector3(x, p0.y, p0.z) + lowq, Vector3(x, p1.y, p1.z) + lowq, Vector3(x, p1.y, p1.z), Vector3(x, p0.y, p0.z), Vector3(-1 if x < q[0] else 1, 0, 0), Shaper.PAINT, CREAM)
 	_rail(s, Vector3(px + 0.02, 0.05, zs + 0.05), Vector3(px + 0.02, fh / 2, z1))
 	_rail(s, Vector3(mid, fh / 2, z1), Vector3(mid, fh, zs))
 
 # 单元门：门套、雨棚、台阶、灯和牌子
 func _porch() -> void:
-	var s := Shaper.new(8)
+	var s := Shaper.quick(8)
 	var d := entrance()
 	var z := deep + T
 	var frame := Color("8b8f8c") if high() else Color("a9a294")
@@ -456,7 +686,7 @@ func _porch() -> void:
 	for i in 4:
 		for j in 4: s.box(bx + j * 0.21, 0.72 + i * 0.2, face, bx + 0.195 + j * 0.21, 0.905 + i * 0.2, face + 0.11, Shaper.GLOSS, Color("3f7566"))
 	add_child(s.build("单元门口"))
-	var leaf := Shaper.new(9)
+	var leaf := Shaper.quick(9)
 	var w := d.y - d.x - 0.04
 	leaf.leaf_glass(w, 2.12, Color("3f6a58") if not high() else Color("5b5f63"))
 	var door := leaf.build_door("单元门", w, 2.12, -95)
@@ -512,7 +742,7 @@ func _button(parent: Node3D, nm: String, words: String, stop: int, at: Vector3, 
 	b.lift = lift
 	b.position = at
 	b.rotation.y = yaw
-	var s := Shaper.new()
+	var s := Shaper.quick()
 	s.tube(Vector3.ZERO, Vector3(0, 0, 0.012), 0.034, 0.032, 16, Shaper.CHROME, Color("d2d5d8"), true)
 	var mi := s.build("面")
 	mi.visibility_range_end = 12
@@ -565,7 +795,7 @@ func _lift() -> void:
 	car.add_child(_screen(Vector3(0.828, 1.52, -0.53), -PI / 2, 78))
 	car.add_child(_screen(Vector3(0, 2.2, -0.733), 0, 78, "楼层显示2"))
 	# 选层：一排三个，从下往上数
-	var plate := Shaper.new()
+	var plate := Shaper.quick()
 	plate.box(0.825, 0.62, -0.68, 0.84, 1.66, -0.36, Shaper.CHROME, Color("c4c8ca"))
 	car.add_child(plate.build("按键板"))
 	var gap := minf(0.085, 0.72 / ceilf(storeys / 3.0))
@@ -582,7 +812,7 @@ func _lift() -> void:
 # ───────── 平房的院子、别墅的花园 ─────────
 func _yard() -> void:
 	var villa: bool = plan.home.kind == "别墅"
-	var s := Shaper.new(44)
+	var s := Shaper.quick(44)
 	var z0 := deep + T
 	var a: float = plan.x0 - 0.1
 	var b: float = plan.x1 + 0.1
@@ -610,7 +840,7 @@ func _yard() -> void:
 	var yard := s.build("院子")
 	yard.visibility_range_end = 220
 	add_child(yard)
-	var leaf := Shaper.new(45)
+	var leaf := Shaper.quick(45)
 	if villa: leaf.leaf_fence(gw * 2, 1.15)
 	else: leaf.leaf_gate(gw * 2, 1.95, true)
 	var door := leaf.build_door("院门", gw * 2, 1.15 if villa else 1.95, 95)
