@@ -334,6 +334,7 @@ func _rebase(to: Vector3) -> void:
 
 ## 存档记市区坐标，跟原点挪没挪过无关
 func saved_position() -> Vector3:
+	if in_city and city.park and city.park.ride: return city.park.safe_spot()
 	return player.global_position + _base + Vector3.UP * player.sunk
 
 # 换原点。只挪位置，速度和视线不变

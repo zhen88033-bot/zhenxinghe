@@ -133,6 +133,7 @@ func setup(panel,metro) -> void:
 	builder.forecourt(rooms["加油站"])
 	east = metro.gates["枕川东站"]
 	city.get_node("星华广场实景").link(daily.world,metro,self)
+	city.park.link(daily.world)
 	builder.counter(east,Vector3(2,0,3.5),"返程","385277",self)
 	for car in daily.world.get_parent().find_children("*","DriveVehicle",true,false):
 		if not car is SkyFalcon: cars.append(car)
