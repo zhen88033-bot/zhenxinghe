@@ -19,10 +19,19 @@ var _at := Vector2i.MAX
 var estates := preload("res://脚本/小区.gd").new()
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 
+var cleared := []  ## 清出来盖别的东西的地：[at 的变换, 半宽半深, 圈, 逆变换]。草坪.gd 不在上面种草
+
+## p（市区坐标）在不在 cleared 里的那块地上
+func in_site(site: Array, p: Vector3) -> bool:
+	var q: Vector3 = site[3] * p
+	if absf(q.x) >= site[1].x or absf(q.z) >= site[1].y: return false
+	return site[2].is_empty() or site[2].any(func(polygon): return Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), polygon))
+
 ## 把一块地上随手摆的楼、树、路灯拿掉，好放进真能走进去的房子。at 是那块地的位置，half 是半宽、半深
 func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 	_details.reset()
 	var back := at.affine_inverse()
+	cleared.append([at, half, plots, back])
 	var taken := func(p: Vector3) -> bool:
 		var q := back * p
 		if absf(q.x) >= half.x or absf(q.z) >= half.y: return false

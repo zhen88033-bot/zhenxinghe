@@ -34,21 +34,81 @@ func half(x: float) -> float:
 		if x <= b.x: return lerpf(a.z, b.z, clampf((x-a.x)/(b.x-a.x), 0, 1))
 	return profile[-1].z
 
-func exterior() -> void:
+# 车身横截面从轮井内壁经门槛、肩线收至机盖。轮拱按车轴位置加密采样。
+func section(x: float, h: float, d: float, cabin: bool) -> Array[Vector3]:
+	var w := half(x)
+	var dx := absf(absf(x)-1.31)
+	var flare := 1.0-smoothstep(0.12,0.58,dx)
+	var bottom := 0.23
+	if dx<=0.36501:
+		bottom = 0.33+sqrt(maxf(0.0,0.365*0.365-dx*dx))
+	var shoulder := h+0.065*flare
+	var width := w+0.038*flare
+	var inner := 0.76 if cabin else 0.0
+	return [
+		Vector3(x,bottom,0.67*d),
+		Vector3(x,bottom,(width-0.035)*d),
+		Vector3(x,lerpf(bottom,shoulder,0.16),(width-0.012)*d),
+		Vector3(x,lerpf(bottom,shoulder,0.64),width*d),
+		Vector3(x,shoulder-0.036,(width-0.009)*d),
+		Vector3(x,shoulder-0.009,(width-0.038)*d),
+		Vector3(x,shoulder,(width-0.081)*d),
+		Vector3(x,h,0.76*d),
+		Vector3(x,h,inner*d)]
+
+func bodywork(d: float) -> void:
 	for i in profile.size()-1:
 		var a: Vector3 = profile[i]
 		var b: Vector3 = profile[i+1]
-		# 驾驶舱留空，轮拱下收窄底盘。
-		var arch := absf((a.x+b.x)/2) > 0.72 and absf((a.x+b.x)/2) < 1.8
-		var base := 0.67 if arch else 0.23
-		var inner := 0.76 if i == 3 else 0.0
-		for d: float in [-1,1]:
-			s.hexa([
-				Vector3(a.x,base,inner*d),Vector3(a.x,base,a.z*d),
-				Vector3(b.x,base,b.z*d),Vector3(b.x,base,inner*d),
-				Vector3(a.x,a.y,inner*d),Vector3(a.x,a.y,a.z*d),
-				Vector3(b.x,b.y,b.z*d),Vector3(b.x,b.y,inner*d)],S.GLOSS,paint)
+		var cuts: Array[float] = [a.x,b.x]
+		for axle: float in [-1.31,1.31]:
+			for k in 25:
+				var x := axle+0.365*cos(PI*k/24)
+				if k==0 or k==24:
+					var foot := x+signf(x-axle)*0.004
+					if foot>a.x and foot<b.x: cuts.append(foot)
+				if x>a.x and x<b.x: cuts.append(x)
+		cuts.sort()
+		var prev := section(a.x,a.y,d,i==3)
+		for j in range(1,cuts.size()):
+			var x := cuts[j]
+			var row := section(x,lerpf(a.y,b.y,inverse_lerp(a.x,b.x,x)),d,i==3)
+			for k in (7 if i==3 else 8):
+				var normal := (row[k]-prev[k]).cross(prev[k+1]-prev[k]).normalized()*d
+				s.quad(prev[k],row[k],row[k+1],prev[k+1],normal,S.GLOSS,S.dim(paint,0.55) if k<2 else paint)
+			prev = row
+	# 保险杠端面和轮井背板
+	for end: float in [-1,1]:
+		var tip: Vector3 = profile[0 if end<0 else -1]
+		var edge := section(tip.x,tip.y,d,false)
+		for k in range(1,7):
+			s.quad(Vector3(tip.x,edge[k].y,0),edge[k],edge[k+1],Vector3(tip.x,edge[k+1].y,0),Vector3.RIGHT*end,S.GLOSS,paint)
+		box(1.31*end,0.46,0.65*d,0.86,0.46,0.035,BLACK)
+		var lip := []
+		for k in 25:
+			var angle := PI*k/24
+			var x := end*1.31+0.368*cos(angle)
+			var flare := 1.0-smoothstep(0.12,0.58,absf(x-end*1.31))
+			lip.append(Vector3(x,0.33+0.368*sin(angle),d*(half(x)+0.038*flare-0.029)))
+		s.path(lip,0.012,6,S.PLAIN,BLACK)
+
+func exterior() -> void:
 	mat = S.PAINT
+	for d: float in [-1,1]:
+		bodywork(d)
+		# 导风口、横向叶片和前唇
+		box(2.145,0.322,0.635*d,0.024,0.138,0.275,BLACK)
+		for i in 3:
+			box(2.16,0.28+i*0.036,0.635*d,0.018,0.012,0.24,Color("444954"))
+		box(2.09,0.234,d*0.655,0.2,0.018,0.38,paint)
+		# 引擎盖两侧的散热鳍片
+		if not solar:
+			for i in 4:
+				var x := 1.33+i*0.085
+				var top := 0.75-(x-1.26)*0.07/0.52
+				box(x,top+0.003,d*0.52,0.049,0.016,0.255-i*0.022,BLACK)
+		box(0,0.26,d*0.906,1.82,0.038,0.076,BLACK)
+		box(0,0.246,d*0.946,1.74,0.012,0.01,paint)
 	box(0,0.25,0,4.2,0.14,1.23,BLACK)
 	box(0,0.46,0,1.42,0.33,0.16,BLACK)
 	box(2.09,0.21,0,0.14,0.07,1.76,BLACK)
@@ -101,7 +161,7 @@ func exterior() -> void:
 	for d: float in [-1,1]:
 		var n := Vector3(0,0,d)
 		box(-1.93,0.93 if comet or solar else 0.84,d*0.53,0.09,0.4 if comet or solar else 0.2,0.05,BLACK)
-		box(0,0.22,d*0.87,1.51,0.09,0.13,BLACK)
+		box(0,0.22,d*0.87,1.9,0.09,0.13,BLACK)
 		box(-0.47,0.64,d*0.91,0.19,0.026,0.025,BLACK)
 		box(-0.47,0.62,d*0.905,0.15,0.02,0.01,Color("0c0d10"))
 		# 后视镜：镜座、镜壳、镜片、转向灯
@@ -187,9 +247,17 @@ func wheel() -> void:
 		K.ring(s, Vector3(0,0,d*0.13), Vector3(0,0,d), 0.25, 0.007, RIM, S.CHROME, 36)
 		K.ring(s, Vector3(0,0,d*0.128), Vector3(0,0,d), 0.295, 0.004, Color("2a2b30"), S.PLAIN, 36)
 		var hub := Vector3(0,0,d*0.14)
-		for i in 10:
-			var a := i*TAU/10
-			s.tube(hub,hub+Vector3(cos(a),sin(a),0)*0.242,0.028,0.012,6,S.CHROME,RIM)
+		var alloy := Color("ad8252") if not comet else Color("93a6b8")
+		var n := Vector3(0,0,d)
+		K.disc(s, n*0.135, n, 0.18, Color("53565e"), S.METAL, 0.0, 32)
+		K.ring(s, n*0.138, n, 0.232, 0.009, alloy, S.CHROME, 40)
+		for i in 5:
+			var a := i*TAU/5
+			var fork := hub+Vector3(cos(a),sin(a),0)*0.105
+			s.tube(hub,fork,0.034,0.024,8,S.CHROME,alloy)
+			for delta: float in [-0.18,0.18]:
+				var tip := hub+Vector3(cos(a+delta),sin(a+delta),0)*0.237
+				s.tube(fork,tip,0.018,0.011,8,S.CHROME,alloy)
 		s.tube(hub,hub+Vector3(0,0,d*0.02),0.053,0.053,12,S.GLOSS,paint,true)
 		K.hub_bolts(s, d, 0.075, 0.142, 5)
 	mat = S.METAL

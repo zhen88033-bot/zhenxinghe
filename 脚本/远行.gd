@@ -101,6 +101,15 @@ func _ready() -> void:
 	meadow.name = "草甸"
 	wild.add_child(meadow)
 	meadow.setup(self)
+	if not OS.has_feature("mobile"):
+		var turf := preload("res://脚本/草坪.gd").new()
+		turf.name = "草坪"
+		city.add_child(turf)
+		var mirror := preload("res://脚本/街上反射.gd").new()
+		mirror.name = "街上反射"
+		city.add_child(mirror)
+		mirror.setup(self)
+		turf.setup(self, meadow.layers.filter(func(q): return q.kind == meadow.BLOCK))
 	_far = player.cam.far
 	_village_circle = [player.center, player.max_radius, player.max_height]
 	_bound()
@@ -307,6 +316,11 @@ func _floor(v: bool) -> void:
 	(wild.get_node("碰撞/平地") as CollisionShape3D).shape.plane = Plane(Vector3.UP, 0.08 if v else -0.05)
 
 # 雾、能看多远、影子、天边的灯火，都跟着人离村子和城多远慢慢变
+## p（当前原点下的坐标）在不在城里哪间屋子里
+func indoors(p: Vector3) -> bool:
+	if not in_city: return false
+	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or city.tenants.indoors(city.to_local(p))
+
 func _surround(now: bool) -> void:
 	var p := _flat(where())
 	var away := smoothstep(700, 4500, p.length())
@@ -317,10 +331,7 @@ func _surround(now: bool) -> void:
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p
 	var town := 1.0 - smoothstep(9000, 16000, to.length())
-	var indoors := in_city and house != null and house.indoors(player.global_position)
-	if in_city and birth_home and birth_home.indoors(player.global_position): indoors = true
-	if in_city and city.tenants.indoors(city.to_local(player.global_position)): indoors = true
-	var reach := 45.0 if indoors else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
+	var reach := 45.0 if indoors(player.global_position) else day_night.shadow_distance * lerpf(1.0, (city_shadow + 3200.0 * up) / 72.0, town)
 	day_night.set_shadow_reach(reach)
 	crickets.stream_paused = town > 0.5
 	# 天空一改就要重算照到地上的光，变够多了才改
