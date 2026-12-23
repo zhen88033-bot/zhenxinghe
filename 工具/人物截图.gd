@@ -1,8 +1,8 @@
 extends SceneTree
 ## 人物的固定机位截图，改前改后各拍一次方便对比。要开窗口渲染，不能加 --headless；不锁鼠标、不开全屏。
 ## 用法（APPDATA 指向 .godot/test/ 下的空目录，DREAM_TEST=1）：
-## Godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/人物截图.gd -- 改前 [影棚|院子|街上]
-## 图存到 .godot/人物截图/<第一个参数>/。影棚很快；院子、街上要进主场景，可以分开同时跑。
+## Godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/人物截图.gd -- 改前 [影棚|五官|院子|街上]
+## 图存到 .godot/人物截图/<第一个参数>/。影棚很快，只调脸就用「五官」；院子、街上要进主场景，可以分开同时跑。
 const Actor := preload("res://脚本/旅人.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const Looks := preload("res://脚本/父母造型.gd")
@@ -25,7 +25,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	var what: String = args[1] if args.size() > 1 else "影棚"
 	if what in ["院子","街上"]: await world(what)
-	else: await studio()
+	else: await studio(what == "五官")
 	quit()
 
 func traveller(parent: Node3D, at: Vector3, yaw: float, setup := {}) -> Node3D:
@@ -58,7 +58,7 @@ func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
 		made.append(passer(parent,place.call(made.size()),yaw,q[0],q[1],q[2],q[3]))
 	return made
 
-func studio() -> void:
+func studio(quick := false) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("cfdfeb")
@@ -75,6 +75,12 @@ func studio() -> void:
 	light.shadow_enabled = true
 	var stage := Node3D.new()
 	root.add_child(stage)
+	if quick:
+		var show := Node3D.new()
+		stage.add_child(show)
+		await faces(show)
+		await nursery(stage)
+		return
 	var began := Time.get_ticks_msec()
 	var people := line_up(stage,func(i): return Vector3((4-i)*.78,0,0),0)
 	print("九个人 ",Time.get_ticks_msec()-began," 毫秒")
@@ -111,6 +117,9 @@ func studio() -> void:
 				await shot("%s%d%s" % [view[0],part,["正","斜","背"][t] if view[3].size() > 1 else ""])
 	for p in people: p.hide()
 	await wardrobe(stage)
+	await nursery(stage)
+
+func nursery(stage: Node3D) -> void:
 	for i in 3:
 		var b := Baby.new()
 		stage.add_child(b)
@@ -144,6 +153,7 @@ func wardrobe(stage: Node3D) -> void:
 		for m in show.get_children(): m.rotation.y = view[1]
 		await shot("发型"+view[0])
 	for c in show.get_children(): c.free()
+	await faces(show)
 	var tops := ["衬衫","制服","夹克","工装","西装","圆领","毛衣","开衫","翻领衫","卫衣","大褂","棉马甲","棉袄","连衣裙"]
 	for i in 14:
 		var l: Dictionary = Looks.look(i/7,"公务员",1,i%4,32,11).duplicate()
@@ -166,6 +176,47 @@ func wardrobe(stage: Node3D) -> void:
 	cam.look_at(Vector3(0,.85,0))
 	await shot("走动")
 	show.free()
+
+## 大头特写：男女老少各一张脸，三个角度，外加眼睛半闭和闭上
+func faces(show: Node3D) -> void:
+	var who := [["碎发",false,16,0,"2f2224"],["长直发",true,16,0,"4a3029"],["双马尾",true,16,1,"6b4a34"],["波波头",true,17,2,"333246"],["偏分",false,30,3,"2f2224"],["大波浪",true,30,1,"4a3029"],["低髻",true,68,0,"b9b3aa"],["平头",false,68,2,"a8a29a"]]
+	var made := []
+	for i in 8:
+		var q: Array = who[i]
+		var more := {"style":q[0],"seed":i*37,"age":q[2],"temper":q[3]}
+		var f := Actor.Figure.new()
+		f.person(Color("f0c09b"),Color(q[4]),q[1],more)
+		f.push(Transform3D(Basis.IDENTITY,-Actor.NECK))
+		f.skull()
+		f.hairdo()
+		f.pop()
+		var m := MeshInstance3D.new()
+		m.mesh = f.mesh()
+		show.add_child(m)
+		m.position = Vector3((1.5-i%4)*.38,-(i/4)*.46,0)
+		var lids := []
+		for side in [-1,1]:
+			var e := Actor.Figure.new()
+			e.person(Color("f0c09b"),Color(q[4]),q[1],more)
+			e.push(Transform3D(Basis.IDENTITY,-Actor.NECK))
+			var at: Vector3 = Actor.Figure.EYE_AT*Vector3(side,1,1)-Actor.NECK
+			e.eye(side,at,Actor.Figure.SHUT)
+			var n := MeshInstance3D.new()
+			n.mesh = e.mesh()
+			m.add_child(n)
+			n.position = at
+			n.scale.y = Actor.Figure.SHUT
+			lids.append(n)
+		made.append([m,lids])
+	cam.size = .88
+	cam.position = Vector3(0,-.055,-9)
+	cam.look_at(Vector3(0,-.055,0))
+	for view in [["正",0.0,1.0],["斜",.55,1.0],["侧",PI/2,1.0],["半闭",.25,.45],["闭",.25,.13]]:
+		for q in made:
+			q[0].rotation.y = view[1]
+			for n in q[1]: n.scale.y = Actor.Figure.SHUT*view[2]
+		await shot("五官"+view[0])
+	for c in show.get_children(): c.free()
 
 func world(what: String) -> void:
 	change_scene_to_file("res://场景/主场景.tscn")

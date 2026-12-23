@@ -60,7 +60,7 @@ func _ready() -> void:
 	s.skull()
 	s.hairdo()
 	piece(face,s)
-	mouth = oval(face,at.call(s.skin_at(0,1.449,-.001)),Vector3(.0155,.0125,.005),Color("a8343a"),Figure.DETAIL)
+	mouth = oval(face,at.call(s.skin_at(0,1.446,-.001)),Vector3(.0155,.0125,.005),Color("a8343a"),Figure.DETAIL)
 	for d in [-1,1]:
 		var spot: Vector3 = at.call(Figure.EYE_AT*Vector3(d,1,1))
 		var look := Figure.new()

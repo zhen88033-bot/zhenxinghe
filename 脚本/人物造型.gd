@@ -14,11 +14,13 @@ const BLACK := Color("23242c")
 const STEEL := Color("b9bec4")
 const SKULL := Vector3(0, 1.595, -.008)
 const SKULL_R := Vector3(.146, .165, .15)
-const EYE_AT := Vector3(.058, 1.535, -.15)  # 眼睛的转轴，左边的 x 取负
+const EYE_AT := Vector3(.060, 1.531, -.15)  # 眼睛的转轴，左边的 x 取负
 const SHUT := .031   # 眼睛睁开时节点的 scale.y，和 旅人.gd 一致
 const UPPER := .155  # 上臂、小臂的放大倍数，和 旅人.gd 的 reach() 一致
 const LOWER := .129
-const IRIS := ["67463a","564038","745640","3d5a78","4a6a58","6b4a7a"]
+const EYE_TALL := [.88, .72, .64]  # 三种眼型高和宽的比，和 人物.gdshader 的 eye() 一致
+const IRIS := ["8a4f3a","74443e","94603f","3f78b0","4a8a6a","8060a8"]
+const FRINGED := ["碎发","短碎发","寸头","偏分","短发","波波头","长直发","双马尾","卷发","大波浪","马尾"]  # 有刘海遮着额头
 const GIRLS := ["长直发","双马尾","马尾","波波头","长直发"]
 const BOYS := ["碎发","偏分","碎发","短碎发"]
 
@@ -45,9 +47,9 @@ func fit(l: Dictionary) -> void:
 	look = l
 	trunk = _trunk()
 	var j: float = l.jaw
-	# 下巴收尖，脸颊往上才宽
-	face_rows = [[1.389, .010, .014, -.088], [1.396, .030 * j, .036, -.078], [1.410, .054 * j, .062, -.064], [1.432, .080 * j, .090, -.049], [1.460, .104 * j, .114, -.037],
-		[1.495, .124 * (.5 + j * .5), .133, -.027], [1.545, .140, .146, -.015], [1.595, .146, .15, -.008]]
+	# 脸短、脸颊圆软，到底下才收成一个小下巴
+	face_rows = [[1.400, .012, .016, -.090], [1.4055, .028 * j, .034, -.081], [1.418, .054 * j, .060, -.066], [1.437, .083 * j, .088, -.051], [1.462, .110 * j, .114, -.038],
+		[1.495, .130 * (.5 + j * .5), .133, -.027], [1.545, .1425, .146, -.015], [1.595, .146, .15, -.008]]
 	for a in [15, 30, 45, 58, 70, 80, 88]:
 		var e := deg_to_rad(a)
 		face_rows.append([SKULL.y + SKULL_R.y * sin(e), SKULL_R.x * cos(e), SKULL_R.z * cos(e), SKULL.z])
@@ -415,22 +417,26 @@ func _bell(x: float, y: float, cx: float, cy: float, w: float, h: float) -> floa
 ## 脸上的起伏只留一个小鼻尖和一点下巴，别的都是平顺的
 func _relief(x: float, y: float) -> float:
 	var big: float = look.nose
-	return big * (.0125 * _bell(x, y, 0, 1.4965, .0095, .0105) + .004 * _bell(x, y, 0, 1.515, .008, .02)) + .0022 * _bell(x, y, 0, 1.447, .02, .008) + .003 * _bell(x, y, 0, 1.405, .026, .014)
+	return big * (.0105 * _bell(x, y, 0, 1.4895, .0080, .0085) + .003 * _bell(x, y, 0, 1.507, .007, .018)) + .0016 * _bell(x, y, 0, 1.440, .018, .007) + .0025 * _bell(x, y, 0, 1.414, .024, .012)
 
-## 皮肤颜色跟着位置走：腮红、鼻头、眼袋、胡茬，边缘都是化开的
+## 皮肤颜色跟着位置走：腮红、鼻头、眼袋、胡茬、刘海落下的影子，边缘都是化开的
 func _tone(x: float, y: float) -> Color:
 	var a := absf(x)
 	var c: Color = look.skin
-	c = c.lerp(Color("ea5a52"), (.50 if look.woman else .34) * _bell(a, y, .088, 1.487, .024, .013) + .16 * _bell(x, y, 0, 1.497, .010, .008))
-	c = c.darkened((.12 if look.tired or look.age > 50 else 0.0) * _bell(a, y, .057, 1.497, .02, .006) + .16 * _bell(x, y, 0, 1.4865, .009, .0035))
+	c = c.lerp(Color("ec5f5c"), (.46 if look.woman or look.age < 13 else .24) * _bell(a, y, .084, 1.482, .026, .012) + .14 * _bell(x, y, 0, 1.490, .009, .007))
+	c = c.darkened((.12 if look.tired or look.age > 50 else 0.0) * _bell(a, y, .057, 1.490, .02, .006) + .20 * _bell(x, y, 0, 1.4805, .0065, .0030))
+	if look.style in FRINGED: c = c.lerp(_shade(look.skin), .55 * smoothstep(1.572, 1.596, y))
 	if look.beard == "胡茬":
-		var chin := smoothstep(1.436 + a * .45, 1.418 + a * .45, y) + .8 * _bell(x, y, 0, 1.471, .030, .006)
-		c = c.lerp(look.hair, .25 * clampf(chin, 0, 1) * smoothstep(1.385, 1.4, y))
+		var chin := smoothstep(1.442 + a * .45, 1.424 + a * .45, y) + .8 * _bell(x, y, 0, 1.466, .030, .006)
+		c = c.lerp(look.hair, .25 * clampf(chin, 0, 1) * smoothstep(1.396, 1.410, y))
 	return c
 
+## 皮肤落在影子里的颜色：偏红，不发灰
+func _shade(c: Color) -> Color: return Color(c.r * .93, c.g * .70, c.b * .70)
+
 func _face() -> void:
-	var ys := steps(1.389, 1.412, .0077)
-	ys.append_array(steps(1.42, 1.58, .008 if fine else .0125))
+	var ys := steps(1.400, 1.418, .006)
+	ys.append_array(steps(1.425, 1.58, .0078 if fine else .0125))
 	ys.append_array(steps(1.605, 1.759, .031))
 	var n := 60 if fine else 40
 	var pts := []
@@ -453,7 +459,7 @@ func _face() -> void:
 			line.append(q)
 			# 脸的明暗按一个大椭球来算，鼻子、下巴不会投出碎影子
 			var round_n := ((q - Vector3(0, 1.545, .01)) / Vector3(.0225, .040, .0225)).normalized()
-			soft.append(round_n.lerp(Vector3(round_n.x, -.9, round_n.z), .55 * smoothstep(1.415, 1.389, y)).normalized())
+			soft.append(round_n.lerp(Vector3(round_n.x, -.9, round_n.z), .55 * smoothstep(1.424, 1.400, y)).normalized())
 		pts.append(line)
 		tint.append(tones)
 		normals.append(soft)
@@ -464,8 +470,8 @@ func _face() -> void:
 func eye(side: int, at := Vector3.ZERO, squash := 1.0) -> void:
 	var size: float = look.get("eyes", .94 if look.woman else .86)
 	var kind := 2 if look.age > 55 else (0 if look.woman or look.age < 20 else 1)
-	var wide := .0415 * size
-	var high: float = [.0425, .034, .030][kind] * size
+	var wide := .047 * size
+	var high: float = wide * EYE_TALL[kind]
 	var first := _p.size()
 	var tint := Color(look.get("iris", Color(IRIS[int(look.seed) % 3])), EYE / 255.0)
 	for j in 7:
@@ -493,7 +499,20 @@ func skull(eyes := false) -> void:
 	var woman: bool = look.woman
 	var old: float = smoothstep(38, 66, look.age)
 	_face()
-	loft([[1.31, .052 if woman else .062, .054 if woman else .062, .004], [1.4, .044 if woman else .056, .048 if woman else .056, .002], [1.47, .05, .058, .002]], skin, SKIN, 16, .04)
+	# 脖子：下巴底下一截落在影子里，脸的轮廓才显出来
+	var neck := [[1.31, .052 if woman else .062, .054 if woman else .062, .004], [1.4, .042 if woman else .053, .046 if woman else .054, .002], [1.47, .05, .058, .002]]
+	var column := []
+	var tones := []
+	for y in [1.31, 1.335, 1.352, 1.362, 1.385, 1.41, 1.44, 1.47]:
+		var row := PackedVector3Array()
+		var tone := PackedColorArray()
+		for i in 16:
+			var phi := i * TAU / 16
+			row.append(spot(neck, phi, y))
+			tone.append(skin.lerp(_shade(skin), .6 * smoothstep(1.335, 1.352, y - .006 * cos(phi))))
+		column.append(row)
+		tones.append(tone)
+	sheet(column, skin, SKIN, true, 0.0, tones)
 	for side in [-1, 1]:
 		ell(Vector3(side * .143, 1.522, -.004), Vector3(.016, .034, .023), 10, 7, SKIN, skin)
 		ell(Vector3(side * .153, 1.524, -.014), Vector3(.007, .021, .012), 8, 5, DETAIL, skin.darkened(.12).lerp(Color("d57060"), .3))
@@ -512,37 +531,52 @@ func skull(eyes := false) -> void:
 
 func _brow(side: int) -> void:
 	var woman: bool = look.woman
-	var rise: Array = [[.0, .005, -.002], [.002, .007, .001], [.0, .003, .0], [-.004, .004, .003]][look.temper]
+	var rise: Array = [[.0, .005, -.003], [.002, .006, .0], [.0, .004, -.001], [-.004, .004, .002]][look.temper]
 	var pts := []
-	for i in 6:
-		var u := i / 5.0
-		pts.append(skin_at(side * lerpf(.030, .086, u), 1.588 + lerpf(rise[0], rise[2], u) + sin(u * PI) * rise[1], .0025))
-	seam(pts, .0022 if woman else .0036, look.hair.darkened(.1), PLAIN, .001 if woman else .0016)
+	for i in 7:
+		var u := i / 6.0
+		pts.append(skin_at(side * lerpf(.034, .092, u), 1.5855 + lerpf(rise[0], rise[2], u) + sin(u * PI) * rise[1], .0022))
+	seam(pts, .0019 if woman else .0030, look.hair.darkened(.1), PLAIN, .0007 if woman else .0011)
 
 func _mouth() -> void:
-	var lip: Color = Color("b5473f") if look.woman else look.skin.darkened(.12).lerp(Color("a04c40"), .55)
-	if look.woman and look.wealth == 0: lip = lip.lerp(look.skin, .35)
-	var w := .019
-	var curve: float = [.0045, .007, .002, .0005][look.temper]  # 爱花草的温和、好客的爱笑、爱读书的安静、爱整洁的抿着嘴
-	var y := 1.4535
+	var lip: Color = Color("b04a44") if look.woman else look.skin.darkened(.2).lerp(Color("97463c"), .6)
+	if look.woman and look.wealth == 0: lip = lip.lerp(look.skin, .25)
+	var curve: float = [.0040, .0050, .0026, .0008][look.temper]  # 爱花草的温和、好客的爱笑、爱读书的安静、爱整洁的抿着嘴
+	var y := 1.4465
 	var line := []
-	for i in 9:
-		var u := i / 4.0 - 1
-		line.append(skin_at(u * w * (1.25 if look.temper == 1 else 1.0), y + curve * u * u, .002))
-	if look.temper == 1:  # 咧嘴笑，露着牙
+	if look.temper == 1:  # 张嘴笑：上面一排牙，下面露一点舌头
+		var rows := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 		var low := []
-		for i in 9:
-			var u := i / 4.0 - 1
-			low.append(skin_at(u * w * 1.2, y + curve * u * u - .0125 * (1 - u * u) - .001, .002))
-		sheet([PackedVector3Array(low), PackedVector3Array(line)], Color("a8423c"), DETAIL)
-		seam(low, .0012, lip.darkened(.3))
+		for i in 13:
+			var u := i / 6.0 - 1
+			var x := u * .0225
+			var edge := y + .0015 + curve * u * u
+			var deep := .0185 * pow(1 - u * u, .62)
+			line.append(skin_at(x, edge, .0024))
+			low.append(skin_at(x * .97, edge - deep, .0022))
+			for k in 6: rows[k].append(skin_at(x * lerpf(1.0, .97, [0, .24, .25, .62, .64, 1][k]), edge - deep * [0.0, .24, .25, .62, .64, 1.0][k], .0016))
+		var inside := [Color("fbf4ee"), Color("fbf4ee"), Color("8e2f35"), Color("8e2f35"), Color("e0787a"), Color("e98a88")]
+		var tones := []
+		for c in inside:
+			var tone := PackedColorArray()
+			tone.resize(13)
+			tone.fill(c)
+			tones.append(tone)
+		rows.reverse()
+		tones.reverse()
+		sheet(rows, WHITE, DETAIL, false, 0.0, tones)
+		seam(low, .0009, lip.darkened(.25))
 	else:
-		var under := []
+		var w: float = .0165 if look.woman else .0190
 		for i in 9:
 			var u := i / 4.0 - 1
-			under.append(skin_at(u * w * .72, y - .0052 * (1 - u * u * .8) + curve * u * u * .5, .0005))
-		seam(under, .0021 if look.woman else .0009, lip.lightened(.12))
-	seam(line, .0017, lip.darkened(.42))
+			line.append(skin_at(u * w, y + curve * u * u, .0016))
+		var under := []  # 下唇底下一点淡影
+		for i in 5:
+			var u := i / 2.0 - 1
+			under.append(skin_at(u * .006, y - .0082 + .0010 * u * u, .0002))
+		seam(under, .0009, look.skin.lerp(lip, .38), DETAIL, .0004)
+	seam(line, .0012, lip.darkened(.45), DETAIL)
 
 func _beard() -> void:
 	match look.beard:
@@ -551,7 +585,7 @@ func _beard() -> void:
 				for i in 4: tube(skin_at(side * i * .009, 1.474 - i * i * .0011, .003), skin_at(side * (i + 1) * .009, 1.474 - (i + 1) * (i + 1) * .0011, .003), .0068 - i * .0012, .0056 - i * .0012, 8, HAIR, look.hair)
 		"山羊胡":
 			for side in [-1, 1]: seam([skin_at(0, 1.474, .002), skin_at(side * .02, 1.47, .002), skin_at(side * .032, 1.456, .002)], .005, look.hair)
-			for i in 5: tube(skin_at((i - 2) * .009, 1.416, .0), Vector3((i - 2) * .006, 1.362, -.147), .011, .003, 7, HAIR, look.hair.lightened(.04 * (i % 2)))
+			for i in 5: tube(skin_at((i - 2) * .009, 1.420, .0), Vector3((i - 2) * .006, 1.362, -.147), .011, .003, 7, HAIR, look.hair.lightened(.04 * (i % 2)))
 
 func _glasses() -> void:
 	var c: Color = [INK, Color("8c6a35"), Color("4b2f2a")][look.seed % 3]
@@ -562,10 +596,10 @@ func _glasses() -> void:
 			var a := j * TAU / 20
 			var px := signf(cos(a)) * pow(absf(cos(a)), .55 if square else 1.0)
 			var py := signf(sin(a)) * pow(absf(sin(a)), .55 if square else 1.0)
-			rim.append(Vector3(.058 * side + .042 * px, 1.533 + .034 * py, -.182 + absf(.058 + side * .042 * px) * .15))
+			rim.append(Vector3(.060 * side + .045 * px, 1.530 + .036 * py, -.184 + absf(.060 + side * .045 * px) * .16))
 		seam(rim, .0026, c, GLOSS)
-		seam([Vector3(.1 * side, 1.542, -.166), Vector3(.148 * side, 1.542, -.07), Vector3(.151 * side, 1.536, -.005)], .003, c, GLOSS)
-	seam([Vector3(-.016, 1.536, -.18), Vector3(0, 1.541, -.184), Vector3(.016, 1.536, -.18)], .003, c, GLOSS)
+		seam([Vector3(.105 * side, 1.540, -.167), Vector3(.148 * side, 1.542, -.07), Vector3(.151 * side, 1.536, -.005)], .003, c, GLOSS)
+	seam([Vector3(-.016, 1.534, -.182), Vector3(0, 1.539, -.186), Vector3(.016, 1.534, -.182)], .003, c, GLOSS)
 
 # ───────── 头发 ─────────
 

@@ -24,6 +24,7 @@ void vertex(){
 	v_mat=int(COLOR.a*255.+.5);v_local=VERTEX;v_ln=NORMAL;v_open=1.;v_part=int(UV2.x+.5);
 	COLOR.rgb=pow(COLOR.rgb,vec3(2.2));
 	if(v_mat==42){
+		NORMAL.y=0.;  // 节点压得很扁，留着 y 法线会歪到天上去
 		if(abs(UV2.y)>1.5){
 			float k=max(length(MODEL_MATRIX[1].xyz)/length(MODEL_MATRIX[0].xyz)/.031,.02);
 			VERTEX.y/=k;v_open=smoothstep(.16,.95,k);
@@ -88,38 +89,51 @@ float folds(int part,vec3 p){
 	return s*smoothstep(.012,.007,f);
 }
 
-// 整只眼睛。返回颜色，a 是 0 的地方露出底下的脸
+// 整只眼睛。返回颜色，a 是 0 的地方露出底下的脸。以眼睛的半宽为 1 来量，三种眼型只是高矮不同
 vec4 eye(vec2 p,vec3 tint,float kind,float side,float open){
-	float u=p.x/.8,au=min(abs(u),1.),slim=kind>.5?1.:0.;
-	float arch=sqrt(max(0.,1.-pow(au,2.6)));
-	float base=mix(-.14,.06,clamp(u*.5+.5,0.,1.));
-	float shut=base-.26-.20*(1.-au*au);
-	float top=mix(shut,base+(.72-base)*arch,open),low=mix(shut-.02,base-(.70+base)*pow(arch,1.25),open);
-	float f=fwidth(p.y)+1e-4,fx=fwidth(p.x)+1e-4;
-	float bold=mix(.135+.080*u,.092+.03*u,slim);
-	vec3 lash=mix(vec3(.018,.010,.016),tint*.06,.4);
-	// 上睫毛，外眼角往上挑
-	if(au<1.&&p.y>top-.035&&p.y<top+bold)return vec4(lash,1.);
-	float w=(u-.86)/.36;
-	if(w>0.&&w<1.&&slim<.5&&abs(p.y-(mix(shut+.1,base+.13,open)+.20*w))<.12*(1.-w))return vec4(lash,1.);
-	if(au<1.&&p.y<top&&p.y>low){
-		vec3 c=vec3(.90,.89,.93)*mix(.60,1.,smoothstep(top-.05,top-.30,p.y));
-		vec2 q=(p-vec2(-.03,.06))/mix(vec2(.56,.79),vec2(.47,.72),slim);float r=length(q),e=fwidth(r)+1e-4;
-		vec3 iris=tint*mix(1.25,.26,smoothstep(-.75,.55,q.y));
-		iris+=tint*.9*smoothstep(.30,.0,length((q-vec2(0.,-.52))/vec2(1.5,.8)));   // 下半圈透亮
-		iris*=.88+.24*smoothstep(.2,.8,tri(atan(q.x,q.y)*3.8))*smoothstep(.35,.7,r);  // 虹膜的放射纹
-		iris=mix(iris,tint*.10,smoothstep(.80-e,.90+e,r));
-		iris=mix(iris,tint*.05,smoothstep(.40+e,.36-e,length(q-vec2(0.,.05))));
+	int k=int(kind+.5);
+	float peak=k==0?.60:(k==1?.41:.33),dip=k==0?-.60:(k==1?-.45:-.38);
+	vec2 q=vec2(p.x,p.y*(k==0?.88:(k==1?.72:.64)));
+	float u=q.x/.78,au=min(abs(u),1.),f=length(fwidth(q))*.6+1e-4;
+	float base=mix(-.13,.05,clamp(u*.5+.5,0.,1.));
+	float shut=-.20-.17*(1.-au*au);
+	float top=mix(shut,base+(peak-base)*pow(1.-pow(au,2.6),.62),open);
+	float low=mix(shut-.015,base+(dip-base)*pow(1.-pow(au,2.1),1.15),open);
+	vec3 lash=mix(vec3(.020,.010,.016),tint*.10,.5);
+	// 上睫毛：里头细、外头粗，外眼角挑出去，底下再带一根小的
+	float bold=(k==0?.080:.060)+(k==0?.125:.070)*smoothstep(-1.,.55,u);
+	bold*=mix(1.,.45,smoothstep(.82,1.,u));
+	float corner=mix(-.09,.05,open),flick=k==0?1.:.55;
+	float hairs=crease(q,vec2(.64,corner+.14*open),vec2(.64+.33*flick,corner+.19*flick),-.03,.105*flick,f);
+	if(k==0){
+		hairs=max(hairs,crease(q,vec2(.70,corner+.05),vec2(.90,corner-.03),.015,.055,f));
+	}
+	if(hairs>.5||(au<1.&&q.y>=top&&q.y<top+bold))return vec4(lash,1.);
+	if(au<1.&&q.y<top&&q.y>low){
+		vec3 c=mix(vec3(.94,.93,.96),vec3(.60,.56,.70),smoothstep(top-.24,top-.10,q.y));  // 眼白，上面落着眼皮的影子
+		c*=mix(vec3(1.),vec3(.93,.84,.86),smoothstep(.62,.95,au));  // 眼角稍稍沉下去
+		vec2 size=k==0?vec2(.550,.670):(k==1?vec2(.455,.53):vec2(.375,.44));
+		vec2 o=(q-vec2(-.03,k==0?-.005:.0))/size;float r=length(o),e=fwidth(r)+1e-4;
+		// 瞳孔上面深、下面亮，底下透着一弯光
+		vec3 iris=mix(tint*1.25+vec3(.03,.02,.03),tint*.17,smoothstep(-.75,.45,o.y));
+		iris+=(tint*1.1+vec3(.07,.035,.045))*smoothstep(.62,.0,length((o-vec2(0.,-.66))/vec2(1.25,.62)));
+		iris*=.90+.20*smoothstep(.3,.7,tri(atan(o.x,o.y)*3.2))*smoothstep(.42,.72,r);
+		iris=mix(iris,tint*.07,smoothstep(.44+e,.36-e,length((o-vec2(0.,.06))*vec2(1.08,.90))));
+		iris=mix(iris,tint*.16,smoothstep(.84-e,.93+e,r));
+		iris+=vec3(.05,.06,.12)*smoothstep(.55,.0,length((o-vec2(0.,.60))/vec2(1.1,.45)));  // 天光
 		c=mix(c,iris,smoothstep(1.+e,1.-e,r));
-		c*=mix(.55,1.,smoothstep(top-.06,top-.24,p.y));  // 眼皮落下的影子
-		vec2 h=(p-vec2(.17*side,.30))/vec2(.155,.185);
-		c=mix(c,vec3(1.),smoothstep(1.1,.9,length(h))*open);
-		c=mix(c,vec3(1.),smoothstep(1.2,.8,length((p-vec2(-.20*side,-.27))/vec2(.075,.085)))*.9*open);
+		c*=mix(.42,1.,smoothstep(top-.02,top-.17,q.y));
+		// 高光：一大一小，斜对着，再加一粒
+		vec2 g=vec2(side,1.),s=size/.50;
+		c=mix(c,vec3(1.),smoothstep(1.+f*8.,1.-f*8.,length((q-vec2(-.03,0.)-vec2(.17,.235)*g*s)/(vec2(.125,.150)*s)))*open);
+		c=mix(c,vec3(1.),smoothstep(1.15,.85,length((q-vec2(-.03,0.)-vec2(-.19,-.24)*g*s)/(vec2(.070,.080)*s)))*.95*open);
+		c=mix(c,vec3(1.),smoothstep(1.2,.8,length((q-vec2(-.03,0.)-vec2(-.06,-.37)*g*s)/(vec2(.032,.036)*s)))*.8*open);
 		return vec4(c,1.);
 	}
-	// 下眼线只画外侧，双眼皮一道浅褶
-	if(au<.96&&u>mix(.05,-.5,slim)&&p.y<=low&&p.y>low-mix(.045,.03,slim))return vec4(mix(lash,vec3(.30,.10,.08),.45),1.);
-	if(au<.80&&abs(p.y-(top+bold+.055+.03*u))<.016+f*.5&&open>.6&&kind<1.5)return vec4(.42,.17,.12,1.);
+	// 下眼线只画外侧，越往里越细；双眼皮一道浅褶
+	float from=k==0?.0:-.75;
+	if(au<.97&&u>from+.05&&q.y<=low&&q.y>low-.050*smoothstep(from,.8,u))return vec4(mix(lash,vec3(.34,.12,.10),.45),1.);
+	if(u>-.62&&u<.84&&k<2&&open>.6&&abs(q.y-(top+bold+.062+.02*u))<.013*(1.-u*u*.8)+f*.4)return vec4(.46,.19,.14,1.);
 	return vec4(0.);
 }
 
@@ -130,9 +144,9 @@ void fragment(){
 	if(v_mat==42){
 		float kind=floor(UV2.x);vec4 e=eye(UV,a,kind,sign(UV2.y),v_open);
 		if(e.a<.5)discard;
-		a=e.rgb;v_soft=.4;v_tint=vec3(1.);
+		a=e.rgb;v_soft=.4;v_tint=vec3(1.);spec=0.;rough=1.;
 	}else if(v_mat==40){
-		a=mix(a,vec3(1.,.70,.60),.34)*vec3(1.03,.945,.93);v_tint=vec3(1.,.50,.42);v_soft=.05;
+		a=mix(a,vec3(1.,.70,.62),.36)*vec3(1.,.865,.895);v_tint=vec3(1.,.60,.56);v_soft=.07;
 		NORMAL=normalize(mix(n,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz*.55+VIEW*.45,.65));  // 天光不在脸上分上下，免得像塑料
 	}else if(v_mat==41){
 		// 头顶一圈亮光，边缘带锯齿；发丝有细细的深浅
@@ -164,7 +178,6 @@ void fragment(){
 	if(v_part>0)a*=mix(vec3(1.),vec3(.62,.64,.76),folds(v_part,v_local));
 	a*=1.-.10*climate.y*step(.5,abs(float(v_mat)-42.));
 	if(v_mat!=40&&v_mat!=42)a*=mix(1.,.72,smoothstep(.40,.90,dot(a,vec3(.3,.55,.15))));  // 白衣服压一点，晒着太阳不泛光
-	if(v_mat==40||v_mat==42)em+=a*day_sun*.16;  // 白天背着光时脸也透亮一点，不发灰
 	ALBEDO=clamp(a,vec3(0.),vec3(1.));EMISSION=em;ROUGHNESS=rough;SPECULAR=spec;METALLIC=metal;
 }
 
@@ -175,7 +188,8 @@ void light(){
 	vec3 edge=v_tint*smoothstep(-.55,.05,nl)*.42;
 	vec3 power=LIGHT_COLOR*at/PI;
 	DIFFUSE_LIGHT+=power*mix(edge,vec3(.86),lit);
-	float rim=smoothstep(.62,.72,1.-clamp(dot(v_turn,VIEW),0.,1.))*smoothstep(.0,.35,nl);
+	if(LIGHT_IS_DIRECTIONAL&&(v_mat==40||v_mat==42))DIFFUSE_LIGHT+=day_sun*mix(.25,.10,lit*at);  // 白天背着光时脸也透亮一点，不发灰；晒着太阳的地方少补，免得发白
+	float rim=smoothstep(.62,.72,1.-clamp(dot(v_turn,VIEW),0.,1.))*smoothstep(.0,.35,nl)*step(.5,abs(float(v_mat)-42.));
 	SPECULAR_LIGHT+=power*rim*.10;
 	if(v_spec>0.){
 		float h=clamp(dot(v_turn,normalize(LIGHT+VIEW)),0.,1.);
