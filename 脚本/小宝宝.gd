@@ -5,6 +5,8 @@ const HAIR := Color("432c31")
 const GOLD := Color("efaa42")
 const MILK := Color("fff0ce")
 const BLUE := Color("416b78")
+const Figure := preload("res://脚本/人物造型.gd")
+const HEAD := .78  # 比大人的头小这么多
 var torso := Node3D.new()
 var face := Node3D.new()
 var eyes: Array[Node3D] = []
@@ -23,13 +25,13 @@ func piece(parent: Node3D, model: Shaper, offset := Vector3.ZERO) -> MeshInstanc
 	part.position = offset
 	return part
 
-func oval(parent: Node3D, pos: Vector3, radii: Vector3, color: Color) -> MeshInstance3D:
-	var s := Shaper.new()
-	s.ell(Vector3.ZERO,radii,16,10,Shaper.PLAIN,color)
+func oval(parent: Node3D, pos: Vector3, radii: Vector3, color: Color, mat := Shaper.CLOTH) -> MeshInstance3D:
+	var s := Figure.new()
+	s.ell(Vector3.ZERO,radii,16,10,mat,color)
 	return piece(parent,s,pos)
 
 func limb(parent: Node3D, pos: Vector3, length: float, width: float, color: Color) -> Node3D:
-	var s := Shaper.new()
+	var s := Figure.new()
 	s.ell(Vector3.DOWN*length*.5,Vector3(width,length*.5+width*.58,width),16,10,Shaper.CLOTH,color)
 	return piece(parent,s,pos)
 
@@ -37,7 +39,7 @@ func _ready() -> void:
 	add_child(torso)
 	torso.add_child(face)
 	face.position.y = .328
-	var s := Shaper.new()
+	var s := Figure.new()
 	s.ell(Vector3(0,.017,0),Vector3(.114,.087,.093),24,14,Shaper.CLOTH,BLUE)
 	s.ell(Vector3(0,.123,0),Vector3(.116,.149,.102),24,16,Shaper.CLOTH,GOLD)
 	s.ell(Vector3(0,.168,-.071),Vector3(.079,.079,.034),20,12,Shaper.CLOTH,MILK)
@@ -48,34 +50,36 @@ func _ready() -> void:
 	for d in [-1,1]:
 		s.ell(Vector3(.011*d,.156,-.111),Vector3.ONE*.003,8,6,Shaper.PLAIN,HAIR)
 	piece(torso,s)
-	s = Shaper.new()
-	s.ell(Vector3.ZERO,Vector3(.123,.12,.119),36,22,Shaper.PLAIN,SKIN)
-	s.ell(Vector3(0,.04,.02),Vector3(.125,.092,.115),32,18,Shaper.PLAIN,HAIR)
-	for j in 5:
-		s.ell(Vector3((j-2)*.032,.087+.008*sin(j),-.063),Vector3(.033,.03,.03),18,10,Shaper.PLAIN,HAIR)
-	s.ell(Vector3(0,-.029,-.115),Vector3(.012,.01,.011),14,8,Shaper.PLAIN,SKIN)
-	for d in [-1,1]:
-		s.ell(Vector3(d*.118,-.016,0),Vector3(.022,.029,.018),16,10,Shaper.PLAIN,SKIN)
-		s.ell(Vector3(d*.056,-.041,-.093),Vector3(.024,.012,.01),16,8,Shaper.PLAIN,Color("f69886"))
-		s.ell(Vector3(d*.045,.017,-.111),Vector3(.016,.003,.003),14,6,Shaper.PLAIN,HAIR)
+	# 头和大家是同一套造型，脸圆一点、眼睛大一点。眼睛和嘴要动，另外装
+	var chubby := {"style":"胎发","jaw":1.17,"nose":.6,"eyes":1.2,"iris":Color("6b4430"),"temper":0,"gear":["闭口"],"age":1}
+	var place := Transform3D(Basis.from_scale(Vector3.ONE*HEAD),Vector3(0,-1.565,.008)*HEAD)
+	var at := func(p: Vector3) -> Vector3: return place*p
+	s = Figure.new()
+	s.person(SKIN,HAIR,false,chubby)
+	s.push(place)
+	s.skull()
+	s.hairdo()
 	piece(face,s)
-	mouth = oval(face,Vector3(0,-.054,-.106),Vector3(.017,.012,.006),Color("852e36"))
+	mouth = oval(face,at.call(s.skin_at(0,1.449,-.001)),Vector3(.0155,.0125,.005),Color("a8343a"),Figure.DETAIL)
 	for d in [-1,1]:
-		var eye := oval(face,Vector3(d*.044,-.012,-.111),Vector3(.012,.016,.008),Color("2d2028"))
-		oval(eye,Vector3(-.003,.005,-.007),Vector3.ONE*.0036,Color.WHITE)
-		eyes.append(eye)
-		tears.append(oval(face,eye.position,Vector3(.006,.012,.006),Color("8de5ff")))
+		var spot: Vector3 = at.call(Figure.EYE_AT*Vector3(d,1,1))
+		var look := Figure.new()
+		look.person(SKIN,HAIR,false,chubby)
+		look.push(place)
+		look.eye(d,spot,Figure.SHUT)
+		eyes.append(piece(face,look,spot))
+		tears.append(oval(face,spot,Vector3(.006,.011,.005),Color("8de5ff"),Shaper.GLOSS))
 		var arm := limb(torso,Vector3(.11*d,.183,0),.107,.042,GOLD)
 		arms.append(arm)
 		var elbow := limb(arm,Vector3.DOWN*.107,.102,.035,MILK)
 		elbows.append(elbow)
-		oval(elbow,Vector3.DOWN*.109,Vector3(.031,.039,.033),SKIN)
-		oval(elbow,Vector3(-d*.023,-.102,-.016),Vector3(.015,.02,.013),SKIN)
+		oval(elbow,Vector3.DOWN*.109,Vector3(.031,.039,.033),SKIN,Figure.SKIN)
+		oval(elbow,Vector3(-d*.023,-.102,-.016),Vector3(.015,.02,.013),SKIN,Figure.SKIN)
 		var thigh := limb(self,Vector3(.062*d,.3,0),.135,.053,BLUE)
 		thighs.append(thigh)
 		var knee := limb(thigh,Vector3.DOWN*.135,.13,.044,BLUE)
 		knees.append(knee)
-		var sock := Shaper.new()
+		var sock := Figure.new()
 		sock.ell(Vector3(0,-.002,-.025),Vector3(.044,.037,.068),16,10,Shaper.CLOTH,MILK)
 		sock.ell(Vector3(0,.026,0),Vector3(.043,.016,.044),16,8,Shaper.CLOTH,GOLD)
 		feet.append(piece(knee,sock,Vector3.DOWN*.13))
@@ -88,10 +92,10 @@ func pose(t: float, talk := 0.0, cry := 0.0) -> void:
 	mouth.scale = Vector3(1+.25*cry,.26+talk*(.75+.68*sin(14*t))+cry*(1.05+.42*sin(22*t)),1)
 	for i in 2:
 		var side := 2*i-1
-		eyes[i].scale.y = lerpf(smoothstep(0,.105,absf(fmod(t,3.1)-1.66)),.12,cry)
+		eyes[i].scale.y = Figure.SHUT*lerpf(maxf(.05,smoothstep(0,.105,absf(fmod(t,3.1)-1.66))),.12,cry)
 		tears[i].visible = cry > .2
 		var f := fmod(t*2.5+i*.42,1.0)
-		tears[i].position = Vector3(side*.044,-.033-.089*f,-.111+.025*f)
+		tears[i].position = Vector3(side*.047,-.046-.075*f,-.119+.018*f)
 		arms[i].rotation = Vector3(.3,.0,side*.38)
 		elbows[i].rotation.x = .45
 		thighs[i].position.y = torso.position.y

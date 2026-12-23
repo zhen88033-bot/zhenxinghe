@@ -7,7 +7,12 @@ uniform sampler2D village_mask : filter_linear_mipmap, repeat_disable, hint_defa
 uniform vec4 village_rect = vec4(-600.0, -620.0, 1400.0, 1400.0);
 uniform vec4 home_at = vec4(0.0, 0.0, 1.0, 0.0);  // 自家院子：共墙正中的位置，转角的余弦和正弦
 uniform vec4 yard_rect = vec4(-20.0, -14.0, 18.0, 14.0);
+// 实例变量全场只有一万六千多个名额，一个物件占一个。草木、布和大地不发光，引用前先 #define NO_GLOW，别占着
+#ifdef NO_GLOW
+const float glow = 1.0;
+#else
 instance uniform float glow = 1.0;
+#endif
 global uniform vec3 day_horizon;
 global uniform float lamp_night;  // 1 点灯的时候，0 白天（灭了灯的窗是灰玻璃）
 varying vec3 v_local;

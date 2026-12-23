@@ -15,6 +15,7 @@ const ZB := 3.4         # 卧室多深，后面是过道
 const UP := 2.87        # 别墅二楼的地面
 
 const Shapes := preload("res://工具/家居造型.gd")
+const Fine := preload("res://工具/家居精模.gd")
 const Switch := preload("res://脚本/家用开关.gd")
 var controls := {}
 var changes := {}
@@ -187,16 +188,15 @@ func _door(title: String, at: Vector3, yaw: float, w: float, h: float, angle: fl
 	var leaf := Shaper.quick()
 	if metal:
 		leaf.box(0, 0, -.03, w, h, .03, Shaper.METAL, wood.darkened(.35))
-		for s in [-1, 1]:
-			for q in [[.12, .9], [1.05, 1.92]]:
-				leaf.box(.13, q[0], minf(.03 * s, .042 * s), w - .13, q[1], maxf(.03 * s, .042 * s), Shaper.GLOSS, wood.darkened(.2))
-			leaf.box(w - .14, .98, minf(.03 * s, .09 * s), w - .07, 1.14, maxf(.03 * s, .09 * s), Shaper.CHROME, BRASS)
+		for s: float in [-1, 1]:
+			leaf.push(Transform3D(Basis(Vector3.UP, 0.0 if s > 0 else PI), Vector3(0.0 if s > 0 else w, 0, .03 * s)))
+			Fine.steel_door(leaf, w, h, w - .075 if s > 0 else .075, wood.darkened(.3), BRASS)
+			leaf.pop()
 	else: Shapes.stamp(leaf, "门扇%s" % [[w, h, _joinery()]], Shapes.panel_door.bind(w, h, _joinery()))
-	for side in [-1, 1]:
-		var handle := Vector3(w - .075, 1.04, .075 * side)
-		leaf.tube(handle, handle - Vector3.RIGHT * .12, .011, .010, 8, Shaper.CHROME, BRASS.lightened(.2), true)
-		leaf.box(w - .1, .93, minf(.018 * side, .034 * side), w - .05, 1.13, maxf(.018 * side, .034 * side), Shaper.CHROME, BRASS.lightened(.2))
-		leaf.tube(handle, Vector3(w - .075, 1.04, 0), .013, .013, 8, Shaper.CHROME, BRASS.lightened(.2))
+	for side: float in [-1, 1]:
+		leaf.push(Transform3D(Basis(Vector3.RIGHT, 0.0 if side > 0 else PI), Vector3(w - .075, 1.04, (.03 if metal else .02) * side)))
+		Shapes.stamp(leaf, "执手%s" % side, Fine.lever.bind(BRASS.lightened(.2), side))
+		leaf.pop()
 	var door := leaf.build_door(title, w, h, angle)
 	door.position = at
 	door.rotation.y = yaw
@@ -226,12 +226,25 @@ func _glaze(q: Array, z: float, base: float, side: int) -> void:
 	for i in range(1, n):
 		var x := lerpf(q[0], q[1], float(i) / n)
 		art.box(x - .022, y0, z - .03, x + .022, y1, z + .03, Shaper.METAL, c)
+	for i in n:      # 每一扇的边框、胶条，隔一扇一个执手
+		var a := lerpf(q[0], q[1], float(i) / n) + (.05 if i == 0 else .022)
+		var b := lerpf(q[0], q[1], float(i + 1) / n) - (.05 if i == n - 1 else .022)
+		var f := z + side * (.012 if i % 2 else .026)
+		for e in [[a, y0 + .05, b, y0 + .095], [a, y1 - .095, b, y1 - .05], [a, y0 + .095, a + .04, y1 - .095], [b - .04, y0 + .095, b, y1 - .095]]:
+			art.box(e[0], e[1], minf(z, f), e[2], e[3], maxf(z, f), Shaper.GLOSS, c)
+		for e in [[a + .04, y0 + .095, b - .04, y0 + .101], [a + .04, y1 - .101, b - .04, y1 - .095], [a + .04, y0 + .1, a + .046, y1 - .1], [b - .046, y0 + .1, b - .04, y1 - .1]]:
+			art.box(e[0], e[1], minf(z, f - side * .006), e[2], e[3], maxf(z, f - side * .006), Shaper.PLAIN, INK)
+		if i % 2 == 0:
+			var hy := (y0 + y1) / 2 - .1
+			var hx := b - .02 if i < n - 1 else a + .02
+			Shapes.bevel(art, hx - .013, hy - .035, minf(f, f + side * .008), hx + .013, hy + .035, maxf(f, f + side * .008), .003, Shaper.CHROME, Fine.STEEL)
+			Fine.hose(art, [Vector3(hx, hy, f), Vector3(hx, hy, f + side * .034), Vector3(hx, hy - .1, f + side * .034)], .007, 7, Shaper.CHROME, Fine.STEEL)
 	art.glass(Vector3(q[0], y0, z), Vector3(q[1], y0, z), Vector3(q[1], y1, z), Vector3(q[0], y1, z), Vector3(0, 0, side))
 	art.glass(Vector3(q[0], y0, z), Vector3(q[1], y0, z), Vector3(q[1], y1, z), Vector3(q[0], y1, z), Vector3(0, 0, -side))
 	art.col(q[0], y0, z - .05, q[1], y1, z + .05)
 	# 里面的窗台板和窗帘，side 是朝屋里的方向
 	var zi := z + side * .09
-	art.box(q[0] - .05, y0 - .04, minf(zi, zi + side * .12), q[1] + .05, y0, maxf(zi, zi + side * .12), Shaper.QUARTZ if plan.level else Shaper.WOOD, CREAM)
+	Shapes.bevel(art, q[0] - .05, y0 - .04, minf(zi, zi + side * .13), q[1] + .05, y0, maxf(zi, zi + side * .13), .012, Shaper.QUARTZ if plan.level else Shaper.WOOD, CREAM)
 	var zc := z + side * .2
 	light.window(Vector3((q[0] + q[1]) / 2, (y0 + y1) / 2 + .2, z + side * .16), Vector3(0, -.28, side), 5.2, 1.5 * clampf((q[1] - q[0]) / 2.2, .6, 1.3))
 	art.box(q[0] - .078, y1, zc - .047, q[1] + .078, y1 + .09, zc + .047, Shaper.WOOD, wood)
@@ -261,8 +274,16 @@ func _trim(a: float, b: float, openings: Array, y0: float, skin: int) -> void:
 	var at := a + .06
 	for q in openings + [[b - .06, b, 0, 0]]:
 		if skin != Shaper.WALL_TILE and q[0] - .06 > at:
-			for k: float in [-1, 1]: art.box(at, 0, minf(.06 * k, .072 * k), q[0] - .06, .08, maxf(.06 * k, .072 * k), Shaper.VENEER, _joinery())
-		if q[2] == 0 and q[3] > 1: Shapes.casing(art, q[0], q[1], q[3], 0, .12, _joinery())
+			for k: float in [-1, 1]:
+				art.push(Transform3D(Basis(Vector3.UP, 0.0 if k > 0 else PI), Vector3(0, 0, .06 * k)))
+				Fine.skirting(art, minf(at * k, (q[0] - .06) * k), maxf(at * k, (q[0] - .06) * k), .09, _joinery())
+				art.pop()
+		if q[2] == 0 and q[3] > 1:
+			for e in [[q[0], 0, q[0] + .012, q[3]], [q[1] - .012, 0, q[1], q[3]], [q[0], q[3] - .012, q[1], q[3]]]: art.box(e[0], e[1], -.061, e[2], e[3], .061, Shaper.VENEER, _joinery())
+			for k: float in [-1, 1]:
+				art.push(Transform3D(Basis(Vector3.UP, 0.0 if k > 0 else PI), Vector3(0, 0, .06 * k)))
+				Fine.architrave(art, minf(q[0] * k, q[1] * k), maxf(q[0] * k, q[1] * k), q[3], Shaper.VENEER, _joinery())
+				art.pop()
 		at = q[1] + .06
 
 # 门、门套、踢脚线一个颜色：手头宽裕的刷白，别的家是木色
@@ -305,9 +326,7 @@ func _rooms() -> void:
 		art.wall_x(h - .16, maxf(x1, h), d - .02, .04, 0, HT, [], Shaper.PAINT, wall)
 		# 入户门这面墙朝屋里的一层刷自家的颜色，不露楼道的漆
 		for q in [[-h + .1, 0, -.52, HT], [.52, 0, h - .1, HT], [-.52, 2.1, .52, HT]]: art.box(q[0], q[1], d - .006, q[2], q[3], d + .001, Shaper.PAINT, wall)
-	art.box(-.58, 0, d - .05, -.5, 2.16, d + .02, Shaper.WOOD, wood)
-	art.box(.5, 0, d - .05, .58, 2.16, d + .02, Shaper.WOOD, wood)
-	art.box(-.58, 2.08, d - .05, .58, 2.16, d + .02, Shaper.WOOD, wood)
+	for q in [[-.58, 0, -.5, 2.16], [.5, 0, .58, 2.16], [-.5, 2.08, .5, 2.16]]: Shapes.bevel(art, q[0], q[1], d - .05, q[2], q[3], d + .02, .012, Shaper.WOOD, wood)
 	_door("家门", Vector3(-.5, 0, d + .06), 0, 1.0, 2.06, -100, true)
 	entry.name = "回家落点"
 	entry.position = Vector3(0, .06, d - 1.6)
@@ -439,14 +458,19 @@ func _master(r: Vector2) -> void:
 	bed.position = Vector3(x, .48, .42)
 	add_child(bed)
 	for i in 2: _spot("床%d" % i, Vector3(x + .9, 0, 2.7), Vector3(x, .5, 1.4), Vector3(x + [-.45, .45][i], .62, 2.36))
-	art.solid_box(x - .93, 0.0 if kang else .27, .3, x + .93, .38, 2.5, Shaper.BRICK if kang else Shaper.WOOD, Color("a4694f") if kang else wood)
-	if not kang:   # 床腿，底下空着，爬得进去
-		for a: float in [x - .89, x + .89]:
-			for b: float in [.34, 2.46]: art.box(a - .035, 0, b - .035, a + .035, .27, b + .035, Shaper.WOOD, wood)
+	art.col(x - .93, 0.0 if kang else .27, .3, x + .93, .38, 2.5)
+	if kang:
+		art.box(x - .93, 0, .3, x + .93, .38, 2.5, Shaper.BRICK, Color("a4694f"))
+		Shapes.cushion(art, x - .91, .36, .32, x + .91, .49, 2.47, .035, Shaper.CLOTH, CREAM)
+		decor.big("铺盖", func(s: Shaper) -> void:
+			Fine.blanket(s, x, .94, .97, 2.5, .555, .1, Shaper.QUILT, plan.color)
+			for u: float in [-.45, .45]:
+				s.push(Transform3D(Basis(Vector3.RIGHT, .1), Vector3(x + u, .56, .68)))
+				Fine.pillow(s, .74, .45, .17, Shaper.CLOTH, CREAM)
+				s.pop())
+	else:   # 床腿之间空着，爬得进去
+		decor.big("双人床", Fine.bed.bind(x, plan.level, styles["床"], wood, fabric, plan.color))
 		nooks.append_array([Vector3(x + .35, 0, 1.1), Vector3(x + .08, 0, 1.85)])
-	Shapes.cushion(art, x - .91, .36, .32, x + .91, .49, 2.47, .035, Shaper.CLOTH, CREAM)
-	Shapes.cushion(art, x - .955, .33, 1.0, x + .955, .565, 2.53, .05, Shaper.QUILT, plan.color, .012)
-	for u in [-.45, .45]: Shapes.cushion(art, x + u - .37, .47, .47, x + u + .37, .60, .92, .062, Shaper.CLOTH, CREAM, .035)
 	for u in [-.45, .45]:
 		var cover := Shaper.quick()
 		cover.ell(Vector3(x + u, .54, 1.78), Vector3(.45, .3, .8), 24, 12, Shaper.QUILT, plan.color)
@@ -456,15 +480,8 @@ func _master(r: Vector2) -> void:
 		add_child(covers[-1])
 	if kang:  # 炕柜和叠好的被子
 		art.box(r.x + .02, .48, .32, r.x + .44, .95, .95, Shaper.QUILT, fabric)
-	elif plan.level: art.box(x - .95, .3, .24, x + .95, 1.05, .32, Shaper.CLOTH if plan.level == 2 else Shaper.WOOD, fabric if plan.level == 2 else wood)
 	# 衣柜靠后墙
 	_wardrobe(r.x + .02, r.x + 1.55 + .25 * plan.level)
-	for side: float in [-1, 1]:
-		art.box(x + side * .88 - .04, .27, .34, x + side * .88 + .04, .40, .99, Shaper.WOOD, wood.lightened(.15))
-	if not kang:
-		for i in [2, 4, 6][styles["床"]]:
-			var w: float = 1.82 / [2, 4, 6][styles["床"]]
-			Shapes.cushion(art, x - .91 + i*w, .49, .30, x - .915 + (i+1)*w, 1.06, .41, .04, Shaper.CLOTH, fabric)
 	Shapes.radiator(art, r.y - .95, r.y - .2, .14, .70, Color("e8e6df"))
 	var side := Vector3(r.y - .72, 0, .62)
 	desk.position = side + Vector3(0, 0, -.06)
@@ -477,8 +494,6 @@ func _master(r: Vector2) -> void:
 		frame.box(cx + s - .03, .8, .32, cx + s + .03, .86, 1.74, Shaper.WOOD, wood)
 		for i in 12: frame.box(cx + s - .02, .4, .35 + i * .123 - .02, cx + s + .02, .81, .35 + i * .123 + .02, Shaper.WOOD, wood)
 	_nursery(frame, cx)
-	# 被头翻边与床尾织带
-	Shapes.cushion(art, x - .957, .335, .97, x + .957, .588, 1.2, .05, Shaper.CLOTH, CREAM)
 	_baby_things = frame.build("摇篮")
 	add_child(_baby_things)
 	add_child(crib)
@@ -490,13 +505,9 @@ func _master(r: Vector2) -> void:
 func _kid_room(r: Vector2) -> void:
 	var x := r.x + .55
 	bed.position = Vector3(x, .46, .42)   # 有自己的屋就睡自己的床
-	art.solid_box(x - .5, .27, .3, x + .5, .36, 2.3, Shaper.WOOD, wood.lightened(.2))
-	for a: float in [x - .46, x + .46]:
-		for b: float in [.34, 2.26]: art.box(a - .035, 0, b - .035, a + .035, .27, b + .035, Shaper.WOOD, wood.lightened(.2))
+	art.col(x - .5, .27, .3, x + .5, .36, 2.3)
+	decor.big("儿童床", Fine.cot.bind(x, wood.lightened(.2), fabric.lightened(.2)))
 	nooks.append(Vector3(x + .05, 0, 1.2))
-	Shapes.cushion(art, x - .485, .34, .32, x + .485, .465, 2.28, .035, Shaper.CLOTH, CREAM)
-	Shapes.cushion(art, x - .515, .31, .95, x + .515, .535, 2.34, .05, Shaper.QUILT, fabric.lightened(.2), .012)
-	Shapes.cushion(art, x - .33, .45, .42, x + .33, .575, .83, .06, Shaper.CLOTH, CREAM, .03)
 	# 玩具架、积木、皮球、墙上的画
 	art.at(r.x + .66, 0, ZB - .08)
 	art.col(-.64, 0, -.34, .64, .95, 0)
@@ -535,17 +546,18 @@ func _hall(span: Vector2, d: float) -> void:
 	else:
 		for i in 4: art.box(x + .1 + i * (end - x - .1) / 4, .1, d - .38, x + .02 + (i + 1) * (end - x - .1) / 4, 2.0, d - .36, Shaper.VENEER, wood.lightened(.14))
 
-func _books(a: float, b: float, z: float) -> void:
+# 柜面上的五格书，从 a 摆到 b。face 是书脊朝哪边：-1 朝 -z，1 朝 +z
+func _books(a: float, b: float, z: float, face := -1.0) -> void:
 	for i in 5:
-		art.box(a,.045+i*.41,z-.054,b,.08+i*.41,z+.025,Shaper.WOOD,wood.lightened(.08))
-		art.box(a, .07 + i * .41, z, b, .42 + i * .41, z + .005, Shaper.PLAIN, INK.lightened(.1))
-		var x := a + .02
-		var k := i * 7
-		while x < b - .05:
-			var w := .03 + .012 * (k * 7 % 4)
-			art.box(x, .08 + i * .41, z - .02, x + w, .30 + i * .41 + .018 * (k * 3 % 5), z + .01, Shaper.PLAIN, [INK, fabric, BRASS, CREAM, plan.color, Color("8a3b34")][k % 6])
-			x += w + .004
-			k += 1
+		art.box(a, .045 + i * .41, minf(z, z + face * .064), b, .08 + i * .41, maxf(z, z + face * .064), Shaper.WOOD, wood.lightened(.08))
+		art.box(a, .07 + i * .41, minf(z, z + face * .003), b, .42 + i * .41, maxf(z, z + face * .003), Shaper.PLAIN, INK.lightened(.1))
+	decor.big("藏书", func(s: Shaper) -> void:
+		s.push(Transform3D(Basis(Vector3.UP, 0.0 if face > 0 else PI), Vector3(0, 0, z + face * .054)))
+		for i in 5:
+			s.push(Transform3D(Basis.IDENTITY, Vector3(0, .081 + i * .41, 0)))
+			Fine.books(s, minf(a * face, b * face) + .02, maxf(a * face, b * face) - .02, .3, i * 7, [INK, fabric, BRASS, CREAM, plan.color, Color("8a3b34")])
+			s.pop()
+		s.pop())
 
 # ───────── 右翼 ─────────
 func _wing_right(d: float, h: float) -> void:
@@ -571,35 +583,33 @@ func _wing_right(d: float, h: float) -> void:
 
 func _table(x: float, z: float, r: float) -> void:
 	art.col(x-r,.68,z-r,x+r,.73,z+r)
-	Shapes.soft_box(art,x-r,.68,z-r,x+r,.73,z+r,.012,Shaper.WOOD,wood)
-	art.box(x-r+.05,.61,z-r+.05,x+r-.05,.68,z+r-.05,Shaper.WOOD,wood.darkened(.14))
 	nooks.append(Vector3(x + .12, 0, z - .08))
-	for a: float in [-1, 1]:
-		for b: float in [-1, 1]: art.box(x + a * (r - .05) - .025, 0, z + b * (r - .05) - .025, x + a * (r - .05) + .025, .68, z + b * (r - .05) + .025, Shaper.WOOD, wood)
-	for a: float in [-1, 1]:
-		art.solid_box(x - .16, .4, z + a * (r + .22) - .16, x + .16, .44, z + a * (r + .22) + .16, Shaper.WOOD, wood.lightened(.1))
-		art.box(x - .14, 0, z + a * (r + .22) - .14, x - .1, .4, z + a * (r + .22) + .14, Shaper.WOOD, wood)
-		art.box(x + .1, 0, z + a * (r + .22) - .14, x + .14, .4, z + a * (r + .22) + .14, Shaper.WOOD, wood)
+	for a: float in [-1, 1]: art.col(x - .16, .4, z + a * (r + .22) - .16, x + .16, .44, z + a * (r + .22) + .16)
+	decor.big("饭桌椅", func(s: Shaper) -> void:
+		s.push(Transform3D(Basis.IDENTITY, Vector3(x, 0, z)))
+		Fine.table(s, r, wood)
+		for turn: float in [0, PI]:
+			s.push(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
+			s.push(Transform3D(Basis.IDENTITY, Vector3(0, 0, r + .2)))
+			Fine.chair(s, wood.lightened(.06), fabric)
+			s.pop()
+			s.push(Transform3D(Basis.IDENTITY, Vector3(0, .73, r - .125)))
+			Fine.setting(s, fabric.lightened(.3))
+			s.pop()
+			s.pop()
+		# 正中的深盘
+		Fine.turn(s, Vector3(0, .73, 0), [[.06, 0], [.062, .006], [.1, .018], [.15, .052], [.152, .056], [.146, .056], [.098, .026], [.07, .014], [0, .013]], 30, Shaper.GLOSS, CREAM)
+		Fine.hoop(s, Vector3(0, .781, 0), .142, .0013, 30, Shaper.GLOSS, Color("b4483a"))
+		s.pop())
 	for i in 2:
 		var side: float = [-1, 1][i]
 		_spot("饭桌%d" % i, Vector3(x - .5, 0, z + side * (r + .3)), Vector3(x, .75, z), Vector3(x, -.36, z + side * (r + .2)))
-	art.lathe(Vector3(x, .73, z), [[.08, 0], [.15, .06]], 16, Shaper.GLOSS, CREAM)
 	var tabletop := art
 	art = Shaper.quick()
-	art.ell(Vector3(x, .78, z), Vector3(.1, .04, .1), 12, 6, Shaper.PLAIN, Color("c8743c"))
+	art.ell(Vector3(x, .77, z), Vector3(.105, .035, .105), 18, 7, Shaper.PLAIN, Color("c8743c"))
 
 	var dishes := art
 	art = tabletop
-	for sign_z: float in [-1, 1]:
-		var place := z + sign_z * (r - .115)
-		art.lathe(Vector3(x, .73, place), [[.035, 0], [.038, .014], [.079, .075], [.072, .075], [.033, .025], [0, .025]], 14, Shaper.GLOSS, CREAM)
-		art.ell(Vector3(x, .795, place), Vector3(.066, .025, .066), 12, 5, Shaper.PLAIN, Color.WHITE)
-		for dx in [.115, .132]:
-			art.tube(Vector3(x + dx, .737, place - .095), Vector3(x + dx, .737, place + .095), .004, .006, 6, Shaper.WOOD, INK)
-		var back := z + sign_z * (r + .36)
-		for u in [-.14, .14]:
-			art.box(x + u - .02, .44, back - .02, x + u + .02, .88, back + .02, Shaper.WOOD, wood)
-		art.box(x - .16, .72, back - .025, x + .16, .87, back + .025, Shaper.VENEER, wood.lightened(.12))
 	for i in 9:
 		var a := i * TAU / 9
 		dishes.ell(Vector3(x + .085 * cos(a), .803, z + .085 * sin(a)), Vector3(.034, .023, .032), 8, 4, Shaper.PLAIN, [Color("cc4326"), Color("749642"), BRASS][i%3])
@@ -609,32 +619,22 @@ func _table(x: float, z: float, r: float) -> void:
 
 # 灶台靠右墙，沿 z 摆
 func _counter_x(x: float, z0: float, z1: float) -> void:
-	art.solid_box(x - .6, 0, z0, x - .02, .82, z1, Shaper.PAINT, wood if plan.level < 2 else CREAM)
-	art.box(x - .63, .82, z0, x - .02, .87, z1, Shaper.QUARTZ if plan.level else Shaper.CONCRETE, CREAM)
-	var n := maxi(2, roundi((z1 - z0) / .55))
-	for i in n:
-		var a := lerpf(z0, z1, float(i) / n)
-		art.box(x - .615, .08, a + .02, x - .6, .76, a + (z1 - z0) / n - .02, Shaper.VENEER, wood.lightened(.14))
-		art.box(x - .64, .66, a + .08, x - .615, .69, a + .23, Shaper.METAL, BRASS)
+	art.col(x - .6, 0, z0, x - .02, .82, z1)
 	var za := z1 - (.5 if plan.right else .409)
-	art.box(x - .55, .87, za - .32, x - .1, .9, za + .32, Shaper.METAL, INK)
-	for z in [za - .17, za + .17]: art.tube(Vector3(x - .32, .9, z), Vector3(x - .32, .925, z), .11, .11, 16, Shaper.METAL, Color.GRAY, true)
-	art.lathe(Vector3(x - .32, .92, za - .17), [[.09, 0], [.17, .1]], 18, Shaper.METAL, INK)
 	var zs := z0 + (.45 if plan.right else .395)
 	_spot("灶台", Vector3(x - .92, 0, za), Vector3(x - .3, .9, za))
 	_spot("水池", Vector3(x - .92, 0, zs), Vector3(x - .3, .9, zs))
-	art.box(x - .52, .87, zs - .26, x - .12, .88, zs + .26, Shaper.CHROME, Color.GRAY)
-	art.path([Vector3(x - .08, .87, zs), Vector3(x - .08, 1.15, zs), Vector3(x - .28, 1.15, zs), Vector3(x - .28, 1.08, zs)], .016, 8, Shaper.CHROME, CREAM)
-	art.box(x - .5, 1.65, za - .36, x - .02, 1.9, za + .36, Shaper.METAL, Color("b8bcbe"))
-
-	_cooking(x, zs, za)
 	decor.stove = za-zs
-	decor.worktop = art.xf * Transform3D(Basis(Vector3.UP, -PI/2), Vector3(x,0,zs))
+	art.push(Transform3D(Basis(Vector3.UP, -PI/2), Vector3(x,0,zs)))
+	decor.worktop = art.xf
+	decor.big("灶台", Fine.kitchen.bind(z0 - zs, z1 - zs, za - zs, plan.level, wood, fabric, BRASS, za - zs < .76, plan.right == 1))
+	art.pop()
 	var burner := Shaper.quick()
 	burner.push(art.xf)
 	for i in 10:
-		var p := Vector3(x-.32+.104*cos(i*TAU/10),.926,za-.17+.104*sin(i*TAU/10))
-		burner.tube(p,p+Vector3.UP*.057,.018,.002,5,Shaper.GLOW,Color("439bff"))
+		var ray := Vector3(cos(i*TAU/10),0,sin(i*TAU/10))
+		var p := Vector3(x-.315,.897,za-.17)+ray*.046
+		burner.tube(p,p+ray*.03+Vector3.UP*.022,.009,.001,6,Shaper.GLOW,Color("439bff"))
 	flame = burner.build("灶火")
 	add_child(flame)
 	flame.hide()
@@ -656,30 +656,20 @@ func _bath(r: Vector2, z0: float, z1: float, own_wall: bool) -> void:
 		_door("卫生间门", Vector3(r.y + .06, 0, z0 + .88), PI / 2, .71, 2.02, 92).is_open = true
 	art.box(r.x, .004, z0, r.y, .012, z1, Shaper.FLOOR_TILE, Color("b9c4c6"))
 	art.box(r.x, 0, z1 - .05, r.y, HT, z1 - .04, Shaper.WALL_TILE, CREAM)
-	art.solid_box(r.x + .1, 0, z1 - .55, r.x + .65, .78, z1 - .08, Shaper.GLOSS, CREAM)
-	art.ell(Vector3(r.x + .37, .78, z1 - .33), Vector3(.2, .06, .16), 18, 6, Shaper.GLOSS, Color("91b8c5"))
-	art.box(r.x + .14, 1.15, z1 - .065, r.x + .6, 1.75, z1 - .055, Shaper.CHROME, Color("c9d6da"))
+	art.col(r.x + .1, 0, z1 - .55, r.x + .65, .78, z1 - .08)
+	art.at(r.x + .37, 0, z1, PI)
+	decor.big("洗手柜", Fine.vanity.bind(fabric.lightened(.34), wood, BRASS))
+	art.pop()
 	decor.bath = Vector3(r.x,0,z1)
 	decor.bath_width = r.y - r.x
-	art.at(r.x + .37, .78, z1 - .08)
-	art.path([Vector3.ZERO, Vector3(0, .22, 0), Vector3(0, .22, -.17), Vector3(0, .17, -.17)], .017, 8, Shaper.CHROME, CREAM)
-	art.box(-.26, .28, -.14, .26, .31, .04, Shaper.WOOD, wood)
-	for i in 3:
-		var dx := -.18 + i * .17
-		art.tube(Vector3(dx, .31, -.06), Vector3(dx, .42, -.06), .04, .036, 10, Shaper.GLOSS, [fabric, CREAM, BRASS][i], true)
-		art.tube(Vector3(dx, .42, -.06), Vector3(dx + .026, .52, -.06), .008, .01, 6, Shaper.PLAIN, INK)
-		art.box(dx + .016, .49, -.085, dx + .04, .53, -.06, Shaper.PLAIN, CREAM)
-	art.pop()
 	_spot("洗手", Vector3(r.x + .4, 0, z1 - .85), Vector3(r.x + .37, .8, z1 - .33))
 	# 马桶（平房和进城务工的是蹲坑加水桶）
 	var x := r.y - .42
 	if plan.level or block.flats():
-		art.solid_box(x - .2, 0, z1 - .3, x + .2, .8, z1 - .08, Shaper.GLOSS, CREAM)
-		art.tube(Vector3(x,.013,z1-.46),Vector3(x,.3,z1-.46),.145,.17,14,Shaper.GLOSS,CREAM,true)
-		art.ell(Vector3(x,.445,z1-.52),Vector3(.205,.032,.27),18,6,Shaper.GLOSS,Color.WHITE)
-		art.box(x-.21,.79,z1-.32,x+.21,.83,z1-.075,Shaper.GLOSS,Color.WHITE)
-		art.tube(Vector3(x,.83,z1-.19),Vector3(x,.84,z1-.19),.036,.036,10,Shaper.CHROME,INK,true)
-		art.ell(Vector3(x, .3, z1 - .52), Vector3(.2, .14, .26), 16, 8, Shaper.GLOSS, CREAM)
+		art.col(x - .2, 0, z1 - .3, x + .2, .8, z1 - .08)
+		art.at(x, 0, z1 - .045, PI)
+		decor.big("马桶", func(s: Shaper) -> void: Shapes.stamp(s, "马桶", Fine.toilet))
+		art.pop()
 	else:
 		art.box(x - .2, .01, z1 - .75, x + .2, .04, z1 - .2, Shaper.GLOSS, CREAM)
 		art.lathe(Vector3(x, 0, z1 - 1.05), [[.13, 0], [.16, .28]], 16, Shaper.METAL, Color("5a8fc0"))
@@ -720,46 +710,32 @@ func _study(r: Vector2, d: float) -> void:
 func _lounge(h: float, d: float) -> void:
 	# 沙发、地毯：小时候学走路就在这块地毯上，家人站在旁边
 	for side: float in [-1,1]:
-		if plan.level: Shapes.cushion(art,side*1.08-.115,.05,.27,side*1.08+.115,.60+.04*styles["沙发"],1.10,.07,Shaper.CLOTH,fabric)
-		else: Shapes.soft_box(art,side*1.07-.05,.34,.35,side*1.07+.05,.58+.04*styles["沙发"],.94,.02,Shaper.WOOD,wood)
+		if plan.level == 0: Shapes.soft_box(art,side*1.07-.05,.34,.35,side*1.07+.05,.58+.04*styles["沙发"],.94,.02,Shaper.WOOD,wood)
 	if plan.level == 0:
 		art.box(-.73,.463,.47,-.51,.467,.71,Shaper.CLOTH,fabric.lightened(.25))
 	if plan.level == 0:  # 长条木沙发，铺块垫子
-		art.solid_box(-1.1, .3, .32, 1.1, .4, .92, Shaper.WOOD, wood)
+		art.col(-1.1, .3, .32, 1.1, .4, .92)
+		Shapes.bevel(art, -1.1, .3, .32, 1.1, .4, .92, .012, Shaper.WOOD, wood)
 		for x: float in [-1.05, 0, 1.05]:
 			for z: float in [.36, .88]: art.box(x - .035, 0, z - .035, x + .035, .3, z + .035, Shaper.WOOD, wood)
 		nooks.append(Vector3(.45, 0, .6))
 		for i in 3: Shapes.cushion(art, -1.03 + i * .69, .4, .35, -.35 + i * .69, .475, .92, .03, Shaper.CLOTH, fabric, .012)
-		art.box(-1.1, .4, .26, 1.1, .9, .33, Shaper.VENEER, wood)
+		Shapes.bevel(art, -1.1, .4, .26, 1.1, .9, .33, .014, Shaper.VENEER, wood)
 	else:
 		art.col(-1.18, 0, .26, 1.18, .38, 1.09)
-		Shapes.soft_box(art, -1.0, .08, .28, 1.0, .37, 1.06, .02, Shaper.CLOTH, fabric.darkened(.14))
-		Shapes.cushion(art, -1.0, .3, .24, 1.0, .80 + .05 * styles["沙发"], .40, .06, Shaper.CLOTH, fabric.darkened(.06))
-		for x: float in [-1.08, 1.08]:
-			for z: float in [.36, .99]: art.tube(Vector3(x, 0, z), Vector3(x, .09, z), .018, .026, 8, Shaper.WOOD, wood.darkened(.3), true)
-		for i in 3:
-			var x := (i - 1) * .76
-			x *= .86
-			Shapes.cushion(art, x - .325, .35, .36, x + .325, .485, 1.11, .055, Shaper.CLOTH, fabric, .022)
-			Shapes.cushion(art, x-.325,.46,.33,x+.325,.87+.05*styles["沙发"],.52,.075,Shaper.CLOTH,fabric.lightened(.05))
-			for j in styles["沙发"]+1:
-				art.ell(Vector3(x+(j-styles["沙发"]*.5)*.19,.69,.519),Vector3(.019,.019,.008),8,4,Shaper.CLOTH,fabric.darkened(.2))
-		for x: float in [-.76, .76]:
-			art.push(Transform3D(Basis(Vector3.UP, -signf(x) * .35) * Basis(Vector3.RIGHT, -.32), Vector3(x, .665, .62)))
-			Shapes.cushion(art, -.19, -.18, -.055, .19, .18, .055, .05, Shaper.CLOTH, BRASS.lerp(CREAM, .3))
-			art.pop()
+		decor.big("沙发", Fine.sofa.bind(styles["沙发"], fabric, wood, BRASS.lerp(CREAM, .3)))
 	nooks.append(Vector3(-h + .28, 0, 1.25))   # 花几与电视柜之间的边茶几底下
 	for i in 2: _spot("沙发%d" % i, Vector3([-.4, .4][i], 0, 1.4), Vector3([-.4, .4][i], .9, 4), Vector3([-.52, .52][i], -.36, .74 if plan.level else .62))
 	art.box(-1.28, .004, 1.33, 1.28, .012, 3.3, Shaper.RUG, plan.color.lerp(Color("8a8274"), .35))
 	for z in [1.41, 3.18]: art.box(-1.27, .012, z, 1.27, .016, z + .035, Shaper.CLOTH, CREAM)
 	# 电视柜靠左墙；门边两张台子放爸妈干活的家什
 	art.col(-h+.07,0,1.45,-h+.4,.5,2.75)
-	for z in [1.46,1.88,2.32,2.74]: art.box(-h+.08,0,z-.01,-h+.4,.48,z+.01,Shaper.WOOD,wood)
-	for y in [.045,.46]: art.box(-h+.07,y,1.45,-h+.405,y+.04,2.75,Shaper.WOOD,wood)
-	art.box(-h+.07,.08,1.45,-h+.09,.46,2.75,Shaper.WOOD,wood)
 	var tv: float = [.28, .42, .62][plan.level]
-	if plan.level == 0: art.box(-h + .1, .5, 2.1 - tv, -h + .42, .5 + tv * 1.5, 2.1 + tv, Shaper.GLOSS, INK)
-	art.box(-h + (.42 if plan.level == 0 else .2), .56, 2.1 - tv * .93, -h + (.43 if plan.level == 0 else .25), .56 + tv * 1.25, 2.1 + tv * .93, Shaper.GLOSS, Color("172832"))
+	art.at(-h, 0, 2.1, PI / 2)
+	decor.big("电视柜", func(s: Shaper) -> void:
+		Fine.tv_stand(s, wood, BRASS)
+		Fine.television(s, tv, plan.level == 0))
+	art.pop()
 	_living_details(h, tv)
 	_spot("电视", Vector3(-h + 1, 0, 2.1), Vector3(-h + .3, .8, 2.1))
 	tv_glow = MeshInstance3D.new()
@@ -779,7 +755,8 @@ func _lounge(h: float, d: float) -> void:
 		_spot("台子%d" % i, Vector3(side * (h - .85), 0, d - .62), Vector3(side * (h - .3), .8, d - .62))
 		_spot("花%d" % i, Vector3(side * (h - .3), 0, 1.35), Vector3(side * (h - .3), .5, .62))
 		art.at(side * (h - .3), 0, d - .62, side * -PI / 2)
-		art.solid_box(-.5, 0, -.2, .5, .75, .22, Shaper.WOOD, wood)
+		art.col(-.5, 0, -.2, .5, .75, .22)
+		decor.big("台子%d" % i, func(s: Shaper) -> void: Shapes.stamp(s, "写字台%s" % [[wood, fabric]], Fine.desk.bind(wood, BRASS, fabric)))
 		_job(plan.jobs[i])
 		art.pop()
 		art.at(side * (h - .3), 0, .62)
@@ -790,17 +767,23 @@ func _lounge(h: float, d: float) -> void:
 func _personal(style: int) -> void:
 	match style:
 		0:
-			art.tube(Vector3.ZERO, Vector3.UP * .35, .1, .16, 14, Shaper.PAINT, Color("b0613f"), true)
+			Fine.turn(art, Vector3.ZERO, [[0, 0], [.105, 0], [.115, .015], [.15, .27], [.168, .275], [.17, .35], [.158, .352], [.15, .3], [0, .31]], 26, Shaper.PAINT, Color("b0613f"))
 			for i in 9: art.leaf(Vector3(0, .34, 0), Vector3(cos(i * 2.4) * .24, .45, sin(i * 2.4) * .24), .48, .1, Color("558443"), 0)
 		1:
 			art.tube(Vector3.ZERO, Vector3.UP * .48, .14, .19, 16, Shaper.WOOD, wood, true)
 			for x in [-.08, .08]: art.tube(Vector3(x, .48, 0), Vector3(x, .57, 0), .04, .05, 12, Shaper.GLOSS, CREAM, true)
 		2:
-			for i in 8: art.box(-.14, i * .05, -.1, .14, i * .05 + .047, .1, Shaper.PLAIN, BRASS if i % 2 else INK)
+			for i in 8:
+				art.at(.006 * (i * 3 % 5 - 2), i * .05, 0, .07 * (i * 2 % 5 - 2))
+				art.box(-.13, .005, -.095, .13, .042, .095, Shaper.PLAIN, Color("efe7d2"))
+				for y: float in [0, .041]: art.box(-.14, y, -.1, .14, y + .006, .1, Shaper.CLOTH, BRASS if i % 2 else INK)
+				Shapes.cushion(art, -.14, 0, .085, .14, .047, .102, .008, Shaper.CLOTH, BRASS if i % 2 else INK, 0.0, 2)
+				art.pop()
 		3:
+			Shapes.bevel(art, -.15, .02, -.17, .15, .63, .155, .005, Shaper.PAINT, CREAM)
 			for i in 3:
-				art.box(-.14, i * .21, -.17, .14, i * .21 + .2, .17, Shaper.PAINT, CREAM)
-				art.box(-.04, i * .21 + .09, .17, .04, i * .21 + .11, .18, Shaper.METAL, INK)
+				Fine.front(art, -.145, .03 + i * .2, .145, .226 + i * .2, .155, .016, Shaper.PAINT, CREAM, .03, .004)
+				Fine.pull(art, Vector3(-.045, .13 + i * .2, .171), Vector3(.045, .13 + i * .2, .171), Fine.STEEL, .02, .0045)
 
 ## 职业：台子上摆着吃饭的家什
 func _job(job: String) -> void:
@@ -855,10 +838,7 @@ func _job(job: String) -> void:
 		for i in 3: art.tube(Vector3(-.25 + i * .14, y, 0), Vector3(-.25 + i * .14, y + .17, 0), .04, .035, 14, Shaper.GLOSS, [Color("f0d0d8"), Color("cfe6f0"), CREAM][i], true)
 		art.ell(Vector3(.28, y + .1, 0), Vector3(.1, .1, .1), 14, 8, Shaper.WOOL, Color("d8a878"))
 	else:  # 坐办公室的：电脑
-		art.box(-.28, y + .08, -.14, .28, y + .43, -.11, Shaper.METAL, INK)
-		art.box(-.26, y + .1, -.11, .26, y + .41, -.105, Shaper.SCREEN, Color("71acbb"))
-		art.box(-.04, y, -.15, .04, y + .1, -.1, Shaper.METAL, INK)
-		art.box(-.22, y, 0, .22, y + .02, .14, Shaper.PLAIN, INK)
+		Shapes.stamp(art, "电脑%s" % y, Fine.computer.bind(y))
 
 # ───────── 性子和出身留下的痕迹 ─────────
 func _extras(h: float, d: float) -> void:
@@ -880,7 +860,10 @@ func _extras(h: float, d: float) -> void:
 				art.box(x-.017,0,z-.017,x+.017,.42,z+.017,Shaper.WOOD,wood)
 		art.col(h - .42, 0, d - 1.72, h - .1, .6, d - 1.4)
 	if not 3 in t:  # 不那么利索的家：门口堆鞋和纸箱
-		for i in 5: art.ell(Vector3(-h + .2 + i % 3 * .2, .05, d - 1.32 - i / 3 * .3), Vector3(.05, .05, .12), 10, 5, Shaper.CLOTH, [INK, fabric, BRASS][i % 3])
+		for i in 6:
+			art.at(-h + .16 + i / 2 * .22 + i % 2 * .1, 0, d - 1.32 - i / 2 % 2 * .12, .12 * (i % 3 - 1) + PI)
+			Fine.slipper(art, [INK, fabric, BRASS][i / 2])
+			art.pop()
 	# 入户的挂历、福字
 	art.decal(Vector3(h - .065, 1.55, d - 1.55), .4, .52, Shaper.AT.calendar, "w")
 	match plan.kind:
@@ -909,14 +892,13 @@ func _extras(h: float, d: float) -> void:
 			art.decal(Vector3(h - .065, 1.7, 1.68), 1.1, .5, Shaper.AT.plaque, "w")
 			for i in 2:
 				var foot := Vector3(h - .22, 0, 1.6 + i * .24)
-				art.lathe(foot, [[0, 0], [.078, 0], [.08, .02], [.08, .22], [.072, .25]], 18, Shaper.GLOSS, Color("a53a34"))
-				art.lathe(foot, [[.074, .25], [.066, .29], [.036, .325], [.034, .345]], 18, Shaper.CHROME, Color("c9ccce"))
-				art.tube(foot + Vector3.UP * .335, foot + Vector3.UP * .385, .038, .032, 14, Shaper.CHROME, Color("c9ccce"), true)
-				art.path([foot + Vector3(0, .24, .078), foot + Vector3(0, .25, .13), foot + Vector3(0, .12, .13), foot + Vector3(0, .1, .078)], .009, 8, Shaper.GLOSS, INK)
+				art.push(Transform3D(Basis.IDENTITY, foot))
+				Shapes.stamp(art, "暖壶", Fine.thermos.bind(Color("a53a34")))
+				art.pop()
 		"专业技术":
 			art.solid_box(h - .33, 0, 1.25, h - .07, 2.0, 2.3, Shaper.WOOD, wood)
 			art.push(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(h - .35, 0, 0)))
-			_books(1.29, 2.26, 0)
+			_books(1.29, 2.26, 0, 1.0)
 			art.pop()
 		"老板":  # 吊灯、鱼缸、酒柜
 			for i in 8:
@@ -1052,20 +1034,12 @@ func _nursery(s: Shaper, cx: float) -> void:
 func _living_details(h: float, tv: float) -> void:
 	# 电视墙局部坐标，沿墙横向是 X，朝客厅是 +Z。
 	art.at(-h, 0, 2.1, PI / 2)
-	for i in 3:
-		if i == 1: continue
-		var x := (i - 1) * .426
-		art.box(x - .205, .07, .4, x + .205, .445, .42, Shaper.VENEER, wood.lightened(.1))
-		art.box(x - .07, .35, .42, x + .07, .37, .44, Shaper.METAL, BRASS)
-	if plan.level:
-		art.box(-tv, .54, .18, tv, .58 + tv * 1.25, .246, Shaper.GLOSS, INK)
-		for side: float in [-1, 1]:
-			var x := side * tv * .68
-			art.box(x - .02, .5, .12, x + .02, .56, .35, Shaper.METAL, INK)
 	# 挂钟、刻度和指针
 	var center := Vector3(0, 1.95, .101)
-	art.tube(center - Vector3.BACK * .04, center, .24, .24, 32, Shaper.WOOD, wood, true)
-	art.tube(center, center + Vector3.BACK * .01, .215, .215, 32, Shaper.PLAIN, CREAM, true)
+	Fine.turn_z(art, center, [[.232, -.038], [.24, -.03], [.241, .008], [.234, .022], [.222, .024], [.214, .016], [.212, .008]], 48, Shaper.WOOD, wood)
+	Fine.turn_z(art, center, [[.216, .01], [0, .0101]], 48, Shaper.PLAIN, CREAM)
+	Fine.turn_z(art, center, [[.013, .05], [.012, .056], [0, .058]], 14, Shaper.CHROME, BRASS)
+	for i in 60: if i % 5: art.box(center.x + sin(i * PI / 30) * .195 - .0015, center.y + cos(i * PI / 30) * .195 - .0015, center.z + .01, center.x + sin(i * PI / 30) * .195 + .0015, center.y + cos(i * PI / 30) * .195 + .0015, center.z + .0115, Shaper.PLAIN, INK, {ny = null, py = null, px = null, nx = null, nz = null})
 	for i in 12:
 		var direction := Vector3(sin(i * PI / 6), cos(i * PI / 6), 0)
 		var p := center + Vector3.BACK * .013
@@ -1085,36 +1059,6 @@ func _living_details(h: float, tv: float) -> void:
 	# 窗帘上方的木饰带和踢脚线
 	if block.window(0,plan.home.floor-1)[3] - Place.GROUND - (plan.home.floor-1)*block.fh < 2.39:
 		art.box(-h + .06, 2.48, .01, h - .06, 2.56, .17, Shaper.WOOD, wood)
-	for x in [-h + .06, h - .086]:
-		art.box(x, 0, 0, x + .026, .105, 2.37, Shaper.WOOD, wood)
-
-func _cooking(x: float, sink: float, stove: float) -> void:
-	# 吊柜、碗架和油烟机
-	art.at(x, 0, sink)
-	if stove-sink<.76: art.push(Transform3D(Basis.from_scale(Vector3(1,1,.68)),Vector3.ZERO))
-	art.box(-.34, 1.5, -.39, -.025, 2.26, .39, Shaper.WOOD, wood)
-	for z in [-.37, .01]:
-		art.box(-.364, 1.52, z, -.34, 2.24, z + .36, Shaper.PAINT, CREAM)
-		art.box(-.39, 1.58, z + .14, -.364, 1.61, z + .22, Shaper.METAL, BRASS)
-	art.box(-.24, 1.25, -.35, -.02, 1.28, .35, Shaper.WOOD, wood)
-	for i in 3:
-		var z := -.22 + i * .22
-		art.lathe(Vector3(-.14, 1.28, z), [[.045, 0], [.08, .07], [.072, .07], [.04, .016], [0, .016]], 14, Shaper.GLOSS, [CREAM, fabric, CREAM][i])
-	if stove-sink<.76: art.pop()
-	art.pop()
-	art.at(x, 0, stove)
-	art.box(-.29, 1.9, -.18, -.02, 2.61, .18, Shaper.METAL, Color("979fa3"))
-	art.box(-.515, 1.68, -.34, -.5, 1.78, .34, Shaper.GLOSS, INK)
-	for i in 4:
-		art.box(-.52, 1.71, .05 + i * .06, -.515, 1.74, .082 + i * .06, Shaper.PLAIN, CREAM)
-	art.tube(Vector3(-.45, .98, -.17), Vector3(-.61, 1.04, -.17), .014, .024, 8, Shaper.WOOD, wood, true)
-	art.lathe(Vector3(-.32, .925, .17), [[.11, 0], [.123, .014], [.123, .148], [.13, .16], [0, .182]], 18, Shaper.METAL, Color("a6adaf"))
-	art.tube(Vector3(-.32, 1.1, .17), Vector3(-.32, 1.14, .17), .026, .034, 10, Shaper.PLAIN, INK, true)
-	for i in 3:
-		var p := Vector3(-.12, .87, .39 - i * .13)
-		art.tube(p, p + Vector3.UP * .155, .049, .049, 12, Shaper.GLOSS, [fabric, CREAM, BRASS][i], true)
-		art.tube(p + Vector3.UP * .155, p + Vector3.UP * .18, .051, .051, 12, Shaper.WOOD, wood, true)
-	art.pop()
 
 # 按游戏内分钟走针，睡醒和快进时也能直接对时。
 func _process(_dt: float) -> void:
@@ -1164,6 +1108,7 @@ func _wardrobe(a: float, b: float) -> void:
 	var w := (b-a)/3
 	art.col(a,0,ZB-.62,b,top,ZB-.08)
 	art.box(a,0,ZB-.12,b,top,ZB-.08,Shaper.VENEER,wood)
+	Shapes.bevel(art,a-.0,top-.035,ZB-.655,b+.012,top,ZB-.08,.008,Shaper.WOOD,wood.darkened(.08))
 	for y in [0,.48,1.23,top-.05]:
 		art.box(a,y,ZB-.61,b,y+.05,ZB-.1,Shaper.WOOD,wood)
 	for i in 4:
@@ -1172,11 +1117,13 @@ func _wardrobe(a: float, b: float) -> void:
 	for i in 3:
 		var panel := Shaper.quick()
 		var tint := CREAM if plan.level == 2 else wood.lightened(.13)
-		Shapes.soft_box(panel,.006,.055,-.035,w-.006,top-.04,0,.008,Shaper.VENEER,tint)
-		for j in styles["柜子"]+1:
-			var h: float = (top-.2)/(styles["柜子"]+1)
-			panel.box(.054,.12+j*h,-.043,w-.054,.12+(j+1)*h-.045,-.035,Shaper.WOOD,tint.darkened(.055))
-		panel.box(w-.085,.89,-.077,w-.055,1.15,-.04,Shaper.METAL,BRASS)
+		panel.push(Transform3D(Basis(Vector3.UP,PI),Vector3(w,0,0)))   # 门面朝 -z，转过来画
+		var tiers: int = styles["柜子"]+1
+		for j in tiers:
+			var h: float = (top-.1)/tiers
+			Fine.front(panel,.004,.055+j*h,w-.004,.055+(j+1)*h-(.004 if j<tiers-1 else 0.0),0,.03,Shaper.VENEER,tint,.055,.008)
+		Fine.pull(panel,Vector3(.05,.89,.03),Vector3(.05,1.13,.03),BRASS,.03,.007)
+		panel.pop()
 		var pos := Vector3(a+i*w,0,ZB-.615)
 		if i == 2:
 			_moving("衣柜门",panel,Transform3D(Basis.IDENTITY,pos),Vector3(w/2,top/2,-.04),Vector3(w-.01,top,.09),1.35)
@@ -1196,12 +1143,20 @@ func _fridge(height: float, enamel: Color) -> void:
 		art.box(-.28,y,.07,.28,y+.035,.59,Shaper.PAINT,CREAM)
 	for i in 3:
 		Shapes.bottle(art,-.14+i*.13,.945,.38,.05,.26,[CREAM,BRASS,fabric][i],INK,CREAM)
-	art.box(-.305,.04,.6,.305,.575,.638,Shaper.GLOSS,enamel)
-	art.box(-.265,.13,.63,-.235,.42,.664,Shaper.METAL,INK)
+	art.push(Transform3D(Basis.IDENTITY,Vector3(.305,0,.6)))
+	Fine.fridge_door(art,.61,.05,.58,enamel)
+	Fine.pull(art,Vector3(-.56,.24,.046),Vector3(-.56,.5,.046),Fine.STEEL,.034,.009)
+	art.pop()
+	for i in 7: art.box(-.2,.008+i*.005,.585,.2,.0105+i*.005,.59,Shaper.PLAIN,INK)
+	for x in [-.27,.23]: art.box(x,0,.5,x+.04,.03,.56,Shaper.PLAIN,INK)
 	var panel := Shaper.quick()
-	Shapes.soft_box(panel,-.61,.59,0,0,height,.042,.009,Shaper.GLOSS,enamel)
-	panel.box(-.57,.68,.042,-.54,.97,.074,Shaper.METAL,INK)
-	panel.box(-.28,1.02,.042,-.093,1.26,.046,Shaper.PLAIN,CREAM)
+	Fine.fridge_door(panel,.61,.59,height,enamel)
+	Fine.pull(panel,Vector3(-.56,.68,.046),Vector3(-.56,1.0,.046),Fine.STEEL,.034,.009)
+	for y in [.72,1.0]:      # 门里头的搁架
+		panel.box(-.54,y,-.075,-.07,y+.008,-.01,Shaper.GLOSS,CREAM)
+		panel.box(-.54,y,-.08,-.07,y+.06,-.074,Shaper.GLOSS,Color("d5e2e6"))
+	panel.box(-.35,height-.12,.045,-.26,height-.1,.0472,Shaper.CHROME,Fine.STEEL)
+	panel.box(-.28,1.02,.042,-.093,1.26,.047,Shaper.PLAIN,CREAM)
 	for i in 4:
 		panel.box(-.255,1.06+i*.04,.046,-.125-i*.015,1.068+i*.04,.048,Shaper.PLAIN,fabric)
 	panel.ell(Vector3(-.185,1.25,.055),Vector3(.032,.032,.012),10,6,Shaper.GLOSS,Color("cd553d"))
@@ -1217,7 +1172,7 @@ func _curtains(a: float, b: float, low: float, high: float, z: float) -> void:
 		Shapes.drape(cloth,0,width,bottom,high+.04,.012,9,.026,tint)
 		for k in styles["窗帘"]+1:   # 下摆的织带
 			var y: float = bottom+.07+.055*k
-			Shapes.drape(cloth,0,width,y,y+.02,.015,9,.026,CREAM)
+			Shapes.drape(cloth,0,width,y,y+.02,.0145,9,.026*lerpf(1,.62,(y-bottom)/(high+.04-bottom)),CREAM)
 		var panel := cloth.build("帘布")
 		panel.visibility_range_end = 30
 		add_child(panel)
@@ -1242,8 +1197,8 @@ func _curtains(a: float, b: float, low: float, high: float, z: float) -> void:
 func _fit_controls() -> void:
 	var h: float = block.h
 	var drawer := Shaper.quick()
-	drawer.box(-.207,.072,0,.207,.45,.024,Shaper.VENEER,wood.lightened(.1))
-	drawer.box(-.07,.35,.024,.07,.37,.06,Shaper.METAL,BRASS)
+	Fine.front(drawer,-.207,.096,.207,.464,-.002,.02,Shaper.VENEER,wood.lightened(.1),.034,.005)
+	Fine.pull(drawer,Vector3(-.055,.39,.018),Vector3(.055,.39,.018),BRASS,.024)
 	drawer.box(-.2,.09,-.28,.2,.11,0,Shaper.WOOD,wood)
 	for x in [-.2,.18]: drawer.box(x,.1,-.28,x+.02,.32,0,Shaper.WOOD,wood)
 	drawer.box(-.2,.1,-.28,.2,.32,-.26,Shaper.WOOD,wood)
@@ -1264,7 +1219,7 @@ func _fit_controls() -> void:
 	var stream := water.build("流水")
 	var valve := Switch.new()
 	valve.add_child(stream)
-	valve.setup(self,"水龙头",Transform3D(Basis.IDENTITY,decor.bath+Vector3(.37,.95,-.25)),Vector3(0,.02,.075),Vector3(.18,.22,.23),func(t):
+	valve.setup(self,"水龙头",Transform3D(Basis.IDENTITY,decor.bath+Vector3(.37,.93,-.25)),Vector3(0,.04,.075),Vector3(.18,.22,.23),func(t):
 		stream.visible = t>.01
-		stream.scale.y = maxf(.001,t*.52))
+		stream.scale.y = maxf(.001,t*.88))
 	valve.set_open(false,true)

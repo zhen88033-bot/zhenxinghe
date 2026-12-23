@@ -10,8 +10,9 @@ const Trees := preload("res://脚本/树木.gd")
 const Props := preload("res://脚本/街边造型.gd")
 const Signs := preload("res://脚本/招牌.gd")
 const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
-	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"侧挂·竖牌":120.0,"侧挂·圆牌":120.0,"侧挂·幌子":120.0,"侧挂·灯笼串":120.0}  # 小零件画到多远
-const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚"]  # 太细或太高，影子看不出来，不投
+	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"侧挂·竖牌":120.0,"侧挂·圆牌":120.0,"侧挂·幌子":120.0,"侧挂·灯笼串":120.0,
+	"空调位":130.0,"燃气横管":110.0,"燃气立管":100.0,"燃气支管":60.0,"避雷带":110.0,"卫星锅":150.0,"机房门":150.0,"开启扇":150.0,"树池":70.0,"道旗":140.0}  # 小零件画到多远
+const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚","窗现简","燃气横管","燃气立管","燃气支管","避雷带","散水","树池","开启扇"]  # 太细或太高，影子看不出来，不投
 const NAMES := ["兰州拉面","水果超市","烟酒茶行","五金建材","美发沙龙","手机维修","羊杂碎","文具图书","洗衣干洗","眼镜配镜","奶茶甜品","粮油副食",
 	"五谷杂粮","鲜花礼品","牛肉面馆","茶叶专卖","童装童鞋","打印复印","莜面大王","家常炒菜","窗帘布艺","宠物用品","早餐包子","熟食凉菜"]
 ## 店铺跟着街对面、隔壁的配套走：学校边上卖文具，医院边上卖药和果篮，菜市场边上卖粮油
@@ -42,7 +43,8 @@ var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden
 func warm() -> void:
 	interiors.warm()
 	interiors.arrays = _mass().surface_get_arrays(0)
-	var keys := signs.names()+SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔"]
+	var keys := signs.names()+SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔",
+		"窗现代","窗现简","飘窗","阳台现代","散水","壁柱","柱头","遮阳板","擦窗机"]
 	for i in Parts.SHOPFRONTS: keys.append_array(["铺面%d" % i,"开铺%d" % i])
 	for key: String in keys: meshes[key] = _model(key)
 	for name: String in Signs.FONTS: Signs.font(name).get_string_size("店")  # 头一次用系统字体要现找现读
@@ -215,7 +217,7 @@ func mass_mesh(keep: Callable) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := [[Vector3.BACK,Vector3.RIGHT],[Vector3.FORWARD,Vector3.LEFT],[Vector3.RIGHT,Vector3.FORWARD],[Vector3.LEFT,Vector3.BACK],[Vector3.UP,Vector3.RIGHT],[Vector3.DOWN,Vector3.RIGHT]]
-	for q in [[0,1],[1,4],[2,12],[3,3],[4,4],[5,4],[6,2],[7,1]]:
+	for q in [[0,1],[1,4],[2,12],[3,3],[4,4],[5,4],[6,2],[7,1],[8,12]]:
 		for n in q[1]:
 			if not keep.call(q[0],n): continue
 			for f in faces.size():
@@ -278,9 +280,12 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 			"路灯":
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
 				batches.get_or_add("灯座",[]).append(t)
+				if absi(hash(item[1].origin.snapped(Vector3.ONE*0.1)))%2: _part(batches,t.orthonormalized(),"道旗",Vector3.ZERO)
 				if solid: Props.block(root,"路灯",t)
 			"树":
 				if solid: Trees.plant(root,t)
+				var pit: Array = city.travel.curb(item[1].origin) if city is City and city.travel else []
+				if pit: _part(batches,Transform3D(Basis(Vector3.UP,pit[1]),Vector3(t.origin.x,pit[0],t.origin.z)),"树池",Vector3.ZERO)
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])
@@ -324,7 +329,19 @@ func _lamp() -> Mesh:
 	for h in [0.21,0.82,1.03,8.62]:
 		s.tube(Vector3.UP*h,Vector3.UP*(h+0.055),0.19 if h<1 else 0.125,0.19 if h<1 else 0.125,10,Shaper.METAL,Shaper.C.alu,true)
 	s.tube(Vector3.UP*8.14,Vector3(0,9.46,-1.8),0.043,0.035,6,Shaper.METAL,dark)
-	s.box(-0.26,9.51,-3.13,0.26,9.61,-1.97,Shaper.METAL,dark)
+	# 灯头：弧面壳、散热片、底下一块出光板；靠人行道一侧还有一盏矮的
+	s.box(-0.2,9.5,-3.05,0.2,9.58,-1.97,Shaper.GLOSS,dark)
+	s.box(-0.26,9.56,-3.13,0.26,9.62,-2.05,Shaper.GLOSS,dark)
+	for i in 5: s.box(-0.2,9.62,-2.95+i*0.17,0.2,9.67,-2.91+i*0.17,Shaper.METAL,dark)
+	s.box(-0.16,9.485,-2.98,0.16,9.5,-2.3,Shaper.GLOSS,Color("f4ecd2"))
+	s.tube(Vector3(0,5.6,0),Vector3(0,5.95,0.95),0.03,0.025,6,Shaper.METAL,dark)
+	s.box(-0.14,5.9,0.8,0.14,5.97,1.35,Shaper.GLOSS,dark)
+	s.box(-0.1,5.888,0.86,0.1,5.9,1.3,Shaper.GLOSS,Color("f4ecd2"))
+	s.box(-0.1,0.45,-0.18,0.1,0.8,-0.14,Shaper.METAL,Color("4a5b6b"))   # 检修门
+	for h: float in [0.5,0.75]: s.tube(Vector3(0.07,h,-0.18),Vector3(0.07,h,-0.19),0.012,0.012,6,Shaper.CHROME,Shaper.C.alu,true)
+	for i in 4:  # 底座螺栓
+		var bolt := Vector3(0.23,0,0).rotated(Vector3.UP,PI/4+i*PI/2)
+		s.tube(bolt+Vector3.UP*0.15,bolt+Vector3.UP*0.19,0.022,0.022,6,Shaper.METAL,Shaper.C.steel,true)
 	return s.mesh()
 
 func _part(groups: Dictionary,t: Transform3D,key: String,p: Vector3,size := Vector3.ONE) -> void:
@@ -361,17 +378,28 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 	if kind==0 and t.origin.y<1 and Folk.home_kind(size): doors = Folk.units(size,data.b)
 	var hall := []
 	if kind==2 and t.origin.y<1 and root and _crowned(spot): hall = Folk.lobby(size)
+	var modern := kind==0 and size.y>25 and seed_id%3!=0   # 高层三分之二是细框、飘窗、空调机位，其余照旧是欧式窗套
+	var turn := floori(data.b*7)
 	for side in 4:
 		var width := size.x if side%2==0 else size.z
 		var depth := size.z if side%2==0 else size.x
 		var basis := t.basis.orthonormalized().rotated(Vector3.UP,side*PI/2)
 		var face := Transform3D(basis,t.origin+basis.z*depth*0.5)
-		var cols := maxi(1,floori(width/pitch))
+		var cols := maxi(1,floori(width/pitch+0.001))
 		var w := width/cols
 		if kind==1:
 			_part(groups,face,"金属",Vector3(0,size.y+1.5,-0.1),Vector3(width+0.1,0.12,0.36))
+			# 三种幕墙：0 竖向明框 1 每层横遮阳板 2 三格两层一个深框。楼房.gdshader 里远处画的线照这个来
+			var style := floori(data.b*97)%3
 			for i in cols+1:
-				_part(groups,face,"金属" if i%3 else "金属亮",Vector3(i*w-width/2,size.y/2,0.06),Vector3(0.07 if i%3 else 0.16,size.y,0.12 if i%3 else 0.46))
+				var major := (cols-i if side in [1,2] else i)%3==0
+				if major and style==0: _part(groups,face,"金属亮",Vector3(i*w-width/2,size.y/2,0.06),Vector3(0.16,size.y,0.46))
+				elif major and style==2: _part(groups,face,"金属亮",Vector3(i*w-width/2,size.y/2,0.2),Vector3(0.42,size.y,0.56))
+				else: _part(groups,face,"金属",Vector3(i*w-width/2,size.y/2,0.06),Vector3(0.07,size.y,0.12))
+			if style==1: for i in range(1,floors): _part(groups,face,"遮阳板",Vector3(0,i*fh,0),Vector3(width+0.5,1,1))
+			if style==2: for i in range(0,floors,2): _part(groups,face,"金属亮",Vector3(0,i*fh+0.2,0.19),Vector3(width,0.4,0.52))
+			for i in cols: for f in mini(floors,16): if _dice(seed_id+side*53+i,f+700)<0.035: _fit(groups,face,"开启扇",Vector3((i+0.5)*w-width/2,f*fh,0),w,fh)
+			if side==0: _part(groups,face,"擦窗机",Vector3(width*0.2,size.y,-0.6))
 			for i in floors:  # 层间板上下两道扣盖，中间让给着色器里的彩釉玻璃
 				_part(groups,face,"金属",Vector3(0,(i+0.985)*fh,0.05),Vector3(width,0.09,0.12))
 				_part(groups,face,"金属",Vector3(0,(i+0.24)*fh,0.04),Vector3(width,0.06,0.09))
@@ -386,7 +414,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 				for i in floors: _part(groups,face,"转角石左" if x<0 else "转角石右",Vector3(x,i*fh,0),Vector3(1,fh/2.9,1))
 			_part(groups,face,"檐口",Vector3(0,fh*0.99,0),Vector3(width+0.3,0.36,0.9))
 		if kind==0 and size.y>25:  # 高层：石材裙房的壁柱、收头线脚，顶上两层再压一道
-			for i in cols+1: if i%3==0 or i==cols: _part(groups,face,"石柱脚",Vector3(clampf(i*w-width/2,-width/2+0.28,width/2-0.28),0,0),Vector3(1,fh*3,1))
+			for i in cols+1: if (i%3==0 or i==cols) and not (modern and side%2==0 and i>0 and i<cols): _part(groups,face,"石柱脚",Vector3(clampf(i*w-width/2,-width/2+0.28,width/2-0.28),0,0),Vector3(1,fh*3,1))
 			_part(groups,face,"檐口",Vector3(0,fh*3+0.1,0),Vector3(width+0.5,0.62,1.2))
 			_part(groups,face,"压顶",Vector3(0,(floors-2)*fh,0.06),Vector3(width+0.4,0.22,0.4))
 		if kind==2:
@@ -400,12 +428,25 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 				var city := root.get_parent() as City
 				if city:
 					for b in Folk.around(city,spot,2.0,"towers"): _word(root,face,Folk.tower_name(city,b),Vector3(0,fh*0.825,0.33),0.0125,140,Color("ffe9b8"))
+			for i in range(1,cols):  # 楼上开间之间的扁柱和柱头
+				_part(groups,face,"壁柱",Vector3(i*w-width/2,fh+0.12,0),Vector3(1,size.y-fh-0.9,1))
+				_part(groups,face,"柱头",Vector3(i*w-width/2,size.y-0.92,0))
 		elif side%2==0:
 			for x: float in [-width/2+0.18,width/2-0.18]:
 				_part(groups,face,"水管",Vector3(x,0.1,0),Vector3(1,size.y-0.6,1))
 				for i in mini(floors,9): _part(groups,face,"管箍",Vector3(x,(i+0.6)*fh,0))
+		for i in floori(width/4.0): _part(groups,face,"避雷带",Vector3((i+0.5)*width/floori(width/4.0)-width/2,size.y,0),Vector3(width/floori(width/4.0)/4.0,1,1))
+		if kind in [0,6] and t.origin.y<1:
+			_part(groups,face,"散水",Vector3.ZERO,Vector3(width+(2.3 if side%2==0 else 0.0),1,1))
+		if kind==0 and side==2 and size.y<=25 and t.origin.y<1:  # 老小区后加的燃气管：二楼窗台下一根横管，隔一个开间上一根立管
+			_part(groups,face,"燃气横管",Vector3(0,fh+0.24,0),Vector3(width-0.8,1,1))
+			for i in range(1,cols):
+				if posmod(cols-1-i+turn,3)==0 or i%2==0: continue  # 让开封阳台
+				var x := i*w-width/2+0.28
+				_part(groups,face,"燃气立管",Vector3(x,fh+0.24,0),Vector3(1,(floors-1)*fh-0.9,1))
+				for f in range(1,floors): _part(groups,face,"燃气支管",Vector3(x,(f+0.18)*fh+0.1,0))
 		for i in floors:
-			if kind==0 and i==1: continue
+			if kind==0 and i==1 or modern: continue
 			if not clinic and (i==1 or i==floors-1): _part(groups,face,"腰线",Vector3(0,i*fh,0),Vector3(width+0.28,0.21,0.28))
 		for i in cols:
 			var x := (i+0.5)*w-width/2
@@ -423,7 +464,7 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 					if plain: _fit(groups,face,"大窗",Vector3(x,y+fh*0.62,0),w*0.94,fh*0.56)
 					elif f==0 or floors<3: _fit(groups,face,"底层大窗",Vector3(x,y+fh*0.62,0),w*0.94,fh*0.56)
 					else:
-						_fit(groups,face,"阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
+						_fit(groups,face,"阳台现代" if modern else "阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
 						if luck<0.16 and f<8: _part(groups,face,"晾衣",Vector3(x,y+0.86,Parts.BAY+0.05))
 					continue
 				if kind==0 and side==2 and f==0 and not plain and index in doors:
@@ -436,6 +477,13 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 					continue
 				if clinic:
 					_fit(groups,face,"带窗",at,w,fh)
+					continue
+				if modern:
+					# 挨着阳台的一列做飘窗，机位跟着窗一层层对齐
+					if f>0 and not plain and posmod(index+turn,3)==1: _fit(groups,face,"飘窗",at,w*0.6,fh*0.52)
+					else: _fit(groups,face,"窗现代" if f<8 else "窗现简",at,w*0.6,fh*0.52)
+					if f>0: _part(groups,face,"空调位",Vector3(x+w*0.44,y+fh*0.24,0))
+					elif not plain and luck<0.6: _fit(groups,face,"防盗网",at,w*0.6,fh*0.52)
 					continue
 				_fit(groups,face,"窗" if f<8 else "窗简",at,w*0.6,fh*0.52)
 				if kind==0 and f<9 and f<floors-1 and luck>0.3 and luck<0.42: _fit(groups,face,"遮雨棚",at,w*0.6,fh*0.52)
@@ -627,6 +675,11 @@ func _roof(groups: Dictionary,t: Transform3D,size: Vector3,kind: int,floors: int
 	if kind==0 and floors<=8:  # 朝南一排排太阳能热水器
 		for i in floori(size.x/3.2):
 			if _dice(seed_id,i+300)<0.4: _part(groups,top,"太阳能",Vector3(i*3.2-size.x/2+2,0,size.z*0.32))
+	if kind==0 and size.y<40:  # 楼梯间的位置和 楼房.gdshader 的 massing() 第 3 种部件一样
+		for n in (1 if size.x<20 else 3):
+			var x := 0.0 if size.x<20 else (n-1)*size.x*0.33
+			_part(groups,top,"机房门",Vector3(x,0,-size.z*0.12+minf(5.0,size.z*0.6)/2))
+			if _dice(seed_id,n+340)<0.6: _part(groups,top,"卫星锅",Vector3(x+2.6,0,size.z*0.1))
 	for i in floori(size.x/6.8):
 		_part(groups,top,"通风帽",Vector3(i*6.8-size.x/2+3.2,0,-size.z*0.42))
 	if kind==2 and size.x>24:
@@ -638,7 +691,7 @@ func _cottage(groups: Dictionary,t: Transform3D) -> void:
 	var base := t.orthonormalized()
 	_part(groups,base,"屋脊",Vector3(0,size.y+0.02,0),Vector3(size.x+0.1,1,1))
 	_part(groups,base,"烟囱",Vector3(size.x*0.3,size.y*0.9,-size.z*0.14))
-	var cols := maxi(1,floori(size.x/3.4))
+	var cols := maxi(1,floori(size.x/3.4+0.001))
 	var w := size.x/cols
 	for side in 2:
 		var face := base*Transform3D(Basis(Vector3.UP,side*PI),Vector3.ZERO)

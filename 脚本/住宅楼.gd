@@ -5,6 +5,7 @@ const Place := preload("res://脚本/落户.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const Near := preload("res://脚本/市区近景.gd")
 const Shapes := preload("res://工具/家居造型.gd")
+const Fine := preload("res://工具/家居精模.gd")
 const FONT := preload("res://资源/字体.tres")
 const G := Place.GROUND
 const T := 0.2          # 外墙厚
@@ -48,7 +49,7 @@ func measure(info: Dictionary, box: Array, data: Color) -> void:
 	e = float(info.home.front)
 	width = box[0] * 2
 	tall = box[2]
-	var cols := maxi(1, floori(width / Place.BAY))
+	var cols := maxi(1, floori(width / Place.BAY + .001))
 	cw = width / cols
 	h = cw * 0.5
 	xc = (info.home.col + 0.5) * cw - box[0]
@@ -321,7 +322,7 @@ func _core() -> void:
 			# 半层平台那扇毛玻璃窗透进来的天光
 			light.window(Vector3((px + X) / 2, y + fh / 2 + 1.75, deep - 0.25), Vector3(0, -0.35, -1), 5.5, 1.5)
 		if high():
-			_label(node, "消火栓", Vector3(X + 0.47, 1.49, zl + LOBBY - 0.052), PI, 0.13, Color("f1ece2"), 16)
+			_label(node, "消火栓", Vector3(X + 0.47, 1.49, zl + LOBBY - 0.078), PI, 0.13, Color("f1ece2"), 16)
 			for k: float in [-1, 1]: _label(node, "安全出口", Vector3((px + X) / 2, (fh - 0.2) - 0.13, zs - 0.08 + 0.024 * k), 0.0 if k > 0 else PI, 0.085, Color("f4fff6"), 18)
 		# 小广告
 		_label(node, ["疏通下水", "开锁换锁", "专修暖气"][n % 3], Vector3(-X + 0.014, 1.42 + n % 2 * 0.13, zl + 1.62), PI / 2, 0.075, Color("2b3a5e"), 9)
@@ -502,7 +503,10 @@ func _meters(s: Shaper) -> void:
 	s.box(0.16, 1.34, z + 0.10, 0.62, 1.92, z + 0.108, Shaper.GLOSS, Shaper.dim(grey, 1.12))
 	for i in 3:
 		var x := 0.20 + i * 0.135
+		Fine.front(s, x - 0.006, 1.594, x + 0.116, 1.826, z + 0.106, 0.008, Shaper.GLOSS, Shaper.dim(grey, 0.8), 0.007, 0.004)
 		s.box(x, 1.60, z + 0.108, x + 0.11, 1.82, z + 0.112, Shaper.GLOSS, Color("26302f"))
+		Fine.turn_z(s, Vector3(x + 0.055, 1.66, z + 0.112), [[0.03, 0], [0.029, 0.002], [0, 0.002]], 20, Shaper.GLOSS, Color("dfe2dc"))
+		s.box(x + 0.053, 1.655, z + 0.114, x + 0.057, 1.684, z + 0.1148, Shaper.PLAIN, Color("a8322a"))
 		s.box(x + 0.02, 1.73, z + 0.112, x + 0.09, 1.775, z + 0.114, Shaper.PLAIN, Color("a9b59a"))
 		s.box(x + 0.015, 1.42, z + 0.108, x + 0.095, 1.53, z + 0.116, Shaper.PLAIN, Color("e4e2da"))
 		s.box(x + 0.04, 1.455, z + 0.116, x + 0.07, 1.505, z + 0.13, Shaper.PLAIN, Color("2f3336"))
@@ -600,11 +604,18 @@ func _bicycle(s: Shaper) -> void:
 # 消火栓箱：红框、玻璃门、里头盘着的水带
 func _hydrant(s: Shaper, x: float, z: float) -> void:
 	var red := Color("a92a22")
-	s.box(x, 0.72, z - 0.03, x + 0.62, 1.60, z, Shaper.GLOSS, Color("3c2422"))
-	for q in [[0.0, 0.72, 0.05, 1.60], [0.57, 0.72, 0.62, 1.60], [0.0, 0.72, 0.62, 0.77], [0.0, 1.38, 0.62, 1.60]]: s.box(x + q[0], q[1], z - 0.05, x + q[2], q[3], z, Shaper.GLOSS, red)
-	s.tube(Vector3(x + 0.31, 1.07, z - 0.045), Vector3(x + 0.31, 1.07, z - 0.03), 0.19, 0.19, 24, Shaper.CLOTH, Color("d9d2bd"), true)
-	s.tube(Vector3(x + 0.31, 1.07, z - 0.048), Vector3(x + 0.31, 1.07, z - 0.03), 0.05, 0.05, 14, Shaper.GLOSS, red, true)
-	s.box(x + 0.53, 1.02, z - 0.065, x + 0.555, 1.12, z - 0.05, Shaper.CHROME, Color("c4c8ca"))
+	var steel := Color("c4c8ca")
+	s.box(x + 0.03, 0.75, z - 0.012, x + 0.59, 1.57, z, Shaper.GLOSS, Color("3c2422"))
+	for q in [[0.0, 0.72, 0.05, 1.60], [0.57, 0.72, 0.62, 1.60], [0.05, 0.72, 0.57, 0.77], [0.05, 1.38, 0.57, 1.60]]: Shapes.bevel(s, x + q[0], q[1], z - 0.075, x + q[2], q[3], z, 0.006, Shaper.GLOSS, red)
+	for q in [[0.05, 0.77, 0.062, 1.38], [0.558, 0.77, 0.57, 1.38], [0.05, 0.77, 0.57, 0.782], [0.05, 1.368, 0.57, 1.38]]: s.box(x + q[0], q[1], z - 0.07, x + q[2], q[3], z - 0.05, Shaper.PLAIN, Color("201716"))
+	s.push(Transform3D(Basis(Vector3.UP, PI), Vector3(x + 0.31, 1.09, z - 0.012)))      # 里头盘着的水带、枪头、阀门，朝外看
+	for i in 9: Fine.turn_z(s, Vector3.ZERO, [[0.036 + i * 0.0165, 0.008], [0.036 + i * 0.0165, 0.036], [0.0425 + i * 0.0165, 0.04], [0.049 + i * 0.0165, 0.036], [0.049 + i * 0.0165, 0.008]], 28, Shaper.CLOTH, Color("d9d2bd").darkened(0.05 * (i % 2)))
+	Fine.turn_z(s, Vector3.ZERO, [[0.036, 0], [0.034, 0.044], [0.012, 0.047], [0, 0.047]], 18, Shaper.GLOSS, red)
+	Fine.hose(s, [Vector3(0.1, -0.25, 0.022), Vector3(-0.02, -0.255, 0.022), Vector3(-0.17, -0.265, 0.022)], 0.023, 12, Shaper.CHROME, Color("c9a552"), 0, 0.011)
+	Fine.turn_z(s, Vector3(-0.19, 0.2, 0.004), [[0.045, 0], [0.045, 0.022], [0.036, 0.026], [0.034, 0.012], [0.012, 0.012], [0.012, 0.03], [0, 0.031]], 20, Shaper.GLOSS, red)
+	s.pop()
+	Fine.pull(s, Vector3(x + 0.545, 1.02, z - 0.075), Vector3(x + 0.545, 1.12, z - 0.075), steel, -0.022)
+	for y: float in [0.9, 1.24]: Fine.hose(s, [Vector3(x - 0.004, y, z - 0.07), Vector3(x - 0.004, y + 0.07, z - 0.07)], 0.008, 8, Shaper.CHROME, steel)
 
 # 楼梯口顶上的绿色疏散灯牌
 func _exit_sign(s: Shaper, x: float, y: float, z: float) -> void:
@@ -618,7 +629,11 @@ func _rail(s: Shaper, a: Vector3, b: Vector3) -> void:
 	for i in n + 1:
 		var p := a.lerp(b, float(i) / n)
 		s.box(p.x - 0.008, p.y, p.z - 0.008, p.x + 0.008, p.y + 0.9, p.z + 0.008, Shaper.GLOSS, Color("3b5a4c") if not high() else Color("4a4f52"))
-	s.tube(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, 0.03, 0.03, 12, Shaper.GLOSS, Color("6b3222"), true)
+	# 木扶手：上圆下平，两头各一根立柱顶着圆头
+	Fine.hose(s, [a + Vector3.UP * 0.925, b + Vector3.UP * 0.925], 0.031, 14, Shaper.GLOSS, Color("6b3222"))
+	s.tube(a + Vector3.UP * 0.89, b + Vector3.UP * 0.89, 0.014, 0.014, 6, Shaper.METAL, Color("2c3a34"))
+	for p: Vector3 in [a, b]:
+		Fine.turn(s, p, [[0.034, 0], [0.034, 0.012], [0.022, 0.02], [0.02, 0.9], [0.03, 0.915], [0.037, 0.94], [0.03, 0.968], [0.012, 0.982], [0, 0.984]], 16, Shaper.GLOSS, Color("3b5a4c") if not high() else Color("4a4f52"))
 	s.tube(a + Vector3.UP * 0.14, b + Vector3.UP * 0.14, 0.009, 0.009, 6, Shaper.GLOSS, Color("3b5a4c") if not high() else Color("4a4f52"))
 	# 顺着栏杆挡一道，人不会从梯段边上掉下去
 	var mid := (a + b) / 2 + Vector3.UP * 0.5

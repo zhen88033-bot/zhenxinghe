@@ -112,7 +112,7 @@ func _houses(mid: Vector2) -> Array:
 				var half := Vector2(b[i + 2], b[i + 3])
 				if half.x > 0: _halves[o] = half
 				else: half = _halves.get(o, Vector2(14, 14))
-				if (o - mid).length() < half.length() + SIZE: r.append([o, b[i + 4], half + Vector2.ONE * 0.12])
+				if (o - mid).length() < half.length() + SIZE: r.append([o, b[i + 4], half + Vector2.ONE * 1.17])  # 楼脚有一圈散水，见 市区近景.gd
 	return r
 
 func _start(key: Vector2i) -> Job:
