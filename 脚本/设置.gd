@@ -14,7 +14,7 @@ static func free_mouse() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240, 200]
-const DESKTOP_DEFAULTS := {"cap":10, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "shadow":false, "volume_fog":false, "lod":2}
+const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "shadow":false, "volume_fog":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
@@ -260,7 +260,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cfg := ConfigFile.new()
 	if not OS.has_environment("DREAM_BENCHMARK"): cfg.load(FILE)
-	# 200 追加到末尾，旧配置中 240 仍是第 9 项。只迁移旧桌面默认组合一次。
+	# 从 200 帧默认版升级时只迁移一次，之后手动选回 200 仍能保存。
+	if not mobile() and cfg.has_section_key("settings", "fps200_version") and not cfg.has_section_key("settings", "cap30_restored"):
+		if cfg.get_value("settings", "cap", -1) == CAPS.find(200):
+			cfg.set_value("settings", "cap", DESKTOP_DEFAULTS.cap)
+	# 更早的版本同时迁移旧桌面光影组合。
 	if not mobile() and not cfg.has_section_key("settings", "fps200_version"):
 		var previous := 1 if cfg.has_section_key("settings", "cap30_version") else 6
 		if cfg.get_value("settings", "cap", previous) == previous:
@@ -551,6 +555,7 @@ func _flush() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "arrival_version", 2)
 	cfg.set_value("settings", "light_version", 1)
+	if not mobile(): cfg.set_value("settings", "cap30_restored", 1)
 	if not mobile(): cfg.set_value("settings", "fps200_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
 	if not mobile(): cfg.set_value("settings", "shadow_version", 1)
