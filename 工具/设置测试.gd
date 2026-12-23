@@ -43,17 +43,19 @@ func run() -> void:
 		quit(2)
 		return
 	# 帧率上限：[旧设置, 应该读成第几项]。1 是 30，3 是 60，6 是 120
-	for q in [[{}, 10], [{"cap30_version":1, "cap":1, "fxaa":true}, 10], [{"fps200_version":1, "cap":1}, 1], [{"cap":9}, 9], [{"fps120_version":1, "cap":6}, 10], [{"fps120_version":1, "cap":3}, 3], [{"fps120_version":1, "cap30_version":1, "cap":6}, 6]]:
+	for q in [[{}, 1], [{"cap30_version":1, "cap":1, "fxaa":true}, 1],
+			[{"fps200_version":1, "cap":10}, 1], [{"fps200_version":1, "cap30_restored":1, "cap":10}, 10],
+			[{"fps200_version":1, "cap":0}, 0], [{"fps200_version":1, "cap":1}, 1], [{"cap":9}, 9], [{"fps120_version":1, "cap":6}, 1], [{"fps120_version":1, "cap":3}, 3], [{"fps120_version":1, "cap30_version":1, "cap":6}, 6]]:
 		var old := ConfigFile.new()
 		for key in q[0]: old.set_value("settings", key, q[0][key])
 		old.save(Settings.FILE)
 		var m := Settings.new()
 		root.add_child(m)
 		check(not m.v.taa and not m.v.fxaa and not root.use_taa and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED, "默认关闭两种抗锯齿")
-		check(m.v.cap == q[1] and m._defaults.cap == 10 and Engine.max_fps == Settings.CAPS[q[1]], "帧率上限 " + str(q))
+		check(m.v.cap == q[1] and Settings.CAPS[m._defaults.cap] == 30 and Engine.max_fps == Settings.CAPS[q[1]], "帧率上限 " + str(q))
 		m._flush()
 		old.load(Settings.FILE)
-		check(old.get_value("settings", "fps200_version", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
+		check(old.get_value("settings", "cap30_restored", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
 		m.free()
 	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。保留修改过的组合
 	for q in [[{}, false, false], [{"fps200_version":1, "shadow":true, "ao":true}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, false, false], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
