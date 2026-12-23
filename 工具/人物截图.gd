@@ -65,7 +65,7 @@ func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
 ## 把一个旅人换成底模做的人
 func put_on(a: Node3D, hair := Color.TRANSPARENT) -> Node3D:
 	var b := NewBody.new()
-	b.wear(a,"res://资源/底模/女生.glb",hair)
+	b.wear(a,hair)
 	return b
 
 ## 新旧两个同一个人并排，再来各种姿势、表情和发色

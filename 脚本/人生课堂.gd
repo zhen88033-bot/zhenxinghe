@@ -331,6 +331,8 @@ func _build() -> bool:
 		a.hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
 		a.skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
 		a.long_hair = girl and rng.randf() < 0.75
+		a.modern = girl
+		a.trim = 1.0 - .25 * fposmod(info.k * .618, 1.0)  # 太长会从椅背里穿出来
 		a.gear = false
 		a.hide()
 		room.add_child(a)

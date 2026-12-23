@@ -2,7 +2,7 @@ extends SceneTree
 ## 小学教室坐满 50 人时的帧时间，和课间操的操场。
 ## 用法（APPDATA 指向 .godot/test/roaming，DREAM_TEST=1）：
 ## Godot --windowed --resolution 1152x648 --disable-vsync --audio-driver Dummy --script res://工具/小学性能.gd -- 标签
-## 截图存在 .godot/人生截图/性能_标签_*.png。后面再加「拆开」会分别藏掉同学、关掉阴影，看时间花在哪。
+## 截图存在 .godot/人生截图/性能_标签_*.png。后面加「近看」只拍女同学的正脸，新旧模样各一张；加「拆开」会分别藏掉同学、关掉阴影，看时间花在哪。
 const Story := preload("res://脚本/人生档案.gd")
 const Saves := preload("res://脚本/存档.gd")
 var ui
@@ -65,6 +65,16 @@ func run() -> void:
 	await hitch("上课铃", func(): day.hour = 8.001)
 	day.hour = 8.05
 	await frames(200)
+	if "近看" in args:
+		ui.hide()
+		small.ui.hide()
+		await closeup("课堂",small,1.0)
+		small.stand_up()
+		day.hour = 9.52
+		await frames(60)
+		await closeup("课间",small,1.7)
+		quit()
+		return
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	await measure("上课")
 	if "拆开" in args:
@@ -95,6 +105,28 @@ func run() -> void:
 	await frames(60)
 	await measure("课间操")
 	quit()
+
+## 贴近几个女同学拍正脸，原来的模样和底模的模样在同一个位置各拍一张
+func closeup(title: String, small, away: float) -> void:
+	var girls: Array = small.mates.filter(func(m): return m[0].modern).map(func(m): return m[0])
+	var lens := Camera3D.new()
+	current_scene.add_child(lens)
+	lens.fov = 45
+	lens.current = true
+	for i in 2:
+		var a: Node3D = girls[[2,9][i]%girls.size()]
+		var face: Vector3 = a.to_global(Vector3(0,1.45,0))
+		var ahead := -a.global_basis.z.normalized()
+		lens.global_position = face+ahead.rotated(Vector3.UP,.45)*away+Vector3.UP*.12
+		lens.look_at(face-Vector3.UP*.10*away)
+		for old in [false,true]:
+			for g in girls:
+				for m: MeshInstance3D in g.find_children("*","MeshInstance3D",true,false):
+					if m.owner == null: m.layers = 1 if old else 0
+				g.get_children().filter(func(c): return c.get("bones") != null)[0].scale = Vector3.ONE*(.0001 if old else 1.0)
+			await frames(12)
+			root.get_texture().get_image().save_png("res://.godot/人生截图/近看_%s%d%s.png" % [title,i,"旧" if old else "新"])
+	lens.free()
 
 ## 做一件事以后 60 帧里最长的一帧
 func hitch(title: String, act: Callable) -> void:

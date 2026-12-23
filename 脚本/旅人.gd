@@ -14,6 +14,8 @@ var pants := Color("243149")
 var gear := true  ## 背包、围巾和毛线帽
 var style := ""   ## 发型，不给就按肤色发色挑一个
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
+var trim := 0.0  ## 底模女生的头发剪多短，1 是齐肩
+var modern := false  ## 换成 VRoid 底模做的女生（底模人.gd），动作不变。目前给女同学用
 var shoulder := 0.0
 var hair_and_hat: MeshInstance3D
 var _heads := []
@@ -30,6 +32,7 @@ var legs: Array[Node3D] = []
 
 const Figure := preload("res://脚本/人物造型.gd")
 const Kin := preload("res://脚本/亲人造型.gd")
+const Modern := preload("res://脚本/底模人.gd")
 
 func _part(parent: Node3D, shape: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -112,6 +115,7 @@ func _ready() -> void:
 		eye.position = _eye_at(side)
 		eye.scale.y = .031
 		eyes.append(eye)
+	if modern: Modern.new().wear(self,hair,skin_tone,trim)
 
 func _eye_at(side: int) -> Vector3: return Figure.EYE_AT*Vector3(side,1,1)-NECK
 

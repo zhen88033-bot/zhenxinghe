@@ -7,23 +7,33 @@ const SOLID := preload("res://着色器/头像.gdshader")
 const CLEAR := preload("res://着色器/头像透明.gdshader")
 const EDGE := preload("res://着色器/头像描边.gdshader")
 const SHINE := preload("res://资源/底模/女生_高光.png")
+const GIRL := preload("res://资源/底模/女生.glb")
+const BASE_SKIN := Color("f0c09b")  # 底模的肤色当作这个，别的肤色按比例调
 const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
 var who: Node3D
 var face: MeshInstance3D
 var bones: Skeleton3D
+var _locks := []  # 带「短发」变形的网格
 var _rest := {}
 var _now := {}
 var _id := {}
+var _last := []
+var _seen := VisibleOnScreenNotifier3D.new()
+var _turn := randi()%4
+static var _paints := {}  # 一样的材质大家共用
 var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
 
 ## actor 是已经放进场景的 旅人.gd；hair、skin 不给就用底模本来的颜色
-func wear(actor: Node3D, path: String, hair := Color.TRANSPARENT, skin := Color.WHITE) -> void:
+func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 0.0) -> void:
+	var skin := Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
 	who = actor
 	for m: MeshInstance3D in who.find_children("*","MeshInstance3D",true,false):
 		if not who.props.is_ancestor_of(m): m.layers = 0  # 原来的身体留着算动作，只是不画
 	who.add_child(self)
 	process_priority = 100
-	var model: Node3D = (load(path) as PackedScene).instantiate()
+	add_child(_seen)
+	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
+	var model: Node3D = GIRL.instantiate()
 	add_child(model)
 	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
 	bones = model.find_children("*","Skeleton3D",true,false)[0]
@@ -34,17 +44,30 @@ func wear(actor: Node3D, path: String, hair := Color.TRANSPARENT, skin := Color.
 	for m: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		m.custom_aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
 		if m.find_blend_shape_by_name("Fcl_EYE_Close") >= 0: face = m
+		if m.find_blend_shape_by_name("短发") >= 0: _locks.append(m)
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
 			m.set_surface_override_material(i,_paint(old,hair,skin))
 			if "Hair_00" in old.resource_name: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 发丝的影子落在脸上太碎
 	mood({})
+	cut(short)
 	follow()
 
-func _process(_dt: float) -> void: follow()
+## 近处每帧都跟，远了隔几帧，画面外的不跟
+func _process(_dt: float) -> void:
+	if _last:
+		if not _seen.is_on_screen(): return
+		var cam := get_viewport().get_camera_3d()
+		var far := cam.global_position.distance_to(global_position) if cam else 0.0
+		var gap := 1 if far < 6 else 2 if far < 12 else 4
+		if (Engine.get_process_frames()+_turn)%gap: return
+	follow()
 
 func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 	var title := old.resource_name
+	var key := [title,hair if "HAIR" in title or "Brow" in title else null,skin if "SKIN" in title else null]
+	var kept: WeakRef = _paints.get(key)
+	if kept and kept.get_ref(): return kept.get_ref()
 	var m := ShaderMaterial.new()
 	var layer := ["EyeIris","EyeHighlight","FaceEyeline","FaceEyelash","FaceBrow"].find_custom(func(k): return k in title)
 	m.shader = SOLID if layer < 0 else CLEAR
@@ -70,7 +93,13 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 			line.set_shader_parameter("ink",Color("55556a"))
 			line.set_shader_parameter("back",.006)
 		m.next_pass = line
+	if _paints.size() > 256: _paints.clear()
+	_paints[key] = weakref(m)
 	return m
+
+## 头发剪多短：0 是底模的长发，1 齐肩
+func cut(short: float) -> void:
+	for m in _locks: m.set_blend_shape_value(m.find_blend_shape_by_name("短发"),short)
 
 func mood(values: Dictionary) -> void:
 	for i in face.get_blend_shape_count(): face.set_blend_shape_value(i,0)
@@ -90,7 +119,7 @@ func _put(key: String, parent: String, turn: Basis, at = null, big := 1.0) -> vo
 	var origin: Vector3 = at if at != null else up*((_rest[parent] as Transform3D).affine_inverse()*rest.origin)
 	var now := Transform3D((turn*rest.basis.orthonormalized()).scaled(Vector3.ONE*big),origin)
 	_now[key] = now
-	bones.set_bone_global_pose(_id[key],now)
+	bones.set_bone_pose(_id[key],up.affine_inverse()*now if parent else now)  # 直接写相对上一节的姿势，set_bone_global_pose 每次都要重算整条链
 
 ## 从 a 出发、两段骨头够到 b，pole 是肘或膝往哪边拐。返回中间关节和末端
 func _solve(a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
@@ -111,6 +140,12 @@ func _aim(side: int, from: Vector3, to: Vector3, trunk: Basis) -> Basis:
 func follow() -> void:
 	if who == null or not is_instance_valid(who): return
 	visible = who.body.visible
+	if not is_visible_in_tree() and _last: return
+	# 坐着听课的人一动不动，姿势没变就不重算
+	var now := [who.body.transform,who.head.basis,who.scale.y,who.eyes[0].scale.y,who.eyes[1].scale.y]
+	for i in 2: now.append_array([who.legs[i].transform,who.knees[i].transform,who.boots[i].transform,who.hands[i].position,who.arms[i].position])
+	if now == _last: return
+	_last = now
 	# 腿比旅人长一点，站着时胯抬高；坐着蹲着时大腿放平了，胯还在原来的高度
 	var stand := 0.0
 	for leg in who.legs: stand += maxf(0,leg.basis.y.y)*.5
@@ -125,7 +160,7 @@ func follow() -> void:
 	_put("C_UpperChest","C_Chest",trunk)
 	var head := _spin(who.body.basis*who.head.basis)
 	_put("C_Neck","C_UpperChest",trunk.slerp(head,.4))
-	_put("C_Head","C_Neck",head,null,HEAD)
+	_put("C_Head","C_Neck",head,null,HEAD*lerpf(1.24,1.0,smoothstep(.68,.95,who.scale.y)))  # 个子小的孩子头显得大
 	for i in 2:
 		var side := 1 if i == 0 else -1  # 骨架坐标里，i 为 0 的那只在 +X
 		var s := "L_" if i == 0 else "R_"

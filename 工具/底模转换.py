@@ -84,6 +84,25 @@ bpy.ops.object.modifier_move_to_index(modifier=d.name, index=0)
 bpy.ops.object.modifier_apply(modifier=d.name)
 print('头发', before, '→', tris(hair), {k: tris(o) for k, o in parts.items()}, '骨骼', len(rig.data.bones))
 
+# 「短发」变形：肩膀以下的头发往上收，剪成齐肩
+def shorten(o):
+    mine = {v for f in o.data.polygons if 'HAIR' in o.data.materials[f.material_index].name for v in f.vertices}
+    n = len(o.data.vertices)
+    c = np.empty(n * 3)
+    o.data.vertices.foreach_get('co', c)
+    M = np.array(o.matrix_world)
+    q = c.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+    pick = np.isin(np.arange(n), list(mine))
+    deep = np.maximum(0, 1.35 - q[:, 2]) * pick
+    q[:, 2] += deep * .72
+    q[:, 1] -= np.maximum(0, q[:, 1] - .095) * .6 * step(0, .12, deep)
+    q[:, 0] *= 1 - .16 * step(0, .15, deep)
+    if not o.data.shape_keys: o.shape_key_add(name='Basis', from_mix=False)
+    k = o.shape_key_add(name='短发', from_mix=False)
+    k.data.foreach_set('co', ((q - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T).ravel())
+shorten(hair)
+shorten(body)
+
 # 眼睛：在原来的位置画一只圆瞳，上面深、下面亮；高光一大一小
 def picture(key):
     m = next(m for m in bpy.data.materials if key in m.name)
