@@ -78,6 +78,26 @@ func update(center: Vector2, dt: float) -> void:
 		if not active.has(e): _build(e,near)
 	_tick()
 
+## 市区坐标 p 是不是种在人行道上（离路沿 2.6 米那一排）：是就返回 [步道的高度, 朝向]，不是就空着
+func tree_pit(p: Vector3) -> Array:
+	var q := Vector2(p.x,p.z)+base
+	var tile := Vector2i((q/Network.TILE).floor())
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for i: int in net.tiles.get(tile+Vector2i(x,z),[]):
+				var kind: int = flow.kinds[i]
+				if (kind&7) not in [2,3,4] or net.widths[i]<5.5: continue
+				for e: int in ([2*i] if kind&8 else [2*i,2*i+1]):
+					var a: Vector2 = flow._start(e)
+					var b: Vector2 = flow._start(e^1)
+					var d := a.direction_to(b)
+					if absf(-(q-a).dot(d.orthogonal())-net.widths[i]/2-2.6)>0.3: continue
+					var along := (q-a).dot(d)
+					var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
+					if along<maxf(0,span.x)+0.7 or along>minf(a.distance_to(b),span.y)-0.7: continue
+					return [flow.levels[i][e%2]+i%3*0.002,-d.angle()]
+	return []
+
 func _prune(wanted: Dictionary, plazas := {}) -> void:
 	for e in active.keys():
 		if wanted.has(e): continue
@@ -335,6 +355,8 @@ func _build(e: int, near: Array[int]) -> void:
 	var mid := (lo+hi)/2
 	var seed_id := absi(hash(e))
 	if e%2==0: _put(root,"井盖",Vector3(lo+2,0,edge-1.2))
+	for i in clampi(floori((hi-lo)/28),1,4):  # 雨水从路沿底下的箅子流走
+		_put(root,"雨水箅",Vector3(lo+3.5+i*28,0.004,edge-0.27)).visibility_range_end = 60
 	if Junctions.bike_width(w,one,flow.levels[e>>1][e%2])>0:
 		for x: float in [lo+4,hi-4]: _put(root,"单车标",Vector3(x,0,edge-1.35)).visibility_range_end = 90
 	var doors: Array[Vector2] = flow.world.city.estates.openings(a-base,d,length,edge)
@@ -355,6 +377,7 @@ func _build(e: int, near: Array[int]) -> void:
 		if p.distance_to(q)<net.widths[other>>1]/2+4: return
 	if (end or seed_id%5==0) and not open.call(hi-2,1.5): _sign(root,hi-2,edge,a+d*(hi-2)-base,d)
 	if not open.call(lo+2,0.8): _put(root,["垃圾桶","配电箱","消防栓"][seed_id%3],Vector3(lo+2,0.06,edge+3.39))
+	if seed_id%4==0 and not open.call(hi-3.6,0.8): _put(root,"监控杆",Vector3(hi-3.6,0.06,edge+0.62)).visibility_range_end = 110
 	var choice := seed_id%6
 	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0,doors)
 	if hi-lo<16: return
@@ -395,6 +418,8 @@ func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choic
 				var board := _prop(root,"灯箱",Vector3(x,0.06,edge+3.6),PI/2)
 				_label(board,SLOGANS[(seed_id+k)%SLOGANS.size()],Vector3(0,1.6,-0.12),0.2).visibility_range_end = 60
 			elif roll<77: _label(_prop(root,"邮筒",Vector3(x,0.06,edge+3.6)),"邮政",Vector3(0,0.64,-0.23),0.14).visibility_range_end = 40
+			elif roll<92 and roll>=84 and hi-x>3:
+				_label(_prop(root,"阅报栏",Vector3(x,0.06,edge+3.7)),"阅 报 栏",Vector3(0,2.11,-0.085),0.13).visibility_range_end = 45
 			elif roll<84 and not kiosk and hi-x>4:
 				kiosk = true
 				var stand := _prop(root,"报刊亭",Vector3(x+0.6,0.06,edge+3.55))

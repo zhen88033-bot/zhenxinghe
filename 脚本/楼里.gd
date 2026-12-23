@@ -254,7 +254,7 @@ func arrive(p: Vector3) -> bool:
 	for b in Folk.around(city, q2, 60.0, "homes"):
 		var q: Vector3 = b.form.affine_inverse() * p
 		if absf(q.x) > b.size.x / 2 or absf(q.z) > b.size.z / 2 or b.units.is_empty(): continue
-		var cw: float = b.size.x / maxi(1, floori(b.size.x / Place.BAY))
+		var cw: float = b.size.x / maxi(1, floori(b.size.x / Place.BAY + .001))
 		var col: int = b.units[0]
 		for c in b.units: if absf((c + .5) * cw - b.size.x / 2 - q.x) < absf((col + .5) * cw - b.size.x / 2 - q.x): col = c
 		if not _open_house(b, col): return false

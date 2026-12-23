@@ -11,6 +11,7 @@ func malls(city: City) -> Array:
 	return _malls
 
 var art := Furnishing.new()
+var folk: Node3D   # 店里的人和事，见 沿街店面.gd。跟着市区走
 var active := {}
 var shells := {}
 var dirty := {}
@@ -27,12 +28,12 @@ var selected := {}
 
 func warm() -> void:
 	mall.warm()
-	for i in 10:
-		for v in 2:
-			for close in [true,false]: art.model(i,v,close)
+	art.warm()
 
 static func layout(title: String) -> int:
-	for pair in [[4,["鲜花","花圈","礼品"]],[1,["水果","五谷","粮油","干货","豆腐","鲜肉","水产"]],[2,["药","康复","陪护"]],[3,["五金","书","文具","体育用品","打印"]],[6,["奶茶","咖啡","烘焙"]],[7,["火锅","烤肉"]],[8,["服饰","装","鞋","窗帘","珠宝","眼镜"]],[9,["美发","美甲","手机","维修","洗衣","琴行","托管","宾馆","宠物"]],[5,["焙子"]]]:
+	for pair in [[19,["寿衣","花圈"]],[20,["鲜肉","水产","熟食","羊肉"]],[4,["鲜花","礼品"]],[1,["水果","五谷","粮油","干货","豆腐"]],[2,["药","康复","陪护"]],
+		[3,["文具","体育用品"]],[16,["书"]],[22,["五金"]],[24,["打印"]],[6,["奶茶","咖啡","烘焙"]],[7,["火锅","烤肉"]],[23,["窗帘"]],[10,["服饰","装","校服"]],[8,["鞋"]],
+		[12,["珠宝","眼镜"]],[11,["手机","数码"]],[13,["洗衣"]],[17,["琴行"]],[18,["托管","小饭桌"]],[14,["宾馆"]],[15,["宠物"]],[9,["美发","美甲"]],[21,["茶叶"]],[5,["焙子"]]]:
 		for word: String in pair[1]:
 			if word in title: return pair[0]
 	return [0,5,9][preload("res://脚本/市区近景.gd")._trade(title)]
@@ -42,7 +43,16 @@ static func business(seed_id: int,index: int,time: float) -> bool:
 	var c := ((seed_id*73+index*397)%1009)/1009.0
 	return time>=6.1+c*3 and time<20.1+c*3.6
 
+## 市区进了场景才雇人
+func staff(city: City) -> void:
+	if is_instance_valid(folk): return
+	folk = preload("res://脚本/沿街店面.gd").new()
+	folk.setup(city,self)
+	city.add_child(folk)
+	folk.warm()
+
 func clear() -> void:
+	if is_instance_valid(folk): folk.drop_all()
 	close_mall()
 	for b in active.values(): release(b)
 	last = Vector3.INF

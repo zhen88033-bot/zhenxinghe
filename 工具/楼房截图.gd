@@ -32,16 +32,17 @@ func run() -> void:
 	cam.current = true
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var views := _views(travel.city)
+	for title: String in views: views[title] = views[title].map(func(p: Vector3) -> Vector3: return travel.city.to_local(p))
 	for title: String in views:
 		if only.size() and not title in only: continue
 		var v: Array = views[title]
-		travel.player.global_position = v[0]
-		cam.look_at_from_position(v[0],v[1])
-		travel._surround(true)
 		var t := Time.get_ticks_usec()
 		var worst := 0
-		for i in 45:  # 小区一帧搭一处，等它们搭完
-			travel.city.follow(v[0])
+		for i in 45:  # 小区一帧搭一处，等它们搭完。走近能进的楼时世界原点会挪，所以每帧按市区坐标重摆
+			travel.player.global_position = travel.city.to_global(v[0])
+			cam.look_at_from_position(travel.city.to_global(v[0]),travel.city.to_global(v[1]))
+			if i==4: travel._surround(true)
+			travel.city.follow(travel.city.to_global(v[0]))
 			worst = maxi(worst,Time.get_ticks_usec()-t)
 			await RenderingServer.frame_post_draw
 			t = Time.get_ticks_usec()
@@ -77,7 +78,11 @@ func _views(city: City) -> Dictionary:
 			var size := t.basis.get_scale()
 			var o := t.orthonormalized()
 			r[q[0]] = [o*Vector3(size.x*0.3,2.2,size.z/2+19),o*Vector3(-size.x*0.08,7.5,0)]
-			if q[1]=="写字楼": r[q[0]] = [o*Vector3(size.x*0.45,2.2,-size.z/2-21),o*Vector3(-2,9,0)]
+			if q[1]=="写字楼":
+				r[q[0]] = [o*Vector3(size.x*0.45,2.2,-size.z/2-21),o*Vector3(-2,9,0)]
+				r["写字楼仰看"] = [o*Vector3(size.x*0.5+26,1.8,-size.z/2-34),o*Vector3(0,34,0)]
+				r["写字楼远看"] = [o*Vector3(size.x*0.5+130,30,-size.z/2-190),o*Vector3(0,34,0)]
+			if q[1]=="高层": r["高层正面"] = [o*Vector3(size.x*0.35,1.8,-size.z/2-24),o*Vector3(-size.x*0.1,13,0)]
 			if q[1]=="板楼": r["楼背面"] = [o*Vector3(size.x*0.25,1.8,-size.z/2-13),o*Vector3(-size.x*0.05,4.5,0)]
 			continue
 		r[q[0]] = [at+basis*Vector3(q[2][0],q[2][2],q[2][1]),at+basis*Vector3(q[3][0],q[3][2],q[3][1])]
