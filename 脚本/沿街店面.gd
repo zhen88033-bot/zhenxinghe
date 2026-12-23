@@ -172,7 +172,7 @@ func open(b: Dictionary) -> void:
 	lamp.position = Vector3(0,2.7,-4)
 	lamp.omni_range = 7
 	lamp.omni_attenuation = 0.6
-	lamp.light_energy = 1.5
+	lamp.light_energy = 0.6
 	lamp.light_color = Color("fff1dc")
 	lamp.light_specular = 0.2
 	lamp.light_cull_mask = LAYER
