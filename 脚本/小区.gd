@@ -392,7 +392,15 @@ func _cars(root: Node3D, p: Dictionary) -> void:
 		mi.multimesh = mm
 		mi.name = "停着的车%d"%i
 		mi.visibility_range_end = 170
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
+		var shade := MultiMeshInstance3D.new()
+		shade.name = "停车影子%d"%i
+		shade.multimesh = mm.duplicate()
+		shade.multimesh.mesh = preload("res://脚本/影子替身.gd").car(mm.mesh)
+		shade.visibility_range_end = 170
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		root.add_child(shade)
 
 # ───────── 商场、菜市场 ─────────
 func _mall(root: Node3D, p: Dictionary) -> void:

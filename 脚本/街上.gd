@@ -151,6 +151,8 @@ class Schoolgirl extends "res://脚本/旅人.gd":
 		var time := Time.get_ticks_msec()*.001 + walker.neighbor.person_seed%113
 		expression(smoothstep(0,.085,absf(fposmod(time,3.83)-.15)))
 
+const SHADE_RANGE := 60.0  # 行人、骑手多近才投影子
+
 class Actor extends MeshInstance3D:
 	var student: Schoolgirl
 	var taxi := false
@@ -205,6 +207,13 @@ class Actor extends MeshInstance3D:
 	var drop := 0.0
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
+	var shaded := true    # 手脚衣帽几十件都投影子很费，走远了就不投
+
+	func shade(on: bool) -> void:
+		if on==shaded: return
+		shaded = on
+		for m: Node in [self]+find_children("*","MeshInstance3D",true,false):
+			m.cast_shadow = SHADOW_CASTING_SETTING_ON if on else SHADOW_CASTING_SETTING_OFF
 
 	func leave_crossing() -> void:
 		if over: over.walkers.erase(self)
@@ -275,6 +284,7 @@ func _vehicle(style: String, i: int) -> Actor:
 	var paint := Color(PAINTS[(i*7+i/10)%PAINTS.size()])
 	if car.taxi: paint = Color("f2b23c") if i%3 else Color("2f8f86")
 	car.set_instance_shader_parameter("coat",paint)
+	preload("res://脚本/影子替身.gd").attach(car)
 	if car.taxi:
 		builder.box(car,Vector3(0,1.55,0.05),Vector3(0.84,0.2,0.26),"128579")
 		builder.sign_text(car,Vector3(0,1.55,0.19),"TAXI",0.0023)
@@ -1331,6 +1341,8 @@ func _physics_process(dt: float) -> void:
 	if initial or timer <= 0:
 		_populate(center,initial)
 		timer = 1.0
+		for pool in [people,riders]:
+			for a: Actor in pool: a.shade(a.position.distance_squared_to(player)<SHADE_RANGE*SHADE_RANGE)
 	for person in people:
 		person.umbrella.visible = world.day_night.sky_state.y > 0
 		if person.umbrella.visible: person.limbs[0].rotation.x = .52

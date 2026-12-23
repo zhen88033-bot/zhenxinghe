@@ -195,6 +195,8 @@ var _sky_flip := false
 var _moon_at := Vector4.ZERO  # 上次重算天光时的 [月亮方向, 月光]
 var _probe_at := INF
 var _probe_wait := 0.0
+var town := 0.0       ## 1 在城里：楼多，日光和天光拉开一些，夜里靠灯。远行.gd 按离城多远写
+var shadows := true   ## 设置里开没开日月影子，设置.gd 写
 var _scrubbing := false
 
 func _ready() -> void:
@@ -433,9 +435,16 @@ func set_shadow_reach(reach: float) -> void:
 			light.directional_shadow_split_2 = 0.16
 			light.directional_shadow_split_3 = 0.45
 
+## 进城出城慢慢变，变够一点才重算
+func set_town(v: float) -> void:
+	if v == town or absf(v - town) < 0.01 and v > 0.0 and v < 1.0: return
+	town = v
+	if _env: _apply()
+
 func _apply() -> void:
 	_forecast()
 	var shade := 1.0-0.72*sky_state.y-0.53*sky_state.x
+	var city := town * (1.0 - dream)
 	season = rad_to_deg(asin(sin(TILT) * sin(_sun_longitude())))
 	var dir := sun_direction()
 	sun_height = rad_to_deg(asin(dir.y))
@@ -459,15 +468,20 @@ func _apply() -> void:
 	starlight.light_color = MOON_COLOR.lerp(Color(1, .80, .58), 1.0 - smoothstep(0.0, 14.0, moon_high)) if by_moon else _star_color
 	starlight.light_energy = star * (night_moonlight * moon * smoothstep(0.06, 0.16, moon) if by_moon else lerpf(night_starlight, _star_energy, dream) * (1.0 - smoothstep(0.02, 0.06, moon)))
 	starlight.visible = star > 0
+	# 城里没有月亮时，星光的影子淡得看不出来，却要把满城的楼再画一遍
+	starlight.shadow_enabled = shadows and (city < 0.5 or starlight.light_energy > 0.2)
 	if sun > 0:
 		_aim_light(sunlight, dir)
-		sunlight.light_color = _color("sun").linear_to_srgb()
-		sunlight.light_energy = 2.35 * sun * shade
+		# 斜阳照进街里更金一些，向阳的墙和背阴的街一暖一冷
+		var gold := Color.WHITE.lerp(Color(1.0, .80, .56), city * (1.0 - smoothstep(9.0, 26.0, sun_height)))
+		sunlight.light_color = (_color("sun") * gold).linear_to_srgb()
+		sunlight.light_energy = lerpf(2.35, 2.75, city) * sun * shade
 	sunlight.visible = sun > 0
 
 	RenderingServer.global_shader_parameter_set("day_sun_dir", dir)
 	RenderingServer.global_shader_parameter_set("star_night", night)
 	RenderingServer.global_shader_parameter_set("star_dream", dream)
+	RenderingServer.global_shader_parameter_set("town_light", city)
 	RenderingServer.global_shader_parameter_set("sky_turn", sky_turn())
 	RenderingServer.global_shader_parameter_set("moon_dir", moon_dir)
 	RenderingServer.global_shader_parameter_set("moon_up", sky_turn() * _ecliptic(0, PI / 2))
@@ -494,6 +508,10 @@ func _apply() -> void:
 	var dusk := smoothstep(-11.0, -4.0, sun_height) * (1.0 - smoothstep(-1.0, 6.0, sun_height))
 	_env.ambient_light_energy = lerpf(lerpf(night_ambient + 0.22 * moon, _ambient_energy, dream), 0.74, day) + 0.75 * dusk
 	_env.ambient_light_energy *= lerpf(0.58,1.0,shade)
+	# 街上的背阴处映着对面墙和路面的暖光，没有旷野里那么蓝；夜里天光让一让，灯下和暗处才分得开
+	_env.ambient_light_color = _env.ambient_light_color.lerp(Color(.80, .76, .70), 0.6 * city * day)
+	_env.ambient_light_sky_contribution = lerpf(_env.ambient_light_sky_contribution, 0.6, city * day)
+	_env.ambient_light_energy *= lerpf(1.0, lerpf(0.72, 0.92, day), city)
 	_env.ambient_light_energy += flash
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day) * volume_scale
 
