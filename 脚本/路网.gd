@@ -13,7 +13,6 @@ var graph := AStar2D.new()
 # 市区场景和路网资源保留原始站名，地图、地铁和区域提示共用游戏里的名字。
 static func station_name(source: String) -> String:
 	match source:
-		"内大南校区": return "星河大学南校区"
 		"艺术学院": return "澄光艺术学院"
 	return source
 

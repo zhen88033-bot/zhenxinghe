@@ -706,7 +706,7 @@ func _tea(s: Shaper, r: float, deep: float, _kind: String) -> void:
 		s.tube(route[i], route[i+1], 0.025, 0.025, 6, Shaper.GLOW, Color("ff8a3a"))
 		_ignite(s, from)
 		s.box(route[i].x-0.35, route[i].y-0.62, 0.05, route[i].x+0.35, route[i].y-0.18, 0.06, Shaper.PLAIN, s.vary(Color("77756b"), 0.25))
-	for q in [[3.9, 0.9, "武夷山"], [2.5, 1.5, "汉口"], [0.5, 1.85, "呼和浩特"], [-0.7, 2.25, "恰克图"], [-4, 2.6, "莫斯科"]]:
+	for q in [[3.9, 0.9, "武夷山"], [2.5, 1.5, "汉口"], [0.5, 1.85, "枕川"], [-0.7, 2.25, "恰克图"], [-4, 2.6, "莫斯科"]]:
 		_say(s, q[0], q[1], 0.07, q[2], 0.15, Color("5a3a22"))
 	s.pop()
 	var x0 := -r+1.9

@@ -114,12 +114,12 @@ func run() -> void:
 	town.position = Vector3(800,0,-300)
 	var blocks = load("res://脚本/街区.gd").new()
 	blocks.city = town
-	blocks._begin("中山商圈",0,0)
-	blocks._block(971980269,0,31,Color("bc9a75"),"振华广场",6)
+	blocks._begin("望山商圈",0,0)
+	blocks._block(971980269,0,31,Color("bc9a75"),"振远广场",6)
 	blocks._block(971992229,0,35,blocks.GLASS)
 	blocks._finish()
 	root.add_child(town)
-	print("振华广场 %d ms" % (Time.get_ticks_msec()-began))
+	print("振远广场 %d ms" % (Time.get_ticks_msec()-began))
 	var cam := Camera3D.new()
 	cam.fov = 65
 	cam.far = 3000
@@ -139,7 +139,7 @@ func run() -> void:
 	var n := (b-a).orthogonal().normalized()
 	if Geometry2D.is_point_in_polygon((a+b)/2+n,PackedVector2Array(plot)): n = -n
 	var e := (a+b)/2+n*34+(b-a).normalized()*18
-	views["振华广场"] = [town.position+Vector3(e.x,3,e.y),town.position+Vector3((a.x+b.x)/2,11,(a.y+b.y)/2)]
+	views["振远广场"] = [town.position+Vector3(e.x,3,e.y),town.position+Vector3((a.x+b.x)/2,11,(a.y+b.y)/2)]
 	for title: String in views:
 		if only.size() and not title in only: continue
 		cam.look_at_from_position(views[title][0],views[title][1])

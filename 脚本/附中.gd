@@ -52,7 +52,7 @@ func _entrance(s: Shaper) -> void:
 	s.solid_box(232,0,-1,236,3.4,5,Shaper.PLASTER,STONE)
 	s.box(231.95,1,-1.04,236.05,2.8,5.04,Shaper.PLAIN,BLUE)
 	s.box(231.4,3.4,-1.6,236.6,3.7,5.6,Shaper.METAL,FRAME)
-	_north(Vector3(234,0.72,-1.09),"大学西街 10 号",0.36,WHITE)
+	_north(Vector3(234,0.72,-1.09),"书院西街 10 号",0.36,WHITE)
 	_clock(s)
 	for side in [-1,1]:
 		var x: float = 218+side*26

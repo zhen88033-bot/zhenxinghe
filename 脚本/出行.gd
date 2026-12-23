@@ -6,7 +6,7 @@ const GARAGE := Vector3(213,0.18,-127)
 const AIR := Vector3(12950,0.16,-3870)
 const WEST := Vector3(-185,0.16,-1030)
 const EAST := Vector3(8230,0.16,-3190)
-const HUBS := {"呼和浩特站":WEST,"呼和浩特东站":EAST,"白塔机场":AIR,"新华停车楼":GARAGE+Vector3(0,0,17)}
+const HUBS := {"枕川站":WEST,"枕川东站":EAST,"素塔机场":AIR,"星华停车楼":GARAGE+Vector3(0,0,17)}
 var world: Travel
 var atlas
 var flow
@@ -53,7 +53,7 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	models.airport(models,AIR)
 	for title in HUBS:
 		atlas.places[title+" · 出行"] = base+flat(HUBS[title])
-		if title != "新华停车楼": models.signpost(models,HUBS[title]+Vector3(-12,0,-4),title,"航站楼" if title=="白塔机场" else "铁路",open)
+		if title != "星华停车楼": models.signpost(models,HUBS[title]+Vector3(-12,0,-4),title,"航站楼" if title=="素塔机场" else "铁路",open)
 	var plaza: Node3D = world.city.get_node("进城的地方")
 	for i in 2:
 		var bike := models.bike(i==1)
@@ -83,7 +83,7 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	layout.add_theme_constant_override("separation",12)
 	panel.add_child(layout)
 	var heading := Label.new()
-	heading.text = "青城出行　/　呼和浩特"
+	heading.text = "月城出行　/　枕川"
 	heading.add_theme_font_override("font",Look.bold())
 	heading.add_theme_font_size_override("font_size",26)
 	layout.add_child(heading)
@@ -171,24 +171,24 @@ func home() -> void:
 		return
 	var delta := here()-GARAGE
 	if absf(delta.x)<17 and absf(delta.z)<22:
-		section("新华停车楼    /    人车升降机")
+		section("星华停车楼    /    人车升降机")
 		for i in [-1,0,1,2]:
 			action(["1F   街面","2F   停车","3F   停车","B1   地下停车场"][i],lift.bind(i))
 		if absf(delta.y)>3: return
 	if car:
-		action("导航至新华停车楼",navigate.bind(HUBS["新华停车楼"],"新华停车楼"))
+		action("导航至星华停车楼",navigate.bind(HUBS["星华停车楼"],"星华停车楼"))
 		return
 	section("早晚高峰   ·   车流缓慢" if flow.rush() else "市区   ·   平峰")
 	hailed = null
 	action("手机打车   /   选择目的地",taxis)
 	var taxi: Node3D = flow.nearby_taxi()
 	if taxi: action("招手拦车    ·    附近有空车",hail.bind(taxi))
-	for title in ["呼和浩特站","呼和浩特东站","白塔机场"]:
+	for title in ["枕川站","枕川东站","素塔机场"]:
 		if here().distance_to(HUBS[title])>110: continue
-		if title == "白塔机场":
-			action("白塔机场    /    大青山观光航班 · 往返",start.bind("飞机","观光航班",[["白塔机场",AIR]]))
+		if title == "素塔机场":
+			action("素塔机场    /    苍岚山观光航班 · 往返",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
 		else:
-			var dest := "呼和浩特东站" if title=="呼和浩特站" else "呼和浩特站"
+			var dest := "枕川东站" if title=="枕川站" else "枕川站"
 			for train in ["普速","高铁"]:
 				action(train+"    →    "+dest,start.bind(train,train,[[dest,HUBS[dest]]]))
 	bus_menu()
@@ -279,7 +279,7 @@ func taxis() -> void:
 		var q: Vector2 = atlas.target-base
 		action("前往地图标记附近道路",start.bind("出租车","地图标记",[["地图标记",Vector3(q.x,0,q.y)]]))
 	var choices := HUBS.duplicate()
-	choices["新华广场"] = world.city.get_node("进城的地方").position
+	choices["星华广场"] = world.city.get_node("进城的地方").position
 	for name_key in ["星河中学","星河高级中学","星河小学","星河幼儿园","城市的家","星河大学北门"]:
 		if atlas.places.has(name_key):
 			var pt: Vector2 = atlas.places[name_key]-base
@@ -338,9 +338,9 @@ func ways() -> void:
 	action("‹   返回",home)
 	section("坐公交去哪儿    /    也可以先在地图上标记")
 	if atlas.target.is_finite() and journey.is_empty(): action("地图标记    "+atlas.destination,advise.bind(atlas.target,atlas.destination))
-	var choices := {"布袋沟":Vector2(0,20)}
+	var choices := {"星兜沟":Vector2(0,20)}
 	for title in HUBS: choices[title] = base+flat(HUBS[title])
-	for title in ["新华广场","出生的家","城市的家","星河幼儿园","星河小学","星河中学","星河高级中学","星河大学北门","附属医院","内蒙古博物院"]:
+	for title in ["星华广场","出生的家","城市的家","星河幼儿园","星河小学","星河中学","星河高级中学","星河大学北门","附属医院","朔原博物院"]:
 		if atlas.places.has(title): choices[title] = atlas.places[title]
 	for title in choices:
 		var d := spot().distance_to(choices[title])

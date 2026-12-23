@@ -408,7 +408,7 @@ func _name(kinds: Array, tails: Array) -> String:
 			return n
 	return ""
 
-const HEADS := ["锦绣","祥和","桃李","丁香","青松","富康","团结","兴安","长乐","昭君","水岸","阳光","云杉","牧歌","敕勒","塞上","银河","春晖","和悦","静安","玉泉","新城","回民","赛罕","金桥","巨海","滨河","文华","育才","建设","光明","永泰","福地","瑞景","东篱","南湖","北苑","西岭","芳草","苍穹","星月","海棠","白桦","沙枣","胡杨","马兰","百灵","雁南","鹿鸣","鸿雁"]
+const HEADS := ["锦绣","祥和","桃李","丁香","青松","富康","团结","兴安","长乐","落雁","水岸","阳光","云杉","牧歌","牧云","塞上","银河","春晖","和悦","静安","碧泉","曦城","和风","晴岚","银桥","沧海","滨河","文华","育才","建设","光明","永泰","福地","瑞景","东篱","南湖","北苑","西岭","芳草","苍穹","星月","海棠","白桦","沙枣","胡杨","马兰","百灵","雁南","鹿鸣","鸿雁"]
 func _assign() -> void:
 	var order := range(parcels.size())
 	for i in range(order.size() - 1, 0, -1):
@@ -594,7 +594,7 @@ func _square_side() -> void:
 	g._put(c, yaw, Vector3(101, 5 * 2.9, 12), g.HOME, Color("c9b79a"), 2.9, 0.48, 4.42)
 	c = o - ax[0] * 110 + ax[1] * 75
 	g._put(c, yaw, Vector3(56, 5 * 5.2, 27), g.MALL, Color("cdb9a4"), 5.2, 0.6)
-	places.append({k = "商场", n = "新华商场", x = c.x, z = c.y, yaw = .36, poly = PackedVector2Array(), quiet = true})
+	places.append({k = "商场", n = "星华商场", x = c.x, z = c.y, yaw = .36, poly = PackedVector2Array(), quiet = true})
 
 ## 附属医院门前：大门、停车场，两边是药房果篮这些门脸
 func _hospital_yard() -> void:
@@ -626,7 +626,7 @@ func _hospital_yard() -> void:
 	_green({poly = q}, 260.0)
 	solids = keep
 	_place("医院", "附属医院", {c = o, yaw = .25, poly = q}, gate, {park = park})
-	for w in EXIST: if w[0] in ["小学", "中学", "幼儿园", "公园"] and not (w[0] == "公园" and w[1] == -71): places.append({k = w[0], n = {3158:"星河小学", 2466:"星河中学", 1960:"星河高级中学", 3424:"星河幼儿园"}.get(w[1], "青城公园"), x = float(w[1]), z = float(w[2]), yaw = 0.0, poly = PackedVector2Array(), quiet = true})
+	for w in EXIST: if w[0] in ["小学", "中学", "幼儿园", "公园"] and not (w[0] == "公园" and w[1] == -71): places.append({k = w[0], n = {3158:"星河小学", 2466:"星河中学", 1960:"星河高级中学", 3424:"星河幼儿园"}.get(w[1], "月城公园"), x = float(w[1]), z = float(w[2]), yaw = 0.0, poly = PackedVector2Array(), quiet = true})
 
 func _place(kind: String, nm: String, p: Dictionary, gate: Array, extra := {}) -> void:
 	var q := {k = kind, n = nm, x = p.c.x, z = p.c.y, yaw = p.yaw, poly = p.poly}

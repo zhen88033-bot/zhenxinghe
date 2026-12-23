@@ -185,9 +185,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		notice.emit("人生里没有瞬移　按 Tab 出门上学或回家，按 O 坐车")
 		return
 	if e.physical_keycode == KEY_G: go(not in_city)
-	elif e.physical_keycode == KEY_J and house: go(true, house.get_node("家楼下"), "城市的家　呼和浩特东北　乘电梯上 13 层")
+	elif e.physical_keycode == KEY_J and house: go(true, house.get_node("家楼下"), "城市的家　枕川东北　乘电梯上 13 层")
 	elif e.physical_keycode == KEY_K: go(true, city.get_node("星河中学/校门口"), "星河中学")
-	elif e.physical_keycode == KEY_B: go(true, city.get_node("星河高级中学/校门口"), "星河高级中学　大学西街 10 号")
+	elif e.physical_keycode == KEY_B: go(true, city.get_node("星河高级中学/校门口"), "星河高级中学　书院西街 10 号")
 	elif e.physical_keycode == KEY_U: go(true, city.get_node("星河大学南校区/北门"), "星河大学南校区　北门")
 
 ## 一下子进城（true）或回村（false）。spot 是进城落在哪，不给就是新华广场
@@ -238,7 +238,7 @@ func go(to_city: bool, spot: Node3D = null, words := "", stop: Node3D = null, ca
 	player.locked = false
 	_place = ""
 	if words: notice.emit(words)
-	else: notice.emit("新华广场　身后台阶下是地下街，走到底进地铁　超市和饭店在西南角新华商场　按 N 导航" if to_city else "布袋沟")
+	else: notice.emit("星华广场　身后台阶下是地下街，走到底进地铁　超市和饭店在西南角星华商场　按 N 导航" if to_city else "星兜沟")
 	await _fade(0.0, 1.2)
 	_busy = false
 
@@ -404,6 +404,6 @@ func _tell() -> void:
 				best = wild.get_meta("names")[i]
 	var mark := int(d / 5000)
 	if best and best != _place: notice.emit(best)
-	elif mark != _mark: notice.emit("离新华广场 %d 公里　离布袋沟 %d 公里" % [roundi(d / 1000), roundi(p.length() / 1000)])
+	elif mark != _mark: notice.emit("离星华广场 %d 公里　离星兜沟 %d 公里" % [roundi(d / 1000), roundi(p.length() / 1000)])
 	_mark = mark
 	_place = best

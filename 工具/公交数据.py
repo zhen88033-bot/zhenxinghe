@@ -2,10 +2,12 @@
 
     python 工具/公交数据.py <放着 hohhot_bus_routes.* 和 hohhot_bus_stops.* 的文件夹>
 
-坐标换成市区坐标（米，新华广场附近为原点），折线简化到 1.5 米以内。学校照项目约定一律改用虚构校名。
+坐标换成市区坐标（米，新华广场附近为原点），折线简化到 1.5 米以内。学校和地名一律换成虚拟的，真名见 真实地名对照.md。
 之后还要跑 工具/公交匹配.py 把线路贴到游戏的路上。数据来源见 说明.md「公交」。
 """
 import collections, json, math, pathlib, re, struct, sys
+
+import 地名
 
 sys.stdout.reconfigure(encoding="utf8")
 HERE = pathlib.Path(__file__).parent
@@ -160,6 +162,12 @@ def main(folder):
                 r["p"], r["head"], r["s"] = [AIRPORT_ROAD[0]] + r["p"][near + 1:], AIRPORT_ROAD[::-1], [gate, metro] + r["s"][1:]
             else:
                 r["p"], r["tail"], r["s"] = r["p"][:near] + [AIRPORT_ROAD[0]], AIRPORT_ROAD, r["s"][:-1] + [metro, gate]
+    known = 地名.pairs()          # 学校以外的地名：对照表里有的照旧，新冒出来的按词表换
+    swap, table = 地名.stops(known["村镇"]), {**known["公交线路"], **known["公交站"]}
+    new = lambda name: table.get(name) or swap(name)
+    for r in out:
+        r["n"], r["v"] = new(r["n"]), new(r["v"]) if r["v"] else ""
+        for s in r["s"]: s[0] = new(s[0])
     out.sort(key=lambda r: (r["n"], r["s"][0][0]))
     path = HERE / "数据" / "公交.json"
     path.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in out) + "\n]\n", "utf8")

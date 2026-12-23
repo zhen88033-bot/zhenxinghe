@@ -1220,8 +1220,8 @@ func _make_question(sub: String) -> Dictionary:
 			answer = pick[1]
 			wrong = [pick[2], pick[3]]
 		_:
-			var pick: Array = [["呼和浩特是哪个自治区的首府？","内蒙古","宁夏","新疆"],["秦始皇统一六国是在哪一年？","公元前 221 年","公元前 206 年","公元 220 年"],
-				["流经呼和浩特的扎达盖河最终汇入？","黄河","长江","辽河"]][rng.randi_range(0, 2)]
+			var pick: Array = [["枕川是哪个自治区的首府？","朔原","宁夏","新疆"],["秦始皇统一六国是在哪一年？","公元前 221 年","公元前 206 年","公元 220 年"],
+				["流经枕川的揽月河最终汇入？","黄河","长江","辽河"]][rng.randi_range(0, 2)]
 			text = pick[0]
 			answer = pick[1]
 			wrong = [pick[2], pick[3]]

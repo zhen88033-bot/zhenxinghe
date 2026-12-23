@@ -423,7 +423,7 @@ func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstanc
 
 # 步道靠店一侧每隔六七米摆一件：长椅、花箱、灯箱，偶尔有邮筒和报刊亭。
 # 让开垃圾桶、路牌、公交站台、单车、小区门和停车位，门口留出进出的路。
-const SLOGANS := ["青城欢迎您","文明出行","草原文化节","乳都呼和浩特","绿色青城","敕勒川"]
+const SLOGANS := ["月城欢迎您","文明出行","草原文化节","乳都枕川","绿色月城","牧云川"]
 func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choice: int, seed_id: int, signed: bool, doors: Array[Vector2]) -> void:
 	var long := hi-lo>=16
 	var busy: Array[Vector2] = [Vector2(lo+0.8,lo+3.2)]
@@ -468,10 +468,10 @@ func _sign(root: Node3D, x: float, edge: float, p: Vector2, d: Vector2) -> void:
 		if delta.length()>=dist: continue
 		dist = delta.length()
 		title = station+("  ←" if d.dot(delta)>0 else "  →")
-	if absf(p.y+0.286*p.x)<32 and absf(p.x)<720 and absf(d.x)>0.9: title = "新华大街"
-	if absf(p.x-p.y*(0.39 if p.y>0 else 0.27))<35 and absf(p.y)<520 and absf(d.y)>0.9: title = "锡林郭勒北路"
+	if absf(p.y+0.286*p.x)<32 and absf(p.x)<720 and absf(d.x)>0.9: title = "星华大街"
+	if absf(p.x-p.y*(0.39 if p.y>0 else 0.27))<35 and absf(p.y)<520 and absf(d.y)>0.9: title = "松岚北路"
 	_label(signpost,title,Vector3(0,2.77,-0.14),minf(0.46,3.48/title.length()))
-	var city := _label(signpost,"ᠬᠥᠬᠡᠬᠣᠲᠠ    呼和浩特",Vector3(0,3.27,-0.14),0.3)
+	var city := _label(signpost,"ᠭᠣᠣᠯ    枕川",Vector3(0,3.27,-0.14),0.3)
 	city.font = mongol
 
 func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
@@ -479,7 +479,7 @@ func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
 	var shop := _put(parent,key,pos,yaw)
 	_label(shop,key,Vector3(0,3.21,-0.385),0.66)
 	# 吃食铺子门口撑一把遮阳伞，摆两只凳子。
-	if key in ["青城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.75))
+	if key in ["月城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.75))
 	_label(shop,"营业中",Vector3(2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.26)
 	_label(shop,"今日特惠",Vector3(-2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.21)
 	# 橱窗挑在人行道上，得能挡住人；中间的门口留空。

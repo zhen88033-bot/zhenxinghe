@@ -90,7 +90,7 @@ func _elapsed(hours: float) -> void:
 
 func _point(title: String) -> Vector2:
 	# 别处的接单和交付都在地铁口；新华广场的外卖柜立在进城的地方，地铁口在东北角。
-	if title == "新华广场": return atlas.places[title]
+	if title == "星华广场": return atlas.places[title]
 	return atlas.stops.get(title,atlas.places[title])
 
 func _locate() -> void:

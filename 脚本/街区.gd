@@ -3,14 +3,14 @@ extends RefCounted
 const Data := preload("res://脚本/街区数据.gd")
 const Park := preload("res://脚本/游乐园.gd")
 const DEST := {
-	"星河乐园": Vector2(-56,-3), "振华广场": Vector2(15,306), "维多利购物中心": Vector2(152,476),
-	"海亮广场": Vector2(110,675), "民族商场": Vector2(-110,870),
-	"中山西路地下通道": Vector2(-160,927), "大召广场": Vector2(-1150,2518),
-	"塞上老街": Vector2(-1290,2530), "万达广场": Vector2(5600,-1629),
-	"内蒙古博物院": Vector2(8134,-2308), "乌兰恰特": Vector2(8238,-2330),
-	"呼和浩特站南广场": Vector2(-170,-961), "东站南广场": Vector2(8250,-3040),
-	"青城公园": Vector2(-229,1360), "大黑河骑行道": Vector2(362,9874),
-	"大青山观景台": Vector2(-2500,-9000)
+	"星河乐园": Vector2(-56,-3), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
+	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
+	"望山西路地下通道": Vector2(-160,927), "大昙寺广场": Vector2(-1150,2518),
+	"月下老街": Vector2(-1290,2530), "万汇广场": Vector2(5600,-1629),
+	"朔原博物院": Vector2(8134,-2308), "红霞": Vector2(8238,-2330),
+	"枕川站南广场": Vector2(-170,-961), "东站南广场": Vector2(8250,-3040),
+	"月城公园": Vector2(-229,1360), "大墨河骑行道": Vector2(362,9874),
+	"苍岚山观景台": Vector2(-2500,-9000)
 }
 const Trees := preload("res://脚本/树木.gd")
 const GLASS := Color("385968")
@@ -25,17 +25,17 @@ var near := preload("res://脚本/市区近景.gd").new()
 func build(parent: City) -> void:
 	city = parent
 	_square()
-	_begin("中山商圈",0,0)
+	_begin("望山商圈",0,0)
 	# 以地块外扩一栋楼的半宽，保留周边街坊和行道树。
 	var plots := []
 	for id in Data.PLOTS:
 		if id in [761169400,761169401] or id in range(1481064460,1481064470): continue
 		plots.append_array(Geometry2D.offset_polygon(PackedVector2Array(Data.PLOTS[id]),32))
 	city.clear_site(Transform3D.IDENTITY,Vector2(440,1050),plots)
-	_block(971980269,0,31,Color("bc9a75"),"振华广场",6)
-	_block(971980270,0,27,Color("dcd0bc"),"维多利购物中心",6)
-	_block(691550111,0,26,Color("b59473"),"海亮广场",0)
-	_block(971983765,0,23,Color("a86851"),"民族商场",0)
+	_block(971980269,0,31,Color("bc9a75"),"振远广场",6)
+	_block(971980270,0,27,Color("dcd0bc"),"维月里购物中心",6)
+	_block(691550111,0,26,Color("b59473"),"海阔广场",0)
+	_block(971983765,0,23,Color("a86851"),"百族商场",0)
 	for row in [[971992229,35],[971992230,56],[972266661,68],[1481064474,85],[1481064475,61],[1481064476,50]]:
 		_block(row[0],0,row[1],GLASS)
 	for i in 10:
@@ -54,7 +54,7 @@ func _clear(x: float,z: float,w: float,d: float,yaw := 0.0) -> void:
 	city.clear_site(Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z)),Vector2(w,d))
 
 static func place_square(city: City) -> void:
-	var plaza := city.get_node("地标/新华广场") as Node3D
+	var plaza := city.get_node("地标/星华广场") as Node3D
 	var target := Transform3D(Basis(Vector3.UP,0.36),Vector3(-71,0,170))
 	var shift := target * plaza.transform.affine_inverse()
 	for n in city.get_children():
@@ -78,7 +78,7 @@ static func place_square(city: City) -> void:
 	city.park = Park.new()
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
-	city.get_node("地名/新华广场").position = target.origin+Vector3.UP*20
+	city.get_node("地名/星华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
 	# 新华里从广场里挪到西边路对面，给西侧绿地腾出地方；烘焙的位置见 工具/城区规划.gd 的 _square_side
@@ -88,7 +88,7 @@ func _square() -> void:
 		var at := frame*Vector3(q[0],0,q[1])
 		_clear(at.x,at.z,q[2],q[3],0.36)
 	city.clear_site(city.park.transform,Vector2(100,92),[PackedVector2Array(Park.LOT)])
-	city.get_node("新华广场实景").build()
+	city.get_node("星华广场实景").build()
 	city.park.build()
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
@@ -240,7 +240,7 @@ func _rooftop(p: PackedVector2Array,h: float,color: Color) -> void:
 class Crossing extends StaticBody3D:
 	var other: Crossing
 	func prompt() -> String:
-		return "经地下通道穿过中山西路"
+		return "经地下通道穿过望山西路"
 	func use() -> void:
 		var player := get_node("../../玩家") as Player
 		player.global_position = other.global_transform * Vector3(0,0.18,3)
@@ -269,18 +269,18 @@ func _crossing() -> void:
 		s.box(-2.2,0,-2,2.2,3,2,Shaper.GLOSS,GLASS)
 		s.box(-2.5,3,-2.3,2.5,3.35,2.7,Shaper.METAL,IVORY)
 		s.box(-1.9,0,2,1.9,2.4,2.04,Shaper.PLAIN,Color("162532"))
-		_sign("中山西路  地下通道",0,2.7,2.08,0.36)
+		_sign("望山西路  地下通道",0,2.7,2.08,0.36)
 		s.pop()
 
 func _old_town() -> void:
 	_clear(-1290,2524,225,52,0.16)
-	_begin("大召广场",-1150,2520,0.16)
+	_begin("大昙寺广场",-1150,2520,0.16)
 	s.box(-66,0,-24,85,0.09,38,Shaper.SLAB,Color("b9afa0"))
 	for x in range(-60,81,14):
 		s.box(x,0.09,-24,x+0.45,0.1,38,Shaper.PLAIN,Color("847a6a"))
-	_sign("大召",0,6,-24,1.1)
+	_sign("大昙寺",0,6,-24,1.1)
 	_finish()
-	_begin("塞上老街",-1349,2536,0.16)
+	_begin("月下老街",-1349,2536,0.16)
 	for side in [-1,1]:
 		s.at(0,0,side*13,PI if side>0 else 0.0)
 		for i in range(-8,9):
@@ -302,19 +302,19 @@ func _old_town() -> void:
 	s.box(89,4,-6,90.2,6,6,Shaper.WOOD,Color("423034"))
 	s.at(89.5,0,0,PI/2)
 	s.gable(-7,7,2,6,0,7.5,-2,6,Color("42454a"))
-	_sign("塞上老街",0,5,0.8,1)
+	_sign("月下老街",0,5,0.8,1)
 	s.pop()
 	_finish()
 
 func _east() -> void:
 	_clear(5570,-1540,258,106,0.26)
-	_begin("新华东街",0,0)
-	_block(761169400,0,28,Color("cdbba3"),"万达广场",8)
+	_begin("星华东街",0,0)
+	_block(761169400,0,28,Color("cdbba3"),"万汇广场",8)
 	_block(761169401,0,91,GLASS)
 	_finish()
-	_begin("乌兰恰特",8156,-2231,0.26)
-	_sign("内蒙古博物院",-65,15,-60,3,PI)
-	_sign("乌兰恰特",111,17,-70,3,PI)
+	_begin("红霞",8156,-2231,0.26)
+	_sign("朔原博物院",-65,15,-60,3,PI)
+	_sign("红霞",111,17,-70,3,PI)
 	for i in 19:
 		var x := 52+i*6
 		s.box(x,0,-68,x+1,20,-66,Shaper.METAL,IVORY)
@@ -325,7 +325,7 @@ func _east() -> void:
 	_finish()
 
 func _station(east: bool) -> void:
-	var title := "呼和浩特东站" if east else "呼和浩特站"
+	var title := "枕川东站" if east else "枕川站"
 	var old := city.get_node("地标/"+title) as MeshInstance3D
 	old.hide()
 	old.get_node("碰撞").collision_layer = 0
@@ -400,7 +400,7 @@ func _trail(points: Array,w: float,color: Color) -> void:
 		s.pop()
 
 func _park() -> void:
-	_begin("青城公园",0,0)
+	_begin("月城公园",0,0)
 	_trail([Vector2(-277,1188),Vector2(-308,1240),Vector2(-230,1360),Vector2(-154,1430),Vector2(-68,1415),Vector2(119,1365),Vector2(78,1190),Vector2(-52,1101),Vector2(-277,1188)],2.8,Color("cfb687"))
 	_trail([Vector2(-154,1430),Vector2(-119,1510),Vector2(-252,1653),Vector2(-279,1710),Vector2(-292,1840),Vector2(-209,1910),Vector2(52,1850),Vector2(99,1710),Vector2(115,1532),Vector2(119,1365)],2.3,Color("c3ac8e"))
 	for p in [Vector2(-230,1360),Vector2(99,1710),Vector2(-292,1840)]:
@@ -424,7 +424,7 @@ func _park() -> void:
 	_finish()
 
 func _river() -> void:
-	_begin("大黑河滨河公园",0,0)
+	_begin("大墨河滨河公园",0,0)
 	var bank := [Vector2(-517,10213),Vector2(-13,10017),Vector2(447,9887),Vector2(570,9825),Vector2(833,9753),Vector2(970,9761)]
 	for side in [-1,1]:
 		var path := []
@@ -472,7 +472,7 @@ func _mountain() -> void:
 	mesh.surface_set_material(0,tile.mesh.surface_get_material(0))
 	tile.mesh = mesh
 	city.get_node("碰撞/起伏-1_-2").shape = mesh.create_trimesh_shape()
-	_begin("大青山", -2500,-9000)
+	_begin("苍岚山", -2500,-9000)
 	# 折返步道按地形三角形插值。短段互相搭接，路面略高于山坡。
 	var path := [Vector2(0,1500),Vector2(-110,1340),Vector2(55,1210),Vector2(128,1050),Vector2(-35,930),Vector2(-76,780),Vector2(95,560),Vector2(43,408),Vector2(-64,240),Vector2(0,0)]
 	for j in path.size()-1:

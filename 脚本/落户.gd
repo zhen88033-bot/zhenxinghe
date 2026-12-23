@@ -170,7 +170,7 @@ static func address(city: City, h: Dictionary) -> String:
 	var best := ""
 	var near := INF
 	for z: Node3D in city.get_node("地名").get_children():
-		if z.name == "呼和浩特": continue
+		if z.name == "枕川": continue
 		var d := Vector2(z.position.x, z.position.z).distance_to(Vector2(h.x, h.z))
 		if d < near:
 			near = d

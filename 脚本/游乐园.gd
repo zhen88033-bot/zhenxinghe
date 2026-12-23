@@ -358,7 +358,7 @@ func _bench(s: Shaper, o: Vector3, yaw: float) -> void:
 	for x: float in [-0.85,0.85]: s.box(x-0.04,0.42,-0.31,x+0.04,0.92,-0.26,Shaper.PAINT,Ride.RED)
 	s.col(-1.05,0,-0.31,1.05,0.46,0.25)
 	s.pop()
-	var plaza: Node3D = get_parent().get_node("新华广场实景")
+	var plaza: Node3D = get_parent().get_node("星华广场实景")
 	var spot := Spot.make(self,o,Vector3(2.0,0.95,0.7),"坐下歇会儿",func() -> void:
 		var at := transform*(o+Vector3.UP*0.46)
 		plaza.sit(plaza.transform.affine_inverse()*at,rotation.y-plaza.rotation.y+yaw+PI))

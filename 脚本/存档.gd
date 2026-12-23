@@ -4,6 +4,7 @@ const PATH := "user://village.save"
 const TEMP := PATH + ".tmp"
 const BACKUP := PATH + ".bak"
 const Life := preload("res://脚本/生存.gd")
+const Names := preload("res://脚本/旧地名.gd")
 const VERSION := 2
 const FASTEST := 1500.0  # 飞行速度最多能调到多快
 static var pending := false
@@ -20,7 +21,7 @@ static func read_file(path: String) -> Dictionary:
 	var digest := file.get_buffer(32)
 	var data := file.get_buffer(file.get_length() - 32)
 	if digest != _digest(data): return {}
-	var value = bytes_to_var(data)
+	var value = Names.fix(bytes_to_var(data))
 	if value is Dictionary and value.get("version") == VERSION and _valid(value):
 		return value
 	return {}

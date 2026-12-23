@@ -179,7 +179,7 @@ func row(street: Node3D,at: Vector3,length: float) -> void:
 	s.box(6.05,3.95,-l,6.2,4.2,l,Shaper.METAL,Color("534a44"))
 	s.solid_box(-6.05,0,-l,-5.15,3.7,l,Shaper.WALL_TILE,wall)
 	for side: float in [-1.0,1.0]: s.solid_box(-5.15,0,minf(side*l,side*(l-0.95)),5.6,3.7,maxf(side*l,side*(l-0.95)),Shaper.WALL_TILE,wall)
-	var mi := s.build("新华里门脸")
+	var mi := s.build("星华里门脸")
 	street.add_child(mi)
 	mi.position = at
 	var label := Label3D.new()

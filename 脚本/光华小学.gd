@@ -55,7 +55,7 @@ func _ready() -> void:
 		_poplar(s,-50,z)
 		if z < 14 or z > 34: _tree(s,51,z)
 	_field(s)
-	add_child(s.build("光华校园"))
+	add_child(s.build("晨华校园"))
 	var middle := Shaper.new(90)
 	_south(middle)
 	add_child(middle.build("相邻初中"))

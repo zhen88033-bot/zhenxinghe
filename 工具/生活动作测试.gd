@@ -73,7 +73,7 @@ func run() -> void:
 	await face(city_stove,room.to_global(Vector3(11.27,1.0,1.5)),.85,Vector3(-1,0,0))
 	check(p.target == city_stove,"对准城里电灶 %s" % [p.target])
 	await shot("城里灶台")
-	var plaza: Node3D = acts.lockers["新华广场"]
+	var plaza: Node3D = acts.lockers["星华广场"]
 	p.global_position = plaza.global_position+Vector3(0,1,4)
 	for i in 20: await physics_frame
 	await face(plaza,plaza.to_global(Vector3(0,1,0)),2.0)

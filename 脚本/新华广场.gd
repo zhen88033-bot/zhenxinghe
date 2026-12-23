@@ -25,7 +25,7 @@ const DARK := Color("33393d")
 const WARM := Color("ffd98c")
 const GREEN := Color("5a7640")
 const BEDS := ["c9252b","e8b923","c04fa6","d9482b"]
-const SHOPS := ["青城奶茶","草原酸奶","莜面小馆","潮玩手办","云朵书店","焙子工坊","银饰铺","甜品站","文创小店","花间集","球鞋仓","唱片铺"]
+const SHOPS := ["月城奶茶","草原酸奶","莜面小馆","潮玩手办","云朵书店","焙子工坊","银饰铺","甜品站","文创小店","花间集","球鞋仓","唱片铺"]
 
 var travel: Travel
 var player: Player
@@ -39,7 +39,7 @@ var _clock := 0.0
 static func holes() -> Array: return COURTS+SKY+WELLS+RAMPS
 
 func _init() -> void:
-	name = "新华广场实景"
+	name = "星华广场实景"
 	process_physics_priority = -10   # 抢在人物前面，存档读在地下时不会先被地面顶上来
 
 func build() -> void:
@@ -60,7 +60,7 @@ func build() -> void:
 func link(world: Travel, metro: Control, street: Node3D) -> void:
 	travel = world
 	player = world.player
-	var gate := Spot.make(self,Vector3(AX,LOW,36.5),Vector3(5,3,0.8),"地铁网红街 → 新华广场站　进入站厅",func() -> void: metro.enter("新华广场"))
+	var gate := Spot.make(self,Vector3(AX,LOW,36.5),Vector3(5,3,0.8),"地铁网红街 → 星华广场站　进入站厅",func() -> void: metro.enter("星华广场"))
 	gate.name = "地下地铁口"
 	var kiosk := Node3D.new()
 	kiosk.name = "网红街小铺"
@@ -512,7 +512,7 @@ func _halls() -> void:
 	s.box(AX-2.6,LOW,36,AX+2.6,LOW+3.0,36.08,Shaper.PLAIN,Color("1a2530"))
 	s.box(AX-3.2,LOW+3.0,36,AX+3.2,LOW+3.8,36.25,Shaper.PAINT,Color("1f4f8f"))
 	for x: float in [-2.8,2.8]: s.box(AX+x-0.2,LOW,36,AX+x+0.2,LOW+3.0,36.3,Shaper.CHROME,STEEL)
-	_word("新华广场站　1、2 号线",Vector3(AX,LOW+3.4,36.3),0.4,Color.WHITE)
+	_word("星华广场站　1、2 号线",Vector3(AX,LOW+3.4,36.3),0.4,Color.WHITE)
 	_done(s,"地下街")
 	for p in [Vector3(-60,-1.7,96),Vector3(-32,-1.7,96),Vector3(AX,-1.7,97),Vector3(24,-1.7,96),Vector3(52,-1.7,96),Vector3(AX,-1.7,76),Vector3(AX,-1.7,48),Vector3(AX,-1.7,111)]:
 		_lamp(p,16,1.3,false,Color("fff0dc"))

@@ -9,7 +9,7 @@ const MUTED := Color("5c5347")
 const RED := Color("b8322a")
 const BLUE := Color("1f3e7a")
 const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包"]
-const LESSONS := ["地理课  ·  扎达盖河流经呼和浩特","交通课  ·  新华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
+const LESSONS := ["地理课  ·  揽月河流经枕川","交通课  ·  星华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
 var city := CityLife.new()
 var world: Travel
 var hud: CanvasLayer
@@ -111,7 +111,7 @@ func _draw() -> void:
 	screen.set_corner_radius_all(32)
 	screen.bg_color = PAPER
 	draw_style_box(screen,Rect2(origin,Vector2(690,756)))
-	line_at(34,46,"青城  ·  "+world.day_night.clock()+"  ·  生活第 %d 天" % (1+floori(a.hours/24)),17,MUTED)
+	line_at(34,46,"月城  ·  "+world.day_night.clock()+"  ·  生活第 %d 天" % (1+floori(a.hours/24)),17,MUTED)
 	line_at(560,50,"¥ %d" % d.cash,26,INK,bold)
 	draw_line(origin+Vector2(28,66),origin+Vector2(662,66),INK,1.5)
 	line_at(32,108,page if page else "星河生活",32,INK,bold)
@@ -153,10 +153,10 @@ func refresh() -> void:
 	var indoors := world.in_city and world.house.at_home(world.player.global_position)
 	match page:
 		"":
-			info = "呼和浩特   ·   G 往返布袋沟    /    J 回家    /    U 上学"
+			info = "枕川   ·   G 往返星兜沟    /    J 回家    /    U 上学"
 			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
 			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
-			else: info += "\n从广场店员开始，或到新华广场认识小满。"
+			else: info += "\n从广场店员开始，或到星华广场认识小满。"
 			for app in APPS: add(app,"页"+app,(foot or app in ["出车","地图","钱包"]) and hud.life_story.allows(app))
 		"求职":
 			info = "当前  ·  %s      完成 %d 班      待领 ¥%d\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得补给。" % [a.work if a.work else "待业",a.shifts,a.wages]
@@ -168,7 +168,7 @@ func refresh() -> void:
 			add("领取工资","工资",a.wages>0)
 			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
 		"出车":
-			info = "车队停在新华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 中山路     公交  医院 → 广场 → 人民会堂"
+			info = "车队停在星华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 望山路     公交  医院 → 广场 → 万民会堂"
 			if a.route:
 				info = "%s  ·  第 %d 站     %s    /    已完成 %d 趟\n请驾驶指定车辆，在站点 65 米内停稳。" % [a.route,a.stage+1,target(),a.fares]
 				nav(a.route)
@@ -212,13 +212,13 @@ func refresh() -> void:
 			if a.guest>=0:
 				info += "\n"+CityLife.PEOPLE[a.guest]+" 等你去"+a.date
 				nav(a.date)
-				add("一起吃饭  ¥28" if a.date=="中山路" else "一起郊游","赴约",city.near(a.date))
+				add("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.near(a.date))
 				add("取消邀约","爽约")
 		"聊天":
 			info = CityLife.PEOPLE[person]+"     好感 %d\n"%a.contacts[person]+a.chat[person]
 			add("最近在忙什么？","聊近况")
 			add("周末去哪儿？","聊周末")
-			add("约饭  ·  中山路","约中山路",a.contacts[person]>=3 and a.guest<0)
+			add("约饭  ·  望山路","约望山路",a.contacts[person]>=3 and a.guest<0)
 			add("出游  ·  河畔营地","约河畔营地",a.contacts[person]>=5 and a.guest<0)
 			add("查看约定","页朋友")
 		"学业":
@@ -232,24 +232,24 @@ func refresh() -> void:
 				add("上课  ·  "+LESSONS[a.course].split("  ")[0],"上课",school)
 			elif a.exam==0:
 				info += "\n期末考试  ·  哪一站能换乘地铁 1、2 号线？"
-				for ans in ["中山路","新华广场","人民会堂"]: add(ans,"考"+ans,school)
+				for ans in ["望山路","星华广场","万民会堂"]: add(ans,"考"+ans,school)
 			else: add("领取毕业证","毕业",school)
 		"休闲":
 			city.update_market()
-			info = "河畔营地的钓位按 E 抛竿，鱼漂下沉再按 E 提竿。\n中山路夜市 18:00 至次日 04:00，对准摊位吃烤串、卖鱼。  鱼篓  %d 尾"%a.fish
+			info = "河畔营地的钓位按 E 抛竿，鱼漂下沉再按 E 提竿。\n望山路夜市 18:00 至次日 04:00，对准摊位吃烤串、卖鱼。  鱼篓  %d 尾"%a.fish
 			nav("河畔营地")
-			nav("中山路")
+			nav("望山路")
 			add("露营休息 4 小时","营",city.near("河畔营地"))
 			add("收帐篷","收",a.camp and city.near("河畔营地"))
 		"过年":
-			info = "每 7 个生活日可过一次年。城里备年货，回布袋沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
+			info = "每 7 个生活日可过一次年。城里备年货，回星兜沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
 			add("置办年货  ¥50","年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168))
-			add("回布袋沟","返乡",world.in_city and a.festival==1)
+			add("回星兜沟","返乡",world.in_city and a.festival==1)
 			nav("东院大门")
 			add("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24))
 		"地图":
 			info = "常用目的地    /    拍照保存在本机游戏数据目录"
-			for dest in ["新华广场","中山路","星河大学北门","河畔营地","城市的家","东院大门"]: nav(dest)
+			for dest in ["星华广场","望山路","星河大学北门","河畔营地","城市的家","东院大门"]: nav(dest)
 			add("拍照","拍")
 			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
 		"相册": info = "最近一次拍摄"
@@ -338,7 +338,7 @@ func execute(code: String) -> void:
 			page = "聊天"
 		"聊":
 			a.contacts[person] = mini(100,a.contacts[person]+1)
-			a.chat[person] = (["刚下班，想去中山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去扎达盖河吧，记得带帐篷。"])[person]
+			a.chat[person] = (["刚下班，想去望山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去揽月河吧，记得带帐篷。"])[person]
 			hours = .15
 		"约":
 			a.guest = person
@@ -346,7 +346,7 @@ func execute(code: String) -> void:
 			page = "朋友"
 			city.sync()
 		"考":
-			a.exam = int(value=="新华广场")
+			a.exam = int(value=="星华广场")
 			note = "考试通过！可以办理毕业。" if a.exam else "未通过，复习交通课后再试。"
 			hours = .5
 		_:
@@ -396,7 +396,7 @@ func execute(code: String) -> void:
 					gate.queue_free()
 				"返乡":
 					close()
-					world.go(false,null,"布袋沟  ·  去东院吃年夜饭吧")
+					world.go(false,null,"星兜沟  ·  去东院吃年夜饭吧")
 				"下件": selected = (selected+1)%a.items.size()
 				"移","转","色","卖":
 					var item: Array = a.items[selected]
@@ -409,7 +409,7 @@ func execute(code: String) -> void:
 					city.sync()
 				"赴约","爽约":
 					if code=="赴约":
-						if a.date=="中山路":
+						if a.date=="望山路":
 							if not money(-28,"约饭"): return
 							life.change(1,65)
 							life.change(2,50)

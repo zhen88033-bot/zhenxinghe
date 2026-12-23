@@ -21,9 +21,9 @@ func _views(city: City) -> Dictionary:
 		r[kind+"旁斜看"] = [o*Vector3(size.x*0.3,1.7,-size.z/2-3.2),o*Vector3(-size.x*0.12,3.2,-size.z/2)]
 	# 新华里几家有名有姓的铺子
 	for title: String in ["便利店","网吧"]:
-		var room: Node3D = city.get_node("新华商业街/"+title)
+		var room: Node3D = city.get_node("星华商业街/"+title)
 		r[title+"一排"] = [room.to_global(Vector3(3,1.9,17.5)),room.to_global(Vector3(-0.5,2.9,5))]
 	for title: String in ["银行","酒店","超市","饭店"]:
-		var room: Node3D = city.get_node("新华商业街/"+title)
+		var room: Node3D = city.get_node("星华商业街/"+title)
 		r[title+"门口"] = [room.to_global(Vector3(1.5,1.7,10.5)),room.to_global(Vector3(0,2.9,5))]
 	return r

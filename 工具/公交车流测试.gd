@@ -31,7 +31,7 @@ func run() -> void:
 	var p := world.player
 	world.day_night.running = false
 	world.arrange(true)
-	for place in [["新华广场",Vector2(0,0),10.0],["早高峰",Vector2(700,-250),8.0],["学苑东街",Vector2(5200,-1500),14.0]]:
+	for place in [["星华广场",Vector2(0,0),10.0],["早高峰",Vector2(700,-250),8.0],["学林东街",Vector2(5200,-1500),14.0]]:
 		world.day_night.hour = place[2]
 		p.global_position = Vector3(place[1].x,45,place[1].y)-world._base
 		p.set_flying(true)

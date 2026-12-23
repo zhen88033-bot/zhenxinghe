@@ -39,7 +39,7 @@ func _run() -> void:
 	var travel := scene.get_node("远行") as Travel
 	scene.get_node("昼夜").leave_dream()
 	travel._shift(true)
-	for q in [["新华广场", Vector3(94, 1.8, -87), 0.06], ["俯瞰市区", Vector3(300, 420, 2600), -0.28]]:
+	for q in [["星华广场", Vector3(94, 1.8, -87), 0.06], ["俯瞰市区", Vector3(300, 420, 2600), -0.28]]:
 		player.global_position = q[1]
 		camera.rotation = Vector3(q[2], 0, 0)
 		travel._surround(true)

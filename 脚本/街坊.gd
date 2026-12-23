@@ -28,7 +28,7 @@ func setup(travel: Travel, flow) -> void:
 	flow.add_child(self)
 	var city := world.city
 	var base := city.transform
-	sites["新华广场"] = base*city.get_node("地标/新华广场").transform*Transform3D(Basis.IDENTITY,Vector3.UP*0.16)
+	sites["星华广场"] = base*city.get_node("地标/星华广场").transform*Transform3D(Basis.IDENTITY,Vector3.UP*0.16)
 	var schools := ["星河中学","星河高级中学","星河大学南校区","星河小学"]
 	for index in schools.size():
 		var school: String = schools[index]
@@ -66,9 +66,9 @@ func setup(travel: Travel, flow) -> void:
 
 func _leisure(person: Resident, i: int) -> void:
 	var z := -18.0+i*.91
-	person.plan(9.0+(i%4)*.25,11.5,"新华广场","跑步",Vector2(-32,z),Vector2(28,z),2.25,i)
+	person.plan(9.0+(i%4)*.25,11.5,"星华广场","跑步",Vector2(-32,z),Vector2(28,z),2.25,i)
 	person.schedule.back().holiday = true
-	person.plan(15.5,17.8+i%3*.26,"新华广场","散步",Vector2(31,z),Vector2(5,z),1.13,i*2)
+	person.plan(15.5,17.8+i%3*.26,"星华广场","散步",Vector2(31,z),Vector2(5,z),1.13,i*2)
 	person.schedule.back().holiday = true
 
 func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> void:
@@ -137,13 +137,13 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 		path.reverse()
 		student.route(leave,leave+.75,title,"放学",path)
 		if i%2==0:
-			student.plan(leave+1,leave+1.77,"新华广场","跑步" if i==2 else "散步",Vector2(-29,-21+index*2+i*.8),Vector2(22,-21+index*2+i*.8),2.3 if i==2 else 1.16,i)
+			student.plan(leave+1,leave+1.77,"星华广场","跑步" if i==2 else "散步",Vector2(-29,-21+index*2+i*.8),Vector2(22,-21+index*2+i*.8),2.3 if i==2 else 1.16,i)
 
 func _plaza() -> void:
-	var plaza := "新华广场"
+	var plaza := "星华广场"
 	for i in 3:
 		var x := 5.0+i*5
-		var stall := Models.stall(["草原烧麦","炭火烤串","青城奶茶"][i],Color(["a03129","2d6872","905428"][i]))
+		var stall := Models.stall(["草原烧麦","炭火烤串","月城奶茶"][i],Color(["a03129","2d6872","905428"][i]))
 		add_child(stall)
 		stall.transform = sites[plaza]*Transform3D(Basis.IDENTITY,Vector3(x,0,21))
 		stall.hide()
@@ -191,7 +191,7 @@ func _plaza() -> void:
 	var booth := service.build("广场便民服务台")
 	add_child(booth)
 	booth.transform = sites[plaza]
-	Models.signboard(booth,"新华广场    ·    便民服务",Vector3(-27.9,2.51,25.77),.32)
+	Models.signboard(booth,"星华广场    ·    便民服务",Vector3(-27.9,2.51,25.77),.32)
 	for i in 5:
 		var pair := i<2
 		var guest := _person(["唐禾","林川","王岩","豆豆","宋蕊"][i],"情侣" if pair else "一家三口",1201 if pair else 1202,"",0.66 if i==3 else 1.0)
@@ -214,7 +214,7 @@ func _plaza() -> void:
 
 func _crosswalk(flow) -> void:
 	# 在广场附近选平直地面道路，中段设斑马线，避免跨路口、桥面和匝道。
-	var plaza: Vector3 = sites["新华广场"].origin
+	var plaza: Vector3 = sites["星华广场"].origin
 	var best := INF
 	var divided := false
 	for i in flow.net.widths.size():
@@ -303,11 +303,11 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	active = not nearby.is_empty()
 	var hour := world.day_night.hour
 	for i in stalls.size():
-		stalls[i].visible = nearby.has("新华广场") and hour >= (8 if i==0 else 18) and hour<22.5
+		stalls[i].visible = nearby.has("星华广场") and hour >= (8 if i==0 else 18) and hour<22.5
 		var layer := DriveVehicle.CROWD_MASK if stalls[i].visible else 0  # 收了摊就不挡路
 		var body: StaticBody3D = stalls[i].get_node("路边碰撞")
 		if body.collision_layer!=layer: body.collision_layer = layer
-	$舞灯.visible = nearby.has("新华广场") and hour>=18.5 and hour<22
+	$舞灯.visible = nearby.has("星华广场") and hour>=18.5 and hour<22
 	road.visible = nearby.has("广场公交站")
 	# 先给车流两秒清空，绿灯期间走完一程，下一轮反向走回。
 	var duration := (2*half+1.2)/1.48

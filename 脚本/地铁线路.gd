@@ -1,19 +1,19 @@
 extends RefCounted
 ## 站序和颜色见说明。坐标以新华广场路口为原点，米为单位。
-const HUB := "新华广场"
+const HUB := "星华广场"
 const LINES := [
-	["伊利健康谷","西二环路","孔家营","呼钢南路","西龙王庙","乌兰夫纪念馆","附属医院",HUB,"人民会堂","将军衙署","澄光艺术学院","东影路","内蒙古展览馆","内蒙古大剧院","市政府","呼和浩特东站","后不塔气","什兰岱","白塔西","白塔"],
-	["塔利东路","新店","百合路","北山公园","丝绸之路大道","一家村","成吉思汗公园","毫沁营","成吉思汗广场","内蒙古体育馆","呼和浩特体育场","公主府","呼和浩特站",HUB,"中山路","大学西街","诺和木勒","水上公园","五里营","锡林公园","星河大学南校区","帅家营","喇嘛营","阿尔山路"]
+	["牧蓝健康谷","西二环路","孟家寨","枕钢南路","西龙神庙","雁南纪念馆","附属医院",HUB,"万民会堂","镇北府署","澄光艺术学院","晨影路","朔原展览馆","朔原大剧院","市政府","枕川东站","后木塔岚","石兰黛","素塔西","素塔"],
+	["塔云东路","新驿","合欢路","北峦公园","星途大道","一丈村","朔风公园","皓川营","朔风广场","朔原体育馆","枕川体育场","郡主府","枕川站",HUB,"望山路","书院西街","诺木岚","澜上公园","七里寨","松岚公园","星河大学南校区","帅云寨","禅林寨","阿岚山路"]
 ]
 const COLORS := [Color("e82311"), Color("005bac")]
 const LENGTHS := [21719.0, 27320.0]
 const Network := preload("res://脚本/路网.gd")
-var points := {"白塔": Vector2(13210,-4010)}
+var points := {"素塔": Vector2(13210,-4010)}
 var scales := []
 
 func _init() -> void:
 	for row in Network.DATA.get_meta("stations"):
-		var title: String = "乌兰夫纪念馆" if row[0] == "乌兰夫纪念馆站" else Network.station_name(row[0])
+		var title: String = "雁南纪念馆" if row[0] == "雁南纪念馆站" else Network.station_name(row[0])
 		if title in LINES[0] or title in LINES[1]:
 			points[title] = Vector2(row[1],row[2])
 	for line in LINES:
@@ -41,10 +41,10 @@ func route(start: String, end: String) -> Array:
 func site(title: String, world: Travel, net: Network, avoid := Vector2.INF) -> Vector3:
 	if title == HUB and not avoid.is_finite():
 		# 真站的 D 口在广场东北角，挨着新华大街和锡林郭勒北路的路口
-		return (world.city.get_node("地标/新华广场") as Node3D).transform * Vector3(74,0.16,-76)
+		return (world.city.get_node("地标/星华广场") as Node3D).transform * Vector3(74,0.16,-76)
 	var center: Vector2 = points[title]
 	if title == HUB:  # B 口还在路口老地方：照旧从广场当中往外避，不随 A 口挪
-		var old := (world.city.get_node("地标/新华广场") as Node3D).transform * Vector3(-4,0,28)
+		var old := (world.city.get_node("地标/星华广场") as Node3D).transform * Vector3(-4,0,28)
 		avoid = Vector2(old.x,old.z)
 	var base := Vector2(world.city.position.x,world.city.position.z)
 	var tile := Vector2i(((center+base)/Network.TILE).floor())

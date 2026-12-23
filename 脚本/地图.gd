@@ -63,7 +63,7 @@ func setup(world: Travel) -> void:
 	world.dream.changed.connect(func(_asleep): if seeking_pillow(): clear())
 	shortcuts = {"东院大门":flat(root.get_node("东院").to_global(Vector3(11.5,0,15))),
 		"星河枕":flat(root.get_node("星河枕").position),"十字路口":flat(root.get_node("村子/地名/十字路口").global_position),
-		"新华广场":_city+flat(world.city.get_node("进城的地方").position)}
+		"星华广场":_city+flat(world.city.get_node("进城的地方").position)}
 	if travel.house:
 		var gate: Node3D = travel.house.get_node("家楼下")
 		shortcuts["城市的家"] = _city+flat(travel.house.transform*gate.position)
@@ -90,7 +90,7 @@ func setup(world: Travel) -> void:
 		var title := Network.station_name(station[0])
 		if places.has(title): continue
 		places[title] = _city+Vector2(station[1],station[2])
-	shortcuts["呼和浩特东站"] = places["呼和浩特东站"]
+	shortcuts["枕川东站"] = places["枕川东站"]
 	var names: PackedStringArray = world.wild.get_meta("names")
 	var spots: PackedVector2Array = world.wild.get_meta("spots")
 	for i in names.size():
@@ -542,7 +542,7 @@ func _draw() -> void:
 		caption(Vector2(12,21),"↑ 北",RED)
 		var mode := "寻枕" if seeking_pillow() else ("沿路" if not path.is_empty() else "直线")
 		caption(Vector2(82,21),mode if active else ("地图" if touch else "N  地图"))
-		caption(Vector2(12,size.y-9),status if active else ("布袋沟" if here.length()<1000 else ("呼和浩特" if here.distance_to(_city)<13000 else "旷野")),MINT)
+		caption(Vector2(12,size.y-9),status if active else ("星兜沟" if here.length()<1000 else ("枕川" if here.distance_to(_city)<13000 else "旷野")),MINT)
 	if expanded: caption(Vector2(22,106),"↑ 北",RED,20)
 	var length := pow(10,floor(log(85/zoom)/log(10)))
 	if length*zoom < 17: length *= 5

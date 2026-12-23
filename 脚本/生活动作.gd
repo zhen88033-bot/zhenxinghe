@@ -46,7 +46,7 @@ func setup(daily: Control) -> void:
 func attach_city(life_city: Node) -> void:
 	city = life_city
 	var camp: Vector3 = city.tent.position
-	var spot := _spot(world.city,"钓位","扎达盖河")
+	var spot := _spot(world.city,"钓位","揽月河")
 	spot.position = camp+Vector3(-4.2,0,0)
 	spot.rotation.y = PI/2  # -Z 朝西，正对河面
 	fishing_spot = spot
@@ -213,7 +213,7 @@ func use(spot: Spot) -> void:
 					else: showtime.start("喝水",_snack.bind(6,"奶茶",2,40))
 				"鲜鱼":
 					if not d.city.fish:
-						p.notice.emit("鱼篓是空的，去扎达盖河钓几尾再来")
+						p.notice.emit("鱼篓是空的，去揽月河钓几尾再来")
 						return
 					var n: int = d.city.fish
 					d.cash += FISH_PRICE*n

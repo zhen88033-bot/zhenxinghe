@@ -28,7 +28,7 @@ func _views() -> Dictionary:
 		if not spots.has(i): continue
 		var p: Vector3 = spots[i]
 		views[KINDS[i]] = [p+Vector3.UP*1.6,p+Vector3(3.2,0,2.4)]
-	var shop := travel.city.get_node("新华商业街/便利店") as Node3D
+	var shop := travel.city.get_node("星华商业街/便利店") as Node3D
 	views["商业街"] = [shop.to_global(Vector3(5.5,1.8,14)),shop.to_global(Vector3(3,0,9.5))]
 	for q in [["小学操场","星河小学",Vector3(20,1.7,8)],["小学跑道","星河小学",Vector3(3,1.7,5.5)]]:
 		var top := travel.city.get_node(q[1]) as Node3D

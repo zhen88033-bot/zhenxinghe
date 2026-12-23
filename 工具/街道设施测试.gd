@@ -72,7 +72,7 @@ func run() -> void:
 		check(not details._hidden.is_empty(),"树冠近景")
 		for list in details._hidden.values():
 			for q in list: swapped.append([q[0],q[1],q[2]])
-	check(streets.lights.size()>=4,"新华广场路口信号 %d" % streets.lights.size())
+	check(streets.lights.size()>=4,"星华广场路口信号 %d" % streets.lights.size())
 	if not streets.lights.is_empty():
 		var e: int = streets.lights.keys()[0]
 		var l: Dictionary = streets.lights[e]

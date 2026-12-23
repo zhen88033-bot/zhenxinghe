@@ -1521,7 +1521,7 @@ func _commons() -> void:
 	for k: int in [1, -1]:
 		var l := Label3D.new()
 		l.name = "字" if k > 0 else "字背面"
-		l.text = "布袋沟"
+		l.text = "星兜沟"
 		l.font = load("res://资源/字体.tres")
 		l.font_size = 150
 		l.pixel_size = 0.0045

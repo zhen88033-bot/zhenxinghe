@@ -111,8 +111,8 @@ func run() -> void:
 		map.clear()
 		map.navigate(middle + q * 40500, "范围外")
 		check(map._warning != "" and not map.target.is_finite(), "四十公里以外不导航")
-	map._action("新华广场")
-	check(map.path.size() > 50 and map.remaining > 6400 and map.remaining < 16000, "从家沿路到新华广场，%d 米" % map.remaining)
+	map._action("星华广场")
+	check(map.path.size() > 50 and map.remaining > 6400 and map.remaining < 16000, "从家沿路到星华广场，%d 米" % map.remaining)
 	map.clear()
 	# 进单元门，叫电梯
 	await walk([[9.8, -2.4]], "楼前")
@@ -189,7 +189,7 @@ func run() -> void:
 	var before := travel.saved_position()
 	p.global_position += Vector3(1600, 0, 0)
 	travel._physics_process(DT)
-	check(travel.saved_position().distance_to(before + Vector3(1600, 0, 0)) < 0.05 and travel.city.position == Vector3.ZERO, "走远后原点回到新华广场")
+	check(travel.saved_position().distance_to(before + Vector3(1600, 0, 0)) < 0.05 and travel.city.position == Vector3.ZERO, "走远后原点回到星华广场")
 	travel.player.global_position = travel.city.get_node("进城的地方").global_position
 	map.update_map(1, true)
 	map._action("城市的家")

@@ -39,7 +39,7 @@ func run() -> void:
 	root.add_child(holder)
 	for i in titles.size(): signs.mount(holder,Transform3D(Basis.IDENTITY,Vector3((i%5-2)*4.5,-(i/5)*1.75,0)),titles[i],4.2,0.97)
 	for i in 4:
-		var title: String = ["兰州拉面","五谷杂粮","奶茶甜品","手机维修"][i]
+		var title: String = ["清汤拉面","五谷杂粮","奶茶甜品","手机维修"][i]
 		var d := near.Signs.design(title,3)
 		var at := Transform3D(Basis(Vector3.UP,PI/2-0.5),Vector3(30+i*1.7,0,0))
 		signs._one(holder,at,"侧挂·"+near.Signs.blade(d),d)

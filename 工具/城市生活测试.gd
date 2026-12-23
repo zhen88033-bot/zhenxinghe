@@ -66,7 +66,7 @@ func run() -> void:
 	check(a.lease==0 and phone.d.cash==60,"余额不足")
 	phone.close()
 	world.arrange(true)
-	arrive("新华广场")
+	arrive("星华广场")
 	app("求职")
 	tap("聘广场店员")
 	tap("上班")
@@ -75,8 +75,8 @@ func run() -> void:
 	app("朋友")
 	tap("友0")
 	for i in 4: tap("聊周末")
-	tap("约中山路")
-	arrive("中山路")
+	tap("约望山路")
+	arrive("望山路")
 	tap("赴约")
 	check(a.contacts[0]==15 and a.guest==-1,"约饭")
 	tap("友0")
@@ -95,7 +95,7 @@ func run() -> void:
 	var acts = ui.daily.actions
 	var show = ui.daily.showtime
 	var cash: int = phone.d.cash
-	arrive("中山路")
+	arrive("望山路")
 	for i in 6: await physics_frame
 	check(acts.stall_spots[0].collision_layer == 1,"夜市摊开张")
 	acts.use(acts.stall_spots[0])
@@ -110,7 +110,7 @@ func run() -> void:
 	show.reel()
 	show.finish()
 	check(a.fish==1,"钓到鱼")
-	arrive("中山路")
+	arrive("望山路")
 	for i in 6: await physics_frame
 	acts.use(acts.stall_spots[1])
 	check(a.fish==0 and phone.d.cash == cash-15+25,"夜市卖鱼")
@@ -123,9 +123,9 @@ func run() -> void:
 	app("学业")
 	tap("入学")
 	for i in 3: tap("上课")
-	tap("考中山路")
+	tap("考望山路")
 	check(a.exam==0,"错题")
-	tap("考新华广场")
+	tap("考星华广场")
 	tap("毕业")
 	check(a.exam==2 and phone.pay("广场店员")==195,"毕业")
 	app("住房与车辆")
@@ -158,7 +158,7 @@ func run() -> void:
 	check(phone.a==saved,"读档")
 	a = phone.a
 	world._rebase(Vector3.ZERO)
-	arrive("新华广场")
+	arrive("星华广场")
 	for i in 3: await physics_frame
 	for car in phone.city.cars.values():
 		var start: Transform3D = car.transform

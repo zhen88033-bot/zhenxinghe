@@ -2,7 +2,7 @@ extends Node
 const Profile := preload("res://脚本/市民档案.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const PEOPLE := ["小满","阿青","林溪"]
-const MEET := ["新华广场","星河大学北门","河畔营地"]
+const MEET := ["星华广场","星河大学北门","河畔营地"]
 var world: Travel
 var atlas: Control
 var cars := {}
@@ -58,9 +58,9 @@ func setup(map: Control) -> void:
 	for side in [-1,1]:
 		_box(tent,Vector3(side*.65,.74,0),Vector3(.07,2,2.8),"dc9945").rotation.z = side*.73
 	_box(tent,Vector3(0,.05,0),Vector3(2.7,.1,2.8),"386075")
-	_sign(tent,"扎达盖河   /   河畔营地",Vector3(0,2,0))
+	_sign(tent,"揽月河   /   河畔营地",Vector3(0,2,0))
 	world.city.add_child(market)
-	var pt: Vector2 = point("中山路") - atlas._city
+	var pt: Vector2 = point("望山路") - atlas._city
 	market.position = Vector3(pt.x+9,.1,pt.y)
 	for i in 3:
 		var spot := Vector3(0,0,i*3.4)
@@ -174,7 +174,7 @@ func _bus(car: DriveVehicle) -> void:
 		_box(frame,Vector3(3.11,.8,side*.75),Vector3(.05,.19,.38),"ffdf94",true)
 		for i in 4:
 			_box(frame,Vector3(i-2.45,1.57,side*.56),Vector3(.12,.74,.52),"446598")
-	_sign(frame,"星河 01   ·   人民会堂",Vector3(3.12,2.72,0))
+	_sign(frame,"星河 01   ·   万民会堂",Vector3(3.12,2.72,0))
 	var trim := MeshInstance3D.new()
 	trim.name = "车饰"
 	trim.mesh = _bus_detail()

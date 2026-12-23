@@ -312,7 +312,7 @@ func world(what: String) -> void:
 		return
 	await travel.go(true,travel.city.get_node("进城的地方"))
 	for i in 20: await physics_frame
-	await scene(stage,(travel.city.get_node("新华商业街/便利店") as Node3D).to_global(Vector3(3,.15,9)),what)
+	await scene(stage,(travel.city.get_node("星华商业街/便利店") as Node3D).to_global(Vector3(3,.15,9)),what)
 	unload_current_scene()
 	await create_timer(.3).timeout
 

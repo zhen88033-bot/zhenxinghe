@@ -26,7 +26,7 @@ func sample(flow, label: String) -> void:
 			for i in 4: flow._advance(a,0.1,flow.world.where()+Vector3.UP*50)
 			if a.visible and a.position.distance_to(before) > 0.05: moving += 1
 		# 村里没有骑车上路的也算正常。
-		if pool==flow.riders and count==0 and label=="布袋沟": continue
+		if pool==flow.riders and count==0 and label=="星兜沟": continue
 		check(count >= 2 and moving >= 2,label+(" 行人" if pool[0].foot else " 骑车的" if pool==flow.riders else " 车辆")+" %d/%d" % [moving,count])
 	for i in 400:
 		flow._physics_process(0.05)
@@ -188,11 +188,11 @@ func run() -> void:
 	var travel: Travel = current_scene.get_node("界面").travel
 	var flow = travel.get_node("街上")
 	travel.day_night.hour = 12
-	sample(flow,"布袋沟")
+	sample(flow,"星兜沟")
 	var before := travel.where()
 	travel.arrange(true)
 	travel.player.global_position = Vector3.ZERO
-	sample(flow,"新华广场")
+	sample(flow,"星华广场")
 	check(flow.global_position.is_equal_approx(-travel.origin()),"浮动原点")
 	var ids := {}
 	var met = null

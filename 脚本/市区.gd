@@ -222,13 +222,13 @@ func _sort(k: Vector2i) -> void:
 
 func _enter_tree() -> void:
 	# 界面先于市区执行 _ready，地铁和补给点会在那时读取进城位置。
-	if has_node("地标/新华广场") and not has_node("广场铺装"):
+	if has_node("地标/星华广场") and not has_node("广场铺装"):
 		preload("res://脚本/街区.gd").place_square(self)
 
 func _ready() -> void:
 	estates.setup(self)
 	tenants.setup(self)
-	if has_node("地标/新华广场"):
+	if has_node("地标/星华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
 		_details.warm()
 		_details.interiors.staff(self)

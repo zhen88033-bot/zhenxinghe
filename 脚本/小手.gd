@@ -96,7 +96,7 @@ func lay() -> void:
 	var list := []
 	for i in 2: list.append(Toy.keepsake([life.s.fjob, life.s.mjob][i]) + [i])
 	if list[0][0] == list[1][0]: list[1] = ["木夹子", "%s晾衣裳的夹子，少一个，袜子就老丢一只", 1]
-	list.append(["旧照片", "这是我们俩刚认识那年在满都海公园照的，那会儿还没有你呢" if life.household == null or 0 in _members() else "这是你爸爸小时候，跟你一样，就爱往床底下钻", -1])
+	list.append(["旧照片", "这是我们俩刚认识那年在满月海公园照的，那会儿还没有你呢" if life.household == null or 0 in _members() else "这是你爸爸小时候，跟你一样，就爱往床底下钻", -1])
 	list.append(["玻璃弹珠", "这是谁家孩子的弹珠？怕是上一家留下的，如今归你了", -1])
 	for i in list.size():
 		var found: bool = list[i][0] in life.s.get("finds", [])

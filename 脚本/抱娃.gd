@@ -758,10 +758,10 @@ func _watch(dt: float) -> void:
 	if _gaze < 2.0 or life.s.has("first_view"): return
 	var me: String = NAMES[who.who]
 	life.s.first_view = me
-	Story.remember(life.s, life.day.date, "%s抱我看呼和浩特，我伸手去抓窗外的光。" % me)
+	Story.remember(life.s, life.day.date, "%s抱我看枕川，我伸手去抓窗外的光。" % me)
 	player.life.change(5, 15)
 	_warm(who.who, 5)
-	_say("%s：看见没有？那么多楼，那么多人，都是咱们呼和浩特" % me, 0, 5)
+	_say("%s：看见没有？那么多楼，那么多人，都是咱们枕川" % me, 0, 5)
 
 func at_window() -> bool:
 	var eye := home.to_local(player.cam.global_position)

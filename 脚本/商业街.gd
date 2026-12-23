@@ -96,7 +96,7 @@ var builder := Rooms.new()
 var sites := preload("res://脚本/店铺选址.gd").new()
 
 func setup(panel,metro) -> void:
-	name = "新华商业街"
+	name = "星华商业街"
 	daily = panel
 	player = panel.world.player
 	clock = daily.world.day_night
@@ -106,7 +106,7 @@ func setup(panel,metro) -> void:
 		for action in STORES[title].slice(1): services[action] = id
 	services["美食街"] = ids["商场"]
 	var city := daily.world.city
-	transform = city.get_node("地标/新华广场").transform.translated_local(Vector3.UP * 0.16)
+	transform = city.get_node("地标/星华广场").transform.translated_local(Vector3.UP * 0.16)
 	sites.place(city,self)
 	for title in STORES:
 		var room := StaticBody3D.new()
@@ -131,8 +131,8 @@ func setup(panel,metro) -> void:
 		daily.atlas.places[title] = daily.atlas.flat(to_global(entrance))
 	builder.row(self,Vector3(-120,0,-14),101)
 	builder.forecourt(rooms["加油站"])
-	east = metro.gates["呼和浩特东站"]
-	city.get_node("新华广场实景").link(daily.world,metro,self)
+	east = metro.gates["枕川东站"]
+	city.get_node("星华广场实景").link(daily.world,metro,self)
 	city.park.link(daily.world)
 	builder.counter(east,Vector3(2,0,3.5),"返程","385277",self)
 	for car in daily.world.get_parent().find_children("*","DriveVehicle",true,false):
@@ -179,8 +179,8 @@ func prompt(action: String) -> String:
 	var d := player.life.data
 	match action:
 		"服药": return "服药 ×%d" % d.medicine
-		"买票": return "呼和浩特东站 · ¥8"
-		"返程": return "乘车回新华广场 ¥8"
+		"买票": return "枕川东站 · ¥8"
+		"返程": return "乘车回星华广场 ¥8"
 		"租房": return "短租一晚 ¥30"
 		"取钱": return "取款 ¥%d" % mini(10,d.bank)
 		"上楼","下楼": return "乘扶梯"+action
@@ -304,7 +304,7 @@ func transact(action: String) -> String:
 			if action == "乘车":
 				hours = 0.5
 				arrive(east)
-				message = "已到呼和浩特东站，旁边可购返程票"
+				message = "已到枕川东站，旁边可购返程票"
 		"返程":
 			hours = 0.5
 			arrive(rooms["火车站"])
