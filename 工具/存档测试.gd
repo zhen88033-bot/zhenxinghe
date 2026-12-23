@@ -183,7 +183,11 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(Saves.read_file(Saves.PATH).position.distance_to(spot + Vector3(0, 0, 3)) < 0.5, "落定后补存")
+	# 存在地面上：前面人悬在半空，读档后会往下掉，掉多少看机器快慢
 	spot += Vector3(0, 0, 6)
+	var ground := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(spot, spot + Vector3.DOWN * 60, 0xffffffff, [p.get_rid()]))
+	check(not ground.is_empty(), "脚下有地面")
+	if ground: spot = ground.position + Vector3.UP * 0.05
 	p.global_position = spot
 	ui.settings.quitting.emit()
 	check(Saves.read_file(Saves.PATH).position.is_equal_approx(spot), "退出前自动存档")
@@ -199,9 +203,10 @@ func run() -> void:
 	cover._items[0].pressed.emit()
 	check(cover._loading and Saves.pending and not Saves.fresh_life, "继续游戏")
 	await scene_changed
-	for i in 5: await process_frame
+	for i in 60: await physics_frame
 	p = current_scene.get_node("枕河").player
-	check(p.global_position.distance_to(spot) < 0.5, "继续游戏回到上次位置")
+	check(p.global_position.distance_to(spot) < 0.5, "继续游戏回到上次位置 %s，存的是 %s" % [p.global_position, spot])
+	check(p.is_on_floor(), "读档后站在地上")
 	DirAccess.remove_absolute(Saves.PATH)
 	DirAccess.remove_absolute(Saves.BACKUP)
 	change_scene_to_file("res://场景/封面.tscn")

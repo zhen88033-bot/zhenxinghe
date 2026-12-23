@@ -92,8 +92,9 @@ func _rehearse() -> void:
 	eye.fov = cam.fov
 	eye.near = cam.near
 	eye.cull_mask = cam.cull_mask
-	for far: float in [4.0, 12.0, 40.0, 150.0, 1000.0, cam.far]:
-		eye.far = minf(far, cam.far)
+	var reach := cam.far  # 先记下：预热要好几帧，中途换了场景镜头就没了
+	for far: float in [4.0, 12.0, 40.0, 150.0, 1000.0, reach]:
+		eye.far = minf(far, reach)
 		await get_tree().process_frame
 		await get_tree().process_frame
 
