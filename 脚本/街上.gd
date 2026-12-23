@@ -116,45 +116,9 @@ var first := PackedInt32Array()
 var following := PackedInt32Array()
 var streets := preload("res://脚本/街道设施.gd").new()
 
-## 路人已有一副会走路、撑伞和跌倒的关节，直接用它驱动底模，不再生成旅人的衣服和四肢。
-class Schoolgirl extends "res://脚本/旅人.gd":
-	func _ready() -> void:
-		var walker := get_parent() as Actor
-		add_child(body)
-		add_child(props)
-		body.add_child(head)
-		shoulder = .19
-		for i in 2:
-			var leg := walker.limbs[i*2+1]
-			legs.append(leg)
-			knees.append(leg.get_child(0))
-			boots.append(knees[i].get_child(0))
-			arms.append(_part(self,null))
-			hands.append(_part(self,null))
-			eyes.append(_part(head,null))
-		_process(0)
-		var suit := Modern.new()
-		suit.wear(self,hair,skin_tone)
-		for m in suit.find_children("*","MeshInstance3D",true,false):
-			m.visibility_range_end = walker.visibility_range_end
-
-	func _process(_dt: float) -> void:
-		if not is_visible_in_tree(): return
-		var walker := get_parent() as Actor
-		for i in 2:
-			var arm := walker.limbs[i*2]
-			var elbow: Transform3D = arm.transform * arm.get_child(0).transform
-			arms[i].position = (arm.position+elbow.origin)*.5
-			hands[i].position = elbow * Vector3(0,-.25,0)
-			if i == 0 and walker.umbrella.visible and not walker.fall:
-				hands[i].position = Vector3(-.226,.96,-.32)
-		var time := Time.get_ticks_msec()*.001 + walker.neighbor.person_seed%113
-		expression(smoothstep(0,.085,absf(fposmod(time,3.83)-.15)))
-
 const SHADE_RANGE := 60.0  # 行人、骑手多近才投影子
 
 class Actor extends MeshInstance3D:
-	var student: Schoolgirl
 	var taxi := false
 	## car、van、bus、rider；行人为空。half 是半个车长，跟车和停线都按它算。
 	var kind := ""
@@ -337,31 +301,16 @@ func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
 	var role := person_seed%Neighbor.ROLES.size()
 	var index := role+n.variant*Neighbor.ROLES.size()
 	var look: Array = looks[index]
-	var parts: Array = look[0]
-	a.mesh = parts[0]
+	var parts: Dictionary = look[0].duplicate()
 	a.umbrella.mesh = look[1]
 	a.scale = Vector3.ONE*([.69,.86,.92,.95,.96,.87,.95,.93,.94,.92][role]+.01*(int(person_seed/29.0)%10))
 	a.pace = (.72 if role==5 else 1.42 if action=="夜跑" else .9)+n.variant*.09
-	for i in [0,2]:
-		a.limbs[i].mesh = parts[1]
-		a.limbs[i].position.x = (i-1)*Models.shoulder(parts)
-		a.limbs[i].get_child(0).mesh = parts[5]
-		a.limbs[i+1].mesh = parts[2]
-		var knee := a.limbs[i+1].get_child(0)
-		knee.mesh = parts[3]
-		knee.get_child(0).mesh = parts[4]
-	# 和 _walkers 的女学生款式一致。模型池换人时恢复原网格，保留雨伞和聊天碰撞体。
-	if a.student:
-		a.student.free()
-		a.student = null
-	var girl := role <= 2 and index%3 == 1
-	a.layers = 0 if girl else 1
-	for limb in a.limbs: limb.visible = not girl
-	if girl:
-		a.student = Schoolgirl.new()
-		a.student.style = "双马尾" if (person_seed >> 14)&1 else "长直发"
-		a.student.hair = Color(["47302f","292435","533b32","272731"][(index+1)%4])
-		a.add_child(a.student)
+	if role <= 2 and not parts.male:
+		parts.style = "双马尾" if (person_seed >> 14)&1 else "长直发"
+	parts.seed = person_seed
+	var view := a.get_node("人群底模") as Models.Crowd
+	view.umbrella = a.umbrella
+	view.change(parts)
 
 # 跨区时只恢复附近正在出门的住户，模型池换人不影响姓名、衣着和交情。
 func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void:

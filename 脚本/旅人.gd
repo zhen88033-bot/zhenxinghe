@@ -15,8 +15,9 @@ var gear := true  ## 背包、围巾和毛线帽
 var style := ""   ## 发型，不给就按肤色发色挑一个
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
 var trim := 0.0  ## 底模女生的头发剪多短，1 是齐肩
-var modern := false  ## 换成 VRoid 底模做的人（底模人.gd），动作不变。目前给同学用
-var male := false    ## 底模用男生的
+var suit: Modern
+var kit: Node3D
+var male := true
 var shoulder := 0.0
 var hair_and_hat: MeshInstance3D
 var _heads := []
@@ -73,7 +74,6 @@ func classmate(info: Dictionary) -> RandomNumberGenerator:
 	hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
 	skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
 	long_hair = girl and rng.randf() < 0.75
-	modern = true
 	male = not girl
 	trim = 1.0 - .25 * fposmod(info.k * .618, 1.0)  # 太长会从椅背里穿出来
 	if girl and int(info.k) % 4 == 0:
@@ -95,56 +95,62 @@ func _ready() -> void:
 	add_child(body)
 	add_child(props)
 	if look:
+		male = not look.woman
 		_dress()
 		return
+	shoulder = .190 if long_hair else .216
 	body.add_child(head)
 	head.position = NECK
-	head.scale = Vector3.ONE*.95
-	shoulder = .190 if long_hair else .216
-	var more := {}
-	if style: more.style = style
-	if gear: more.merge({"hat":"毛线帽","hat_color":Color("2b4a66"),"style":"碎发","iris":Color("2f7f96"),"temper":0})
-	_part(head,_shape(["脸",skin_tone,hair,long_hair,gear,style],func(f):
-		f.person(skin_tone,hair,long_hair,more)
-		f.push(Transform3D(Basis.IDENTITY,-NECK))
-		f.skull()
-		f.hairdo()
-		if gear: f.headwear()
-		f.pop()))
-	tail = _part(body,_shape(["穗子"],func(f): f.fringe()))
-	tail.position = Vector3(-.095,1.372,-.154)
-	tail.visible = gear  # 围巾的穗子跟着围巾走
-	_part(body,_shape(["外套",coat,gear,long_hair],func(f):
-		f.person(skin_tone,hair,long_hair)
-		f.jacket(coat)
-		if gear:
+	tail = _part(body,null)
+	_joints()
+	suit = Modern.new()
+	suit.wear(self,hair,skin_tone,trim)
+	if gear:
+		kit = Node3D.new()
+		body.add_child(kit)
+		_part(kit,_shape(["行囊"],func(f):
 			f.pack(Color("a55932"))
 			f.scarf()))
-	var shoes := _shape(["鞋"],func(f): f.boot(-Gait.ANKLE))
-	var meshes := [
-		_shape(["上袖",coat],func(f): f.sleeve(coat,false)),
-		_shape(["下袖",coat],func(f): f.sleeve(coat,true)),
-		_shape(["大腿",pants],func(f): f.trousers(pants,true)),
-		_shape(["小腿",pants],func(f): f.shin(pants,0,0))]
-	for side in [-1,1]:
-		arms.append(_part(self,meshes[0]))
-		sleeves.append(_part(self,meshes[1]))
-		hands.append(_part(self,_shape(["手",side,skin_tone],func(f): f.hand(side,skin_tone))))
-		var leg := _joint(Vector3(side*.105,.83,0))
-		legs.append(leg)
-		_part(leg,meshes[2])
-		var knee := Gait.attach(leg,meshes[3],shoes,HIP.y)
-		knees.append(knee)
-		boots.append(knee.get_child(0))
-		var eye := _part(head,_shape(["眼",side,skin_tone,hair,long_hair,gear,style],func(f):
-			f.person(skin_tone,hair,long_hair,more)
+		tail.mesh = _shape(["穗子"],func(f): f.fringe())
+		tail.position = Vector3(-.095,1.372,-.154)
+		tail.layers = 1
+		var hat := _part(head,_shape(["毛线帽"],func(f):
+			f.person(skin_tone,hair,false,{"hat":"毛线帽","hat_color":Color("2b4a66")})
 			f.push(Transform3D(Basis.IDENTITY,-NECK))
-			f.eye(side,_eye_at(side),Figure.SHUT)
+			f.headwear()
 			f.pop()))
-		eye.position = _eye_at(side)
-		eye.scale.y = .031
-		eyes.append(eye)
-	if modern: Modern.new().wear(self,hair,skin_tone,trim)
+		hat.scale = Vector3.ONE*.91
+		hat.position.y = .025
+		hat.name = "毛线帽"
+
+## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
+var _appearance := []
+func player_look(story: Dictionary, age: float) -> void:
+	var grown_up := age >= 18 and not story.is_empty()
+	var woman: bool = story.get("sex","男") == "女"
+	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,story.get("job","") if grown_up else "",int(age/10) if grown_up else 0]
+	if key == _appearance: return
+	_appearance = key
+	suit.free()
+	suit = Modern.new()
+	look = {}
+	male = not woman
+	shoulder = .190 if woman else .216
+	kit.visible = story.is_empty()
+	tail.visible = kit.visible
+	head.get_node("毛线帽").visible = kit.visible
+	if grown_up:
+		grown(story.job,woman,story.seed,int(age),false)
+		if look.legs == "裙" and not skirts:
+			skirts.append(_part(body,null))
+			for leg in legs: skirts.append(_part(leg,null))
+		shoulder = look.shoulder
+		var m := _tailor()
+		hair_and_hat = _part(head,m.face)
+		suit.wear(self,look.hair,look.skin)
+		suit.dress(m)
+	else:
+		suit.wear(self,hair,skin_tone,.75 if woman else 0.0)
 
 func _eye_at(side: int) -> Vector3: return Figure.EYE_AT*Vector3(side,1,1)-NECK
 
@@ -159,6 +165,12 @@ func _dress() -> void:
 	_heads = [m.bare,m.face]
 	tail = _part(body,null)
 	if look.legs == "裙": skirts.append(_part(body,null))
+	_joints()
+	suit = Modern.new()
+	suit.wear(self,look.hair,look.skin)
+	suit.dress(m)
+
+func _joints() -> void:
 	for i in 2:
 		var side := i*2-1
 		arms.append(_part(self,null))
@@ -176,9 +188,6 @@ func _dress() -> void:
 		eye.position = _eye_at(side)
 		eye.scale.y = .031
 		eyes.append(eye)
-	var suit := Modern.new()
-	suit.wear(self,look.hair,look.skin)
-	suit.dress(m)
 
 ## 做一身要两百来毫秒，做过的留着：在家、产房和抱孩子时是同一个人，不用重做
 static var _wardrobe := {}
@@ -245,6 +254,15 @@ func bend(angle: float) -> void:
 
 func reset_pose(first: bool) -> void:
 	body.visible = not first
+	# 第一人称只显示手和袖子，避免镜头钻进底模。
+	if first and not hands[0].mesh:
+		for i in 2:
+			arms[i].mesh = _shape(["上袖",coat],func(f): f.sleeve(coat,false))
+			sleeves[i].mesh = _shape(["下袖",coat],func(f): f.sleeve(coat,true))
+			var side := i*2-1
+			hands[i].mesh = _shape(["手",side,skin_tone],func(f): f.hand(side,skin_tone))
+	if hands[0].mesh:
+		for part in arms+sleeves+hands: part.layers = int(first)
 	for eye in eyes: eye.scale.y = .031
 	body.transform = Transform3D.IDENTITY
 	head.rotation = Vector3.ZERO

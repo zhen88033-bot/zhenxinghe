@@ -40,6 +40,7 @@ func setup(map: Control) -> void:
 		if key == "公交":
 			for i in 4:
 				var rider := Actor.new()
+				rider.grown(["会计","公务员","护士","大学老师"][i],i%2==0,31+i,26+i*9,false)
 				car.get_node("车架").add_child(rider)
 				rider.position = Vector3(i-2.2,.58,.56)
 				rider.pose(-PI/2,0,0,false,false)
@@ -72,6 +73,7 @@ func setup(map: Control) -> void:
 	for i in PEOPLE.size():
 		var actor := Actor.new()
 		actor.coat = Color(["a75543","48837a","796395"][i])
+		actor.grown(["会计","程序员","大学老师"][i],i!=1,81+i,24+i)
 		world.city.add_child(actor)
 		actor.pose(0,0,0,false,false)
 		_sign(actor,PEOPLE[i],Vector3.UP*2)

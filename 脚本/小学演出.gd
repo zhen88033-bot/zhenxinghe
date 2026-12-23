@@ -58,7 +58,6 @@ func person(x: float, z: float, adult := false) -> Actor:
 	a.gear = false
 	a.coat = Color("b65541" if adult else ("275495" if cast.size()%2 == 0 else "e6eaf0"))
 	a.long_hair = cast.size()%2 == 1
-	a.modern = not adult
 	a.male = not a.long_hair
 	if adult: a.grown("小学老师" if a.long_hair else "公务员",a.long_hair,cast.size()+3,30)
 	a.trim = fposmod(cast.size()*.618,1.0)

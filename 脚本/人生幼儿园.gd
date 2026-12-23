@@ -193,7 +193,9 @@ func _build() -> void:
 		a.pants = [Color("2f4a7a"), Color("6d4a8f"), Color("3d3d46")][rng.randi_range(0, 2)]
 		a.hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
 		a.skin_tone = Color("f3c6a2").lerp(Color("cf9470"), rng.randf() * 0.5)
+		a.male = info.s == "男"
 		a.long_hair = info.s == "女" and rng.randf() < 0.6
+		a.trim = .9 if not a.long_hair else .45
 		a.gear = false
 		add_child(a)
 		a.scale = Vector3.ONE * k * rng.randf_range(0.92, 1.08)

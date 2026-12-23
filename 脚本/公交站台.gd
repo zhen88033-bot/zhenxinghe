@@ -389,16 +389,8 @@ func _bring(s: Stand, walk: bool) -> void:
 		w.limbs = Models.pedestrian(w.node,fleet.flow.looks[0][0],110)
 		_pool.append(w)
 	var rng: RandomNumberGenerator = fleet.flow.rng
-	var parts: Array = fleet.flow.looks[fleet._look_for(rng.randi())][0]
-	w.node.mesh = parts[0]
-	for i in [0,2]:
-		w.limbs[i].mesh = parts[1]
-		w.limbs[i].position.x = (i-1)*Models.shoulder(parts)
-		w.limbs[i].get_child(0).mesh = parts[5]
-		w.limbs[i+1].mesh = parts[2]
-		var knee := w.limbs[i+1].get_child(0)
-		knee.mesh = parts[3]
-		knee.get_child(0).mesh = parts[4]
+	var parts: Dictionary = fleet.flow.looks[fleet._look_for(rng.randi())][0]
+	w.node.get_node("人群底模").change(parts)
 	w.node.scale = Vector3.ONE*rng.randf_range(0.9,1.0)
 	w.stand = s
 	w.bus = null

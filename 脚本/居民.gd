@@ -46,7 +46,6 @@ func setup(travel: Travel, title: String, role: String, room: int, color: Color,
 		bag.mesh = pack.mesh()
 		details.append(bag)
 		body.add_child(bag)
-	body.mesh = parts[0]
 	body.scale *= height
 	add_child(body)
 	limbs = Models.pedestrian(body,parts)

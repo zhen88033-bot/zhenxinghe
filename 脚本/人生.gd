@@ -229,6 +229,7 @@ func _reset_body() -> void:
 	player.run_speed = hud.settings.eff.run
 	player.jump_speed = hud.settings.eff.jump
 	player._avatar.scale = Vector3.ONE
+	player._avatar.player_look({},0)
 
 ## 身高、视线、步速随年龄变；婴儿只能爬，老人走得慢，伤病跑不动
 func _apply_age() -> void:
@@ -255,6 +256,7 @@ func _apply_age() -> void:
 		player.run_speed = player.walk_speed
 		player.jump_speed = 0.0
 	player._avatar.scale = Vector3.ONE * k
+	if a >= 3: player._avatar.player_look(s,a)
 	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
 	player.lying = player.crawling and a < CRAWL
 	player.can_open = a >= 3

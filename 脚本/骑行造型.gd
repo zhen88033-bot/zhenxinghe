@@ -154,25 +154,27 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 	a.set_instance_shader_parameter("coat",coat if courier else Color(["d9dcd9","2f6f8f","b23a34","2b2f36","e8b53a","6f9a7c"][i%6]))
 	var look := "人%d" % (i%12)+coat.to_html()
 	if not _cache.has(look): _cache[look] = Models.walker(coat,i%3==1,"",Color(PANTS[i%4]),i)
-	var parts: Array = _cache[look]
+	var parts: Dictionary = _cache[look]
 	# 胯对着车座，身子稍往前倾
 	var seat := Vector3(0,0.98,0.21) if kind!="踏板" else Vector3(0,0.86,0.28)
 	var lean := -0.24 if kind=="自行" else -0.07
-	var body := _node(a,parts[0])
+	var body := _node(a,null)
 	body.basis = Basis(Vector3.RIGHT,lean)
 	body.position = seat-body.basis*Vector3(0,0.846,0)
 	if kind!="自行": _node(body,_helmet()).set_instance_shader_parameter("coat",coat if courier else Color("e4e6e2").lerp(coat,0.3*(i%3)))
 	if courier: _node(a,_box()).set_instance_shader_parameter("coat",coat)
+	var joints: Array[MeshInstance3D] = []
 	var grip := Vector3(0.24,1.06,-0.33) if kind!="踏板" else Vector3(0.27,1.08,-0.37)
 	for side: float in [-1,1]:
-		var arm := _node(a,parts[1],body.transform*Vector3(side*Models.shoulder(parts),1.285,0))
-		var fore := _node(arm,parts[5],Vector3.DOWN*ARM)
+		var arm := _node(a,null,body.transform*Vector3(side*parts.shoulder,1.285,0))
+		joints.append(arm)
+		var fore := _node(arm,null,Vector3.DOWN*ARM)
 		_reach(arm,fore,grip*Vector3(side,1,1),ARM,FORE,Vector3(side*0.6,-1,0.3))
 	var limbs: Array[MeshInstance3D] = []
 	for side: float in [-1,1]:
-		var leg := _node(a,parts[2],seat+Vector3(side*0.1,0,0))
-		var knee := _node(leg,parts[3],Vector3.DOWN*THIGH)
-		_node(knee,parts[4],Vector3.DOWN*SHIN)
+		var leg := _node(a,null,seat+Vector3(side*0.1,0,0))
+		var knee := _node(leg,null,Vector3.DOWN*THIGH)
+		_node(knee,null,Vector3.DOWN*SHIN)
 		limbs.append(leg)
 	limbs[0].set_meta("motor",kind!="自行")
 	limbs[0].set_meta("turn",i*0.7)
@@ -182,6 +184,7 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 		for k in 2:
 			var foot := Vector3((k*2-1)*0.1,0.42 if kind=="踏板" else 0.44,-0.2 if kind=="踏板" else -0.06)
 			_step(limbs[k],foot)
+	Models.Crowd.bind_to(a,parts,[joints[0],limbs[0],joints[1],limbs[1]],REACH,body)
 	return limbs
 
 static func _crank(a: Node3D) -> MeshInstance3D:

@@ -28,7 +28,6 @@ class Guest extends StaticBody3D:
 var park: Node3D
 var guests: Array[Guest] = []
 var figures := []       # 每种打扮的一套零件
-var _seated := {}
 var _rng := RandomNumberGenerator.new()
 
 func build() -> void:
@@ -46,10 +45,6 @@ func build() -> void:
 		cs.shape = box
 		cs.position.y = 0.88
 		g.add_child(cs)
-		var torso := MeshInstance3D.new()
-		torso.mesh = figures[i%7][0]
-		torso.visibility_range_end = 120
-		g.body.add_child(torso)
 		g.limbs = Models.pedestrian(g.body,figures[i%7],90)
 		g.add_child(g.body)
 		if i%5==4: g.body.scale = Vector3.ONE*0.72   # 带来的孩子
@@ -61,15 +56,12 @@ func build() -> void:
 		g.off = Vector2(_rng.randf_range(-1.2,1.2),_rng.randf_range(-1.2,1.2))
 		guests.append(g)
 
-## 坐着的人合成一个网格，座面中心是原点，朝 -Z。up 是举着手
-func seated(kind: int, up: bool) -> Mesh:
-	var key := [kind%7,up]
-	if _seated.has(key): return _seated[key]
+## 座面中心是原点，朝 -Z。up 是举着手
+func seated(parent: Node3D, kind: int, up: bool) -> void:
 	var root := Node3D.new()
-	var torso := MeshInstance3D.new()
-	torso.mesh = figures[kind%7][0]
-	root.add_child(torso)
-	var limbs := Models.pedestrian(root,figures[kind%7])
+	root.position.y = -.77
+	parent.add_child(root)
+	var limbs := Models.pedestrian(root,figures[kind%7],130)
 	for i in 2:
 		var leg := limbs[i*2+1]
 		leg.rotation.x = 1.45
@@ -77,28 +69,13 @@ func seated(kind: int, up: bool) -> Mesh:
 		var arm := limbs[i*2]
 		arm.rotation = Vector3(2.75,0,(i*2-1)*0.22) if up else Vector3(0.75,0,0)
 		(arm.get_child(0) as Node3D).rotation.x = 0.25 if up else 0.7
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_gather(root,Transform3D(Basis.IDENTITY,Vector3(0,-0.77,0)),st)
-	st.index()
-	var maker := ImporterMesh.new()   # 离远了自动换成面少的一档
-	maker.add_surface(Mesh.PRIMITIVE_TRIANGLES,st.commit_to_arrays(),[],{},torso.mesh.surface_get_material(0))
-	maker.generate_lods(60,-1,[])
-	_seated[key] = maker.get_mesh()
-	root.free()
-	return _seated[key]
-
-func _gather(n: Node3D, t: Transform3D, st: SurfaceTool) -> void:
-	if n is MeshInstance3D and n.mesh:
-		for i in n.mesh.get_surface_count(): st.append_from(n.mesh,i,t)
-	for c in n.get_children(): if c is Node3D: _gather(c,t*c.transform,st)
 
 func fill(ride: Node3D, share: float, up := false) -> void:
 	for i in ride.seats.size():
 		if _rng.randf()>share: continue
 		var q = ride.seats[i]
 		var mi := MeshInstance3D.new()
-		mi.mesh = seated(_rng.randi(),up and _rng.randf()<0.6)
+		seated(mi,_rng.randi(),up and _rng.randf()<0.6)
 		mi.visibility_range_end = 130
 		q.holder.add_child(mi)
 		mi.transform = q.at

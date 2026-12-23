@@ -428,7 +428,6 @@ func _shell(inside: bool) -> void:
 
 func _person(place_at: Vector3, look := {}, k := 1.0, pupil := false) -> Actor:
 	var a := Actor.new()
-	a.modern = pupil
 	a.male = pupil and _crew.size() % 2 == 0
 	a.gear = false
 	a.look = look

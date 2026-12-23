@@ -46,7 +46,6 @@ func traveller(parent: Node3D, at: Vector3, yaw: float, setup := {}) -> Node3D:
 func passer(parent: Node3D, at: Vector3, yaw: float, coat: String, long_hair: bool, role: String, style: int, stride := 0.0) -> Node3D:
 	var body := MeshInstance3D.new()
 	var parts := Models.walker(Color(coat),long_hair,role,Models.DARK,style)
-	body.mesh = parts[0]
 	parent.add_child(body)
 	var limbs := Models.pedestrian(body,parts)
 	body.position = at-Vector3.UP*Models.walk_cycle(limbs,.7,stride)
@@ -55,7 +54,7 @@ func passer(parent: Node3D, at: Vector3, yaw: float, coat: String, long_hair: bo
 
 ## 一排人：旅人、男同学、女同学、爸爸、妈妈、奶奶、三个路人
 func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
-	var kids := [{"gear":false,"coat":Color("2d5b9a"),"hair":Color("2f2224")},{"gear":false,"coat":Color("2d5b9a"),"hair":Color("4a3029"),"long_hair":true,"skin_tone":Color("f0c09b")}]
+	var kids := [{"gear":false,"coat":Color("2d5b9a"),"hair":Color("2f2224")},{"gear":false,"coat":Color("2d5b9a"),"hair":Color("4a3029"),"long_hair":true,"male":false,"skin_tone":Color("f0c09b")}]
 	var made := [traveller(parent,place.call(0),yaw),traveller(parent,place.call(1),yaw,kids[0]),traveller(parent,place.call(2),yaw,kids[1])]
 	for q in [[0,"公务员",1,2],[1,"护士",1,0],[1,"银行职员",2,1]]:
 		made.append(traveller(parent,place.call(made.size()),yaw,{"look":Looks.look(q[0],q[1],q[2],q[3],32,11)}))
@@ -69,7 +68,9 @@ func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
 
 ## 把一个旅人换成底模做的人
 func put_on(a: Node3D, hair := Color.TRANSPARENT) -> Node3D:
+	a.suit.free()
 	var b := NewBody.new()
+	a.suit = b
 	b.wear(a,hair)
 	return b
 
@@ -155,6 +156,7 @@ func studio(what: String) -> void:
 	print("九个人 ",Time.get_ticks_msec()-began," 毫秒")
 	var one := 0
 	for m: MeshInstance3D in people[6].find_children("*","MeshInstance3D",true,false)+[people[6]]:
+		if not m.mesh: continue
 		for s in m.mesh.get_surface_count(): one += m.mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX].size()/3
 	print("一个路人 ",one," 个三角面")
 	for view in [["正面",0.0],["侧面",PI/2],["背面",PI-.4],["斜面",.5]]:

@@ -165,17 +165,20 @@ func student_models(flow) -> void:
 	for seed_id in [24001,16002,3,24001]:
 		flow._dress(a,"测试路人%d"%seed_id,seed_id,"上学")
 		a.show()
+		var view = a.get_node("人群底模")
+		view.build()
+		var person = view.actor
+		check(person.find_children("*","Skeleton3D",true,false).size() == 1,"人群底模")
 		if seed_id == 3:
-			check(a.student == null and a.layers == 1 and a.limbs[0].visible,"换回普通路人")
+			check(not person.look.is_empty(),"换回成年路人")
 			continue
 		var style := "双马尾" if seed_id == 24001 else "长直发"
-		check(a.student != null and a.student.style == style and a.layers == 0 and not a.limbs[0].visible,style+"路人")
-		if not a.student: continue
+		check(not person.male and person.style == style,style+"路人")
 		a.speed = 1.2
 		a.walk(.25)
 		a.umbrella.show()
-		a.student._process(0)
-		check(a.student.legs[0] == a.limbs[1] and a.student.hands[0].position.is_equal_approx(Vector3(-.226,.96,-.32)),style+"走路撑伞")
+		view._process(0)
+		check(person.legs[0].transform == a.limbs[1].transform and person.hands[0].position.is_equal_approx(Vector3(-.226,.96,-.32)),style+"走路撑伞")
 		check(a.neighbor.collision_layer != 0 and a.neighbor.prompt().contains("上学"),style+"可以交谈")
 
 func run() -> void:

@@ -41,15 +41,13 @@ var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
 func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 0.0) -> void:
 	var skin := Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
 	who = actor
-	boy = actor.male
 	look = actor.look
+	boy = actor.male and look.is_empty()
 	adult = not look.is_empty()
 	if adult: SIZE = 1.0 if look.woman else .95
 	if boy:
 		SIZE = .97
 		_smile["Fcl_BRW_Sorrow"] = .4  # 剑眉压得低，放平一点才不凶
-	for m: MeshInstance3D in who.find_children("*","MeshInstance3D",true,false):
-		if not who.props.is_ancestor_of(m): m.layers = 0  # 原来的身体留着算动作，只是不画
 	who.add_child(self)
 	process_priority = 100
 	add_child(_seen)
@@ -87,7 +85,11 @@ func _process(_dt: float) -> void:
 
 ## 大人的布料染什么色。透明表示不染
 func _dye(title: String, part: String) -> Color:
-	if not adult or not "CLOTH" in title: return Color.TRANSPARENT
+	if not "CLOTH" in title: return Color.TRANSPARENT
+	if not adult:
+		if "Tops" in title or "Onepiece" in title: return who.coat
+		if "Bottoms" in title: return who.pants
+		return Color.TRANSPARENT
 	return look.trim if "Tie" in title else (look.color if part == "Torso" else look.sleeve) if "Tops" in title else look.shoe_color if "Shoes" in title else look.pants
 
 func _paint(old: BaseMaterial3D, hair: Color, skin: Color, dye := Color.TRANSPARENT) -> ShaderMaterial:

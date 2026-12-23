@@ -78,7 +78,6 @@ var _spare: Array[Bus] = []
 var _timer := 0.0
 var _turn := 0
 var _last := Vector2.INF
-var _figures := {}
 var _roads := {}
 var _hum := AudioStreamPlayer3D.new()
 var _bell := AudioStreamPlayer3D.new()
@@ -615,16 +614,11 @@ func _look(b: Bus, at: Vector3) -> void:
 		b.stuck = 0
 
 # ───────── 乘客 ─────────
-## 坐着、拉着吊环站着的人，一整个人并成一个网格。0 点在座面或地板上
-func figure(look: int, pose: String) -> Mesh:
-	var key := "%d%s"%[look,pose]
-	if _figures.has(key): return _figures[key]
-	var parts: Array = flow.looks[look][0]
-	var root := Node3D.new()
+## 原点在座面或地板上，座位跟车走。
+func figure(parent: Node3D, look: int, pose: String) -> void:
 	var body := MeshInstance3D.new()
-	body.mesh = parts[0]
-	root.add_child(body)
-	var limbs: Array[MeshInstance3D] = flow.Models.pedestrian(body,parts)
+	parent.add_child(body)
+	var limbs: Array[MeshInstance3D] = flow.Models.pedestrian(body,flow.looks[look][0],75)
 	flow.Models.walk_cycle(limbs,0.6,0.0)
 	if pose=="坐":
 		body.position.y = -0.846+0.09
@@ -645,23 +639,6 @@ func figure(look: int, pose: String) -> Mesh:
 	else:
 		limbs[2].rotation = Vector3(2.75,0,0.12)
 		limbs[2].get_child(0).rotation.x = 0.35
-	var tools := {}
-	var gather := func(node: Node3D, xf: Transform3D, self_call: Callable) -> void:
-		var here := xf*node.transform
-		if node is MeshInstance3D:
-			for i in node.mesh.get_surface_count():
-				var mat: Material = node.mesh.surface_get_material(i)
-				if not tools.has(mat): tools[mat] = SurfaceTool.new()
-				tools[mat].append_from(node.mesh,i,here)
-		for child in node.get_children(): self_call.call(child,here,self_call)
-	gather.call(body,Transform3D.IDENTITY,gather)
-	var mesh := ArrayMesh.new()
-	for mat in tools:
-		tools[mat].set_material(mat)
-		tools[mat].commit(mesh)
-	root.free()
-	_figures[key] = mesh
-	return mesh
 
 func _look_for(seed_id: int) -> int:
 	return [0,3,4,5,1,6,9,12,14,15,19,24][absi(seed_id)%12]%flow.looks.size()
@@ -671,11 +648,11 @@ func _place_rider(b: Bus, place: int, seed_id: int) -> void:
 	node.visibility_range_end = 75
 	if place<100:
 		var q: Array = Body.SEATS[place]
-		node.mesh = figure(_look_for(seed_id),"坐")
+		figure(node,_look_for(seed_id),"坐")
 		node.position = Vector3(q[0],Body.FLOOR+Body.SIT,q[1]+0.02)
 	else:
 		var q: Array = Body.STANDS[place-100]
-		node.mesh = figure(_look_for(seed_id),"站")
+		figure(node,_look_for(seed_id),"站")
 		node.position = Vector3(q[0],Body.FLOOR,q[1])
 		node.rotation.y = PI/2 if q[0]<0 else -PI/2
 	node.scale = Vector3.ONE*(0.93+0.01*(absi(seed_id/7)%8))
@@ -701,7 +678,7 @@ func _fill(b: Bus) -> void:
 				var h := absi(hash(Vector3i(b.id,b.k,i+50)))
 				if h%100<55: _place_rider(b,100+i,h/100)
 	var driver := MeshInstance3D.new()
-	driver.mesh = figure(3,"开")
+	figure(driver,3,"开")
 	driver.position = Vector3(-0.68,0.86,-4.46)
 	driver.visibility_range_end = 75
 	b.crowd.add_child(driver)

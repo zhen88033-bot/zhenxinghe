@@ -16,28 +16,24 @@ static func bus(paint: Color) -> Mesh:
 
 const Gait := preload("res://脚本/步态.gd")
 
-## 肩膀在哪：女的窄一点
-static func shoulder(parts: Array) -> float: return parts[0].get_meta("肩",.212)
+const Crowd := preload("res://脚本/人群底模.gd")
 
-static func pedestrian(parent: Node3D, parts: Array, cutoff := 0.0) -> Array[MeshInstance3D]:
+## 原来走路、跌倒和坐姿用的关节只传递动作，外观交给底模。
+static func pedestrian(parent: Node3D, parts: Dictionary, cutoff := 0.0) -> Array[MeshInstance3D]:
 	var limbs: Array[MeshInstance3D] = []
 	for side in [-1,1]:
-		for arm in [true,false]:
-			var limb := MeshInstance3D.new()
-			limb.mesh = parts[1 if arm else 2]
-			limb.position = Vector3(side*shoulder(parts),1.285,0) if arm else Vector3(side*.1,.846,0)
-			limb.visibility_range_end = cutoff
-			parent.add_child(limb)
-			limbs.append(limb)
-			if parts.size() == 3: continue
-			if arm:
-				var elbow := MeshInstance3D.new()
-				elbow.mesh = parts[5]
-				elbow.position.y = -.29
-				elbow.visibility_range_end = cutoff
-				limb.add_child(elbow)
-			else:
-				Gait.attach(limb,parts[3],parts[4],.846,cutoff)
+		var arm := MeshInstance3D.new()
+		arm.position = Vector3(side*parts.shoulder,1.285,0)
+		parent.add_child(arm)
+		var elbow := Node3D.new()
+		elbow.position.y = -.29
+		arm.add_child(elbow)
+		var leg := MeshInstance3D.new()
+		leg.position = Vector3(side*.1,.846,0)
+		parent.add_child(leg)
+		Gait.attach(leg,null,null,.846)
+		limbs.append_array([arm,leg])
+	Crowd.bind_to(parent,parts,limbs,cutoff)
 	return limbs
 
 static func walk_cycle(limbs: Array[MeshInstance3D], phase: float, weight: float) -> float:
@@ -60,7 +56,7 @@ static func bag_color(role: String, style: int) -> Color:
 	if role=="上班族": return DARK.lightened(.08)
 	return Color(["cb6243","346a88","693f68","295653"][style%4])
 
-static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, style := 0, separate_bag := false) -> Array[Mesh]:
+static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, style := 0, separate_bag := false) -> Dictionary:
 	var s := Figure.new()
 	var pupil := role in ["小学生","初中生","高中生","大学生","学生"]
 	var senior := role == "退休居民"
@@ -73,14 +69,6 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 	s.person(skin,hair,long_hair,{"hat":cap[0],"hat_color":cap[1],"gear":["眼镜"] if style%4 == 0 or senior and style%2 == 1 else [],"age":68 if senior else 16 if pupil else 28,
 		"eyes":1.08 if pupil else .9 if senior else .98,"seed":style*37,"temper":style%4,"beard":"山羊胡" if senior and not long_hair and style%3 == 0 else "",
 		"style":["短发","低髻"][style%2] if senior and long_hair else ["偏分","背头","秃顶"][style%3] if senior else (Figure.GIRLS if pupil else ["长直发","马尾","波波头","低髻","大波浪"])[style%5] if long_hair else Figure.BOYS[style%4]})
-	var big := 1.07 if role == "小学生" else .95  # 小孩头大
-	var neck := Vector3(0,1.39,0)
-	s.push(Transform3D(Basis.from_scale(Vector3.ONE*big),neck*(1-big)))
-	s.skull(true)
-	s.hairdo()
-	if cap[0]: s.headwear()
-	s.pop()
-	s.jacket(coat)
 	if not separate_bag and (pupil or role in ["快递员","上班族"]):
 		s.pack(bag_color(role,style))
 	if role == "小学生":
@@ -93,38 +81,18 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 		s.tag(0,1.09,.066,.088,.031,Color.WHITE,Shaper.GLOSS)
 		s.tag(-.014,1.10,.026,.036,.034,coat.lightened(.2))
 		s.tag(0,1.064,.046,.006,.034,DARK)
-	if senior: s.scarf()
+	if senior:
+		s.push(Transform3D(Basis.from_scale(Vector3(.91,.91,.91)),Vector3.UP*(.062 if long_hair else .12)))
+		s.scarf()
+		s.pop()
 	_gear(s,role,coat)
-	var arm := Figure.new()
-	var leg := Figure.new()
-	for f in [arm,leg]: f.fine = false
-	if role == "外卖骑手":
-		arm.loft([[-.518,.040,.042,-.045],[-.29,.054,.057,.010],[-.1,.060,.063,0],[0,.060,.062,0],[.045,.034,.034,0],[.055,.001,.001,0]],coat,Shaper.CLOTH,14,.04)
-		arm.at(0,-.57,-.05)
-		arm.hand(0,skin)
-		arm.pop()
-		leg.trousers(pants,false)
-		return [s.mesh(),arm.mesh(),leg.mesh()]
-	arm.wear = 4
-	arm.loft([[-.335,.022,.022,0],[-.32,.044,.045,0],[-.27,.054,.055,0],[-.1,.058,.060,0],[-.01,.061,.063,0],[.028,.052,.054,0],[.048,.030,.031,0],[.056,.001,.001,0]],coat,Shaper.CLOTH,16,.026)
-	var fore := Figure.new()
-	fore.fine = false
-	fore.wear = 5
-	fore.loft([[-.222,.044,.045,0],[-.210,.053,.054,0],[-.19,.053,.054,0],[-.15,.049,.050,0],[0,.053,.054,0],[.035,.036,.036,0],[.05,.001,.001,0]],coat,Shaper.CLOTH,16,.024)
-	fore.wear = 0
-	fore.loft([[-.254,.034,.035,0],[-.248,.043,.044,0],[-.212,.045,.046,0]],coat.darkened(.28),Shaper.CLOTH,16,.02)
-	fore.at(0,-.285,-.004)
-	fore.hand(0,skin)
-	fore.pop()
-	leg.trousers(pants,true)
-	var calf := Figure.new()
-	calf.fine = false
-	calf.shin(pants,0,0)
-	var boot := Figure.new()
-	boot.boot(-Gait.ANKLE)
-	var body := s.mesh()
-	body.set_meta("肩",.190 if long_hair else .212)
-	return [body,arm.mesh(),leg.mesh(),calf.mesh(),boot.mesh(),fore.mesh()]
+	var look := {}
+	if not pupil:
+		look = preload("res://脚本/父母造型.gd").look(int(long_hair)+2*int(senior),role,1,style%4,s.look.age,style)
+		look.merge(s.look,true)
+		look.merge({"top":"毛衣" if long_hair else "衬衫","legs":"裤","sleeves":"长","color":coat,"sleeve":coat,"pants":pants},true)
+	return {"coat":coat,"pants":pants,"look":look,"hair":hair,"tone":skin,"male":not long_hair,"shoulder":.190 if long_hair else .212,
+		"extras":s.mesh() if s._p else null,"style":s.look.style,"seed":style}
 
 static func _gear(s: Figure, role: String, coat: Color) -> void:
 	if role in ["交警","环卫工人","外卖骑手"]:  # 反光条

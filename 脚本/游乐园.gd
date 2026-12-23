@@ -115,7 +115,7 @@ func build() -> void:
 
 func _drive(r: Node3D, i: int) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = crowd.seated(i,false)
+	crowd.seated(mi,i,false)
 	mi.visibility_range_end = 110
 	r.seats[i].holder.add_child(mi)
 	mi.transform = r.seats[i].at

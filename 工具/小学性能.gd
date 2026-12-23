@@ -106,9 +106,9 @@ func run() -> void:
 	await measure("课间操")
 	quit()
 
-## 贴近几个同学拍正脸，原来的模样和底模的模样在同一个位置各拍一张
+## 贴近几个同学拍正脸
 func closeup(title: String, small, away: float) -> void:
-	var all: Array = small.mates.filter(func(m): return m[0].modern).map(func(m): return m[0])
+	var all: Array = small.mates.map(func(m): return m[0])
 	var boys: Array = all.filter(func(a): return a.male)
 	var girls: Array = all.filter(func(a): return not a.male)
 	var lens := Camera3D.new()
@@ -123,13 +123,8 @@ func closeup(title: String, small, away: float) -> void:
 		var ahead := -a.global_basis.z.normalized()
 		lens.global_position = face+ahead.rotated(Vector3.UP,.45)*away+Vector3.UP*.12
 		lens.look_at(face-Vector3.UP*.10*away)
-		for old in [false,true]:
-			for g in all:
-				for m: MeshInstance3D in g.find_children("*","MeshInstance3D",true,false):
-					if m.owner == null: m.layers = 1 if old else 0
-				g.get_children().filter(func(c): return c.get("bones") != null)[0].scale = Vector3.ONE*(.0001 if old else 1.0)
-			await frames(12)
-			root.get_texture().get_image().save_png("res://.godot/人生截图/近看_%s%d%s.png" % [title,i,"旧" if old else "新"])
+		await frames(12)
+		root.get_texture().get_image().save_png("res://.godot/人生截图/近看_%s%d新.png" % [title,i])
 	lens.free()
 
 ## 做一件事以后 60 帧里最长的一帧
