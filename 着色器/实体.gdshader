@@ -8,6 +8,12 @@ void vertex(){v_local=VERTEX;v_lnormal=NORMAL;v_world=(MODEL_MATRIX*vec4(VERTEX,
 	// 步道按路段长度拉伸，砖缝仍以米为单位。
 	if(v_mat==9||(v_mat>=31&&v_mat<=33)) v_local.x*=length(MODEL_MATRIX[0].xyz);
 	COLOR.rgb=pow(COLOR.rgb,vec3(2.2));}
+// 老家静态网格使用院子局部坐标。只给固定建筑和柴垛做接触遮蔽。
+float yard_contact(vec2 p, vec2 center, vec2 radius, float spread){
+	float edge = length(max(abs(p-center)-radius,vec2(0.)));
+	return 1.-smoothstep(0.,spread,edge);
+}
+
 void fragment(){vec3 a,em;float g;vec2 h;
 	if(v_mat>=31&&v_mat<=35){
 		a=COLOR.rgb;em=vec3(0.);g=0.;float rough=.92;
@@ -38,9 +44,58 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		ALBEDO=a;EMISSION=em;ROUGHNESS=mix(rough,.14,wet*(1.-snow));SPECULAR=.2+.35*wet;
 		NORMAL=gbump(normalize(NORMAL),VERTEX,s,gx,gy);
 	}else{
-	surface(v_mat,COLOR.rgb,UV,length(VERTEX),a,h,g,em);
+	// 36–40 对应造型.gd 中的老家材质，复用基础材质的砖缝、釉面和凹凸。
+	int base_mat = v_mat;
+	if(v_mat==36) base_mat=9;
+	if(v_mat==37) base_mat=22;
+	if(v_mat>=38 && v_mat<=40) base_mat=0;
+	surface(base_mat,COLOR.rgb,UV,length(VERTEX),a,h,g,em);
+	if(v_mat==36){
+		vec2 p=v_local.xz;
+		vec4 mottling=tn(p*.005);
+		vec4 grit=texture(noise_tex,p*.32);
+		float wall=1.-smoothstep(.15,1.2,p.x);
+		float step_edge=1.-smoothstep(-6.75,-6.35,p.y);
+		float wood=max(yard_contact(p,vec2(2.71,-6.14),vec2(1.42,.46),.46),
+			yard_contact(p,vec2(.69,-4.95),vec2(.45,.54),.38));
+		float root=1.-smoothstep(.12,.64,length(p-vec2(.8,2.1)));
+		root=max(root,1.-smoothstep(.09,.48,length(p-vec2(.7,-1.2))));
+		float edge=max(max(wall,root),max(step_edge,wood));
+		float patina=smoothstep(.37,.69,mottling.x*.8+grit.r*.2+.21*edge);
+		a*=mix(vec3(1.14,1.12,1.08),vec3(.71,.67,.59),patina);
+		a*=1.-.55*wood-.24*max(wall,step_edge)-.46*root;
+		float wet=climate.y*smoothstep(.27,.65,mottling.z+.1*grit.g);
+		a*=1.-wet*.36;
+		g=.09+.14*(1.-patina)+wet*.67;
+		float snow=climate.w*smoothstep(.28,.67,mottling.y+.14*grit.b)*step(.6,v_lnormal.y)*(1.-wood);
+		a=mix(a,vec3(.71,.79,.87),snow);
+		h*=1.-.83*snow;
+		g*=1.-snow;
+	}else if(v_mat==37){
+		vec2 p=v_local.xy;
+		vec4 dust=tn(p*vec2(.036,.004));
+		float streak=smoothstep(.46,.7,dust.g)*smoothstep(1.52,2.98,p.y);
+		float shade=smoothstep(2.25,3.,p.y);
+		a*=1.-.39*shade-.20*streak-.18*(1.-smoothstep(.85,1.15,p.y));
+		g=.57-.25*streak;
+	}else if(v_mat==38){
+		vec2 p=vec2(v_local.x+v_local.y,v_local.z);
+		vec4 bark=texture(noise_tex,p*vec2(.36,.025));
+		float rib=smoothstep(.21,.69,bark.r*.7+bark.g*.3);
+		a*=.48+.91*rib;
+		h=vec2(dFdx(rib),dFdy(rib))*.0026;
+	}else if(v_mat==39){
+		vec2 q=UV-vec2(.09,-.06);
+		float r=length(q)+.045*sin(8.*q.x)*sin(6.*q.y);
+		float rings=cos(r*68.)*(1.-smoothstep(.012,.06,fwidth(r)));
+		a*=vec3(1.,.93,.81)*(1.+.18*rings)*(1.-.72*smoothstep(.84,.93,length(UV)));
+	}else if(v_mat==40){
+		vec4 steel=texture(noise_tex,v_local.xz*vec2(.06,1.4));
+		g=.77+.14*steel.g;
+		a*=.85+.26*steel.r;
+	}
 	if(v_mat==17 || v_mat==16 || v_mat==13 || v_mat==3){
 		a=mix(a,vec3(.71,.79,.87),climate.w*.86*smoothstep(.2,.8,v_lnormal.y));
 		a*=1.-climate.y*.24;
 	}
-	ALBEDO=a;EMISSION=em;ROUGHNESS=mix(.95,.28,g);SPECULAR=mix(.18,.5,g);METALLIC=v_mat==29?.45:0.;NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);}}
+	ALBEDO=a;EMISSION=em;ROUGHNESS=mix(.95,.28,g);SPECULAR=mix(.18,.5,g);METALLIC=v_mat==40?.68:(v_mat==29?.45:0.);NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);}}

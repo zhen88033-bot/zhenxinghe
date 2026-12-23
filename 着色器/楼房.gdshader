@@ -4,12 +4,12 @@ global uniform vec4 climate;
 // 实例颜色 = 墙色；实例数据 = (种类, 层高, 随机数, 晚上亮灯的比例)
 // 种类：0 住宅 1 玻璃幕墙 2 临街商铺 3 平房 4 厂房 5 水泥（桥墩） 6 机关、学校、车站 7 大型商场
 // 近处的片（见 脚本/市区近景.gd）换成 楼体.res：UV2.x 是部件编号，UV2.y 是第几个，位置、大小在 massing() 里按米算：
-// 1 女儿墙 2 封阳台 3 屋顶机房、楼梯间 4 水箱 5 门头招牌 6 机关楼的中段 7 天线。开间、层数的算法与 脚本/市区近景.gd 同步
+// 1 女儿墙 2 封阳台 3 屋顶机房、楼梯间 4 水箱 5 门头招牌 6 机关楼的中段 7 天线 8 高层屋顶的构架、写字楼屋顶的百叶围屏。开间、层数的算法与 脚本/市区近景.gd 同步（楼宽正好是整开间时，两边都加千分之一再取整，免得一边多一边少）
 // 商场外墙的分格（中庭、广告、格栅）、写字楼的竖梃也与 脚本/市区近景.gd 同步，近处的立体零件正好扣在上面
 // 玻璃后面有假的屋子：按视线往里推一个方盒子（room），店里看得见货架，办公室看得见灯盘，不真的摆东西
 // 近处画外墙砖、窗框、窗台、窗台下的水印、窗帘和勒脚；远了这些细节平均掉，只剩深浅
 #include "res://着色器/昼夜.gdshaderinc"
-#include "res://着色器/细节.gdshaderinc"
+#include "res://着色器/地面.gdshaderinc"  // 要里面的 gtile（砖缝倒角）和 gbump（坡度换法线）
 global uniform vec4 weather_sky;
 global uniform float lamp_night;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
@@ -34,7 +34,7 @@ vec3 massing(int part,int n,vec3 q,vec3 S,vec4 d){
 		float h=k==1?1.5:.8;if(k==7)h=1.8;bool z=n<2;
 		e=z?vec3(S.x,h,.2):vec3(.2,h,S.z-.4);c=z?vec3(0.,H+h*.5,s*(S.z*.5-.1)):vec3(s*(S.x*.5-.1),H+h*.5,0.);
 	}else if(part==2){
-		float cols=max(1.,floor(S.x/3.4)),cw=S.x/cols,col=mod(3.-mod(floor(d.z*7.),3.),3.)+3.*float(n/2);
+		float cols=max(1.,floor(S.x/3.4+.001)),cw=S.x/cols,col=mod(3.-mod(floor(d.z*7.),3.),3.)+3.*float(n/2);
 		if(k!=0||fl<3.||col>=cols)return c;
 		e=vec3(cw,(fl-1.)*fh-.04,BAY);c=vec3((col+.5)*cw-S.x*.5,fh+e.y*.5,s*(S.z+BAY)*.5);
 	}else if(part==3){
@@ -51,12 +51,21 @@ vec3 massing(int part,int n,vec3 q,vec3 S,vec4 d){
 		e=z?vec3(S.x+.56,fh*.25,.28):vec3(.28,fh*.25,S.z);c=z?vec3(0.,fh*.825,s*(S.z*.5+.14)):vec3(s*(S.x*.5+.14),fh*.825,0.);
 	}else if(part==6){
 		if(k!=6||fl<3.)return c;
-		float cols=max(1.,floor(S.x/3.9)),cw=S.x/cols,a=floor((cols-3.)*.5);
+		float cols=max(1.,floor(S.x/3.9+.001)),cw=S.x/cols,a=floor((cols-3.)*.5);
 		if(cols<8.)return c;
 		e=vec3(cw*3.,H-fh+1.6,1.4);c=vec3((a+1.5)*cw-S.x*.5,fh+e.y*.5,s*(S.z+1.4)*.5);
 	}else if(part==7){
 		if(k>1||H<60.)return c;
 		e=vec3(.24,9.,.24);c=vec3(0.,H+(k==1?9.8:7.4)+4.5,0.);
+	}else if(part==8){
+		if(k>1||H<40.||h21(vec2(d.z*57.,3.))<.3)return c;
+		if(k==1){  // 四面百叶，把冷却塔、机房围在里头
+			if(n>3)return c;bool z=n<2;
+			e=z?vec3(S.x*.86,5.2,.2):vec3(.2,5.2,S.z*.86);c=z?vec3(0.,H+2.6,s*S.z*.43):vec3(s*S.x*.43,H+2.6,0.);
+		}else if(n<4){bool z=n<2;  // 一圈横梁
+			e=z?vec3(S.x,.55,.6):vec3(.6,.55,S.z-1.2);c=z?vec3(0.,H+3.9,s*(S.z*.5-.3)):vec3(s*(S.x*.5-.3),H+3.9,0.);
+		}else{int j=(n-4)/2;  // 前后各四根柱子
+			e=vec3(.45,3.7,.45);c=vec3((float(j)/3.-.5)*(S.x-.6),H+1.85,s*(S.z*.5-.3));}
 	}
 	return c+q*e;}
 void vertex(){
@@ -66,6 +75,8 @@ void vertex(){
 	if(v_part>0)VERTEX=massing(v_part,int(UV2.y+.5),VERTEX,v_s,INSTANCE_CUSTOM)/v_s;
 	v_p=VERTEX*v_s;v_n=NORMAL;v_i=INSTANCE_CUSTOM;v_c=pow(COLOR.rgb,vec3(2.2))*.66;
 	v_w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz-detail_origin;v_wn=normalize(mat3(MODEL_MATRIX)*NORMAL);}
+// 离一条线 d 米、线半宽 hw、一个像素 f 米：画得清就画，画不清按占多大比例变淡，period 是隔多远一条
+float rib(float d,float hw,float period,float f){f=max(f,1e-4);return mix(clamp((hw-d)/f+.5,0.,1.)*min(1.,2.*hw/f),2.*hw/period,smoothstep(.25,.6,f/period));}
 // 一条边画得清就画，画不清就取平均
 float bar(float x,float a,float b,float f){f=max(f,1e-4);return clamp((x-a)/f+.5,0.,1.)*clamp((b-x)/f+.5,0.,1.);}
 // 货架上一格一格的东西。c 是横着的位置，y 是离地多高，f 是这里一个像素多宽
@@ -123,13 +134,14 @@ vec3 mirror(vec3 d,float seed){
 	return mix(town,sky,smoothstep(hgt-.012,hgt+.012,d.y));}
 void fragment(){
 	int k=int(v_i.x+.5);float seed=v_i.z,H=v_s.y;vec3 a=v_c,em=vec3(0.);float gl=0.,dr=0.;
+	float wrough=.92,wspec=.2;vec2 slope=vec2(0.);  // 墙面自己的光滑程度、反光和坡度：釉面砖亮一点，石材居中，涂料最哑
 	bool side=abs(v_n.x)>abs(v_n.z);
 	float W=side?v_s.z:v_s.x,u=(side?v_p.z:v_p.x)+W*.5,y=v_p.y;
 	float face=side?(v_n.x>0.?1.:2.):(v_n.z>0.?3.:4.);
 	bool ret=(v_part==2||v_part==6)&&side;  // 挑出来的部分的侧面
 	if(ret){W=BAY;u=v_u*W;}
 	float fh=v_i.y,bw=k==1?1.6:k==7?8.:k==2?4.2:k==4?9.:k==6?3.9:3.4;
-	float nb=max(1.,floor(W/bw)),cw=W/nb;vec2 g=vec2(u/W*nb,y/fh),fw=fwidth(g);vec2 id=floor(g),q=g-id;
+	float nb=max(1.,floor(W/bw+.001)),cw=W/nb;vec2 g=vec2(u/W*nb,y/fh),fw=fwidth(g);vec2 id=floor(g),q=g-id;
 	float far=clamp(max(fw.x,fw.y)*1.5-.55,0.,1.);
 	float near=clamp(1.-max(fw.x*cw,fw.y*fh)*6.,0.,1.);  // 一个像素不到 17 厘米时才画小零件
 	if(v_part==4){a=mix(vec3(.42,.44,.45),vec3(.10,.17,.30),step(.5,seed));a=dwear(a,v_w,v_wn,1.,dr);
@@ -143,7 +155,7 @@ void fragment(){
 		a=mix(a,vec3(.65,.72,.81),climate.w*.92);
 	}else if(k==5||y>H*1.001){a*=v_part==1?1.:.9;  // 桥墩、楼顶的机房
 		a=dwear(a,v_w,v_wn,1.,dr);
-		if(k==1&&v_part==3)a*=.62+.38*dstripe(y/.32,.35,fwidth(y)/.32);  // 设备层的百叶
+		if(k==1&&(v_part==3||v_part==8))a*=.62+.38*dstripe(y/.32,.35,fwidth(y)/.32);  // 设备层的百叶
 		if(v_part==0&&y>H*1.02&&H>88.&&k<2)em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H*1.04,y);  // 高楼顶上的红灯
 	}else{
 		float top=floor(H/fh+.01);
@@ -161,7 +173,7 @@ void fragment(){
 		if(id.y>=top||ret&&k==6)win=0.;
 		// 墙面：住宅贴小块外墙砖，机关、车站挂石材板，厂房是压型钢板
 		vec3 wall=a;
-		if(k==0||k==2){vec2 t=drun(vec2(u,y),vec2(.24,.075),.008,fwidth(u));wall*=mix(.82,1.,t.x)*(.94+.1*t.y);}
+		if(k==0||k==2){vec2 t=drun(vec2(u,y),vec2(.24,.075),.008,fwidth(u));wall*=mix(.62,1.,t.x)*(.87+.24*t.y);}
 		if(k==0&&H<=25.){  // 板楼：一层干挂石材，阳台上下连成一条刷深一号的涂料
 			vec2 t=dtiles(vec2(u,y),vec2(1.1,.42),.018,fwidth(u));
 			float band=face>2.5?step(mod(id.x+floor(seed*7.),3.),.5):0.;
@@ -179,6 +191,16 @@ void fragment(){
 		else if(k==4)wall*=.86+.14*dstripe(u/.9,.5,fwidth(u)/.9);
 		wall*=1.-.10*(1.-far)*bar(q.y,-.02,.05,fw.y);  // 楼层线
 		wall=dwear(wall,v_w,v_wn,k==1?.4:1.,dr);
+		// 凹凸：砖缝、石板的倒角，每块贴得都有一点歪，涂料是细颗粒。远了 gtile 自己淡掉
+		{float fu=max(fwidth(u),fwidth(y))+1e-4;vec2 p=vec2(u,y);vec4 s=texture(detail_noise,p*1.3+seed),s2=texture(detail_noise,p*.29+seed);
+			bool stone=k==6||k==0&&y<(H>25.?fh*3.:fh*.97),small=k==2||k==0&&H<=25.&&!stone;
+			if(small){vec4 t=gtile(p,vec2(.24,.075),.008,fu,true);float each=dfade(fu,.06);
+				slope=t.zw*1.3+(vec2(t.y,fract(t.y*17.3))-.5)*.05*each+(s.xz-.5)*.06*dfade(fu,.03);wrough=.60+.16*(t.y-.5)*each+.25*(1.-t.x);wspec=.38;}
+			else if(stone){vec4 t=gtile(p,k==6?vec2(1.2,.6):H>25.?vec2(.9,.6):vec2(1.1,.42),k==0&&H<=25.?.018:.012,fu,false);
+				slope=t.zw*1.6+(vec2(t.y,fract(t.y*17.3))-.5)*.018+((s.xz-.5)*.20+(s2.xz-.5)*.06)*dfade(fu,.04);wrough=.72;wspec=.32;}
+			else if(k==4){slope=vec2(sin(u/.9*6.2832)*.22*dfade(fu,.45),0.);wrough=.55;wspec=.45;}
+			else if(k!=1&&k!=7)slope=((s.xz-.5)*.30+(s2.xz-.5)*.12)*dfade(fu,.05);
+			wall*=1.+(s2.w-.5)*.16*dfade(fu,.12);}
 		// 窗台下面淌下来的灰印子
 		if(k!=1&&upper){float below=(x0.y-q.y)*fh;
 			float col=bar(q.x,x0.x+.03,x1.x-.03,fw.x),st=texture(detail_noise,vec2(u*1.7,y*.05)+seed).x;
@@ -250,14 +272,23 @@ void fragment(){
 		if(balcony)inner*=1.-bar(fract((q.x-x0.x)/(x1.x-x0.x)*3.),0.,.04,fw.x*3.);
 		vec3 frame=k==1?vec3(.10,.11,.12):vec3(.55,.56,.55);
 		float fm=n*(1.-inner)*(1.-far)*near;
+		glass*=1.-.5*(1.-far)*smoothstep(.30,.0,(x1.y-q.y)*fh)*float(k!=1);  // 玻璃缩在墙里，上沿有一条阴影
+		slope*=1.-win;float ribs=0.;
+		if(k==1&&v_part==0){  // 幕墙外面的竖梃、遮阳板、深框：近处立体零件正好盖在上面，远处靠这个不变成一片蓝
+			int style=int(floor(seed*97.))%3;float du=abs(fract(g.x/3.+.5)-.5)*3.*cw,fu=fw.x*cw,fv=fw.y*fh;
+			if(style==0)ribs=rib(du,.08,3.*cw,fu);
+			else if(style==1)ribs=rib(abs(fract(g.y+.5)-.5)*fh,.16,fh,fv);
+			else ribs=max(rib(du,.21,3.*cw,fu),rib(abs(fract((g.y-.05)/2.+.5)-.5)*2.*fh,.2,2.*fh,fv));
+			ribs=max(ribs,rib(min(u,W-u),.35,W,fu));}
 		a=mix(wall,glass,win);a=mix(a,frame,fm);gl=max(gl,win*(1.-fm*.6));
+		a=mix(a,vec3(.56,.58,.58),ribs);gl*=1.-ribs;
 		// 晚上：一户一户亮灯
 		float part=((k==2||k==7)&&id.y<.5?.75:v_i.w)*city_lights;
 		float r2=h21(floor(g/vec2(3.,4.))+vec2(face*13.+seed*331.,seed*717.));  // 远了看不清一扇扇窗，就一小片一小片地有明有暗
 		float on=mix(step(r,part),part*(r2*r2*1.5+.10),far);
 		float w=fract(r*37.7);vec3 tint=mix(w<.62?vec3(1.,.66,.34):vec3(.86,.90,1.),vec3(.95,.76,.60),far);
 		if(k==1)tint=mix(tint,vec3(.90,.92,1.),.5);
-		em+=tint*inside*on*win*(1.-fm)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp_night;
+		em+=tint*inside*on*win*(1.-fm)*(1.-ribs)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp_night;
 		if(k==2){  // 门头招牌
 			float s=bar(q.y,.70,.95,fw.y)*step(y,fh),c=h21(vec2(floor(u/W*nb),seed*77.+face));
 			vec3 sc=c<.2?vec3(.46,.045,.03):c<.34?vec3(.035,.10,.28):c<.48?vec3(.04,.19,.10):c<.6?vec3(.42,.20,.035):c<.72?vec3(.055,.05,.05):c<.86?vec3(.22,.115,.06):vec3(.05,.20,.24);
@@ -269,7 +300,7 @@ void fragment(){
 			float shutter=win*step(y,fh)*(1.-open);
 			a=mix(a,vec3(.13,.14,.16)*(.87+.13*cos(y*72.)*(1.-far)),shutter);
 			em*=1.-shutter;
-			a=mix(a,sc,s);
+			a=mix(a,sc,s);slope*=1.-max(s,shutter);wrough=mix(wrough,.6,s);  // 招牌、卷帘门上没有砖缝
 			float rim=bar(q.y,.72,.743,fw.y)+bar(q.y,.90,.925,fw.y);
 			em+=(sc+.04)*s*(1.9+rim*4.)*lamp_night*open;}
 		if(k==1&&seed>.45){  // 高楼顶上的灯带
@@ -279,4 +310,6 @@ void fragment(){
 	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.60,.28)*.30*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
 	// 下雨：墙面变深，玻璃更亮
 	a=mix(a,a*.7,climate.y*.5*(1.-gl));
-	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(.92,.12,gl)+dr,.05,1.);SPECULAR=mix(.2,.55,gl);}
+	vec2 sp=vec2((abs(v_n.x)>abs(v_n.z)?v_p.z:v_p.x),v_p.y),sx=dFdx(sp),sy=dFdy(sp);
+	if(dot(slope,slope)>0.)NORMAL=gbump(normalize(NORMAL),VERTEX,slope,sx,sy);
+	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(wrough,.12,gl)+dr,.05,1.);SPECULAR=mix(wspec,.55,gl);}

@@ -10,7 +10,7 @@ void fragment(){vec3 a,em;float g;vec2 h;surface(v_mat,COLOR.rgb,UV,length(VERTE
 	if(v_mat==8){a*=.75+.5*texture(noise_tex,v_local.xz*.6).x;
 		if(UV.x>0.){float sd=abs(UV.y),fa=clamp(1.-fwidth(UV.x)*9.,0.,1.);  // 有叶脉的叶子：UV.x 从叶柄到叶尖，UV.y 从左到右
 			a*=.80+.30*UV.x;a=mix(a,a*1.45+vec3(.010,.014,.004),fa*(smoothstep(.16,.02,sd)*.75+smoothstep(.55,1.,sin((UV.x-sd*.30)*44.))*.22));}
-		a=mix(a,vec3(.92,.43,.025)*(.6+COLOR.g),climate.z);a=mix(a,vec3(.55,.62,.68),climate.w*.8);BACKLIGHT=a*.5;}
+		a=mix(a,vec3(.92,.43,.025)*(.6+COLOR.g),climate.z);a=mix(a,vec3(.55,.62,.68),climate.w*.8);BACKLIGHT=a*vec3(.95,.90,.35);}  // 透过叶子的光偏黄
 	if(v_mat==13){
 		a=mix(a,vec3(.61,.68,.74),climate.w*smoothstep(.05,.55,UV2.x));
 		BACKLIGHT=a*.38;}

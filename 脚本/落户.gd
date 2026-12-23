@@ -90,7 +90,7 @@ static func pick(city: City, st: Dictionary) -> Dictionary:
 		var b: PackedFloat32Array = city.boxes[at[0]]
 		var i: int = at[1]
 		var half := Vector2(b[i + 2], b[i + 3])
-		var cols := maxi(1, floori(half.x * 2 / BAY))
+		var cols := maxi(1, floori(half.x * 2 / BAY + .001))
 		var bays := mini(bays_for(pay, kind), cols)
 		var left := floori(bays / 2.0)
 		var right := bays - 1 - left
@@ -127,7 +127,7 @@ static func storeys_of(kind: String, h: float) -> int:
 static func _open_front(city: City, home: Dictionary, b: PackedFloat32Array, i: int) -> bool:
 	var basis := Basis(Vector3.UP, b[i + 4])
 	var side := float(home.front)
-	var cols := maxi(1, floori(b[i + 2] * 2 / BAY))
+	var cols := maxi(1, floori(b[i + 2] * 2 / BAY + .001))
 	var cw := b[i + 2] * 2 / cols
 	var x: float = (home.col + 0.5) * cw - b[i + 2]
 	var wide: float = 2.0 if home.kind in ["板楼","高层"] else cw * home.bays * 0.5

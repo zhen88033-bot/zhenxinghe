@@ -162,6 +162,12 @@ func _tree(path: String, p: Vector3, h: float, stems: int, seed: int, leaf_color
 		var a := i * TAU / stems + s.rnd(0, 1)
 		var lean := Vector3(cos(a), 0, sin(a)) * (0.32 if stems > 1 else 0.06)
 		_branch(s, f, p + lean * 0.3, (Vector3.UP + lean).normalized(), 1.6 * k, (0.19 if stems == 1 else 0.11) * k, 0, leaf_color, p)
+	if yard.name == "东院":
+		for i in 7:
+			var radial := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/7+s.rnd(-0.21,0.21))
+			var knuckle := p+radial*0.22*k+Vector3.UP*0.046
+			s.tube(p+Vector3.UP*0.24*k,knuckle,0.105*k,0.067*k,10,S.WOOD,BARK)
+			s.tube(knuckle,p+radial*s.rnd(0.41,0.69)*k,0.067*k,0.013*k,8,S.WOOD,BARK)
 	s.col(p.x - 0.16, 0, p.z - 0.16, p.x + 0.16, 1.9, p.z + 0.16)
 	_drop(path)
 	_put(path + "/枝干", s)
@@ -172,11 +178,19 @@ func _branch(s: Shaper, f: Shaper, p: Vector3, d: Vector3, l: float, r: float, d
 	var r1 := r * (0.8 if depth < 2 else 0.6)
 	for i in cuts:
 		var e := p + d * l / cuts
-		s.tube(p, e, lerpf(r, r1, float(i) / cuts), lerpf(r, r1, float(i + 1) / cuts), [9, 7, 6, 4, 3, 3][depth], S.WOOD, s.vary(BARK, 0.08))
+		s.tube(p, e, lerpf(r, r1, float(i) / cuts), lerpf(r, r1, float(i + 1) / cuts), [14, 10, 7, 4, 3, 3][depth] if yard.name == "东院" else [9, 7, 6, 4, 3, 3][depth], S.WOOD, s.vary(BARK, 0.08))
 		if depth >= 4:
 			for j in (2 if depth == 4 else 4):
 				var a := f.rnd(0, TAU)
-				f.leaf(p.lerp(e, f.rf()), Vector3(cos(a), f.rnd(-0.9, 0.25), sin(a)), f.rnd(0.16, 0.25), f.rnd(0.13, 0.2), f.vary(c, 0.25), 0.35, 1)
+				var origin := p.lerp(e, f.rf())
+				var direction := Vector3(cos(a), f.rnd(-0.9, 0.25), sin(a))
+				if yard.name == "东院":
+					# 冠内老叶偏暗，枝梢新叶更黄绿。
+					var outer := smoothstep(0.55,2.15,Vector2(p.x-trunk.x,p.z-trunk.z).length())
+					var tint := c.lerp(Color("839342"),outer*0.62).darkened(0.21*(1.0-outer))
+					f.leaf(origin,direction,f.rnd(0.125,0.211),f.rnd(0.078,0.14),f.vary(tint,0.21),0.35,2)
+				else:
+					f.leaf(origin,direction,f.rnd(0.16,0.25),f.rnd(0.13,0.2),f.vary(c,0.25),0.35,1)
 		p = e
 		d = (d + Vector3(s.rnd(-0.16, 0.16), s.rnd(-0.06, 0.14), s.rnd(-0.16, 0.16))).normalized()
 	if depth == 5: return
@@ -204,7 +218,10 @@ func _east() -> void:
 	_grain_room()
 	_shared_wall()
 	_east_paths()
-	var green := Color("4f7636")
+	_east_trees()
+
+func _east_trees() -> void:
+	var green := Color("466535")
 	_tree("老树", Vector3(0.8, 0, 2.1), 6.5, 1, 11, green)
 	_tree("小树", Vector3(0.7, 0, -1.2), 4.4, 2, 29, green)
 

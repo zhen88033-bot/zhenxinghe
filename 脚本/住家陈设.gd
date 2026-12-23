@@ -2,6 +2,7 @@ extends Node3D
 ## 所有尺寸按米。陈设在宿主的局部坐标里登记，近景按房间逐帧合批。
 const S := preload("res://工具/造型.gd")
 const Shapes := preload("res://工具/家居造型.gd")
+const Fine := preload("res://工具/家居精模.gd")
 const IVORY := Color("f9eed9")
 const DARK := Color("303946")
 const GOLD := Color("ce9643")
@@ -80,6 +81,7 @@ func _process(_dt: float) -> void:
 	if not jobs.is_empty():
 		jobs.pop_front().call()
 		a = null
+		return      # 一帧只做一件事
 	if pending.is_empty():
 		finished = true
 		set_process(false)
@@ -97,11 +99,23 @@ func _process(_dt: float) -> void:
 	pending.erase(key)
 	supports.erase(key)
 
+## 大件：家里照着 art 当前的摆法登记，之后一帧搭一件，进门不卡。make 收到的 Shaper 已经摆好位置
+func big(title: String, make: Callable) -> void:
+	var pose: Transform3D = home.art.xf
+	jobs.append(func() -> void:
+		var s := S.quick()
+		s.push(pose)
+		make.call(s)
+		s.pop()
+		var mesh := s.build(title)
+		mesh.visibility_range_end = 45
+		add_child(mesh))
+
 func _start(key: String) -> void:
 	room = key
 	inventory[key] = {}
 	pending[key] = []
-	supports[key] = S.new()
+	supports[key] = S.quick()
 	a = supports[key]
 
 func _record(title: String, point: Vector3) -> void:
@@ -160,101 +174,9 @@ func _picture(title: String, pose: Transform3D, width: float, height: float, reg
 	a.decal(Vector3(0,0,.04),width-.095,height-.095,region)
 	a.pop()
 
+# 在单位占地里建模，原点贴在支撑面。同样的东西只造一次
 func _model(s: Shaper, k: String, c: Color) -> void:
-	# 在单位占地里建模，原点贴在支撑面。
-	match k:
-		"瓶","泵","酒","奶":
-			Shapes.bottle(s,0,0,0,.273,1.04,c,IVORY,IVORY if c!=IVORY else JADE)
-			if k=="泵":
-				s.tube(Vector3.UP,Vector3.UP*1.2,.043,.043,6,S.PLAIN,DARK)
-				s.box(-.09,1.18,-.06,.26,1.25,.06,S.PLAIN,DARK)
-			if k=="奶": s.tube(Vector3.UP,Vector3.UP*1.17,.11,.045,8,S.PLAIN,GOLD,true)
-		"书":
-			for i in 5:
-				var x := -.47+i*.187
-				var top := .78+(i*7%4)*.086
-				s.box(x,0,-.34,x+.165,top,.34,S.PLAIN,[RED,IVORY,c,DARK,JADE][i])
-				s.box(x+.013,top-.195,.34,x+.15,top-.142,.35,S.PLAIN,GOLD)
-		"报","叠","布":
-			for i in 3:
-				Shapes.soft_box(s,-.45+i*.026,i*.112,-.36,.43+i*.015,.11+i*.112,.36,.022,S.CLOTH if k=="布" else S.PLAIN,[IVORY,c,IVORY][i])
-			if k=="报":
-				for i in 5: s.box(-.31,.335,-.24+i*.112,.36,.341,-.2+i*.112,S.PLAIN,DARK)
-		"相","奖","画":
-			s.box(-.46,0,-.06,.46,1.08,.06,S.WOOD,wood)
-			s.decal(Vector3(0,.54,.063),.84,.98,S.AT.picture if k=="相" else (S.AT.plaque if k=="奖" else S.AT.flower))
-			s.box(-.36,0,-.29,.36,.053,.12,S.WOOD,DARK)
-		"花","盆","土":
-			s.tube(Vector3.ZERO,Vector3.UP*.46,.26,.38,10,S.CERAMIC,c,true)
-			s.tube(Vector3.UP*.46,Vector3.UP*.48,.33,.33,10,S.SOIL,wood,true)
-			if k!="土":
-				for i in 6:
-					var v := Vector3(cos(i*2.4)*.32,.44+(i%3)*.1,sin(i*2.4)*.32)
-					s.leaf(Vector3.UP*.48,v,v.length(),.15,Color("56874d").lightened(.07*(i%3)),0)
-					if k=="花" and i%2: s.ell(Vector3.UP*.48+v,Vector3.ONE*.096,7,4,S.PLAIN,RED)
-		"罐","茶","杯","笔","壶","水壶","纸":
-			var tall := .64 if k!="壶" else 1.2
-			s.tube(Vector3.ZERO,Vector3.UP*tall,.29,.32,12,S.CERAMIC,IVORY if k=="纸" else c,true)
-			s.tube(Vector3.UP*tall,Vector3.UP*(tall+.038),.29,.29,10,S.PLAIN,DARK if k!="纸" else IVORY,true)
-			if k=="纸": s.tube(Vector3.UP*.678,Vector3.UP*.69,.1,.1,10,S.PLAIN,wood,true)
-			if k in ["壶","杯","茶","水壶"]: s.path([Vector3(.26,.11,0),Vector3(.46,.22,0),Vector3(.46,.51,0),Vector3(.26,.56,0)],.043,6,S.METAL,DARK)
-			if k in ["茶","水壶"]: s.tube(Vector3(-.25,.32,0),Vector3(-.48,.72,0),.135,.065,8,S.METAL,c)
-			if k=="笔":
-				for i in 4: s.tube(Vector3(i*.1-.15,.64,0),Vector3(i*.15-.2,1+i*.08,.05),.031,.024,6,S.PLAIN,[GOLD,RED,JADE,IVORY][i],true)
-		"灯":
-			s.tube(Vector3.ZERO,Vector3.UP*.093,.34,.29,12,S.METAL,DARK,true)
-			s.tube(Vector3.UP*.09,Vector3.UP*.92,.036,.036,8,S.METAL,GOLD)
-			s.tube(Vector3.UP*.71,Vector3.UP*1.26,.48,.26,14,S.CLOTH,IVORY,true)
-		"碗","菜","果","篮","锅","饭锅":
-			var y := .68 if k in ["锅","饭锅"] else .31
-			s.lathe(Vector3.ZERO,[[0,0],[.31,0],[.46,y],[.42,y],[.28,.064],[0,.064]],12,S.CERAMIC,c)
-			if k in ["菜","果","篮"]:
-				for i in 5: s.ell(Vector3(.26*cos(i*1.257),.34,.26*sin(i*1.257)),Vector3(.16,.18,.15),8,4,S.PLAIN,[RED,GOLD,JADE][i%3])
-			if k in ["锅","饭锅"]:
-				s.ell(Vector3.UP*y,Vector3(.47,.12,.47),12,6,S.METAL,IVORY)
-				s.tube(Vector3.UP*.78,Vector3.UP*.88,.11,.11,8,S.PLAIN,DARK,true)
-				if k=="饭锅": s.box(-.18,.22,.4,.18,.46,.45,S.PLAIN,DARK)
-		"车":
-			s.box(-.46,.13,-.23,.46,.43,.23,S.PAINT,c)
-			s.box(-.27,.43,-.19,.22,.65,.19,S.GLOSS,JADE)
-			for x in [-.27,.27]: s.tube(Vector3(x,.128,-.28),Vector3(x,.128,.28),.128,.128,10,S.PLAIN,DARK,true)
-		"球","仪":
-			if k=="仪": s.tube(Vector3.ZERO,Vector3.UP*.24,.33,.05,10,S.WOOD,wood,true)
-			s.ell(Vector3.UP*(.66 if k=="仪" else .42),Vector3.ONE*.42,12,7,S.GLOSS,c)
-			s.tube(Vector3.UP*(.63 if k=="仪" else .39),Vector3.UP*(.69 if k=="仪" else .45),.428,.428,12,S.PLAIN,GOLD)
-		"遥控","电话","计算器":
-			s.box(-.22,0,-.48,.22,.095,.48,S.PLAIN,DARK)
-			for i in 9:
-				var x := (i%3-1)*.113
-				var z := floorf(i/3.0)*.144
-				s.box(x-.038,.095,z-.048,x+.038,.124,z+.048,S.PLAIN,IVORY if i else RED)
-			s.box(-.175,.095,-.416,.175,.12,-.126,S.GLOSS,JADE)
-			if k=="电话": s.tube(Vector3(-.34,.18,-.42),Vector3(-.34,.18,.42),.108,.108,8,S.PLAIN,RED,true)
-		"刀":
-			s.box(-.44,0,-.18,.44,.58,.18,S.WOOD,wood)
-			for i in 3:
-				var x := i*.26-.26
-				s.box(x-.082,.58,-.014,x+.082,.83,.014,S.CHROME,IVORY)
-				s.box(x-.046,.83,-.05,x+.046,1.24,.05,S.PLAIN,DARK)
-		"镜":
-			s.tube(Vector3.ZERO,Vector3.UP*.07,.32,.32,10,S.PLAIN,c,true)
-			s.tube(Vector3.UP*.07,Vector3.UP*.6,.036,.036,6,S.METAL,GOLD)
-			s.tube(Vector3(0,.8,-.04),Vector3(0,.8,.04),.42,.42,16,S.CHROME,Color("b9d4dc"),true)
-		"包","盒","药","纸巾","收音机","箱","包裹","袋":
-			var y := .84 if k in ["包","袋"] else .51
-			Shapes.soft_box(s,-.47,0,-.35,.47,y,.35,.045,S.CLOTH if y>.6 else S.PAINT,c)
-			s.box(-.46,y-.12,.35,.46,y-.085,.359,S.PLAIN,IVORY)
-			if k=="药":
-				s.box(-.06,.055,.36,.06,.45,.37,S.PLAIN,RED)
-				s.box(-.21,.19,.36,.21,.31,.37,S.PLAIN,RED)
-			elif k=="纸巾": s.box(-.24,y,0,.22,.77,.023,S.PLAIN,IVORY)
-			elif k=="收音机":
-				s.tube(Vector3(-.2,.23,.35),Vector3(-.2,.23,.38),.17,.17,12,S.PLAIN,DARK,true)
-				s.box(.06,.14,.35,.39,.32,.37,S.PLAIN,IVORY)
-			elif k=="包裹":
-				s.box(-.053,0,-.36,.053,y+.01,.36,S.PLAIN,GOLD)
-			else: s.box(-.125,y*.35,.35,.125,y*.57,.37,S.PLAIN,DARK)
-		_: push_error("未知陈设 "+k)
+	Shapes.stamp(s, "陈设%s" % [[k, c, wood]], Fine.model.bind(k, c, wood))
 
 func _living() -> void:
 	_start("客厅")
@@ -284,11 +206,11 @@ func _living() -> void:
 	for y in [.065,.28,.5]: a.box(-length/2,y-.03,0,length/2,y,.29,S.WOOD,wood)
 	for side in [-1,1]:
 		var edge: float = side*(length/2-.017)
-		a.box(edge-.017,0,0,edge+.017,.5,.29,S.PLANK,wood)
+		a.box(edge-.017,0,0,edge+.017,.5,.29,S.VENEER,wood)
 		for i in 2:
-			var pos := Vector3(side*.069,.09+i*.215,.144)
-			a.ell(pos,Vector3(.058,.025,.119),10,5,S.CLOTH,DARK)
-			a.ell(pos+Vector3(0,.04,.044),Vector3(.056,.04,.069),10,5,S.CLOTH,cloth if i else RED)
+			a.push(Transform3D(Basis(Vector3.UP,side*.05),Vector3(side*.069,.065+i*.215,.144)))
+			Fine.slipper(a,cloth if i else RED)
+			a.pop()
 	a.pop()
 	_record("鞋架",rack.origin)
 	_record("拖鞋",rack*Vector3(0,.065,.144))
@@ -300,20 +222,18 @@ func _living() -> void:
 	_record("挂衣钩",rack*Vector3(0,1.49,.03))
 	a.push(rack)
 	for u in [-.16,0,.16]: a.path([Vector3(u,1.48,0),Vector3(u,1.46,.11),Vector3(u,1.52,.11)],.013,6,S.METAL,GOLD)
-	a.tube(Vector3(-.16,.64,.11),Vector3(-.16,1.35,.11),.014,.066,10,S.CLOTH,JADE,true)
-	a.path([Vector3(-.16,1.35,.11),Vector3(-.16,1.56,.11),Vector3(-.09,1.56,.11),Vector3(-.09,1.47,.11)],.012,6,S.WOOD,wood)
+	a.push(Transform3D(Basis.IDENTITY,Vector3(-.155,1.5,.11)))
+	Fine.umbrella(a,JADE,wood)
+	a.pop()
 	a.pop()
 	_record("雨伞",rack*Vector3(-.16,.64,.11))
 	_shelf("纪念品架",_pose(h-.065,1.94,4.02 if plan.right else 3.045,-PI/2),.92,["旅行相册/书 木雕球/球 纪念酒/酒 储物篮/篮"])
 	for z in [.21,3.05]:
-		a.box(-h+.06,.28,z-.065,-h+.078,.388,z+.065,S.PLAIN,IVORY)
-		for j in [-1,1]: a.box(-h+.078,.32,z+j*.023-.006,-h+.081,.352,z+j*.023+.006,S.PLAIN,DARK)
+		a.at(-h+.061,.33,z,PI/2)
+		Shapes.stamp(a,"插座",Fine.socket)
+		a.pop()
 	_record("插座",Vector3(-h+.06,.28,3.05))
 	a.box(h-.084,1.15,3.565,h-.058,1.33,3.715,S.PLAIN,DARK)
-	for side in [-1,1]:
-		var z := 3.36 if side==1 else 4.57
-		var x0: float = side*(h-.074)
-		a.box(x0-.014,0,z,x0+.014,.105,d,S.WOOD,wood)
 	_wall_finish()
 	if plan.kind == "留守": _row(_pose(x,0,d-1.14),.5,"寄来的包裹/包裹")
 
@@ -337,16 +257,18 @@ func _bedroom(r: Vector2) -> void:
 	_picture("结婚照",_pose(left,1.78,2.17,PI/2),.79,.6,S.AT.picture)
 	_shelf("育儿架",_pose(r.y-.003,1.34,1.76,-PI/2),1.48,["保温壶/壶 儿童毛巾/布 棉签/罐 消毒液/泵 小夜灯/灯 相框/相","药盒/药 备忘录/叠 备用纸巾/袋 零钱罐/球 缝纫包/包"])
 	_record("床头插座",Vector3(left,.82,2.27))
-	a.box(left,.82,2.2,left+.022,.94,2.34,S.PLAIN,IVORY)
+	a.at(left+.002,.88,2.27,PI/2)
+	Shapes.stamp(a,"插座",Fine.socket)
+	a.pop()
 	_record("成长架",Vector3(r.y-.12,.99,1.76))
 	a.box(r.y-.24,.954,1.02,r.y,.99,2.5,S.WOOD,wood)
 	_picture("床头花画",_pose(left,2.15,.9,PI/2),.49,.44,S.AT.flower)
 	a.box(left,0,.025,left+.022,.105,3.31,S.WOOD,wood)
-	var quilt := S.new()
-	Shapes.soft_box(quilt,x-.89,.56,1.19,x+.89,.652,2.46,.035,S.QUILT,plan.color.lightened(.09))
+	var quilt := S.quick()
+	Fine.blanket(quilt,x,.985,1.21,2.575,.605,.2,S.QUILT,plan.color.lightened(.09),.014,.07)
 	winter = quilt.build("冬被")
 	add_child(winter)
-	var fan := S.new()
+	var fan := S.quick()
 	var hub := Vector3(r.y-.16,2.17,2.63)
 	fan.tube(hub,hub+Vector3.RIGHT*.16,.048,.068,10,S.PLAIN,IVORY,true)
 	for i in 3:
@@ -377,7 +299,7 @@ func grow(years: float) -> void:
 	for title in ["摇篮","床铃","布熊"]:
 		if years>=3: inventory["大屋"].erase(title)
 		else: inventory["大屋"][title] = {"摇篮":home.crib.position,"床铃":Vector3(r.y-.62,1.45,.71),"布熊":Vector3(r.y-.83,.51,1.54)}[title]
-	var s := S.new()
+	var s := S.quick()
 	var line: String = ["奶瓶/奶 奶粉/罐 尿布/布 安抚球/球","积木盒/盒 绘本/书 玩具车/车 小皮球/球","课本/书 彩笔/笔 奖状/奖 地球仪/仪","中考卷/叠 计算器/计算器 词典/书 毕业照/相"][stage]
 	var i := 0
 	for token in line.split(" "):
@@ -435,12 +357,6 @@ func _kitchen() -> void:
 		_shelf("调料架",worktop.translated_local(Vector3(-.18,1.076,.044)),.257,[condiments],.133)
 	else:
 		_row(worktop.translated_local(Vector3(stove*.46,.87,.29)),minf(.32,stove-.6),condiments)
-	a.push(worktop)
-	a.box(-.43,.87,.025,.41,1.245,.041,S.WALL_TILE,IVORY)
-	a.box(-.445,.02,.59,stove+.48,.092,.621,S.METAL,DARK)
-	for z in [stove-.18,stove+.16]:
-		a.tube(Vector3(z,.76,.615),Vector3(z,.76,.662),.042,.042,10,S.METAL,DARK,true)
-	a.pop()
 
 func _bathroom() -> void:
 	_start("卫生间")
@@ -451,14 +367,15 @@ func _bathroom() -> void:
 	_shelf("镜柜",_pose(x+.379,1.88,z-.055,PI),.634,["洗发水/泵 护发素/瓶 肥皂盒/盒 剃须杯/杯"])
 	_shelf("浴巾架",_pose(x+w-.41,1.32,z-.058,PI),.69,["浴巾/布 卫生纸/纸 香皂/盒","沐浴露/泵 洗衣液/壶 护肤霜/罐","备用纸/袋 清洁刷/笔 棉签盒/盒"])
 	a.at(x,0,z)
-	for i in 2:
-		var u := .112+i*.267
-		a.box(u,.068,-.561,u+.25,.742,-.55,S.PAINT,cloth.lightened(.34))
-		a.box(u+.06,.63,-.59,u+.19,.657,-.561,S.METAL,GOLD)
-	a.path([Vector3(.177,0,-.61),Vector3(.177,.36,-.61),Vector3(.177,.36,-.56)],.018,8,S.CHROME,IVORY)
-	a.tube(Vector3(w-.72,1.09,-.13),Vector3(w-.15,1.09,-.13),.014,.014,8,S.METAL,DARK)
-	for i in 8:
-		a.box(w-.6+i*.039,.864,-.154-i%2*.009,w-.56+i*.039,1.105,-.12,S.CLOTH,cloth.lightened(.14*(i%2)))
+	for u: float in [w-.7,w-.17]: Fine.hose(a,[Vector3(u,1.09,-.05),Vector3(u,1.09,-.135)],.009,8,S.CHROME,Fine.STEEL)
+	Fine.hose(a,[Vector3(w-.72,1.09,-.13),Vector3(w-.15,1.09,-.13)],.009,10,S.CHROME,Fine.STEEL)
+	# 搭在杆上的毛巾，前短后长，两头各一道织带
+	var towel := func(u: float, v: float) -> Vector3:
+		var over := v-.5
+		return Vector3(w-.44+u*(1+.05*absf(over)),1.102-maxf(absf(over)-.03,0)*(.56 if over>0 else .44)-.01*minf(1,absf(over)/.03),-.13-clampf(over/.03,-1,1)*.0125-.006*sin(u*38+v*3)*signf(over)*minf(1,absf(over)*4))
+	Fine.sheet(a,Fine.steps(-.15,.15,14),[0.0,.1,.25,.42,.47,.485,.5,.515,.53,.58,.7,.85,1.0],towel,Vector3(w-.44,.9,-.13),true,S.CLOTH,cloth.lightened(.2))
+	for v: float in [.88,.93]:
+		Fine.sheet(a,Fine.steps(-.15,.15,14),[v,v+.025],func(u: float, q: float) -> Vector3: return towel.call(u,q)+Vector3(0,0,-.0015),Vector3(w-.44,.9,-.13),true,S.CLOTH,IVORY)
 	a.pop()
 	_record("擦手巾",Vector3(x+w-.4,1.09,z-.13))
 	if w>2:
@@ -466,19 +383,20 @@ func _bathroom() -> void:
 		var spray := Vector3(x+w-.055,0,z-1.67)
 		_record("淋浴花洒",spray+Vector3.UP*1.96)
 		a.at(spray.x,0,spray.z)
-		a.path([Vector3(0,.17,0),Vector3(0,2.13,0),Vector3(-.37,2.13,0),Vector3(-.37,2.06,0)],.018,8,S.CHROME,IVORY)
-		a.tube(Vector3(-.37,2.01,0),Vector3(-.37,2.06,0),.113,.048,14,S.METAL,DARK,true)
-		a.tube(Vector3(0,.97,-.15),Vector3(0,.97,.15),.04,.04,10,S.CHROME,IVORY,true)
-		a.box(-.69,.014,-.43,.02,.02,.43,S.FLOOR_TILE,Color("86aaa9"))
-		a.box(-.45,.02,-.09,-.27,.024,.09,S.METAL,DARK)
-		for j in 6: a.box(-.43,.024,-.075+j*.026,-.29,.026,-.067+j*.026,S.METAL,IVORY)
+		Shapes.stamp(a,"花洒",Fine.shower)
+		Shapes.cushion(a,-.69,.012,-.43,.02,.024,.43,.005,S.CLOTH,Color("86aaa9"),0.0,1)
+		for j in 11: a.box(-.67,.024,-.4+j*.076,0,.0275,-.36+j*.076,S.CLOTH,Color("7a9d9c"),{ny=null})
+		Shapes.bevel(a,-.45,.02,-.09,-.27,.031,.09,.003,S.CHROME,Fine.STEEL)
+		for j in 7: a.box(-.434,.031,-.076+j*.0235,-.286,.0315,-.066+j*.0235,S.PLAIN,DARK,{ny=null})
 		a.pop()
 		_record("防滑垫",spray+Vector3(-.33,.014,0))
 		a.at(x+1.15,0,z-.39)
-		Shapes.soft_box(a,-.3,.014,-.3,.3,.86,.3,.019,S.PAINT,IVORY)
-		for i in 3: a.tube(Vector3(0,.395,-.3-i*.012),Vector3(0,.395,-.312-i*.012),.221-i*.028,.221-i*.028,20,S.GLOSS,[DARK,Color.GRAY,Color("385364")][i],true)
-		a.box(-.26,.7,-.312,.03,.796,-.3,S.GLOSS,DARK)
-		a.lathe(Vector3(0,.86,0),[[0,0],[.15,0],[.226,.15],[.217,.15],[.14,.018],[0,.018]],16,S.PAINT,JADE)
+		a.push(Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO))
+		Shapes.stamp(a,"洗衣机",Fine.washer)
+		a.pop()
+		a.push(Transform3D(Basis.IDENTITY,Vector3(.02,.861,.02)))
+		Fine.basin(a,.205,.13,JADE)
+		a.pop()
 		a.pop()
 		_record("洗衣机",Vector3(x+1.15,0,z-.39))
 		_record("脸盆",Vector3(x+1.15,.86,z-.39))
@@ -523,13 +441,13 @@ func _study(r: Vector2) -> void:
 		a.at(pos.x,0,pos.z,-PI/2)
 		for dx in [-.345,.345]:
 			for dz in [-.31,.31]: a.box(dx-.032,0,dz-.032,dx+.032,.25,dz+.032,S.WOOD,wood)
-		Shapes.soft_box(a,-.435,.18,-.36,.435,.45,.41,.058,S.CLOTH,cloth)
-		Shapes.soft_box(a,-.425,.39,-.39,.425,1.06,-.18,.068,S.CLOTH,cloth.lightened(.13))
-		for u in [-.39,.39]: Shapes.soft_box(a,u-.065,.38,-.23,u+.065,.62,.39,.038,S.CLOTH,cloth)
+		Shapes.cushion(a,-.435,.18,-.36,.435,.45,.41,.058,S.CLOTH,cloth)
+		Shapes.cushion(a,-.425,.39,-.39,.425,1.06,-.18,.068,S.CLOTH,cloth.lightened(.13))
+		for u in [-.39,.39]: Shapes.cushion(a,u-.065,.38,-.23,u+.065,.62,.39,.038,S.CLOTH,cloth)
 		a.ell(Vector3(0,.57,-.08),Vector3(.235,.18,.125),10,6,S.QUILT,GOLD)
 		a.pop()
 		_record("阅读椅",pos)
-		a.box(x-1.17,.003,d-2.65,x+.63,.011,d-.8,S.WOOL,cloth.lightened(.23))
+		a.box(x-1.17,.003,d-2.65,x+.63,.011,d-.8,S.RUG,cloth.lightened(.23))
 		_record("羊毛毯",Vector3(x-.25,0,d-1.74))
 		_existing([["书桌",x,0,.6],["大书柜",x,0,d-.35],["藏书",x,.1,d-.38]])
 		_shelf("办公架",_pose(r.y-.002,1.16,1.55,-PI/2),1.69,["台灯/灯 墨水/罐 文件夹/书 便笺/叠 地球仪/仪 笔筒/笔","胶卷盒/盒 纪念照/相 绿萝/盆 收音机/收音机 计算器/计算器"])
@@ -550,7 +468,7 @@ func _upstairs() -> void:
 	_row(_pose(-2,3.59,.24),2.64,"黑胶唱片/书 收音机/收音机 兰花/花 旅行照/相 镜头袋/包 奖杯/杯 地球仪/仪")
 	_shelf("茶具架",_pose(h-.062,3.78,1.3,-PI/2),1.38,["茶罐/罐 保温壶/壶 抹布/布 盆栽/盆 纸盒/纸巾"])
 	for u in [-2.9,-.8]:
-		Shapes.soft_box(a,u-.39,3.29,2.06,u+.39,3.385,2.78,.035,S.CLOTH,cloth.lightened(.2))
+		Shapes.cushion(a,u-.39,3.29,2.06,u+.39,3.385,2.78,.035,S.CLOTH,cloth.lightened(.2))
 		a.ell(Vector3(u+(.18 if u> -2 else -.18),3.54,2.44),Vector3(.11,.17,.19),12,6,S.QUILT,GOLD)
 	_record("靠枕",Vector3(-3.08,3.54,2.44))
 	_start("楼上卧室")
@@ -564,13 +482,13 @@ func _upstairs() -> void:
 	_picture("壁画",_pose(plan.x1-.002,4.27,2.45,-PI/2),1.2,.68,S.AT.picture)
 	for i in 4:
 		var u := x-1.18+i*.59
-		a.box(u,2.95,d-.684,u+.566,4.12,d-.65,S.PLANK,wood)
+		a.box(u,2.95,d-.684,u+.566,4.12,d-.65,S.VENEER,wood)
 		a.box(u+.235,3.76,d-.72,u+.33,3.8,d-.68,S.METAL,GOLD)
 
 # 重复地毯绣点共用一个低面数网格。
 func _rug_stitches() -> void:
-	var stitch := S.new()
-	stitch.ell(Vector3.ZERO,Vector3(.046,.005,.046),8,4,S.CLOTH,GOLD)
+	var stitch := S.quick()
+	stitch.box(-.006,-.002,-.075,.006,.001,.075,S.CLOTH,GOLD.lerp(IVORY,.5))
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = stitch.mesh()
@@ -590,10 +508,10 @@ func _wall_finish() -> void:
 		var end := 3.49 if side<0 else 2.36
 		var x := side*(h-.062)
 		if style == 1:
-			a.box(x-.004,.105,start,x+.004,.862,end,S.PLANK,wood.lightened(.36))
+			a.box(x-.004,.105,start,x+.004,.862,end,S.VENEER,wood.lightened(.36))
 			a.box(x-.013,.851,start,x+.013,.9,end,S.WOOD,wood)
 		elif style == 2:
 			for y in [2.31,2.39]:
 				a.box(x-.008,y,start,x+.008,y+.032,end,S.PAINT,cloth.lightened(.09))
 		else:
-			a.box(x-.02,2.52,start,x+.02,2.61,end,S.PLASTER,IVORY)
+			a.box(x-.02,2.52,start,x+.02,2.61,end,S.PAINT,IVORY)

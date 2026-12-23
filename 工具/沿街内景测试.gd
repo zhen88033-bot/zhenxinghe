@@ -101,7 +101,7 @@ func run() -> void:
 		RenderingServer.global_shader_parameter_set("weather_sky",Vector4(0,0,0,12))
 	fixture(42.3,13,10.8,Color(2,3.6,0.31,0.35))
 	await physics_frame
-	for kind in 10:
+	for kind in stream.art.KINDS:
 		var totals := []
 		for close in [true,false]:
 			var maximum := 0
@@ -142,6 +142,8 @@ func shops() -> void:
 	var types := {}
 	var names := ["烟酒茶行","水果超市","便民大药房","文具图书","鲜花礼品","兰州拉面","奶茶甜品","网红火锅","运动鞋店","美发沙龙"]
 	for i in names.size(): check(stream.layout(names[i])==i,"分类 "+names[i])
+	for q in [["精品女装",10],["童装童鞋",10],["手机维修",11],["眼镜配镜",12],["洗衣干洗",13],["便捷宾馆",14],["宠物用品",15],["教育书店",16],["琴行舞蹈",17],["课后托管",18],["寿衣花圈",19],["鲜肉铺子",20],["茶叶专卖",21],["五金建材",22],["窗帘布艺",23],["打印复印",24]]:
+		check(stream.layout(q[0])==q[1],"分类 "+q[0])
 	for theme in ["","医院","商场"]:
 		fixture(113.9,13,10.8,Color(2,3.6,0.0,0.35),theme)
 		var cell: Node = city._details.live[Vector2i(0,-1)]
@@ -150,7 +152,7 @@ func shops() -> void:
 			var again: int = floori(city._details._dice(b.seed_id+2,b.i)*8)
 			check(b.front==again and b.index==bays.size()-1-b.i and b.layout==stream.layout(b.title),"种子、方向、分类")
 			check(is_equal_approx(b.door,city._details.Parts.DOORS[again]*b.w/4.2),"门位")
-			if fronts.has(b.front) and types.has(b.layout): continue
+			if fronts.has(b.front) and (types.has(b.layout) or types.size()>=16): continue
 			fronts[b.front] = true
 			types[b.layout] = true
 			var entry: Vector3 = b.face*Vector3(b.door,0,0)
@@ -170,7 +172,7 @@ func shops() -> void:
 				check(await walk(target),"进出 "+b.title+" 门型 "+str(b.front))
 			print("实走 ",b.title," 门型 ",b.front," 布局 ",b.layout)
 		print("商铺分帧峰值 ",stream.peak)
-	check(fronts.size()==8 and types.size()==10,"门型布局覆盖 "+str([fronts.keys(),types.keys()]))
+	check(fronts.size()==8 and types.size()>=16,"门型布局覆盖 "+str([fronts.keys(),types.keys()]))
 	var sample: Dictionary = city._details.live[Vector2i(0,-1)].get_meta("bays")[13]
 	var at: Vector3 = sample.face*Vector3(0,0.15,-3)
 	stream.clear()

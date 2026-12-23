@@ -16,7 +16,11 @@ vec3 day_sky(vec3 d,bool disc){
 	c+=day_glow.rbg*vec3(.10,.10,.16)*(1.-side)*(1.-side)*exp(-(h-.16)*(h-.16)/.0081);
 	c+=day_sun*(.10*pow(max(mu,0.),48.)+.22*pow(max(mu,0.),900.));
 	if(disc)c+=day_sun*26.*smoothstep(.99990,.99994,mu);  // 日轮画得比真的略大一点
-	return c*mix(1.,.62,smoothstep(0.,.25,-d.y));
+	c*=mix(1.,.62,smoothstep(0.,.25,-d.y));
+	if(!disc){  // 给环境光和反射用的那份：地平线以下是被太阳照亮的地面，屋檐底、墙根映着暖光
+		vec3 ground=vec3(.23,.205,.165)*(day_sun*2.1*max(day_sun_dir.y,0.)+(day_zenith+day_horizon)*.45);
+		c=mix(c,ground,smoothstep(.02,-.10,d.y));}
+	return c;
 }
 // 月亮：一颗被太阳照着的球，盈亏由日、月的真实方位算出来。rgb 是月轮的光，a 是挡住后面多少（暗的那半边也挡星星）
 const float moon_fill=.97;  // 和 工具/月亮.gd 的 FILL 一致

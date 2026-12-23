@@ -1,11 +1,12 @@
 extends "res://工具/楼房截图.gd"
 ## 与楼房截图相同的窗口参数。直接从市区的近景格选店，含商场实景与日夜采样。
+## 二十五种店全拍要好几分钟，后面带「-- 段 第几段 共几段」只拍一段；最后一段连商场一起拍。
 var travel: Travel
 var cam := Camera3D.new()
 var stream
 var shots := {}
 var out := "res://.godot/沿街实拍/"
-const TITLES := ["便利烟酒","水果粮油","药店","文具五金","鲜花礼品","面馆小吃","奶茶咖啡","火锅烤肉","服装鞋店","美发维修"]
+const TITLES := ["便利烟酒","水果粮油","药店","文具","鲜花礼品","面馆小吃","奶茶咖啡","火锅烤肉","鞋店","美发","服装","手机","珠宝眼镜","洗衣","宾馆","宠物","书店","琴行","托管","花圈","鲜肉熟食","茶叶","五金","窗帘","打印"]
 
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
@@ -51,13 +52,16 @@ func run() -> void:
 			for b in node.get_meta("bays"):
 				if b.i==0 or b.index==0: continue
 				if not shots.has(b.layout) or b.title in ["童装童鞋","鲜花礼品","便民大药房","水果超市","精品女装"]: shots[b.layout] = [b.face,b.title,b.door]
-		if shots.size()==10: break
+		if shots.size()==TITLES.size(): break
 	print("采集到 ",shots.size()," 类")
+	var args := OS.get_cmdline_user_args()
+	var part := [int(args[1]),int(args[2])] if args.size()==3 else [0,1]
 	for k in shots:
+		if k%part[1]!=part[0]: continue
 		var f: Transform3D = city.global_transform*shots[k][0]
 		print(TITLES[k]," ",shots[k][1])
 		await pair(TITLES[k],f,Vector3(shots[k][2]*0.55,1.57,-0.66),Vector3(0,1.22,-5.8))
-	for mall in [malls.front(),malls.back()]:
+	for mall in [malls.front(),malls.back()] if part[0]==part[1]-1 else []:
 		var f := city.global_transform*Transform3D(Basis(Vector3.UP,mall.gyaw),Vector3(mall.gx,0,mall.gz))
 		var start := f*Vector3(4.35,1.7,8)
 		travel.day_night.hour = 10.5

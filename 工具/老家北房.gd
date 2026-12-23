@@ -83,9 +83,10 @@ func _shell() -> void:
 		s.wall_z(-13.85,-8.15,x,0.3,0,3.2,[],S.BRICK,S.C.brick,{"px" if x==0 else "nx":[S.PLASTER,WHITE]})
 	s.wall_z(-13.85,-8.15,12.45,0.18,0.18,2.85,[],S.PLASTER,WHITE)
 	var holes := [[0.6,4.04,0.94,2.57],[4.83,5.91,0.94,2.57],[6,7,0.18,2.3],[7.09,8.08,0.94,2.57],[8.84,12.04,0.94,2.57],[12.85,13.85,0.18,2.3],[14.05,17.46,0.94,2.57]]
-	s.wall_x(-0.15,18.15,-8,0.3,0,3.2,holes,S.PLASTER,WHITE,{pz=[S.WALL_TILE,Color("d8c9ae")]})
+	s.wall_x(-0.15,18.15,-8,0.3,0,3.2,holes,S.PLASTER,WHITE,{pz=[S.FACADE,Color("d8c9ae")]})
 	for i in [0,1,3,4,6]:
 		var curtain := TEAL if i==0 else Color("d7ae86") if i==4 else Color.TRANSPARENT
+		_window_trim(holes[i][0],holes[i][1],3 if i in [0,4,6] else 1)
 		s.window_s(holes[i][0],holes[i][1],0.94,2.57,-8,FRAME,3 if i in [0,4,6] else 1,curtain)
 	for x in [6.0,12.85]:
 		for a in [x-0.06,x+1]:
@@ -97,8 +98,13 @@ func _shell() -> void:
 	_facade()
 	for i in 90:
 		var x := i*0.2
-		_rod(Vector3(x,3.07,-7.32),Vector3(x,3.18,-7.78),0.067,Color("d4953a"))
-		s.ell(Vector3(x,3.04,-7.32),Vector3(0.076,0.095,0.043),8,4,S.CERAMIC,GOLD)
+		# 筒瓦的卷边、陶制瓦当和中心凸花
+		var clay := Color("aa5934") if i%5 else Color("99512e")
+		var tip := Vector3(x,3.07,-7.32)
+		s.tube(tip,Vector3(x,3.18,-7.78),0.071,0.066,14,S.GLOSS,clay,true)
+		s.tube(tip,tip+Vector3.BACK*0.025,0.078,0.076,16,S.GLOSS,WOOD,true)
+		s.tube(tip+Vector3.BACK*0.025,tip+Vector3.BACK*0.032,0.061,0.059,16,S.GLOSS,GOLD,true)
+		s.ell(tip+Vector3.BACK*0.032,Vector3(0.031,0.031,0.014),10,5,S.GLOSS,clay)
 	# 西卧室与灶房相隔玻璃，另一侧是炕屋的白墙。
 	s.at(4.45,0,0,-PI/2)
 	_screen(-13.85,-13.36,0,1,0.82)
@@ -362,12 +368,12 @@ func _logs(x: float,z: float,rows: int) -> void:
 	for j in rows:
 		for i in 7-j:
 			var p := Vector3(x+(i+j*0.5)*0.205,0.11+j*0.174,z)
-			s.tube(p,p+Vector3(s.rnd(-0.05,0.05),0,s.rnd(0.86,1.18)),0.1,s.rnd(0.08,0.11),9,S.WOOD,s.vary(FRAME,0.18),true,S.WOOD,s.vary(GOLD,0.2))
+			s.tube(p,p+Vector3(s.rnd(-0.05,0.05),0,s.rnd(0.86,1.18)),0.1,s.rnd(0.08,0.11),16,S.BARK,s.vary(Color("664833"),0.24),true,S.END_GRAIN,s.vary(Color("c49660"),0.24))
 	s.col(x-0.1,0,z,x+1.33,rows*0.18,z+1.02)
 
 func _yard() -> void:
 	_courtyard()
-	s.box(5.74,0,-6.75,8.2,0.029,-5.3,S.PAVE,Color("8c5a48"))
+	s.box(5.74,0,-6.75,8.2,0.029,-5.3,S.YARD_BRICK,Color("8c5a48"))
 	_logs(1.3,-6.65,6)
 	_logs(2.86,-6.67,4)
 	for i in 5:
@@ -549,13 +555,29 @@ func _stove() -> void:
 		_rod(Vector3(x-0.056,0.58,-12.843),Vector3(x+0.08,0.59,-12.843),0.014,IRON)
 		s.box(x-0.13,0.195,-12.91,x+0.13,0.41,-12.889,S.PAINT,WHITE)
 		var p := Vector3(x,1.013,-13.35)
-		s.lathe(p,[[0.29,0],[0.354,0.038],[0.369,0.066],[0.342,0.071]],32,S.METAL,soot)
-		s.lathe(p,[[0.35,0.07],[0.35,0.083],[0.31,0.092],[0.29,0.119],[0.21,0.146],[0.1,0.164],[0,0.164]],32,S.CHROME,S.C.steel)
+		s.lathe(p,[[0.29,0],[0.354,0.038],[0.369,0.066],[0.342,0.071]],56,S.METAL,soot)
+		s.lathe(p,[[0.35,0.07],[0.35,0.083],[0.31,0.092],[0.29,0.119],[0.21,0.146],[0.1,0.164],[0,0.164]],64,S.SATIN_STEEL,Color("bdc2c3"))
+		for radius in [0.316,0.338]:
+			s.lathe(p,[[radius-0.003,0.087],[radius,0.096],[radius+0.004,0.088]],56,S.SATIN_STEEL,S.C.steel)
+		s.lathe(p,[[0.066,0.164],[0.061,0.174],[0.025,0.18]],28,S.METAL,FRAME)
+		for j in 5:
+			var u: float = x-0.061+j*0.028
+			s.box(u,0.523,-12.851,u+0.012,0.56,-12.846,S.PLAIN,Color("120f0c"))
+		for y in [0.53,0.638]:
+			_rod(Vector3(x-0.095,y-0.022,-12.85),Vector3(x-0.095,y+0.022,-12.85),0.011,S.C.steel)
 		_rod(p+Vector3.UP*0.16,p+Vector3.UP*0.2,0.019,IRON)
 		_rod(p+Vector3.UP*0.2,p+Vector3.UP*0.222,0.045,soot)
 	s.box(5.31,0.41,-12.91,5.65,0.732,-12.883,S.METAL,soot)
 	s.box(5.34,0.43,-12.882,5.62,0.698,-12.872,S.PLAIN,Color("151311"))
 	s.box(5.58,0.54,-12.87,5.615,0.676,-12.852,S.METAL,GOLD)
+	# 灶边压条、铰链和烟罩的进风格栅。
+	s.box(4.58,0.977,-12.907,6.38,1.011,-12.895,S.SATIN_STEEL,S.C.steel)
+	for y in [0.483,0.656]:
+		s.box(5.322,y,-12.875,5.407,y+0.032,-12.861,S.METAL,FRAME)
+		_rod(Vector3(5.343,y-0.011,-12.859),Vector3(5.343,y+0.043,-12.859),0.009,S.C.steel)
+	for i in 19:
+		var u := 5.178+i*0.019
+		s.box(u,1.672,-13.361,u+0.01,1.726,-13.356,S.METAL,IRON)
 	_pot(Vector3(5.47,1.014,-13.12),0.078,0.048,WHITE)
 	_pot(Vector3(5.47,1.014,-13.57),0.101,0.138,FRAME)
 	s.box(5.13,1.64,-13.79,5.91,1.77,-13.36,S.METAL,S.C.steel)
@@ -569,13 +591,26 @@ func _stove() -> void:
 	var last := a
 	for i in range(1,65):
 		var p := a.bezier_interpolate(Vector3(5.52,2.09,-13.46),Vector3(5.06,1.87,-13.46),b,i/64.0)
-		s.tube(last,p,0.089,0.089,16,S.CHROME,S.C.steel)
-		if i%2==0: s.tube(last,p,0.094,0.094,16,S.METAL,Color("87847e"))
+		s.tube(last,p,0.089,0.089,24,S.SATIN_STEEL,S.C.steel)
+		if i%2==0: s.tube(last,p,0.094,0.094,24,S.METAL,Color("87847e"))
 		last = p
 	s.box(6.08,1.98,-13.794,6.17,2.1,-13.767,S.PAINT,WHITE)
 	s.path([Vector3(6.125,2.04,-13.76),Vector3(6.118,1.58,-13.74),Vector3(6.07,1.54,-13.71),Vector3(5.89,1.69,-13.56)],0.006,6,S.METAL,IRON)
 
 # 53266、53268：小方砖墙裙、压边、檐下的线缆和通风孔。
+func _window_trim(a: float,b: float,count: int) -> void:
+	# 窗台滴水边、压玻璃的嵌条与推窗拉手。避开玻璃和原窗框面。
+	s.box(a-0.06,0.901,-7.8,b+0.06,0.937,-7.764,S.CONCRETE,Color("b0a58f"))
+	for i in count:
+		var l := lerpf(a,b,float(i)/count)+(0.05 if i==0 else 0.025)
+		var r := lerpf(a,b,float(i+1)/count)-(0.05 if i==count-1 else 0.025)
+		for x in [l,r-0.014]:
+			s.box(x,0.99,-8.02,x+0.014,2.52,-7.979,S.METAL,Color("897b6b"))
+		for y in [0.99,2.08,2.136,2.506]:
+			s.box(l,y,-8.019,r,y+0.014,-7.978,S.METAL,Color("897b6b"))
+		var grip := Vector3(r-0.006,1.4,-7.96)
+		s.path([grip,grip+Vector3(-0.027,0,0.034),grip+Vector3(-0.027,0.135,0.034),grip+Vector3.UP*0.135],0.009,8,S.METAL,S.C.steel)
+
 func _facade() -> void:
 	for span in [[0.01,5.94],[7.06,12.79],[13.91,17.99]]:
 		var a: float = span[0]
@@ -594,8 +629,11 @@ func _facade() -> void:
 		for j in 3:
 			s.box(x,0.49+j*0.035,-7.812,x+0.14,0.5+j*0.035,-7.8,S.METAL,FRAME)
 	s.box(-0.1,2.907,-7.77,18.1,2.99,-7.39,S.WOOD,Color("754329"))
+	s.box(-0.1,2.975,-7.4,18.1,3.016,-7.338,S.WOOD,FRAME)
 	for i in 45:
 		var x := i*0.4
+		s.box(x-0.008,2.842,-7.365,x+0.086,2.921,-7.342,S.WOOD,WOOD)
+		_rod(Vector3(x+0.039,2.879,-7.342),Vector3(x+0.039,2.879,-7.336),0.009,IRON)
 		s.box(x,2.848,-7.86,x+0.078,2.91,-7.36,S.WOOD,GOLD)
 	for i in 6:
 		var x := 3.0*i
@@ -607,7 +645,7 @@ func _courtyard() -> void:
 		var z := -6.74+i*0.28
 		var edge := 8.9 if z>2.55 and z<4.05 else 10.57
 		var x := 0.18+s.rnd(0,0.21)
-		s.box(x,0,z,edge-s.rnd(0,0.28),0.016,z+0.279,S.PAVE,s.vary(Color("978b77"),0.044))
+		s.box(x,0,z,edge-s.rnd(0,0.28),0.016,z+0.279,S.YARD_BRICK,s.vary(Color("8b806f"),0.044))
 	# 西墙下堆的细柴和扔在地上的劈柴。
 	for i in 68:
 		var a := Vector3(s.rnd(0.24,1.53),0.043,s.rnd(-5.46,-3.73))
@@ -615,6 +653,13 @@ func _courtyard() -> void:
 		var mid := a.lerp(b,0.55)+Vector3(s.rnd(-0.11,0.11),0.065,0)
 		s.path([a,mid,b],s.rnd(0.014,0.041),6,S.WOOD,s.vary(FRAME,0.31))
 		s.tube(mid,mid+Vector3(0.18,0.25,0.12),0.017,0.006,5,S.WOOD,WOOD)
+	# 木屑散落在劈柴旁，用独立随机序列保持原有柴垛位置。
+	var chips := RandomNumberGenerator.new()
+	chips.seed = 53268
+	for i in 105:
+		var pos := Vector3(chips.randf_range(0.54,4.1),0.021,chips.randfn(-4.61,0.37))
+		var d := Vector3.RIGHT.rotated(Vector3.UP,chips.randf_range(0,TAU))
+		s.tube(pos,pos+d*chips.randf_range(0.027,0.123),0.006,0.002,4,S.WOOD,GOLD if i%3 else WOOD,true)
 	s.col(0.2,0,-5.44,1.18,0.76,-4.14)
 	for i in 13:
 		var p := Vector3(s.rnd(1.63,3.69),0.073,s.rnd(-5.37,-4.65))

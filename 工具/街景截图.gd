@@ -27,6 +27,8 @@ func run() -> void:
 	travel.day_night.set_season(1)  # 每次开局季节是随机的，固定成夏天才好比
 	travel.day_night.hour = 10.5
 	ui.hide()
+	Engine.max_fps = 0  # 设置里的帧率上限会盖住真实耗时
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	cam = Camera3D.new()
 	current_scene.add_child(cam)
 	cam.current = true
@@ -47,7 +49,9 @@ func _views() -> Dictionary:
 	var views := {}
 	var h := home.basis.get_scale()
 	var b := home.basis.orthonormalized()
-	views["住宅楼"] = [home.origin+b*Vector3(h.x*0.5+5,4,h.z*0.5+14),home.origin+b*Vector3(0,h.y*0.55,h.z*0.5)]
+	views["住宅楼"] = [home.origin+b*Vector3(h.x*0.5+13,1.8,3),home.origin+b*Vector3(h.x*0.5,5,-2)]
+	views["草坪"] = [home.origin+b*Vector3(h.x*0.5+2.5,1.5,h.z*0.2),home.origin+b*Vector3(h.x*0.5+9,0.1,-h.z*0.2-5)]
+	views["墙面近看"] = [home.origin+b*Vector3(h.x*0.5+3,1.7,h.z*0.2),home.origin+b*Vector3(h.x*0.5,2.2,-h.z*0.15)]
 	h = tower.basis.get_scale()
 	b = tower.basis.orthonormalized()
 	views["高层"] = [tower.origin+b*Vector3(h.x*0.5+18,12,h.z*0.5+38),tower.origin+b*Vector3(0,h.y*0.5,0)]
@@ -83,14 +87,19 @@ func _nearest(group: String,at: Vector3,ok: Callable) -> Transform3D:
 	return best
 
 func _shot(title: String,from: Vector3,to: Vector3) -> void:
-	travel.player.global_position = from
-	cam.global_position = from
-	cam.look_at(to)
-	travel._surround(true)
-	for i in 30: await RenderingServer.frame_post_draw
+	# 走近、离开能进去的楼时，远行.gd 会把世界原点挪过去，有时晚好几帧。每帧都按市区坐标重摆，不然拍到的是别处
+	for i in 45:
+		travel.player.global_position = travel.city.to_global(from)
+		cam.global_position = travel.city.to_global(from)
+		cam.look_at(travel.city.to_global(to))
+		if i == 8: travel._surround(true)
+		await RenderingServer.frame_post_draw
 	var start := Time.get_ticks_usec()
-	for i in 60: await RenderingServer.frame_post_draw
-	print("%s 每帧 %.2f ms 绘制 %d 图元 %d 阴影图元 %d" % [title,(Time.get_ticks_usec()-start)/60000.0,
+	var gpu := 0.0
+	for i in 60:
+		await RenderingServer.frame_post_draw
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())/60
+	print("%s 每帧 %.2f ms 显卡 %.2f ms 绘制 %d 图元 %d 阴影图元 %d" % [title,(Time.get_ticks_usec()-start)/60000.0,gpu,
 		root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
 		root.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)])

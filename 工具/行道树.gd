@@ -3,11 +3,14 @@ extends SceneTree
 ##   godot --headless --path . --script res://工具/行道树.gd
 ## 枝叶0–2 是走到跟前看的，一片片小叶子；枝叶中0–2 是同一棵树的简化版；枝叶远 给百米以外的整片树用。
 const CENTER := Vector3(0,4.95,0)
-const CROWN := Vector3(2.15,2.55,2.15)
+const CROWN := Vector3(2.15,2.55,2.15)  # 整片远树的树冠；近处三棵各有各的形状，见 SHAPES
+const SHAPES := [Vector3(2.2,2.45,2.05),Vector3(1.85,2.75,1.9),Vector3(2.45,2.25,2.3)]  # 圆的、瘦高的、摊开的
+var crown := CROWN
 
 func _initialize() -> void:
 	var list := {"枝叶远": _far()}
 	for i in 3:
+		crown = SHAPES[i]
 		list["枝叶%d"%i] = _tree(48+i,true)
 		list["枝叶中%d"%i] = _tree(48+i,false)
 	for title: String in list:
@@ -37,7 +40,7 @@ func _leaf(s: Shaper,p: Vector3,dir: Vector3,l: float,w: float,c: Color,cuts: in
 	var side := dir.cross(Vector3.UP)
 	side = Vector3.RIGHT if side.length()<0.1 else side.normalized()
 	side = side.rotated(dir,s.rnd(-0.9,0.9))
-	var out := ((p-CENTER)/CROWN).normalized()
+	var out := ((p-CENTER)/crown).normalized()
 	var n := side.cross(dir).normalized()
 	if n.dot(out)<0: n = -n
 	n = (n*0.45+out*0.75+Vector3.UP*0.2).normalized()
@@ -70,6 +73,9 @@ func _tree(seed_value: int,fine: bool) -> Mesh:
 	nodes.append(Vector3(lean.x*2,5.6,lean.z*2))
 	# 小枝伸到树冠各处，每个梢头带一簇叶子。外圈一层撑出轮廓，里面一层填密
 	var count := 104
+	# 树冠不是一个球：几处鼓出来，几处缺一块，能看见天
+	var bumps := []
+	for j in 7: bumps.append([Vector3(s.rnd(-1,1),s.rnd(-0.5,1),s.rnd(-1,1)).normalized(),s.rnd(-0.30,0.24)])
 	for j in count:
 		var shell := j%4!=0
 		var y := 1.0-2.0*(j+0.5)/count
@@ -77,25 +83,26 @@ func _tree(seed_value: int,fine: bool) -> Mesh:
 		var a := j*2.39996+seed_value
 		var unit := Vector3(cos(a)*ring,y,sin(a)*ring)
 		var lobe := 1.0+0.13*sin(a*3.0+y*4.0+seed_value)+s.rnd(-0.09,0.09)
-		var tip := CENTER+unit*CROWN*(lobe*0.86 if shell else 0.48)
+		for q in bumps: lobe += q[1]*pow(maxf(unit.dot(q[0]),0.0),6.0)
+		var tip := CENTER+unit*crown*(lobe*0.86 if shell else 0.48)
 		tip.y = maxf(tip.y,2.75+s.rnd(0,0.3))
 		var near: Vector3 = nodes[0]
 		for q: Vector3 in nodes:
 			if q.distance_squared_to(tip)<near.distance_squared_to(tip): near = q
 		_limb(s,near,tip,0.028,0.008,0.12,3 if fine else 1,5 if fine else 3,bark)
 		var light := clampf(0.5+unit.y*0.42+(0.0 if shell else -0.35),0,1)
-		var tint := s.vary(Color("3a5a29").lerp(Color("7c9c42"),light),0.13)
+		var tint := s.vary(Color("3a4e28").lerp(Color("738a40"),light),0.13)
 		var r := s.rnd(0.5,0.68)
 		if fine: 
 			for m in 3:  # 梢头再分几根细枝
 				_limb(s,tip,tip+Vector3(s.rnd(-1,1),s.rnd(-0.3,1),s.rnd(-1,1)).normalized()*r*0.8,0.008,0.003,0.03,1,3,bark)
-		for m in (52 if fine else 11):
+		for m in (84 if fine else 18):
 			var v := Vector3(s.rnd(-1,1),s.rnd(-1,1),s.rnd(-1,1))
 			v = v.normalized()*pow(s.rf(),0.45)
 			var p := tip+v*Vector3(r,r*0.8,r)
 			var dir := v+unit*0.5+Vector3(s.rnd(-0.5,0.5),s.rnd(-0.75,0.1),s.rnd(-0.5,0.5))
-			var l := s.rnd(0.17,0.29) if fine else s.rnd(0.40,0.62)
-			_leaf(s,p,dir,l,l*(0.52 if fine else 0.60),s.vary(tint,0.2),1)
+			var l := s.rnd(0.12,0.20) if fine else s.rnd(0.28,0.46)
+			_leaf(s,p,dir,l,l*(0.56 if fine else 0.72),s.vary(tint,0.22),1)
 	return s.mesh()
 
 # 远处的树冠：一团团不规则的叶团，轮廓别像三个球。材质与地标、路灯一样，会跟着季节变色
@@ -109,7 +116,7 @@ func _far() -> Mesh:
 		var a := j*2.39996
 		var o := CENTER+Vector3(cos(a)*ring,y,sin(a)*ring)*CROWN*0.6
 		var r := s.rnd(0.85,1.12)
-		s.ell(o,Vector3(r,r*0.92,r),6,4,dull,s.vary(Color("41602c").lerp(Color("66863a"),0.5+y*0.5),0.08),0.3)
+		s.ell(o,Vector3(r,r*0.92,r),6,4,dull,s.vary(Color("3a5029").lerp(Color("587038"),0.5+y*0.5),0.08),0.3)
 	var mesh := s.mesh()
 	mesh.surface_set_material(0,load("res://资源/地标.tres"))
 	return mesh
