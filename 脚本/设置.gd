@@ -275,7 +275,7 @@ func _ready() -> void:
 				cfg.set_value("settings", "fxaa", false)
 			if cfg.get_value("settings", "shadow", true) and cfg.get_value("settings", "ao", true) and cfg.get_value("settings", "ssil", true):
 				for key in ["shadow", "ao", "ssil"]: cfg.set_value("settings", key, false)
-	# 人物、街景减负以后能稳在 120 帧：还停在旧默认的 30、或选了 60 的，调上来一次，之后手动改回去的照样保留
+	# 默认上限提到 120 帧：还停在旧默认的 30、或选了 60 的，调上来一次，之后手动改回去的照样保留
 	if not mobile() and not cfg.has_section_key("settings", "cap120_version") and cfg.get_value("settings", "cap", -1) in [CAPS.find(30), CAPS.find(60)]:
 		cfg.set_value("settings", "cap", DESKTOP_DEFAULTS.cap)
 	# 影子改用替身投以后省了一大半，重新默认打开。只迁移一次、只动上一版整组关掉的，之后手动关掉的照样保留
