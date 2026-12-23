@@ -20,11 +20,12 @@ static var _molds := {}
 ## 重复的物件只造一次：make 在原点造好存下来，以后按 s 现在的摆法整块盖上去。key 要把颜色、尺寸都写进去
 static func stamp(s: Shaper, key: String, make: Callable) -> void:
 	if not _molds.has(key):
+		if _molds.size() > 300: _molds.clear()   # 逛过的人家多了，颜色也多，别一直攒着
 		var fresh := S.new()
 		make.call(fresh)
 		_molds[key] = fresh
 	var m: Shaper = _molds[key]
-	var turn := Transform3D(s.xf.basis, Vector3.ZERO)
+	var turn := Transform3D(s.xf.basis.orthonormalized(), Vector3.ZERO)
 	for k: String in m.surf:
 		if not s.surf.has(k): s.surf[k] = {p = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), u = PackedVector2Array(), s = PackedVector2Array()}
 		var from: Dictionary = m.surf[k]
@@ -36,11 +37,11 @@ static func stamp(s: Shaper, key: String, make: Callable) -> void:
 		to.s.append_array(from.s)
 	for q in m.solids: s.solids.append([s.xf * q[0], q[1]])
 
-static var _round_n := PackedVector3Array()   # 圆角方块每个顶点的法线、属于哪个角
-static var _round_k := PackedVector3Array()
+static var _rounds := {}   # 圆角分几段 -> [每个顶点的法线, 属于哪个角]
 
-static func _round() -> void:
-	const N := 3
+static func _round(N: int) -> void:
+	var normals := PackedVector3Array()
+	var corners := PackedVector3Array()
 	var ring := []
 	for q in 4:
 		for i in N + 1:
@@ -62,12 +63,15 @@ static func _round() -> void:
 				var face: Vector3 = (p[1] - p[0]).cross(p[2] - p[0])
 				if face.length() < 1e-5: continue
 				for v in [tri[0], tri[2], tri[1]] if face.dot(c[tri[0]][0] + c[tri[1]][0] + c[tri[2]][0]) > 0 else tri:
-					_round_n.append(c[v][0])
-					_round_k.append(c[v][1])
+					normals.append(c[v][0])
+					corners.append(c[v][1])
+	_rounds[N] = [normals, corners]
 
-## 软包：四面圆角、面子微微鼓起的方块，沙发垫、枕头、被子用。r 是圆角，puff 是顶面中间鼓多高
-static func cushion(s: Shaper, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, r: float, mat: int, c: Color, puff := 0.0) -> void:
-	if _round_n.is_empty(): _round()
+## 软包：四面圆角、面子微微鼓起的方块，沙发垫、枕头、被子用。r 是圆角，puff 是顶面中间鼓多高，seg 是圆角分几段
+static func cushion(s: Shaper, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, r: float, mat: int, c: Color, puff := 0.0, seg := 3) -> void:
+	if not _rounds.has(seg): _round(seg)
+	var _round_n: PackedVector3Array = _rounds[seg][0]
+	var _round_k: PackedVector3Array = _rounds[seg][1]
 	var o := Vector3(x0 + x1, y0 + y1, z0 + z1) / 2
 	var half := Vector3(x1 - x0, y1 - y0, z1 - z0) / 2
 	r = minf(r, minf(half.x, minf(half.y, half.z)) - .001)
@@ -108,6 +112,10 @@ static func cushion(s: Shaper, x0: float, y0: float, z0: float, x1: float, y1: f
 			var d: Array = top[q + cells + 2]
 			var e: Array = top[q + cells + 1]
 			s.patch(a[0], b[0], d[0], e[0], a[1], b[1], d[1], e[1], c, mat)
+
+## 倒了棱的方块：每条边都有一道窄斜面，法线是顺的，近看不割手。家具、电器都用它
+static func bevel(s: Shaper, x0: float, y0: float, z0: float, x1: float, y1: float, z1: float, r: float, mat: int, c: Color) -> void:
+	cushion(s, x0, y0, z0, x1, y1, z1, r, mat, c, 0.0, 1)
 
 ## 垂着的布帘：一道道圆褶，越往下越散开
 static func drape(s: Shaper, x0: float, x1: float, y0: float, y1: float, z: float, folds: int, deep: float, c: Color) -> void:
@@ -163,19 +171,6 @@ static func panel_door(s: Shaper, w: float, h: float, c: Color) -> void:
 				s.box(e[0], e[1], minf(.02 * k, .029 * k), e[2], e[3], maxf(.02 * k, .029 * k), S.VENEER, S.dim(c, .86))
 			s.box(a + .06, q[0] + .06, minf(.02 * k, .025 * k), b - .06, q[1] - .06, maxf(.02 * k, .025 * k), S.VENEER, S.dim(c, 1.04))
 	for y: float in [.22, h - .3]: s.box(-.006, y, -.024, .012, y + .1, .024, S.CHROME, Color("b9bdbf"))
-
-## 门洞的筒子板和两面的贴脸。洞在一面沿 x 的墙上，墙中线 z，墙厚 th
-static func casing(s: Shaper, x0: float, x1: float, top: float, z: float, th: float, c: Color) -> void:
-	var t := th / 2 + .016
-	s.box(x0, 0, z - t, x0 + .012, top, z + t, S.VENEER, c)
-	s.box(x1 - .012, 0, z - t, x1, top, z + t, S.VENEER, c)
-	s.box(x0, top - .012, z - t, x1, top, z + t, S.VENEER, c)
-	for k: float in [-1, 1]:
-		var a := minf(z + th / 2 * k, z + t * k)
-		var b := maxf(z + th / 2 * k, z + t * k)
-		s.box(x0 - .06, 0, a, x0 + .001, top + .06, b, S.VENEER, c)
-		s.box(x1 - .001, 0, a, x1 + .06, top + .06, b, S.VENEER, c)
-		s.box(x0, top - .001, a, x1, top + .06, b, S.VENEER, c)
 
 ## 柱式暖气片，沿 x 摆，背靠 z=0 的墙朝 +z
 static func radiator(s: Shaper, x0: float, x1: float, y0: float, y1: float, c: Color) -> void:

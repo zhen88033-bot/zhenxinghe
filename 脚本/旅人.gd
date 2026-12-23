@@ -11,9 +11,10 @@ var hair := Color("382635")
 var skin_tone := Color("edb58d")
 var long_hair := false
 var pants := Color("243149")
-var gear := true  ## 背包和围巾
+var gear := true  ## 背包、围巾和毛线帽
+var style := ""   ## 发型，不给就按肤色发色挑一个
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
-var shoulder := .247
+var shoulder := 0.0
 var hair_and_hat: MeshInstance3D
 var _heads := []
 var skirts: Array[MeshInstance3D] = []  # 整幅的裙子，和蹲下时换上的两片
@@ -66,14 +67,23 @@ func _ready() -> void:
 		return
 	body.add_child(head)
 	head.position = NECK
-	_part(head,_shape(["脸",skin_tone,hair,long_hair,gear],func(f):
+	head.scale = Vector3.ONE*.95
+	shoulder = .204 if long_hair else .226
+	var more := {}
+	if style: more.style = style
+	if gear: more.merge({"hat":"毛线帽","hat_color":Color("2b4a66"),"style":"碎发","iris":Color("2f7f96"),"temper":0})
+	_part(head,_shape(["脸",skin_tone,hair,long_hair,gear,style],func(f):
+		f.person(skin_tone,hair,long_hair,more)
 		f.push(Transform3D(Basis.IDENTITY,-NECK))
-		f.head(skin_tone,hair,long_hair,true,gear)
+		f.skull()
+		f.hairdo()
+		if gear: f.headwear()
 		f.pop()))
 	tail = _part(body,_shape(["穗子"],func(f): f.fringe()))
 	tail.position = Vector3(-.095,1.372,-.154)
 	tail.visible = gear  # 围巾的穗子跟着围巾走
-	_part(body,_shape(["外套",coat,gear],func(f):
+	_part(body,_shape(["外套",coat,gear,long_hair],func(f):
+		f.person(skin_tone,hair,long_hair)
 		f.jacket(coat)
 		if gear:
 			f.pack(Color("a55932"))
@@ -83,12 +93,7 @@ func _ready() -> void:
 		_shape(["上袖",coat],func(f): f.sleeve(coat,false)),
 		_shape(["下袖",coat],func(f): f.sleeve(coat,true)),
 		_shape(["大腿",pants],func(f): f.trousers(pants,true)),
-		_shape(["小腿",pants],func(f): f.shin(pants,0,0)),
-		_shape(["眼"],func(f):
-			f.ell(Vector3.ZERO,Vector3(.016,.62,.011),12,8,Shaper.PLAIN,Figure.INK)
-			f.ell(Vector3(0,-.12,-.004),Vector3(.012,.42,.009),10,6,Shaper.PLAIN,Color("804732"))
-			f.ell(Vector3(0,.056,-.008),Vector3(.009,.39,.007),10,6,Shaper.PLAIN,Figure.INK)
-			f.ell(Vector3(-.004,.22,-.014),Vector3(.004,.125,.003),8,4,Shaper.PLAIN,Color.WHITE))]
+		_shape(["小腿",pants],func(f): f.shin(pants,0,0))]
 	for side in [-1,1]:
 		arms.append(_part(self,meshes[0]))
 		sleeves.append(_part(self,meshes[1]))
@@ -99,10 +104,16 @@ func _ready() -> void:
 		var knee := Gait.attach(leg,meshes[3],shoes,HIP.y)
 		knees.append(knee)
 		boots.append(knee.get_child(0))
-		var eye := _part(head,meshes[4])
-		eye.position = Vector3(side*.056,1.553,-.155)-NECK
+		var eye := _part(head,_shape(["眼",side,skin_tone,hair,long_hair,gear,style],func(f):
+			f.person(skin_tone,hair,long_hair,more)
+			f.push(Transform3D(Basis.IDENTITY,-NECK))
+			f.eye(side,_eye_at(side),Figure.SHUT)
+			f.pop()))
+		eye.position = _eye_at(side)
 		eye.scale.y = .031
 		eyes.append(eye)
+
+func _eye_at(side: int) -> Vector3: return Figure.EYE_AT*Vector3(side,1,1)-NECK
 
 ## 爸妈和爷爷奶奶：关节还在老地方，外形全换
 func _dress() -> void:
@@ -130,8 +141,8 @@ func _dress() -> void:
 		var knee := Gait.attach(leg,m.calf,m.shoe,HIP.y)
 		knees.append(knee)
 		boots.append(knee.get_child(0))
-		var eye := _part(head,m.eyeball)
-		eye.position = Vector3(side*.056,1.553,-.149)-NECK
+		var eye := _part(head,m.eyes[i])
+		eye.position = _eye_at(side)
 		eye.scale.y = .031
 		eyes.append(eye)
 
@@ -142,7 +153,7 @@ func _tailor() -> Dictionary:
 	var key := look.hash()
 	if _wardrobe.has(key): return _wardrobe[key]
 	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
-	var made := {"palms":[]}
+	var made := {"palms":[],"eyes":[]}
 	var bare := look.duplicate()
 	bare.hat = ""
 	for l in ([bare,look] if look.hat else [look]):
@@ -154,7 +165,7 @@ func _tailor() -> Dictionary:
 		face.pop()
 		made["face" if l == look else "bare"] = face.mesh()
 	if not made.has("bare"): made.bare = made.face
-	for part in ["garment","thigh","calf","shoe","eyeball"]:
+	for part in ["garment","thigh","calf","shoe"]:
 		var f := Kin.new(look)
 		f.call(part)
 		made[part] = f.mesh()
@@ -166,6 +177,10 @@ func _tailor() -> Dictionary:
 		var f := Kin.new(look)
 		f.palm(side)
 		made.palms.append(f.mesh())
+		var e := Kin.new(look)
+		e.push(Transform3D(Basis.IDENTITY,-NECK))
+		e.eye(side,_eye_at(side),Figure.SHUT)
+		made.eyes.append(e.mesh())
 	if look.legs == "裙":
 		for split in [false,true]:
 			var f := Kin.new(look)

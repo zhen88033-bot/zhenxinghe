@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://着色器/人物.gdshader" id="1_ren"]
+[ext_resource type="Shader" path="res://着色器/描边.gdshader" id="2_bian"]
+
+[sub_resource type="ShaderMaterial" id="bian"]
+render_priority = 0
+shader = ExtResource("2_bian")
+
+[resource]
+render_priority = 0
+next_pass = SubResource("bian")
+shader = ExtResource("1_ren")
