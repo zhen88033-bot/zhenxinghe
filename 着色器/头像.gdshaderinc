@@ -46,8 +46,17 @@ void light(){
 	float lit=part==1||part==5?smoothstep(-.08,.08,nl-.05):(part==0?smoothstep(-.62,-.38,nl):1.);
 	float at=LIGHT_IS_DIRECTIONAL?smoothstep(.12,.70,ATTENUATION):ATTENUATION;
 	vec3 shade=part==5?vec3(.60,.66,.86):part==1?vec3(.62,.54,.66):vec3(.86,.60,.58);
-	// 斜着照来的光不能整张脸都按正对着算，尤其屋里窗边好几盏灯叠在一起，脸会一片白
-	float full=part==1||part==5?.86:LIGHT_IS_DIRECTIONAL?mix(.46,.80,smoothstep(-.1,.75,nl)):mix(.33,.60,smoothstep(-.1,1.,nl));
-	DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(min(shade*.80,vec3(full)),vec3(full),lit);
+	if(LIGHT_IS_DIRECTIONAL){
+		// 斜着照来的太阳不能整张脸都按正对着算，不然一片白
+		float full=part==1||part==5?.86:mix(.46,.80,smoothstep(-.1,.75,nl));
+		DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(min(shade*.80,vec3(full)),vec3(full),lit);
+	}else{
+		// 屋里好几盏灯叠在一起：背着灯的一面和 人物.gdshader 一样压暗，总亮度封顶
+		vec3 dim=shade*smoothstep(-.55,.05,nl)*.42;
+		float near=part==1||part==5?smoothstep(-.08,.08,nl-.10):smoothstep(-.45,.75,nl);
+		DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(dim,vec3(part==1||part==5?.86:.66),near);
+		float most=max(DIFFUSE_LIGHT.r,max(DIFFUSE_LIGHT.g,DIFFUSE_LIGHT.b));
+		DIFFUSE_LIGHT*=min(1.,(part==5?.80:.72)/max(most,.001));
+	}
 	if(LIGHT_IS_DIRECTIONAL&&part!=1&&part!=5)DIFFUSE_LIGHT+=day_sun*mix(.25,.08,lit*at);
 }
