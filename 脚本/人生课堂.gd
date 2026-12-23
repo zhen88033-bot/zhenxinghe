@@ -1310,18 +1310,19 @@ func _draw_ui() -> void:
 		_text(Vector2(x, y0 + 146), opts, 20, Look.BLUE)
 	elif exam != "" and period >= 0:
 		_text(Vector2(x, y0 + 112), _say if _say_t > 0 else ("这科卷子被收走了" if exam_cheat else "卷子答完了，等收卷"), 19, Look.BLUE)
-		_text(Vector2(x, y0 + 146), "1–3 作答　6 偷看同桌　3 发呆　4 趴着", 18, Look.MUTED)
+		if not life.hud.touch: _text(Vector2(x, y0 + 146), "1–3 作答　6 偷看同桌　3 发呆　4 趴着", 18, Look.MUTED)
 	else:
 		if _say_t > 0: _text(Vector2(x, y0 + 112), _say, 19, Look.BLUE)
 		elif small and period >= 0: _text(Vector2(x,y0+112),_board.text.get_slice("\n",1),20,Look.BLUE)
-		_text(Vector2(x, y0 + 146), "1 听讲  2 举手  3 发呆  4 睡觉  5 笔记  6 纸条  7 画画  8 聊天  9 窗外  0 读书" if small else "1 听讲　2 举手　3 走神　4 睡觉　5 玩手机　6 传纸条", 18, Look.MUTED)
+		if not life.hud.touch: _text(Vector2(x, y0 + 146), "1 听讲  2 举手  3 发呆  4 睡觉  5 笔记  6 纸条  7 画画  8 聊天  9 窗外  0 读书" if small else "1 听讲　2 举手　3 走神　4 睡觉　5 玩手机　6 传纸条", 18, Look.MUTED)
 	var action := "等到上课" if period < 0 else ("交卷" if exam != "" else ("保持当前状态到下课" if small else "认真上完这节"))
 	if small and period < 0 and exam=="":
 		var activity: String = life.schoolday.recess()
 		if activity == "早读": action = "等铃　7 背课文  8 背单词  9 补作业"
 		elif activity in ["课间操","户外","午休"]: action = "等铃　"+activity+"时间，起身可自由活动"
 		elif activity == "放学": action = "离开"
-	_text(Vector2(x, y0 + 178), "空格 " + action + "　E 起身离开　鼠标 环顾", 18, Look.MUTED)
+	if life.hud.touch: _text(Vector2(x, y0 + 178), "随时可以起身离开教室　滑动画面环顾四周", 18, Look.MUTED)
+	else: _text(Vector2(x, y0 + 178), "空格 " + action + "　E 起身离开　鼠标 环顾", 18, Look.MUTED)
 
 func _text(at: Vector2, words: String, fs: int, color: Color, font: Font = FONT) -> void:
 	ui.draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, 820, fs, color)

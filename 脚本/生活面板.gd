@@ -37,7 +37,7 @@ var sleeping := false
 var cancel_pending := false
 var touch := preload("res://脚本/设置.gd").mobile()
 var key := "点「生活」" if touch else "按 I "
-var corner := Vector2(650,76) if touch else Vector2(24,66)  # 触屏左上角留给按钮
+var corner := Vector2(48,150) if touch else Vector2(24,66)  # 触屏最上面一排是按钮
 
 func setup(map: MapView) -> void:
 	atlas = map

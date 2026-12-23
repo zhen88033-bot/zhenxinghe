@@ -720,7 +720,7 @@ func refresh() -> void:
 			var visit: Dictionary = player.life.data.get("visit",{})
 			var dest := "看病 / 体检" if visit.is_empty() else "继续 · " + hospital.Care.next(visit)
 			add("附属医院  " + dest, "医院")
-			add("收起  Tab", "收起")
+			add("收起" if hud.settings.mobile() else "收起  Tab", "收起")
 	_top = 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
 	if page == "上学日": _top = 514
 	_height = _top + ceili(actions.size() / 2.0) * 58 + 28
@@ -749,7 +749,7 @@ func _draw() -> void:
 	var lines := _lines()
 	for i in lines.size():
 		var epitaph := page == "回顾" and i == 1
-		_line(36, 184 + i * 29, lines[i], 21 if epitaph else 18, Look.RED if epitaph else Look.INK, _bold if epitaph else FONT)
+		_line(36, 184 + i * 29, hud.touch.words(lines[i]) if hud.touch else lines[i], 21 if epitaph else 18, Look.RED if epitaph else Look.INK, _bold if epitaph else FONT)
 
 ## 面板正文，每页几行字；refresh 按行数摆按钮，_draw 照着画。
 func _lines() -> Array[String]:

@@ -115,8 +115,9 @@ func _draw() -> void:
 	line_at(560,50,"¥ %d" % d.cash,26,INK,bold)
 	draw_line(origin+Vector2(28,66),origin+Vector2(662,66),INK,1.5)
 	line_at(32,108,page if page else "星河生活",32,INK,bold)
-	for i in info.split("\n").size(): line_at(34,142+i*29,info.split("\n")[i],18)
-	line_at(34,615,note if note else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,RED if note else MUTED)
+	var shown: PackedStringArray = (hud.touch.words(info) if hud.touch else info).split("\n")
+	for i in shown.size(): line_at(34,142+i*29,shown[i],18)
+	line_at(34,615,note if note else "点返回键收起手机" if hud.touch else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,RED if note else MUTED)
 
 func _seals() -> void:
 	if page != "": return
@@ -153,7 +154,7 @@ func refresh() -> void:
 	var indoors := world.in_city and world.house.at_home(world.player.global_position)
 	match page:
 		"":
-			info = "枕川   ·   G 往返星兜沟    /    J 回家    /    U 上学"
+			info = "枕川   ·   在「%s」里回家、上学" % ("人生" if hud.life_story.active() else "更多") if hud.touch else "枕川   ·   G 往返星兜沟    /    J 回家    /    U 上学"
 			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
 			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
 			else: info += "\n从广场店员开始，或到星华广场认识小满。"

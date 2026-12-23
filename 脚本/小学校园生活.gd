@@ -677,7 +677,7 @@ func tick(dt:float) -> void:
 				obj.position=Vector3(base.x,.46+sin(phase)*(base.z+.38),cos(phase)*(base.z+.38))
 			elif playing=="拍卡片": obj.position.y=base.y+.12*absf(sin(phase*.5))
 			else: obj.position.y=base.y+absf(sin(phase*.5))*.44
-		if playing in ["跳绳","跳皮筋"] and Input.is_key_pressed(KEY_SPACE) and not life.player.is_on_floor(): press(0)
+		if playing in ["跳绳","跳皮筋"] and life.player._key(KEY_SPACE) > 0 and not life.player.is_on_floor(): press(0)
 
 
 # 短暂改变手臂、腿和道具姿态，不接管移动和镜头。

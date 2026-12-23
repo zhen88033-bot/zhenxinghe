@@ -27,6 +27,7 @@ var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
 var atlas := preload("res://脚本/地图.gd").new()
+var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开
 var _sample_age := 0.0
 var _showing_skip := false
@@ -54,7 +55,9 @@ func _ready() -> void:
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
 		move_child(atlas.guide, atlas.get_index())
-		if settings.mobile(): add_child(preload("res://脚本/触屏.gd").new())
+		if settings.mobile():
+			touch = preload("res://脚本/触屏.gd").new()
+			add_child(touch)
 		add_child(phone)
 		phone.setup.call_deferred(atlas)
 		life_story = preload("res://脚本/人生.gd").new()
@@ -73,7 +76,7 @@ func _ready() -> void:
 	else:
 		day_night.ready.connect(settings.bind_world.bind(player, day_night))
 	if settings.mobile(): $互动.interaction_key = "互动"
-	player.hint.connect($互动.prompt)
+	player.hint.connect(func(s: String): $互动.prompt(touch.words(s) if touch else s))
 	settings.save_asked.connect(_save_game)
 	settings.load_asked.connect(_ask_load)
 	settings.quitting.connect(_autosave_now)
@@ -126,7 +129,7 @@ func _first_night() -> void:
 func _help(sec: float) -> void:
 	_help_t = sec * settings.v.tips_time / 100.0
 	if settings.mobile():
-		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向", "地图":"寻枕"})
+		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向"}.merged({"人生":"近况、出门"} if life_story and life_story.active() else {"地图":"寻枕"}))
 		return
 	var keys: Dictionary
 	if player.riding is SkyFalcon:
@@ -192,7 +195,7 @@ func _pillow_navigation() -> void:
 	if not settings.v.hud: _report("按 H 显示导航" if atlas.seeking_pillow() else "已取消导航")
 
 func say(s: String, sec := 2.6) -> void:
-	$地名.text = s
+	$地名.text = touch.words(s) if touch else s
 	_place_shown = false
 	_fit($地名)
 	_msg_t = sec * settings.v.message_time / 100.0
@@ -229,6 +232,9 @@ func _notification(what: int) -> void:
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if settings.panel.visible: settings.close_menu()
+		elif travel and phone.visible: phone.close()
+		elif life_story and life_story.opened:
+			if life_story.page != "回顾": life_story.close()
 		elif travel and daily.opened: _pause(false)
 		elif travel and transport.visible and not transport.riding: transport.close()
 		elif travel and atlas.expanded: toggle_map()
