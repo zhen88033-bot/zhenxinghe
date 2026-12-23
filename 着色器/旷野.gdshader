@@ -2,6 +2,7 @@ shader_type spatial;
 global uniform vec4 climate;
 // 村子以外的大地：田、山、城里的地面。田的画法和村子周围是同一套，接得上
 // 顶点色 r=城里 g=山 b=公园
+#define NO_GLOW
 #include "res://着色器/材质.gdshaderinc"
 #include "res://着色器/地面.gdshaderinc"
 uniform vec2 offset = vec2(0.0);  // 换算成村子里的坐标，田垄才对得上

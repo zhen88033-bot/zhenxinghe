@@ -18,6 +18,10 @@ var depth: float
 var floors: int
 var salt: int
 
+func _init() -> void:
+	super()
+	paint.set_shader_parameter("room",2.0)   # 商场的灯和层高跟沿街小店不一样
+
 func warm() -> void:
 	if stairs: return
 	for i in 6:
@@ -74,7 +78,7 @@ func unit(i: int) -> void:
 			s.glass(Vector3(k*2.38-1,0.93,-0.1),Vector3(k*2.38+1,0.93,-0.1),Vector3(k*2.38+1,1.58,-0.1),Vector3(k*2.38-1,1.58,-0.1),Vector3.BACK)
 	if i>=3:
 		s.at(0,0,-5.46)
-		rack(0,4.6)
+		rack(0,4.6,0,0.27)
 		s.pop()
 		if i==5:
 			for j in 5: s.ell(Vector3(j-2,2.3,-5.4),Vector3(0.21,0.21,0.21),12,5,Shaper.PLAIN,TINT[j])

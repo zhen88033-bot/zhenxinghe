@@ -518,7 +518,7 @@ func _sitting(dt: float) -> void:
 func _shelf(s: Dictionary,row: Array) -> void:
 	var a := at(s,row[3],row[4],0,row[6])
 	var deep: float = Art.widths[s.b.layout][int(row[3])]
-	var item := _thing(row[7],Color(row[8]))
+	var item := _thing(row)
 	s.root.add_child(item)
 	item.position = at(s,row[3],row[4],row[5]+0.02,minf(row[6]+0.12,deep-0.05))
 	var face := at(s,row[3],row[4],0,deep/2+0.03)
@@ -532,7 +532,7 @@ func _shelf_use(s: Dictionary,row: Array) -> void:
 	if carry: return _clear_hand()
 	if seat: stand()
 	carry = {shop=s,good=row,paid=false}
-	hand.add_child(_thing(row[7],Color(row[8])))
+	hand.add_child(_thing(row))
 	_hold()
 
 func _hold() -> void:
@@ -590,18 +590,29 @@ func _shaped(key: String,draw: Callable) -> MeshInstance3D:
 		var s := Shaper.new()
 		draw.call(s)
 		var mesh := s.mesh()
-		for j in mesh.get_surface_count(): if mesh.surface_get_name(j)=="实体": mesh.surface_set_material(j,stream.art.paint)
+		for j in mesh.get_surface_count(): if mesh.surface_get_name(j)=="实体": mesh.surface_set_material(j,stream.art.stuff)
 		paint[key] = mesh
 	var mi := MeshInstance3D.new()
 	mi.mesh = paint[key]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
-func _thing(shape: String,c: Color) -> MeshInstance3D:
-	return _shaped("货"+shape+c.to_html(),_mould.bind(shape,c))
+## 单摆着的、拿在手里的，和架上的是同一件：有对应包装的直接用 沿街陈设.gd 的货
+const LOOKS := {"锅巴":"袋·锅巴","矿泉水":"瓶·矿泉水","感冒药":"药·感冒灵","笔记本":"本0","小鱼干":"袋·小鱼干","小说":"封0","茶叶":"茶1","相册":"本4"}
 
-func _mould(s: Shaper,shape: String,c: Color) -> void:
+func _thing(row: Array) -> MeshInstance3D:
+	return _shaped("货"+row[0]+row[7]+row[8],_mould.bind(row[0],row[7],Color(row[8])))
+
+func _mould(s: Shaper,what: String,shape: String,c: Color) -> void:
 	var white := Art.CREAM
+	var art = stream.art
+	art.s = s
+	art.fine = true
+	if LOOKS.has(what): return art._goods(LOOKS[what],1.15)
+	match shape:
+		"果": return art._fruit(0)
+		"花": return art.bouquet(0,0,0,0,false)
+		"鞋": return art.shoe(0,0,0,4)
 	match shape:
 		"袋":
 			s.hexa([Vector3(-0.09,0,-0.05),Vector3(0.09,0,-0.05),Vector3(0.09,0,0.05),Vector3(-0.09,0,0.05),Vector3(-0.085,0.25,-0.008),Vector3(0.085,0.25,-0.008),Vector3(0.085,0.25,0.008),Vector3(-0.085,0.25,0.008)],Shaper.PLAIN,c)
