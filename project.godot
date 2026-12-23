@@ -110,6 +110,10 @@ lamp_night={
 "type": "float",
 "value": 1.0
 }
+town_light={
+"type": "float",
+"value": 0.0
+}
 lamp_real={
 "type": "float",
 "value": 0.0

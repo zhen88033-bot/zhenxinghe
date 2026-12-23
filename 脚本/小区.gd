@@ -222,7 +222,7 @@ func _gate(root: Node3D, p: Dictionary) -> void:
 	var guard := Actor.new()
 	guard.gear = false
 	guard.coat = Color("27364e")
-	guard.pants = Color("20293a")
+	guard.grown("保安队长",false,hash(p.n),48,false)
 	guard.position = Vector3(half-2.5,0.08,-3.4)
 	guard.rotation.y = PI
 	gate.add_child(guard)
@@ -392,7 +392,19 @@ func _cars(root: Node3D, p: Dictionary) -> void:
 		mi.multimesh = mm
 		mi.name = "停着的车%d"%i
 		mi.visibility_range_end = 170
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
+		var shade := MultiMeshInstance3D.new()
+		shade.name = "停车影子%d"%i
+		var outline := MultiMesh.new()
+		outline.transform_format = MultiMesh.TRANSFORM_3D
+		outline.mesh = preload("res://脚本/影子替身.gd").car(mm.mesh)
+		outline.instance_count = lists[i].size()
+		for j in lists[i].size(): outline.set_instance_transform(j,lists[i][j])
+		shade.multimesh = outline
+		shade.visibility_range_end = 170
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		root.add_child(shade)
 
 # ───────── 商场、菜市场 ─────────
 func _mall(root: Node3D, p: Dictionary) -> void:

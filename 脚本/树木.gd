@@ -32,4 +32,13 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
 			mi.visibility_range_begin = FINE
 			mi.visibility_range_begin_margin = FADE
 			mi.visibility_range_end = far
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var shade := MeshInstance3D.new()  # 远处的影子只看得出一团，用最省的那份投
+			shade.name = "树远影"
+			shade.mesh = load("res://资源/网格/枝叶远.res")
+			shade.transform = at
+			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			shade.visibility_range_begin = FINE
+			shade.visibility_range_end = far
+			parent.add_child(shade,true)
 		parent.add_child(mi,true)

@@ -5,7 +5,9 @@ const COUNT := 24
 const FAR := 80.0       # 多远完全由着色器接手，和着色器里的 80 一致
 const NEAR := 45.0
 const HEAD := Vector3(0,9.35,-2.5)  # 灯头在灯杆的哪儿，灯臂朝 -Z
-const ENERGY := 12.0
+const ENERGY := 17.0
+const SHADED := 2       # 最近的几盏投影子，灯下的人、车和树才落得到地上
+const SHADE_FAR := 20.0
 const COLOR := Color(1.0,0.80,0.56)
 var _lights: Array[SpotLight3D] = []
 var _wait := 0.0
@@ -15,14 +17,16 @@ func setup(day: DayNight) -> void:
 	_day = day
 	for i in COUNT:
 		var l := SpotLight3D.new()
-		l.spot_angle = 74
-		l.spot_angle_attenuation = 0.7
+		l.spot_angle = 70
+		l.spot_angle_attenuation = 1.1
 		l.spot_range = 24
 		l.spot_attenuation = 1.0
 		l.light_color = COLOR
 		l.light_specular = 0.35
 		l.light_cull_mask = 1  # 屋里的东西在别的层，不透过墙照进去
 		l.shadow_enabled = false
+		l.shadow_bias = 0.06
+		l.shadow_normal_bias = 1.5
 		l.visible = false
 		add_child(l)
 		_lights.append(l)
@@ -50,5 +54,8 @@ func follow(details: RefCounted, p: Vector3, dt: float) -> void:
 		l.visible = i<found.size()
 		if not l.visible: continue
 		l.transform = Transform3D(Basis(Vector3.RIGHT,-PI/2),found[i][1])
+		# 影子随远近淡入淡出，换灯时看不出跳
+		l.shadow_opacity = 1.0-smoothstep(SHADE_FAR*0.6,SHADE_FAR,found[i][0])
+		l.shadow_enabled = i<SHADED and _day.shadows and l.shadow_opacity>0
 		l.light_energy = ENERGY*on*_day.lamp_scale*(1.0-smoothstep(minf(NEAR,edge*0.7),edge,found[i][0]))
 	RenderingServer.global_shader_parameter_set("lamp_real",1.0 if found else 0.0)

@@ -2,14 +2,19 @@
 # 用法：blender --background --factory-startup --python 工具/底模转换.py -- 底模.vrm 输出.glb [头发留几成面] [脸型参照.glb]
 # 男生：底模没配头发，这里现做一头短碎发；脸型太成年，给了「脸型参照」（女生.glb，两张脸网格一样）就往那张年轻的脸上靠。
 #   … -- 男生底模.vrm 资源/底模/男生.glb 1 资源/底模/女生.glb
+# 大人：再给一个「借用.glb」（女的给女生.glb，男的给男生.glb），从它借另一种发型和露出来的小臂；衣服拆成上身、上袖、下袖、裤子，好按职业换。
+#   … -- 成年男性.vrm 资源/底模/成年男.glb .5 - 资源/底模/男生.glb
+#   … -- 成人女底模.vrm 资源/底模/成年女.glb .35 - 资源/底模/女生.glb
 import bpy, sys, os, shutil, tempfile, math
 import numpy as np
+import bmesh
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 src, out, *rest = sys.argv[sys.argv.index('--') + 1:]
 ratio = float(rest[0]) if rest else .3
-young = os.path.abspath(rest[1]) if len(rest) > 1 else ''
+young = os.path.abspath(rest[1]) if len(rest) > 1 and rest[1] != '-' else ''
+lend = os.path.abspath(rest[2]) if len(rest) > 2 else ''
 KEEP = ['Fcl_EYE_Close', 'Fcl_EYE_Joy', 'Fcl_MTH_Fun', 'Fcl_MTH_Joy', 'Fcl_MTH_A', 'Fcl_BRW_Fun', 'Fcl_BRW_Sorrow']
 FINGERS = ('Index', 'Little', 'Middle', 'Ring', 'Thumb')
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -257,7 +262,7 @@ if ratio < 1:
 print('头发', before, '→', tris(hair), {k: tris(o) for k, o in parts.items()}, '骨骼', len(rig.data.bones))
 
 # 「短发」变形：肩膀以下的头发往上收，剪成齐肩
-def shorten(o):
+def shorten(o, line=1.35, keep=.72):
     mine = {v for f in o.data.polygons if 'HAIR' in o.data.materials[f.material_index].name for v in f.vertices}
     n = len(o.data.vertices)
     c = np.empty(n * 3)
@@ -265,16 +270,156 @@ def shorten(o):
     M = np.array(o.matrix_world)
     q = c.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
     pick = np.isin(np.arange(n), list(mine))
-    deep = np.maximum(0, 1.35 - q[:, 2]) * pick
-    q[:, 2] += deep * .72
+    deep = np.maximum(0, line - q[:, 2]) * pick
+    q[:, 2] += deep * keep
     q[:, 1] -= np.maximum(0, q[:, 1] - .095) * .6 * step(0, .12, deep)
     q[:, 0] *= 1 - .16 * step(0, .15, deep)
     if not o.data.shape_keys: o.shape_key_add(name='Basis', from_mix=False)
     k = o.shape_key_add(name='短发', from_mix=False)
     k.data.foreach_set('co', ((q - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T).ravel())
-if own:
+if own and lend:
+    chin = rig.data.bones['J_Bip_C_Head'].head_local.z
+    shorten(hair, chin + .035, .62)
+elif own:
     shorten(hair)
     shorten(body)
+
+# 大人的衣服拆开
+def split(o, name, pick):
+    # 把 pick(面) 为真的面拆成单独一块
+    bpy.ops.object.mode_set(mode='OBJECT') if bpy.context.object and bpy.context.object.mode != 'OBJECT' else None
+    new = o.copy()
+    new.data = o.data.copy()
+    new.name = new.data.name = name
+    bpy.context.scene.collection.objects.link(new)
+    for mesh, want in ((new.data, True), (o.data, False)):
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        gone = [f for f in bm.faces if bool(pick(f, bm)) != want]
+        bmesh.ops.delete(bm, geom=gone, context='FACES')
+        bm.to_mesh(mesh)
+        bm.free()
+    parts[name] = new
+    print('拆出', name, tris(new))
+    return new
+def weight_of(o, *names):
+    want = {g.index for g in o.vertex_groups if any(n in g.name for n in names)}
+    def total(f, bm):
+        d = bm.verts.layers.deform.active
+        return sum(sum(w for g, w in v[d].items() if g in want) for v in f.verts) / len(f.verts)
+    return total
+def made_of(o, key):
+    want = {i for i, m in enumerate(o.data.materials) if key in m.name}
+    return lambda f, bm: f.material_index in want
+if lend:
+    split(body, 'Torso', made_of(body, 'Tops'))
+    split(body, 'Bottom', made_of(body, 'Bottoms'))
+    if any('Tie' in m.name for m in body.data.materials): split(body, 'Tie', made_of(body, 'Tie'))
+    # 贴头皮的那层：单独看就是寸头；去掉头顶那片就是谢顶
+    cap = split(body, 'Cap', made_of(body, 'HairBack'))
+    crown = rig.data.bones['J_Bip_C_Head'].head_local.z
+    split(cap, 'CapTop', lambda f, bm: (lambda c: c.z > crown + .115 - max(0, .02 - c.y) * .9)(cap.matrix_world @ f.calc_center_median()))
+    top = parts['Torso']
+    arms = weight_of(top, 'UpperArm', 'LowerArm', 'Hand')
+    sleeve = split(top, 'Sleeve', lambda f, bm: arms(f, bm) > .5)
+    fore = weight_of(sleeve, 'LowerArm', 'Hand')
+    split(sleeve, 'Cuff', lambda f, bm: fore(f, bm) > .5)
+    # 「收肩」变形：袖山往肩关节收，另穿外衣时藏到衣服里，不露毛边
+    limb = {g.index for g in sleeve.vertex_groups if any(n in g.name for n in ('UpperArm', 'LowerArm', 'Hand'))}
+    held = np.array([sum(g.weight for g in v.groups if g.group in limb) for v in sleeve.data.vertices])
+    q = points(sleeve)
+    for s in ('L', 'R'):
+        j = np.array(rig.matrix_world @ rig.data.bones[f'J_Bip_{s}_UpperArm'].head_local)
+        k = q[:, 0] * j[0] > 0
+        q[k] = j + (q[k] - j) * (.45 + .55 * step(.55, 1, held[k]))[:, None]
+    sleeve.shape_key_add(name='Basis', from_mix=False)
+    write(sleeve, q, sleeve.shape_key_add(name='收肩', from_mix=False).data)
+    # 借来的长发和小臂，按骨头对上位置
+    old = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=lend)
+    fresh = [o for o in bpy.data.objects if o not in old]
+    theirs = next(o for o in fresh if o.type == 'ARMATURE')
+    ref = {o.name.split('.')[0]: o for o in fresh if o.type == 'MESH'}
+    joint = lambda r, n: np.array(r.matrix_world @ r.data.bones[n].head_local)
+    def adopt(o, name, shift):
+        # 变形也一起挪
+        blocks = o.data.shape_keys.key_blocks if o.data.shape_keys else [None]
+        moved = [shift(points(o, b.data if b else None)) for b in blocks]
+        for b, q in zip(blocks, moved): write(o, q, b.data if b else None)
+        write(o, moved[0])
+        o.name = o.data.name = name
+        world = o.matrix_world.copy()
+        o.parent = rig
+        o.matrix_world = world
+        for m in o.modifiers:
+            if m.type == 'ARMATURE': m.object = rig
+        parts[name] = o
+    d = joint(rig, 'J_Bip_C_Head') - joint(theirs, 'J_Bip_C_Head')
+    adopt(ref['Hair'], 'OtherHair', lambda q: q + d)
+    skin = ref['Body']
+    skin.shape_key_clear()
+    low_arm = weight_of(skin, 'LowerArm')
+    mine = made_of(skin, 'Body_00_SKIN')
+    bare = split(skin, 'BareArm', lambda f, bm: mine(f, bm) and low_arm(f, bm) > .02)
+    def fit_arm(q):
+        q = q.copy()
+        for s in ('L', 'R'):
+            a, b = joint(theirs, f'J_Bip_{s}_LowerArm'), joint(theirs, f'J_Bip_{s}_Hand')
+            c, e = joint(rig, f'J_Bip_{s}_LowerArm'), joint(rig, f'J_Bip_{s}_Hand')
+            k = q[:, 0] * a[0] > 0
+            q[k, 0] = c[0] + (q[k, 0] - a[0]) * (e[0] - c[0]) / (b[0] - a[0])
+            q[k, 1:] = c[1:] + (q[k, 1:] - a[1:]) * .97
+        return q
+    adopt(bare, 'BareArm', fit_arm)
+    own_skin = next(m for m in body.data.materials if 'Body_00_SKIN' in m.name)
+    for i, m in enumerate(bare.data.materials):
+        if 'Body_00_SKIN' in m.name: bare.data.materials[i] = own_skin
+    for o in fresh:
+        if o not in parts.values(): bpy.data.objects.remove(o)
+    # 布料贴图去掉本来的颜色，只留织纹和褶子，颜色到游戏里再染
+    for key in ('Tops', 'Bottoms', 'Tie'):
+        m = next((m for m in bpy.data.materials if key in m.name), None)
+        if not m: continue
+        im = next(n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image.size[0] > 8)
+        a = np.empty(im.size[0] * im.size[1] * 4, np.float32)
+        im.pixels.foreach_get(a)
+        a = a.reshape(-1, 4)
+        g = a[:, :3].mean(1)
+        lo, hi = np.percentile(g[a[:, 3] > .5], [4, 96])
+        a[:, :3] = (.80 + .20 * np.clip((g - lo) / (hi - lo), 0, 1))[:, None]
+        im.pixels.foreach_set(a.ravel())
+        im.update()
+        im.pack()
+    # 脸上的岁月，画在脸的贴图坐标上：红是皱纹（法令纹、眼袋、眼角、抬头纹），绿是胡茬，蓝是胡子
+    S = 512
+    y, x = np.mgrid[0:S, 0:S] / (S - 1)
+    x = np.abs(x - .5)
+    ink = np.zeros((S, S))
+    def stroke(pts, w, k):
+        global ink
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1)
+            ink = np.maximum(ink, k * step(w, w * .3, np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))))
+    stroke([(.040, .665), (.062, .690), (.082, .725), (.088, .750)], .0042, 1)
+    stroke([(.120, .604), (.155, .616), (.190, .610)], .0036, .8)
+    stroke([(.235, .545), (.262, .533)], .003, .8)
+    stroke([(.237, .556), (.266, .558)], .003, .8)
+    stroke([(0, .405), (.06, .408), (.11, .418)], .003, .7)
+    stroke([(0, .375), (.05, .378), (.09, .386)], .003, .6)
+    a = np.ones((S, S, 4), np.float32)
+    jaw = step(.70, .80, y + .18 * np.clip(x - .02, 0, 1)) * step(.26, .19, x) * step(.96, .90, y)
+    lip = .6 * step(.034, .006, np.abs(y - .722)) * step(.115, .06, x)
+    mouth = step(.012, .02, np.hypot(x * .22, y - .757))
+    a[..., 0] = ink[::-1]
+    a[..., 1] = (np.maximum(jaw, lip) * mouth)[::-1]
+    a[..., 2] = np.maximum(step(.0095, .006, np.abs(y - .725 - .35 * np.maximum(0, x - .035))) * step(.102, .09, x) * step(.003, .008, x),
+                           step(.030, .022, x) * step(.788, .796, y) * step(.86, .85, y) * 1.0)[::-1]
+    im = bpy.data.images.new('皱纹', S, S)
+    im.pixels.foreach_set(a.ravel())
+    im.filepath_raw = os.path.join(os.path.dirname(os.path.abspath(out)), '皱纹.png')
+    im.file_format = 'PNG'
+    im.save()
+    bpy.data.images.remove(im)
 
 # 眼睛：在原来的位置画一只圆瞳，上面深、下面亮；高光一大一小
 def picture(key):

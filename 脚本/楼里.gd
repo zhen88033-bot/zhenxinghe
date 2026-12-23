@@ -498,6 +498,9 @@ func _spawn(d: Dictionary, frame: Node3D, at: Vector3, zone: String) -> Body:
 	a.hair = d.hair
 	a.skin_tone = d.skin
 	a.long_hair = d.woman
+	var guard: bool = d.get("job","") == "保安"
+	a.grown("保安队长" if guard else ["公务员","会计","大学老师","律师"][d.seed%4] if d.woman else ["公务员","事业单位职员","程序员","大学老师"][d.seed%4],d.woman,d.seed,d.age,not guard)
+	a.look.merge({"hair":d.hair,"skin":d.skin},true)
 	frame.add_child(a)
 	a.scale = Vector3.ONE * d.tall
 	p.actor = a

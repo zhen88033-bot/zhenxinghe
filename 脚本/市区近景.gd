@@ -140,6 +140,21 @@ func _shade(root: Node3D) -> void:
 			l.modulate = ink
 			l.outline_modulate = ink
 
+# 每次跨格最多回收一个远处批次。多个批次会落在同一格，不能直接删整格。
+func _trim(pos: Vector3) -> void:
+	for mi: MultiMeshInstance3D in indexed:
+		var mm := mi.multimesh
+		if (mi.transform*mm.custom_aabb).grow(540).has_point(pos): continue
+		var keys: Array = indexed[mi]
+		if keys.any(func(c): return live.has(c)): continue
+		if opened.values().any(func(q): return q.touched.any(func(c): return c in keys)): continue
+		for c in keys:
+			if not cells.has(c): continue
+			cells[c] = cells[c].filter(func(e): return e[3]!=mm)
+			if cells[c].is_empty(): cells.erase(c)
+		indexed.erase(mi)
+		return
+
 func update(city: Node3D, pos: Vector3) -> void:
 	_switch()
 	var k := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
@@ -151,7 +166,7 @@ func update(city: Node3D, pos: Vector3) -> void:
 			live[next] = _build(city,next)
 		return
 	# 长途行驶时回收已远离的烘焙片索引。
-	if cells.size()>4096: reset()
+	if cells.size()>4096: _trim(pos)
 	var jump: bool = center==Vector2i.MAX or (k-center).length_squared()>2
 	center = k
 	_silhouettes(city,pos)
@@ -174,7 +189,7 @@ func update(city: Node3D, pos: Vector3) -> void:
 			if indexed.has(mi): continue
 			var bounds := (mi.transform * mi.multimesh.custom_aabb).grow(270)
 			if not bounds.has_point(pos): continue
-			indexed[mi] = true
+			var touched := {}
 			var mm := mi.multimesh
 			for i in mm.instance_count:
 				var local := mm.get_instance_transform(i)
@@ -185,6 +200,8 @@ func update(city: Node3D, pos: Vector3) -> void:
 				var item := [group,t,data,mm,i]
 				if roundi(data.r) in [2,7]: item.append_array([local,mm.get_instance_color(i)])
 				cells.get_or_add(c,[]).append(item)
+				touched[c] = true
+			indexed[mi] = touched.keys()
 	for c: Vector2i in wanted:
 		if live.has(c): continue
 		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
@@ -258,7 +275,6 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 	root.position = Vector3(c.x*CELL,0,c.y*CELL)
 	city.add_child(root)
 	var batches := {}
-	var solid := DisplayServer.get_name()!="headless"  # 无头运行读不到批量里的位置，树和灯全在原点
 	for item in cells[c]:
 		var t: Transform3D = item[1]
 		t.origin -= root.position
@@ -277,23 +293,46 @@ func _build(city: Node3D,c: Vector2i) -> Node3D:
 						break
 				_facade(batches,t,item[2],root)
 			"平房": _cottage(batches,t)
+	_build_props(city,c,root)
+	hang(root,batches)
+	_shade(root)
+	interiors.revision += 1
+	return root
+
+# 清理路口只换这一格的树灯和它们的碰撞，保留楼体、店铺和其他格子的近景。
+func rebuild_props(city: Node3D,c: Vector2i) -> void:
+	var root: Node3D = live.get(c)
+	if not root: return
+	var old := root.get_node_or_null("树灯")
+	if old:
+		root.remove_child(old)
+		old.queue_free()
+	_build_props(city,c,root)
+
+func _build_props(city: Node3D,c: Vector2i,root: Node3D) -> void:
+	var props := Node3D.new()
+	props.name = "树灯"
+	root.add_child(props)
+	var batches := {}
+	var solid := DisplayServer.get_name()!="headless"
+	for item in cells[c]:
+		var t: Transform3D = item[1]
+		t.origin -= root.position
+		match item[0]:
 			"路灯":
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
 				batches.get_or_add("灯座",[]).append(t)
 				if absi(hash(item[1].origin.snapped(Vector3.ONE*0.1)))%2: _part(batches,t.orthonormalized(),"道旗",Vector3.ZERO)
-				if solid: Props.block(root,"路灯",t)
+				if solid: Props.block(props,"路灯",t)
 			"树":
-				if solid: Trees.plant(root,t)
+				if solid: Trees.plant(props,t)
 				var pit: Array = city.travel.curb(item[1].origin) if city is City and city.travel else []
 				if pit: _part(batches,Transform3D(Basis(Vector3.UP,pit[1]),Vector3(t.origin.x,pit[0],t.origin.z)),"树池",Vector3.ZERO)
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])
 				mm.set_instance_transform(item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
-	hang(root,batches)
-	_shade(root)
-	interiors.revision += 1
-	return root
+	hang(props,batches)
 
 ## 攒好的零件一种一批挂上去。招牌这类每家底色不同的，颜色记在 root 的 tints 里，顺序和位置对得上
 func hang(root: Node3D,batches: Dictionary) -> void:

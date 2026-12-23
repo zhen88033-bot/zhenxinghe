@@ -28,6 +28,9 @@ func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 	mongol.font_names = PackedStringArray(["Mongolian Baiti","Noto Sans Mongolian"])
 	name = "街道设施"
 	flow.add_child(self)
+	# 这些模型首次造型耗时较长，在加载期做好，各街区只挂实例。
+	for key in Models.SHOPS+["花箱","单车","电动车","站台","信号大","信号小"]:
+		models.model(key)
 
 func _tick() -> void:
 	for h: Dictionary in heads:
@@ -78,24 +81,42 @@ func update(center: Vector2, dt: float) -> void:
 		if not active.has(e): _build(e,near)
 	_tick()
 
-## 市区坐标 p 是不是种在人行道上（离路沿 2.6 米那一排）：是就返回 [步道的高度, 朝向]，不是就空着
-func tree_pit(p: Vector3) -> Array:
-	var q := Vector2(p.x,p.z)+base
-	var tile := Vector2i((q/Network.TILE).floor())
+# 同一小格的树共用候选路段。只缓存静态几何，路口生成后路沿的有效范围会变。
+const PIT_CELL := 50.0  # 整除路网的 500 米大格，保持原有遍历顺序
+var _pit_roads := {}
+
+func _roads_for_pits(k: Vector2i) -> Array:
+	if _pit_roads.has(k): return _pit_roads[k]
+	if _pit_roads.size()>=512: _pit_roads.clear()
+	var area := Rect2(Vector2(k)*PIT_CELL,Vector2.ONE*PIT_CELL)
+	var tile := Vector2i((area.get_center()/Network.TILE).floor())
+	var roads := []
 	for x in range(-1,2):
 		for z in range(-1,2):
 			for i: int in net.tiles.get(tile+Vector2i(x,z),[]):
 				var kind: int = flow.kinds[i]
 				if (kind&7) not in [2,3,4] or net.widths[i]<5.5: continue
-				for e: int in ([2*i] if kind&8 else [2*i,2*i+1]):
-					var a: Vector2 = flow._start(e)
-					var b: Vector2 = flow._start(e^1)
-					var d := a.direction_to(b)
-					if absf(-(q-a).dot(d.orthogonal())-net.widths[i]/2-2.6)>0.3: continue
-					var along := (q-a).dot(d)
-					var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
-					if along<maxf(0,span.x)+0.7 or along>minf(a.distance_to(b),span.y)-0.7: continue
-					return [flow.levels[i][e%2]+i%3*0.002,-d.angle()]
+				var a := net.points[net.edges[2*i]]
+				var b := net.points[net.edges[2*i+1]]
+				if not area.grow(net.widths[i]*0.5+3.0).intersects(Rect2(a,b-a).abs(),true): continue
+				roads.append(2*i)
+				if not (kind&8): roads.append(2*i+1)
+	_pit_roads[k] = roads
+	return roads
+
+## 市区坐标 p 是不是种在人行道上（离路沿 2.6 米那一排）：是就返回 [步道的高度, 朝向]，不是就空着
+func tree_pit(p: Vector3) -> Array:
+	var q := Vector2(p.x,p.z)+base
+	for e: int in _roads_for_pits(Vector2i((q/PIT_CELL).floor())):
+		var i := e>>1
+		var a: Vector2 = flow._start(e)
+		var b: Vector2 = flow._start(e^1)
+		var d := a.direction_to(b)
+		if absf(-(q-a).dot(d.orthogonal())-net.widths[i]/2-2.6)>0.3: continue
+		var along := (q-a).dot(d)
+		var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
+		if along<maxf(0,span.x)+0.7 or along>minf(a.distance_to(b),span.y)-0.7: continue
+		return [flow.levels[i][e%2]+i%3*0.002,-d.angle()]
 	return []
 
 func _prune(wanted: Dictionary, plazas := {}) -> void:
@@ -176,7 +197,6 @@ func _build_junction(j: Junctions.Junction) -> void:
 		if a.painted:
 			for side: int in [-1,1]: _walk_light(root,j,a,side)
 		if a.roads.any(func(r: Junctions.Road) -> bool: return r.coming_in): _gantry(root,j,a)
-	_tick()
 
 const WALK_CLEAR := 2.0  # 斑马线口和转角上，离路沿这么近的树和灯杆要让开
 
@@ -331,8 +351,10 @@ func _gantry(root: Node3D, j: Junctions.Junction, a: Junctions.Arm) -> void:
 		heads.append({j=j,arm=a,walk=false,left=left,x=Models.HEADS[key][i],on=_lamp(pole),timer=null if left else timer})
 	for r in a.roads:
 		if not r.coming_in: continue
-		for e in cross.entries:
-			if cross.entries[e].road==r: lights[e] = {j=j,arm=a,line=cross.entries[e].along,timer=timer,pole=pole}
+		for outward in r.chain:
+			var e: int = outward^1
+			if cross.entries.has(e) and cross.entries[e].road==r:
+				lights[e] = {j=j,arm=a,line=cross.entries[e].along,timer=timer,pole=pole}
 
 func _build(e: int, near: Array[int]) -> void:
 	var a: Vector2 = flow._start(e)
