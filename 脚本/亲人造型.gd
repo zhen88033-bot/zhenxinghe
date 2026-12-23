@@ -4,7 +4,41 @@ extends "res://脚本/人物造型.gd"
 
 func _init(l := {}) -> void:
 	super()
-	if l: fit(l)
+	if not l: return
+	fit(l)
+	_slim()
+
+## 大人用底模的身体（底模人.gd）：这里只做衣服、帽子和小物件，版型照着底模的身量来。
+## 女的穿上时整件压低一点（底模人.gd 的 DROP），所以女的这几行高度是底模的除以 DROP
+func _slim() -> void:
+	trunk = [[.665, .03, .05, .0], [.71, .12, .087, .003], [.77, .157, .100, .002], [.83, .163, .108, .0], [.89, .163, .112, -.003], [.965, .153, .110, -.006], [1.035, .141, .108, -.010],
+		[1.096, .136, .110, -.016], [1.167, .136, .114, -.020], [1.228, .141, .114, -.020], [1.279, .141, .104, -.014], [1.320, .133, .088, -.002], [1.355, .110, .070, .010], [1.379, .080, .060, .018], [1.399, .061, .056, .023], [1.425, .054, .054, .025]]
+	if not look.woman:
+		trunk = [[.655, .03, .05, .0], [.70, .12, .09, .005], [.76, .164, .102, .006], [.82, .172, .112, .004], [.88, .176, .118, .003], [.95, .176, .120, .002], [1.02, .172, .119, .0], [1.08, .164, .116, -.006],
+			[1.14, .160, .112, -.012], [1.20, .165, .110, -.011], [1.26, .174, .108, -.006], [1.31, .178, .101, .001], [1.345, .160, .086, .010], [1.372, .118, .071, .018], [1.392, .080, .061, .024], [1.41, .063, .057, .027], [1.43, .057, .057, .028]]
+	var fat: float = lerpf(1.0, look.build, .5)
+	for r in trunk:
+		var paunch: float = look.belly * exp(-pow((r[0] - .96) / .13, 2))
+		r[1] = r[1] * lerpf(1.0, fat, smoothstep(1.34, 1.2, r[0])) + paunch * .35
+		r[2] += paunch * .5
+		r[3] -= paunch * .5
+
+## 底模自带的那件就是这种上衣，不用另做
+static func ready_made(l: Dictionary) -> bool: return l.top == "毛衣" if l.woman else l.top in ["衬衫", "短袖衬衫"] and l.belly < .02
+
+## 头上戴的：帽子、眼镜、耳环、发卡。底模的头比老的小，按比例缩过去
+func trinkets() -> void:
+	var k := .87 if look.woman else .81
+	push(Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3(0, 1.487 if look.woman else 1.570, .034) - SKULL * k))
+	if look.hat: headwear()
+	elif "发卡" in look.gear: flower()
+	pop()
+	push(Transform3D(Basis.from_scale(Vector3(.70, .667, .667)), Vector3(0, .4625, .044)) if look.woman else Transform3D(Basis.from_scale(Vector3(.67, .61, .61)), Vector3(0, .618, .038)))
+	if "眼镜" in look.gear: _glasses()
+	if "耳环" in look.gear:
+		for side in [-1, 1]: ell(Vector3(side * .147, 1.48, .02), Vector3(.007, .009, .007), 10, 6, GLOSS, Color("f0e6d2") if look.wealth < 2 else GOLD)
+	pop()
+	if look.woman and look.style in ["低髻", "丸子头", "麻花辫"] and look.hat == "": _bun(Vector3(0, 1.45, .145) if look.style == "低髻" else Vector3(0, 1.625, .085), .043)
 
 # ───────── 衣服 ─────────
 
@@ -67,10 +101,11 @@ func belt(c := BLACK) -> void:
 func garment() -> void:
 	var c: Color = look.color
 	var inner: Color = look.inner
-	var pants: Color = look.pants
 	var dark := c.darkened(.22)
-	shell(trunk, .655, .945, .002, pants, CLOTH, Callable(), 28, .018)
-	loft([[1.3, .06, .06, 0], [1.36, .06, .06, 0], [1.40, .047 if look.woman else .058, .050 if look.woman else .058, .002], [1.425, .043 if look.woman else .054, .046 if look.woman else .054, .002]], look.skin, SKIN, 16, .03)
+	if ready_made(look):
+		for g in look.gear:
+			if g != "领带": _wear(g)
+		return
 	match look.top:
 		"衬衫", "短袖衬衫":
 			shirt(c)
@@ -156,7 +191,7 @@ func garment() -> void:
 		"大褂":
 			shell(trunk, .9, 1.385, .006, inner, CLOTH)
 			collar(inner.lightened(.06), .036, .006)
-			var tails := [[.5, .235, .19, 0], [.62, .222, .175, 0], [.76, .205, .15, 0], [.86, .198 * look.build, .14 * look.build + look.belly * .5, -look.belly * .5]]
+			var tails := [[.5, .235, .19, 0], [.62, .222, .175, 0], [.76, .205, .15, 0], [.86, at_y(trunk, .86).x + .014, at_y(trunk, .86).y + .014, at_y(trunk, .86).z]]
 			shell(tails, .5, .86, .002, c, CLOTH, func(y): return .012 + .05 * smoothstep(.8, .5, y))
 			open_coat(c, .84, 1.13, .04, .008)
 			buttons(.88, 1.1, 4, .022, c.darkened(.25), .016)
@@ -301,66 +336,7 @@ func _wear(g: String) -> void:
 			panel(1.08, 1.35, func(_y): return .036, .032, look.accent.darkened(.08))
 			for i in 7: tube(front((i - 3) * .011, 1.085, .034), front((i - 3) * .011, 1.05, .036), .004, .003, 5, CLOTH, look.accent)
 
-# ───────── 胳膊、腿、鞋 ─────────
-
-func _unit(rows: Array, w: float) -> Array: return rows.map(func(r): return [r[0], r[1] / w, r[1] / w, 0])
-
-## 半截或整截袖子。局部 Y 正方向指向手腕
-func arm(lower: bool) -> void:
-	var c: Color = look.sleeve
-	var b: float = look.build * (.88 if look.woman else 1.0)
-	var fat := func(rows: Array) -> Array: return rows.map(func(r): return [r[0], r[1] * b])
-	var w := LOWER if lower else UPPER
-	if not lower:
-		var bare: bool = look.sleeves == "短"
-		if bare: loft(_unit(fat.call([[0, .054], [.2, .053], [.3775, .049], [.45, .042], [.5, .022], [.51, .001]]), w), look.skin, SKIN, 18, .05)
-		wear = 2
-		loft(_unit(fat.call([[-.49, .001], [-.482, .024], [-.455, .043], [-.41, .057], [-.35, .063], [-.2, .063], [.05, .063], [.16, .068]] if bare else
-			[[-.49, .001], [-.482, .024], [-.455, .043], [-.41, .057], [-.35, .062], [-.2, .062], [.1, .058], [.3775, .054], [.46, .046], [.51, .024], [.52, .001]]), w), c, CLOTH, 20, .035)
-		wear = 0
-		if bare: loft(_unit(fat.call([[.13, .067], [.17, .068]]), w), c.darkened(.2), CLOTH, 20, .02)
-		if "红袖章" in look.gear:
-			loft(_unit([[-.18, .074 * b], [.14, .07 * b]], w), Color("cc2f28"), CLOTH, 20, .08)
-			for y in [-.18, .12]: loft(_unit([[y, .076 * b], [y + .03, .076 * b]], w), GOLD, CLOTH, 20, .03)
-		return
-	loft(_unit(fat.call([[-.52, .001], [-.51, .022], [-.45, .042], [-.36, .05], [-.1, .048], [.2, .04], [.42, .034], [.5, .033]]), w), look.skin, SKIN, 18, .05)
-	if look.sleeves == "长":
-		wear = 3
-		loft(_unit(fat.call([[-.525, .001], [-.515, .025], [-.46, .047], [-.36, .055], [-.1, .053], [.12, .048], [.3, .0465], [.4, .046]]), w), c, CLOTH, 20, .035)
-		wear = 0
-		loft(_unit(fat.call([[.29, .049], [.4, .047]]), w), look.cuff, CLOTH, 20, .05)
-		if "袖套" in look.gear:
-			loft(_unit(fat.call([[-.42, .054], [-.38, .063], [-.1, .064], [.25, .058], [.36, .051]]), w), look.trim.darkened(.1), CLOTH, 20, .04)
-			for y in [-.43, .34]: loft(_unit(fat.call([[y, .056], [y + .035, .056]]), w), look.trim.darkened(.35), CLOTH, 20, .03)
-	elif look.sleeves == "挽":
-		loft(_unit(fat.call([[-.525, .001], [-.515, .025], [-.46, .048], [-.36, .056], [-.2, .056]]), w), c, CLOTH, 20, .04)
-		loft(_unit(fat.call([[-.23, .059], [-.17, .061], [-.12, .059]]), w), look.cuff, CLOTH, 20, .03)
-
-func palm(side: int) -> void:
-	push(Transform3D(Basis.from_scale(Vector3.ONE * (.82 if look.woman else .94)), Vector3(0, .004, 0)))
-	hand(side, look.skin if not "手套" in look.gear else Color("d8d2c0"))
-	pop()
-	if side < 0 and "手表" in look.gear:
-		tube(Vector3(0, .042, 0), Vector3(0, .062, 0), .038, .04, 16, GLOSS, Color("4a3426") if look.wealth < 2 else GOLD)
-		tube(Vector3(-.036, .052, 0), Vector3(-.044, .052, 0), .015, .014, 14, GLOSS, GOLD if look.wealth == 2 else STEEL, true)
-		tube(Vector3(-.0445, .052, 0), Vector3(-.0452, .052, 0), .011, .011, 14, GLOSS, WHITE, true)
-	if side > 0 and "手镯" in look.gear:
-		tube(Vector3(0, .046, 0), Vector3(0, .056, 0), .039, .04, 18, GLOSS, Color("6fae86") if look.wealth < 2 else GOLD)
-
-func thigh() -> void:
-	var b: float = lerpf(1, look.build, .7)
-	var c: Color = look.pants
-	var hip: float = at_y(trunk, .82).x - .109  # 大腿根不能比胯还宽，不然会戳出衣摆
-	if look.legs == "裙":
-		c = look.skin.lerp(Color("5a4742"), .28)  # 丝袜
-		loft([[-.46, .03, .034, 0], [-.42, .05, .053, 0], [-.3, .062, .066, 0], [.02, minf(.078, hip), .085, 0]], c, SKIN, 18, .05)
-		return
-	wear = 6
-	loft([[-.468, .012, .014, 0], [-.45, .044 * b, .048 * b, 0], [-.4, .062 * b, .066 * b, 0], [-.3, .067 * b, .074 * b, -.002], [-.12, minf(.084 * b, hip + .003), .093 * b, -.002], [-.02, hip, .098 * b, 0], [.03, hip * .82, .082 * b, 0], [.07, hip * .45, .046 * b, 0]], c, CLOTH, 22, .03)
-	wear = 0
-	if look.knees != "":
-		var leg := [[-.45, .06 * b, .066 * b, 0], [-.3, .069 * b, .075 * b, 0], [-.2, .076 * b, .084 * b, 0]]
-		tag(0, -.345, .072, .09, .005, c.lerp(Color("9a927e"), .45) if look.knees == "补丁" else BLACK, CLOTH if look.knees == "补丁" else GLOSS, false, leg)
+# ───────── 裙子 ─────────
 
 ## 站着时裙子是整幅的，挂在身上；蹲下时换成跟着两条大腿走的两片
 func skirt(split: bool) -> void:
@@ -379,54 +355,3 @@ func skirt(split: bool) -> void:
 		out.append(line)
 	sheet(out, c, CLOTH, true)
 	shell(rows, rows[0][0], rows[0][0] + .02, .002 if split else .008, c.darkened(.18), CLOTH)
-
-func calf() -> void:
-	var c: Color = look.pants
-	if look.legs == "裙":
-		loft([[-.33, .036, .04, .002], [-.25, .04, .045, .006], [-.13, .053, .06, .012], [0, .051, .054, 0], [.05, .02, .02, 0]], look.skin.lerp(Color("5a4742"), .28), SKIN, 18, .03)
-		return
-	var wide: float = {"直筒": .062, "收腿": .05, "阔腿": .086}[look.legs]
-	wear = 7
-	loft([[-.335, wide * .97, wide * 1.10, -.004], [-.318, wide * 1.03, wide * 1.15, -.004], [-.296, wide * .97, wide * 1.07, -.001], [-.274, wide * 1.0, wide * 1.10, 0], [-.14, lerpf(.060, wide, .5), .071, .006], [-.03, .061, .067, .001], [.02, .058, .062, 0], [.06, .014, .016, 0]], c, CLOTH, 22, .015)
-	wear = 0
-	if look.legs == "收腿": loft([[-.325, .052, .058, 0], [-.29, .053, .059, 0]], c.darkened(.2), CLOTH, 20, .02)
-	elif look.wealth and look.top in ["西装", "衬衫", "制服"]: seam([Vector3(0, -.32, -wide * 1.12 - .004), Vector3(0, -.15, -.071), Vector3(0, 0, -.067)], .0025, c.lightened(.1))
-
-func shoe() -> void:
-	at(0, -.11, 0)
-	var c: Color = look.shoe_color
-	var foot := func(sole: Color, h: float, toe: float, mat: int, lace: bool) -> void:
-		loft([[0, .04, .11, -.045], [.003, .05 * toe, .134, -.045], [h, .051 * toe, .136, -.045], [h + .003, .04, .1, -.045]], sole, GLOSS, 26, .006)
-		loft([[h, .047 * toe, .13, -.045], [h + .02, .048 * toe, .13, -.045], [h + .042, .045, .112, -.03], [h + .062, .042, .08, -.002], [.105, .04, .056, .018], [.13, .042, .054, .018]], c, mat, 26, .012)
-		if lace:
-			for i in 4: seam([Vector3(-.018, .058 + i * .009, -.115 + i * .021), Vector3(0, .066 + i * .0095, -.114 + i * .021), Vector3(.018, .058 + i * .009, -.115 + i * .021)], .0032, WHITE if mat == CLOTH else c.darkened(.4))
-	match look.shoes:
-		"皮鞋":
-			foot.call(BLACK, .018, .96, GLOSS, true)
-			seam([Vector3(-.043, .045, -.09), Vector3(0, .058, -.118), Vector3(.043, .045, -.09)], .0025, c.darkened(.35))
-		"运动鞋":
-			foot.call(WHITE, .026, 1.06, CLOTH, true)
-			for side in [-1, 1]: seam([Vector3(side * .046, .04, -.05), Vector3(side * .045, .062, -.01), Vector3(side * .044, .045, .03)], .0045, look.accent)
-		"胶鞋":  # 解放鞋
-			foot.call(Color("3a3029"), .02, 1.05, CLOTH, true)
-			loft([[.016, .054, .137, -.045], [.034, .054, .137, -.045]], Color("7c6a45"), GLOSS, 26, .01)
-			ell(Vector3(0, .04, -.143), Vector3(.041, .022, .036), 14, 8, GLOSS, Color("6d5c3c"))
-		"工靴":
-			foot.call(Color("2c2724"), .03, 1.1, GLOSS, true)
-			loft([[.085, .049, .062, .012], [.125, .05, .06, .014], [.15, .052, .062, .014]], c, GLOSS, 22, .012)
-		"雨靴":
-			foot.call(c.darkened(.35), .024, 1.1, GLOSS, false)
-			loft([[.08, .049, .06, .012], [.13, .052, .06, .012], [.25, .068, .075, .008], [.262, .07, .078, .008]], c, GLOSS, 22, .02)
-		"布鞋":
-			loft([[0, .04, .11, -.045], [.003, .05, .134, -.045], [.016, .05, .135, -.045]], WHITE, CLOTH, 26, .006)
-			loft([[.014, .047, .13, -.045], [.034, .046, .126, -.043], [.052, .04, .1, -.025], [.058, .036, .088, -.012]], c, CLOTH, 26, .01)
-			loft([[.04, .036, .1, -.03], [.066, .036, .07, -.006], [.12, .037, .046, .012]], WHITE, CLOTH, 20, .015)
-		"高跟鞋":
-			tube(Vector3(0, 0, .062), Vector3(0, .05, .056), .011, .02, 10, GLOSS, c, true)
-			loft([[0, .034, .06, -.112], [.012, .04, .072, -.108], [.03, .038, .098, -.06], [.052, .034, .105, -.03]], c, GLOSS, 24, .008)
-			loft([[.03, .033, .09, -.04], [.065, .034, .07, -.012], [.12, .036, .042, .008]], look.skin.lerp(Color("5a4742"), .28) if look.legs == "裙" else look.skin, SKIN, 20, .015)
-		"拖鞋":
-			loft([[0, .045, .12, -.045], [.004, .052, .138, -.045], [.024, .052, .138, -.045], [.027, .02, .05, -.045]], c.darkened(.2), CLOTH, 26, .008)
-			loft([[.024, .046, .124, -.045], [.045, .043, .105, -.035], [.075, .036, .065, -.008], [.12, .036, .045, .008]], WHITE, CLOTH, 22, .015)
-			ell(Vector3(0, .04, -.112), Vector3(.054, .035, .062), 16, 9, CLOTH, c)
-	pop()

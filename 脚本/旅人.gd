@@ -82,6 +82,15 @@ func classmate(info: Dictionary) -> RandomNumberGenerator:
 		trim = 0.0
 	return rng
 
+## 不是一家人的大人（老师、店员、顾客）：按职业穿，外套颜色照旧用 coat，头发、肤色也照给的来
+func grown(job: String, woman: bool, person_seed: int, age := 34, dyed := true) -> void:
+	person_seed = absi(person_seed)
+	look = load("res://脚本/父母造型.gd").look(int(woman),job,1,person_seed%4,age,person_seed)
+	if not dyed: return
+	if look.top != "棉马甲": look.sleeve = coat
+	look.color = coat
+	if look.top == "连衣裙": look.skirt = coat
+
 func _ready() -> void:
 	add_child(body)
 	add_child(props)
@@ -139,7 +148,7 @@ func _ready() -> void:
 
 func _eye_at(side: int) -> Vector3: return Figure.EYE_AT*Vector3(side,1,1)-NECK
 
-## 爸妈和爷爷奶奶：关节还在老地方，外形全换
+## 爸妈、爷爷奶奶这些大人：身体、脸、头发是底模，衣服、帽子和小物件按职业做。这里的关节只留着算动作
 func _dress() -> void:
 	shoulder = look.shoulder
 	body.add_child(head)
@@ -149,26 +158,27 @@ func _dress() -> void:
 	hair_and_hat = _part(head,m.face)
 	_heads = [m.bare,m.face]
 	tail = _part(body,null)
-	_part(body,m.garment)
-	if look.legs == "裙": skirts.append(_part(body,m.skirt))
+	if look.legs == "裙": skirts.append(_part(body,null))
 	for i in 2:
 		var side := i*2-1
-		arms.append(_part(self,m.upper))
-		sleeves.append(_part(self,m.lower))
-		hands.append(_part(self,m.palms[i]))
+		arms.append(_part(self,null))
+		sleeves.append(_part(self,null))
+		hands.append(_part(self,null))
 		var leg := _joint(Vector3(side*.105,.83,0))
 		legs.append(leg)
-		_part(leg,m.thigh)
 		if skirts:
-			skirts.append(_part(leg,m.split))
+			skirts.append(_part(leg,null))
 			skirts[-1].hide()
-		var knee := Gait.attach(leg,m.calf,m.shoe,HIP.y)
+		var knee := Gait.attach(leg,null,null,HIP.y)
 		knees.append(knee)
 		boots.append(knee.get_child(0))
-		var eye := _part(head,m.eyes[i])
+		var eye := _part(head,null)
 		eye.position = _eye_at(side)
 		eye.scale.y = .031
 		eyes.append(eye)
+	var suit := Modern.new()
+	suit.wear(self,look.hair,look.skin)
+	suit.dress(m)
 
 ## 做一身要两百来毫秒，做过的留着：在家、产房和抱孩子时是同一个人，不用重做
 static var _wardrobe := {}
@@ -177,37 +187,19 @@ func _tailor() -> Dictionary:
 	var key := look.hash()
 	if _wardrobe.has(key): return _wardrobe[key]
 	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
-	var made := {"palms":[],"eyes":[]}
+	var made := {}
 	var bare := look.duplicate()
 	bare.hat = ""
-	for l in ([bare,look] if look.hat else [look]):
-		var face := Kin.new(l)
-		face.push(Transform3D(Basis.IDENTITY,-NECK))
-		face.skull()
-		face.hairdo()
-		if l.hat: face.headwear()
-		face.pop()
-		made["face" if l == look else "bare"] = face.mesh()
-	if not made.has("bare"): made.bare = made.face
-	for part in ["garment","thigh","calf","shoe"]:
-		var f := Kin.new(look)
-		f.call(part)
-		made[part] = f.mesh()
-	for lower in [false,true]:
-		var f := Kin.new(look)
-		f.arm(lower)
-		made["lower" if lower else "upper"] = f.mesh()
-	for side in [-1,1]:
-		var f := Kin.new(look)
-		f.palm(side)
-		made.palms.append(f.mesh())
-		var e := Kin.new(look)
-		e.push(Transform3D(Basis.IDENTITY,-NECK))
-		e.eye(side,_eye_at(side),Figure.SHUT)
-		made.eyes.append(e.mesh())
+	for l in [bare,look]:
+		var top := Kin.new(l)
+		top.trinkets()
+		made["face" if is_same(l,look) else "bare"] = top.mesh() if top._p else null
+	var f := Kin.new(look)
+	f.garment()
+	made.garment = f.mesh() if f._p else null
 	if look.legs == "裙":
 		for split in [false,true]:
-			var f := Kin.new(look)
+			f = Kin.new(look)
 			f.skirt(split)
 			made["split" if split else "skirt"] = f.mesh()
 	_wardrobe[key] = made

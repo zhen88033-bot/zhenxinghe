@@ -812,10 +812,13 @@ func hairdo() -> void:
 				seam(rope, .0185, look.hair.lightened(.035 * k), HAIR, .0125)
 			ell(Vector3(.113, 1.14, -.135), Vector3(.017, .012, .017), 10, 6, CLOTH, look.accent)
 			for i in 3: lock([Vector3(.113, 1.142, -.135), Vector3(.113 + (i - 1) * .010, 1.115, -.138), Vector3(.113 + (i - 1) * .006, 1.075 - .008 * (i % 2), -.134)], .012, .010, .03 * i)
-	if look.woman and "发卡" in look.gear and not hat:  # 爱花草的人头上别一朵小花
-		var at := scalp(-56, 1.655, .036)
-		for i in 5: ell(at + Vector3(-.004, .013 * sin(i * TAU / 5), .013 * cos(i * TAU / 5)), Vector3(.007, .011, .011), 8, 5, PLAIN, look.accent.lightened(.2))
-		ell(at + Vector3(-.009, 0, 0), Vector3(.006, .007, .007), 8, 5, PLAIN, GOLD)
+	if look.woman and "发卡" in look.gear and not hat: flower()
+
+## 爱花草的人头上别一朵小花
+func flower() -> void:
+	var at := scalp(-56, 1.655, .024)
+	for i in 5: ell(at + Vector3(-.004, .013 * sin(i * TAU / 5), .013 * cos(i * TAU / 5)), Vector3(.007, .011, .011), 8, 5, PLAIN, look.accent.lightened(.2))
+	ell(at + Vector3(-.009, 0, 0), Vector3(.006, .007, .007), 8, 5, PLAIN, GOLD)
 
 ## 刘海：n 束，隔 gap 度一束，垂到 low；lean 往一边偏几度，messy 是长短参差的程度
 func _bangs(n: int, gap: float, low: float, width: float, lean: float, messy: float) -> void:
@@ -938,7 +941,7 @@ func headwear() -> void:
 			ell(Vector3(0, 1.62, .178), Vector3(.024, .02, .016), 10, 6, CLOTH, c.darkened(.12))
 		"护士帽":
 			loft([[1.725, .125, .09, .02], [1.75, .132, .1, .02], [1.803, .118, .088, .022], [1.812, .004, .004, .022]], WHITE, CLOTH, 28, .01)
-			tag(0, 1.764, .16, .009, .003, Color("4a86b8"), CLOTH, false, [[1.725, .125, .09, .02], [1.75, .132, .1, .02], [1.803, .118, .088, .022]])
+			tag(0, 1.764, .16, .009, .006, Color("4a86b8"), CLOTH, false, [[1.725, .125, .09, .02], [1.75, .132, .1, .02], [1.803, .118, .088, .022]])
 		"毛线帽":
 			dome.call(1.645, .027, 1.815, c, CLOTH)
 			shell([[1.625, .172, .176, -.008], [1.68, .175, .179, -.008]], 1.625, 1.68, .003, c.darkened(.15), CLOTH)

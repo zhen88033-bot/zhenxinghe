@@ -125,6 +125,7 @@ func _make() -> void:
 	a.coat = Color.from_hsv(rng.randf(), .35, .62)
 	a.pants = Color.from_hsv(.6, .2, rng.randf_range(.2, .4))
 	a.hair = Color("2b2326")
+	a.grown(["会计","社区网格员","家政阿姨"][rng.randi()%3] if a.long_hair else ["公务员","开出租的","工厂工人"][rng.randi()%3],a.long_hair,rng.randi(),rng.randi_range(24,60))
 	add_child(a)
 	a.hide()
 	_shoppers.append(a)
