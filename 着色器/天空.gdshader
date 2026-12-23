@@ -19,6 +19,7 @@ vec3 day_sky(vec3 d,bool disc){
 	c*=mix(1.,.62,smoothstep(0.,.25,-d.y));
 	if(!disc){  // 给环境光和反射用的那份：地平线以下是被太阳照亮的地面，屋檐底、墙根映着暖光
 		vec3 ground=vec3(.23,.205,.165)*(day_sun*2.1*max(day_sun_dir.y,0.)+(day_zenith+day_horizon)*.45);
+		c=mix(c,vec3(dot(c,vec3(.2126,.7152,.0722))),.38);  // 真的天光里有云和四周墙面反来的白光，没有头顶那么蓝，不然背阴的地面发蓝
 		c=mix(c,ground,smoothstep(.02,-.10,d.y));}
 	return c;
 }

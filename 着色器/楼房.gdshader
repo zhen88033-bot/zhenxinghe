@@ -12,6 +12,7 @@ global uniform vec4 climate;
 #include "res://着色器/地面.gdshaderinc"  // 要里面的 gtile（砖缝倒角）和 gbump（坡度换法线）
 global uniform vec4 weather_sky;
 global uniform float lamp_night;
+global uniform float lamp_real;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
 varying vec3 v_p;
 varying flat vec3 v_s;
@@ -307,7 +308,7 @@ void fragment(){
 			vec3 lc=seed<.65?vec3(1.,.62,.25):seed<.85?vec3(.35,.55,1.):vec3(1.,.25,.20);
 			em+=lc*1.6*bar(y,H-1.6,H-.7,fwidth(y))*lamp_night*step(.3,city_lights);}
 	}
-	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.60,.28)*.30*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
+	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.66,.36)*mix(.30,mix(.07,.30,smoothstep(45.,80.,length(VERTEX))),lamp_real)*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
 	// 下雨：墙面变深，玻璃更亮
 	a=mix(a,a*.7,climate.y*.5*(1.-gl));
 	vec2 sp=vec2((abs(v_n.x)>abs(v_n.z)?v_p.z:v_p.x),v_p.y),sx=dFdx(sp),sy=dFdy(sp);

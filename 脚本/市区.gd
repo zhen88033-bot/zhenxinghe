@@ -15,6 +15,7 @@ var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _details := preload("res://脚本/市区近景.gd").new()
 var travel: Travel
+var lamps: Node3D  # 人身边真的路灯，见 脚本/街灯.gd；手机上不放，全由着色器画
 var _at := Vector2i.MAX
 var estates := preload("res://脚本/小区.gd").new()
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
@@ -115,6 +116,13 @@ func clear_props(area: PackedVector2Array) -> void:
 func follow(p: Vector3) -> void:
 	var q := to_local(p)
 	_details.update(self,q)
+	if travel and not OS.has_feature("mobile") and not OS.has_environment("DREAM_TOUCH"):
+		if not lamps:
+			lamps = preload("res://脚本/街灯.gd").new()
+			lamps.name = "街灯"
+			add_child(lamps)
+			lamps.setup(travel.day_night)
+		lamps.follow(_details,q,get_physics_process_delta_time())
 	estates.follow(q)
 	tenants.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))

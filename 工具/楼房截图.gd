@@ -1,6 +1,7 @@
 extends SceneTree
 ## 楼房、店铺、商场、医院的固定机位截图，改前改后各拍一次。要开窗口渲染，不能加 --headless：
-##   godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/楼房截图.gd -- 改前 [夜里] [机位名 …]
+##   godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/楼房截图.gd -- 改前 [夜里] [藏车] [时=7.5,17.5] [设=shadow:1,ao:0] [机位名 …]
+## 时= 一次拍好几个时辰；藏车 把街上的车和人藏掉，免得挡镜头；设= 临时改 设置.gd 里的项，用来比较开关前后，不存盘
 ## 图存到 .godot/楼房截图/<第一个参数>/，同时打印每个机位的帧时间和图元数。
 
 func _initialize() -> void:
@@ -10,7 +11,13 @@ func _initialize() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var night := "夜里" in args
-	var only := Array(args.slice(1)).filter(func(a: String) -> bool: return a!="夜里")
+	var only := Array(args.slice(1)).filter(func(a: String) -> bool: return not a in ["夜里","藏车"] and not "=" in a)
+	var hours := [20.5 if night else 10.5]
+	var tweak := {}
+	for a in args:
+		if a.begins_with("时="): hours = Array(a.trim_prefix("时=").split_floats(","))
+		elif a.begins_with("设="):
+			for q in a.trim_prefix("设=").split(","): tweak[q.get_slice(":",0)] = q.get_slice(":",1).to_float()
 	var out := "res://.godot/楼房截图/%s/" % (args[0] if args.size() else "现在")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	change_scene_to_file("res://场景/主场景.tscn")
@@ -23,7 +30,12 @@ func run() -> void:
 	travel.player.set_physics_process(false)
 	travel.day_night.set_season(1)
 	travel.day_night.preview = 2
-	travel.day_night.hour = 20.5 if night else 10.5
+	travel.day_night.hour = hours[0]
+	travel.day_night.set_moon(135)
+	for key: String in tweak: ui.settings.v[key] = tweak[key] if ui.settings.v[key] is float else (tweak[key]>0 if ui.settings.v[key] is bool else int(tweak[key]))
+	ui.settings._apply_world()
+	travel.day_night.running = false
+	Engine.max_fps = 0
 	ui.hide()
 	var cam := Camera3D.new()
 	current_scene.add_child(cam)
@@ -31,6 +43,8 @@ func run() -> void:
 	cam.fov = 65
 	cam.current = true
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
+	var hidden := _clear_road.bind(travel.get_node("街上"))  # 车和人每帧都会自己显出来，画之前再藏
+	if "藏车" in args: RenderingServer.frame_pre_draw.connect(hidden)
 	var views := _views(travel.city)
 	for title: String in views: views[title] = views[title].map(func(p: Vector3) -> Vector3: return travel.city.to_local(p))
 	for title: String in views:
@@ -46,16 +60,25 @@ func run() -> void:
 			worst = maxi(worst,Time.get_ticks_usec()-t)
 			await RenderingServer.frame_post_draw
 			t = Time.get_ticks_usec()
-		var gpu := 0.0
-		for i in 10:
-			await RenderingServer.frame_post_draw
-			gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())/10
-		root.get_texture().get_image().save_png(out+title+("夜" if night else "")+".png")
-		print("%s 显卡 %.2f ms 绘制 %d 图元 %d 搭建最久一帧 %.1f ms 看 %s" % [title,gpu,root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
-			root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),worst/1000.0,v[0]])
+		for hour: float in hours:
+			travel.day_night.hour = hour
+			for i in 20: await RenderingServer.frame_post_draw  # 天光、自动曝光、阴影要几帧才跟上
+			var gpu := 0.0
+			for i in 20:
+				await RenderingServer.frame_post_draw
+				gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())/20
+			var mark := ("夜" if night else "") if hours.size()==1 else "_%04.1f" % hour
+			root.get_texture().get_image().save_png(out+title+mark+".png")
+			print("%s%s 显卡 %.2f ms 绘制 %d 图元 %d 阴影图元 %d 搭建最久一帧 %.1f ms" % [title,mark,gpu,root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+				root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),root.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),worst/1000.0])
+	if "藏车" in args: RenderingServer.frame_pre_draw.disconnect(hidden)
 	unload_current_scene()
 	await create_timer(0.2).timeout
 	quit()
+
+func _clear_road(flow: Node) -> void:
+	for a in flow.people+flow.cars+flow.riders+flow.guests: if is_instance_valid(a): a.visible = false
+	flow.buses.visible = false
 
 func _views(city: City) -> Dictionary:
 	var r := {}
@@ -92,6 +115,9 @@ func _views(city: City) -> Dictionary:
 	var deep: float = (shop[0] as Transform3D).basis.get_scale().z/2
 	r["店铺"] = [o*Vector3(9,1.7,-deep-8),o*Vector3(0,2.3,-deep)]
 	r["店铺近看"] = [o*Vector3(2,1.6,-deep-4.6),o*Vector3(-1.4,1.75,-deep)]
+	r["沿街"] = [o*Vector3(34,1.7,-deep-9),o*Vector3(-30,5,-deep-3)]
+	r["街道"] = [city.to_global(Vector3(41,2.5,-6)),city.to_global(Vector3(-5,3,6))]
+	r["街区俯看"] = [o*Vector3(70,55,-deep-80),o*Vector3(0,5,0)]
 	var h := city.global_transform*Transform3D(Basis(Vector3.UP,0.25),Vector3(-1090,0,248))  # 位置见 脚本/附属医院.gd
 	r["附属医院"] = [h*Vector3(24,6,44),h*Vector3(0,13,0)]
 	r["附属医院门口"] = [h*Vector3(9,1.7,27),h*Vector3(-1,3.6,10)]

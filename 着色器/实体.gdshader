@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+global uniform float lamp_real;
 global uniform vec4 climate;  // 碗、缸这类薄壁要看得见里面
 #include "res://着色器/材质.gdshaderinc"
 #include "res://着色器/地面.gdshaderinc"
@@ -41,7 +42,7 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		}
 		float wet=climate.y*smoothstep(.40,.62,dsm(p*.043+.2).x),snow=climate.w*.8*smoothstep(.36,.58,dsm(p*.017+.6).x*.7+texture(detail_noise,p*.1).y*.3)*step(.6,v_lnormal.y);
 		a=mix(a*(1.-wet*.42),vec3(.71,.79,.87),snow);s*=(1.-wet*.7)*(1.-snow*.8);
-		ALBEDO=a;EMISSION=em;ROUGHNESS=mix(rough,.14,wet*(1.-snow));SPECULAR=.2+.35*wet;
+		ALBEDO=a;EMISSION=em+(v_mat<=33?a*vec3(1.,.66,.36)*.30*lamp_night*mix(1.,mix(.4,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real):vec3(0.));ROUGHNESS=mix(rough,.14,wet*(1.-snow));SPECULAR=.2+.35*wet;
 		NORMAL=gbump(normalize(NORMAL),VERTEX,s,gx,gy);
 	}else{
 	// 36–40 对应造型.gd 中的老家材质，复用基础材质的砖缝、釉面和凹凸。

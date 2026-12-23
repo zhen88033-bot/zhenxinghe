@@ -54,6 +54,19 @@ func run() -> void:
 		old.load(Settings.FILE)
 		check(old.get_value("settings", "cap30_version", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
 		m.free()
+	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。两项都还是老默认（关）的打开一次，自己调过的不动
+	for q in [[{}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, true, true], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
+			[{"fps120_version":1, "shadow_version":1, "shadow":false, "ao":false}, false, false]]:
+		var old := ConfigFile.new()
+		for key in q[0]: old.set_value("settings", key, q[0][key])
+		old.save(Settings.FILE)
+		var m := Settings.new()
+		root.add_child(m)
+		check(m.v.shadow == q[1] and m.v.ao == q[2], "阴影默认值 " + str(q))
+		m._flush()
+		old.load(Settings.FILE)
+		check(old.get_value("settings", "shadow_version", 0) == 1 and old.get_value("settings", "shadow") == q[1], "阴影存盘 " + str(q))
+		m.free()
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "shoulder", 888)
 	cfg.set_value("settings", "fov", "bad")
