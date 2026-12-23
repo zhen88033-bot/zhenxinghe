@@ -457,6 +457,8 @@ func _person(info: Dictionary) -> Actor:
 	a.long_hair = info.get("s", "女") == "女"
 	a.hair = Color("1f1a1c") if rng.randf() < 0.7 else Color("6a6460")
 	a.gear = false
+	var tag: int = absi(info.n.hash())
+	a.grown(["小学老师", "大学老师", "公务员"][tag / 7 % 3] if a.long_hair else ["中学老师", "公务员", "事业单位职员"][tag / 7 % 3], a.long_hair, tag, 28 + tag / 5 % 26)
 	room.add_child(a)
 	return a
 

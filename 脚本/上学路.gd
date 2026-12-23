@@ -426,8 +426,10 @@ func _shell(inside: bool) -> void:
 		ride.mesh = Shapes.cabin(COAT) if inside else Street.Models.Vehicle.model("越野").mesh
 		ride.set_instance_shader_parameter("coat", COAT)
 
-func _person(place_at: Vector3, look := {}, k := 1.0) -> Actor:
+func _person(place_at: Vector3, look := {}, k := 1.0, pupil := false) -> Actor:
 	var a := Actor.new()
+	a.modern = pupil
+	a.male = pupil and _crew.size() % 2 == 0
 	a.gear = false
 	a.look = look
 	ride.add_child(a)
@@ -440,15 +442,15 @@ func _sit(a: Actor, x: float, top: float, z: float) -> void:
 	a.sit(0.0)
 
 func _staff() -> void:
-	var driver_seat := _person(Vector3.ZERO)
+	var driver_seat := _person(Vector3.ZERO, Looks.look(0, "公交司机", 1, 3, 45, 31))
 	_sit(driver_seat, -.7, .98, -3.06)
 	driver_seat.reach(0, Vector3(-.17, 1.2, -.48))
 	driver_seat.reach(1, Vector3(.17, 1.2, -.48))
-	var helper := _person(Vector3(-.62, Shapes.FLOOR, -2.05))   # 照管员，站在前门旁边
+	var helper := _person(Vector3(-.62, Shapes.FLOOR, -2.05), Looks.look(1, "社区网格员", 1, 0, 40, 32))   # 照管员，站在前门旁边
 	helper.pose(PI, 0, 0, false, false)
 	_crew = [driver_seat, helper]
 	for q in [[-1, 0], [1, 3], [-1, 4]]:
-		var kid := _person(Vector3.ZERO, {}, .72)
+		var kid := _person(Vector3.ZERO, {}, .72, true)
 		_sit(kid, q[0] * .92, Shapes.FLOOR + Shapes.SEAT, Shapes.ROWS[q[1]])
 		_crew.append(kid)
 

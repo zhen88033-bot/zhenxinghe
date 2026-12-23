@@ -222,7 +222,7 @@ func _gate(root: Node3D, p: Dictionary) -> void:
 	var guard := Actor.new()
 	guard.gear = false
 	guard.coat = Color("27364e")
-	guard.pants = Color("20293a")
+	guard.grown("保安队长",false,hash(p.n),48,false)
 	guard.position = Vector3(half-2.5,0.08,-3.4)
 	guard.rotation.y = PI
 	gate.add_child(guard)

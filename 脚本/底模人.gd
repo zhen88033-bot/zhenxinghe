@@ -9,11 +9,21 @@ const SHINE := preload("res://资源/底模/女生_高光.png")
 const TWINS := preload("res://资源/底模/双马尾.glb")
 const GIRL := preload("res://资源/底模/女生.glb")
 const BOY := preload("res://资源/底模/男生.glb")
+const WOMAN := preload("res://资源/底模/成年女.glb")
+const MAN := preload("res://资源/底模/成年男.glb")
+const WRINKLE := preload("res://资源/底模/皱纹.png")
+const Kin := preload("res://脚本/亲人造型.gd")
+const DROP := .985    # 女的衣服整件压低一点，领口才落在底模的脖子根
 const BOY_SHINE := preload("res://资源/底模/男生_高光.png")
 const BASE_SKIN := Color("f0c09b")  # 底模的肤色当作这个，别的肤色按比例调
 const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
 var SIZE := 1.04      # 男生的底模本来就高，少放大一点
 var boy := false
+var adult := false    # 大人：衣服按职业另做，上身跟着整个转，不一节一节弯
+var look := {}
+var _model: Node3D
+var _carried := []    # [网格, 跟着哪根骨头]
+var _flap: Array[MeshInstance3D] = []  # 蹲下时跟着两条大腿的裙片
 var who: Node3D
 var face: MeshInstance3D
 var bones: Skeleton3D
@@ -32,6 +42,9 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	var skin := Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
 	who = actor
 	boy = actor.male
+	look = actor.look
+	adult = not look.is_empty()
+	if adult: SIZE = 1.0 if look.woman else .95
 	if boy:
 		SIZE = .97
 		_smile["Fcl_BRW_Sorrow"] = .4  # 剑眉压得低，放平一点才不凶
@@ -41,8 +54,9 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	process_priority = 100
 	add_child(_seen)
 	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
-	var model: Node3D = (BOY if boy else TWINS if actor.style == "双马尾" else GIRL).instantiate()
+	var model: Node3D = ((WOMAN if look.woman else MAN) if adult else BOY if boy else TWINS if actor.style == "双马尾" else GIRL).instantiate()
 	add_child(model)
+	_model = model
 	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
 	bones = model.find_children("*","Skeleton3D",true,false)[0]
 	for i in bones.get_bone_count():
@@ -55,7 +69,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 		if m.find_blend_shape_by_name("短发") >= 0: _locks.append(m)
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
-			m.set_surface_override_material(i,_paint(old,hair,skin))
+			m.set_surface_override_material(i,_paint(old,hair,skin,_dye(old.resource_name,m.name)))
 			if "Hair_00" in old.resource_name: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 发丝的影子落在脸上太碎
 	mood({})
 	cut(short)
@@ -71,9 +85,14 @@ func _process(_dt: float) -> void:
 		if (Engine.get_process_frames()+_turn)%gap: return
 	follow()
 
-func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
+## 大人的布料染什么色。透明表示不染
+func _dye(title: String, part: String) -> Color:
+	if not adult or not "CLOTH" in title: return Color.TRANSPARENT
+	return look.trim if "Tie" in title else (look.color if part == "Torso" else look.sleeve) if "Tops" in title else look.shoe_color if "Shoes" in title else look.pants
+
+func _paint(old: BaseMaterial3D, hair: Color, skin: Color, dye := Color.TRANSPARENT) -> ShaderMaterial:
 	var title := old.resource_name
-	var key := [old.get_instance_id(),hair if "HAIR" in title or "Brow" in title else null,skin if "SKIN" in title else null]
+	var key := [old.get_instance_id(),hair if "HAIR" in title or "Brow" in title else null,skin if "SKIN" in title else null,dye,[_age(),look.beard] if adult and "Face_00" in title else null]
 	var kept: WeakRef = _paints.get(key)
 	if kept and kept.get_ref(): return kept.get_ref()
 	var m := ShaderMaterial.new()
@@ -86,7 +105,16 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 	if hair.a > 0 and (part == 1 or "Brow" in title):
 		m.set_shader_parameter("tint",hair)
 		m.set_shader_parameter("recolor",1.0)
-	elif part == 0: m.set_shader_parameter("tint",skin)
+	elif part == 0:
+		m.set_shader_parameter("tint",skin)
+		if adult and "Face_00" in title:
+			m.set_shader_parameter("wrinkle",WRINKLE)
+			m.set_shader_parameter("old",_age())
+			m.set_shader_parameter("beard",look.hair.lightened(.06))
+			m.set_shader_parameter("whisker",{"胡茬":Vector2(.75,0),"八字胡":Vector2(.35,.9),"山羊胡":Vector2(.2,.95)}.get(look.beard,Vector2.ZERO))
+	elif dye.a > 0:
+		m.set_shader_parameter("tint",dye)
+		m.set_shader_parameter("recolor",2.0 if "Shoes" in title else 1.0)
 	if part in [0,1,5]:
 		var line := ShaderMaterial.new()
 		line.shader = EDGE
@@ -105,6 +133,49 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 	if _paints.size() > 256: _paints.clear()
 	_paints[key] = weakref(m)
 	return m
+
+## 三十出头还看不出，六十以后皱纹就深了
+func _age() -> float: return snappedf(smoothstep(38,68,look.age),.1) if adult else 0.0
+
+## 大人的行头：m 是 旅人.gd 的 _tailor() 做好的
+func dress(m: Dictionary) -> void:
+	var other: bool = look.style in ["长直发","麻花辫","马尾","大波浪","碎发"]
+	var none: bool = look.style in ["寸头","秃顶"]
+	var own := Kin.ready_made(look)
+	var wide := {"Torso":own,"Tie":own and "领带" in look.gear,"Cuff":look.sleeves == "长","BareArm":look.sleeves != "长","Bottom":look.legs != "裙",
+		"Hair":not other and not none,"OtherHair":other,"CapTop":look.style != "秃顶"}
+	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		if wide.has(String(part.name)): part.visible = wide[String(part.name)]
+		var tuck := part.find_blend_shape_by_name("收肩")
+		if tuck >= 0: part.set_blend_shape_value(tuck,0.0 if own else 1.0)
+	cut(.25 if other else {"波波头":0.0,"短发":1.0,"卷发":.7}.get(look.style,.9))
+	var hat: MeshInstance3D = who.hair_and_hat
+	hat.layers = 1
+	hat.reparent(self,false)
+	_carried.append([hat,"C_Head",1.0])
+	var drop := DROP if look.woman else 1.0
+	_carried.append([_hang(m.garment),"C_UpperChest",drop])
+	if look.legs == "裙":
+		_carried.append([_hang(m.skirt),"C_UpperChest",drop])
+		for i in 2: _flap.append(_hang(m.split))
+	_last = []
+	follow()
+
+func _hang(shape: Mesh) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = shape
+	add_child(part)
+	return part
+
+func _carry() -> void:
+	var back := _model.transform.affine_inverse()
+	for c in _carried: c[0].transform = _model.transform*(_now[c[1]]*(_rest[c[1]] as Transform3D).affine_inverse())*back*Transform3D(Basis.from_scale(Vector3(1,c[2],1)),Vector3.ZERO)
+	if not _flap: return
+	var bent: bool = not who.skirts[0].visible
+	_carried[2][0].visible = not bent
+	for i in 2:
+		_flap[i].visible = bent
+		_flap[i].transform = _model.transform*(_now[["L_UpperLeg","R_UpperLeg"][i]] as Transform3D)*Transform3D(TURN,Vector3.ZERO)
 
 ## 头发剪多短：0 是底模的长发，1 齐肩
 func cut(short: float) -> void:
@@ -163,13 +234,13 @@ func follow() -> void:
 	var thigh: Transform3D = _rest["L_UpperLeg"]
 	var lift := maxf(0,thigh.origin.y*SIZE-who.HIP.y)*stand
 	var base: Vector3 = _at(Vector3(0,hip_y+lift,0))-Vector3(0,thigh.origin.y,0)
-	_put("C_Hips","",Basis.IDENTITY.slerp(trunk,.25),(_rest["C_Hips"] as Transform3D).origin+base)
-	_put("C_Spine","C_Hips",Basis.IDENTITY.slerp(trunk,.55))
-	_put("C_Chest","C_Spine",Basis.IDENTITY.slerp(trunk,.85))
+	_put("C_Hips","",Basis.IDENTITY.slerp(trunk,1.0 if adult else .25),(_rest["C_Hips"] as Transform3D).origin+base)
+	_put("C_Spine","C_Hips",trunk if adult else Basis.IDENTITY.slerp(trunk,.55))
+	_put("C_Chest","C_Spine",trunk if adult else Basis.IDENTITY.slerp(trunk,.85))
 	_put("C_UpperChest","C_Chest",trunk)
 	var head := _spin(who.body.basis*who.head.basis)
 	_put("C_Neck","C_UpperChest",trunk.slerp(head,.4))
-	_put("C_Head","C_Neck",head,null,(1.2 if boy else HEAD)*lerpf(1.24,1.0,smoothstep(.68,.95,who.scale.y)))  # 个子小的孩子头显得大
+	_put("C_Head","C_Neck",head,null,1.10 if adult else (1.2 if boy else HEAD)*lerpf(1.24,1.0,smoothstep(.68,.95,who.scale.y)))  # 个子小的孩子头显得大
 	for i in 2:
 		var side := 1 if i == 0 else -1  # 骨架坐标里，i 为 0 的那只在 +X
 		var s := "L_" if i == 0 else "R_"
@@ -211,6 +282,7 @@ func follow() -> void:
 		_put(s+"UpperArm",s+"Shoulder",_aim(side,arm,q[0],trunk),arm)
 		_put(s+"LowerArm",s+"UpperArm",_aim(side,q[0],q[1],trunk),q[0])
 		_put(s+"Hand",s+"LowerArm",_aim(side,q[0],q[1],trunk),q[1])
+	_carry()
 	var shut := 1-smoothstep(.0045,.030,who.eyes[0].scale.y)
 	face.set_blend_shape_value(face.find_blend_shape_by_name("Fcl_EYE_Close"),shut)
 
