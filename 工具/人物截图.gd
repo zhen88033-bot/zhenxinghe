@@ -8,7 +8,9 @@ const Models := preload("res://脚本/街景造型.gd")
 const Looks := preload("res://脚本/父母造型.gd")
 const Baby := preload("res://脚本/小宝宝.gd")
 var out := "res://.godot/人物截图/%s/"
+const NewHead := preload("res://脚本/人物头.gd")
 var cam := Camera3D.new()
+var swap := false  # 第三个参数写「新头」：女同学换上底模拆的头
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST","1")
@@ -24,8 +26,9 @@ func run() -> void:
 	out = out % (args[0] if args else "现在")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	var what: String = args[1] if args.size() > 1 else "影棚"
+	swap = args.size() > 2 and args[2] == "新头"
 	if what in ["院子","街上"]: await world(what)
-	else: await studio(what == "五官")
+	else: await studio(what)
 	quit()
 
 func traveller(parent: Node3D, at: Vector3, yaw: float, setup := {}) -> Node3D:
@@ -56,9 +59,45 @@ func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
 		made.append(traveller(parent,place.call(made.size()),yaw,{"look":Looks.look(q[0],q[1],q[2],q[3],32,11)}))
 	for q in [["963936",true,"上班族",3],["5c736d",false,"大学生",1],["d8d8ce",true,"退休居民",2]]:
 		made.append(passer(parent,place.call(made.size()),yaw,q[0],q[1],q[2],q[3]))
+	if swap: put_head(made[2])
 	return made
 
-func studio(quick := false) -> void:
+## 把一个旅人的头换成底模拆出来的
+func put_head(a: Node3D, hair := Color.TRANSPARENT) -> Node3D:
+	for c in a.head.get_children(): c.hide()
+	var h := NewHead.new()
+	a.head.add_child(h)
+	h.build("res://资源/人物头/女生.glb",hair)
+	h.mood({"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6})
+	return h
+
+## 新旧两颗头同一个人并排，再来几个表情和发色
+func compare(stage: Node3D) -> void:
+	var kid := {"gear":false,"coat":Color("2d5b9a"),"hair":Color("4a3029"),"long_hair":true,"skin_tone":Color("f0c09b")}
+	var pair := [traveller(stage,Vector3(.3,0,0),0,kid),traveller(stage,Vector3(-.3,0,0),0,kid)]
+	put_head(pair[1])
+	for view in [["正",0.0],["斜",.55],["侧",PI/2],["背",PI-.4]]:
+		for a in pair: a.rotation.y = view[1]
+		cam.size = .72
+		cam.position = Vector3(0,1.5,-9)
+		cam.look_at(Vector3(0,1.5,0))
+		await shot("新旧"+view[0])
+	for a in pair: a.rotation.y = .3
+	cam.size = 1.95
+	cam.position = Vector3(0,.92,-9)
+	cam.look_at(Vector3(0,.92,0))
+	await shot("新旧全身")
+	for a in pair: a.free()
+	var moods := [{},{"Fcl_MTH_Fun":1.0,"Fcl_BRW_Fun":1.0},{"Fcl_EYE_Joy":1.0,"Fcl_MTH_Joy":1.0},{"Fcl_EYE_Close":1.0}]
+	for i in 4:
+		var a := traveller(stage,Vector3((1.5-i)*.5,0,0),.15,kid)
+		put_head(a,[Color.TRANSPARENT,Color("2b2326"),Color("9a6a48"),Color("3a3f5c")][i]).mood(moods[i])
+	cam.size = .98
+	cam.position = Vector3(0,1.48,-9)
+	cam.look_at(Vector3(0,1.48,0))
+	await shot("新头表情")
+
+func studio(what: String) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("cfdfeb")
@@ -75,7 +114,10 @@ func studio(quick := false) -> void:
 	light.shadow_enabled = true
 	var stage := Node3D.new()
 	root.add_child(stage)
-	if quick:
+	if what == "新头":
+		await compare(stage)
+		return
+	if what == "五官":
 		var show := Node3D.new()
 		stage.add_child(show)
 		await faces(show)
