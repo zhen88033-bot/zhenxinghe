@@ -14,11 +14,12 @@ static func free_mouse() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240]
+const DESKTOP_DEFAULTS := {"cap":6, "vsync":false, "msaa":0, "fxaa":true, "shadow":false, "volume_fog":false, "ao":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
 	"Thunder":"thunder", "Street":"street", "Announcements":"speech", "Metro":"metro", "Actions":"actions"}
-const DESKTOP_ONLY := ["fullscreen", "vsync", "taa", "ao", "ao_strength", "volume_fog", "volume_density",
+const DESKTOP_ONLY := ["fullscreen", "vsync", "taa", "taa_sharp", "ao", "ao_strength", "volume_fog", "volume_density",
 	"ssil", "ssr", "window_size", "borderless", "always_top", "pause_background", "background_mute", "mouse_use", "wheel_reverse", "map_scroll", "auto_run"]
 ## 人生里锁成默认值的项：速度、需求、车损、时间和天气都关系到平衡。自由探索照旧能调
 const LIFE_LOCKED := ["walk", "run", "jump", "fly", "boost", "hunger", "thirst", "energy", "hygiene", "mood",
@@ -53,6 +54,7 @@ const PAGES := {
 		"deband": ["减少色带", false],
 		"sharp_bias": ["纹理 Mipmap 偏移", 0, -1, 1, 0.1, ""],
 		"taa": ["时间抗锯齿 TAA", false],
+		"taa_sharp": ["TAA 锐化（开 TAA 时有效）", 100, 0, 200, 10, "%"],
 	},
 	"光影": {
 		"lamp": ["村灯亮度", 100, 0, 200, 5, "%"],
@@ -228,6 +230,7 @@ var life_lock := false
 var panel := ColorRect.new()
 var stats := Label.new()
 var dot := Panel.new()
+var _sharpen := CanvasLayer.new()  ## TAA 后面的锐化，垫在所有界面下面
 var player: Player
 var day: DayNight
 var _rows := {}
@@ -257,6 +260,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var cfg := ConfigFile.new()
 	if not OS.has_environment("DREAM_BENCHMARK"): cfg.load(FILE)
+	# 旧版整页保存，连默认值也会覆盖新版。只在首次升级时应用桌面性能配置。
+	if not mobile() and not cfg.has_section_key("settings", "fps120_version"):
+		for key in DESKTOP_DEFAULTS:
+			cfg.set_value("settings", key, DESKTOP_DEFAULTS[key])
 	# 旧版会把整页默认值一起写入配置，只迁移原来的默认组合。
 	if not cfg.has_section_key("settings", "arrival_version") and cfg.get_value("settings", "start", 0) == 0 and cfg.get_value("settings", "arrival", 1290) == 1290:
 		cfg.set_value("settings", "start", 5)
@@ -268,7 +275,7 @@ func _ready() -> void:
 	for page in PAGES.values():
 		for key in page:
 			var spec: Array = page[key]
-			_defaults[key] = MOBILE_DEFAULTS.get(key, spec[1]) if mobile() else spec[1]
+			_defaults[key] = (MOBILE_DEFAULTS if mobile() else DESKTOP_DEFAULTS).get(key, spec[1])
 			var value = _defaults[key] if key in SESSION or (mobile() and key in DESKTOP_ONLY) else cfg.get_value("settings", key, _defaults[key])
 			if spec.size() == 2:
 				v[key] = value if value is bool else _defaults[key]
@@ -280,6 +287,15 @@ func _ready() -> void:
 	add_child(_save)
 	_save.one_shot = true
 	_save.timeout.connect(_flush)
+	var sharp := ColorRect.new()
+	sharp.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sharp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sharp.material = ShaderMaterial.new()
+	sharp.material.shader = preload("res://着色器/锐化.gdshader")
+	_sharpen.layer = -100
+	_sharpen.hide()
+	_sharpen.add_child(sharp)
+	add_child(_sharpen)
 	_build()
 	if OS.has_environment("DREAM_BENCHMARK"):
 		hide()
@@ -352,6 +368,8 @@ func _apply_display(resize := false, window := true) -> void:
 	w.msaa_3d = v.msaa
 	w.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if v.fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	w.use_taa = v.taa and not mobile()
+	_sharpen.visible = w.use_taa and v.taa_sharp > 0
+	(_sharpen.get_child(0) as ColorRect).material.set_shader_parameter("amount", v.taa_sharp * 0.02)
 	w.mesh_lod_threshold = v.lod
 	w.use_debanding = v.deband
 	w.texture_mipmap_bias = v.sharp_bias
@@ -530,6 +548,7 @@ func _flush() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "arrival_version", 2)
 	cfg.set_value("settings", "light_version", 1)
+	if not mobile(): cfg.set_value("settings", "fps120_version", 1)
 	for key in v:
 		if key not in SESSION: cfg.set_value("settings", key, v[key])
 	if cfg.save(FILE) != OK:

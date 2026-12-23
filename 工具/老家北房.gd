@@ -94,6 +94,7 @@ func _shell() -> void:
 		s.decal(Vector3(x+0.5,2.61,-7.841),0.92,0.21,S.AT.couplet_top)
 	for x in [4.44,8.46,12.43]:
 		s.decal(Vector3(x,1.74,-7.841),0.23,1.73,S.AT.couplet_r if x>6 else S.AT.couplet_l)
+	_facade()
 	for i in 90:
 		var x := i*0.2
 		_rod(Vector3(x,3.07,-7.32),Vector3(x,3.18,-7.78),0.067,Color("d4953a"))
@@ -178,13 +179,7 @@ func _kitchen() -> void:
 	s.at(7.91,0,-12.84,-PI/2)
 	s.at(-5.48,0,13.355)
 	s.solid_box(4.58,0.18,-13.8,6.38,0.99,-12.91,S.WALL_TILE,WHITE)
-	for x in [5.04,5.9]:
-		s.box(x-0.15,0.32,-12.91,x+0.15,0.67,-12.88,S.METAL,IRON)
-		var p := Vector3(x,1,-13.35)
-		s.lathe(p,[[0.27,0],[0.37,0.07],[0.36,0.09],[0.1,0.17],[0,0.17]],28,S.CHROME,S.C.steel)
-		_rod(p+Vector3.UP*0.17,p+Vector3.UP*0.22,0.049,IRON)
-	s.box(5.13,1.64,-13.84,5.91,1.77,-13.36,S.METAL,S.C.steel)
-	s.path([Vector3(5.52,1.77,-13.6),Vector3(5.52,1.97,-13.6),Vector3(5.32,2.13,-13.6),Vector3(5.14,2.22,-13.6),Vector3(5.14,2.86,-13.6)],0.085,12,S.METAL,S.C.steel)
+	_stove()
 	s.pop()
 	s.pop()
 	# 北墙切菜台，靠门留出侧窗
@@ -204,6 +199,13 @@ func _kitchen() -> void:
 	for i in 2:
 		var z := -10.15+i*0.91
 		s.solid_box(7.75,0.18,z,8.34,1.01,z+0.9,S.WOOD,GOLD)
+		for j in 2:
+			var d := z+j*0.44
+			s.box(7.722,0.23,d+0.018,7.75,0.793,d+0.43,S.PLANK,WOOD)
+			s.box(7.721,0.81,d+0.018,7.75,0.993,d+0.43,S.WOOD,WOOD)
+			for y in [0.71,0.91]:
+				_rod(Vector3(7.698,y,d+0.15),Vector3(7.698,y,d+0.3),0.012,IRON)
+		_bottles(7.99,1.06,z+0.11,2)
 		s.box(7.71,1.01,z,8.37,1.06,z+0.9,S.WOOD,WOOD)
 		_pot(Vector3(8,1.06,z+0.45),0.23,0.16,WHITE)
 	s.solid_box(4.54,0.18,-9.96,5.13,1,-8.49,S.WOOD,WHITE)
@@ -364,6 +366,7 @@ func _logs(x: float,z: float,rows: int) -> void:
 	s.col(x-0.1,0,z,x+1.33,rows*0.18,z+1.02)
 
 func _yard() -> void:
+	_courtyard()
 	s.box(5.74,0,-6.75,8.2,0.029,-5.3,S.PAVE,Color("8c5a48"))
 	_logs(1.3,-6.65,6)
 	_logs(2.86,-6.67,4)
@@ -533,3 +536,100 @@ func _pantry() -> void:
 	s.pop()
 	s.pop()
 	_part("后洞洞")
+
+# 53350：灶台坐标沿用双锅灶的局部变换，背墙在 z=-13.825。
+func _stove() -> void:
+	var soot := Color("342e29")
+	s.box(4.59,0.99,-13.814,6.37,2.84,-13.793,S.WALL_TILE,WHITE)
+	s.box(4.58,0.99,-13.81,6.38,1.013,-12.905,S.WALL_TILE,Color("e4d9c4"))
+	s.decal(Vector3(5.5,1.32,-13.786),0.83,0.49,S.AT.picture)
+	for x in [5.04,5.9]:
+		s.box(x-0.118,0.48,-12.91,x+0.118,0.693,-12.873,S.METAL,soot)
+		s.box(x-0.092,0.504,-12.874,x+0.092,0.665,-12.85,S.METAL,FRAME)
+		_rod(Vector3(x-0.056,0.58,-12.843),Vector3(x+0.08,0.59,-12.843),0.014,IRON)
+		s.box(x-0.13,0.195,-12.91,x+0.13,0.41,-12.889,S.PAINT,WHITE)
+		var p := Vector3(x,1.013,-13.35)
+		s.lathe(p,[[0.29,0],[0.354,0.038],[0.369,0.066],[0.342,0.071]],32,S.METAL,soot)
+		s.lathe(p,[[0.35,0.07],[0.35,0.083],[0.31,0.092],[0.29,0.119],[0.21,0.146],[0.1,0.164],[0,0.164]],32,S.CHROME,S.C.steel)
+		_rod(p+Vector3.UP*0.16,p+Vector3.UP*0.2,0.019,IRON)
+		_rod(p+Vector3.UP*0.2,p+Vector3.UP*0.222,0.045,soot)
+	s.box(5.31,0.41,-12.91,5.65,0.732,-12.883,S.METAL,soot)
+	s.box(5.34,0.43,-12.882,5.62,0.698,-12.872,S.PLAIN,Color("151311"))
+	s.box(5.58,0.54,-12.87,5.615,0.676,-12.852,S.METAL,GOLD)
+	_pot(Vector3(5.47,1.014,-13.12),0.078,0.048,WHITE)
+	_pot(Vector3(5.47,1.014,-13.57),0.101,0.138,FRAME)
+	s.box(5.13,1.64,-13.79,5.91,1.77,-13.36,S.METAL,S.C.steel)
+	s.box(5.09,1.753,-13.79,5.95,1.78,-13.33,S.CHROME,S.C.steel)
+	for i in 4:
+		var x := 5.71+i*0.042
+		_rod(Vector3(x,1.71,-13.36),Vector3(x,1.71,-13.35),0.012,RED if i==3 else IRON)
+	# 软管两头分别接风罩和墙孔，沿曲线做环形压纹。
+	var a := Vector3(5.52,1.77,-13.61)
+	var b := Vector3(5.07,2.66,-13.81)
+	var last := a
+	for i in range(1,65):
+		var p := a.bezier_interpolate(Vector3(5.52,2.09,-13.46),Vector3(5.06,1.87,-13.46),b,i/64.0)
+		s.tube(last,p,0.089,0.089,16,S.CHROME,S.C.steel)
+		if i%2==0: s.tube(last,p,0.094,0.094,16,S.METAL,Color("87847e"))
+		last = p
+	s.box(6.08,1.98,-13.794,6.17,2.1,-13.767,S.PAINT,WHITE)
+	s.path([Vector3(6.125,2.04,-13.76),Vector3(6.118,1.58,-13.74),Vector3(6.07,1.54,-13.71),Vector3(5.89,1.69,-13.56)],0.006,6,S.METAL,IRON)
+
+# 53266、53268：小方砖墙裙、压边、檐下的线缆和通风孔。
+func _facade() -> void:
+	for span in [[0.01,5.94],[7.06,12.79],[13.91,17.99]]:
+		var a: float = span[0]
+		var b: float = span[1]
+		s.box(a,0.15,-7.849,b,0.85,-7.834,S.CERAMIC,Color("ccc1a9"))
+		for i in int((b-a)/0.117):
+			var x := a+i*0.117
+			s.box(x,0.15,-7.834,x+0.006,0.85,-7.831,S.CONCRETE,FRAME)
+		for i in 6:
+			var y := 0.16+i*0.116
+			s.box(a,y,-7.834,b,y+0.006,-7.829,S.CONCRETE,FRAME)
+		s.box(a,0.83,-7.846,b,0.877,-7.796,S.CERAMIC,FRAME)
+		s.box(a,0.15,-7.845,b,0.24,-7.81,S.CONCRETE,Color("706759"))
+	for x in [1.02,5.48,8.02,11.68,16.81]:
+		s.box(x,0.49,-7.831,x+0.14,0.59,-7.811,S.METAL,IRON)
+		for j in 3:
+			s.box(x,0.49+j*0.035,-7.812,x+0.14,0.5+j*0.035,-7.8,S.METAL,FRAME)
+	s.box(-0.1,2.907,-7.77,18.1,2.99,-7.39,S.WOOD,Color("754329"))
+	for i in 45:
+		var x := i*0.4
+		s.box(x,2.848,-7.86,x+0.078,2.91,-7.36,S.WOOD,GOLD)
+	for i in 6:
+		var x := 3.0*i
+		s.path([Vector3(x,2.87,-7.8),Vector3(x+1.5,2.765,-7.78),Vector3(x+3,2.87,-7.8)],0.012,6,S.METAL,IRON)
+
+func _courtyard() -> void:
+	# 旧砖场分段收边，在井盖附近留出泥地，沿用原有红砖通道。
+	for i in 45:
+		var z := -6.74+i*0.28
+		var edge := 8.9 if z>2.55 and z<4.05 else 10.57
+		var x := 0.18+s.rnd(0,0.21)
+		s.box(x,0,z,edge-s.rnd(0,0.28),0.016,z+0.279,S.PAVE,s.vary(Color("978b77"),0.044))
+	# 西墙下堆的细柴和扔在地上的劈柴。
+	for i in 68:
+		var a := Vector3(s.rnd(0.24,1.53),0.043,s.rnd(-5.46,-3.73))
+		var b := Vector3(s.rnd(0.21,0.56),s.rnd(0.54,1.19),s.rnd(-5.38,-4.5))
+		var mid := a.lerp(b,0.55)+Vector3(s.rnd(-0.11,0.11),0.065,0)
+		s.path([a,mid,b],s.rnd(0.014,0.041),6,S.WOOD,s.vary(FRAME,0.31))
+		s.tube(mid,mid+Vector3(0.18,0.25,0.12),0.017,0.006,5,S.WOOD,WOOD)
+	s.col(0.2,0,-5.44,1.18,0.76,-4.14)
+	for i in 13:
+		var p := Vector3(s.rnd(1.63,3.69),0.073,s.rnd(-5.37,-4.65))
+		s.tube(p,p+Vector3(s.rnd(-0.23,0.24),0,s.rnd(0.18,0.39)),0.055,0.05,6,S.WOOD,FRAME,true,S.WOOD,GOLD)
+	# 棚下加斜撑、横档、扎口袋，棚前靠着雪铲。
+	for x in [14.94,17.65]:
+		_rod(Vector3(x,2.188,-5.37),Vector3(x,2.417,-7.38),0.033,FRAME)
+		_rod(Vector3(x,1.72,-5.37),Vector3(x,2.257,-5.96),0.023,FRAME)
+	_rod(Vector3(14.86,2.18,-5.37),Vector3(17.77,2.18,-5.37),0.039,FRAME)
+	for i in 5:
+		var p := Vector3(15.28+i*0.51,0.9,-7.05)
+		s.lathe(p,[[0.119,0],[0.046,0.085],[0.094,0.153],[0,0.146]],9,S.CLOTH,GOLD if i%2 else WHITE)
+		_rod(p+Vector3.UP*0.071,p+Vector3.UP*0.093,0.059,RED)
+	s.box(14.74,0.018,-5.22,15.13,0.354,-5.173,S.PAINT,Color("cccbc0"))
+	_rod(Vector3(14.93,0.21,-5.22),Vector3(14.93,1.58,-5.333),0.022,WOOD)
+	for i in 4:
+		var x := 14.795+i*0.087
+		_rod(Vector3(x,0.061,-5.17),Vector3(x,0.325,-5.17),0.009,WHITE)

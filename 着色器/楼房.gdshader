@@ -136,7 +136,7 @@ void fragment(){
 	if(v_part==4){a=mix(vec3(.42,.44,.45),vec3(.10,.17,.30),step(.5,seed));a=dwear(a,v_w,v_wn,1.,dr);
 	}else if(v_part==7){a=vec3(.30,.31,.32);em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H+13.,y);
 	}else if(abs(v_n.y)>.4){  // 屋顶：防水卷材一幅一幅，有补丁和积水印
-		if(k==3)a*=.78+.2*step(.5,fract(v_p.x/.4))*clamp(1.-fwidth(v_p.x)*3.,0.,1.);
+		if(k==3)a*=.78+.2*dstripe(v_p.x/.4,.5,fwidth(v_p.x)/.4);
 		else{a=k==4?v_c:mix(vec3(.17,.165,.155),v_c,.25);
 			vec2 t=dtiles(v_w.xz+seed*50.,vec2(1.,8.),.05,fwidth(v_w.x));a*=mix(.86,1.,t.x)*(.92+.16*t.y);}
 		a=dwear(a,v_w,v_wn,1.,dr);
@@ -144,7 +144,7 @@ void fragment(){
 		a=mix(a,vec3(.65,.72,.81),climate.w*.92);
 	}else if(k==5||y>H*1.001){a*=v_part==1?1.:.9;  // 桥墩、楼顶的机房
 		a=dwear(a,v_w,v_wn,1.,dr);
-		if(k==1&&v_part==3)a*=mix(.62+.38*step(.35,fract(y/.32)),.87,clamp(fwidth(y)*5.-.4,0.,1.));  // 设备层的百叶
+		if(k==1&&v_part==3)a*=.62+.38*dstripe(y/.32,.35,fwidth(y)/.32);  // 设备层的百叶
 		if(v_part==0&&y>H*1.02&&H>88.&&k<2)em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H*1.04,y);  // 高楼顶上的红灯
 	}else{
 		float top=floor(H/fh+.01);
@@ -177,7 +177,7 @@ void fragment(){
 			wall*=1.-.22*bar(fract(y/(fh*3.)),0.,.03/fh,fwidth(y)/(fh*3.))*(1.-far);
 			wall=mix(wall,stone,step(y,fh*3.));}
 		else if(k==6){vec2 t=dtiles(vec2(u,y),vec2(1.2,.6),.012,fwidth(u));wall*=mix(.80,1.,t.x)*(.93+.12*t.y);}
-		else if(k==4)wall*=.86+.14*mix(step(.5,fract(u/.9)),.5,clamp(fwidth(u)*2.-.2,0.,1.));
+		else if(k==4)wall*=.86+.14*dstripe(u/.9,.5,fwidth(u)/.9);
 		wall*=1.-.10*(1.-far)*bar(q.y,-.02,.05,fw.y);  // 楼层线
 		wall=dwear(wall,v_w,v_wn,k==1?.4:1.,dr);
 		// 凹凸：砖缝、石板的倒角，每块贴得都有一点歪，涂料是细颗粒。远了 gtile 自己淡掉
@@ -207,7 +207,7 @@ void fragment(){
 		if(k==7&&id.y>.5&&id.y<top){  // 楼上是金属板，中庭一条玻璃幕墙，两边挂大幅广告
 			vec2 t=dtiles(vec2(u,y),vec2(2.,1.3),.02,fwidth(u));wall=v_c*mix(.78,1.05,t.x)*(.94+.1*t.y);
 			float mid=step(abs(u-W*.5),W*.13);
-			vec2 gm=abs(fract(vec2(u/1.6,y/1.3))-.5);float mull=step(.46,max(gm.x,gm.y))*(1.-clamp(fwidth(u)*2.-.4,0.,1.));
+			float mull=(1.-dstripe(u/1.6+.04,.08,fwidth(u)/1.6)*dstripe(y/1.3+.04,.08,fwidth(y)/1.3))*(1.-clamp(fwidth(u)*2.-.4,0.,1.));
 			// 中庭：玻璃后面是一层层的回廊
 			vec3 at=vec3(.045,.065,.080);
 			if(near>0.&&mid>.5){vec4 ro=room(vec2(u-W*.37,mod(y,fh)),view,vec3(W*.26,fh,11.),2,seed,fwidth(u));at=mix(at,ro.rgb*.42,near);em+=ro.rgb*near*(1.-mull)*(.10+.35*lamp_night)+vec3(1.,.9,.75)*ro.w*near*(1.-mull)*.5;}
@@ -227,7 +227,7 @@ void fragment(){
 			adc+=vec3(.30,.25,.16)*exp(-dot(ac-vec2(sw*.62,(H-fh*2.2)*.66),ac-vec2(sw*.62,(H-fh*2.2)*.66))/(sw*sw*.05));
 			wall=mix(wall,adc,ad);
 			float fin=in_x*in_y*step(.5,mod(pid,2.));
-			wall=mix(wall,vec3(.30,.19,.11)*mix(.45+.75*step(.5,fract(u/.6)),.82,clamp(fwidth(u)*4.-.4,0.,1.)),fin);
+			wall=mix(wall,vec3(.30,.19,.11)*(.45+.75*dstripe(u/.6,.5,fwidth(u)/.6)),fin);
 			em+=(adc*ad*1.4+vec3(1.,.8,.5)*mid*mix(.35,.05,near)+vec3(1.,.62,.30)*fin*.10*(1.-fract(y/fh)))*lamp_night*step(.25,city_lights);}
 		if(k==7&&id.y<.5){float band=bar(q.y,.82,.97,fw.y);wall=mix(wall,vec3(.10,.10,.11),band);em+=vec3(1.,.72,.38)*bar(q.y,.80,.83,fw.y)*2.*lamp_night;}
 		float r=h21(id+vec2(face*37.+seed*911.,seed*531.));
@@ -238,7 +238,7 @@ void fragment(){
 			float spandrel=1.-bar(q.y,.24,.985,fw.y);
 			if(near>0.){vec4 ro=room(vec2(mod(id.x,3.)*cw+q.x*cw,q.y*fh),view,vec3(cw*3.,fh,8.),1,h21(vec2(floor(id.x/3.),id.y)+seed*31.),fwidth(u));
 				glass=mix(glass,ro.rgb*.20*(.7+v_c),near);em+=vec3(.9,.95,1.)*ro.w*near*.10*(1.-spandrel);inside=mix(vec3(.75),ro.rgb*1.3+ro.w*.8,near);}
-			float bl=h21(id+vec2(seed*77.,face));glass=mix(glass,vec3(.27,.27,.25)*(.85+.15*step(.5,fract(y/.05))*near),step(.62,bl)*step(1.-(bl-.62)*1.6,q.y)*.55*(1.-far));
+			float bl=h21(id+vec2(seed*77.,face));glass=mix(glass,vec3(.27,.27,.25)*(.85+.15*dstripe(y/.05,.5,fwidth(y)/.05)*near),step(.62,bl)*step(1.-(bl-.62)*1.6,q.y)*.55*(1.-far));
 			glass=mix(glass,v_c*.30,spandrel*.85);inside*=1.-spandrel*.8;}
 		if(k!=1){float cur=fract(r*53.1),cl=fract(r*17.3);
 			vec3 cc=cl<.3?vec3(.36,.30,.22):cl<.55?vec3(.30,.33,.36):cl<.75?vec3(.32,.20,.17):vec3(.26,.30,.24);
@@ -274,7 +274,7 @@ void fragment(){
 		if(k==2){  // 门头招牌
 			float s=bar(q.y,.70,.95,fw.y)*step(y,fh),c=h21(vec2(floor(u/W*nb),seed*77.+face));
 			vec3 sc=c<.2?vec3(.46,.045,.03):c<.34?vec3(.035,.10,.28):c<.48?vec3(.04,.19,.10):c<.6?vec3(.42,.20,.035):c<.72?vec3(.055,.05,.05):c<.86?vec3(.22,.115,.06):vec3(.05,.20,.24);
-			sc*=.86+.14*mix(step(.03,fract(u/1.05)),1.,clamp(fwidth(u)*4.-.3,0.,1.));  // 招牌是一块块铝塑板拼的
+			sc*=.86+.14*dstripe(u/1.05,.03,fwidth(u)/1.05);  // 招牌是一块块铝塑板拼的
 			float hour=weather_sky.w;
 			// 沿街内景.business，背面 id.x 从铺面相反的一端数
 			float shift=float((int(floor(seed*65536.))*73+int(id.x)*397)%1009)/1009.;

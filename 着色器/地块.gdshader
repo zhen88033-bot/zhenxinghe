@@ -16,7 +16,7 @@ void fragment(){
 	if(kind==0||kind==6||kind==7){
 		hard=0.;
 		vec3 dry=vec3(.17,.135,.06);
-		if(kind==6){a*=.86+.22*step(.5,fract(UV.x/10.));ggrass(UV,f,.0,vec3(.02),a,g);
+		if(kind==6){a*=.86+.22*dstripe(UV.x/10.,.5,f/10.);ggrass(UV,f,.0,vec3(.02),a,g);
 		}else if(kind==0){
 			// 踩秃的地方露土（草坪.gdshader 用同一个式子决定哪里不长草），周围的草发黄
 			float thin=smoothstep(.50,.72,n.x*.6+m.y*.4),bare=smoothstep(.70,.86,dsm(p*.009+.3).x*.62+n.y*.38);

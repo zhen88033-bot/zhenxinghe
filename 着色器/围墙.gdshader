@@ -30,7 +30,7 @@ void fragment(){
 			metal=.5;
 		}else{vec2 t=drun(vec2(x,y),vec2(.24,.075),.01,f);brick=true;a*=mix(.62,1.,t.x)*(.80+.34*t.y);if(y>H-.09||y>.49&&!post)a=v_c*1.25;}
 	}else if(k==0){vec2 t=drun(vec2(x,y),vec2(.24,.075),.01,f);brick=true;a*=mix(.62,1.,t.x)*(.78+.38*t.y);if(y>H-.12)a=vec3(.30,.29,.27);}
-	else a*=.8+.2*step(.5,fract(x/.4))*clamp(1.-f*3.,0.,1.);
+	else a*=.8+.2*dstripe(x/.4,.5,f/.4);
 	if(!top){vec4 s=texture(detail_noise,p*1.3);
 		if(brick&&!end)slope=gtile(p,vec2(.24,.075),.01,f,true).zw*1.4;
 		slope+=(s.xz-.5)*.22*dfade(f,.04)*(1.-metal*2.);
