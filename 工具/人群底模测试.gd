@@ -44,5 +44,20 @@ func run() -> void:
 		view._process(0)
 		verify(view.actor)
 	if stage.find_children("*","Skeleton3D",true,false).size() != 7: errors += 1
+	# 定格时人摆在原点，离镜头再远也得是完整的人
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.position = Vector3(5000,0,5000)
+	cam.make_current()
+	var still := preload("res://脚本/定格.gd").new()
+	root.add_child(still)
+	var frozen: Mesh
+	for i in 60:
+		frozen = still.mesh(["坐"],preload("res://脚本/公交.gd")._alive.bind(outfit,"坐"))
+		if frozen: break
+		await process_frame
+	if not frozen or frozen.get_surface_count() < 10:
+		errors += 1
+		print("定格的乘客不完整 ",frozen.get_surface_count() if frozen else -1)
 	print("人群底模测试失败数 ",errors)
 	quit(int(errors>0))

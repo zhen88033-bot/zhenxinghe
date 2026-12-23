@@ -10,10 +10,13 @@ const Stops := preload("res://脚本/公交站台.gd")
 const Junctions := preload("res://脚本/路口.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const FONT := preload("res://资源/字体.tres")
+const Still := preload("res://脚本/定格.gd")
 const HALF := 5.6
 const CELL := 250.0
 const NEAR := 250.0     # 这么近变成真车
 const FAR := 285.0
+const CROWD := 80.0     # 乘客七十五米外就不画了，再远整车人都从场景里摘下来，免得白跟着车动
+const ALIVE := 10.0     # 这么近的车里坐着会动的真人，再远用定格的，见 定格.gd
 const MOST := 18
 const DWELL := 14.0
 const PITCH := {false:75.0, true:110.0}   # 发车间隔，秒。单数班次只在早晚高峰开。true 是乡下的补线
@@ -47,6 +50,8 @@ class Bus:
 	var wheels: MeshInstance3D
 	var signs := {}
 	var crowd: Node3D
+	var todo := []           # 还没换成真人或定格的乘客
+	var close := false       # 近得要用真人
 	var riders := {}         # 第几个座（站着的是 100 起）-> 模型
 	var solid: StaticBody3D
 	var blocks: Array[CollisionShape3D] = []
@@ -71,6 +76,7 @@ var actors: Array = []       # 正在路上的公交 Actor，街上.gd 把它们
 var gone := {}               # 已经收车的 [线, 班] -> 到什么时候为止不再冒出来
 var late := {}               # [线, 班] -> 晚了多少秒。真车会等灯、让人，变回时刻表时把误差记下来
 var stops := Stops.new()
+var still := Still.new()
 var aboard: Bus
 var seat := -1
 var napping := false
@@ -94,6 +100,7 @@ func setup(owner_flow: Node3D) -> void:
 	name = "公交"
 	flow.add_child(self)
 	add_child(stops)
+	add_child(still)
 	stops.setup(self)
 	clock = float(world.day_night.date%97)*61.0+world.day_night.hour*60
 	_hum.stream = _motor()
@@ -122,6 +129,8 @@ func _notification(what: int) -> void:
 	if what!=NOTIFICATION_PREDELETE: return
 	for lamp in _lamps:   # 没人坐车时车厢灯不在场景里，不会跟着释放
 		if is_instance_valid(lamp) and not lamp.get_parent(): lamp.free()
+	for b: Bus in live+_spare:
+		if is_instance_valid(b.crowd) and not b.crowd.get_parent(): b.crowd.free()
 
 # ───────── 时刻表 ─────────
 ## 这条线现在跑不跑
@@ -280,7 +289,13 @@ func _put_at(b: Bus, s: float) -> void:
 	b.pace = INF
 	_pose(b,0)
 
+func _show_crowd(b: Bus, on: bool) -> void:
+	if on == (b.crowd.get_parent()!=null): return
+	if on: b.a.add_child(b.crowd)
+	else: b.a.remove_child(b.crowd)
+
 func _retire(b: Bus, remember := true) -> void:
+	_show_crowd(b,false)
 	if remember and not b.final: late[Vector2i(b.id,b.k)] = clock-_phase(b.id)-b.k*pitch(b.id)-time_at(b.line,b.s)
 	elif remember: gone[Vector2i(b.id,b.k)] = clock+900
 	_leave_junction(b)
@@ -325,8 +340,7 @@ func _build() -> Bus:
 		label.visibility_range_end = q[3]
 		b.a.add_child(label)
 		b.signs[q[0]] = label
-	b.crowd = Node3D.new()
-	b.a.add_child(b.crowd)
+	b.crowd = Node3D.new()   # 开到跟前才挂上，见 _show_crowd
 	return b
 
 func _write(label: Label3D, words: String, wide: float, tall: float) -> void:
@@ -644,16 +658,59 @@ static func figure(parent: Node3D, outfit: Dictionary, pose: String) -> void:
 func _look_for(seed_id: int) -> int:
 	return [0,3,4,5,1,6,9,12,14,15,19,24][absi(seed_id)%12]%flow.looks.size()
 
+# 先记下是谁、什么姿势，模样由 _dress 看远近再给
+func _cast(b: Bus, node: MeshInstance3D, look: int, pose: String) -> void:
+	node.set_meta("role",[look,pose])
+	b.todo.append(node)
+
+# 车近了把定格的乘客换成真人，远了换回来。真人一帧最多做两个，免得车一靠近就顿一下
+func _dress(b: Bus, d: float) -> void:
+	var close := b==aboard or d<ALIVE+(4.0 if b.close else 0.0)
+	if close!=b.close:
+		b.close = close
+		b.todo = b.crowd.get_children()
+	var made := 0
+	for i in range(b.todo.size()-1,-1,-1):
+		var node = b.todo[i]
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			var role: Array = node.get_meta("role")
+			var outfit: Dictionary = flow.looks[role[0]][0]
+			var real: Node3D = node.get_node_or_null("真人")
+			if close:
+				if made==2: return
+				if not real:
+					made += 1
+					real = Node3D.new()
+					real.name = "真人"
+					node.add_child(real)
+					_alive(real,outfit,role[1])
+				node.mesh = null
+			else:
+				var shape := still.mesh(role,_alive.bind(outfit,role[1]))
+				if not shape: continue
+				node.mesh = shape
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if real: real.queue_free()
+		b.todo.remove_at(i)
+
+# 当场把骨架摆好，不等下一帧
+static func _alive(parent: Node3D, outfit: Dictionary, pose: String) -> void:
+	figure(parent,outfit,pose)
+	var view := parent.get_child(0).get_node("人群底模")
+	view.build()
+	view.act()
+	view.actor.suit.follow()
+
 func _place_rider(b: Bus, place: int, seed_id: int) -> void:
 	var node := MeshInstance3D.new()
 	node.visibility_range_end = 75
 	if place<100:
 		var q: Array = Body.SEATS[place]
-		figure(node,flow.looks[_look_for(seed_id)][0],"坐")
+		_cast(b,node,_look_for(seed_id),"坐")
 		node.position = Vector3(q[0],Body.FLOOR+Body.SIT,q[1]+0.02)
 	else:
 		var q: Array = Body.STANDS[place-100]
-		figure(node,flow.looks[_look_for(seed_id)][0],"站")
+		_cast(b,node,_look_for(seed_id),"站")
 		node.position = Vector3(q[0],Body.FLOOR,q[1])
 		node.rotation.y = PI/2 if q[0]<0 else -PI/2
 	node.scale = Vector3.ONE*(0.93+0.01*(absi(seed_id/7)%8))
@@ -669,6 +726,7 @@ func _crowding() -> float:
 func _fill(b: Bus) -> void:
 	for node in b.crowd.get_children(): node.queue_free()
 	b.riders.clear()
+	b.todo.clear()
 	if not b.final:
 		var share := _crowding()*(0.5 if b.line.own else 1.0)
 		for i in Body.SEATS.size():
@@ -679,7 +737,7 @@ func _fill(b: Bus) -> void:
 				var h := absi(hash(Vector3i(b.id,b.k,i+50)))
 				if h%100<55: _place_rider(b,100+i,h/100)
 	var driver := MeshInstance3D.new()
-	figure(driver,flow.looks[3][0],"开")
+	_cast(b,driver,3,"开")
 	driver.position = Vector3(-0.68,0.86,-4.46)
 	driver.visibility_range_end = 75
 	b.crowd.add_child(driver)
@@ -882,6 +940,8 @@ func tick(dt: float, center: Vector2) -> void:
 		if b!=aboard and Vector2(b.a.position.x,b.a.position.z).distance_to(center)>FAR:
 			_retire(b)
 			continue
+		if d<CROWD or d>CROWD+8: _show_crowd(b,d<CROWD)
+		if b.crowd.get_parent(): _dress(b,d)
 		if d<30 and not b.solid: _solidify(b)
 		elif d>45 and b.solid:
 			b.solid.queue_free()

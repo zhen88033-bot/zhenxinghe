@@ -1,5 +1,6 @@
 extends VisibleOnScreenNotifier3D
 ## 视野里的行人、乘客和骑手共用旅人的骨架。动作来自各自原有的关节。
+## 一副骨架近二十个节点。走出画面、走远了就从场景里摘下来留着，再看见时装回去；都挂着的话，玩得越久攒得越多，越来越卡。
 const Actor := preload("res://脚本/旅人.gd")
 var actor: Actor
 var limbs: Array[MeshInstance3D]
@@ -9,6 +10,9 @@ var cutoff: float
 var umbrella: MeshInstance3D
 var meshes: Array[Node] = []
 var fade := 0.0
+const KEEP := 30.0    # 画面外这么近的先留着，影子还照得进画面，转头也不用现装
+var away := false     # 不在画面里
+var _cast := 1        # 摘下来时投不投影子
 
 static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstance3D], distance: float, bike_body: Node3D = null) -> void:
 	var view := new()
@@ -19,9 +23,29 @@ static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstanc
 	view.cutoff = distance
 	view.outfit = parts
 	view.set_process(false)
-	view.screen_entered.connect(view.set_process.bind(true))
-	view.screen_exited.connect(view.set_process.bind(false))
+	view.screen_entered.connect(view._seen.bind(true))
+	view.screen_exited.connect(view._seen.bind(false))
 	parent.add_child(view)
+
+func _seen(on: bool) -> void:
+	away = not on
+	set_process(on or _worn())   # 画面外还挂着骨架的，等走远了再摘
+
+func _worn() -> bool: return actor != null and actor.get_parent() == self
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE: away = true
+	elif what == NOTIFICATION_PREDELETE and is_instance_valid(actor) and not actor.get_parent(): actor.free()
+
+func _take_off() -> void:
+	if not _worn(): return
+	if get_parent() is MeshInstance3D: _cast = get_parent().cast_shadow
+	remove_child(actor)
+
+func _put_on() -> void:
+	add_child(actor)
+	if get_parent() is MeshInstance3D and get_parent().cast_shadow != _cast:
+		for m in meshes: m.cast_shadow = get_parent().cast_shadow
 
 func change(parts: Dictionary) -> void:
 	if actor:
@@ -53,8 +77,22 @@ func build() -> void:
 
 func _process(_dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cutoff and cam and cam.global_position.distance_squared_to(global_position)>cutoff*cutoff: return
+	var far := cam.global_position.distance_to(global_position) if cam else 0.0
+	if away:
+		if (Engine.get_process_frames()+get_instance_id())%15: return
+		if far<KEEP and is_visible_in_tree(): return
+		_take_off()
+		set_process(false)
+		return
+	if cutoff and far>cutoff:
+		if far>cutoff+5: _take_off()
+		return
 	if not actor: build()
+	elif not _worn(): _put_on()
+	act()
+
+## 照着关节摆好手脚，不管离镜头多远
+func act() -> void:
 	var transparency: float = get_parent().transparency if get_parent() is MeshInstance3D else 0.0
 	if fade != transparency:
 		fade = transparency
