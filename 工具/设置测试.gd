@@ -42,6 +42,18 @@ func run() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
 		quit(2)
 		return
+	# 帧率上限：[旧设置, 应该读成第几项]。1 是 30，3 是 60，6 是 120
+	for q in [[{}, 1], [{"fps120_version":1, "cap":6}, 1], [{"fps120_version":1, "cap":3}, 3], [{"fps120_version":1, "cap30_version":1, "cap":6}, 6]]:
+		var old := ConfigFile.new()
+		for key in q[0]: old.set_value("settings", key, q[0][key])
+		old.save(Settings.FILE)
+		var m := Settings.new()
+		root.add_child(m)
+		check(m.v.cap == q[1] and m._defaults.cap == 1 and Engine.max_fps == Settings.CAPS[q[1]], "帧率上限 " + str(q))
+		m._flush()
+		old.load(Settings.FILE)
+		check(old.get_value("settings", "cap30_version", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
+		m.free()
 	var cfg := ConfigFile.new()
 	cfg.set_value("settings", "shoulder", 888)
 	cfg.set_value("settings", "fov", "bad")
