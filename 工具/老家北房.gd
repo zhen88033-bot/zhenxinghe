@@ -86,11 +86,14 @@ func _shell() -> void:
 	s.wall_x(-0.15,18.15,-8,0.3,0,3.2,holes,S.PLASTER,WHITE,{pz=[S.FACADE,Color("d8c9ae")]})
 	for i in [0,1,3,4,6]:
 		var curtain := TEAL if i==0 else Color("d7ae86") if i==4 else Color.TRANSPARENT
-		_window_trim(holes[i][0],holes[i][1],3 if i in [0,4,6] else 1)
-		s.window_s(holes[i][0],holes[i][1],0.94,2.57,-8,FRAME,3 if i in [0,4,6] else 1,curtain)
+		var panes := 3 if i in [0,4,6] else 1
+		# 中门两侧窗洞距门框仅 3 厘米，窗台和滴水边一起留出 1 厘米。
+		var overhang := 0.02 if i in [1,3] else 0.06
+		_window_trim(holes[i][0],holes[i][1],panes,overhang)
+		s.window_s(holes[i][0],holes[i][1],0.94,2.57,-8,FRAME,panes,curtain,overhang)
 	for x in [6.0,12.85]:
 		for a in [x-0.06,x+1]:
-			s.box(a,0.18,-8.12,a+0.06,2.35,-7.84,S.METAL,FRAME)
+			s.box(a,0.18,-8.12,a+0.06,2.36,-7.84,S.METAL,FRAME)
 		s.box(x,2.3,-8.12,x+1,2.36,-7.84,S.METAL,FRAME)
 		s.decal(Vector3(x+0.5,2.61,-7.841),0.92,0.21,S.AT.couplet_top)
 	for x in [4.44,8.46,12.43]:
@@ -168,7 +171,7 @@ func _bedroom() -> void:
 	for i in 4:
 		s.box(0.42+i*0.57,2.17,-12.01,0.94+i*0.57,s.rnd(2.35,2.58),-11.58,S.PLAIN,Color("b19875"))
 	_pot(Vector3(3.35,2.17,-11.78),0.32,0.2,RED)
-	s.decal(Vector3(0.158,1.76,-10.64),1.15,0.77,S.AT.picture,"e")
+	s.decal(Vector3(0.158,1.76,-10.33),1.15,0.77,S.AT.picture,"e")
 	s.decal(Vector3(0.158,1.85,-11.23),0.45,0.6,S.AT.calendar,"e")
 	_rod(Vector3(0.2,2.45,-8.63),Vector3(4.48,2.45,-8.63),0.064,FRAME)
 	for i in 3:
@@ -598,9 +601,9 @@ func _stove() -> void:
 	s.path([Vector3(6.125,2.04,-13.76),Vector3(6.118,1.58,-13.74),Vector3(6.07,1.54,-13.71),Vector3(5.89,1.69,-13.56)],0.006,6,S.METAL,IRON)
 
 # 53266、53268：小方砖墙裙、压边、檐下的线缆和通风孔。
-func _window_trim(a: float,b: float,count: int) -> void:
+func _window_trim(a: float,b: float,count: int,overhang: float) -> void:
 	# 窗台滴水边、压玻璃的嵌条与推窗拉手。避开玻璃和原窗框面。
-	s.box(a-0.06,0.901,-7.8,b+0.06,0.937,-7.764,S.CONCRETE,Color("b0a58f"))
+	s.box(a-overhang,0.901,-7.8,b+overhang,0.937,-7.764,S.CONCRETE,Color("b0a58f"))
 	for i in count:
 		var l := lerpf(a,b,float(i)/count)+(0.05 if i==0 else 0.025)
 		var r := lerpf(a,b,float(i+1)/count)-(0.05 if i==count-1 else 0.025)
