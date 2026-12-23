@@ -18,13 +18,13 @@ void fragment(){
 		vec3 dry=vec3(.17,.135,.06);
 		if(kind==6){a*=.86+.22*step(.5,fract(UV.x/10.));ggrass(UV,f,.0,vec3(.02),a,g);
 		}else if(kind==0){
-			// 踩秃的地方露土，周围的草发黄
-			float thin=smoothstep(.50,.72,n.x*.6+m.y*.4),bare=smoothstep(.60,.74,dsm(p*.009+.3).x*.62+n.y*.38);
+			// 踩秃的地方露土（草坪.gdshader 用同一个式子决定哪里不长草），周围的草发黄
+			float thin=smoothstep(.50,.72,n.x*.6+m.y*.4),bare=smoothstep(.70,.86,dsm(p*.009+.3).x*.62+n.y*.38);
 			a=mix(a,dry,thin*.45+climate.z*.4);
 			vec3 ground=soil;vec2 gs=vec2(0.);
 			if(bare>0.){gsoil(UV,f,ground,gs);}
 			ggrass(UV,f,bare,soil,a,g);
-			float open=smoothstep(.35,.9,bare+(m.z-.5)*.5);a=mix(a,ground,open*.85);g=mix(g,gs,open);
+			float open=smoothstep(.35,.9,bare+(m.z-.5)*.5*step(.01,bare));a=mix(a,ground,open*.85);g=mix(g,gs,open);
 		}else{
 			a=mix(a,dry,smoothstep(.52,.75,n.x*.6+m.y*.4)*.25+climate.z*.4);
 			a*=.70+.40*m.x;gsoil(UV,f,a,g);

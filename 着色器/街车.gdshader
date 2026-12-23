@@ -44,9 +44,9 @@ void fragment(){
 		vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 		float sky=smoothstep(-0.17,0.46,ray.y);
 		color*=0.56+0.52*sky;
-		color+=vec3(0.095,0.16,0.23)*(0.25+edge)*sky;
+		color+=vec3(0.05,0.08,0.11)*(0.2+edge)*sky;  // 真的反射由 脚本/街上反射.gd 拍，这里只留一点底
 		color*=1.0-0.31*smoothstep(1.26,1.65,local.y);
-		rough=0.14;
+		rough=0.06;
 	}else if(kind==11){
 		EMISSION=color*UV.x*glow;
 		color=mix(color*.75,color*.32,lamp_night);
@@ -63,5 +63,5 @@ void fragment(){
 	}
 	ALBEDO=color;
 	ROUGHNESS=rough;
-	SPECULAR=kind==0 ? .16 : .52;
+	SPECULAR=kind==0 ? .16 : kind==31 ? 1. : paint ? .8 : .52;
 }

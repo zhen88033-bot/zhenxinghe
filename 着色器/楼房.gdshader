@@ -9,7 +9,7 @@ global uniform vec4 climate;
 // 玻璃后面有假的屋子：按视线往里推一个方盒子（room），店里看得见货架，办公室看得见灯盘，不真的摆东西
 // 近处画外墙砖、窗框、窗台、窗台下的水印、窗帘和勒脚；远了这些细节平均掉，只剩深浅
 #include "res://着色器/昼夜.gdshaderinc"
-#include "res://着色器/细节.gdshaderinc"
+#include "res://着色器/地面.gdshaderinc"  // 要里面的 gtile（砖缝倒角）和 gbump（坡度换法线）
 global uniform vec4 weather_sky;
 global uniform float lamp_night;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
@@ -123,6 +123,7 @@ vec3 mirror(vec3 d,float seed){
 	return mix(town,sky,smoothstep(hgt-.012,hgt+.012,d.y));}
 void fragment(){
 	int k=int(v_i.x+.5);float seed=v_i.z,H=v_s.y;vec3 a=v_c,em=vec3(0.);float gl=0.,dr=0.;
+	float wrough=.92,wspec=.2;vec2 slope=vec2(0.);  // 墙面自己的光滑程度、反光和坡度：釉面砖亮一点，石材居中，涂料最哑
 	bool side=abs(v_n.x)>abs(v_n.z);
 	float W=side?v_s.z:v_s.x,u=(side?v_p.z:v_p.x)+W*.5,y=v_p.y;
 	float face=side?(v_n.x>0.?1.:2.):(v_n.z>0.?3.:4.);
@@ -161,7 +162,7 @@ void fragment(){
 		if(id.y>=top||ret&&k==6)win=0.;
 		// 墙面：住宅贴小块外墙砖，机关、车站挂石材板，厂房是压型钢板
 		vec3 wall=a;
-		if(k==0||k==2){vec2 t=drun(vec2(u,y),vec2(.24,.075),.008,fwidth(u));wall*=mix(.82,1.,t.x)*(.94+.1*t.y);}
+		if(k==0||k==2){vec2 t=drun(vec2(u,y),vec2(.24,.075),.008,fwidth(u));wall*=mix(.62,1.,t.x)*(.87+.24*t.y);}
 		if(k==0&&H<=25.){  // 板楼：一层干挂石材，阳台上下连成一条刷深一号的涂料
 			vec2 t=dtiles(vec2(u,y),vec2(1.1,.42),.018,fwidth(u));
 			float band=face>2.5?step(mod(id.x+floor(seed*7.),3.),.5):0.;
@@ -179,6 +180,16 @@ void fragment(){
 		else if(k==4)wall*=.86+.14*mix(step(.5,fract(u/.9)),.5,clamp(fwidth(u)*2.-.2,0.,1.));
 		wall*=1.-.10*(1.-far)*bar(q.y,-.02,.05,fw.y);  // 楼层线
 		wall=dwear(wall,v_w,v_wn,k==1?.4:1.,dr);
+		// 凹凸：砖缝、石板的倒角，每块贴得都有一点歪，涂料是细颗粒。远了 gtile 自己淡掉
+		{float fu=max(fwidth(u),fwidth(y))+1e-4;vec2 p=vec2(u,y);vec4 s=texture(detail_noise,p*1.3+seed),s2=texture(detail_noise,p*.29+seed);
+			bool stone=k==6||k==0&&y<(H>25.?fh*3.:fh*.97),small=k==2||k==0&&H<=25.&&!stone;
+			if(small){vec4 t=gtile(p,vec2(.24,.075),.008,fu,true);float each=dfade(fu,.06);
+				slope=t.zw*1.3+(vec2(t.y,fract(t.y*17.3))-.5)*.05*each+(s.xz-.5)*.06*dfade(fu,.03);wrough=.60+.16*(t.y-.5)*each+.25*(1.-t.x);wspec=.38;}
+			else if(stone){vec4 t=gtile(p,k==6?vec2(1.2,.6):H>25.?vec2(.9,.6):vec2(1.1,.42),k==0&&H<=25.?.018:.012,fu,false);
+				slope=t.zw*1.6+(vec2(t.y,fract(t.y*17.3))-.5)*.018+((s.xz-.5)*.20+(s2.xz-.5)*.06)*dfade(fu,.04);wrough=.72;wspec=.32;}
+			else if(k==4){slope=vec2(sin(u/.9*6.2832)*.22*dfade(fu,.45),0.);wrough=.55;wspec=.45;}
+			else if(k!=1&&k!=7)slope=((s.xz-.5)*.30+(s2.xz-.5)*.12)*dfade(fu,.05);
+			wall*=1.+(s2.w-.5)*.16*dfade(fu,.12);}
 		// 窗台下面淌下来的灰印子
 		if(k!=1&&upper){float below=(x0.y-q.y)*fh;
 			float col=bar(q.x,x0.x+.03,x1.x-.03,fw.x),st=texture(detail_noise,vec2(u*1.7,y*.05)+seed).x;
@@ -250,6 +261,8 @@ void fragment(){
 		if(balcony)inner*=1.-bar(fract((q.x-x0.x)/(x1.x-x0.x)*3.),0.,.04,fw.x*3.);
 		vec3 frame=k==1?vec3(.10,.11,.12):vec3(.55,.56,.55);
 		float fm=n*(1.-inner)*(1.-far)*near;
+		glass*=1.-.5*(1.-far)*smoothstep(.30,.0,(x1.y-q.y)*fh)*float(k!=1);  // 玻璃缩在墙里，上沿有一条阴影
+		slope*=1.-win;
 		a=mix(wall,glass,win);a=mix(a,frame,fm);gl=max(gl,win*(1.-fm*.6));
 		// 晚上：一户一户亮灯
 		float part=((k==2||k==7)&&id.y<.5?.75:v_i.w)*city_lights;
@@ -269,7 +282,7 @@ void fragment(){
 			float shutter=win*step(y,fh)*(1.-open);
 			a=mix(a,vec3(.13,.14,.16)*(.87+.13*cos(y*72.)*(1.-far)),shutter);
 			em*=1.-shutter;
-			a=mix(a,sc,s);
+			a=mix(a,sc,s);slope*=1.-max(s,shutter);wrough=mix(wrough,.6,s);  // 招牌、卷帘门上没有砖缝
 			float rim=bar(q.y,.72,.743,fw.y)+bar(q.y,.90,.925,fw.y);
 			em+=(sc+.04)*s*(1.9+rim*4.)*lamp_night*open;}
 		if(k==1&&seed>.45){  // 高楼顶上的灯带
@@ -279,4 +292,6 @@ void fragment(){
 	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.60,.28)*.30*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
 	// 下雨：墙面变深，玻璃更亮
 	a=mix(a,a*.7,climate.y*.5*(1.-gl));
-	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(.92,.12,gl)+dr,.05,1.);SPECULAR=mix(.2,.55,gl);}
+	vec2 sp=vec2((abs(v_n.x)>abs(v_n.z)?v_p.z:v_p.x),v_p.y),sx=dFdx(sp),sy=dFdy(sp);
+	if(dot(slope,slope)>0.)NORMAL=gbump(normalize(NORMAL),VERTEX,slope,sx,sy);
+	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(wrough,.12,gl)+dr,.05,1.);SPECULAR=mix(wspec,.55,gl);}
