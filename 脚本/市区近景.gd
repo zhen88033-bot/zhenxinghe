@@ -1,9 +1,9 @@
 extends RefCounted
 ## 从市区烘焙实例读取位置。越近越细：
-## 一公里外是方块；近处的片换成有封阳台、女儿墙、机房、水箱的楼体；身边两格再挂窗套、铺面这些零件。
+## 远处是方块；近处的片换成有封阳台、女儿墙、机房、水箱的楼体；身边两格再挂窗套、铺面这些零件。
 ## 树在身边两格换成有枝有叶的，原来的实例先藏起来，走远了再还回去。
 const CELL := 60.0
-const MASS := 900.0   # 多近的片换成有体块的楼
+const MASS := 340.0   # 多近的片换成有体块的楼
 const HIDDEN := 0.001
 const Parts := preload("res://脚本/楼房细部.gd")
 const Trees := preload("res://脚本/树木.gd")
@@ -190,7 +190,7 @@ func update(city: Node3D, pos: Vector3) -> void:
 		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
 		else: _queue.append(c)
 
-# 一公里以内的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
+# 身边的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
 func _silhouettes(city: Node3D,pos: Vector3) -> void:
 	for group in ["楼","树"]:
 		var holder := city.get_node_or_null(group)
@@ -201,7 +201,7 @@ func _silhouettes(city: Node3D,pos: Vector3) -> void:
 				if group=="楼" and not _box: _box = mm.mesh
 				mm.custom_aabb = mm.custom_aabb.grow(3 if group=="树" else 20)
 				_bodies[mi] = mm.mesh
-			var p := Vector3(pos.x,1,pos.z)
+			var p := Vector3(pos.x,maxf(1.0,pos.y),pos.z)
 			var near: bool = (mi.transform*mm.custom_aabb).grow(MASS if group=="楼" else 260.0).has_point(p)
 			var mesh: Mesh = _bodies[mi]
 			if near: mesh = _mass() if group=="楼" else load("res://资源/网格/枝叶远.res")

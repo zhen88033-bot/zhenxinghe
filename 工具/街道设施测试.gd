@@ -1,12 +1,57 @@
 extends "res://工具/街上测试.gd"
 
+func check_land() -> void:
+	var half := Vector2(4, 4)
+	var size := Vector2(8, 1)
+	var axis := Vector2.ONE.normalized()
+	check(City.footprint_hits(Vector2(8,8), axis, size, half, []), "斜楼中心在外，楼角伸入")
+	check(not City.footprint_hits(Vector2(8,8), axis.orthogonal(), size, half, []), "斜楼外框相交但楼身在外")
+	check(not City.footprint_hits(Vector2(12,0), Vector2.RIGHT, size, half, []), "贴边的楼保留")
+	var plot := PackedVector2Array([Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)])
+	check(City.footprint_hits(Vector2(6,0), Vector2.RIGHT, size, half, [plot]), "窄地块贯穿楼体")
+	check(not City.footprint_hits(Vector2(6,3), Vector2.RIGHT, size, half, [plot]), "地块以外的楼保留")
+
+func check_clear(city: City) -> void:
+	# 独立的测试分片，预先生成碰撞后再清场，验证索引不会错位。
+	var key := Vector2i(16,16)
+	var origin := Vector3(20100,0,20100)
+	var cell := Vector2i(335,335)
+	city.boxes[key] = PackedFloat32Array([20108,20108,8,1,-PI/4,0,12, 20108,20108,1,1,0,12,40, 20130,20130,3,3,0,0,6])
+	city._live[cell] = city._build(cell)
+	check(city._live[cell].get_child_count() == 3, "清场前已有三段碰撞")
+	city.clear_site(Transform3D(Basis.IDENTITY,origin), Vector2(4,4))
+	city._live[cell] = city._build(cell)
+	check(city._live[cell].get_child_count() == 1 and city.solid_at(origin + Vector3(30,0,30)) != null, "裙楼和塔楼同步移除，保留相邻楼")
+	city._live[cell].queue_free()
+	city._live.erase(cell)
+	city._grid.erase(cell)
+	city.boxes.erase(key)
+	city.cleared.pop_back()
+
+func check_roads(travel: Travel) -> void:
+	var roads := travel.wild.get_node("公路碰撞")
+	var count := 0
+	var hit_count := 0
+	var space := travel.city.get_world_3d().direct_space_state
+	for shape: CollisionShape3D in roads.get_children():
+		if not shape.name.begins_with("路"): continue
+		var faces: PackedVector3Array = shape.shape.get_faces()
+		if faces.is_empty(): continue
+		count += 1
+		var p := shape.to_global((faces[0] + faces[1] + faces[2]) / 3)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.2, p - Vector3.UP * 0.2, DriveVehicle.ROAD_MASK))
+		if hit and hit.position.y >= p.y - 0.005: hit_count += 1
+	check(count > 0 and hit_count == count, "路面采样与车轮碰撞 %d/%d" % [hit_count,count])
+
 func run() -> void:
+	check_land()
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
 	await physics_frame
 	var travel: Travel = current_scene.get_node("界面").travel
 	var flow = travel.get_node("街上")
 	var streets = flow.streets
+	check_clear(travel.city)
 	var before := travel.where()
 	travel.arrange(true)
 	travel.player.set_physics_process(false)
@@ -15,6 +60,11 @@ func run() -> void:
 	flow.set_physics_process(false)
 	flow._physics_process(0.01)
 	travel.city.follow(travel.player.global_position)
+	await physics_frame
+	check_roads(travel)
+	check(not streets.crossings.is_empty(), "路口已加载")
+	for crossing in streets.crossings.values():
+		check(crossing.find_children("*","CollisionShape3D",true,false).any(func(s): return s.shape is ConcavePolygonShape3D), "路口铺面碰撞")
 	var details = travel.city._details
 	var swapped := []  # 换成近景的树：[批量, 第几个, 原来的位置]
 	if DisplayServer.get_name()!="headless":

@@ -84,6 +84,41 @@ func _batch_distant_trees() -> void:
 			if tree != first: tree.queue_free()
 		first.multimesh = batch
 
+# 市区平路的铺装高低不同。只提取普通路面，桥面和护栏已有单独碰撞。
+static func street_faces(mesh: Mesh) -> PackedVector3Array:
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var faces := PackedVector3Array()
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		if colors[a].g > 0.5: continue
+		var b := indices[i+1]
+		var c := indices[i+2]
+		var top := maxf(vertices[a].y, maxf(vertices[b].y, vertices[c].y))
+		if top <= 0.08 or top >= 0.3: continue
+		faces.append(vertices[a])
+		faces.append(vertices[b])
+		faces.append(vertices[c])
+	return faces
+
+func _street_ground(roads: StaticBody3D) -> void:
+	var relative := roads.global_transform.affine_inverse() * city.global_transform
+	for part: MeshInstance3D in city.get_node("路").get_children():
+		if not part.name.begins_with("路"): continue
+		if Cover.busy: Cover.pulse()
+		var faces := street_faces(part.mesh)
+		if faces.is_empty(): continue
+		var surface := ConcavePolygonShape3D.new()
+		surface.set_faces(faces)
+		surface.backface_collision = true
+		var shape := CollisionShape3D.new()
+		shape.name = part.name
+		shape.shape = surface
+		shape.transform = relative * part.get_parent().transform * part.transform
+		roads.add_child(shape)
+
 func _ready() -> void:
 	_batch_distant_trees()
 	city.travel = self
@@ -123,6 +158,7 @@ func _ready() -> void:
 	roads.name = "公路碰撞"
 	roads.collision_layer = 1 | DriveVehicle.ROAD_MASK
 	wild.add_child(roads)
+	_street_ground(roads)
 	for part: MeshInstance3D in wild.get_node("公路").get_children():
 		var shape := CollisionShape3D.new()
 		shape.shape = part.mesh.create_trimesh_shape()

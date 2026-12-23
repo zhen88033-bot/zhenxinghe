@@ -152,7 +152,15 @@ func _build_junction(j: Junctions.Junction) -> void:
 		kerb.append_array([a.at(base*-1+j.center,out,side.x-WALK_CLEAR),a.at(base*-1+j.center,out,side.y+WALK_CLEAR)])
 		for p: Vector2 in j.corners[k].inner: area.append(p-j.center)
 		for i in 13: kerb.append(j.corners[k].inner[i].lerp(j.corners[k].outer[i],0.55)-base)
-	root.add_child(_plate(area))
+	var plate := _plate(area)
+	root.add_child(plate)
+	if plate.mesh.get_surface_count() > 0:
+		var body := StaticBody3D.new()
+		body.collision_layer = 1 | DriveVehicle.ROAD_MASK
+		var shape := CollisionShape3D.new()
+		shape.shape = plate.mesh.create_trimesh_shape()
+		body.add_child(shape)
+		root.add_child(body)
 	flow.world.city.clear_props(kerb)
 	var s := Shaper.new()
 	for k in n: _corner(s,j,k)

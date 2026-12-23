@@ -60,12 +60,12 @@ func _measure(title: String) -> void:
 		var now := Time.get_ticks_usec()
 		times.append((now - last) * 0.001)
 		elapsed += now - last
-		if now - last <= 8333: within += 1
+		if now - last <= 5000: within += 1
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
 		cpu += RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu()
 		last = now
 	times.sort()
-	print("平均 %.1f FPS，8.33 ms 内 %.1f%%，渲染 CPU %.2f ms GPU %.2f ms，P99 %.2f ms" % [samples * 1e6 / maxi(1, elapsed), 100.0 * within / samples, cpu / samples, gpu / samples, times[ceili(samples * 0.99) - 1]])
+	print("平均 %.1f FPS，5 ms 内 %.1f%%，渲染 CPU %.2f ms GPU %.2f ms，P99 %.2f ms" % [samples * 1e6 / maxi(1, elapsed), 100.0 * within / samples, cpu / samples, gpu / samples, times[ceili(samples * 0.99) - 1]])
 	var args := OS.get_cmdline_user_args()
 	if args and args[0] != "限帧":
 		root.get_texture().get_image().save_png("res://.godot/%s_%s.png" % [args[0].get_file(), title])
