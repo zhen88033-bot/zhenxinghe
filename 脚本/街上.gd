@@ -1246,7 +1246,8 @@ func _trek(a: Actor, dt: float, player: Vector3) -> void:
 	a.offset = p-_start(a.edge)-_direction(a.edge)*a.along
 
 func _physics_process(dt: float) -> void:
-	position = -world.origin()
+	var at := -world.origin()
+	if position!=at: position = at  # 值没变也写，底下几万个节点会每步全部重算位置，物理就跟不上了
 	var player := world.where()
 	var center := Vector2(player.x,player.z)
 	var initial := last.distance_to(center) > 260

@@ -631,7 +631,8 @@ func _physics_process(dt: float) -> void:
 		life.day.pace = 1.0
 		return
 	if life.world.dream.state != Dream.AWAKE: return
-	flow.position = -life.world.origin()
+	var shift: Vector3 = -life.world.origin()
+	if flow.position!=shift: flow.position = shift  # 没变就别写，见 街上.gd
 	if aboard and (life.player.locked or not life.world.in_city):
 		_drop()   # 面板里直接回家、去医院了
 		return

@@ -130,7 +130,8 @@ func skip() -> void:
 func _physics_process(dt: float) -> void:
 	if life == null or not is_instance_valid(ride) or life.world.dream.state != Dream.AWAKE: return
 	if outing.stage == "回家": life.day.pace = WALK_PACE   # 照平常走，几公里路要开掉大半天
-	flow.position = -life.world.origin()
+	var shift: Vector3 = -life.world.origin()
+	if flow.position!=shift: flow.position = shift  # 没变就别写，见 街上.gd
 	if state == "离" and (at >= _routes[trip].total - ride.half - 1 or _to(ride.position) > 250): return _drop()
 	_door = move_toward(_door, 1.0 if _parked() else 0.0, dt * 1.3)
 	_drive(dt)
