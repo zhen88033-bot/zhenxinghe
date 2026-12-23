@@ -116,6 +116,7 @@ var first := PackedInt32Array()
 var following := PackedInt32Array()
 var streets := preload("res://脚本/街道设施.gd").new()
 
+const NEAR := 25.0          # 物理步走得快时，这么近的人和车才每步都算
 const SHADE_RANGE := 60.0  # 行人、骑手多近才投影子
 
 class Actor extends MeshInstance3D:
@@ -1245,6 +1246,17 @@ func _trek(a: Actor, dt: float, player: Vector3) -> void:
 	a.along = a.trek_out[1]
 	a.offset = p-_start(a.edge)-_direction(a.edge)*a.along
 
+## 这一步替 a 走几步的路，0 是先歇着。物理跟着高帧率一秒走一百多步时，远处的隔一步走两步，
+## 和 60 步时一样准；身后看不见的隔四步。身边的每步都走
+var _facing := Vector3.ZERO
+func beats(a: Actor, player: Vector3) -> int:
+	if Engine.physics_ticks_per_second<=90: return 1
+	var v := a.position-player
+	var far := v.length_squared()
+	if far<NEAR*NEAR: return 1
+	var every := 4 if v.dot(_facing)<0 else 2
+	return every if (Engine.get_physics_frames()+a.get_index())%every==0 else 0
+
 func _physics_process(dt: float) -> void:
 	var at := -world.origin()
 	if position!=at: position = at  # 值没变也写，底下几万个节点会每步全部重算位置，物理就跟不上了
@@ -1255,11 +1267,19 @@ func _physics_process(dt: float) -> void:
 	neighborhood.tick(dt,player,visible)
 	if not visible: return
 	streets.update(center,dt)
-	_index()
+	var cam := get_viewport().get_camera_3d()
+	_facing = -cam.global_basis.z if cam else Vector3.ZERO
+	if Engine.physics_ticks_per_second<=90 or Engine.get_physics_frames()%2==0: _index()
 	_hulls(player)
 	buses.tick(dt,center)
+	var full := dt
 	for pool in [cars,riders,people]:
 		for a: Actor in pool:
+			dt = full
+			if a.visible and not a.lead and not a.fall:
+				var beat := beats(a,player)
+				if beat==0: continue
+				dt = full*beat
 			if not a.visible:
 				if a.over: a.leave_crossing()
 				if not a.turn.is_empty(): _stop_turn(a)
@@ -1279,15 +1299,19 @@ func _physics_process(dt: float) -> void:
 				if near:
 					a.shell.global_transform = a.global_transform
 					a.shell.constant_linear_velocity = -a.basis.z*a.speed
+	dt = full
 	for a in people:
 		if not a.visible or not a.lead: continue
+		var beat := 1 if a.fall else beats(a.lead,player)
+		if beat==0: continue
+		dt = full*beat
 		if a.fall: _tumble(a,dt)
 		elif a.lead.visible and a.lead.fall: _halt(a,a.lead.position)
 		elif a.lead.visible and a.neighbor.identity==a.lead.neighbor.identity+"伴": _follow(a,a.lead.speed*dt)
 		else:
 			a.hide()
 			a.lead = null
-	timer -= dt
+	timer -= full
 	if initial or timer <= 0:
 		_populate(center,initial)
 		timer = 1.0

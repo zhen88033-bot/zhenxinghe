@@ -930,8 +930,10 @@ func tick(dt: float, center: Vector2) -> void:
 		for b: Bus in live.duplicate():
 			if b!=aboard: _retire(b,false)
 	for b: Bus in live.duplicate():
+		var beat: int = 1 if b==aboard else flow.beats(b.a,at)
+		if beat==0: continue
 		var before := b.a.rotation.y
-		_drive(b,dt,at)
+		_drive(b,dt*beat,at)
 		if b==aboard:
 			if b in live: _carry(dt,angle_difference(before,b.a.rotation.y))
 			else: _leave()

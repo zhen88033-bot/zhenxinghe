@@ -4,14 +4,19 @@ extends RefCounted
 ## 树在身边两格换成有枝有叶的，原来的实例先藏起来，走远了再还回去。
 const CELL := 60.0
 const MASS := 340.0   # 多近的片换成有体块的楼
+const PLAIN := 160.0  # 再远的楼体不带阳台、水箱、天线、门头这些小件，只留屋顶轮廓
+const SEEN := 140.0   # 贴墙的零件画到多远，再远楼面自己画的窗格接得上
 const HIDDEN := 0.001
 const Parts := preload("res://脚本/楼房细部.gd")
+const Lod := preload("res://脚本/减面.gd")
+const Tiles := preload("res://脚本/分块.gd")
 const Trees := preload("res://脚本/树木.gd")
 const Props := preload("res://脚本/街边造型.gd")
 const Signs := preload("res://脚本/招牌.gd")
 const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
 	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"侧挂·竖牌":120.0,"侧挂·圆牌":120.0,"侧挂·幌子":120.0,"侧挂·灯笼串":120.0,
 	"空调位":130.0,"燃气横管":110.0,"燃气立管":100.0,"燃气支管":60.0,"避雷带":110.0,"卫星锅":150.0,"机房门":150.0,"开启扇":150.0,"树池":70.0,"道旗":140.0}  # 小零件画到多远
+const FACES := ["大窗","底层大窗","带窗","飘窗","腰线","压顶","檐口","壁柱","柱头","遮阳板","转角石左","转角石右","石柱脚","单元门","门扇","金属","金属亮","木片"]  # 和窗套一样贴着墙
 const FLAT := ["窗简","阳台简","防盗网","管箍","水管","通风帽","灯带","遮雨棚","窗现简","燃气横管","燃气立管","燃气支管","避雷带","散水","树池","开启扇"]  # 太细或太高，影子看不出来，不投
 const NAMES := ["清汤拉面","水果超市","烟酒茶行","五金建材","美发沙龙","手机维修","羊杂碎","文具图书","洗衣干洗","眼镜配镜","奶茶甜品","粮油副食",
 	"五谷杂粮","鲜花礼品","牛肉面馆","茶叶专卖","童装童鞋","打印复印","莜面大王","家常炒菜","窗帘布艺","宠物用品","早餐包子","熟食凉菜"]
@@ -34,8 +39,11 @@ var _lit := -1        # 上次看店招该亮该灭是几点（一小时分二�
 var center := Vector2i.MAX
 var _hidden := {}     # 小格 -> [[批量, 第几个, 原来的位置], …]
 var _queue: Array[Vector2i] = []
+var _tree: Mesh       # 远处用的树
 var _box: Mesh        # 远处用的方块
 var _bodies := {}     # 片 -> 现在是不是有体块的楼
+var _casters := {}    # 挂着零件的节点 -> 会投影子的那些零件
+var _cutting: Array[MultiMeshInstance3D] = []  # 走近了等着拆成小块的片，一次拆一片
 const Folk := preload("res://脚本/户籍.gd")
 var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden, col, mine}，门窗零件照旧由这里挂
 
@@ -46,7 +54,7 @@ func warm() -> void:
 	var keys := signs.names()+SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔",
 		"窗现代","窗现简","飘窗","阳台现代","散水","壁柱","柱头","遮阳板","擦窗机"]
 	for i in Parts.SHOPFRONTS: keys.append_array(["铺面%d" % i,"开铺%d" % i])
-	for key: String in keys: meshes[key] = _model(key)
+	for key: String in keys: meshes[key] = Lod.lighter(_model(key))
 	for name: String in Signs.FONTS: Signs.font(name).get_string_size("店")  # 头一次用系统字体要现找现读
 
 func _model(key: String) -> Mesh: return signs.model(key) if Signs.owns(key) else parts.model(key)
@@ -98,7 +106,7 @@ func take(city: Node3D,b: Dictionary,front: Transform3D,clear: Vector2,how: Dict
 func _vanish(q: Dictionary,e: Array) -> void:
 	var was: Transform3D = e[3].get_instance_transform(e[4])
 	q.hidden.append([e,was])
-	e[3].set_instance_transform(e[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
+	Tiles.put(e[3],e[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
 
 func give(city: Node3D,at: Vector2) -> void:
 	var q: Dictionary = opened.get(at,{})
@@ -108,7 +116,7 @@ func give(city: Node3D,at: Vector2) -> void:
 	var known := {}
 	for mi in indexed: known[mi.multimesh] = true
 	for h in q.hidden:
-		h[0][3].set_instance_transform(h[0][4],h[1])
+		Tiles.put(h[0][3],h[0][4],h[1])
 		if h[0][0]!="楼" and known.has(h[0][3]): cells.get_or_add(_cell_of(h[0][1].origin),[]).append(h[0])
 	if not q.entries.is_empty() and not known.has(q.entries[0][3]):
 		for c in cells: cells[c] = cells[c].filter(func(e: Array) -> bool: return not e in q.entries)
@@ -159,17 +167,22 @@ func update(city: Node3D, pos: Vector3) -> void:
 	_switch()
 	var k := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
 	if pos.y > 180: k = Vector2i.MAX
+	if not _cutting.is_empty():
+		var next: MultiMeshInstance3D = _cutting.pop_back()
+		Tiles.split(next)
+		_choose(next,pos)
 	if k == center:
 		# 外圈的格子一帧搭一格，免得走过一条街时卡一下
 		if not _queue.is_empty():
 			var next: Vector2i = _queue.pop_front()
 			live[next] = _build(city,next)
+			if live[next]: _cast_cell(live[next],false)
 		return
 	# 长途行驶时回收已远离的烘焙片索引。
 	if cells.size()>4096: _trim(pos)
 	var jump: bool = center==Vector2i.MAX or (k-center).length_squared()>2
 	center = k
-	_silhouettes(city,pos)
+	_silhouettes(city,pos,jump)
 	var wanted := {}
 	if k != Vector2i.MAX:
 		for x in range(k.x-2,k.x+3):
@@ -206,9 +219,12 @@ func update(city: Node3D, pos: Vector3) -> void:
 		if live.has(c): continue
 		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
 		else: _queue.append(c)
+	for root in _casters.keys(): if not is_instance_valid(root): _casters.erase(root)
+	_cast()
 
 # 身边的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
-func _silhouettes(city: Node3D,pos: Vector3) -> void:
+func _silhouettes(city: Node3D,pos: Vector3,now: bool) -> void:
+	_cutting.clear()
 	for group in ["楼","树"]:
 		var holder := city.get_node_or_null(group)
 		if not holder: continue
@@ -217,17 +233,49 @@ func _silhouettes(city: Node3D,pos: Vector3) -> void:
 			if not _bodies.has(mi):
 				if group=="楼" and not _box: _box = mm.mesh
 				mm.custom_aabb = mm.custom_aabb.grow(3 if group=="树" else 20)
+				if group=="树":
+					if not _tree: _tree = Lod.lighter(mm.mesh)
+					mm.mesh = _tree
 				_bodies[mi] = mm.mesh
 			var p := Vector3(pos.x,maxf(1.0,pos.y),pos.z)
-			var near: bool = (mi.transform*mm.custom_aabb).grow(MASS if group=="楼" else 260.0).has_point(p)
-			var mesh: Mesh = _bodies[mi]
-			if near: mesh = _mass() if group=="楼" else load("res://资源/网格/枝叶远.res")
-			if mm.mesh != mesh: mm.mesh = mesh
+			var box: AABB = mi.transform*mm.custom_aabb
+			if not box.grow(700).has_point(p): Tiles.merge(mi)
+			elif not mm.has_meta("分块") and box.grow(MASS).has_point(p):
+				if now: Tiles.split(mi)
+				else: _cutting.append(mi)
+			_choose(mi,pos)
+
+## 窗套、空调这些零件只有身边一圈才投影子：再远影子贴图一格就有十几厘米，看不出来，楼体自己的影子还在
+func _cast() -> void:
+	for c: Vector2i in live:
+		var root: Node3D = live[c]
+		if root: _cast_cell(root,maxi(absi(c.x-center.x),absi(c.y-center.y))<=1)
+
+func _cast_cell(root: Node3D,on: bool) -> void:
+	for part: Node in [root,root.get_node_or_null("树灯")]:
+		for mi in _casters.get(part,[]):
+			if is_instance_valid(mi): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _choose(mi: MultiMeshInstance3D,pos: Vector3) -> void:
+	var mm := mi.multimesh
+	var house: bool = mi.get_parent().name=="楼"
+	var p := Vector3(pos.x,maxf(1.0,pos.y),pos.z)
+	var reach := MASS if house else 260.0
+	var close: Mesh = _mass() if house else Lod.load_mesh("res://资源/网格/枝叶远.res")
+	if mm.has_meta("分块"):
+		Tiles.dress(mi,p,[[PLAIN,close],[reach,_mass_far()]] if house else [[reach,close]],_bodies[mi])
+		return
+	var mesh: Mesh = close if (mi.transform*mm.custom_aabb).grow(reach).has_point(p) else _bodies[mi]
+	if mm.mesh != mesh: mm.mesh = mesh
 
 # 单位方块拼的楼体，每个部件的位置由 楼房.gdshader 的 massing() 按楼的大小算
 func _mass() -> Mesh:
 	if not meshes.has("楼体"): meshes["楼体"] = mass_mesh(func(_part_id: int,_n: int) -> bool: return true)
 	return meshes["楼体"]
+
+func _mass_far() -> Mesh:
+	if not meshes.has("楼体远"): meshes["楼体远"] = mass_mesh(func(part_id: int,_n: int) -> bool: return part_id not in [2,4,5,7])
+	return meshes["楼体远"]
 
 ## keep(部件编号, 第几个) 说哪些要画；能走进去的那栋楼自己有墙，只借用屋顶和别人家的阳台
 func mass_mesh(keep: Callable) -> Mesh:
@@ -266,7 +314,7 @@ func _corner(st: SurfaceTool,p: Vector3,normal: Vector3,u: float,part: int,n: in
 	st.add_vertex(p+Vector3.UP*0.5 if part==0 else p)
 
 func _return_trees(c: Vector2i) -> void:
-	for q in _hidden.get(c,[]): q[0].set_instance_transform(q[1],q[2])
+	for q in _hidden.get(c,[]): Tiles.put(q[0],q[1],q[2])
 	_hidden.erase(c)
 
 func _build(city: Node3D,c: Vector2i) -> Node3D:
@@ -331,7 +379,7 @@ func _build_props(city: Node3D,c: Vector2i,root: Node3D) -> void:
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
 				_hidden.get_or_add(c,[]).append([mm,item[4],was])
-				mm.set_instance_transform(item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
+				Tiles.put(mm,item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
 	hang(props,batches)
 
 ## 攒好的零件一种一批挂上去。招牌这类每家底色不同的，颜色记在 root 的 tints 里，顺序和位置对得上
@@ -351,10 +399,14 @@ func hang(root: Node3D,batches: Dictionary) -> void:
 		if SMALL.has(key):
 			mi.visibility_range_end = SMALL[key]
 			mi.visibility_range_end_margin = 8
+		elif key.begins_with("窗") or key in FACES:
+			mi.visibility_range_end = SEEN
+			mi.visibility_range_end_margin = 8
 		if key in FLAT or Signs.owns(key) and not key.begins_with("侧挂"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.name = key
 		mi.multimesh = mm
 		root.add_child(mi)
+		if mi.cast_shadow: _casters.get_or_add(root,[]).append(mi)
 
 func _sign(groups: Dictionary,root: Node3D,t: Transform3D,key: String,tint: Color) -> void:
 	if not root.has_meta("tints"): root.set_meta("tints",{})

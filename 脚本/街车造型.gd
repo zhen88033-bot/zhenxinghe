@@ -15,7 +15,7 @@ func _body_mesh() -> Mesh:
 	if not finish:
 		finish = ShaderMaterial.new()
 		finish.shader = preload("res://着色器/街车.gdshader")
-	var body := mesh()
+	var body := preload("res://脚本/减面.gd").lighter(mesh())  # 一辆两万多个面
 	body.surface_set_material(0,finish)
 	return body
 

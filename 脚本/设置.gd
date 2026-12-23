@@ -14,12 +14,12 @@ static func free_mouse() -> bool:
 const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":true, "ssil":false, "tonemap":4}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240, 200]
-const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "volume_fog":false, "lod":2}
+const DESKTOP_DEFAULTS := {"cap":6, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "volume_fog":false, "lod":2}
 const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设置文件、不随“恢复默认”重置
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
 	"Thunder":"thunder", "Street":"street", "Announcements":"speech", "Metro":"metro", "Actions":"actions"}
-const DESKTOP_ONLY := ["fullscreen", "vsync", "taa", "taa_sharp", "ao", "ao_strength", "volume_fog", "volume_density",
+const DESKTOP_ONLY := ["steady", "fullscreen", "vsync", "taa", "taa_sharp", "ao", "ao_strength", "volume_fog", "volume_density",
 	"ssil", "ssr", "window_size", "borderless", "always_top", "pause_background", "background_mute", "mouse_use", "wheel_reverse", "map_scroll", "auto_run"]
 ## 人生里锁成默认值的项：速度、需求、车损、时间和天气都关系到平衡。自由探索照旧能调
 const LIFE_LOCKED := ["walk", "run", "jump", "fly", "boost", "hunger", "thirst", "energy", "hygiene", "mood",
@@ -47,6 +47,7 @@ const PAGES := {
 		"always_top": ["窗口置顶", false],
 		"vsync": ["垂直同步", true],
 		"cap": ["帧率上限", 0, ["不限", "30", "45", "60", "75", "90", "120", "144", "165", "240", "200"]],
+		"steady": ["自动稳帧（忙时自动降渲染比例）", true],
 		"scale": ["3D 渲染比例", 100, 50, 150, 5, "%"],
 		"msaa": ["多重采样", 1, ["关闭", "2×", "4×", "8×"]],
 		"fxaa": ["快速抗锯齿 FXAA", false],
@@ -230,6 +231,7 @@ var life_lock := false
 var panel := ColorRect.new()
 var stats := Label.new()
 var dot := Panel.new()
+var _steady := preload("res://脚本/稳帧.gd").new()
 var _sharpen := CanvasLayer.new()  ## TAA 后面的锐化，垫在所有界面下面
 var player: Player
 var day: DayNight
@@ -273,6 +275,9 @@ func _ready() -> void:
 				cfg.set_value("settings", "fxaa", false)
 			if cfg.get_value("settings", "shadow", true) and cfg.get_value("settings", "ao", true) and cfg.get_value("settings", "ssil", true):
 				for key in ["shadow", "ao", "ssil"]: cfg.set_value("settings", key, false)
+	# 人物、街景减负以后能稳在 120 帧：还停在旧默认的 30、或选了 60 的，调上来一次，之后手动改回去的照样保留
+	if not mobile() and not cfg.has_section_key("settings", "cap120_version") and cfg.get_value("settings", "cap", -1) in [CAPS.find(30), CAPS.find(60)]:
+		cfg.set_value("settings", "cap", DESKTOP_DEFAULTS.cap)
 	# 影子改用替身投以后省了一大半，重新默认打开。只迁移一次、只动上一版整组关掉的，之后手动关掉的照样保留
 	if not mobile() and not cfg.has_section_key("settings", "shade_version") and not ["shadow", "ao", "ssil"].any(func(key: String) -> bool: return cfg.get_value("settings", key, false)):
 		cfg.set_value("settings", "shadow", true)
@@ -306,6 +311,7 @@ func _ready() -> void:
 	_sharpen.hide()
 	_sharpen.add_child(sharp)
 	add_child(_sharpen)
+	add_child(_steady)
 	_build()
 	if OS.has_environment("DREAM_BENCHMARK"):
 		hide()
@@ -374,15 +380,18 @@ func _apply_display(resize := false, window := true) -> void:
 				w.position = area.position + (area.size - w.size) / 2
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = CAPS[v.cap]
-	w.scaling_3d_scale = v.scale / 100.0
 	w.msaa_3d = v.msaa
 	w.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if v.fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
-	w.use_taa = v.taa and not mobile()
-	_sharpen.visible = w.use_taa and v.taa_sharp > 0
+	if not _steady.scaled.is_connected(_sharp): _steady.scaled.connect(_sharp)
+	# 测试里要固定的画面和 60 步物理，设了 DREAM_STEADY 才放开
+	_steady.setup(v.steady and not mobile() and DisplayServer.get_name() != "headless" and (not OS.has_environment("DREAM_TEST") or OS.has_environment("DREAM_STEADY")),
+		Engine.max_fps, v.scale / 100.0, v.taa and not mobile())
 	(_sharpen.get_child(0) as ColorRect).material.set_shader_parameter("amount", v.taa_sharp * 0.02)
 	w.mesh_lod_threshold = v.lod
 	w.use_debanding = v.deband
 	w.texture_mipmap_bias = v.sharp_bias
+
+func _sharp(scaled: bool) -> void: _sharpen.visible = not scaled and v.taa and not mobile() and v.taa_sharp > 0
 
 func _gain(percent: float) -> float:
 	return linear_to_db(percent / 100.0) if percent > 0 else -100.0
@@ -560,6 +569,7 @@ func _flush() -> void:
 	cfg.set_value("settings", "arrival_version", 2)
 	cfg.set_value("settings", "light_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_restored", 1)
+	if not mobile(): cfg.set_value("settings", "cap120_version", 1)
 	if not mobile(): cfg.set_value("settings", "fps200_version", 1)
 	if not mobile(): cfg.set_value("settings", "cap30_version", 1)
 	if not mobile(): cfg.set_value("settings", "shadow_version", 1)

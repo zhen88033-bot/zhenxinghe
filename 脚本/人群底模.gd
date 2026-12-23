@@ -12,6 +12,8 @@ var meshes: Array[Node] = []
 var fade := 0.0
 const KEEP := 30.0    # 画面外这么近的先留着，影子还照得进画面，转头也不用现装
 var away := false     # 不在画面里
+var bare := false     # 远处不描边：线早就细得看不见，可每个顶点还要再算一遍
+static var _plain := {}  # 材质 -> 不带描边的那份
 var _cast := 1        # 摘下来时投不投影子
 
 static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstance3D], distance: float, bike_body: Node3D = null) -> void:
@@ -52,6 +54,7 @@ func change(parts: Dictionary) -> void:
 		actor.free()
 		actor = null
 		meshes.clear()
+		bare = false
 	outfit = parts
 	for i in [0,2]: limbs[i].position.x = (i-1)*parts.shoulder
 
@@ -89,7 +92,28 @@ func _process(_dt: float) -> void:
 		return
 	if not actor: build()
 	elif not _worn(): _put_on()
+	if bare!=(far>(30.0 if bare else 34.0)): _line(bare)
+	# 帧数高的时候远处隔一帧摆一次，看不出来
+	if far>15 and Engine.get_frames_per_second()>80 and (Engine.get_process_frames()+get_instance_id())%2: return
 	act()
+
+func _line(on: bool) -> void:
+	bare = not on
+	for m in meshes:
+		if not is_instance_valid(m) or not m.mesh: continue
+		for i in m.mesh.get_surface_count():
+			if on:
+				m.set_surface_override_material(i,m.get_meta("描边%d" % i) if m.has_meta("描边%d" % i) else null)
+				continue
+			var own: Material = m.get_surface_override_material(i)
+			var paint: Material = m.get_active_material(i)
+			if own: m.set_meta("描边%d" % i,own)
+			if not paint or not paint.next_pass: continue
+			if not _plain.has(paint):
+				if _plain.size()>256: _plain.clear()
+				_plain[paint] = paint.duplicate()
+				_plain[paint].next_pass = null
+			m.set_surface_override_material(i,_plain[paint])
 
 ## 照着关节摆好手脚，不管离镜头多远
 func act() -> void:

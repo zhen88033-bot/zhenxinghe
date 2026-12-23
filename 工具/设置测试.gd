@@ -42,21 +42,44 @@ func run() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
 		quit(2)
 		return
-	# 帧率上限：[旧设置, 应该读成第几项]。1 是 30，3 是 60，6 是 120
-	for q in [[{}, 1], [{"cap30_version":1, "cap":1, "fxaa":true}, 1],
-			[{"fps200_version":1, "cap":10}, 1], [{"fps200_version":1, "cap30_restored":1, "cap":10}, 10],
-			[{"fps200_version":1, "cap":0}, 0], [{"fps200_version":1, "cap":1}, 1], [{"cap":9}, 9], [{"fps120_version":1, "cap":6}, 1], [{"fps120_version":1, "cap":3}, 3], [{"fps120_version":1, "cap30_version":1, "cap":6}, 6]]:
+	# 帧率上限：[旧设置, 应该读成第几项]。1 是 30，3 是 60，6 是 120。没有 cap120_version 的，30 和 60 都升到 120 一次
+	for q in [[{}, 6], [{"cap30_version":1, "cap":1, "fxaa":true}, 6],
+			[{"fps200_version":1, "cap":10}, 6], [{"fps200_version":1, "cap30_restored":1, "cap":10}, 10],
+			[{"fps200_version":1, "cap":0}, 0], [{"fps200_version":1, "cap":1}, 6], [{"cap":9}, 9], [{"fps120_version":1, "cap":6}, 6], [{"fps120_version":1, "cap":3}, 6], [{"fps200_version":1, "cap120_version":1, "cap":1}, 1], [{"fps200_version":1, "cap120_version":1, "cap":3}, 3], [{"fps120_version":1, "cap30_version":1, "cap":6}, 6]]:
 		var old := ConfigFile.new()
 		for key in q[0]: old.set_value("settings", key, q[0][key])
 		old.save(Settings.FILE)
 		var m := Settings.new()
 		root.add_child(m)
 		check(not m.v.taa and not m.v.fxaa and not root.use_taa and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED, "默认关闭两种抗锯齿")
-		check(m.v.cap == q[1] and Settings.CAPS[m._defaults.cap] == 30 and Engine.max_fps == Settings.CAPS[q[1]], "帧率上限 " + str(q))
+		check(m.v.cap == q[1] and Settings.CAPS[m._defaults.cap] == 120 and Engine.max_fps == Settings.CAPS[q[1]], "帧率上限 " + str(q))
 		m._flush()
 		old.load(Settings.FILE)
 		check(old.get_value("settings", "cap30_restored", 0) == 1 and old.get_value("settings", "cap") == q[1], "帧率上限存盘 " + str(q))
 		m.free()
+	# 自动稳帧：显卡拖慢就降档，见效留着，宽裕久了升回来；卡在处理器上不降
+	var steady := preload("res://脚本/稳帧.gd").new()
+	root.add_child(steady)
+	steady.setup(true, 120, 1.0, true)
+	check(Engine.physics_ticks_per_second == 120 and is_equal_approx(root.scaling_3d_scale, 1.0), "稳帧起步按原尺寸画、物理跟到 120")
+	steady.judge(.5, 16.0, 15.0)
+	check(steady.level == 2 and root.scaling_3d_scale < .8 and root.use_taa, "差得多一次降两档")
+	steady.judge(.5, 8.33, 7.9)
+	check(steady.level == 2, "够了就不再动")
+	for i in 7: steady.judge(.5, 8.33, 4.0)
+	check(steady.level == 2, "宽裕不久先不升")
+	for i in 2: steady.judge(.5, 8.33, 4.0)
+	check(steady.level == 1, "宽裕久了升一档")
+	steady.judge(.5, 12.0, 7.5)
+	steady.judge(.5, 12.0, 7.3)
+	check(steady.level == 1, "降了没变快就退回去")
+	steady.judge(.5, 12.0, 7.5)
+	check(steady.level == 1, "退回去以后一阵子不再试")
+	for i in 5: steady.judge(.5, 14.0, 4.0)
+	check(Engine.physics_ticks_per_second == 60, "处理器跟不上时物理退回 60 步")
+	steady.setup(false, 120, 1.0, false)
+	check(Engine.physics_ticks_per_second == 60 and is_equal_approx(root.scaling_3d_scale, 1.0) and not root.use_taa, "关掉稳帧复原")
+	steady.free()
 	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。上一版整组关掉的重新打开阴影，只迁移一次；改过的组合保留
 	for q in [[{}, true, false], [{"fps200_version":1, "shadow":true, "ao":true}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, true, false], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
 			[{"fps200_version":1, "shadow_version":1, "shadow":false, "ao":false}, true, false], [{"fps200_version":1, "shade_version":1, "shadow":false, "ao":false}, false, false]]:

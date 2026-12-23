@@ -1,6 +1,7 @@
 class_name City
 extends Node3D
 const Cover := preload("res://脚本/加载幕.gd")
+const Tiles := preload("res://脚本/分块.gd")
 ## 市区的楼有几万栋，碰撞只给人身边的做：走到哪片，哪片的楼才挡人。
 ## 楼的数据由 工具/市区.gd 写进来：片 -> 一串 [x, z, 半宽, 半深, 转角, 底, 顶]
 
@@ -91,7 +92,7 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 				var o := mi.transform * t.origin
 				var taken := removed.has(Vector2i((Vector2(o.x,o.z) * 100).round())) if building else in_site(cleared[-1], o)
 				if taken:
-					mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+					Tiles.put(mm,i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
 
 ## 把 p 处的楼整栋挪 by 那么远：实例和碰撞一起走。那里没有楼就什么也不做
 func shift_building(p: Vector3, by: Vector3) -> void:
@@ -102,7 +103,7 @@ func shift_building(p: Vector3, by: Vector3) -> void:
 		for i in mm.instance_count:
 			var t := mm.get_instance_transform(i)
 			var o := mi.transform * t.origin
-			if absf(o.x - p.x) < 0.5 and absf(o.z - p.z) < 0.5: mm.set_instance_transform(i, Transform3D(t.basis, t.origin + by))
+			if absf(o.x - p.x) < 0.5 and absf(o.z - p.z) < 0.5: Tiles.put(mm,i, Transform3D(t.basis, t.origin + by))
 	var k := Vector2i(floori(p.x / chunk), floori(p.z / chunk))
 	var b: PackedFloat32Array = boxes.get(k, PackedFloat32Array())
 	for i in range(0, b.size(), 7):
@@ -142,7 +143,7 @@ func clear_props(area: PackedVector2Array) -> void:
 	for q in gone:
 		var mm: MultiMesh = q[0][0]
 		var i: int = q[0][1]
-		mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*0.001),mm.get_instance_transform(i).origin+Vector3.DOWN*50))
+		Tiles.put(mm,i,Transform3D(Basis.from_scale(Vector3.ONE*0.001),mm.get_instance_transform(i).origin+Vector3.DOWN*50))
 		if _details.cells.has(q[1]): _details.cells[q[1]] = _details.cells[q[1]].filter(func(v: Array) -> bool: return v[3]!=mm or v[4]!=i)
 		_props[q[1]].erase(q[0])
 	for c in touched: _details.rebuild_props(self,c)
@@ -301,7 +302,7 @@ func open_building(p: Vector2, front: Transform3D, clear: Vector2) -> Dictionary
 					r.data = mm.get_instance_custom_data(i)
 					r.found = true
 				r.hidden.append([mm, i, t])
-				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+				Tiles.put(mm,i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
 	_set_half(at, Vector2.ZERO)
 	return r
 
@@ -325,7 +326,7 @@ func drop_box(r: Array) -> void:
 func close_building(r: Dictionary) -> void:
 	if r.is_empty(): return
 	_details.reset()
-	for q in r.hidden: q[0].set_instance_transform(q[1], q[2])
+	for q in r.hidden: Tiles.put(q[0], q[1], q[2])
 	_set_half(r.at, r.half)
 
 # 半宽改成 0 就不挡人；不删数，别的楼的序号才不会错开
