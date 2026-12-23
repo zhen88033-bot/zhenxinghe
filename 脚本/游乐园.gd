@@ -686,6 +686,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if travel and toss.holding() and not player.locked and e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and e.device!=InputEvent.DEVICE_ID_EMULATION: toss.throw()
 
+var _late := 0.0
 func _physics_process(dt: float) -> void:
 	if not travel: return
 	var here := to_local(player.global_position)
@@ -705,7 +706,11 @@ func _physics_process(dt: float) -> void:
 		_hours()
 	for r in rides: r.tick(dt,runs(r))
 	toss.tick(dt)
-	if open and Vector2(here.x,here.z).length()<230: crowd.tick(dt,here)
+	if open and Vector2(here.x,here.z).length()<230:
+		_late += dt
+		if _late>=0.012:   # 物理一秒 120 步时，游人隔一步走一次
+			crowd.tick(_late,here)
+			_late = 0.0
 	_music(dt)
 	_rumble()
 	if not ride: return

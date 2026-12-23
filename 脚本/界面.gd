@@ -468,7 +468,7 @@ func _process(dt: float) -> void:
 	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and settings.v.hud and not asleep else 0.0, k)
 	# 静止时复用结果，定期刷新以兼容移动或新加入的地名区域。
 	_sample_age += dt
-	if _sample_position != player.global_position or _sample_age >= 0.2:
+	if _sample_age >= (0.1 if _sample_position != player.global_position else 0.2):
 		_sample_position = player.global_position
 		_sample_zone = _find_zone(_sample_position + Vector3.UP * 0.5)
 		_sample_age = 0.0

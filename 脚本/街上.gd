@@ -1246,15 +1246,19 @@ func _trek(a: Actor, dt: float, player: Vector3) -> void:
 	a.along = a.trek_out[1]
 	a.offset = p-_start(a.edge)-_direction(a.edge)*a.along
 
-## 这一步替 a 走几步的路，0 是先歇着。物理跟着高帧率一秒走一百多步时，远处的隔一步走两步，
-## 和 60 步时一样准；身后看不见的隔四步。身边的每步都走
+## 这一步替 a 走几步的路，0 是先歇着。身边的每步都走；街上看得见的一秒 60 次，九十米外 40 次；
+## 身后的、远得不画了的一秒 20 次。隔几步算，一次就走几步的路
+const Pace := preload("res://脚本/稳帧.gd")
 var _facing := Vector3.ZERO
 func beats(a: Actor, player: Vector3) -> int:
-	if Engine.physics_ticks_per_second<=90: return 1
+	if not Pace.thrifty: return 1
 	var v := a.position-player
 	var far := v.length_squared()
 	if far<NEAR*NEAR: return 1
-	var every := 4 if v.dot(_facing)<0 else 2
+	var times := 60.0
+	if v.dot(_facing)<0.35*sqrt(far) or a.foot and far>125*125: times = 20.0
+	elif far>90*90: times = 40.0
+	var every := maxi(1,ceili(Engine.physics_ticks_per_second/times))
 	return every if (Engine.get_physics_frames()+a.get_index())%every==0 else 0
 
 func _physics_process(dt: float) -> void:
@@ -1269,7 +1273,7 @@ func _physics_process(dt: float) -> void:
 	streets.update(center,dt)
 	var cam := get_viewport().get_camera_3d()
 	_facing = -cam.global_basis.z if cam else Vector3.ZERO
-	if Engine.physics_ticks_per_second<=90 or Engine.get_physics_frames()%2==0: _index()
+	if not Pace.thrifty or Engine.get_physics_frames()%3==0: _index()
 	_hulls(player)
 	buses.tick(dt,center)
 	var full := dt

@@ -31,6 +31,7 @@ static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstanc
 
 func _seen(on: bool) -> void:
 	away = not on
+	_gap = 1
 	set_process(on or _worn())   # 画面外还挂着骨架的，等走远了再摘
 
 func _worn() -> bool: return actor != null and actor.get_parent() == self
@@ -78,24 +79,29 @@ func build() -> void:
 		m.visibility_range_end = cutoff
 		if get_parent() is MeshInstance3D and get_parent().cast_shadow == 0: m.cast_shadow = 0
 
+const Pace := preload("res://脚本/稳帧.gd")
+var _gap := 1             # 隔几帧看一次
 func _process(_dt: float) -> void:
+	if _gap>1 and (Engine.get_process_frames()+get_instance_id())%_gap: return
+	_gap = 1
 	var cam := get_viewport().get_camera_3d()
 	var far := cam.global_position.distance_to(global_position) if cam else 0.0
 	if away:
-		if (Engine.get_process_frames()+get_instance_id())%15: return
+		_gap = 15
 		if far<KEEP and is_visible_in_tree(): return
 		_take_off()
 		set_process(false)
+		_gap = 1
 		return
 	if cutoff and far>cutoff:
 		if far>cutoff+5: _take_off()
+		if Pace.thrifty: _gap = 8
 		return
 	if not actor: build()
 	elif not _worn(): _put_on()
 	if bare!=(far>(30.0 if bare else 34.0)): _line(bare)
-	# 帧率上限高的时候远处隔一帧摆一次，看不出来
-	if far>15 and (Engine.max_fps==0 or Engine.max_fps>90) and (Engine.get_process_frames()+get_instance_id())%2: return
 	act()
+	if Pace.thrifty and far>12: _gap = 2 if far<45 else 3   # 一帧短，远处隔着摆看不出来
 
 func _line(on: bool) -> void:
 	bare = not on

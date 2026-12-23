@@ -4,6 +4,7 @@ signal scaled(on: bool)  ## 正在放大。FSR 自己会锐化，外面那遍锐
 ## 物理步也跟着帧率走，不然画面有 120 帧，人和车还是一秒动 60 下。跟不上时退回 60 步。
 const STEPS := [1.0, 0.85, 0.77, 0.7, 0.64, 0.58, 0.5, 0.42]
 const LOOK := 0.5       # 多久看一次，秒
+static var thrifty := false  ## 正冲着 90 帧以上跑：远处的、看不见的可以隔几步、隔几帧算一次
 var on := false
 var target := 0         # 要跑多少帧，0 是不限
 var level := 0          # 现在是 STEPS 第几档
@@ -29,6 +30,7 @@ func setup(active: bool, cap: int, scale: float, taa: bool) -> void:
 		_wait = 4
 		_since = INF
 	on = active
+	thrifty = active and (cap==0 or cap>90)
 	target = cap
 	ceiling = scale
 	smooth = taa
@@ -43,7 +45,9 @@ func setup(active: bool, cap: int, scale: float, taa: bool) -> void:
 	show_scale()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_EXIT_TREE: _physics(false)
+	if what == NOTIFICATION_EXIT_TREE:
+		_physics(false)
+		thrifty = false
 
 func _physics(quick: bool) -> void:
 	Engine.physics_ticks_per_second = clampi(target if target else 120,60,120) if quick else 60

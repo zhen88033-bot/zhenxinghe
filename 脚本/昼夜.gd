@@ -325,6 +325,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 var touch_turn := 0.0
 
+var _owed := 0.0
 func _process(dt: float) -> void:
 	if performing or on_metro or dream_transition or dream > 0:
 		_scrubbing = false
@@ -334,7 +335,12 @@ func _process(dt: float) -> void:
 	if _scrubbing:
 		hour += turn * scrub_speed * dt
 		notice.emit(clock())
-	elif running: advance_time(dt * pace * 24.0 / (day_minutes * 60.0))
+	elif running:
+		# 帧率高时隔一帧走一次钟，天光太阳一秒动六十下足够
+		_owed += dt
+		if _owed >= 0.012:
+			advance_time(_owed * pace * 24.0 / (day_minutes * 60.0))
+			_owed = 0.0
 	_refresh_probes(dt)
 
 ## 现在几点，比如“12月21日 傍晚 18:40”

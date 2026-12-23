@@ -76,14 +76,17 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	follow()
 
 ## 近处每帧都跟，远了隔几帧，画面外的不跟
+const Pace := preload("res://脚本/稳帧.gd")
+var _gap := 1
 func _process(_dt: float) -> void:
 	if _last:
+		if (Engine.get_process_frames()+_turn)%_gap: return
+		_gap = 1
 		if not _seen.is_on_screen(): return
 		var cam := get_viewport().get_camera_3d()
 		var far := cam.global_position.distance_to(global_position) if cam else 0.0
-		var gap := 1 if far < 6 else 2 if far < 12 else 4
-		if gap > 1 and (Engine.max_fps == 0 or Engine.max_fps > 90): gap *= 2  # 帧率上限高，一帧短，隔的时间还是一样长
-		if (Engine.get_process_frames()+_turn)%gap: return
+		_gap = 1 if far < 6 else 2 if far < 12 else 4
+		if _gap > 1 and Pace.thrifty: _gap *= 2  # 帧率上限高，一帧短，隔的时间还是一样长
 	follow()
 
 ## 大人的布料染什么色。透明表示不染
