@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bja6ex37ipl7i"
-path="res://.godot/imported/女生__04.png-bd6943cc4c300d79bc54331709412a1d.ctex"
+uid="uid://6rgs4iyrtgws"
+path="res://.godot/imported/女生__04.png-f5e41d13938cc69ce85085a6c078ec0b.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://资源/人物头/女生__04.png"
-dest_files=["res://.godot/imported/女生__04.png-bd6943cc4c300d79bc54331709412a1d.ctex"]
+source_file="res://资源/底模/女生__04.png"
+dest_files=["res://.godot/imported/女生__04.png-f5e41d13938cc69ce85085a6c078ec0b.ctex"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://yjaeldsbjxoi"
-path="res://.godot/imported/女生__08.png-25703c50d06302472c407b56749df6ee.ctex"
+uid="uid://bx6b3sm321p2p"
+path="res://.godot/imported/女生__01.png-b161eee404605c68f7052238c8dbde9b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "61bfe6fc040e68939ca7e0abe2f39fdb"
+"md5": "2263ec0afe9dc939d29bf75baa951d87"
 }
 
 [deps]
 
-source_file="res://资源/人物头/女生__08.png"
-dest_files=["res://.godot/imported/女生__08.png-25703c50d06302472c407b56749df6ee.ctex"]
+source_file="res://资源/底模/女生__01.png"
+dest_files=["res://.godot/imported/女生__01.png-b161eee404605c68f7052238c8dbde9b.ctex"]
 
 [params]
 

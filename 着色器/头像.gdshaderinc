@@ -1,4 +1,4 @@
-// 底模拆出来的头：贴图上色，光照和 人物.gdshader 一个路子。part：0 脸和脖子 1 头发 2 眼睛、睫毛、眉毛 3 嘴里 4 睫毛和眼线
+// 底模拆出来的头：贴图上色，光照和 人物.gdshader 一个路子。part：0 脸和脖子 1 头发 2 眼睛、睫毛、眉毛 3 嘴里 4 睫毛和眼线 5 衣服
 global uniform vec4 climate;
 global uniform vec3 day_sun;
 uniform sampler2D paint:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -18,6 +18,7 @@ vec4 dye(vec2 uv){
 	// 底模的贴图是给不打光的画法用的，太白；压到和游戏里别的东西一样的亮度
 	if(part==0)t.rgb*=vec3(.90,.645,.615);
 	else if(part==4)t.rgb*=.35;  // 睫毛和眼线
+	else if(part==5)t.rgb=t.rgb*.56+.006;
 	else if(part>1)t.rgb*=vec3(.80,.74,.74);
 	else t.rgb+=texture(shine,uv).rgb*(t.rgb*1.6+vec3(.10,.085,.08));
 	return t;
@@ -26,9 +27,9 @@ vec4 dye(vec2 uv){
 void light(){
 	float nl=dot(v_turn,LIGHT);
 	// 脸上几乎不分明暗，只有光从背后来才暗下去；头发分两段
-	float lit=part==1?smoothstep(-.10,.10,nl-.02):(part==0?smoothstep(-.62,-.38,nl):1.);
+	float lit=part==1||part==5?smoothstep(-.08,.08,nl-.05):(part==0?smoothstep(-.62,-.38,nl):1.);
 	float at=LIGHT_IS_DIRECTIONAL?smoothstep(.12,.70,ATTENUATION):ATTENUATION;
-	vec3 shade=part==1?vec3(.62,.54,.66):vec3(.86,.60,.58);
+	vec3 shade=part==5?vec3(.60,.66,.86):part==1?vec3(.62,.54,.66):vec3(.86,.60,.58);
 	DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(shade*.80,vec3(.86),lit);
-	if(LIGHT_IS_DIRECTIONAL&&part!=1)DIFFUSE_LIGHT+=day_sun*mix(.25,.08,lit*at);
+	if(LIGHT_IS_DIRECTIONAL&&part!=1&&part!=5)DIFFUSE_LIGHT+=day_sun*mix(.25,.08,lit*at);
 }

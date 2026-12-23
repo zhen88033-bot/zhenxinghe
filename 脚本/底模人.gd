@@ -1,0 +1,177 @@
+extends Node3D
+## 用 VRoid 底模转出来的人（工具/底模转换.py），套在一个 旅人.gd 外面：动作照旧由旅人算，这里每帧让骨骼去跟旅人的手脚。
+## 手腕、脚踝跟到同样的位置，胳膊腿的弯曲按底模自己的骨长重新解，所以拿东西、坐下、走路都不用另写。
+const SIZE := 1.04
+const HEAD := 1.14    # 头比底模原来的大一点，和游戏里别人站一起不显小
+const SOLID := preload("res://着色器/头像.gdshader")
+const CLEAR := preload("res://着色器/头像透明.gdshader")
+const EDGE := preload("res://着色器/头像描边.gdshader")
+const SHINE := preload("res://资源/底模/女生_高光.png")
+const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
+var who: Node3D
+var face: MeshInstance3D
+var bones: Skeleton3D
+var _rest := {}
+var _now := {}
+var _id := {}
+var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
+
+## actor 是已经放进场景的 旅人.gd；hair、skin 不给就用底模本来的颜色
+func wear(actor: Node3D, path: String, hair := Color.TRANSPARENT, skin := Color.WHITE) -> void:
+	who = actor
+	for m: MeshInstance3D in who.find_children("*","MeshInstance3D",true,false):
+		if not who.props.is_ancestor_of(m): m.layers = 0  # 原来的身体留着算动作，只是不画
+	who.add_child(self)
+	process_priority = 100
+	var model: Node3D = (load(path) as PackedScene).instantiate()
+	add_child(model)
+	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
+	bones = model.find_children("*","Skeleton3D",true,false)[0]
+	for i in bones.get_bone_count():
+		var key := bones.get_bone_name(i).trim_prefix("J_Bip_")
+		_id[key] = i
+		_rest[key] = bones.get_bone_global_rest(i)
+	for m: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		m.custom_aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
+		if m.find_blend_shape_by_name("Fcl_EYE_Close") >= 0: face = m
+		for i in m.mesh.get_surface_count():
+			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
+			m.set_surface_override_material(i,_paint(old,hair,skin))
+			if "Hair_00" in old.resource_name: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # 发丝的影子落在脸上太碎
+	mood({})
+	follow()
+
+func _process(_dt: float) -> void: follow()
+
+func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
+	var title := old.resource_name
+	var m := ShaderMaterial.new()
+	var layer := ["EyeIris","EyeHighlight","FaceEyeline","FaceEyelash","FaceBrow"].find_custom(func(k): return k in title)
+	m.shader = SOLID if layer < 0 else CLEAR
+	m.render_priority = layer+1
+	m.set_shader_parameter("paint",old.albedo_texture)
+	var part := 1 if "HAIR" in title else 0 if "SKIN" in title else 3 if "Mouth" in title else 5 if "CLOTH" in title else 4 if layer in [2,3] else 2
+	m.set_shader_parameter("part",part)
+	if hair.a > 0 and (part == 1 or "Brow" in title):
+		m.set_shader_parameter("tint",hair)
+		m.set_shader_parameter("recolor",1.0)
+	elif part == 0: m.set_shader_parameter("tint",skin)
+	if part in [0,1,5]:
+		var line := ShaderMaterial.new()
+		line.shader = EDGE
+		line.set_shader_parameter("paint",old.albedo_texture)
+		line.set_shader_parameter("ink",Color("9a5f50"))
+		if part == 1:
+			line.set_shader_parameter("ink",(hair if hair.a > 0 else Color("6b4636")).darkened(.45))
+			line.set_shader_parameter("back",.05)
+			line.set_shader_parameter("width",.8)
+			m.set_shader_parameter("shine",SHINE)
+		elif part == 5:
+			line.set_shader_parameter("ink",Color("55556a"))
+			line.set_shader_parameter("back",.006)
+		m.next_pass = line
+	return m
+
+func mood(values: Dictionary) -> void:
+	for i in face.get_blend_shape_count(): face.set_blend_shape_value(i,0)
+	for k in _smile: face.set_blend_shape_value(face.find_blend_shape_by_name(k),_smile[k])
+	for k in values: face.set_blend_shape_value(face.find_blend_shape_by_name(k),values[k])
+
+# ───────── 跟动作 ─────────
+# 下面都在骨架自己的坐标里算：旅人的方向和位置先转过来。turn 是相对底模站姿转了多少
+
+func _dir(d: Vector3) -> Vector3: return TURN.inverse()*d
+func _spin(b: Basis) -> Basis: return TURN.inverse()*b.orthonormalized()*TURN
+func _at(p: Vector3) -> Vector3: return TURN.inverse()*p/SIZE
+
+func _put(key: String, parent: String, turn: Basis, at = null, big := 1.0) -> void:
+	var up: Transform3D = _now[parent] if parent else Transform3D.IDENTITY
+	var rest: Transform3D = _rest[key]
+	var origin: Vector3 = at if at != null else up*((_rest[parent] as Transform3D).affine_inverse()*rest.origin)
+	var now := Transform3D((turn*rest.basis.orthonormalized()).scaled(Vector3.ONE*big),origin)
+	_now[key] = now
+	bones.set_bone_global_pose(_id[key],now)
+
+## 从 a 出发、两段骨头够到 b，pole 是肘或膝往哪边拐。返回中间关节和末端
+func _solve(a: Vector3, b: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
+	var d := b-a
+	var l := clampf(d.length(),absf(l1-l2)+.02,(l1+l2)*.999)
+	var n := d.normalized()
+	var side := pole.slide(n).normalized()
+	var x := (l*l+l1*l1-l2*l2)/(2*l)
+	return [a+n*x+side*sqrt(maxf(0,l1*l1-x*x)),a+n*l]
+
+func _span(a: String, b: String) -> float: return (_rest[a].origin as Vector3).distance_to(_rest[b].origin)
+
+## 骨头从 from 指到 to 时该怎么转：先从 T 字姿势垂下来，再偏到要的方向，手心始终朝着身体
+func _aim(side: int, from: Vector3, to: Vector3, trunk: Basis) -> Basis:
+	var hang := trunk*Basis(Vector3.BACK,-side*PI/2)
+	return Basis(Quaternion((trunk*Vector3.DOWN).normalized(),(to-from).normalized()))*hang
+
+func follow() -> void:
+	if who == null or not is_instance_valid(who): return
+	visible = who.body.visible
+	# 腿比旅人长一点，站着时胯抬高；坐着蹲着时大腿放平了，胯还在原来的高度
+	var stand := 0.0
+	for leg in who.legs: stand += maxf(0,leg.basis.y.y)*.5
+	var hip_y: float = (who.legs[0].position.y+who.legs[1].position.y)*.5
+	var trunk := _spin(who.body.basis)
+	var thigh: Transform3D = _rest["L_UpperLeg"]
+	var lift := maxf(0,thigh.origin.y*SIZE-who.HIP.y)*stand
+	var base: Vector3 = _at(Vector3(0,hip_y+lift,0))-Vector3(0,thigh.origin.y,0)
+	_put("C_Hips","",Basis.IDENTITY.slerp(trunk,.25),(_rest["C_Hips"] as Transform3D).origin+base)
+	_put("C_Spine","C_Hips",Basis.IDENTITY.slerp(trunk,.55))
+	_put("C_Chest","C_Spine",Basis.IDENTITY.slerp(trunk,.85))
+	_put("C_UpperChest","C_Chest",trunk)
+	var head := _spin(who.body.basis*who.head.basis)
+	_put("C_Neck","C_UpperChest",trunk.slerp(head,.4))
+	_put("C_Head","C_Neck",head,null,HEAD)
+	for i in 2:
+		var side := 1 if i == 0 else -1  # 骨架坐标里，i 为 0 的那只在 +X
+		var s := "L_" if i == 0 else "R_"
+		# 腿
+		var from: Vector3 = _now["C_Hips"]*((_rest["C_Hips"] as Transform3D).affine_inverse()*(_rest[s+"UpperLeg"] as Transform3D).origin)
+		var leg: Node3D = who.legs[i]
+		var shin: Transform3D = leg.transform*who.knees[i].transform
+		var sole: Transform3D = shin*who.boots[i].transform
+		var ankle: Vector3 = (_rest[s+"Foot"] as Transform3D).origin
+		var heel := _at(sole.origin)
+		heel.x += (from.x-_at(leg.position).x)  # 两腿的间距按底模的来
+		heel += _spin(sole.basis)*Vector3(0,ankle.y-who.Gait.ANKLE/SIZE,0)
+		heel.z += ankle.z+.13*smoothstep(.35,.0,leg.basis.y.y)  # 小腿长，坐着时脚往前伸一点，膝盖才不翘
+		var knee: Vector3 = _dir(-leg.basis.z)+Vector3.BACK*.02
+		var q := _solve(from,heel,_span(s+"UpperLeg",s+"LowerLeg"),_span(s+"LowerLeg",s+"Foot"),knee)
+		var flat := _dir(leg.basis.x)*-1.0
+		_put(s+"UpperLeg","C_Hips",_limb(from,q[0],flat),from)
+		_put(s+"LowerLeg",s+"UpperLeg",_limb(q[0],q[1],flat),q[0])
+		_put(s+"Foot",s+"LowerLeg",_spin(sole.basis),q[1])
+		if _id.has(s+"ToeBase"): _put(s+"ToeBase",s+"Foot",_spin(sole.basis))
+		# 胳膊：够得着就准准地放到旅人手腕的位置，够不着（垂着手的时候）就朝同一个方向伸直
+		_put(s+"Shoulder","C_UpperChest",trunk*Basis(Vector3.BACK,-side*.14))
+		var arm: Vector3 = _now[s+"Shoulder"]*((_rest[s+"Shoulder"] as Transform3D).affine_inverse()*(_rest[s+"UpperArm"] as Transform3D).origin)
+		var l1 := _span(s+"UpperArm",s+"LowerArm")
+		var l2 := _span(s+"LowerArm",s+"Hand")
+		var wrist := _at(who.hands[i].position)
+		var own: Vector3 = _at(who.body.transform*Vector3((i*2-1)*who.shoulder,1.28,0))
+		var exact := wrist-arm
+		var way: Vector3 = exact.lerp(wrist-own,smoothstep(.85,1.25,exact.length()/(l1+l2)))
+		var most := l1+l2
+		# 垂着手时往外让开一点，别插进衣服里
+		var aside := trunk*Vector3(side,0,0)
+		var out := way.normalized().dot(aside)
+		way += aside*maxf(0,.27-out)*way.length()*smoothstep(.85,1.1,exact.length()/most)*smoothstep(.5,.9,-way.normalized().dot(trunk*Vector3.UP))
+		var reach := way.length()
+		if reach > most*.82: reach = most*(.82+.165*(1-exp(-(reach/most-.82)/.165)))
+		var pole: Vector3 = _at(who.arms[i].transform.origin*2-who.body.transform*Vector3((i*2-1)*who.shoulder,1.28,0))-(own+wrist)*.5
+		q = _solve(arm,arm+way.normalized()*reach,l1,l2,pole+Vector3(0,-.001,-.002))
+		_put(s+"UpperArm",s+"Shoulder",_aim(side,arm,q[0],trunk),arm)
+		_put(s+"LowerArm",s+"UpperArm",_aim(side,q[0],q[1],trunk),q[0])
+		_put(s+"Hand",s+"LowerArm",_aim(side,q[0],q[1],trunk),q[1])
+	var shut := 1-smoothstep(.0045,.030,who.eyes[0].scale.y)
+	face.set_blend_shape_value(face.find_blend_shape_by_name("Fcl_EYE_Close"),shut)
+
+## 腿骨：底模站着时朝下，right 是膝盖的转轴
+func _limb(from: Vector3, to: Vector3, right: Vector3) -> Basis:
+	var up := (from-to).normalized()
+	var x := right.slide(up).normalized()
+	return Basis(x,up,x.cross(up))

@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://p5pxyqvkexc7"
-path="res://.godot/imported/女生__09.png-3b13932c434d19247712e128544bdc9a.ctex"
+uid="uid://bwnpx2tg4ja5i"
+path="res://.godot/imported/女生_高光.png-bb3eb4240ea250fadc5621a1fe1a438d.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "b479f115deeaec87ab5284c6735d6c91"
 }
 
 [deps]
 
-source_file="res://资源/人物头/女生__09.png"
-dest_files=["res://.godot/imported/女生__09.png-3b13932c434d19247712e128544bdc9a.ctex"]
+source_file="res://资源/底模/女生_高光.png"
+dest_files=["res://.godot/imported/女生_高光.png-bb3eb4240ea250fadc5621a1fe1a438d.ctex"]
 
 [params]
 
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

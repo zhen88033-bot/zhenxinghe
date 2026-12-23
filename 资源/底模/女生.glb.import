@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ipodpp05100s"
-path="res://.godot/imported/女生.glb-150d649ed354d9be6b91141161b5e223.scn"
+uid="uid://b67q36iysekkc"
+path="res://.godot/imported/女生.glb-7edb835af99f269e9bb35d371f38c59c.scn"
 
 [deps]
 
-source_file="res://资源/人物头/女生.glb"
-dest_files=["res://.godot/imported/女生.glb-150d649ed354d9be6b91141161b5e223.scn"]
+source_file="res://资源/底模/女生.glb"
+dest_files=["res://.godot/imported/女生.glb-7edb835af99f269e9bb35d371f38c59c.scn"]
 
 [params]
 
