@@ -68,7 +68,7 @@ func garage(parent: Node3D, at: Vector3) -> void:
 				box(level,Vector3(side*9,0.012,z),Vector3(6,0.02,0.1),WHITE)
 			box(level,Vector3(6*side,4.95,0),Vector3(0.18,0.08,22),"fffada")
 		box(level,Vector3(0,4,12.8),Vector3(32,1.4,0.2),tint)
-		sign_text(level,Vector3(0,4,13),"P    新华停车楼    "+["1F","2F","3F","B1"][floor_id],0.014)
+		sign_text(level,Vector3(0,4,13),"P    星华停车楼    "+["1F","2F","3F","B1"][floor_id],0.014)
 		sign_text(level,Vector3(0,1.4,-12.5),"车辆升降机    P 选层    "+["1F","2F","3F","B1"][floor_id],0.008)
 	solid(garage_root,Vector3(0,16.3,0),Vector3(32,0.3,26),SILVER)
 
@@ -346,7 +346,7 @@ func airport(parent: Node3D, at: Vector3) -> void:
 	box(port,Vector3(0,12,-20),Vector3(102,1,42),WHITE)
 	for i in range(-44,45,4):
 		box(port,Vector3(i,6,-9),Vector3(0.26,12,0.7),SILVER)
-	sign_text(port,Vector3(0,9,-8),"呼和浩特白塔机场    HET",0.052)
+	sign_text(port,Vector3(0,9,-8),"枕川素塔机场    ZCS",0.052)
 	box(port,Vector3(64,16,-35),Vector3(5,32,5),SILVER)
 	box(port,Vector3(64,32,-35),Vector3(12,5,12),GLASS)
 	box(port,Vector3(0,0.12,-130),Vector3(1800,0.12,46),"434a51").visibility_range_end = 3500

@@ -235,7 +235,7 @@ func run() -> void:
 	check(worst>0.15 and a.position.distance_to(spot)>14,"行人绕过停在人行道上的车，最近 %.2f 米" % worst)
 	# 街坊
 	var life = flow.neighborhood
-	p.global_position = to_world(life.sites["新华广场"].origin)+Vector3.UP*20
+	p.global_position = to_world(life.sites["星华广场"].origin)+Vector3.UP*20
 	travel.day_night.date = travel.day_night.day_of(2026,9,7)
 	travel.day_night.hour = 6.6
 	await frames(3)

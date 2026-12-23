@@ -68,7 +68,7 @@ func _replace(city: City,street: Node3D,center: Vector2,names: Array,mall: bool)
 	else:
 		s.solid_box(-w,3.78,-depth,w,3.9,depth+.15,Shaper.CONCRETE,Stone)
 		s.box(-w,3.72,depth+.15,w,3.91,depth+.31,Shaper.METAL,Ink)
-	var block := s.build("新华商场中庭" if mall else "沿街底商")
+	var block := s.build("星华商场中庭" if mall else "沿街底商")
 	street.add_child(block,true)
 	block.transform=local
 	if mall:
@@ -120,7 +120,7 @@ func _arcade(street: Node3D) -> void:
 			var a := z+1.06+j*3.13
 			s.box(-5.12,1,a,-5.02,2.9,a+2.64,Shaper.GLOSS,Color("516975"))
 		s.box(-3,3.6,z+5.45,3,3.69,z+5.55,Shaper.GLOW,Color("ffecbb"))
-	var roof := s.build("新华里步廊")
+	var roof := s.build("星华里步廊")
 	street.add_child(roof)
 	roof.position=Vector3(-120,0,0)
 	var directions := Node3D.new()
@@ -128,4 +128,4 @@ func _arcade(street: Node3D) -> void:
 	directions.position=Vector3(4.9,2.96,2.5)
 	directions.rotation.y=PI/2
 	street.builder.box(directions,Vector3.ZERO,Vector3(9.6,.78,.12),"274454")
-	street.builder.sign_text(directions,Vector3(0,0,.075),"← 新华商场   超市 · 饭店      |      网吧 · 酒店   新华大街 →",.0049)
+	street.builder.sign_text(directions,Vector3(0,0,.075),"← 星华商场   超市 · 饭店      |      网吧 · 酒店   星华大街 →",.0049)

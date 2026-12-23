@@ -49,7 +49,7 @@ func run() -> void:
 	cam.rotation.x = 0.12
 	await shot("街景")
 	# 便利店里
-	var s := t.city.get_node("新华商业街")
+	var s := t.city.get_node("星华商业街")
 	var shop: Node3D = s.rooms["便利店"]
 	p.global_position = shop.to_global(Vector3(0, 0.1, 3.8))
 	p.look_to(shop.global_rotation.y, 0)
@@ -59,7 +59,7 @@ func run() -> void:
 	p.global_position = gate.global_position
 	t.city.follow(p.global_position)
 	await physics_frame
-	hud.metro.second["新华广场"].use()
+	hud.metro.second["星华广场"].use()
 	for i in 10: await physics_frame
 	await shot("站厅")
 	quit()

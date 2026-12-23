@@ -350,7 +350,7 @@ func _talk(i: int) -> void:
 	elif s.pending != "": line = "%s：这条路你自己想清楚，我们都支持你" % who
 	elif Story.studying(st):
 		if s.absent >= 3 and i == 0: line = "爸爸：老师又打电话来了，你是不是又逃课了？"
-		elif s.term >= 85: line = "%s：这次又考得不错，周末带你去中山路吃烤串" % who
+		elif s.term >= 85: line = "%s：这次又考得不错，周末带你去望山路吃烤串" % who
 		elif s.term > 0 and s.term < 60: line = "%s：成绩再这样下去可不行，作业写完了吗？" % who
 		else: line = "%s：在学校跟同学处得怎么样？" % who
 	elif st == "工作": line = "%s：上班累不累？有空常回家吃饭" % who

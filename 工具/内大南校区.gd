@@ -46,7 +46,7 @@ func sign_at(words: String, p: Vector3, yaw: float, size: float) -> void:
 func block(f: Dictionary,p: PackedVector2Array) -> void:
 	if Geometry2D.is_polygon_clockwise(p): p.reverse()
 	var dorm: bool = f.type=="dormitory"
-	var title: String = f.name.replace("内蒙古大学玉泉校区","").replace("内蒙古大学","星河大学").replace("内大南校区","星河大学南校区")
+	var title: String = f.name
 	var levels := int(f.levels)
 	if not levels:
 		levels = 6 if dorm else 5

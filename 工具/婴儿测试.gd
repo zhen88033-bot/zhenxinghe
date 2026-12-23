@@ -122,7 +122,7 @@ func carried_about(kind: String) -> void:
 		var base: float = Place.GROUND + (home.plan.home.floor - 1) * home.block.fh
 		look_home(Vector3((hole[0] + hole[1]) / 2, (hole[2] + hole[3]) / 2 - base, 0))
 		await until(func(): return life.s.has("first_view"), 4)
-		check(life.s.has("first_view"), "%s　看窗外，记下第一次看呼和浩特" % tag)
+		check(life.s.has("first_view"), "%s　看窗外，记下第一次看枕川" % tag)
 		check(await lean_to(home.spots["灶台"].at, .9, 30, seen), "%s　再指到厨房灶台边" % tag)
 		check(seen.get("hit", 0) == 0 and seen.jump < .12, "%s　抱着走不穿墙、不跳（碰 %d 帧，一帧最多 %.3f 米）" % [tag, seen.get("hit", 0), seen.jump])
 		# 朝着灶台探身

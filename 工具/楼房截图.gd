@@ -121,11 +121,11 @@ func _views(city: City) -> Dictionary:
 	var h := city.global_transform*Transform3D(Basis(Vector3.UP,0.25),Vector3(-1090,0,248))  # 位置见 脚本/附属医院.gd
 	r["附属医院"] = [h*Vector3(24,6,44),h*Vector3(0,13,0)]
 	r["附属医院门口"] = [h*Vector3(9,1.7,27),h*Vector3(-1,3.6,10)]
-	var mall: Node3D = city.get_node("新华商业街/商场")
-	r["新华商场"] = [mall.to_global(Vector3(19,3,30)),mall.to_global(Vector3(-2,9,0))]
-	var street: Node3D = city.get_node("新华商业街/便民药房")
-	r["新华里"] = [street.to_global(Vector3(9,1.8,17)),street.to_global(Vector3(-3,3.6,5))]
-	r["振华广场"] = _plot(city,971980269,6)
+	var mall: Node3D = city.get_node("星华商业街/商场")
+	r["星华商场"] = [mall.to_global(Vector3(19,3,30)),mall.to_global(Vector3(-2,9,0))]
+	var street: Node3D = city.get_node("星华商业街/便民药房")
+	r["星华里"] = [street.to_global(Vector3(9,1.8,17)),street.to_global(Vector3(-3,3.6,5))]
+	r["振远广场"] = _plot(city,971980269,6)
 	return r
 
 func _plot(city: City,id: int,edge: int) -> Array:

@@ -53,7 +53,7 @@ func run() -> void:
 	ui.transport.open()
 	await shot("出行")
 	ui.transport.close()
-	ui.metro.station = "新华广场"
+	ui.metro.station = "星华广场"
 	ui.metro.show()
 	ui.metro.choose()
 	await shot("地铁")

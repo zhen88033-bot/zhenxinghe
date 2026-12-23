@@ -53,7 +53,7 @@ func run() -> void:
 	ui.day_night.date = DayNight.day_of(2026,12,22)
 	ui.day_night.hour = 4
 	travel.arrange(true)
-	plaza = travel.city.get_node("新华广场实景")
+	plaza = travel.city.get_node("星华广场实景")
 	p.global_position = travel.city.get_node("进城的地方").global_position
 	for i in 20: await physics_frame
 	check(absf(at().y-Plaza.TOP)<0.06 and not p.held,"落在铺装上 %s"%at())
@@ -135,12 +135,12 @@ func run() -> void:
 	check(plaza.flag.position.y>half and plaza.flag.position.y>25,"清早升到顶")
 	# 店门前没有东西挡着
 	for title in ["超市","商场","饭店","火车站","小区住宅"]:  # 面朝广场的；临街的由 商业街测试 走一遍
-		var room: Node3D = travel.city.get_node("新华商业街").rooms[title]
+		var room: Node3D = travel.city.get_node("星华商业街").rooms[title]
 		p.global_position = room.to_global(Vector3(0,0.15,12))
 		p.velocity = Vector3.ZERO
 		for i in 3: await physics_frame
 		check(not p.test_move(p.global_transform.translated(Vector3.UP*0.2),room.global_basis*Vector3(0,0,-5.5)),"店门前通畅 "+title)
-	print("新华广场测试 ","全过" if failed==0 else "没过 %d 项"%failed)
+	print("星华广场测试 ","全过" if failed==0 else "没过 %d 项"%failed)
 	unload_current_scene()
 	await create_timer(0.3).timeout
 	quit(int(failed>0))

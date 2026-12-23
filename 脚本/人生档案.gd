@@ -21,7 +21,7 @@ const PLANS := {
 	"饮食":["清淡","随便","重口外卖"],
 	"烟酒":["不沾","偶尔","常常"]}
 const SCHOOLS := {"幼儿园":"星河幼儿园","小学":"星河小学","初中":"星河中学","高中":"星河高级中学",
-	"中专":"青城星河职业技术学校","大专":"星河职业学院","大学":"星河大学","研究生":"星河大学研究生院"}
+	"中专":"月城星河职业技术学校","大专":"星河职业学院","大学":"星河大学","研究生":"星河大学研究生院"}
 ## 阶段持续多少年
 const TERMS := {"高中":3,"中专":3,"初三复读":1,"高三复读":1,"大学":4,"大专":3,"研究生":3,"参军":2}
 const EDU := ["无","小学","初中","中专","高中","大专","本科","硕士"]
@@ -863,7 +863,7 @@ static func live_day(s: Dictionary, day: int, rng: RandomNumberGenerator, lived:
 	elif s.partner != "" and not s.married and rng.randf() < 0.0012:
 		s.married = true
 		remember(s, day, "和%s结婚了" % s.partner)
-		out.append(["你和%s结婚了，婚礼办在中山路的饭店" % s.partner, true])
+		out.append(["你和%s结婚了，婚礼办在望山路的饭店" % s.partner, true])
 	elif s.married and a < 42 and s.kids < 3 and rng.randf() < (0.0008 if s.kids == 0 else 0.0003):
 		s.kids += 1
 		remember(s, day, "第%d个孩子出生了" % s.kids)
@@ -948,7 +948,7 @@ static func epitaph(s: Dictionary, day: int) -> String:
 	if s.job != "": bits.append("当过%s" % s.job)
 	if s.married: bits.append("和%s相伴" % s.partner)
 	if s.kids > 0: bits.append("养大了%d个孩子" % s.kids)
-	if bits.is_empty(): bits.append("在青城走过了 %d 年" % a)
+	if bits.is_empty(): bits.append("在月城走过了 %d 年" % a)
 	return "%s（%s — %s），%s。" % [s.name, date_text(s.born), date_text(day), "，".join(bits)]
 
 static func valid(s: Variant) -> bool:

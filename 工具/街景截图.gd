@@ -64,9 +64,9 @@ func _views() -> Dictionary:
 	views["街区俯看"] = [home.origin+Vector3(60,42,75),home.origin+Vector3(0,5,0)]
 	views["远景"] = [Vector3(300,120,900),Vector3(-300,10,0)]
 	views["临街正面"] = [shop.origin+b*Vector3(-h.x*0.3,1.8,-h.z*0.5-9),shop.origin+b*Vector3(h.x*0.05,3,-h.z*0.5)]
-	var mall := travel.city.get_node("新华商业街/便利店") as Node3D
+	var mall := travel.city.get_node("星华商业街/便利店") as Node3D
 	views["商业街"] = [mall.to_global(Vector3(5.5,1.9,14)),mall.to_global(Vector3(0,2.1,4))]
-	views["中山商圈"] = [Vector3(60,75,760),Vector3(-140,30,560)]
+	views["望山商圈"] = [Vector3(60,75,760),Vector3(-140,30,560)]
 	var school := travel.city.get_node("星河小学") as Node3D
 	views["校园"] = [school.to_global(Vector3(20,3,38)),school.to_global(Vector3(50,4,8))]
 	return views

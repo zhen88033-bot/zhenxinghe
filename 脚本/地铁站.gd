@@ -160,14 +160,14 @@ func build_lift() -> void:
 		strips.append(box(platform,Vector3(x+2.5,2.9,-7),Vector3(0.87,0.43,0.87),BLUE))
 
 func configure(title: String, line: int, toward: String) -> void:
-	elevated = title in ["什兰岱","白塔西","白塔"]
+	elevated = title in ["石兰黛","素塔西","素塔"]
 	hall_height = -6.0 if elevated else (12.0 if title == Rail.HUB and line == 1 else 6.0)
 	hall.position.y = hall_height
 	var palettes := [["317b98","154861","58aa98"],["efb879","803d40","bc644b"],["444070","21233f","8275ad"],["badce2","3d6584","eef9fd"]]
 	var theme := title.hash()%4
-	if title in ["新华广场","呼和浩特站","呼和浩特东站"]: theme = 1
-	elif title in ["北山公园","成吉思汗公园","公主府","星河大学南校区"]: theme = 0
-	elif title in ["澄光艺术学院","内蒙古大剧院","内蒙古展览馆"]: theme = 2
+	if title in ["星华广场","枕川站","枕川东站"]: theme = 1
+	elif title in ["北峦公园","朔风公园","郡主府","星河大学南校区"]: theme = 0
+	elif title in ["澄光艺术学院","朔原大剧院","朔原展览馆"]: theme = 2
 	elif elevated: theme = 3
 	for i in 3:
 		for piece in murals[i]:
@@ -182,7 +182,7 @@ func configure(title: String, line: int, toward: String) -> void:
 				piece.scale.y = height/piece.mesh.size.y
 				piece.position.y = height/2-1.2
 	board.text = title
-	hall_name.text = title+"    ·    呼和浩特地铁"
+	hall_name.text = title+"    ·    枕川地铁"
 	direction.text = "%d 号线    往  %s   →"%[line+1,toward]
 	for strip in strips: strip.mesh.material = finish(Rail.COLORS[line].to_html(false))
 	lift_panel.text = "直梯   LIFT"

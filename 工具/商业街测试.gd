@@ -41,7 +41,7 @@ func run() -> void:
 	var ui := current_scene.get_node("界面")
 	var p: Player = ui.player
 	var travel: Travel = ui.travel
-	var s := travel.city.get_node("新华商业街")
+	var s := travel.city.get_node("星华商业街")
 	ui.day_night.running = false
 	ui.day_night.date = DayNight.day_of(2026,12,22) # 周二，全部营业
 	ui.day_night.hour = 12

@@ -104,16 +104,16 @@ func run() -> void:
 	p.global_position = ui.travel.city.get_node("进城的地方").global_position
 	panel.show_menu(true)
 	print("进城点 ",p.position," 最近补给点 ",panel.nearest," ",panel.near_distance)
-	check(panel.stop == "新华广场","进城补给")
+	check(panel.stop == "星华广场","进城补给")
 	for place in Life.STOPS:
 		check(ui.atlas.places.has(place),"地图缺少"+place)
 	for i in 4: await physics_frame
 	show.finish()  # 先演完上面急救后的倒地
-	check(acts.prompt(acts.lockers["新华广场"]).begins_with("接外卖单"),"城里外卖柜提示")
-	acts.use(acts.lockers["新华广场"])
+	check(acts.prompt(acts.lockers["星华广场"]).begins_with("接外卖单"),"城里外卖柜提示")
+	acts.use(acts.lockers["星华广场"])
 	check(show.action == "取件","城里取件")
 	show.finish()
-	check(life.data.job in Life.STOPS and life.data.job != "新华广场","城市配送")
+	check(life.data.job in Life.STOPS and life.data.job != "星华广场","城市配送")
 	panel.show_menu(true)
 	panel.act(5)
 	panel.act(5)

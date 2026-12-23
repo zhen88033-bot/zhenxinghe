@@ -27,7 +27,7 @@ func run() -> void:
 	p.life.data.enabled = true
 	p.life.data.cash = 50
 	var r: Dictionary = t.planner.plan(Vector2(0,20),world._flat(world._city_at))
-	t.begin_guide(r.legs,world._flat(world._city_at),"新华广场")
+	t.begin_guide(r.legs,world._flat(world._city_at),"星华广场")
 	var leg: Dictionary = r.legs[0]
 	var line: Dictionary = f.lines[leg.line]
 	var from: int = line.stops[leg.on]

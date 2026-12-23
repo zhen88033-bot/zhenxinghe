@@ -5,7 +5,7 @@ signal restored
 signal expired
 signal message(words: String)
 const NAMES := ["健康", "饱腹", "水分", "精力", "卫生", "心情"]
-const STOPS := ["东院大门", "十字路口", "新华广场", "人民会堂", "中山路", "附属医院"]
+const STOPS := ["东院大门", "十字路口", "星华广场", "万民会堂", "望山路", "附属医院"]
 const Citizen := preload("res://脚本/市民档案.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Shops := preload("res://脚本/店铺经营.gd")

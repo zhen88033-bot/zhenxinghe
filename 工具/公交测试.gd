@@ -70,7 +70,7 @@ func network() -> void:
 		var g: Vector3 = world.city.get_node(q).global_position-world.city.global_position+world._city_at
 		if f.stops.around(Vector2(g.x,g.z),500).is_empty(): missing.append(q)
 	check(missing.is_empty(),"学校和广场附近有站 %s"%[missing])
-	check(not f.stops.around(Vector2.ZERO,700).is_empty(),"布袋沟有站")
+	check(not f.stops.around(Vector2.ZERO,700).is_empty(),"星兜沟有站")
 
 ## 查怎么坐、引路
 func ask(t) -> void:
@@ -78,7 +78,7 @@ func ask(t) -> void:
 	var began := Time.get_ticks_msec()
 	var r: Dictionary = t.planner.plan(c+Vector2(60,60),c+t.flat(t.EAST))
 	print("算一次 ",Time.get_ticks_msec()-began," 毫秒")
-	check(not r.is_empty() and not r.legs.is_empty(),"新华广场到东站有车坐")
+	check(not r.is_empty() and not r.legs.is_empty(),"星华广场到东站有车坐")
 	for leg in r.legs: print("  ",t.leg_text(leg))
 	var line_up := true
 	var last := c+Vector2(60,60)
@@ -88,7 +88,7 @@ func ask(t) -> void:
 		last = t.flat(f.spots[line.stops[leg.off]])
 	check(line_up and last.distance_to(c+t.flat(t.EAST))<1600,"一段接一段走得通")
 	r = t.planner.plan(Vector2(0,20),c)
-	check(not r.is_empty() and not r.legs.is_empty(),"布袋沟坐公交能进城")
+	check(not r.is_empty() and not r.legs.is_empty(),"星兜沟坐公交能进城")
 	if not r.is_empty():
 		for leg in r.legs: print("  ",t.leg_text(leg))
 	check(t.planner.plan(c,c+Vector2(200,0)).legs.is_empty(),"两百米不用坐车")
@@ -99,17 +99,17 @@ func ask(t) -> void:
 	t.open()
 	check(paused and t.visible,"出行面板")
 	t.ways()
-	t.advise(c+t.flat(t.EAST),"呼和浩特东站")
+	t.advise(c+t.flat(t.EAST),"枕川东站")
 	check(t.list.get_child_count()>4,"给出坐法")
 	t.finder()
 	for node in t.list.get_children():
 		if node is LineEdit:
-			node.text = "新华广场"
+			node.text = "星华广场"
 			node.text_changed.emit(node.text)
 	check(t.list.get_child(3).get_child_count()>0,"边打字边出结果")
 	t.route_page(0)
 	r = t.planner.plan(c+Vector2(60,60),c+t.flat(t.EAST))
-	t.begin_guide(r.legs,c+t.flat(t.EAST),"呼和浩特东站")
+	t.begin_guide(r.legs,c+t.flat(t.EAST),"枕川东站")
 	check(not paused and not t.visible and f.guide.line==r.legs[0].line and hud.atlas.target.is_finite(),"引路到站台")
 	t.stop_guide()
 	check(f.guide.is_empty() and not hud.atlas.target.is_finite(),"取消引路")

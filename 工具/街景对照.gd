@@ -33,7 +33,7 @@ func run() -> void:
 		node.add_child(mi)
 	source.free()
 	var models := preload("res://脚本/街边造型.gd").new()
-	for item in [["步道",-28,0],["长椅",1,3.5],["花箱",3,3.5],["垃圾桶",4.7,3.5],["青城烧麦",-5.5,5],["北疆书屋",-12.5,5],["站台",10,5],["消防栓",-0.6,3.4]]:
+	for item in [["步道",-28,0],["长椅",1,3.5],["花箱",3,3.5],["垃圾桶",4.7,3.5],["月城烧麦",-5.5,5],["北疆书屋",-12.5,5],["站台",10,5],["消防栓",-0.6,3.4]]:
 		var m := MeshInstance3D.new()
 		m.mesh = models.model(item[0])
 		m.position = Vector3(item[1],0 if item[0] in ["步道","站台"] else 0.06,item[2])

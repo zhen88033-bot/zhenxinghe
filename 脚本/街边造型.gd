@@ -8,7 +8,7 @@ const GLASS := Color("385769")
 const TEAL := Color("127c76")
 const RED := Color("c23729")
 const METAL := Shaper.METAL
-const SHOPS := ["青城烧麦","草原奶食","星河便利","北疆书屋","焙子铺","青山药房"]
+const SHOPS := ["月城烧麦","草原奶食","星河便利","北疆书屋","焙子铺","青山药房"]
 var cache := {}
 
 ## 路边物件挡人挡车的形状，照上面的造型量的。[中心, 大小] 是方块，[底面中心, 半径, 高] 是圆柱

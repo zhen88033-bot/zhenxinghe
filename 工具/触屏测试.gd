@@ -101,7 +101,7 @@ func run():
 	hud.travel.arrange(true)
 	hud.day_night.running=false
 	hud.day_night.hour=12
-	var street=hud.travel.city.get_node("新华商业街")
+	var street=hud.travel.city.get_node("星华商业街")
 	var shop: Node3D=street.rooms["便利店"]
 	var money: int=p.life.data.cash
 	var water: int=p.life.data.water
@@ -124,7 +124,7 @@ func run():
 	touch(1,pos,false)
 	if not check(p.life.data.cash==money-3 and p.life.data.water==water+1,"触屏取货扫码付款"): return
 	var metro = hud.metro
-	metro.enter("呼和浩特站")
+	metro.enter("枕川站")
 	await process_frame
 	pad._process(0)
 	assert(pad.visible and pad.buttons.has(KEY_ENTER))

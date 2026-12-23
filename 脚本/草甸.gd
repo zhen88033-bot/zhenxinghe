@@ -50,7 +50,7 @@ func setup(world: Travel) -> void:
 	for m in city.get_node("大地").get_children(): layers.append(Layer.new(m,at,PARK if m.name=="公园" else CITY))
 	for m in city.get_node("路").get_children(): layers.append(Layer.new(m,at,BLOCK))
 	layers.append(Layer.new(city.get_node("水/河湖"),at,WATER))
-	for title in ["大青山","青城公园","大黑河滨河公园"]:
+	for title in ["苍岚山","月城公园","大墨河滨河公园"]:
 		var group := city.get_node_or_null(title) as Node3D
 		if group:
 			for m in group.find_children("*","MeshInstance3D",true,false):

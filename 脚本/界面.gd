@@ -184,7 +184,7 @@ func _pillow_navigation() -> void:
 		atlas.update_map(1, settings.v.hud)
 		atlas.navigate(atlas.shortcuts["星河枕"], "星河枕")
 		if not atlas.seeking_pillow(): return
-		if travel.in_city: say("星河枕在布袋沟东院，按 G 回村", 5)
+		if travel.in_city: say("星河枕在星兜沟东院，按 G 回村", 5)
 		elif not dream.sleepy(): say("天还亮着，按住 X 拨到天黑", 5)
 		else: say("跟着金色星标走，按 P 取消导航", 4)
 	if not settings.v.hud: _report("按 H 显示导航" if atlas.seeking_pillow() else "已取消导航")

@@ -244,7 +244,7 @@ func _occupy() -> void:
 	for q in data.lakes: _stamp_poly(q, BUILT)
 	for q in data.parks: _stamp_poly(q, WALK)  # 公园里不盖楼，可以种树
 
-func river_width(n: String) -> float: return {"大黑河": 46.0, "小黑河": 34.0, "东河": 40.0, "扎达盖河": 22.0, "哈拉沁沟": 20.0}.get(n, 12.0)
+func river_width(n: String) -> float: return {"大墨河": 46.0, "小墨河": 34.0, "东溪": 40.0, "揽月河": 22.0, "哈岚沟": 20.0}.get(n, 12.0)
 
 func _set_occ(x: int, y: int, v: int) -> void:
 	if x < 0 or y < 0 or x >= occ_w or y >= occ_h: return
@@ -359,7 +359,7 @@ func _landmarks() -> void:
 	_hall(s, 0, -43, 30, 17, 5.5, GREEN, RED, 13.0)
 	for x: float in [-36.0, 36.0]:
 		for z: float in [48.0, 8.0, -32.0]: _hall(s, x, z, 11, 24, 5, GREY, RED)
-	_site("大召", s, Vector2(-1170, 2397), 0.16, Vector2(54, 100))
+	_site("大昙寺", s, Vector2(-1170, 2397), 0.16, Vector2(54, 100))
 
 	s = Shaper.new(7)  # 席力图召和它的白塔
 	_wall_ring(s, 46, 66, RED)
@@ -367,7 +367,7 @@ func _landmarks() -> void:
 	s.solid_box(-15, 0, -40, 15, 12, -10, LIT(0.45), Color("3c6f86"))
 	_hall(s, 0, -24, 30, 22, 5, GREEN, RED, 12.0)
 	_stupa(s, Vector3(30, 0, 10), 15)
-	_site("席力图召", s, Vector2(-881, 2436), 0.16, Vector2(48, 68))
+	_site("小昙寺", s, Vector2(-881, 2436), 0.16, Vector2(48, 68))
 
 	s = Shaper.new(8)  # 五塔寺：高台上五座小塔
 	_wall_ring(s, 44, 70, Color("8a7f72"))
@@ -375,7 +375,7 @@ func _landmarks() -> void:
 	s.solid_box(-6, 0, -22, 6, 8.5, -7, LIT(0.55), Color("b08c55"))
 	for i in 5: s.box(-6.3, 1.4 + i * 1.5, -22.3, 6.3, 1.65 + i * 1.5, -6.7, LIT(0.4), Color("5f7d5a"))
 	for q in [[0.0, -14.5, 8.0, 1.6], [-4.2, -19.8, 6.2, 1.2], [4.2, -19.8, 6.2, 1.2], [-4.2, -9.2, 6.2, 1.2], [4.2, -9.2, 6.2, 1.2]]: _pagoda(s, Vector3(q[0], 8.5, q[1]), q[2], q[3], 5, 4, Color("b08c55"))
-	_site("五塔寺", s, Vector2(-296, 2403), 0.16, Vector2(46, 72))
+	_site("七塔寺", s, Vector2(-296, 2403), 0.16, Vector2(46, 72))
 
 	s = Shaper.new(9)  # 清真大寺和望月楼
 	_wall_ring(s, 36, 46, GREY)
@@ -385,14 +385,14 @@ func _landmarks() -> void:
 	s.tube(Vector3(24, 22, 28), Vector3(24, 27.5, 28), 2.6, 2.6, 6, LIT(0.6), Color("8b8e90"))
 	s.tube(Vector3(24, 27.5, 28), Vector3(24, 33, 28), 4.4, 0.1, 6, LIT(0.5), GREEN)
 	s.col(20, 0, 24, 28, 24, 32)
-	_site("清真大寺", s, Vector2(-1004, 1284), 0.12, Vector2(38, 48))
+	_site("清和大寺", s, Vector2(-1004, 1284), 0.12, Vector2(38, 48))
 
 	s = Shaper.new(10)  # 将军衙署
 	_wall_ring(s, 50, 84, GREY)
 	for q in [[66, 22, 10, 6], [28, 26, 13, 7], [-12, 28, 14, 7.5], [-54, 24, 12, 6.5]]: _hall(s, 0, q[0], q[1], q[2], q[3], GREY, RED)
 	for x: float in [-36.0, 36.0]:
 		for z: float in [40.0, 0.0, -40.0]: _hall(s, x, z, 10, 26, 4.8, GREY, RED)
-	_site("将军衙署", s, Vector2(1609, -544), 0.28, Vector2(52, 86))
+	_site("镇北府署", s, Vector2(1609, -544), 0.28, Vector2(52, 86))
 
 	s = Shaper.new(11)  # 内蒙古博物院：一道从地面升起来的大坡，高头上一匹奔马
 	var gold := Color("a98552")
@@ -403,14 +403,14 @@ func _landmarks() -> void:
 	s.col(-80, 0, -58, 20, 22, 58)
 	s.col(50, 0, -66, 176, 26, 66)
 	_horse(s, Vector3(8, 36, 0), 3.2)
-	_site("内蒙古博物院", s, Vector2(8156, -2231), 0.26, Vector2(184, 78))
+	_site("朔原博物院", s, Vector2(8156, -2231), 0.26, Vector2(184, 78))
 
 	s = Shaper.new(12)  # 呼和浩特东站：长屋顶，正中一个像蒙古包的穹顶
 	s.solid_box(-165, 0, -38, 165, 22, 38, LIT(0.45), Color("6f8794"))
 	s.box(-172, 22, -46, 172, 25.5, 46, LIT(0.35), Color("d8dadb"))
 	for i in 23: s.box(-166 + i * 15, 0, 38, -164.6 + i * 15, 22, 41, LIT(0.6), Color("e4e2dc"))
 	s.lathe(Vector3.ZERO, [[52, 0], [52, 26], [47, 34], [34, 42], [15, 47], [0.1, 48]], 40, LIT(0.45), Color("dfe1e1"))
-	_site("呼和浩特东站", s, Vector2(8199, -3276), 0.26, Vector2(176, 60))
+	_site("枕川东站", s, Vector2(8199, -3276), 0.26, Vector2(176, 60))
 
 	s = Shaper.new(13)  # 呼和浩特站
 	s.solid_box(-82, 0, -24, 82, 17, 24, LIT(0.45), Color("cfc6b2"))
@@ -418,7 +418,7 @@ func _landmarks() -> void:
 	s.box(-86, 17, -27, 86, 18.6, 27, LIT(0.3), Color("a7552f"))
 	s.box(-28, 27, -30, 28, 29, 30, LIT(0.3), Color("a7552f"))
 	for i in 15: s.box(-78 + i * 11, 0, 24, -76.8 + i * 11, 17, 25.2, LIT(0.6), Color("e8e2d2"))
-	_site("呼和浩特站", s, Vector2(-168, -1030), 0.0, Vector2(88, 34))
+	_site("枕川站", s, Vector2(-168, -1030), 0.0, Vector2(88, 34))
 
 	s = Shaper.new(14)  # 体育场：一个大碗，上面一圈白棚
 	s.push(Transform3D(Basis.from_scale(Vector3(1.25, 1, 1)), Vector3.ZERO))
@@ -430,7 +430,7 @@ func _landmarks() -> void:
 	for i in 28:
 		var a := TAU * i / 28
 		s.solids.append([Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 118, 13, sin(a) * 98)), Vector3(8, 26, 27)])
-	_site("呼和浩特体育场", s, Vector2(-1253, -3482), 0.2, Vector2(136, 110))
+	_site("枕川体育场", s, Vector2(-1253, -3482), 0.2, Vector2(136, 110))
 
 	s = Shaper.new(15)  # 昭君墓：黄土堆成的青冢，顶上一座亭子
 	s.lathe(Vector3.ZERO, [[68, 0], [46, 12], [44, 13], [20, 30], [13, 33], [0.1, 33.2]], 36, LIT(0.12), Color("5c7038"))
@@ -444,12 +444,12 @@ func _landmarks() -> void:
 	s.solid_box(-3, 0, 118, 3, 2, 122, LIT(0.3), STONE)
 	s.tube(Vector3(0, 2, 120), Vector3(0, 5.6, 120), 0.9, 0.5, 10, LIT(0.4), Color("e6e2d8"))
 	s.ell(Vector3(0, 6.1, 120), Vector3(0.45, 0.6, 0.45), 8, 6, LIT(0.4), Color("e6e2d8"))
-	_site("昭君墓", s, Vector2(1318, 12544), 0.0, Vector2(80, 80))
+	_site("落雁墓", s, Vector2(1318, 12544), 0.0, Vector2(80, 80))
 
 	s = Shaper.new(16)  # 万部华严经塔：八角七层，老百姓叫白塔
 	_pagoda(s, Vector3.ZERO, 55, 9.5, 7, 8, Color("e2dccd"))
 	s.col(-8, 0, -8, 8, 50, 8)
-	_site("万部华严经塔", s, Vector2(18442, -1858), 0.0)
+	_site("万卷星塔", s, Vector2(18442, -1858), 0.0)
 
 	# 自治区政府：方方正正的石头楼
 	var gy := 0.26
@@ -471,7 +471,7 @@ func _plaza() -> void:
 			if p.length() < best and vacant(p, ux, 84, 62):
 				best = p.length()
 				plaza = p
-	print("新华广场 ", plaza, " 偏离路口 ", best)
+	print("星华广场 ", plaza, " 偏离路口 ", best)
 	var s := Shaper.new(5)
 	s.box(-84, -0.3, -62, 84, 0.16, 62, LIT(0.10), Color("938c82"))
 	s.col(-84, -0.3, -62, 84, 0.16, 62)
@@ -487,7 +487,7 @@ func _plaza() -> void:
 		for z: float in [-54.0, 54.0]:
 			s.tube(Vector3(x, 0.16, z), Vector3(x, 11, z), 0.12, 0.08, 6, LIT(0), Color("6c7176"))
 			s.ell(Vector3(x, 11.3, z), Vector3(0.5, 0.5, 0.5), 8, 5, LAMP, Color("ffd9a0"))
-	_site("新华广场", s, plaza, yaw)
+	_site("星华广场", s, plaza, yaw)
 
 func _site(nm: String, s: Shaper, p: Vector2, yaw: float, half := Vector2.ZERO) -> void:
 	if half != Vector2.ZERO: _stamp(p, Vector2(cos(yaw), -sin(yaw)), half.x + 4, half.y + 4, BUILT)
@@ -1062,9 +1062,9 @@ func _flush() -> void:
 # ───────── 地名 ─────────
 func _zones() -> void:
 	var used := {}
-	var list := [["呼和浩特", rect.get_center(), rect.size]]
+	var list := [["枕川", rect.get_center(), rect.size]]
 	for mi in city.get_node("地标").get_children(): list.append([String(mi.name), Vector2(mi.position.x, mi.position.z), Vector2(240, 240)])
-	list.append(["内蒙古自治区政府", Vector2(8188, 339), Vector2(340, 320)])
+	list.append(["朔原自治区政府", Vector2(8188, 339), Vector2(340, 320)])
 	for q in data.stations: list.append([q[0], Vector2(q[1], q[2]), Vector2(460, 460)])
 	for z in list:
 		if used.has(z[0]): continue
@@ -1079,7 +1079,7 @@ func _zones() -> void:
 		a.position = v3(z[1], 20)
 		var cs := CollisionShape3D.new()
 		var b := BoxShape3D.new()
-		b.size = Vector3(z[2].x, 5000 if z[0] == "呼和浩特" else 160, z[2].y)
+		b.size = Vector3(z[2].x, 5000 if z[0] == "枕川" else 160, z[2].y)
 		cs.shape = b
 		a.add_child(cs)
 		_group(city, "地名").add_child(a)

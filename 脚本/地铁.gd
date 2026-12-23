@@ -71,8 +71,8 @@ func setup(travel: Travel, atlas: Control) -> void:
 		atlas.stops[title] = atlas.flat(world.city.position+exit)
 		if title != Rail.HUB: atlas.places[title] = atlas.stops[title]
 	builder.free()
-	atlas.places.erase("乌兰夫纪念馆站")
-	atlas.shortcuts["呼和浩特东站"] = atlas.stops["呼和浩特东站"]
+	atlas.places.erase("雁南纪念馆站")
+	atlas.shortcuts["枕川东站"] = atlas.stops["枕川东站"]
 	add_child(menu)
 	menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	menu.color = Look.SHADE
@@ -139,8 +139,8 @@ func choose() -> void:
 	var list := VBoxContainer.new()
 	panel.add_child(list)
 	list.add_theme_constant_override("separation",10)
-	label(list,"呼和浩特地铁　/　"+station+"　　"+world.day_night.clock(),28).add_theme_font_override("font",Look.bold())
-	label(list,"选择目的站　 ·　 新华广场可换乘　 ·　 模拟运营 06:00 – 22:00",18,Look.MUTED)
+	label(list,"枕川地铁　/　"+station+"　　"+world.day_night.clock(),28).add_theme_font_override("font",Look.bold())
+	label(list,"选择目的站　 ·　 星华广场可换乘　 ·　 模拟运营 06:00 – 22:00",18,Look.MUTED)
 	for n in 2:
 		var line: Array = Rail.LINES[n]
 		var header := label(list,"   %d 号线     %s   →   %s"%[n+1,line[0],line[-1]],21,Look.SLIP)
@@ -182,7 +182,7 @@ func select(stop: String) -> void:
 	fare = 2
 	for threshold in [5000,10000,15000,22000,29000,38000]:
 		if meters>threshold: fare+=1
-	var transfer := "直达" if legs[0].line==legs[-1].line else "新华广场换乘 %d 号线"%(legs[-1].line+1)
+	var transfer := "直达" if legs[0].line==legs[-1].line else "星华广场换乘 %d 号线"%(legs[-1].line+1)
 	info.text = "到 %s　 %d 号线往 %s　 %s　 %d 站　 约 %.1f 公里　 估价 %d 元"%[stop,legs[0].line+1,legs[0].toward,transfer,legs.size(),meters/1000,fare]
 	confirm.disabled = world.day_night.hour < 6 or world.day_night.hour >= 22
 	if confirm.disabled: info.text = "已停运　请返回街面，按住 X 或 Z 调至 06:00 – 22:00"
@@ -500,7 +500,7 @@ func update_scene() -> void:
 	speed = 0
 	match phase:
 		Phase.WAIT:
-			message = ("候车" if index==0 else "新华广场 · 换乘")+"   %d 秒"%ceili(left)
+			message = ("候车" if index==0 else "星华广场 · 换乘")+"   %d 秒"%ceili(left)
 			var approach := clampf(left-6,0,15)
 			car.carriage.position.x = -0.5*approach*approach
 			speed = approach if left<21 else 0.0
@@ -517,9 +517,9 @@ func update_scene() -> void:
 			var progress: float = leg.meters-distance if arriving else distance
 			car.tunnel.position.x = fposmod(-progress,8)
 			car.skyline.position.x = fposmod(-progress,55)
-			above = leg.start in ["什兰岱","白塔西","白塔"] and leg.end in ["什兰岱","白塔西","白塔"]
-			if leg.start=="什兰岱" and leg.end=="后不塔气": above = progress<200
-			if leg.end=="什兰岱" and leg.start=="后不塔气": above = progress>leg.meters-200
+			above = leg.start in ["石兰黛","素塔西","素塔"] and leg.end in ["石兰黛","素塔西","素塔"]
+			if leg.start=="石兰黛" and leg.end=="后木塔岚": above = progress<200
+			if leg.end=="石兰黛" and leg.start=="后木塔岚": above = progress>leg.meters-200
 			message = "下一站  %s　 %02d km/h　 约 %d 秒"%[leg.end,roundi(speed*3.6),ceili(left)]
 		Phase.STOP:
 			car.open_doors(smoothstep(0,0.4,elapsed))
