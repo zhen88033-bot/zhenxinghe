@@ -82,7 +82,7 @@ func at(x: float, y: float, z: float, yaw := 0.0) -> void:
 # ───────── 基本形状 ─────────
 # 进村时要拼几百万个顶点，这几个函数最费时：不建临时数组，也不重复算同一个顶点。
 func _surface(mat: int) -> Dictionary:
-	if Cover.busy: Cover.tick()
+	if Cover.busy and OS.get_thread_caller_id()==OS.get_main_thread_id(): Cover.tick()  # 店铺陈设会在别的线程里搭
 	var k := "glass" if mat < 0 else ("two" if mat == LEAF or mat == CLOTH else ("atlas" if mat == ATLAS else ("home" if mat == PICTURE else "solid")))
 	if not surf.has(k):
 		surf[k] = {p = PackedVector3Array(), n = PackedVector3Array(), c = PackedColorArray(), u = PackedVector2Array(), s = PackedVector2Array()}

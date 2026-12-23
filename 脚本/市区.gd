@@ -179,6 +179,7 @@ func _ready() -> void:
 	if has_node("地标/新华广场"):
 		preload("res://脚本/街区.gd").new().build(self)
 		_details.warm()
+		_details.interiors.staff(self)
 		estates.warm()
 
 ## p 在沿街店铺、商场里头
