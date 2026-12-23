@@ -86,7 +86,7 @@ func talk(m:Dictionary) -> void:
 	var last:String=m.memory[-2][1] if m.memory.size()>1 else "初次见面"
 	var detail:="上回一起"+last if last!="初次见面" else "初次见面"
 	if not m.common.is_empty(): detail+=" · 都喜欢"+m.interest
-	life.hud.say("%s · %s · %s家庭 · 喜欢%s，好友%s。%s\n亲密%d 信任%d 熟悉%d 竞争%d　1 交换 2 借还 3 分零食 4 结伴 5 做客 6 留言"%[m.n,m.trait_name,m.background,m.interest,life.s.mates[m.friends[0]].n,detail,m.f,m.trust,m.familiar,m.rival],7)
+	life.hud.say("%s · %s · %s家庭 · 喜欢%s，好友%s。%s\n亲密%d 信任%d 熟悉%d 竞争%d"%[m.n,m.trait_name,m.background,m.interest,life.s.mates[m.friends[0]].n,detail,m.f,m.trust,m.familiar,m.rival]+("" if life.hud.touch else "　1 交换 2 借还 3 分零食 4 结伴 5 做客 6 留言"),7)
 
 func family(who:String) -> void:
 	var p:Dictionary=life.s.pupil

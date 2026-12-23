@@ -11,7 +11,7 @@ static func mobile() -> bool:
 static func free_mouse() -> bool:
 	return mobile() or OS.has_environment("DREAM_TEST") or Engine.get_main_loop().get_script() != null
 
-const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":false, "ssil":false, "tonemap":3}
+const MOBILE_DEFAULTS := {"fps":false, "cap":1, "scale":70, "msaa":0, "ao":false, "volume_fog":false, "distance":30, "shadow":true, "ssil":false, "tonemap":4}
 const FILE := "user://settings.cfg"
 const CAPS := [0, 30, 45, 60, 75, 90, 120, 144, 165, 240, 200]
 const DESKTOP_DEFAULTS := {"cap":1, "vsync":false, "msaa":0, "fxaa":false, "taa":false, "ao":false, "ssil":false, "volume_fog":false, "lod":2}

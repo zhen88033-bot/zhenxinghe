@@ -214,6 +214,6 @@ func tick() -> void:
 		if served:
 			var cam: Camera3D = life.player.cam
 			parcels[role].global_position = cam.to_global(Vector3(.25,-.17,-.61)) if not life.player.third_person else life.player._avatar.hands[1].global_position
-	if life.player.target==sheet and Input.is_physical_key_pressed(KEY_E) and not life.opened:
+	if life.player.target==sheet and life.player._key(KEY_E) > 0 and not life.opened:
 		draw_point()
 	else: previous.x = -1

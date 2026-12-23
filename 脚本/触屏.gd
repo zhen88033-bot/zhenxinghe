@@ -6,6 +6,8 @@ const BLUE := Color("1f3e7a")  # 搪瓷蓝边
 const BASE := Color("14284f")  # 搪瓷底下的厚度
 const INDIGO := Color("1b2340")  # 蓝印花布
 const THREAD := Color("e9e4d6")  # 白线
+const INK := Color("23201c")
+const FONT := preload("res://资源/字体.tres")
 const STICK := -1
 const LOOK := -2
 const MORE := -3
@@ -13,6 +15,8 @@ const CENTER := -4
 const FASTER := -5
 const SLOWER := -6
 const SKIP := -7
+const Words := preload("res://脚本/触屏用语.gd")
+const DIGITS := [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0]
 @onready var hud = get_parent()
 @onready var player: Player = hud.player
 var fingers := {}
@@ -21,6 +25,7 @@ var stick := Vector2.ZERO
 var axis := Vector2.ZERO
 var more := false
 var state := []
+var asked := {}  # 本子上正写着的那道题，手机上字小，另外用大字写一遍
 
 func _ready() -> void:
 	name = "触控"
@@ -40,7 +45,102 @@ func _reset() -> void:
 	queue_redraw()
 
 func _active() -> bool:
-	return not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible or _acting())
+	return not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible or _acting() or _seat() != "")
+
+func _life():
+	return hud.life_story if hud.life_story and hud.life_story.active() else null
+
+## 坐在课桌、书桌前时返回“课堂”“作业”“查分”。这时人锁在座位上，换成这一处专用的按钮
+func _seat() -> String:
+	var life = _life()
+	if life == null: return ""
+	if life.home_scenes.busy != "": return life.home_scenes.busy
+	return "课堂" if is_instance_valid(life.classroom) and life.classroom.seated else ""
+
+func _aboard() -> bool:
+	var life = _life()
+	return life != null and life.commute.aboard
+
+## 提示里的键盘说法换成眼下的按钮名
+func words(s: String) -> String:
+	return Words.words(s,_space(),_use())
+
+func _use() -> String:
+	if _seat() != "": return "起身"
+	if hud.metro.visible: return "互动"
+	if _aboard(): return "下车"
+	if hud.travel and hud.travel.city.park and hud.travel.city.park.toss.holding(): return "扔圈"
+	return "互动"
+
+func _space() -> String:
+	var seat := _seat()
+	if seat == "查分": return "查一科"
+	if seat == "课堂":
+		var room = _life().classroom
+		if room.period < 0: return "放学" if room.small and _life().schoolday.recess() == "放学" else "等铃"
+		return "交卷" if room.exam != "" else "到下课" if room.small else "上完课"
+	if hud.metro.visible: return "变速"
+	if player.flying or player.riding is SkyFalcon: return "上升"
+	if player.riding: return "急刹"
+	return "哭" if player.crawling or player.held and player.baby else "跳跃"
+
+## 眼下能用的数字键和各自的名字，跟 人生课堂.gd、人生小学.gd、小学校园生活.gd 的按键一一对应
+func _extras() -> Dictionary:
+	var life = _life()
+	if life == null: return {}
+	match _seat():
+		"作业": return {KEY_1:"1",KEY_2:"2",KEY_3:"3"}
+		"课堂":
+			var room = life.classroom
+			var sitting: bool = room.exam != "" and room.period >= 0
+			var out := {KEY_1:"听讲",KEY_2:"举手",KEY_3:"发呆" if room.small else "走神",KEY_4:"趴着" if sitting else "睡觉"}
+			if sitting: out[KEY_6] = "偷看"
+			else: out.merge({KEY_5:"笔记" if room.small else "玩手机",KEY_6:"纸条"})
+			if room.small and room.exam == "":
+				out.merge({KEY_7:"画画",KEY_8:"聊天",KEY_9:"窗外",KEY_0:"读书"})
+				if room.period < 0 and life.schoolday.recess() == "早读": out.merge({KEY_7:"背课文",KEY_8:"背单词",KEY_9:"补作业"},true)
+			if not room.question.is_empty() and room.question.get("me",false): out.merge({KEY_1:"1",KEY_2:"2",KEY_3:"3"},true)
+			return out
+		"": pass
+		_: return {}
+	if life.stage() != "小学" or player.riding or _aboard(): return {}
+	var sites = life.schoolday.sites
+	if not is_instance_valid(sites.yard): return {}
+	var out := {}
+	var at = player.target
+	if is_instance_valid(at):
+		if at == _spot(sites,"闹钟"): out = {KEY_1:"赖床"}
+		elif at == _spot(sites,"收藏盒"): out = {KEY_1:"贴纸",KEY_2:"存钱",KEY_3:"取钱",KEY_4:"漫画",KEY_5:"玩具"}
+		else:
+			for m in life.classroom.mates:
+				if at != m[3]: continue
+				out = {KEY_1:"交换",KEY_2:"借还",KEY_3:"分零食",KEY_4:"结伴",KEY_5:"做客"}
+				if life.schoolday.grade() == 6: out[KEY_6] = "留言"
+				break
+	if sites.playing in sites.TASKS:
+		var names := [KEY_1,KEY_2,KEY_3]
+		for i in 3: out[names[i]] = _step_name(sites.TASKS[sites.playing][0],i+1)
+	elif sites.playing not in ["","捉迷藏"]:
+		if is_instance_valid(sites.active) and sites.active.has_node("目标"): out.merge({KEY_1:"用力",KEY_2:"轻一点"},true)
+		else: out[KEY_1] = "跟拍"
+	return out
+
+func _spot(sites, title: String) -> Node:
+	var item = sites.nodes.get(title)
+	return item.get_node_or_null("互动") if is_instance_valid(item) else null
+
+## 从“1 对折  2 折翼  3 放飞”里取出第 n 个动作名
+func _step_name(text: String, n: int) -> String:
+	var hit := RegEx.create_from_string("%d ([^\\s，。]+)" % n).search(text)
+	return hit.get_string(1) if hit else str(n)
+
+## 挖孔屏、圆角：左右各让出多少
+func _margins() -> Vector2:
+	if not OS.has_feature("android"): return Vector2.ZERO
+	var safe := DisplayServer.get_display_safe_area()
+	var screen := Vector2(DisplayServer.window_get_size())
+	if safe.size.x <= 0 or screen.x <= 0: return Vector2.ZERO
+	return Vector2(maxf(0,safe.position.x),maxf(0,screen.x-safe.end.x))*size.x/screen.x
 
 # 生活动画期间只留“跳过”
 func _acting() -> bool:
@@ -53,14 +153,31 @@ func _process(_dt: float) -> void:
 			_reset()
 		return
 	show()
+	var now_asked: Dictionary = _life().home_scenes.question if _seat() == "作业" else {}
+	if now_asked != asked:
+		asked = now_asked
+		queue_redraw()
 	modulate.a = hud.settings.v.pad_opacity / 100.0
-	var next := [player.riding, player.flying, hud.metro.visible, hud.travel.in_city, hud.dream.state, more, size, hud.daily.showtime.action, player.life.data.enabled]
+	var life = _life()
+	var extras := _extras()
+	var age: float = life.years() if life else 99.0
+	var edge := _margins()
+	var next := [player.riding,player.flying,hud.metro.visible,hud.travel.in_city,hud.dream.state,more,size,hud.daily.showtime.action,player.life.data.enabled,
+		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.commute._standing,
+		life != null,age < 3,age < 12]
 	if state == next: return
 	if _acting(): _reset()
+	elif not state.is_empty() and state[9] != next[9]:  # 坐下、起身时松开所有手指，免得摇杆一直推着
+		_reset()
+		next[5] = more
 	state = next
+	# 提示条平时让开顶上那排按钮；坐着时顶上只剩“设置”，挪回去，别盖住本子和黑板
+	var top := -20.0 if _seat() != "" else 88.0
+	hud.get_node("地名").offset_top = top
+	hud.get_node("地名").offset_bottom = top+40
 	buttons.clear()
-	stick = Vector2(215, size.y-194)
-	var right := size.x-135
+	stick = Vector2(215+edge.x, size.y-194)
+	var right := size.x-135-edge.y
 	var bottom := size.y-130
 	if _acting():
 		var fishing: bool = hud.daily.showtime.action == "钓鱼"
@@ -68,48 +185,86 @@ func _process(_dt: float) -> void:
 		if fishing: _add(KEY_E,"提竿",right-150,bottom,124)
 		queue_redraw()
 		return
-	_add(KEY_ESCAPE,"设置",100,84)
-	_add(KEY_E,"互动",right-150,bottom,124)
+	var tops := [[KEY_ESCAPE,"设置"]]
+	if _seat() != "":
+		_row(tops,edge.x)
+		_seated(extras,edge.x,right,bottom)
+		queue_redraw()
+		return
+	_add(KEY_E,_use(),right-150,bottom,124)
 	if hud.metro.visible:
 		_add(KEY_SPACE,"变速",right,bottom)
 		_add(KEY_ENTER,"跳过",right,bottom-128)
 		_add(KEY_Q,"出口／换乘",right-150,bottom-128)
+		_row(tops,edge.x)
 	else:
-		_add(KEY_N,"地图",218,84)
-		_add(MORE,"收起" if more else "更多",336,84)
-		if hud.dream.state == Dream.AWAKE:
-			_add(KEY_Y,"手机",454,84)
-			if not player.riding and not player.flying:
-				_add(KEY_I,"生活",572,84)
+		var awake: bool = hud.dream.state == Dream.AWAKE
+		var dreaming: bool = hud.dream.state == Dream.DREAMING
+		tops.append([KEY_N,"地图"])
+		# 人生里没有瞬移，也不能拨时间，“更多”就用不上了，出行直接摆出来
+		if life: tops.append([KEY_TAB,"人生"])
+		else: tops.append([MORE,"收起" if more else "更多"])
+		if awake:
+			if life and age >= 3 and not _aboard(): tops.append([KEY_O,"出行"])
+			if age >= 12: tops.append([KEY_Y,"手机"])
+			if not player.riding and not player.flying and age >= 3:
+				tops.append([KEY_I,"生活"])
 				if player.life.data.enabled:
-					_add(KEY_1,"吃饭",690,84)
-					_add(KEY_2,"喝水",808,84)
-		var air := player.flying or player.riding is SkyFalcon
-		_add(KEY_SPACE,"上升" if air else ("急刹" if player.riding else ("哭" if player.crawling or player.held and player.baby else "跳跃")),right,bottom,124)
-		if hud.travel and hud.transport.fleet.seated(): _add(KEY_ENTER,"眯会儿",right-294,bottom-128)
-		_add(KEY_V,"视角",right-294,bottom)
-		if air: _add(KEY_C,"下降",right,bottom-144)
-		if player.riding:
-			_add(CENTER,"回正",right-150,bottom-144)
-			if not air: _add(KEY_L,"车灯",right,bottom-144)
+					if not extras.has(KEY_1): tops.append([KEY_1,"吃饭"])
+					if not extras.has(KEY_2): tops.append([KEY_2,"喝水"])
+		if dreaming: tops.append([KEY_R,"醒来"])
+		_row(tops,edge.x)
+		var air: bool = player.flying or player.riding is SkyFalcon
+		if _aboard():
+			_add(KEY_ENTER,"眯会儿",right,bottom,124)
+			if life.commute.by == "公交" and life.commute._standing: _add(KEY_C,"坐下",right-150,bottom-144)
 		else:
-			_add(KEY_F,"落地" if air else "飞行",right-150,bottom-144)
-			if air:
-				_add(FASTER,"速＋",right-294,bottom-144)
-				_add(SLOWER,"速－",right-414,bottom-144)
-		if hud.dream.state == Dream.DREAMING:
-			_add(KEY_R,"醒来",454,84)
-		if more and hud.dream.state != Dream.DREAMING:
-			_add(KEY_G,"回村" if hud.travel.in_city else "进城",100,208)
-			_add(KEY_J,"回家",218,208)
-			_add(KEY_K,"星河中学",336,208)
-			_add(KEY_B,"星河高中",454,208)
-			_add(KEY_U,"星河大学",572,208)
-			_add(KEY_Z,"倒时",100,326)
-			_add(KEY_T,"停／走",218,326)
-			_add(KEY_X,"快进",336,326)
-			_add(KEY_O,"出行",454,326)
+			_add(KEY_SPACE,_space(),right,bottom,124)
+			if hud.transport.fleet.seated(): _add(KEY_ENTER,"眯会儿",right-294,bottom-128)
+			_add(KEY_V,"视角",right-294,bottom)
+			if air: _add(KEY_C,"下降",right,bottom-144)
+			if player.riding:
+				_add(CENTER,"回正",right-150,bottom-144)
+				if not air: _add(KEY_L,"车灯",right,bottom-144)
+			elif player.can_fly or player.flying:
+				_add(KEY_F,"落地" if air else "飞行",right-150,bottom-144)
+				if air:
+					_add(FASTER,"速＋",right-294,bottom-144)
+					_add(SLOWER,"速－",right-414,bottom-144)
+			var i := 0
+			for code in DIGITS:  # 对准同学、收藏盒，或者正玩着游戏
+				if not extras.has(code): continue
+				_add(code,extras[code],right-236+i%3*118,bottom-404+floori(i/3.0)*118)
+				i += 1
+		if more and not life and not dreaming:
+			var x := 420+edge.x  # 左边让给生活字条，中间上头让给提示
+			_add(KEY_G,"回村" if hud.travel.in_city else "进城",x,208)
+			_add(KEY_J,"回家",x+118,208)
+			_add(KEY_K,"星河中学",x+236,208)
+			_add(KEY_B,"星河高中",x+354,208)
+			_add(KEY_Z,"倒时",x,326)
+			_add(KEY_T,"停／走",x+118,326)
+			_add(KEY_X,"快进",x+236,326)
+			_add(KEY_O,"出行",x+354,326)
+			_add(KEY_U,"星河大学",x+472,326)
 	queue_redraw()
+
+func _row(items: Array, inset: float) -> void:
+	for i in items.size(): _add(items[i][0],items[i][1],100+inset+i*118,84)
+
+## 坐着时：左手一排排是做什么，右手是答题、等铃和起身。中间留给作业纸
+func _seated(extras: Dictionary, inset: float, right: float, bottom: float) -> void:
+	_add(KEY_E,"起身",right,bottom,124)
+	if _seat() != "作业": _add(KEY_SPACE,_space(),right,bottom-144,124)
+	var asking: bool = extras.get(KEY_1,"") == "1"
+	var i := 0
+	for code in DIGITS:
+		if not extras.has(code): continue
+		if asking and code in [KEY_1,KEY_2,KEY_3]:
+			_add(code,extras[code],size.x*0.5+(code-KEY_2)*160,size.y-300,124)
+			continue
+		_add(code,extras[code],68+inset+i%3*112,size.y-404+floori(i/3.0)*112)
+		i += 1
 
 func _add(code: int, title: String, x: float, y: float, width := 104) -> void:
 	buttons[code] = [Rect2(Vector2(x,y)-Vector2(width,width)*0.5,Vector2(width,width)),title]
@@ -117,7 +272,7 @@ func _add(code: int, title: String, x: float, y: float, width := 104) -> void:
 func _draw() -> void:
 	# 醒着：圆搪瓷盘，白瓷蓝边，按下反成蓝底并沉下去。梦里：蓝印花布圆片，一圈白线针脚。
 	var dreaming: bool = hud.dream.state == Dream.DREAMING
-	if not _acting():
+	if not _acting() and _seat() == "":
 		draw_circle(stick,124,Color(INDIGO if dreaming else SLIP,0.5))
 		if dreaming: _stitch(stick,116)
 		else:
@@ -127,6 +282,7 @@ func _draw() -> void:
 		draw_circle(knob+Vector2(0,4),44,Color(INDIGO if dreaming else BASE,0.9))
 		draw_circle(knob,44,THREAD if dreaming else BLUE)
 		draw_arc(knob,36,0,TAU,48,INDIGO if dreaming else SLIP,2,true)
+	if not asked.is_empty(): _question()
 	for code in buttons:
 		var rect: Rect2 = buttons[code][0]
 		var center := rect.get_center()
@@ -145,6 +301,22 @@ func _draw() -> void:
 		var size_px := 26 if buttons[code][1].length() <= 2 else 20
 		var line := center.y+(SIGN.get_ascent(size_px)-SIGN.get_descent(size_px))*0.5
 		draw_string(SIGN,Vector2(rect.position.x,line),buttons[code][1],HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,size_px,ink)
+
+## 作业题的大字条，选项正对着底下的 1、2、3
+func _question() -> void:
+	var box := Rect2(size.x*0.5-330,size.y-480,660,112)
+	draw_rect(Rect2(box.position+Vector2(3,4),box.size),Color(INK,0.22))
+	draw_rect(box,SLIP)
+	draw_rect(box,INK,false,2)
+	draw_string(FONT,box.position+Vector2(0,44),asked.text,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,_fit(asked.text,640,26),INK)
+	for i in asked.options.size():
+		var x: float = size.x*0.5+(i-1)*160
+		var words: String = asked.options[i]
+		draw_string(FONT,Vector2(x-78,box.position.y+92),words,HORIZONTAL_ALIGNMENT_CENTER,156,_fit(words,152,24),BLUE)
+
+func _fit(words: String, width: float, px: int) -> int:
+	while px > 12 and FONT.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > width: px -= 1
+	return px
 
 ## 一圈白线针脚
 func _stitch(center: Vector2, radius: float, color := THREAD) -> void:
@@ -207,6 +379,9 @@ func _input(event: InputEvent) -> void:
 				_press(code)
 				return
 		if _acting(): return
+		if _seat() != "":
+			if _seat() == "课堂" and not fingers.values().has(LOOK): fingers[id] = LOOK
+			return
 		if pos.distance_to(stick) < 186 and not fingers.values().has(STICK):
 			fingers[id] = STICK
 		elif pos.x > size.x*0.34 and not fingers.values().has(LOOK):
@@ -216,7 +391,8 @@ func _input(event: InputEvent) -> void:
 		if axis.length() < hud.settings.v.deadzone / 100.0: axis = Vector2.ZERO
 		_sync()
 	elif fingers.get(id) == LOOK and event is InputEventScreenDrag:
-		if hud.metro.visible:
+		if _seat() == "课堂": _life().classroom.handle_mouse(event.relative * hud.settings.v.swipe / 100.0)
+		elif hud.metro.visible:
 			var motion := InputEventMouseMotion.new()
 			motion.relative = event.relative * hud.settings.v.swipe / 100.0
 			hud.metro._unhandled_input(motion)
