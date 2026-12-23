@@ -96,6 +96,7 @@ void fragment(){
 		rough=.4;spec=.5;v_spec=.8;v_size=.72;
 	}else if(v_mat==11)em=a*mix(.5,1.6,lamp_night);
 	a*=1.-.10*climate.y*step(.5,abs(float(v_mat)-42.));
+	if(v_mat!=40&&v_mat!=42)a*=mix(1.,.72,smoothstep(.40,.90,dot(a,vec3(.3,.55,.15))));  // 白衣服压一点，晒着太阳不泛光
 	if(v_mat==40||v_mat==42)em+=a*day_sun*.07;  // 白天背着光时脸也透亮一点，不发灰
 	ALBEDO=clamp(a,vec3(0.),vec3(1.));EMISSION=em;ROUGHNESS=rough;SPECULAR=spec;METALLIC=metal;
 }
