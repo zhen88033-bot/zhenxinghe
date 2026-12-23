@@ -1,9 +1,11 @@
 extends SceneTree
 ## 真跑起来能不能稳在帧率上限：读隔离目录里的设置和存档，自动稳帧开着，在存档处和市区街上走，打印帧时间分布。
 ## 用法（APPDATA 指向 .godot/test/ 下放了存档副本的目录，DREAM_TEST=1，DREAM_STEADY=1）：
-## Godot --windowed --resolution 3840x2160 --disable-vsync --audio-driver Dummy --script res://工具/稳帧测试.gd
+## Godot --windowed --resolution 3840x2160 --disable-vsync --audio-driver Dummy --script res://工具/稳帧测试.gd -- [标签，写了就存图到 .godot/]
 ## 窗口被挡住、不在前台时 Windows 会把进程压到省电核心，数字会差一大截。
 const Saves := preload("res://脚本/存档.gd")
+
+var args := OS.get_cmdline_user_args()
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST","1")
@@ -23,12 +25,16 @@ func run() -> void:
 		quit(2)
 		return
 	seed(120)
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
 	await physics_frame
 	var travel := current_scene.get_node("远行") as Travel
 	var player := travel.player
 	if Saves.has_save(): Saves.restore(current_scene,current_scene.get_node("枕河"),travel)
+	travel.day_night.date = DayNight.day_of(2026,7,15)
+	travel.day_night.preview = 2
+	travel.day_night.hour = 10.0
 	print("窗口 %v 上限 %d" % [root.size,Engine.max_fps])
 	await wait(3)
 	await measure("存档处",5)
@@ -40,6 +46,7 @@ func run() -> void:
 		player.velocity = Vector3.ZERO
 		player.look_to(q[2],-.05)
 		await wait(5)
+		if args: root.get_texture().get_image().save_png("res://.godot/稳帧_%s_%s.png" % [args[0],q[0]])
 		key(KEY_W,true)
 		await measure(q[0]+"走路",5)
 		key(KEY_W,false)
