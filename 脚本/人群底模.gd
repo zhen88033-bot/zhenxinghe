@@ -61,12 +61,17 @@ func _process(_dt: float) -> void:
 		for m in meshes: m.transparency = fade
 	if cycle:
 		actor.position.z = limbs[1].position.z
-		actor.body.basis = cycle.basis
+		actor.bend(cycle.rotation.x)
+		if cycle.rotation.x < -.4: actor.head.rotation.x = -cycle.rotation.x*.7
 	for i in 2:
 		var arm := limbs[i*2]
 		var elbow: Transform3D = arm.transform * arm.get_child(0).transform
 		actor.arms[i].position = (arm.position+elbow.origin)*.5-actor.position
 		actor.hands[i].position = elbow * Vector3(0,-.26,0)-actor.position
+		if cycle:
+			# 骑行时肘部向下、向外弯，手掌贴车把。
+			actor.arms[i].position += Vector3((i*2-1)*.04,-.10,.04)
+			if cycle.rotation.x < -.4: actor.hands[i].position.y -= .045
 		if i == 0 and umbrella and umbrella.visible and not get_parent().fall:
 			actor.hands[i].position = Vector3(-.226,.96,-.32)
 		var leg := limbs[i*2+1]

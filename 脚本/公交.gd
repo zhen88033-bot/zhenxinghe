@@ -4,6 +4,7 @@ extends Node3D
 ## 每条线按发车间隔排好时刻，远处的车只是时刻表上的一个数；开到人附近才变成真车，看灯、跟车、靠边进站、开门上下客，
 ## 开远了又变回时刻表。人自己走到站台等车，从前门迈上去投币，在车厢里照样能走、能坐，到站从后门走下去。
 const DATA := preload("res://资源/公交线网.res")
+const Models := preload("res://脚本/街景造型.gd")
 const Body := preload("res://脚本/公交造型.gd")
 const Stops := preload("res://脚本/公交站台.gd")
 const Junctions := preload("res://脚本/路口.gd")
@@ -615,11 +616,11 @@ func _look(b: Bus, at: Vector3) -> void:
 
 # ───────── 乘客 ─────────
 ## 原点在座面或地板上，座位跟车走。
-func figure(parent: Node3D, look: int, pose: String) -> void:
+static func figure(parent: Node3D, outfit: Dictionary, pose: String) -> void:
 	var body := MeshInstance3D.new()
 	parent.add_child(body)
-	var limbs: Array[MeshInstance3D] = flow.Models.pedestrian(body,flow.looks[look][0],75)
-	flow.Models.walk_cycle(limbs,0.6,0.0)
+	var limbs: Array[MeshInstance3D] = Models.pedestrian(body,outfit,75)
+	Models.walk_cycle(limbs,0.6,0.0)
 	if pose=="坐":
 		body.position.y = -0.846+0.09
 		for i in [1,3]:
@@ -648,11 +649,11 @@ func _place_rider(b: Bus, place: int, seed_id: int) -> void:
 	node.visibility_range_end = 75
 	if place<100:
 		var q: Array = Body.SEATS[place]
-		figure(node,_look_for(seed_id),"坐")
+		figure(node,flow.looks[_look_for(seed_id)][0],"坐")
 		node.position = Vector3(q[0],Body.FLOOR+Body.SIT,q[1]+0.02)
 	else:
 		var q: Array = Body.STANDS[place-100]
-		figure(node,_look_for(seed_id),"站")
+		figure(node,flow.looks[_look_for(seed_id)][0],"站")
 		node.position = Vector3(q[0],Body.FLOOR,q[1])
 		node.rotation.y = PI/2 if q[0]<0 else -PI/2
 	node.scale = Vector3.ONE*(0.93+0.01*(absi(seed_id/7)%8))
@@ -678,7 +679,7 @@ func _fill(b: Bus) -> void:
 				var h := absi(hash(Vector3i(b.id,b.k,i+50)))
 				if h%100<55: _place_rider(b,100+i,h/100)
 	var driver := MeshInstance3D.new()
-	figure(driver,3,"开")
+	figure(driver,flow.looks[3][0],"开")
 	driver.position = Vector3(-0.68,0.86,-4.46)
 	driver.visibility_range_end = 75
 	b.crowd.add_child(driver)

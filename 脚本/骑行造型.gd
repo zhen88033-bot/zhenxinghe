@@ -157,14 +157,14 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 	var parts: Dictionary = _cache[look]
 	# 胯对着车座，身子稍往前倾
 	var seat := Vector3(0,0.98,0.21) if kind!="踏板" else Vector3(0,0.86,0.28)
-	var lean := -0.24 if kind=="自行" else -0.07
+	var lean := -0.45 if kind=="自行" else -0.28
 	var body := _node(a,null)
 	body.basis = Basis(Vector3.RIGHT,lean)
 	body.position = seat-body.basis*Vector3(0,0.846,0)
 	if kind!="自行": _node(body,_helmet()).set_instance_shader_parameter("coat",coat if courier else Color("e4e6e2").lerp(coat,0.3*(i%3)))
 	if courier: _node(a,_box()).set_instance_shader_parameter("coat",coat)
 	var joints: Array[MeshInstance3D] = []
-	var grip := Vector3(0.24,1.06,-0.33) if kind!="踏板" else Vector3(0.27,1.08,-0.37)
+	var grip := Vector3(0.24,0.88,-0.29) if kind!="踏板" else Vector3(0.27,0.96,-0.32)
 	for side: float in [-1,1]:
 		var arm := _node(a,null,body.transform*Vector3(side*parts.shoulder,1.285,0))
 		joints.append(arm)

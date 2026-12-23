@@ -65,6 +65,8 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 		m.custom_aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
 		if m.find_blend_shape_by_name("Fcl_EYE_Close") >= 0: face = m
 		if m.find_blend_shape_by_name("短发") >= 0: _locks.append(m)
+		# 无渲染设备时保留骨架和表情，跳过材质覆盖。
+		if DisplayServer.get_name() == "headless": continue
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
 			m.set_surface_override_material(i,_paint(old,hair,skin,_dye(old.resource_name,m.name)))
