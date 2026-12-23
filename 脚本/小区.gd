@@ -396,8 +396,12 @@ func _cars(root: Node3D, p: Dictionary) -> void:
 		root.add_child(mi)
 		var shade := MultiMeshInstance3D.new()
 		shade.name = "停车影子%d"%i
-		shade.multimesh = mm.duplicate()
-		shade.multimesh.mesh = preload("res://脚本/影子替身.gd").car(mm.mesh)
+		var outline := MultiMesh.new()
+		outline.transform_format = MultiMesh.TRANSFORM_3D
+		outline.mesh = preload("res://脚本/影子替身.gd").car(mm.mesh)
+		outline.instance_count = lists[i].size()
+		for j in lists[i].size(): outline.set_instance_transform(j,lists[i][j])
+		shade.multimesh = outline
 		shade.visibility_range_end = 170
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		root.add_child(shade)
