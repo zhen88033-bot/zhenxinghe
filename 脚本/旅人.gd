@@ -15,7 +15,8 @@ var gear := true  ## 背包、围巾和毛线帽
 var style := ""   ## 发型，不给就按肤色发色挑一个
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
 var trim := 0.0  ## 底模女生的头发剪多短，1 是齐肩
-var modern := false  ## 换成 VRoid 底模做的女生（底模人.gd），动作不变。目前给女同学用
+var modern := false  ## 换成 VRoid 底模做的人（底模人.gd），动作不变。目前给同学用
+var male := false    ## 底模用男生的
 var shoulder := 0.0
 var hair_and_hat: MeshInstance3D
 var _heads := []
@@ -72,7 +73,8 @@ func classmate(info: Dictionary) -> RandomNumberGenerator:
 	hair = Color("1d1719").lerp(Color("5a3b2b"), rng.randf() * 0.5)
 	skin_tone = Color("f0c09b").lerp(Color("c98d68"), rng.randf() * 0.6)
 	long_hair = girl and rng.randf() < 0.75
-	modern = girl
+	modern = true
+	male = not girl
 	trim = 1.0 - .25 * fposmod(info.k * .618, 1.0)  # 太长会从椅背里穿出来
 	if girl and int(info.k) % 4 == 0:
 		style = "双马尾"

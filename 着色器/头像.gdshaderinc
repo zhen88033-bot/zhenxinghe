@@ -30,6 +30,8 @@ void light(){
 	float lit=part==1||part==5?smoothstep(-.08,.08,nl-.05):(part==0?smoothstep(-.62,-.38,nl):1.);
 	float at=LIGHT_IS_DIRECTIONAL?smoothstep(.12,.70,ATTENUATION):ATTENUATION;
 	vec3 shade=part==5?vec3(.60,.66,.86):part==1?vec3(.62,.54,.66):vec3(.86,.60,.58);
-	DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(shade*.80,vec3(.86),lit);
+	// 斜着照来的光不能整张脸都按正对着算，尤其屋里窗边好几盏灯叠在一起，脸会一片白
+	float full=part==1||part==5?.86:LIGHT_IS_DIRECTIONAL?mix(.46,.80,smoothstep(-.1,.75,nl)):mix(.33,.60,smoothstep(-.1,1.,nl));
+	DIFFUSE_LIGHT+=LIGHT_COLOR*at/PI*mix(min(shade*.80,vec3(full)),vec3(full),lit);
 	if(LIGHT_IS_DIRECTIONAL&&part!=1&&part!=5)DIFFUSE_LIGHT+=day_sun*mix(.25,.08,lit*at);
 }

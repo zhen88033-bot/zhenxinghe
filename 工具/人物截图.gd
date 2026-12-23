@@ -10,7 +10,8 @@ const Baby := preload("res://脚本/小宝宝.gd")
 var out := "res://.godot/人物截图/%s/"
 const NewBody := preload("res://脚本/底模人.gd")
 var cam := Camera3D.new()
-var swap := false  # 第三个参数写「新人」：女同学换成底模做的人
+var swap := false  # 第三个参数写「新人」：男女同学换成底模做的人
+var boys := false  # 影棚「新人」后面再写「男生」就拍男生
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST","1")
@@ -27,6 +28,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	var what: String = args[1] if args.size() > 1 else "影棚"
 	swap = args.size() > 2 and args[2] == "新人"
+	boys = "男生" in args
 	if what in ["院子","街上"]: await world(what)
 	else: await studio(what)
 	quit()
@@ -59,7 +61,10 @@ func line_up(parent: Node3D, place: Callable, yaw: float) -> Array:
 		made.append(traveller(parent,place.call(made.size()),yaw,{"look":Looks.look(q[0],q[1],q[2],q[3],32,11)}))
 	for q in [["963936",true,"上班族",3],["5c736d",false,"大学生",1],["d8d8ce",true,"退休居民",2]]:
 		made.append(passer(parent,place.call(made.size()),yaw,q[0],q[1],q[2],q[3]))
-	if swap: put_on(made[2])
+	if swap:
+		made[1].male = true
+		put_on(made[1])
+		put_on(made[2])
 	return made
 
 ## 把一个旅人换成底模做的人
@@ -70,7 +75,7 @@ func put_on(a: Node3D, hair := Color.TRANSPARENT) -> Node3D:
 
 ## 新旧两个同一个人并排，再来各种姿势、表情和发色
 func compare(stage: Node3D) -> void:
-	var kid := {"gear":false,"coat":Color("2d5b9a"),"hair":Color("4a3029"),"long_hair":true,"skin_tone":Color("f0c09b")}
+	var kid := {"gear":false,"coat":Color("2d5b9a"),"hair":Color("4a3029"),"long_hair":not boys,"male":boys,"skin_tone":Color("f0c09b")}
 	var pair := [traveller(stage,Vector3(.4,0,0),0,kid),traveller(stage,Vector3(-.4,0,0),0,kid)]
 	put_on(pair[1])
 	for view in [["正",0.0],["斜",.55],["侧",PI/2],["背",PI-.4]]:

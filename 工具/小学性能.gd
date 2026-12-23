@@ -2,7 +2,7 @@ extends SceneTree
 ## 小学教室坐满 50 人时的帧时间，和课间操的操场。
 ## 用法（APPDATA 指向 .godot/test/roaming，DREAM_TEST=1）：
 ## Godot --windowed --resolution 1152x648 --disable-vsync --audio-driver Dummy --script res://工具/小学性能.gd -- 标签
-## 截图存在 .godot/人生截图/性能_标签_*.png。后面加「近看」只拍女同学的正脸，新旧模样各一张；加「拆开」会分别藏掉同学、关掉阴影，看时间花在哪。
+## 截图存在 .godot/人生截图/性能_标签_*.png。后面加「近看」只拍同学的正脸，男女各两个，新旧模样各一张；加「拆开」会分别藏掉同学、关掉阴影，看时间花在哪。
 const Story := preload("res://脚本/人生档案.gd")
 const Saves := preload("res://脚本/存档.gd")
 var ui
@@ -106,21 +106,25 @@ func run() -> void:
 	await measure("课间操")
 	quit()
 
-## 贴近几个女同学拍正脸，原来的模样和底模的模样在同一个位置各拍一张
+## 贴近几个同学拍正脸，原来的模样和底模的模样在同一个位置各拍一张
 func closeup(title: String, small, away: float) -> void:
-	var girls: Array = small.mates.filter(func(m): return m[0].modern).map(func(m): return m[0])
+	var all: Array = small.mates.filter(func(m): return m[0].modern).map(func(m): return m[0])
+	var boys: Array = all.filter(func(a): return a.male)
+	var girls: Array = all.filter(func(a): return not a.male)
 	var lens := Camera3D.new()
 	current_scene.add_child(lens)
 	lens.fov = 45
 	lens.current = true
-	for i in 2:
-		var a: Node3D = girls[[2,9][i]%girls.size()]
+	for i in 4:
+		var pick := girls if i < 2 else boys
+		if pick.is_empty(): continue
+		var a: Node3D = pick[[2,9][i%2]%pick.size()]
 		var face: Vector3 = a.to_global(Vector3(0,1.45,0))
 		var ahead := -a.global_basis.z.normalized()
 		lens.global_position = face+ahead.rotated(Vector3.UP,.45)*away+Vector3.UP*.12
 		lens.look_at(face-Vector3.UP*.10*away)
 		for old in [false,true]:
-			for g in girls:
+			for g in all:
 				for m: MeshInstance3D in g.find_children("*","MeshInstance3D",true,false):
 					if m.owner == null: m.layers = 1 if old else 0
 				g.get_children().filter(func(c): return c.get("bones") != null)[0].scale = Vector3.ONE*(.0001 if old else 1.0)

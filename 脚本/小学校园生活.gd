@@ -408,10 +408,7 @@ func follow(m:Dictionary,pos:Vector3) -> void:
 	peer=m
 	friend=Actor.new()
 	friend.gear=true
-	if m.s == "女":
-		friend.classmate(m)
-	else:
-		friend.coat=Color("3469a6")
+	friend.classmate(m)
 	life.world.city.add_child(friend)
 	friend.scale=Vector3.ONE*life.player._avatar.scale.x
 	friend.global_position=pos

@@ -1,7 +1,6 @@
 extends Node3D
 ## 用 VRoid 底模转出来的人（工具/底模转换.py），套在一个 旅人.gd 外面：动作照旧由旅人算，这里每帧让骨骼去跟旅人的手脚。
 ## 手腕、脚踝跟到同样的位置，胳膊腿的弯曲按底模自己的骨长重新解，所以拿东西、坐下、走路都不用另写。
-const SIZE := 1.04
 const HEAD := 1.14    # 头比底模原来的大一点，和游戏里别人站一起不显小
 const SOLID := preload("res://着色器/头像.gdshader")
 const CLEAR := preload("res://着色器/头像透明.gdshader")
@@ -9,8 +8,12 @@ const EDGE := preload("res://着色器/头像描边.gdshader")
 const SHINE := preload("res://资源/底模/女生_高光.png")
 const TWINS := preload("res://资源/底模/双马尾.glb")
 const GIRL := preload("res://资源/底模/女生.glb")
+const BOY := preload("res://资源/底模/男生.glb")
+const BOY_SHINE := preload("res://资源/底模/男生_高光.png")
 const BASE_SKIN := Color("f0c09b")  # 底模的肤色当作这个，别的肤色按比例调
 const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
+var SIZE := 1.04      # 男生的底模本来就高，少放大一点
+var boy := false
 var who: Node3D
 var face: MeshInstance3D
 var bones: Skeleton3D
@@ -28,13 +31,17 @@ var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
 func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 0.0) -> void:
 	var skin := Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
 	who = actor
+	boy = actor.male
+	if boy:
+		SIZE = .97
+		_smile["Fcl_BRW_Sorrow"] = .4  # 剑眉压得低，放平一点才不凶
 	for m: MeshInstance3D in who.find_children("*","MeshInstance3D",true,false):
 		if not who.props.is_ancestor_of(m): m.layers = 0  # 原来的身体留着算动作，只是不画
 	who.add_child(self)
 	process_priority = 100
 	add_child(_seen)
 	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
-	var model: Node3D = (TWINS if actor.style == "双马尾" else GIRL).instantiate()
+	var model: Node3D = (BOY if boy else TWINS if actor.style == "双马尾" else GIRL).instantiate()
 	add_child(model)
 	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
 	bones = model.find_children("*","Skeleton3D",true,false)[0]
@@ -89,7 +96,8 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color) -> ShaderMaterial:
 			line.set_shader_parameter("ink",(hair if hair.a > 0 else Color("6b4636")).darkened(.45))
 			line.set_shader_parameter("back",.05)
 			line.set_shader_parameter("width",.8)
-			m.set_shader_parameter("shine",SHINE)
+			if not boy: m.set_shader_parameter("shine",SHINE)
+			elif "Hair_00" in title: m.set_shader_parameter("shine",BOY_SHINE)
 		elif part == 5:
 			line.set_shader_parameter("ink",Color("55556a"))
 			line.set_shader_parameter("back",.006)
@@ -161,7 +169,7 @@ func follow() -> void:
 	_put("C_UpperChest","C_Chest",trunk)
 	var head := _spin(who.body.basis*who.head.basis)
 	_put("C_Neck","C_UpperChest",trunk.slerp(head,.4))
-	_put("C_Head","C_Neck",head,null,HEAD*lerpf(1.24,1.0,smoothstep(.68,.95,who.scale.y)))  # 个子小的孩子头显得大
+	_put("C_Head","C_Neck",head,null,(1.2 if boy else HEAD)*lerpf(1.24,1.0,smoothstep(.68,.95,who.scale.y)))  # 个子小的孩子头显得大
 	for i in 2:
 		var side := 1 if i == 0 else -1  # 骨架坐标里，i 为 0 的那只在 +X
 		var s := "L_" if i == 0 else "R_"
