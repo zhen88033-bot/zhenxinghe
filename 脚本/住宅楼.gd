@@ -352,6 +352,9 @@ func _core() -> void:
 			var node: Node3D = one if n == 0 else one.duplicate()
 			node.position.y = n * fh
 			add_child(node)
+	# 到这儿为止加进来的层、楼梯、关着的门都在楼里头；外墙和单元门口不算
+	for child in get_children():
+		if child.name != &"外墙" and child.name != &"挡": light.indoors(child)
 	_porch()
 
 func _level(ground: bool, top: bool, mine: bool, mess: int, zl: float, zs: float, X: float, px: float, paint: Color, low: Color) -> Node3D:
@@ -808,6 +811,7 @@ func _lift() -> void:
 		hall.add_child(_screen(Vector3(0, 2.36, -1.16), PI, 110))
 		_button(hall, "叫梯", "叫电梯", n, Vector3(0.75, 1.05, -1.125), PI, "▲" if n == 0 else "▼")
 	add_child(lift)
+	light.indoors(lift)
 
 # ───────── 平房的院子、别墅的花园 ─────────
 func _yard() -> void:

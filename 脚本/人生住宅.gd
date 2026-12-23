@@ -137,6 +137,9 @@ func _furnish(ground: Transform3D, up: float) -> void:
 		func() -> bool: return lamps.is_empty() or lamps[0].visible)
 	if villa(): light.room(AABB(Vector3(plan.x0 - .06, UP - .1, -.12), Vector3(plan.w + .12, 2.9, plan.d + .14)), Vector3(0, UP + 1.4, 2.6), .40, .30, .45,
 		func() -> bool: return lamps.is_empty() or lamps[0].visible)
+	for child in get_children():
+		if child != block: light.indoors(child)
+	decor.child_entered_tree.connect(light.indoors)
 	light._update()
 
 ## 搬走：把那栋楼原样放回去

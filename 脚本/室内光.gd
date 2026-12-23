@@ -2,6 +2,7 @@ extends Node3D
 ## 屋里、楼道里的光：不吃户外的天光，自己有一层环境光；窗边补一片天光，随天色变亮变暗、变冷变暖。
 ## 用法：add_child 以后 room(...) 圈出一块地方，window(...) 在窗里头放一盏天光，lamp(...) 登记白天该收一收的灯。
 const STEP := .4          # 隔多久看一次天色，秒
+const INDOOR := 1 << 11  # 室内的东西归这个渲染层：设置里关了日光阴影时，太阳和月亮不照它，免得穿墙晒进来
 const DAY := Color("f1f1ec")
 const LAMP := Color("ffdcb0")
 const DUSK := Color("ffc79a")
@@ -36,6 +37,11 @@ func room(box: AABB, eye: Vector3, day: float, night: float, shine := .5, lit :=
 	add_child(p)
 	_probes.append([p, day, night, lit])
 
+## node 和它底下的网格都算室内的
+static func indoors(node: Node) -> void:
+	if node is GeometryInstance3D: node.layers = INDOOR
+	for child in node.get_children(): indoors(child)
+
 ## 窗里头的天光，朝 look 方向照
 func window(at: Vector3, look: Vector3, reach: float, energy: float) -> void:
 	var l := SpotLight3D.new()
@@ -67,6 +73,8 @@ func _update() -> void:
 	var warm := 0.0
 	if _day:
 		level = smoothstep(-6.0, 16.0, _day.sun_height) * (.55 if _day.sky_state.y > 0 else 1.0)
+		for sun: DirectionalLight3D in [_day.sunlight, _day.starlight]:
+			sun.light_cull_mask = sun.light_cull_mask | INDOOR if sun.shadow_enabled else sun.light_cull_mask & ~INDOOR
 		warm = 1.0 - smoothstep(2.0, 18.0, _day.sun_height)
 	var sky := Color("dfe9f5").lerp(DUSK, warm * .7)
 	for q in _windows:

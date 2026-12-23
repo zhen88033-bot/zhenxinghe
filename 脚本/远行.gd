@@ -52,7 +52,40 @@ func _notification(what: int) -> void:
 		for node in village:
 			if is_instance_valid(node) and not node.get_parent(): node.free()
 
+# 村外的远树没有分级切换和碰撞，按树种和 256 米方格合批，仍可按视锥裁剪。
+func _batch_distant_trees() -> void:
+	var forest := get_node_or_null("../村子/远树")
+	if not forest: return
+	var groups := {}
+	for node in forest.get_children():
+		if not node is MultiMeshInstance3D: continue
+		var mm: MultiMesh = node.multimesh
+		if not mm or mm.use_colors or mm.use_custom_data: continue
+		var cell := Vector2i(floori(node.position.x / 256.0), floori(node.position.z / 256.0))
+		var key := [cell, mm.mesh]
+		if not groups.has(key): groups[key] = []
+		groups[key].append(node)
+	for group: Array in groups.values():
+		if group.size() < 2: continue
+		var first: MultiMeshInstance3D = group[0]
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = first.multimesh.mesh
+		var count := 0
+		for tree in group: count += tree.multimesh.instance_count
+		batch.instance_count = count
+		var local := first.transform.affine_inverse()
+		var index := 0
+		for tree: MultiMeshInstance3D in group:
+			var offset := local * tree.transform
+			for i in tree.multimesh.instance_count:
+				batch.set_instance_transform(index, offset * tree.multimesh.get_instance_transform(i))
+				index += 1
+			if tree != first: tree.queue_free()
+		first.multimesh = batch
+
 func _ready() -> void:
+	_batch_distant_trees()
 	city.travel = self
 	_city_at = city.position
 	city.tenants.bind(self)
