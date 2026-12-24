@@ -6,6 +6,7 @@ var actor := CharacterBody3D.new()
 var cam: Camera3D
 var render := DisplayServer.get_name()!="headless"
 var shared
+var spare := []   # 夹具里那栋楼的近景条目
 var stream
 var folder := "res://.godot/沿街实拍/"
 
@@ -53,6 +54,7 @@ func fixture(w: float,d: float,h: float,data: Color,theme := "") -> void:
 		# Dummy 后端读不回运行时新建的 MultiMesh，直接提供同一份近景格输入。
 		city._details.indexed[mi] = true
 		city._details.cells[Vector2i(0,-1)] = [["楼",Transform3D(Basis.from_scale(Vector3(-w,h,-d)),center),data,mm,0,Transform3D(Basis.from_scale(Vector3(-w,h,-d)),center),Color.WHITE]]
+		spare = city._details.cells[Vector2i(0,-1)][0]
 	city.follow(Vector3(0,0,4))
 
 func walk(to: Vector3) -> bool:
@@ -129,6 +131,7 @@ func run() -> void:
 	check(actor.test_move(actor.transform,Vector3(0,0,-3)),"打烊不能进")
 	print("门脸峰值 ",stream.peak)
 	await shops()
+	await four()
 	for w in [118.0,39.2438888549805]: await mall_walk(w)
 	for key in ["果摊","花桶"]:
 		var total: int = city._details.parts.model(key).get_faces().size()/3
@@ -147,8 +150,9 @@ func shops() -> void:
 	for theme in ["","医院","商场"]:
 		fixture(113.9,13,10.8,Color(2,3.6,0.0,0.35),theme)
 		var cell: Node = city._details.live[Vector2i(0,-1)]
-		var bays: Array = cell.get_meta("bays")
+		var bays: Array = cell.get_meta("bays").filter(func(b): return b.side==2)
 		for b in bays:
+			if b.front>=8: continue   # 橱窗挑出来的老字号，下面 four() 单独走
 			var again: int = floori(city._details._dice(b.seed_id+2,b.i)*8)
 			check(b.front==again and b.index==bays.size()-1-b.i and b.layout==stream.layout(b.title),"种子、方向、分类")
 			check(is_equal_approx(b.door,city._details.Parts.DOORS[again]*b.w/4.2),"门位")
@@ -173,7 +177,7 @@ func shops() -> void:
 			print("实走 ",b.title," 门型 ",b.front," 布局 ",b.layout)
 		print("商铺分帧峰值 ",stream.peak)
 	check(fronts.size()==8 and types.size()>=16,"门型布局覆盖 "+str([fronts.keys(),types.keys()]))
-	var sample: Dictionary = city._details.live[Vector2i(0,-1)].get_meta("bays")[13]
+	var sample: Dictionary = city._details.live[Vector2i(0,-1)].get_meta("bays").filter(func(b): return b.side==2)[13]
 	var at: Vector3 = sample.face*Vector3(0,0.15,-3)
 	stream.clear()
 	stream.hour = 2
@@ -203,6 +207,86 @@ func shops() -> void:
 	stream.fast = true
 	city.follow(Vector3(0,0,4))
 	check(stream.active.is_empty(),"飞行跳过")
+
+func come_in(b: Dictionary,tag: String) -> void:
+	var entry: Vector3 = b.face*Vector3(b.door,0,0)
+	actor.position = b.face*Vector3(b.door,0.04,1.82)
+	stream.last = Vector3.INF
+	for j in 40: city.follow(actor.position)
+	await physics_frame
+	check(stream.active.has(b.key) and b.near,tag+" 近档 "+b.title)
+	var door: Vector3 = b.face*Vector3(b.door,0,-0.87)
+	for target: Vector3 in [door,b.face*Vector3(0.23,0,-1.1),b.face*Vector3(0.23,0,-5.8)]: check(await walk(target),tag+" 进 "+b.title)
+	check(city.in_shop(actor.position) and actor.is_on_floor(),tag+" 站在店里 "+b.title)
+	check(actor.test_move(actor.transform,b.face.basis.x*3) and actor.test_move(actor.transform,-b.face.basis.x*3) and actor.test_move(actor.transform,-b.face.basis.z*4),tag+" 三面有墙 "+b.title)
+	for target: Vector3 in [b.face*Vector3(0.23,0,-1.1),door,b.face*Vector3(b.door,0,1.8)]: check(await walk(target),tag+" 出 "+b.title)
+
+## 四面的门脸都是真店：挨家走进去；楼角两面不同时开；贴着隔壁的那面不装店；老字号的橱窗走得进去
+func four() -> void:
+	stream.fast = false
+	stream.hour = 12
+	fixture(42.3,13,10.8,Color(2,3.6,0.31,0.35))
+	stream.hour = 12
+	var bays: Array = city._details.live[Vector2i(0,-1)].get_meta("bays")
+	var count := [0,0,0,0]
+	for b in bays: count[b.side] += 1
+	check(count==[10,3,10,3],"四面开间 "+str(count))
+	for b in bays:
+		if b.side==2 and b.i>0: continue
+		await come_in(b,"第 %d 面" % b.side)
+	# 绕着楼走一圈：开着的店两两不叠，走到哪扇门跟前哪家就开着
+	for k in 160:
+		var a := k*TAU/160
+		var p := Vector3(cos(a)*25,0,-6.5+sin(a)*10.5)
+		for j in 6: city.follow(p)
+		var plans := []
+		for b in stream.active.values():
+			for r: Rect2 in plans: check(not r.intersects(b.plan.grow(-0.05)),"两家叠在一起 "+b.title)
+			plans.append(b.plan)
+	for b in bays:
+		city.follow(b.face*Vector3(b.door,0,1.2))
+		for j in 40: city.follow(b.face*Vector3(b.door,0,1.2))
+		check(stream.active.has(b.key) and b.near,"走到门口就开 %d %s" % [b.side,b.title])
+	stream.clear()
+	# 右边 1.2 米外、左边紧挨着各有一栋
+	city._details.reset()
+	city.boxes[Vector2i(0,-1)].append_array(PackedFloat32Array([21.15+1.2+10,-6.5,10,6.5,0,0,10, -21.15-0.05-10,-6.5,10,6.5,0,0,10]))
+	city._sorted.clear()
+	city._grid.clear()
+	if not render: city._details.cells[Vector2i(0,-1)] = [spare]
+	city._details.indexed[city.get_node("楼").get_child(0)] = true
+	city._details.live[Vector2i(0,-1)] = city._details._build(city,Vector2i(0,-1))
+	var cell: Node = city._details.live[Vector2i(0,-1)]
+	var sides := {}
+	for b in cell.get_meta("bays"): sides[b.side] = true
+	check(sides.has(0) and sides.has(2) and not sides.has(1) and not sides.has(3),"夹缝里不装店 "+str(sides.keys()))
+	check(cell.get_node("实墙").multimesh.instance_count==3,"走不开人的那面是实墙，紧挨着的不画")
+	# 六种老字号
+	var met := {}
+	for n in 400:
+		var seed_value := (n*173%65521+0.5)/65536.0
+		var seed_id := floori(seed_value*65536)
+		var d: Array = city._details._dress(seed_id,10,floori(seed_value*7),[0,0,0,0,0,0,0,0,0,0])
+		if d.is_empty() or met.has(d[1]): continue
+		met[d[1]] = true
+		fixture(42.3,13,10.8,Color(2,3.6,seed_value,0.35))
+		stream.hour = 12
+		var list: Array = city._details.live[Vector2i(0,-1)].get_meta("bays").filter(func(b): return b.front>=8)
+		check(list.size()==1 and list[0].title==d[1],"老字号 "+d[1])
+		if list.size(): await come_in(list[0],"老字号")
+	check(met.size()==6,"六种老字号 "+str(met.keys()))
+	for q in [["月城烧麦",5],["草原奶食",0],["星河便利",0],["北疆书屋",16],["焙子铺",5],["青山药房",2]]: check(stream.layout(q[0])==q[1],"分类 "+q[0])
+	# 写字楼裙楼：大堂和楼芯占掉的地方不开店，填的墙不堵大堂
+	var size := Vector3(36,14,26)
+	var holes: Array[Rect2] = stream.lobby(size,12.0)
+	var room: Rect2 = city._details._plan(size,0,-10,4.2)
+	holes.append(room)
+	var area := 0.0
+	for r: Rect2 in stream.fill(Rect2(-18,-13,36,26),holes):
+		area += r.get_area()
+		for h in holes: check(not r.grow(-0.01).intersects(h),"填墙压到空处")
+	var core: float = holes[0].get_area()+holes[1].get_area()-holes[0].intersection(holes[1]).get_area()+room.get_area()
+	check(absf(area-(36*26-core))<0.1,"填墙面积 %.2f" % area)
 
 func budget(node: Node) -> Vector2i:
 	var result := Vector2i.ZERO

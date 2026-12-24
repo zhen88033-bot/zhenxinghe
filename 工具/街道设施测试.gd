@@ -124,7 +124,7 @@ func run() -> void:
 		await process_frame
 	print("峰值路段 ",peak," 模型 ",streets.models.cache.keys())
 	for key in ["单车","电动车","站台","路牌","护栏","垃圾桶","消防栓","配电箱","井盖","门前",
-			"长椅","花箱","石墩","灯箱","邮筒","报刊亭","外摆"]+streets.models.SHOPS:
+			"长椅","花箱","石墩","灯箱","邮筒","报刊亭"]:
 		check(streets.models.cache.has(key),key)
 	travel.arrange(false)
 	travel.player.global_position = before

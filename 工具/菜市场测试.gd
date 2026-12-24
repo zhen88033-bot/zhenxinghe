@@ -109,6 +109,13 @@ func trade() -> void:
 	await enter()
 	check(not stream.bazaar.is_empty(),"走近了要搭好")
 	check(stream.active.size()>0,"旁边的店照样开")
+	var others := 0
+	for n in city._details.live.values():
+		if n and n.has_meta("bays"): for q in n.get_meta("bays"):
+			if q.center!=stream.bazaar.center: continue
+			others += 1
+			check(not q.plan.intersects(stream.bazaar.plan.grow(-0.05)),"店和菜市场叠在一起 %d 面 %s" % [q.side,q.title])
+	check(others>0,"同一栋楼还有别的店")
 	check(m.stalls.size()==7 and m.stalls.all(func(s): return s.clerk.size()>0),"七个摊主都在")
 	for g in m.people: g.path = []   # 顾客挡在跟前不算
 	var d: Dictionary = you.life.data

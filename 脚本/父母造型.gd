@@ -27,7 +27,6 @@ const DAD := {
 	"中学老师": ["毛衣","6b7f6a","","51493f","皮鞋","","6b7f6a","眼镜 钢笔"],
 	"事业单位职员": ["短袖衬衫","c4d4df","","3a3f4b","皮鞋","","c4d4df","工牌"],
 	"警察": ["制服","86a9cc","","1f2a40","皮鞋","警帽 1f2d49","1f2d49","领带 对讲机"],
-	"消防员": ["工装","d2591f","","b84c1a","工靴","头盔 c4231c","e8d23a","反光条 手套"],
 	"工程师": ["衬衫","8fa9c4","","42464f","皮鞋","安全帽 f2efe8","8fa9c4","工牌 钢笔"],
 	"医生": ["大褂","f1f2ef","9fc0d6","39404d","皮鞋","","9fc0d6","听诊器 胸牌"],
 	"大学老师": ["西装","7a6248","d9d2c0","4a4238","皮鞋","","7a6248","眼镜"],
@@ -59,7 +58,6 @@ const MOM := {
 	"开服装店的": ["连衣裙 裙","3f7f86","","3f7f86","高跟鞋","","e9d9b8","软尺 耳环"],
 	"开理发店的": ["圆领","2c2b33","","2c2b33","运动鞋","","6b4a7a","围裙 梳剪 耳环"],
 	"小学老师": ["开衫 裙","d9b04f","f3efe4","5f7387","皮鞋","","d9b04f","钢笔"],
-	"消防员": ["工装","d2591f","","b84c1a","工靴","头盔 c4231c","e8d23a","反光条 手套"],
 	"护士": ["刷手服","a9cfe0","","f0f1ee","运动鞋","护士帽 f2efe8","f2f4f2","胸牌 手表"],
 	"公务员": ["西装","4b4f5e","eceae4","3a3d49","皮鞋","","4b4f5e","胸牌"],
 	"银行职员": ["西装 裙","27406b","f2f0ea","27406b","高跟鞋","","27406b","丝巾 工牌"],
@@ -76,6 +74,10 @@ const MOM := {
 	"自家公司的会计": ["西装 裙","8f6f86","f3ece4","4a3f4c","高跟鞋","","8f6f86","眼镜 项链 手镯"],
 	"在家照顾你": ["开衫","d8a7a0","f4ece0","8a7f86","拖鞋","","d8a7a0","手镯"],
 	"开美容院的": ["连衣裙 裙","a83f5f","","a83f5f","高跟鞋","","f0d6c8","项链 耳环 手镯"]}
+## 男女一个样的制服。爸妈不干的行当只写在这儿，上面两张表要和 人生档案.gd 里的职业一一对应
+const UNIFORMS := {
+	"警察": DAD["警察"],
+	"消防员": ["工装","d2591f","","b84c1a","工靴","头盔 c4231c","e8d23a","反光条 手套"]}
 const ELDERS := [["棉袄","4a5568","","3b3f47","布鞋","毛线帽 5a5f68","2f3744","老花镜"], ["棉袄","7a4a5c","","45424a","布鞋","","c9a15a","手镯"]]
 const HAIR_DAD := [["碎发","寸头"], ["寸头","背头"], ["偏分","碎发"], ["偏分","背头"]]
 const HAIR_MOM := [["麻花辫","长直发","马尾"], ["卷发","大波浪","短发"], ["波波头","长直发","低髻"], ["低髻","丸子头","短发"]]
@@ -99,8 +101,8 @@ static func look(who: int, job: String, wealth: int, temper: int, age: int, seed
 	rng.seed = hash([seed_value, who, "模样"])
 	var woman := who % 2 == 1
 	var elder := who >= 2
-	var table: Dictionary = MOM if woman and job != "警察" else DAD  # 女警和男警一身制服
-	var row: Array = ELDERS[who - 2] if elder else table.get(job, table["工厂工人" if table == DAD else "会计"])
+	var table: Dictionary = MOM if woman else DAD
+	var row: Array = ELDERS[who - 2] if elder else UNIFORMS.get(job, table.get(job, table["工厂工人" if not woman else "会计"]))
 	var gear: Array = Array(row[7].split(" ", false))
 	var hat: PackedStringArray = row[5].split(" ", false)
 	var top: String = row[0].get_slice(" ", 0)

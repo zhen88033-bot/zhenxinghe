@@ -268,6 +268,25 @@ func outside(p: Vector3) -> Vector3:
 		if not moved: break
 	return p
 
+## 一栋楼边上还有哪些落地的楼，给的是碰撞盒那七个数。home 是楼的正中
+func neighbours(home: Transform3D, size: Vector3) -> Array:
+	var r := []
+	var reach := Vector2(size.x, size.z).length() / 2 + 3.0
+	var k := Vector2i(floori(home.origin.x / CELL), floori(home.origin.z / CELL))
+	var n := ceili((reach + 65.0) / CELL)   # 隔壁那栋最长一百二十来米，正中可能离得远
+	for x in range(k.x - n, k.x + n + 1):
+		for z in range(k.y - n, k.y + n + 1):
+			_sort(Vector2i(floori(x * CELL / chunk), floori(z * CELL / chunk)))
+			_sort(Vector2i(floori((x + 1) * CELL / chunk), floori((z + 1) * CELL / chunk)))
+			for q in _grid.get(Vector2i(x, z), []):
+				var b: PackedFloat32Array = boxes[q[0]]
+				var i: int = q[1]
+				var d := Vector2(b[i] - home.origin.x, b[i + 1] - home.origin.z).length()
+				if b[i + 5] > 0.5 or b[i + 2] <= 0 or d < 0.3 or d > reach + Vector2(b[i + 2], b[i + 3]).length(): continue
+				r.append(b.slice(i, i + 7))
+	r.append_array(estates.posts(Vector2(home.origin.x, home.origin.z), reach + 12))
+	return r
+
 ## 找 p 处那栋楼：[片, 第几个数]，没有就是空数组
 func box_at(p: Vector2) -> Array:
 	var k := Vector2i(floori(p.x / chunk), floori(p.y / chunk))
