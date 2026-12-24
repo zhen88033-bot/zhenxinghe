@@ -42,6 +42,100 @@ func logic() -> void:
 	d.visit = {"step":"错误"}
 	check(not Survival.valid(d),"拒绝损坏的就诊单")
 
+## 自动门、扶梯、来看病的人、急诊门、二楼、售货机
+func _moving(ui,h: Node3D,p: Player) -> void:
+	var m = h.motion
+	var put := func(at: Vector3) -> void:
+		p.global_position = h.to_global(at)
+		p.velocity = Vector3.ZERO
+		p.reset_physics_interpolation()
+	put.call(Vector3(-9,.2,.6))
+	for i in 60: await process_frame
+	await create_timer(.8).timeout
+	check(m.open[2]>.95 and m.open[6]<.05,"走近诊室门就开，别的关着")
+	check(not h.rooms[6].visible,"门关着的诊室不画")
+	put.call(Vector3(0,.2,5))
+	await create_timer(1.0).timeout
+	check(m.open[2]<.05,"走开就关上")
+	put.call(Vector3(0,.2,12))
+	await create_timer(.8).timeout
+	check(m._gates[0][4]>.95 and m._gates[1][4]<.05,"大门感应")
+	# 急诊门进得去
+	put.call(Vector3(18.65,.2,14.2))
+	for i in 3: await physics_frame
+	check(not p.test_move(p.global_transform,h.global_basis*Vector3(0,0,-6)),"急诊门走得进")
+	# 扶梯把人送上去、送下来
+	put.call(Vector3(-7.4,.3,7.6))
+	var most := 0.0
+	for i in 960:
+		await physics_frame
+		most = maxf(most,h.to_local(p.global_position).y)
+		if most>3.9: break
+	check(most>3.8,"上行扶梯到二楼 %.2f"%most)
+	put.call(Vector3(-7.3,4.1,.8))
+	for i in 10: await physics_frame
+	check(absf(h.to_local(p.global_position).y-4)<.12,"站得住二楼")
+	check(not p.test_move(p.global_transform.translated(Vector3.UP*.05),h.global_basis*Vector3(14.6,0,0)),"二楼回廊走得通")
+	put.call(Vector3(7.4,3.75,2.8))
+	var least := 9.0
+	for i in 960:
+		await physics_frame
+		least = minf(least,h.to_local(p.global_position).y)
+		if least<.35: break
+	check(least<.4,"下行扶梯到一楼 %.2f"%least)
+	for b in [8,9]:
+		put.call(h.Art.chair(b,2)+Vector3(0,.1,.9))
+		for i in 3: await physics_frame
+		h._sit(b)
+		for i in 20: await physics_frame
+		check(h.seat.size()==2 and h.to_local(p.global_position).y>3.9,"二楼坐下 %d"%b)
+		h.stand()
+	# 叫到号的人起身进诊室，看完出来走掉；新来的走进来坐下
+	put.call(Vector3(0,.2,5.8))
+	for q in h.people.duplicate():
+		if q.has("guest"):
+			h.people.erase(q)
+			m.walkers.erase(q)
+			q.node.queue_free()
+	m._busy.clear()
+	h.seat = []
+	h._patient([8,4,2])
+	var who: Dictionary = h.people[-1]
+	check(who.seat==[4,2],"坐着等")
+	h._told = ""
+	h._turn = 999.0
+	h._next_guest_off = true
+	m.called(4)
+	check(who.seat.is_empty() and who in m.walkers,"叫到就起身")
+	m.arrive(10,[1,3])
+	var new: Dictionary = h.people[-1]
+	var inside := false
+	Engine.time_scale = 10.0
+	for i in 6000:
+		await process_frame
+		h._turn = 999.0
+		h._told = h.Care.next(p.life.data.get("visit",{}))
+		var gone := not is_instance_valid(who.node)
+		if gone and new.seat: break
+		if not gone and who.wait>0:
+			inside = true
+			check(h._room_of(who.node.position)==4,"坐在骨科里")
+			who.wait = minf(who.wait,.2)
+	Engine.time_scale = 1.0
+	check(inside and not is_instance_valid(who.node) and not who in h.people,"看完病走了")
+	check(new.seat==[1,3] and not new in m.walkers,"新来的坐下了")
+	h._next_guest_off = false
+	var d := p.life.data
+	var cash: int = d.cash
+	var water: float = d.needs[2]
+	d.cash = 5
+	d.needs[2] = 50.0
+	h._drink()
+	h._drink()
+	check(d.cash==2 and d.needs[2]==68.0,"售货机买水，钱不够不卖")
+	d.cash = cash
+	d.needs[2] = water
+
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		quit(2)
@@ -120,6 +214,7 @@ func run() -> void:
 	# 隔墙挡住的不画，门洞里看得见的要画
 	check(h._sees(Vector3(-21,1.6,3),Vector3(-20.1,0,-8),.6) and not h._sees(Vector3(-21,1.6,3),Vector3(9.9,0,-8),.6),"隔着门看诊室")
 	check(not h._sees(Vector3(-15,1.6,-5),Vector3(-20.1,0,-8),.6) and not h._sees(Vector3(0,20,-40),Vector3(4,0,4),.6),"隔墙和背面看不见")
+	await _moving(ui,h,p)
 	d.visit = {"ill":"骨折","acute":d.story.injury,"dept":"骨科","step":"就诊"}
 	h._choose()
 	check(h.pointer.visible and absf(h.pointer.position.x-3)<.1 and h.calls[0].text.contains("05 骨科"),"指到骨科门口")

@@ -14,14 +14,16 @@ const LAMP := Color("f6f9ff")
 const TOP := 3.62   ## 吊顶多高
 
 ## 候诊椅：[椅排中点 x, z]，一排五座，一座 0.62 米宽。坐的位置由 chair() 算，改这里两边一起变
-const BENCHES := [[-13.7,4.0],[-17.9,4.0],[-13.7,7.0],[-17.9,7.0],[13.7,4.0],[17.9,4.0],[13.7,7.0],[17.9,7.0]]
+## 第三个数是所在楼面多高，不写就是一楼；最后两排在二楼回廊上，看得见整个大厅
+const BENCHES := [[-13.7,4.0],[-17.9,4.0],[-13.7,7.0],[-17.9,7.0],[13.7,4.0],[17.9,4.0],[13.7,7.0],[17.9,7.0],[-3.0,-.35,4.0],[3.0,-.35,4.0]]
 const PITCH := .66
-static func chair(bench: int,i: int) -> Vector3: return Vector3(BENCHES[bench][0]+(i-2)*PITCH,.08,BENCHES[bench][1]-.02)
+static func floor_of(bench: int) -> float: return BENCHES[bench][2] if BENCHES[bench].size()>2 else .08
+static func chair(bench: int,i: int) -> Vector3: return Vector3(BENCHES[bench][0]+(i-2)*PITCH,floor_of(bench),BENCHES[bench][1]-.02)
 
 # ───────── 屋子 ─────────
 ## 吊顶：矿棉板带龙骨，格栅灯嵌在里头。板子自己带一点亮，不然背着天光是黑的
 static func ceiling(s: Shaper,x0: float,z0: float,x1: float,z1: float,lamps: Array) -> void:
-	Parts.lit(s,x0,TOP,z0,x1,TOP+.03,z1,Color("eef0ec"),.42)
+	Parts.lit(s,x0,TOP,z0,x1,TOP+.03,z1,Color("f1f0ea"),.5)
 	var n := roundi((x1-x0)/1.2)
 	for i in range(1,n): s.box(lerpf(x0,x1,float(i)/n)-.012,TOP-.008,z0,lerpf(x0,x1,float(i)/n)+.012,TOP,z1,Shaper.PLAIN,Color("b9bdba"))
 	n = roundi((z1-z0)/1.2)
@@ -44,19 +46,34 @@ static func skirt(s: Shaper,along_x: bool,at: float,a: float,b: float,n: float,t
 	put.call(.86,.98,.075,Shaper.GLOSS,tint.lerp(OAK,.45))   # 扶手，也防推床蹭墙
 	put.call(.885,.955,.02,Shaper.METAL,ALU)
 
-## 诊室的门：门套、推到一边的移门、门上的科室牌
+## 诊室的门：门套、吊轨、门上的科室牌。门扇会动，见 leaf()
 static func door(s: Shaper,x: float,tint: Color) -> void:
 	for k: float in [-1.0,1.0]: s.box(x+k*1.0-.06,.08,-1.1,x+k*1.0+.06,2.6,-.9,Shaper.GLOSS,WHITE)
 	s.box(x-1.06,2.5,-1.1,x+1.06,2.6,-.9,Shaper.GLOSS,WHITE)
-	s.box(x-1.0,2.6,-.92,x+2.1,2.68,-.8,Shaper.GLOSS,ALU)   # 吊轨
-	s.box(x+1.0,.1,-.9,x+2.02,2.58,-.85,Shaper.VENEER,OAK.lightened(.12))
-	s.box(x+1.0,.1,-.85,x+2.02,.42,-.844,Shaper.METAL,ALU)
-	s.box(x+1.3,1.2,-.85,x+1.72,2.15,-.842,Shaper.GLOSS,Color("5f7f88"))
-	for q in [[1.27,1.3],[1.72,1.75]]: s.box(x+q[0],1.17,-.85,x+q[1],2.18,-.835,Shaper.GLOSS,ALU)
-	s.tube(Vector3(x+1.12,.95,-.8),Vector3(x+1.12,1.45,-.8),.016,.016,10,Shaper.CHROME,ALU,true)
-	Parts.lit(s,x-1.5,2.74,-.9,x+1.5,3.28,-.82,tint,.75,Shaper.SCREEN)
+	s.box(x-2.08,2.58,-.92,x+2.08,2.68,-.74,Shaper.GLOSS,ALU)   # 吊轨
+	Parts.lit(s,x-1.5,2.74,-.9,x+1.5,3.28,-.82,tint,.62,Shaper.SCREEN)
 	s.box(x-1.53,2.71,-.92,x+1.53,2.74,-.8,Shaper.CHROME,ALU)
 	s.box(x-1.53,3.28,-.92,x+1.53,3.31,-.8,Shaper.CHROME,ALU)
+	s.box(x+1.09,1.18,-.92,x+1.17,1.32,-.905,Shaper.GLOSS,DARK)   # 门边的刷卡器
+
+## 一扇诊室门，宽一米，门板左边在原点。k 是把手在哪边：1 右 -1 左
+static func leaf(s: Shaper,k: float) -> void:
+	s.box(0,.1,0,1.0,2.58,.045,Shaper.VENEER,OAK.lightened(.06))
+	for z in [[-.004,0.0],[.045,.051]]: s.box(0,.1,z[0],1.0,.4,z[1],Shaper.METAL,ALU)
+	s.box(.3,1.2,-.006,.7,2.15,.051,Shaper.GLOSS,Color("8fb3ba"))
+	for q in [[.27,.3],[.7,.73]]: s.box(q[0],1.17,-.01,q[1],2.18,.055,Shaper.GLOSS,ALU)
+	for y: float in [1.17,2.15]: s.box(.27,y,-.01,.73,y+.03,.055,Shaper.GLOSS,ALU)
+	var x := .88 if k>0 else .12
+	s.tube(Vector3(x,.92,.1),Vector3(x,1.42,.1),.016,.016,10,Shaper.CHROME,ALU,true)
+	for y: float in [.98,1.36]: s.tube(Vector3(x,y,.045),Vector3(x,y,.1),.01,.01,8,Shaper.CHROME,ALU)
+
+## 玻璃自动门的一扇，宽 w
+static func glass_leaf(s: Shaper,w: float,h: float) -> void:
+	s.glass(Vector3(0,.12,0),Vector3(w,.12,0),Vector3(w,h,0),Vector3(0,h,0),Vector3.BACK)
+	for x: float in [0,w-.05]: s.box(x,.1,-.025,x+.05,h,.025,Shaper.CHROME,ALU)
+	for y: float in [.1,h-.08]: s.box(0,y,-.03,w,y+.08,.03,Shaper.CHROME,ALU)
+	s.box(.05,1.05,-.004,w-.05,1.15,.004,Shaper.GLOSS,MINT)
+	s.tube(Vector3(w/2,1.4,-.005),Vector3(w/2,1.4,.005),.12,.12,20,Shaper.GLOSS,GREEN,true)
 
 ## 透光的磨砂窗，外头天黑它也暗下来
 static func window(s: Shaper,x0: float,x1: float,y0: float,y1: float,z: float,n: float) -> void:
@@ -147,7 +164,7 @@ static func bedhead(s: Shaper,x: float) -> void:
 	Parts.lit(s,x+.58,1.57,-9.79,x+.64,1.63,-9.775,RED,1.2)
 	Parts.lit(s,x-.7,1.78,-9.86,x+.7,1.84,-9.77,Color("fff3dc"),1.0)
 
-## 监护仪：立在带轮的架子上，三条波形
+## 监护仪：立在带轮的架子上
 static func vitals(s: Shaper,x: float,z: float) -> void:
 	for i in 4:
 		var d := Vector3(cos(i*PI/2+.7),0,sin(i*PI/2+.7))*.24
@@ -156,18 +173,7 @@ static func vitals(s: Shaper,x: float,z: float) -> void:
 	s.tube(Vector3(x,.14,z),Vector3(x,1.3,z),.02,.02,10,Shaper.CHROME,ALU)
 	s.box(x-.2,.86,z-.1,x+.2,1.0,z+.12,Shaper.GLOSS,Color("e2e5e2"))
 	s.box(x-.25,1.3,z-.07,x+.25,1.7,z+.07,Shaper.GLOSS,Color("e8eae6"))
-	Parts.lit(s,x-.225,1.35,z+.07,x+.225,1.67,z+.074,Color("0a1b20"),.6,Shaper.SCREEN)
-	for r in 3:
-		var c: Color = [Color("5dff8a"),Color("58d9ff"),Color("ffd84d")][r]
-		var y := 1.6-r*.09
-		var last := Vector3(x-.21,y,z+.0765)
-		for i in 26:
-			var u := i/26.0
-			var k := fposmod(u*3,1.0)
-			var h := (.045 if absf(k-.4)<.05 else -.015 if absf(k-.52)<.05 else 0.0) if r==0 else sin(u*TAU*3)*.014
-			var p := Vector3(x-.21+u*.29,y+h,z+.0765)
-			if i: s.quad(last-Vector3.UP*.003,p-Vector3.UP*.003,p+Vector3.UP*.003,last+Vector3.UP*.003,Vector3.BACK,Shaper.GLOW,c,_uv(1.6))
-			last = p
+	s.box(x-.232,1.343,z+.07,x+.232,1.677,z+.073,Shaper.GLOSS,DARK)   # 屏幕是活的，见 着色器/监护仪.gdshader
 	s.path([Vector3(x-.2,1.4,z+.02),Vector3(x-.34,1.15,z+.05),Vector3(x-.3,.95,z+.3)],.007,6,Shaper.GLOSS,DARK)
 
 static func _uv(k: float) -> PackedVector2Array:
@@ -270,6 +276,7 @@ static func benches(s: Shaper) -> void:
 	for b in BENCHES.size():
 		var x: float = BENCHES[b][0]
 		var z: float = BENCHES[b][1]
+		s.at(0,floor_of(b)-.08,0)
 		s.box(x-1.66,.34,z-.06,x+1.66,.4,z+.02,Shaper.CHROME,ALU)
 		for k: float in [-1.3,0.0,1.3]:
 			s.box(x+k-.025,.12,z-.04,x+k+.025,.36,z+.0,Shaper.CHROME,ALU)
@@ -293,6 +300,7 @@ static func benches(s: Shaper) -> void:
 			s.path([Vector3(a,.4,z+.0),Vector3(a,.7,z-.12),Vector3(a,.7,z+.16)],.014,8,Shaper.CHROME,ALU)
 		s.col(x-1.66,.08,z-.3,x+1.66,.5,z+.24)
 		s.col(x-1.66,.5,z-.34,x+1.66,.95,z-.24)
+		s.pop()
 
 ## 服务台：石材台面、发光的腰线、里外两层，台上电脑和叫号器
 static func counter(s: Shaper,x: float,z: float,c: Color) -> void:
@@ -313,7 +321,8 @@ static func counter(s: Shaper,x: float,z: float,c: Color) -> void:
 ## 挂号台背后的形象墙
 static func backdrop(s: Shaper) -> void:
 	s.solid_box(-6.4,.08,2.62,-1.9,2.24,2.8,Shaper.VENEER,OAK)
-	s.box(-6.4,1.62,2.8,-1.9,1.65,2.815,Shaper.GLOSS,GREEN)
+	for i in 34: s.box(-6.36+i*.132,.1,2.8,-6.29+i*.132,1.6,2.83,Shaper.VENEER,OAK.darkened(.12) if i%2 else OAK)
+	s.box(-6.4,1.62,2.8,-1.9,1.65,2.835,Shaper.GLOSS,GREEN)
 	Parts.lit(s,-6.42,2.24,2.6,-1.88,2.28,2.82,Color("fff0d2"),1.3)
 	for q in [[-.06,-.2,.06,.2],[-.2,-.06,.2,.06]]: Parts.lit(s,-5.85+q[0],1.95+q[1],2.8,-5.85+q[2],1.95+q[3],2.84,RED,.9,Shaper.SCREEN)
 
@@ -588,3 +597,257 @@ static func _kids(s: Shaper,x: float) -> void:
 		var p := Vector3(x-2.905,1.9+.22*((i*3)%4)*.8,-3.9+i*.42)
 		s.ell(p,Vector3(.015,.17,.14),18,10,Shaper.PAINT,[Color("e8705a"),Color("4c9fd8"),Color("f0c36a"),Color("6fbf8a"),Color("b98ad0")][i])
 		s.box(p.x-.002,1.4,p.z-.003,p.x+.006,p.y-.16,p.z+.003,Shaper.PLAIN,Color("9aa3a6"))
+
+# ───────── 中庭 ─────────
+const VOID := 8.2      ## 中庭半宽，两层通高
+const DECK := 4.0      ## 二楼回廊多高
+const EDGE := 2.0      ## 回廊的边在哪儿（z）
+const SKY := 7.6       ## 中庭顶多高
+const RUN := 6.4       ## 扶梯水平多长：十六级，一级深 .4 高 .245
+const FOOT := EDGE+RUN
+
+## 自动扶梯不动的部分：桁架、玻璃栏板、扶手带、上下梳齿板。x 是正中
+static func escalator(s: Shaper,x: float) -> void:
+	var up := Vector3(0,DECK-.08,-RUN)
+	for k: float in [-1.0,1.0]:
+		var c := x+k*.6
+		var a := Vector3(c,.08,FOOT)
+		var b := a+up
+		# 桁架侧板，底下斜着收上去
+		s.hexa([a+Vector3(-.07,-.02,0),a+Vector3(.07,-.02,0),b+Vector3(.07,-.62,0),b+Vector3(-.07,-.62,0),a+Vector3(-.07,.2,0),a+Vector3(.07,.2,0),b+Vector3(.07,.2,0),b+Vector3(-.07,.2,0)],Shaper.GLOSS,Color("dfe1dc"))
+		var o := Vector3.UP*.2
+		var h := Vector3.UP*.86
+		s.glass(a+o,b+o,b+h,a+h,Vector3.RIGHT)
+		s.glass(a+o,a+h,a+Vector3(0,.86,.55),a+Vector3(0,.2,.55),Vector3.RIGHT)
+		s.glass(b+o,b+h,b+Vector3(0,.86,-.55),b+Vector3(0,.2,-.55),Vector3.RIGHT)
+		s.box(c-.07,.06,FOOT,c+.07,.28,FOOT+.75,Shaper.GLOSS,Color("dfe1dc"))
+		s.box(c-.07,DECK,EDGE-.75,c+.07,DECK+.2,EDGE,Shaper.GLOSS,Color("dfe1dc"))
+		var rail := [a+Vector3(0,.3,.78),a+Vector3(0,.62,.92),a+Vector3(0,.88,.72),a+Vector3(0,.9,.1),b+Vector3(0,.9,-.1),b+Vector3(0,.88,-.72),b+Vector3(0,.62,-.92),b+Vector3(0,.3,-.78)]
+		s.path(rail,.042,10,Shaper.GLOSS,Color("22282b"))
+		for p: Vector3 in rail.slice(1,7): s.ell(p,Vector3.ONE*.042,10,6,Shaper.GLOSS,Color("22282b"))
+		s.box(c-.02,.27,FOOT,c+.02,.29,FOOT+.7,Shaper.CHROME,ALU)
+	# 底板，走到下头抬头看得见
+	s.quad(Vector3(x-.6,.02,FOOT),Vector3(x+.6,.02,FOOT),Vector3(x+.6,DECK-.68,EDGE),Vector3(x-.6,DECK-.68,EDGE),Vector3(0,-.85,.5),Shaper.GLOSS,Color("cfd3ce"))
+	s.box(x-.53,.075,FOOT-.02,x+.53,.088,FOOT+.95,Shaper.METAL,Color("8d9396"))
+	s.box(x-.53,DECK-.01,EDGE-.95,x+.53,DECK+.008,EDGE+.02,Shaper.METAL,Color("8d9396"))
+	for y in [[.0885,FOOT-.02,FOOT+.05],[DECK+.0085,EDGE-.05,EDGE+.02]]: s.box(x-.53,y[0]-.002,y[1],x+.53,y[0],y[2],Shaper.PLAIN,Color("e0b23c"))
+	# 栏板挡人，沿着坡摆
+	var tilt := Transform3D(Basis(Vector3.RIGHT,atan2(DECK-.08,RUN)),Vector3(x,(DECK+.08)/2,(FOOT+EDGE)/2))
+	s.push(tilt)
+	for k: float in [-1.0,1.0]: s.col(k*.6-.06,-.3,-RUN*.585,k*.6+.06,.9,RUN*.585)
+	s.pop()
+	for k: float in [-1.0,1.0]:
+		s.col(x+k*.6-.06,.08,FOOT-.1,x+k*.6+.06,.98,FOOT+.75)
+		s.col(x+k*.6-.06,DECK,EDGE-.75,x+k*.6+.06,DECK+.95,EDGE+.1)
+
+## 扶梯的梯级，整排一起挪：phase 走一级就回到原处
+static func steps(s: Shaper) -> void:
+	for k in 16:
+		var z := FOOT-k*.4
+		var y := .068+k*.245
+		s.box(-.5,y-.03,z-.4,.5,y,z,Shaper.METAL,Color("7f878a"))
+		for i in 9: s.box(-.47+i*.108,y,z-.39,-.41+i*.108,y+.004,z-.01,Shaper.METAL,Color("a9b0b2"))
+		s.box(-.5,y-.245,z-.01,.5,y-.03,z,Shaper.METAL,Color("5d6467"))
+		s.box(-.5,y+.001,z-.035,.5,y+.005,z,Shaper.PLAIN,Color("e0b23c"))
+
+## 两层通高的大厅：回廊、玻璃栏杆、木格墙、天窗、大玻璃
+static func atrium(s: Shaper) -> void:
+	var v := VOID
+	# 回廊楼板和底下的吊顶边
+	s.solid_box(-v,TOP+.06,-.92,v,DECK,EDGE,Shaper.TERRAZZO,Color("d9d2c4"))
+	s.box(-v,TOP-.02,EDGE-.02,v,DECK+.06,EDGE+.04,Shaper.GLOSS,WHITE)
+	Parts.lit(s,-v,TOP-.06,EDGE-.05,v,TOP-.03,EDGE+.03,Color("ffe9c4"),1.4)
+	for q in [[-6.0,6.0]]:
+		s.glass(Vector3(q[0],DECK+.1,EDGE),Vector3(q[1],DECK+.1,EDGE),Vector3(q[1],DECK+1.05,EDGE),Vector3(q[0],DECK+1.05,EDGE),Vector3.BACK)
+		s.col(q[0],DECK,EDGE-.05,q[1],DECK+1.1,EDGE+.05)
+		s.box(q[0],DECK+1.05,EDGE-.04,q[1],DECK+1.1,EDGE+.04,Shaper.VENEER,OAK)
+		for i in 9: s.box(lerpf(q[0],q[1],i/8.0)-.015,DECK,EDGE-.02,lerpf(q[0],q[1],i/8.0)+.015,DECK+1.05,EDGE+.02,Shaper.CHROME,ALU)
+	# 回廊后墙：木皮打底，两扇门，亮着灯的办公室窗
+	s.box(-v,DECK,-.92,v,SKY,-.88,Shaper.PAINT,Color("efe9dc"))
+	s.box(-v,DECK,-.88,v,DECK+.12,-.86,Shaper.GLOSS,Color("7c878a"))
+	for k: float in [-1.0,1.0]:
+		s.box(k*7.2-.5,DECK,-.88,k*7.2+.5,DECK+2.15,-.84,Shaper.VENEER,OAK)
+		s.box(k*7.2-.56,DECK+2.15,-.88,k*7.2+.56,DECK+2.21,-.82,Shaper.GLOSS,WHITE)
+		s.tube(Vector3(k*6.82,DECK+.95,-.8),Vector3(k*6.82,DECK+1.2,-.8),.014,.014,8,Shaper.CHROME,ALU,true)
+		Parts.lit(s,k*3.4-2.2,DECK+1.05,-.88,k*3.4+2.2,DECK+2.25,-.86,Color("dbe9ea"),.55)
+		for i in 5: s.box(k*3.4-2.2+i*1.1-.03,DECK+1.0,-.88,k*3.4-2.2+i*1.1+.03,DECK+2.3,-.83,Shaper.GLOSS,WHITE)
+		for y: float in [1.0,2.25]: s.box(k*3.4-2.23,DECK+y,-.88,k*3.4+2.23,DECK+y+.05,-.83,Shaper.GLOSS,WHITE)
+	for i in 75: s.box(-v+i*.22,DECK+2.45,-.88,-v+.1+i*.22,SKY,-.8,Shaper.VENEER,OAK if i%3 else OAK.darkened(.14))
+	s.box(-4.0,6.78,-.8,4.0,7.38,-.76,Shaper.VENEER,Color("5f4630"))   # 标语牌
+	# 两侧高墙：下沿一条绿，往上是竖木条
+	for k: float in [-1.0,1.0]:
+		s.box(minf(k*v,k*(v+.05)),TOP,-.9,maxf(k*v,k*(v+.05)),SKY,9.95,Shaper.PAINT,Color("efe9dc"))
+		s.box(minf(k*v,k*(v-.03)),TOP-.03,EDGE,maxf(k*v,k*(v-.03)),TOP+.16,9.95,Shaper.GLOSS,GREEN)
+		for i in 36: s.box(minf(k*v,k*(v-.07)),DECK+.1,EDGE+.1+i*.216,maxf(k*v,k*(v-.07)),SKY,EDGE+.2+i*.216,Shaper.VENEER,OAK if i%3 else OAK.darkened(.14))
+		# 柱子
+		for z: float in [EDGE+.1,9.62]:
+			s.solid_box(k*(v+.02)-.2,.08,z-.2,k*(v+.02)+.2,TOP+.1,z+.2,Shaper.QUARTZ,Color("e6e1d5"))
+			s.box(k*(v+.02)-.21,.08,z-.21,k*(v+.02)+.21,.3,z+.21,Shaper.GLOSS,Color("7c878a"))
+	# 顶：灯槽围着天窗
+	Parts.lit(s,-v,SKY,-.92,v,SKY+.03,6.6,Color("f1f0ea"),.5)
+	for q in [[-v,6.6,-5.0,9.98],[5.0,6.6,v,9.98],[-5.0,9.4,5.0,9.98]]: Parts.lit(s,q[0],SKY,q[1],q[2],SKY+.03,q[3],Color("f1f0ea"),.5)
+	for q in [[-5.0,6.55,5.0,6.62],[-5.0,9.38,5.0,9.45],[-5.05,6.55,-4.98,9.45],[4.98,6.55,5.05,9.45]]: s.box(q[0],SKY-.02,q[1],q[2],8.06,q[3],Shaper.GLOSS,WHITE)
+	for i in range(1,5): s.box(-5.0+i*2-.035,7.86,6.6,-5.0+i*2+.035,8.06,9.4,Shaper.GLOSS,WHITE)
+	s.box(-5.0,7.9,7.97,5.0,8.04,8.03,Shaper.GLOSS,WHITE)
+	# 挂着的环形灯
+	for q in [[-3.2,6.2,4.4,1.25],[2.9,5.7,5.2,.95],[.3,6.7,3.2,.7]]:
+		var last := Vector3.INF
+		for i in 37:
+			var p := Vector3(q[0]+cos(i*TAU/36)*q[3],q[1],q[2]+sin(i*TAU/36)*q[3])
+			if last.is_finite():
+				s.tube(last,p,.035,.035,8,Shaper.GLOSS,Color("caa46a"))
+				var n := (p+last)/2-Vector3(q[0],q[1],q[2])
+				var w := n.normalized()*.05
+				s.quad(last-w+Vector3(0,-.037,0),p-w+Vector3(0,-.037,0),p+w+Vector3(0,-.037,0),last+w+Vector3(0,-.037,0),Vector3.DOWN,Shaper.GLOW,Color("fff1d6"),_uv(2.6))
+			last = p
+			if i%12==0: s.tube(p,Vector3(q[0],SKY,q[2]),.005,.005,5,Shaper.CHROME,ALU)
+
+## 挂在中庭的纸鹤，一圈一圈，慢慢转。原点在顶上
+static func cranes(s: Shaper) -> void:
+	for i in 26:
+		var a := i*2.4
+		var r := .35+.055*i
+		var p := Vector3(cos(a)*r,-.9-.085*i-.25*(i%3),sin(a)*r)
+		var c: Color = [Color("f4efe2"),Color("f4efe2"),Color("8fc4bd"),Color("e6a48f"),Color("e8c777")][i%5]
+		s.tube(p,Vector3(p.x,0,p.z),.0025,.0025,4,Shaper.PLAIN,Color("b9bdba"))
+		s.at(p.x,p.y,p.z,-a)
+		for k: float in [-1.0,1.0]:
+			for n: float in [1.0,-1.0]:
+				s.quad(Vector3(0,0,-.07),Vector3(0,0,.07),Vector3(k*.24,.12,.015),Vector3(k*.24,.12,-.015),Vector3(-k*.4*n,n,0),Shaper.CLOTH,c)
+				s.quad(Vector3(0,-.05,0),Vector3(0,.03,k*.05),Vector3(0,.11,k*.24),Vector3(0,.08,k*.22),Vector3(n,0,0),Shaper.CLOTH,c.darkened(.06))
+		s.pop()
+
+## 大树箱，圆的，边上能搁东西
+static func planter(s: Shaper,x: float,z: float) -> void:
+	s.lathe(Vector3(x,.08,z),[Vector2(.5,0),Vector2(.6,.06),Vector2(.6,.46),Vector2(.66,.48),Vector2(.66,.54),Vector2(.52,.54),Vector2(.5,.46),Vector2(0,.46)].map(func(q): return [q.x,q.y]),28,Shaper.TERRAZZO,Color("cfc7b7"))
+	s.col(x-.55,.08,z-.55,x+.55,.62,z+.55)
+	s.tube(Vector3(x,.5,z),Vector3(x+.05,1.6,z),.045,.03,8,Shaper.BARK,Color("6d5540"))
+	for i in 3: s.tube(Vector3(x+.03,1.1+i*.2,z),Vector3(x+cos(i*2.1)*.4,1.9+i*.12,z+sin(i*2.1)*.4),.02,.01,6,Shaper.BARK,Color("6d5540"))
+	for i in 520:
+		var b := asin(s.rnd(-.8,1.0))
+		var a := s.rnd(0,TAU)
+		var d := Vector3(cos(a)*cos(b),sin(b),sin(a)*cos(b))
+		s.leaf(Vector3(x,2.05,z)+d*Vector3(.68,.62,.68)*s.rnd(.45,1.0),d+Vector3(s.rnd(-.5,.5),s.rnd(-.6,.3),s.rnd(-.5,.5)),s.rnd(.1,.16),s.rnd(.05,.075),s.vary(Color("4a7a3c"),.25),0.0,1)
+	for i in 14: s.blade(Vector3(x+cos(i*2.4)*.35,.54,z+sin(i*2.4)*.35),i*2.4,.36,.05,1.1,.5,Color("6a9a50"),0.0,3)
+
+## 候诊区吊下来的木格栅，缝里藏着灯
+static func raft(s: Shaper,x: float,z: float) -> void:
+	for i in 29: s.box(x-3.95+i*.282,3.3,z-2.35,x-3.9+i*.282,3.46,z+2.35,Shaper.VENEER,OAK)
+	for k: float in [-1.6,1.6]:
+		s.box(x-4.0,3.46,z+k-.03,x+4.0,3.5,z+k+.03,Shaper.GLOSS,DARK)
+		Parts.lit(s,x-3.9,3.27,z+k-.05,x+3.9,3.3,z+k+.05,Color("fff1d8"),1.9)
+	for a: float in [-3.6,3.6]:
+		for b: float in [-1.6,1.6]: s.tube(Vector3(x+a,3.5,z+b),Vector3(x+a,TOP,z+b),.008,.008,5,Shaper.CHROME,ALU)
+
+## 靠墙的自动售货机，朝 k 那边（1 朝东 -1 朝西）
+static func vending(s: Shaper,x: float,z: float,k: float,c: Color) -> void:
+	s.at(x,.08,z,k*PI/2)
+	s.col(-.5,0,-.4,.5,1.95,.4)
+	s.box(-.5,.06,-.4,.5,1.95,.36,Shaper.GLOSS,c)
+	Parts.lit(s,-.45,.62,.36,.24,1.88,.365,Color("e9f1ee"),.6,Shaper.SCREEN)
+	for r in 5:
+		s.box(-.44,.66+r*.245,.36,.23,.675+r*.245,.385,Shaper.GLOSS,WHITE)
+		for i in 7: s.tube(Vector3(-.39+i*.094,.675+r*.245,.382),Vector3(-.39+i*.094,.84+r*.245,.382),.03,.028,8,Shaper.GLOSS,[Color("c94a3c"),Color("3f7fb0"),Color("e6b84a"),Color("5f9a5a"),Color("eae6da")][(i/2+r*2)%5],true)
+	s.box(-.4,.24,.36,.2,.5,.375,Shaper.GLOSS,DARK)
+	Parts.lit(s,.3,1.3,.36,.44,1.5,.37,Color("9fe0c0"),.8,Shaper.SCREEN)
+	for i in 6: s.box(.31+(i%2)*.07,1.0+(i/2)*.07,.36,.36+(i%2)*.07,1.05+(i/2)*.07,.37,Shaper.PLAIN,WHITE)
+	s.pop()
+
+## 墙上的健康宣传灯箱：一张大图几行字，朝 k 那边
+static func poster(s: Shaper,x: float,z: float,k: float,kind: int,y := 1.55,w := 1.1,h := 1.5) -> void:
+	s.at(x,y,z,k*PI/2)
+	s.box(-w/2-.04,-.04,0,w/2+.04,h+.04,.03,Shaper.GLOSS,ALU)
+	var c: Color = [GREEN,Color("d79545"),Color("5b7fae"),RED,Color("4f7d4a")][kind%5]
+	Parts.lit(s,-w/2,0,.03,w/2,h,.034,Color("f6f2e8"),.62,Shaper.SCREEN)
+	Parts.lit(s,-w/2,h*.8,.034,w/2,h,.037,c,.6,Shaper.SCREEN)
+	var u := w/1.1
+	var o := Vector3(0,h*.53,.038)
+	match kind%5:
+		0:   # 牙齿和泡泡
+			s.ell(o,Vector3(.17,.13,.004)*u,18,8,Shaper.PAINT,Color("dfe9ea"))
+			for q: float in [-.09,.09]: s.ell(o+Vector3(q,-.13,0)*u,Vector3(.07,.13,.004)*u,14,8,Shaper.PAINT,Color("dfe9ea"))
+			for i in 5: s.ell(o+Vector3(-.3+i*.15,.16-.05*(i%2),0)*u,Vector3(.03,.03,.003)*u,10,5,Shaper.PAINT,Color("8fc4d6"))
+		1:   # 一日三餐的盘子
+			s.ell(o,Vector3(.27,.27,.003)*u,26,6,Shaper.PAINT,Color("e3ddcf"))
+			for i in 3: s.ell(o+Vector3(cos(i*2.1+.5)*.12,sin(i*2.1+.5)*.12,.003)*u,Vector3(.1,.08,.004)*u,14,6,Shaper.PAINT,[Color("6f9a4d"),Color("d9674a"),Color("e3b04c")][i])
+		2:   # 洗手的水滴
+			s.ell(o+Vector3(0,-.05,0)*u,Vector3(.17,.17,.004)*u,20,8,Shaper.PAINT,Color("6aa3cf"))
+			s.quad(o+Vector3(-.15,.03,0)*u,o+Vector3(.15,.03,0)*u,o+Vector3(.01,.3,0)*u,o+Vector3(-.01,.3,0)*u,Vector3.BACK,Shaper.PAINT,Color("6aa3cf"))
+			s.ell(o+Vector3(-.06,-.02,.004)*u,Vector3(.03,.05,.002)*u,10,5,Shaper.PAINT,WHITE)
+		3:   # 心
+			for q: float in [-.085,.085]: s.ell(o+Vector3(q,.07,0)*u,Vector3(.115,.115,.004)*u,18,8,Shaper.PAINT,Color("cf4a50"))
+			s.quad(o+Vector3(-.185,.02,.001)*u,o+Vector3(.185,.02,.001)*u,o+Vector3(.01,-.24,.001)*u,o+Vector3(-.01,-.24,.001)*u,Vector3.BACK,Shaper.PAINT,Color("cf4a50"))
+			var last := Vector3.INF
+			for q in [[-.3,0],[-.1,0],[-.05,.12],[.02,-.1],[.07,0],[.3,0]]:
+				var p := o+Vector3(q[0],q[1],.007)*u
+				if last.is_finite(): s.tube(last,p,.008*u,.008*u,5,Shaper.PLAIN,WHITE)
+				last = p
+		4:   # 跑步的路和太阳
+			s.ell(o+Vector3(.16,.14,0)*u,Vector3(.08,.08,.004)*u,16,6,Shaper.PAINT,Color("e8a35c"))
+			s.quad(o+Vector3(-.4,-.24,0)*u,o+Vector3(.4,-.24,0)*u,o+Vector3(.3,.0,0)*u,o+Vector3(-.4,.1,0)*u,Vector3.BACK,Shaper.PAINT,Color("8fb573"))
+			s.quad(o+Vector3(-.12,-.24,.002)*u,o+Vector3(.12,-.24,.002)*u,o+Vector3(-.03,.04,.002)*u,o+Vector3(-.07,.045,.002)*u,Vector3.BACK,Shaper.PAINT,Color("e6dcc6"))
+	for i in 4: s.box(-w*.38,h*(.24-i*.055),.034,w*(.38-.14*((i+kind)%3)),h*(.262-i*.055),.036,Shaper.PLAIN,Color("6d777a"))
+	s.pop()
+
+# ───────── 诊室添置 ─────────
+## 门口一角：洗手池、镜子、垃圾桶、陪诊椅、宣传画、挂衣钩，窗上的百叶，医生的转椅
+static func dress(s: Shaper,i: int,x: float,tint: Color) -> void:
+	var w := x-2.9
+	s.col(w,.08,-2.35,w+.5,.9,-1.65)
+	s.box(w,.55,-2.32,w+.46,.82,-1.68,Shaper.CERAMIC,Color("f4f4ef"))
+	s.box(w+.05,.822,-2.25,w+.4,.825,-1.75,Shaper.GLOSS,Color("cfd8d9"))
+	s.box(w+.1,.08,-2.1,w+.3,.55,-1.9,Shaper.CERAMIC,Color("ecece6"))
+	s.path([Vector3(w+.05,.82,-2.0),Vector3(w+.05,1.05,-2.0),Vector3(w+.2,1.07,-2.0),Vector3(w+.22,1.0,-2.0)],.013,8,Shaper.CHROME,ALU)
+	s.box(w,1.32,-2.3,w+.02,2.05,-1.7,Shaper.CHROME,Color("d9e4e6"))
+	s.box(w,1.29,-2.33,w+.03,1.32,-1.67,Shaper.CHROME,ALU)
+	s.box(w,1.12,-2.62,w+.12,1.42,-2.44,Shaper.GLOSS,WHITE)   # 擦手纸
+	s.box(w+.02,1.04,-2.58,w+.1,1.13,-2.48,Shaper.PAINT,WHITE)
+	s.tube(Vector3(w+.2,.08,-2.68),Vector3(w+.2,.5,-2.68),.13,.15,16,Shaper.GLOSS,Color("7b868a"),false)
+	s.tube(Vector3(w+.2,.5,-2.68),Vector3(w+.2,.54,-2.68),.155,.14,16,Shaper.GLOSS,Color("e0b23c") if i in [5,6] else Color("555f63"),true)
+	# 百叶放下一半
+	for k in 9: s.hexa([Vector3(x-.33,2.42-k*.05,-9.84),Vector3(x+1.38,2.42-k*.05,-9.84),Vector3(x+1.38,2.40-k*.05,-9.8),Vector3(x-.33,2.40-k*.05,-9.8),Vector3(x-.33,2.425-k*.05,-9.84),Vector3(x+1.38,2.425-k*.05,-9.84),Vector3(x+1.38,2.405-k*.05,-9.8),Vector3(x-.33,2.405-k*.05,-9.8)],Shaper.GLOSS,Color("e9e6dc"))
+	s.box(x-.36,2.45,-9.86,x+1.41,2.52,-9.78,Shaper.GLOSS,WHITE)
+	# 空调出风口
+	s.box(x-1.5,TOP-.02,-5.3,x-.6,TOP-.004,-4.7,Shaper.GLOSS,WHITE)
+	for k in 7: s.box(x-1.45,TOP-.026,-5.24+k*.08,x-.65,TOP-.02,-5.2+k*.08,Shaper.GLOSS,Color("8d9396"))
+	if i==6: return
+	for k in 2:   # 陪诊椅，靠左墙
+		s.at(w+.32,.08,-3.5-k*.62,PI/2)
+		s.col(-.24,0,-.24,.24,.45,.24)
+		s.box(-.23,.4,-.22,.23,.46,.24,Shaper.CLOTH,tint.lerp(Color("8a9a9c"),.35))
+		s.box(-.23,.55,-.27,.23,.88,-.22,Shaper.CLOTH,tint.lerp(Color("8a9a9c"),.35))
+		for a: float in [-.2,.2]:
+			s.tube(Vector3(a,0,.2),Vector3(a,.4,.2),.013,.013,8,Shaper.CHROME,ALU)
+			s.path([Vector3(a,0,-.24),Vector3(a,.4,-.23),Vector3(a,.86,-.28)],.013,8,Shaper.CHROME,ALU)
+		s.pop()
+	poster(s,w,-3.8,1,i,1.45,.85,1.1)
+	if i in [1,4,5]: poster(s,x+2.9,-2.0 if i!=1 else -2.3,-1,i+2,1.45,.7,.95)
+	for k in 3: s.path([Vector3(w,1.75,-5.05-k*.14),Vector3(w+.06,1.72,-5.05-k*.14),Vector3(w+.075,1.78,-5.05-k*.14)],.008,6,Shaper.CHROME,ALU)
+	# 医生的转椅
+	s.at(x+.75,0,-8.45)
+	s.tube(Vector3(0,.42,0),Vector3(0,.5,0),.23,.22,20,Shaper.CLOTH,Color("394a55"),true)
+	s.tube(Vector3(0,.16,0),Vector3(0,.42,0),.025,.025,8,Shaper.CHROME,ALU)
+	for k in 5: s.tube(Vector3(0,.18,0),Vector3(cos(k*TAU/5)*.25,.12,sin(k*TAU/5)*.25),.016,.012,6,Shaper.GLOSS,DARK)
+	s.box(-.2,.62,-.26,.2,1.08,-.2,Shaper.CLOTH,Color("394a55"))
+	s.box(-.03,.44,-.27,.03,.7,-.25,Shaper.GLOSS,DARK)
+	s.pop()
+
+## 护士推着走的小药车，人在 +Z 那头
+static func trolley(s: Shaper) -> void:
+	for a: float in [-.27,.27]:
+		for b: float in [-.2,.2]:
+			s.tube(Vector3(a,.08,b),Vector3(a,.9,b),.012,.012,6,Shaper.CHROME,ALU)
+			s.ell(Vector3(a,.04,b),Vector3(.018,.04,.04),8,5,Shaper.GLOSS,DARK)
+	for y: float in [.3,.86]: s.box(-.3,y,-.23,.3,y+.025,.23,Shaper.GLOSS,WHITE)
+	s.path([Vector3(-.27,.88,.2),Vector3(-.27,.98,.3),Vector3(.27,.98,.3),Vector3(.27,.88,.2)],.013,8,Shaper.CHROME,ALU)
+	s.box(-.24,.885,-.16,.02,.91,.14,Shaper.CHROME,ALU)
+	for i in 4: s.tube(Vector3(.08+(i%2)*.1,.885,-.12+(i/2)*.13),Vector3(.08+(i%2)*.1,1.0,-.12+(i/2)*.13),.03,.03,10,Shaper.GLOSS,[Color("8a5a2e"),WHITE,Color("3f7f96"),Color("dfe9ea")][i],true)
+	for i in 3: s.box(-.24+i*.16,.325,-.16,-.11+i*.16,.45,.12,Shaper.PAINT,[MINT,Color("e6c67a"),Color("d9e4e6")][i])
+
+static func clock(s: Shaper,r: float) -> void:
+	s.tube(Vector3.ZERO,Vector3(0,0,.05),r,r,40,Shaper.GLOSS,DARK,true)
+	s.tube(Vector3(0,0,.05),Vector3(0,0,.055),r*.92,r*.92,40,Shaper.PAINT,Color("f7f4ea"),true)
+	for i in 12:
+		s.push(Transform3D(Basis(Vector3.BACK,i*TAU/12),Vector3(0,0,.055)))
+		s.box(-r*.02,r*.72,0,r*.02,r*(.86 if i%3 else .88),.004,Shaper.PLAIN,DARK if i%3 else GREEN)
+		s.pop()

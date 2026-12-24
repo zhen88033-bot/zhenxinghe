@@ -5,9 +5,10 @@ extends SceneTree
 ## 图存到 .godot/医院截图/<改前或改后>/。
 const VIEWS := {
 	"外观":[Vector3(20,12,47),Vector3(0,13,0)], "门口":[Vector3(7,1.7,24),Vector3(-1,2.8,10)],
+	"院前左":[Vector3(-3,1.7,21),Vector3(-17,2.4,11)], "院前右":[Vector3(4,1.7,21),Vector3(18,2.4,11)], "花园":[Vector3(27.5,1.7,27),Vector3(38,1.4,8)], "监护仪":[Vector3(-11.3,1.6,-7.3),Vector3(-11.6,1.45,-8.5)], "背面":[Vector3(-34,6,-32),Vector3(0,8,-10)],
 	"大厅":[Vector3(0,1.65,9.4),Vector3(0,1.6,0)], "挂号台":[Vector3(-1.2,1.65,8.6),Vector3(-6,1.3,3.5)],
 	"药房":[Vector3(2.2,1.65,8.8),Vector3(5.6,1.4,3)], "候诊区":[Vector3(9.5,1.65,9),Vector3(18,1,2)],
-	"走廊":[Vector3(-22.5,1.65,.4),Vector3(0,1.5,.2)],
+	"走廊":[Vector3(-22.5,1.65,.4),Vector3(0,1.5,.2)], "二楼回廊":[Vector3(-6,5.6,.2),Vector3(3,3.4,8)], "扶梯":[Vector3(-4.9,1.65,9.4),Vector3(-7.4,2.2,4)], "回望大门":[Vector3(-1,1.65,.6),Vector3(1,1.5,10)],
 	"产房":[Vector3(-21,1.6,-1.3),Vector3(-21,1,-7)], "儿科":[Vector3(-15,1.6,-1.3),Vector3(-15,1,-7)],
 	"内科":[Vector3(-9,1.6,-1.3),Vector3(-9,1,-7)], "体检室":[Vector3(-3,1.6,-1.3),Vector3(-3,1,-7)],
 	"骨科":[Vector3(3,1.6,-1.3),Vector3(3,1,-7)], "急诊外科":[Vector3(9,1.6,-1.3),Vector3(9,1,-7)],
@@ -63,7 +64,7 @@ func run() -> void:
 		print("%s\t绘制 %d\t三角 %d 万\tCPU %.2f ms\tGPU %.2f ms" % [title,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/10000,cpu[15],gpu[15]])
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/%s.png" % [folder,title])
-	if only.is_empty() or "坐着" in only: await _live(ui,h,camera,folder)
+	if only.is_empty() or "夜里外观" in only: await _live(ui,h,camera,folder)
 	quit()
 
 ## 坐到候诊椅上等叫号、跟着「请到这里」走、夜里的大厅
@@ -87,6 +88,10 @@ func _live(ui,h: Node3D,camera: Camera3D,folder: String) -> void:
 	camera.position = Vector3(0,1.65,9.4)
 	camera.look_at(h.to_global(Vector3(0,1.6,0)))
 	await _snap(folder,"夜里大厅")
+	ui.player.global_position = h.to_global(Vector3(9,.2,30))
+	camera.position = Vector3(13,3.2,38)
+	camera.look_at(h.to_global(Vector3(-2,7,8)))
+	await _snap(folder,"夜里外观")
 
 func _snap(folder: String,title: String) -> void:
 	for i in 6: await process_frame
