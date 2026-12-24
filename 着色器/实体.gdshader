@@ -22,6 +22,7 @@ void fragment(){vec3 a,em;float g;vec2 h;
 	if(v_mat>=31&&v_mat<=35){
 		a=COLOR.rgb;em=vec3(0.);g=0.;float rough=.92;
 		vec3 an=abs(v_lnormal);bool up=v_lnormal.y>.6;vec2 p=up?v_local.xz:(an.x>an.z?v_local.zy:v_local.xy),s=vec2(0.);
+		bool trail=(v_mat==31||v_mat==35)&&UV.x>0.;if(trail)p=UV;  // 公园步道：砖顺着路铺，UV.x 是走了多远，UV.y 是横着的位置
 		vec2 gx=dFdx(p),gy=dFdy(p);float f=max(length(gx),length(gy))+1e-4;
 		if(v_mat==31){a*=.79;gpaver(p,vec2(.25,.125),.008,f,true,a,s,rough);}
 		else if(v_mat==34)ggrass(p,f,0.,vec3(.02),a,s);
@@ -45,7 +46,9 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		}
 		float wet=climate.y*smoothstep(.40,.62,dsm(p*.043+.2).x),snow=climate.w*.8*smoothstep(.36,.58,dsm(p*.017+.6).x*.7+texture(detail_noise,p*.1).y*.3)*step(.6,v_lnormal.y);
 		a=mix(a*(1.-wet*.42),vec3(.71,.79,.87),snow);s*=(1.-wet*.7)*(1.-snow*.8);
-		ALBEDO=a;EMISSION=em+(v_mat<=33?a*vec3(1.,.66,.36)*.30*lamp_night*mix(1.,mix(.18,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real):vec3(0.));ROUGHNESS=mix(rough,.14,wet*(1.-snow));SPECULAR=.2+.35*wet;
+		float pool=0.;  // 步道每 24 米一盏庭院灯，左右交替。近处是真的灯（园灯.gd），远了在这里画光斑
+		if(trail&&lamp_night>0.){float k=floor(UV.x/24.+.5),e=UV.x-k*24.,w=UV.y-(mod(k,2.)<.5?3.:-3.);pool=1.35/(1.+.16*(e*e+w*w))*smoothstep(30.,60.,length(VERTEX))*step(.5,k);}
+		ALBEDO=a;EMISSION=em+(trail?a*vec3(1.,.72,.42)*pool*lamp_night:v_mat<=33?a*vec3(1.,.66,.36)*.30*lamp_night*mix(1.,mix(.18,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real):vec3(0.));ROUGHNESS=mix(rough,.14,wet*(1.-snow));SPECULAR=.2+.35*wet;
 		NORMAL=gbump(normalize(NORMAL),VERTEX,s,gx,gy);
 	}else{
 	// 36–40 对应造型.gd 中的老家材质，复用基础材质的砖缝、釉面和凹凸。

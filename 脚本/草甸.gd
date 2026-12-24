@@ -54,7 +54,7 @@ func setup(world: Travel) -> void:
 		var group := city.get_node_or_null(title) as Node3D
 		if group:
 			for m in group.find_children("*","MeshInstance3D",true,false):
-				layers.append(Layer.new(m,at+group.position,BLOCK))
+				layers.append(Layer.new(m,at+group.position+(m.position if m.get_parent()==group else Vector3.ZERO),BLOCK))
 
 func _process(_dt: float) -> void:
 	var p := travel.where()
@@ -222,10 +222,10 @@ func _model(id: int,mat: Material) -> ArrayMesh:
 			_tri(st,top-side,top+side,top+Vector3.UP*.018,Vector3.ONE,1)
 		if id==1 and i<3:
 			var neck := foot+Vector3.UP*(.41+i*.053)+d*.065
-			_tri(st,foot-side*.36,foot+side*.36,neck,Vector3(0,0,1),0)
+			_tri(st,foot-side*.75,foot+side*.75,neck,Vector3(0,0,1),0)
 			var ear := neck+Vector3.UP*.052+d*.016
-			_tri(st,neck,ear-side,ear+side,Vector3.ONE,1)
-			_tri(st,ear-side,ear+Vector3.UP*.074+d*.03,ear+side,Vector3.ONE,1)
+			_tri(st,neck-Vector3.UP*.02,ear-side*.6,ear+side*.6,Vector3.ONE,1)
+			_tri(st,ear-side*.6,ear+Vector3.UP*.074+d*.03,ear+side*.6,Vector3.ONE,1)
 	if id!=2:
 		# 外圈低矮细叶只用一个三角面，填补高草之间的空地。
 		for j in (9 if mobile else 24):

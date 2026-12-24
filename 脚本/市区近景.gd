@@ -42,6 +42,10 @@ var _queue: Array[Vector2i] = []
 var _tree: Mesh       # 远处用的树
 var _box: Mesh        # 远处用的方块
 var _bodies := {}     # 片 -> 现在是不是有体块的楼
+# 烘焙片的包围盒在市区坐标里固定，浮动原点不会改变它们。
+const REGION := 500.0
+var _regions := {}
+var _nearby := {}
 var _casters := {}    # 挂着零件的节点 -> 会投影子的那些零件
 var _cutting: Array[MultiMeshInstance3D] = []  # 走近了等着拆成小块的片，一次拆一片
 const Bazaar := preload("res://脚本/菜市场.gd")
@@ -196,26 +200,24 @@ func update(city: Node3D, pos: Vector3) -> void:
 			live.erase(c)
 	_queue.clear()
 	if wanted.is_empty(): return
-	for group in ["楼","树","路灯","平房"]:
-		var holder := city.get_node_or_null(group)
-		if not holder: continue
-		for mi: MultiMeshInstance3D in holder.get_children():
-			if indexed.has(mi): continue
-			var bounds := (mi.transform * mi.multimesh.custom_aabb).grow(270)
-			if not bounds.has_point(pos): continue
-			var touched := {}
-			var mm := mi.multimesh
-			for i in mm.instance_count:
-				var local := mm.get_instance_transform(i)
-				var t := mi.transform * local
-				if t.basis.x.length() < 0.01: continue
-				var c := Vector2i(floori(t.origin.x/CELL),floori(t.origin.z/CELL))
-				var data := mm.get_instance_custom_data(i) if group=="楼" else Color.BLACK
-				var item := [group,t,data,mm,i]
-				if roundi(data.r) in [2,7]: item.append_array([local,mm.get_instance_color(i)])
-				cells.get_or_add(c,[]).append(item)
-				touched[c] = true
-			indexed[mi] = touched.keys()
+	for mi: MultiMeshInstance3D in _regions.get(_region(pos),[]):
+		if indexed.has(mi): continue
+		var bounds := (mi.transform * mi.multimesh.custom_aabb).grow(270)
+		if not bounds.has_point(pos): continue
+		var group := String(mi.get_parent().name)
+		var touched := {}
+		var mm := mi.multimesh
+		for i in mm.instance_count:
+			var local := mm.get_instance_transform(i)
+			var t := mi.transform * local
+			if t.basis.x.length() < 0.01: continue
+			var c := Vector2i(floori(t.origin.x/CELL),floori(t.origin.z/CELL))
+			var data := mm.get_instance_custom_data(i) if group=="楼" else Color.BLACK
+			var item := [group,t,data,mm,i]
+			if roundi(data.r) in [2,7]: item.append_array([local,mm.get_instance_color(i)])
+			cells.get_or_add(c,[]).append(item)
+			touched[c] = true
+		indexed[mi] = touched.keys()
 	for c: Vector2i in wanted:
 		if live.has(c): continue
 		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
@@ -224,27 +226,51 @@ func update(city: Node3D, pos: Vector3) -> void:
 	_cast()
 
 # 身边的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
-func _silhouettes(city: Node3D,pos: Vector3,now: bool) -> void:
-	_cutting.clear()
-	for group in ["楼","树"]:
+static func _region(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/REGION),floori(p.z/REGION))
+
+func _map_regions(city: Node3D) -> void:
+	for group in ["楼","树","路灯","平房"]:
 		var holder := city.get_node_or_null(group)
 		if not holder: continue
 		for mi: MultiMeshInstance3D in holder.get_children():
 			var mm := mi.multimesh
-			if not _bodies.has(mi):
+			var body: bool = group=="楼" or group=="树"
+			if body:
 				if group=="楼" and not _box: _box = mm.mesh
 				mm.custom_aabb = mm.custom_aabb.grow(3 if group=="树" else 20)
 				if group=="树":
 					if not _tree: _tree = Lod.lighter(mm.mesh)
 					mm.mesh = _tree
 				_bodies[mi] = mm.mesh
-			var p := Vector3(pos.x,maxf(1.0,pos.y),pos.z)
-			var box: AABB = mi.transform*mm.custom_aabb
-			if not box.grow(700).has_point(p): Tiles.merge(mi)
-			elif not mm.has_meta("分块") and box.grow(MASS).has_point(p):
-				if now: Tiles.split(mi)
-				else: _cutting.append(mi)
-			_choose(mi,pos)
+			var box := (mi.transform*mm.custom_aabb).grow(700 if body else 270)
+			var lo := _region(box.position)
+			var hi := _region(box.end)
+			for x in range(lo.x,hi.x+1):
+				for z in range(lo.y,hi.y+1):
+					_regions.get_or_add(Vector2i(x,z),[]).append(mi)
+
+func _silhouettes(city: Node3D,pos: Vector3,now: bool) -> void:
+	if _regions.is_empty(): _map_regions(city)
+	_cutting.clear()
+	var p := Vector3(pos.x,maxf(1.0,pos.y),pos.z)
+	var current := {}
+	for mi: MultiMeshInstance3D in _regions.get(_region(p),[]):
+		if not _bodies.has(mi): continue
+		var mm := mi.multimesh
+		var box: AABB = mi.transform*mm.custom_aabb
+		if not box.grow(700).has_point(p): continue
+		current[mi] = true
+		if not mm.has_meta("分块") and box.grow(MASS).has_point(p):
+			if now: Tiles.split(mi)
+			else: _cutting.append(mi)
+		_choose(mi,pos)
+	# 一次跨过多个区域时也要还原上一处，不能只检查新位置的候选片。
+	for mi: MultiMeshInstance3D in _nearby:
+		if current.has(mi): continue
+		Tiles.merge(mi)
+		if mi.multimesh.mesh != _bodies[mi]: mi.multimesh.mesh = _bodies[mi]
+	_nearby = current
 
 ## 窗套、空调这些零件只有身边一圈才投影子：再远影子贴图一格就有十几厘米，看不出来，楼体自己的影子还在
 func _cast() -> void:

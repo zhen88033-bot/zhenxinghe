@@ -7,6 +7,8 @@ var tiles: Array[MultiMeshInstance3D] = []
 var _tile := PackedInt32Array()   # 第几个实例 -> 在哪块
 var _slot := PackedInt32Array()   # -> 是那块里的第几个
 var _cast := 1
+var _boxes: Array[AABB] = []  # 市区坐标，不随浮动原点移动
+var _shown: Array[Mesh] = []
 
 static func put(mm: MultiMesh, i: int, t: Transform3D) -> void:
 	mm.set_instance_transform(i,t)
@@ -15,7 +17,9 @@ static func put(mm: MultiMesh, i: int, t: Transform3D) -> void:
 func _move(i: int, t: Transform3D) -> void:
 	var mm := tiles[_tile[i]].multimesh
 	mm.set_instance_transform(_slot[i],t)
-	if t.basis.x.length()>0.01 and not mm.custom_aabb.has_point(t.origin): mm.custom_aabb = mm.custom_aabb.expand(t.origin).grow(20)
+	if t.basis.x.length()>0.01 and not mm.custom_aabb.has_point(t.origin):
+		mm.custom_aabb = mm.custom_aabb.expand(t.origin).grow(20)
+		_boxes[_tile[i]] = tiles[_tile[i]].get_parent().transform*mm.custom_aabb
 
 static func split(mi: MultiMeshInstance3D) -> void:
 	var mm := mi.multimesh
@@ -69,6 +73,8 @@ static func split(mi: MultiMeshInstance3D) -> void:
 		tile.layers = mi.layers
 		mi.add_child(tile)
 		one.tiles.append(tile)
+		one._boxes.append(mi.transform*part.custom_aabb)
+		one._shown.append(part.mesh)
 	one._cast = mi.cast_shadow
 	mm.set_meta("分块",one)
 	mi.set_meta("layers",mi.layers)
@@ -86,11 +92,16 @@ static func merge(mi: MultiMeshInstance3D) -> void:
 
 ## steps 从近到远排，一项 [多少米以内, 网格]，都够不着的用 far。p 是市区坐标
 static func dress(mi: MultiMeshInstance3D, p: Vector3, steps: Array, far: Mesh) -> void:
-	for tile in mi.multimesh.get_meta("分块").tiles:
-		var box: AABB = mi.transform*tile.multimesh.custom_aabb
+	mi.multimesh.get_meta("分块")._dress(p,steps,far)
+
+func _dress(p: Vector3, steps: Array, far: Mesh) -> void:
+	for i in tiles.size():
+		var box := _boxes[i]
 		var mesh := far
 		for q in steps:
 			if box.grow(q[0]).has_point(p):
 				mesh = q[1]
 				break
-		if tile.multimesh.mesh!=mesh: tile.multimesh.mesh = mesh
+		if _shown[i]!=mesh:
+			tiles[i].multimesh.mesh = mesh
+			_shown[i] = mesh
