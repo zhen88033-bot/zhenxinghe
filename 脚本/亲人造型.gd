@@ -260,6 +260,10 @@ func _wear(g: String) -> void:
 				shell(trunk, y, y + .042, .03, Color("dfe4e2"), GLOSS, func(_y): return .008)
 			for side in [-1, 1]:
 				for back in [false, true]: strap(side * .115, .03, 1.09, 1.33, .03, Color("dfe4e2"), GLOSS, back)
+		"反光条":  # 消防员的战斗服：腰上、胸前两道，黄边夹银条
+			for y in [.9, 1.12]:
+				shell(trunk, y, y + .058, .026, t, CLOTH, func(_y): return .004)
+				shell(trunk, y + .015, y + .043, .029, Color("dfe4e2"), GLOSS, func(_y): return .004)
 		"工牌":
 			for side in [-1, 1]: seam([spot(trunk, side * 1.4, 1.378, .02), front(side * .07, 1.29, .032), front(side * .03, 1.18, .032), front(0, 1.12, .032)], .004, look.accent, CLOTH)
 			tag(0, 1.075, .062, .085, .034, WHITE, GLOSS)

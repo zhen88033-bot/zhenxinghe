@@ -3,8 +3,9 @@ extends RefCounted
 const Data := preload("res://脚本/街区数据.gd")
 const Park := preload("res://脚本/游乐园.gd")
 const Police := preload("res://脚本/派出所.gd")
+const Firehouse := preload("res://脚本/消防站.gd")
 const DEST := {
-	"星华派出所": Vector2(163,381), "星河乐园": Vector2(-56,-3), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
+	"星河乐园": Vector2(-56,-3), "星华派出所": Vector2(163,381), "星华消防救援站": Vector2(270,76), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
 	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
 	"望山西路地下通道": Vector2(-160,927), "大昙寺广场": Vector2(-1150,2518),
 	"月下老街": Vector2(-1290,2530), "万汇广场": Vector2(5600,-1629),
@@ -85,6 +86,9 @@ static func place_square(city: City) -> void:
 	Police.carve(city.places)
 	city.station = Police.new()
 	city.add_child(city.station)
+	city.firehouse = Firehouse.new()
+	city.firehouse.transform = Firehouse.SITE
+	city.add_child(city.firehouse)
 	city.get_node("地名/星华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
@@ -97,6 +101,8 @@ func _square() -> void:
 	city.clear_site(city.park.transform,Vector2(100,92),[PackedVector2Array(Park.LOT)])
 	city.get_node("星华广场实景").build()
 	city.park.build()
+	city.clear_site(Firehouse.SITE*Transform3D(Basis.IDENTITY,Vector3(1,0,-10)),Vector2(27,30))
+	city.firehouse.build()
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	group = Node3D.new()

@@ -140,6 +140,8 @@ func _help(sec: float) -> void:
 		keys = {"E":"起身", "回车":"眯一会儿", "鼠标":"看"}
 	elif travel and travel.city.park and travel.city.park.ride:
 		keys = travel.city.park.help()
+	elif travel and travel.city.firehouse and travel.city.firehouse.gun.kind:
+		keys = {"WASD":"走动", "按住 E":"喷", "V":"视角"}
 	elif player.flying:
 		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
 	else:
