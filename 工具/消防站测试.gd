@@ -73,6 +73,12 @@ func use(words: String) -> bool:
 	print("  够不着「",words,"」 人在 ",at()," 准星 ",p.target)
 	return false
 
+## 从眼睛看过去，这团火前头有没有东西挡着
+func sees(f, c) -> bool:
+	var to: Vector3 = f.to_global(c.at+Vector3.UP*0.35*c.size)
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p.eye(),to,1,[p.get_rid()]))
+	return hit.is_empty() or hit.position.distance_to(to)<0.5*c.size
+
 ## 真的按住 E，挨个对着还烧着的火头喷
 func fight(f, seconds: float, around := []) -> bool:
 	for i in int(seconds*60):
@@ -81,8 +87,14 @@ func fight(f, seconds: float, around := []) -> bool:
 			p.global_position = f.to_global(around[i/420%around.size()])
 			await frames(8)
 		var best = null
-		for c in f.cells: if c.heat>0 and (best==null or c.heat>best.heat): best = c
-		var to: Vector3 = f.to_global(best.at+Vector3.UP*0.3)
+		var open_ := false   # 先打看得见的，都被挡着才对着最旺的喷
+		for c in f.cells:
+			if c.heat<=0: continue
+			var seen := sees(f,c)
+			if best==null or seen and not open_ or seen==open_ and c.heat>best.heat:
+				best = c
+				open_ = seen
+		var to: Vector3 = f.to_global(best.at+Vector3.UP*0.35*best.size)
 		var far := to.distance_to(p.eye())
 		aim(to+Vector3.UP*(far*far*4.9/pow(st.gun._speed(),2) if st.gun.kind=="水带" else 0.15))
 		p.touch_keys[KEY_E] = 1.0
