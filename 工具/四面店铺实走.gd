@@ -82,17 +82,19 @@ func visit(side: int,b: Array) -> void:
 	tally.get_or_add(side,[0,0])[0] += 1
 	var shops: Dictionary = city._details.interiors.active
 	var open := func() -> bool: return shops.has(b[3]) and shops[b[3]].near
-	for i in 12:
-		await stand(f*Vector3(b[1],0.25,2.0),3)
-		if open.call(): break
+	# 刚到的时候，边上的写字楼会换成能进的，同楼的店全收起来再一帧开一家。连着开稳了才算数
+	var steady := 0
+	for i in 60:
+		await stand(f*Vector3(b[1],0.25,2.0),1)
+		steady = steady+1 if open.call() and city._details.interiors.pending.is_empty() else 0
+		if steady>=10: break
 	if not open.call():
 		walls["没开 "+str(side)] = walls.get("没开 "+str(side),0)+1
 		return
-	await stand(f*Vector3(b[1],0.25,2.0),4)   # 店刚打开那一两帧，旧墙的碰撞还没换掉
 	var from := f*Vector3(b[1],0,1.9)
 	for to: Vector3 in [Vector3(b[1],0,-0.87),Vector3(0.23,0,-1.1),Vector3(0.23,0,-5.5)]:
 		if not sweep(from,f*to,b[2],side):
-			for i in 4:   # 等一会儿再扫，分清是刚开门那一瞬还是真挡着
+			for i in 4:   # 等一会儿再扫，分清是店还在换还是真挡着
 				await stand(f*Vector3(b[1],0.25,2.0),4)
 				var bay: Dictionary = shops.get(b[3],{})
 				var shell: Dictionary = city._details.interiors.shells.get(bay.get("center",Vector3.ZERO),{})
