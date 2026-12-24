@@ -34,6 +34,7 @@ func room(box: AABB, eye: Vector3, day: float, night: float, shine := .5, lit :=
 	p.max_distance = 14
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.update_mode = ReflectionProbe.UPDATE_ONCE
+	p.add_to_group("自管灯")  # 开场就在的，别让 昼夜.gd 也来调
 	add_child(p)
 	_probes.append([p, day, night, lit])
 

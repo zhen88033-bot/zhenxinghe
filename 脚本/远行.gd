@@ -28,6 +28,7 @@ const TO_HOUSE := 900.0     # 离家这么近，原点挪到家楼下
 const OFF_HOUSE := 1500.0   # 离家这么远，挪回新华广场
 const Home := preload("res://脚本/人生住宅.gd")
 var birth_home: Home
+var hospital: Node3D  # 附属医院，见 附属医院.gd
 var in_city := false
 var _city_at: Vector3       # 新华广场在村子坐标里的位置，就是主场景里“市区”摆的地方
 var _base := Vector3.ZERO   # 人在城里时，原点在市区坐标里的哪儿：新华广场或家楼下
@@ -361,7 +362,7 @@ func _floor(v: bool) -> void:
 ## p（当前原点下的坐标）在不在城里哪间屋子里
 func indoors(p: Vector3) -> bool:
 	if not in_city: return false
-	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or city.tenants.indoors(city.to_local(p))
+	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or hospital != null and hospital.indoors(p) or city.tenants.indoors(city.to_local(p))
 
 func _surround(now: bool) -> void:
 	var p := _flat(where())

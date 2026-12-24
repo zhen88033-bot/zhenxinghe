@@ -97,6 +97,36 @@ func run() -> void:
 	check(d.needs[0]==100 and d.story.injury=="" and d.cash==15,"实景治疗与体检费用")
 	check(ui.life_story.opened and ui.life_story.page=="报告","体检报告")
 	ui.life_story.close()
+	h._choose()
+	check(not h.pointer.visible,"看完病不再指路")
+	# 候诊椅：坐得下、不坐到别人身上、迈一步就起身
+	for b in 8:
+		p.global_position = h.to_global(h.Art.chair(b,2)+Vector3(0,.1,.9))
+		p.velocity = Vector3.ZERO
+		for i in 3: await physics_frame
+		h._sit(b)
+		check(h.seat.size()==2 and p.shop_seated and not h._taken(h.seat[0],h.seat[1]),"坐下 %d"%b)
+		for i in 30: await physics_frame
+		check(h.seat.size()==2 and p.global_position.distance_to(h.to_global(h.Art.chair(b,h.seat[1])))<.3,"坐得住 %d"%b)
+		p.velocity = h.global_basis*Vector3(0,0,1.5)
+		h._sitting(.2)
+		check(h.seat.is_empty() and not p.shop_seated,"起身 %d"%b)
+		for i in 3: await physics_frame
+		check(not p.test_move(p.global_transform.translated(Vector3.UP*.05),h.global_basis*Vector3(0,0,.4)),"起身后走得开 %d"%b)
+	# 每间诊室从门口能走到桌前
+	for i in 8:
+		p.global_position = h.to_global(Vector3(i*6-20.4 if i in [0,6] else i*6-20.6,.2,-1.6))
+		check(not p.test_move(p.global_transform,h.global_basis*Vector3(0,0,-1.1)),h.ROOMS[i]+"里头走得开")
+	# 隔墙挡住的不画，门洞里看得见的要画
+	check(h._sees(Vector3(-21,1.6,3),Vector3(-20.1,0,-8),.6) and not h._sees(Vector3(-21,1.6,3),Vector3(9.9,0,-8),.6),"隔着门看诊室")
+	check(not h._sees(Vector3(-15,1.6,-5),Vector3(-20.1,0,-8),.6) and not h._sees(Vector3(0,20,-40),Vector3(4,0,4),.6),"隔墙和背面看不见")
+	d.visit = {"ill":"骨折","acute":d.story.injury,"dept":"骨科","step":"就诊"}
+	h._choose()
+	check(h.pointer.visible and absf(h.pointer.position.x-3)<.1 and h.calls[0].text.contains("05 骨科"),"指到骨科门口")
+	d.erase("visit")
+	p.global_position = h.to_global(Vector3(0,.2,90))
+	h._choose()
+	check(not h.hall.visible and h.people.all(func(q): return q.seat.is_empty()),"走远了收起来")
 	unload_current_scene()
 	await create_timer(.5).timeout
 	print("医院测试失败数 ",failures)
