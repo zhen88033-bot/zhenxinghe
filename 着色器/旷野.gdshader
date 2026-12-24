@@ -35,7 +35,13 @@ void fragment(){
 	if(COLOR.r>.02&&f<.6)gpaver(p,vec2(.6),.010,f,false,pave,pg,pr);
 	vec3 town=mix(pave,grass*.95,smoothstep(.54,.60,m.z*.55+n.w*.45));
 	float c=smoothstep(.25,.6,COLOR.r+(n.x-.5)*.35+(b.x-.5)*.3);
-	a=mix(a,town,c);a=mix(a,grass,COLOR.b);
+	a=mix(a,town,c);
+	// 公园的草养得勤：更绿，走近了看得出一根根的草叶
+	vec2 lg=vec2(0.);
+	if(COLOR.b>.01){vec3 turf=mix(vec3(.036,.074,.018),vec3(.070,.092,.028),smoothstep(.25,.8,n.y*.6+m.x*.4))*(.72+.42*m.y);
+		turf=mix(turf,vec3(.19,.141,.052)*(.55+.8*t.z),dry*.10+climate.z*.56);
+		if(f<.11)ggrass(p,f,.10,vec3(.060,.046,.030),turf,lg);
+		a=mix(a,turf,COLOR.b);lg*=COLOR.b*(1.-climate.w*.8);}
 	float snow=climate.w*smoothstep(.42,.92,up)*(.65+.29*m.x);
 	float paved=c*(1.-COLOR.b);
 	float wet=climate.y*mix(.34+.19*m.x,smoothstep(.48,.6,t.y*.32+m.x*.68),paved);
@@ -46,5 +52,5 @@ void fragment(){
 	vec2 slope=h*(1.-COLOR.g)+vec2(dFdx(relief),dFdy(relief))*(1.-smoothstep(.035,.28,f));
 	slope*=(1.-paved)*(1.-snow*.7);
 	pg*=paved*(1.-smoothstep(.54,.60,m.z*.55+n.w*.45))*(1.-wet*.8)*(1.-snow*.7);
-	slope+=vec2(dot(pg,dFdx(p)),dot(pg,dFdy(p)));
+	pg+=lg;slope+=vec2(dot(pg,dFdx(p)),dot(pg,dFdy(p)));
 	NORMAL=bump(normalize(NORMAL),VERTEX,slope.x,slope.y);}
