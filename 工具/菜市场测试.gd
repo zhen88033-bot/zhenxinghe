@@ -1,19 +1,22 @@
 extends "res://工具/沿街内景测试.gd"
 ## 菜市场：全城选址、走进去、挑菜过秤付钱、还回去、没付钱走人、收摊、做饭、存档。
 ## DREAM_TEST=1，APPDATA 隔离后 --headless --fixed-fps 60 --script res://工具/菜市场测试.gd -- 选址
-## 后面写 选址、买卖、够得着、人流、做饭 只测一项，几项可以同时跑；不写就全测。
+## 后面写 选址、买卖、够得着、人流、做饭、家里 只测一项，几项可以同时跑；不写就全测。
 const Bazaar := preload("res://脚本/菜市场.gd")
 const Life := preload("res://脚本/生存.gd")
 var you: Player
 var said := ""
+var finished := false   # 脚本半路报错会直接返回，靠它认出来
 var m      # 市场摊位.gd
 
 func run() -> void:
 	var only := OS.get_cmdline_user_args()
-	for q in [["选址",sites],["做饭",cooking],["买卖",trade],["够得着",reachable],["人流",crowd]]:
+	for q in [["选址",sites],["做饭",cooking],["买卖",trade],["够得着",reachable],["人流",crowd],["家里",home]]:
 		if only and not q[0] in only: continue
 		var was := fails
+		finished = false
 		await q[1].call()
+		check(finished,"没跑到底 "+q[0])
 		print(q[0]," 完" if fails==was else " 有失败")
 	print("菜市场测试失败 ",fails)
 	quit(int(fails>0))
@@ -39,8 +42,10 @@ func sites() -> void:
 		check(d<60,"挪得太远 %s %.0f 米" % [p.n,d])
 	print("几间宽：",spans,"　挪动十二米以上的 ",moved)
 	c.free()
+	finished = true
 
 ## 搭一栋八间门脸，菜市场占其中四间
+
 func enter(wide := 33.6,hour := 9.0) -> void:
 	if you: you.free()
 	if not shared:
@@ -190,6 +195,7 @@ func trade() -> void:
 	stream.hour = 9
 	await frames(20)
 	check(not stream.bazaar.is_empty(),"第二天照开")
+	finished = true
 
 func reachable() -> void:
 	for wide: float in [10.6,12.8,33.6]:
@@ -206,6 +212,7 @@ func reachable() -> void:
 				check(here.z>0.2 and here.z<1.1,"站不住 %.1f %s %s" % [wide,s.kind,here])
 			await scale_of(s)
 			await seller(s)
+	finished = true
 
 func crowd() -> void:
 	await enter()
@@ -226,6 +233,7 @@ func crowd() -> void:
 	check(bought.size()>=4,"顾客逛了几个摊 "+str(bought.keys()))
 	check(out,"买完出门")
 	await frames(1)
+	finished = true
 
 func cooking() -> void:
 	var life := Life.new()
@@ -247,3 +255,47 @@ func cooking() -> void:
 	life.restore({"life":old})
 	check(life.data.pantry=={},"旧档补上")
 	for kind in Bazaar.GOODS: for g in Bazaar.GOODS[kind]: check(g[0] in Life.FRUIT or Life.SOLO.has(g[0]),"没做法 "+g[0])
+	finished = true
+
+## 人生模式：把菜带回出生的家，对准灶台做。十岁以下交给家里人
+
+func home() -> void:
+	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"): return check(false,"先隔离 APPDATA")
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	for i in 40: await physics_frame
+	var ui = current_scene.get_node("界面")
+	var life = ui.life_story
+	life.start_life(21)
+	for i in 120: await physics_frame
+	you = ui.player
+	for age: float in [7.0,30.0]:
+		life.s.born = ui.day_night.date-int(age*365.25)
+		ui.day_night.hour = 15.0
+		life.home_scenes.refresh()
+		for i in 60: await physics_frame
+		var house = ui.travel.birth_home
+		var spot = life.home_scenes.stove_spot
+		check(house!=null and spot.is_inside_tree() and spot.collision_layer==2,"灶台能用 %d 岁" % age)
+		var at: Vector3 = house.to_global(house.spots["灶台"].look)
+		you.held = false
+		you.locked = false
+		you.global_position = house.to_global(house.spots["灶台"].at)+Vector3.UP*0.05
+		you.velocity = Vector3.ZERO
+		for i in 20: await physics_frame
+		var d := (at-you.eye()).normalized()
+		you.look_to(atan2(-d.x,-d.z),asin(d.y))
+		for i in 4: await physics_frame
+		if you.target!=spot: print("  打到 ",you.ray.get_collider()," 在 ",house.to_local(you.ray.get_collision_point())," 灶台 ",house.to_local(at)," 互动盒 ",house.to_local(spot.global_position)," 眼 ",house.to_local(you.eye()))
+		check(you.target==spot,"准星对上灶台 %d 岁：%s" % [age,you.target])
+		var body = you.life
+		body.data.pantry = {"番茄":{liang=8,fresh=0.9},"鸡蛋":{liang=6,fresh=0.9}}
+		body.data.needs[1] = 40.0
+		body.data.needs[5] = 40.0
+		print("  ",spot.prompt())
+		spot.use()
+		if age<10: check(body.data.pantry.is_empty() and body.data.needs[5]>45,"交给家里人")
+		else:
+			for i in 420: await physics_frame
+			check(body.data.needs[1]>95 and body.data.needs[5]>50 and body.data.pantry.番茄.liang==3,"做成了番茄炒鸡蛋 "+str(body.data.pantry))
+	finished = true

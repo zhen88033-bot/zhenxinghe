@@ -75,9 +75,9 @@ func run() -> void:
 	var q: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
 	var t := Transform3D(Basis(Vector3.UP,q[2]),Vector3(q[0],0,q[1]))
 	print(q)
-	await shot(tag+"_门外",t*Vector3(5,0.2,13.5),t*Vector3(0,2.2,0),9)
+	await shot(tag+"_门外",t*Vector3(9.6,0.2,5.2),t*Vector3(-2.5,1.9,-1),9)
 	await shot(tag+"_门口",t*Vector3(0,0.2,3.6),t*Vector3(0,1.2,-6),9)
-	await shot(tag+"_夜里",t*Vector3(5,0.2,13.5),t*Vector3(0,2.2,0),21.5)
+	await shot(tag+"_夜里",t*Vector3(9.6,0.2,5.2),t*Vector3(-2.5,1.9,-1),21.5)
 	if tag!="改前":
 		await shot("场内",t*Vector3(5.4,0.2,-1.3),t*Vector3(-5,1.0,-7),9)
 		await buy(t)
