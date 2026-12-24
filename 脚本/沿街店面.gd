@@ -5,6 +5,7 @@ extends Node3D
 const Art := preload("res://脚本/沿街陈设.gd")
 const Person := preload("res://脚本/旅人.gd")
 const Looks := preload("res://脚本/父母造型.gd")
+const Extra := preload("res://脚本/店铺添置.gd")
 const Resident := preload("res://脚本/沿街居民.gd")
 const LAYER := 1<<11      ## 店里的人单独一层，给店里那盏灯照
 const FULL := 2            ## 同时有人的店最多几家
@@ -24,6 +25,9 @@ const SEATS := {
 	7:[[false,-2.05,0.72,0.48,-1.15,0.72,0.8],[false,-0.25,0.72,0.48,-1.15,0.72,0.8],[false,0.25,0.72,0.48,1.15,0.72,0.8],[false,2.05,0.72,0.48,1.15,0.72,0.8]],
 	6:[[false,-1.7,1.09,0.74,-1.7,0.4,1.09],[false,-0.85,1.09,0.74,-0.85,0.4,1.09],[false,0.0,1.09,0.74,0.0,0.4,1.09],[false,0.85,1.09,0.74,0.85,0.4,1.09],[false,1.7,1.09,0.74,1.7,0.4,1.09]],
 	9:[[false,-1.45,0.95,0.54,-1.45,0.1,0.91],[false,0.0,0.95,0.54,0.0,0.1,0.91],[false,1.45,0.95,0.54,1.45,0.1,0.91]],
+	8:[[false,0.22,1.99,0.43,0.22,3.4,0.0],[false,-0.78,1.99,0.43,-0.78,3.4,0.0]],
+	16:[[false,0.93,1.99,0.46,-0.2,1.99,0.0],[false,-1.49,1.99,0.46,-0.2,1.99,0.0]],
+	17:[[false,1.55,1.99,0.50,0.2,1.99,0.0]],
 	14:[[false,-1.65,0.55,0.47,-1.65,1.6,0.0],[false,-1.05,0.55,0.47,-1.05,1.6,0.0],[false,1.05,0.55,0.47,1.05,1.6,0.0],[false,1.65,0.55,0.47,1.65,1.6,0.0]],
 	18:[[false,-1.6,0.95,0.44,-1.6,0.35,0.67],[false,0.0,0.95,0.44,0.0,0.35,0.67],[false,1.6,0.95,0.44,1.6,0.35,0.67]],
 	21:[[false,-0.8,1.08,0.45,-0.8,0.4,0.75],[false,0.8,1.08,0.45,0.8,0.4,0.75]]}
@@ -33,10 +37,10 @@ const GOODS := {
 	0:[["奶食",["奶豆腐",12,"food",false,0.7,1.25,0.45,"袋","efe9dc"]],["奶食",["酸奶",5,"water",true,-0.6,1.25,0.45,"瓶","e6dcc4"]],["",["锅巴",6,"food",false,0.7,1.25,0.45,"袋","d9a441"]],["",["矿泉水",2,"water",true,-0.6,1.25,0.45,"瓶","7fa6b0"]]],
 	1:[["",["苹果",5,"food",false,-0.6,0.98,0.45,"果","c93a2c"]],["",["一袋小米",9,"food",true,0.4,0.95,0.45,"袋","e3c36a"]]],
 	2:[["",["感冒药",8,"medicine",false,0.7,1.25,0.45,"盒","efe9dc"]]],
-	3:[["体育",["乒乓球拍",18,"心情8",true,0.5,1.25,0.45,"盒","b8473a"]],["",["笔记本",4,"心情4",true,0.5,1.25,0.45,"书","3f6f8f"]]],
-	4:[["",["一束花",15,"心情12",false,0.3,0.95,0.4,"花","cb325e"]]],
+	3:[["",["地球仪",32,"心情12",false,-0.67,0.83,1.99,"球","3f7fb0"]],["体育",["乒乓球拍",18,"心情8",true,0.5,1.25,0.45,"盒","b8473a"]],["",["笔记本",4,"心情4",true,0.5,1.25,0.45,"书","3f6f8f"]]],
+	4:[["",["玫瑰花束",22,"心情15",false,-0.25,0.36,1.68,"花","c2284a"]],["",["一束花",15,"心情12",false,0.3,0.95,0.4,"花","cb325e"]]],
 	8:[["",["运动鞋",45,"心情14",true,0.4,1.3,0.35,"鞋","3f6f8f"]]],
-	10:[["",["外套",48,"心情15",true,0.9,1.3,0.4,"衣","b8473a"]]],
+	10:[["",["叠好的毛衣",36,"心情11",false,-0.23,0.83,1.82,"叠","b9785a"]],["",["外套",48,"心情15",true,0.9,1.3,0.4,"衣","b8473a"]]],
 	11:[["",["耳机",28,"心情9",true,0.5,1.35,0.16,"盒","efe9dc"]]],
 	12:[["珠宝",["银镯子",46,"心情14",true,0.4,1.0,0.36,"盒","8a4a3a"]],["",["墨镜",25,"心情8",true,0.4,1.27,0.13,"盒","44505c"]]],
 	15:[["",["小鱼干",4,"鱼干",true,0.5,1.25,0.45,"袋","7fa6b0"]]],
@@ -119,9 +123,16 @@ func _physics_process(dt: float) -> void:
 	if _look<=0:
 		_look = 0.25
 		choose(p)
+		for s in shops.values(): _glow(s)
+	var was := here
 	here = {}
 	for s in shops.values():
 		if stream.inside(s.b,p) and not stream.in_front(s.b,p): here = s
+	# 门口的感应铃：进门响两声，柜台里的人抬头（见 _tick）
+	if here and not (was and was.b.key==here.b.key) and here.clerk and Time.get_ticks_msec()-here.get("rang",-9000)>8000:
+		here.rang = Time.get_ticks_msec()
+		_ring(1318,0.7,here.root.to_global(Vector3(0,2.3,-0.5)),0.18)
+		get_tree().create_timer(0.24).timeout.connect(_ring.bind(1046,0.9,here.root.to_global(Vector3(0,2.3,-0.5)),0.18))
 	_leave()
 	if seat: _sitting(dt)
 	for s in shops.values(): _tick(s,dt)
@@ -146,6 +157,11 @@ func choose(p: Vector3) -> void:
 		if shops.has(key): continue
 		open(keep[key])
 		return   # 一次只布置一家
+
+func _glow(s: Dictionary) -> void:
+	var sun: float = city.travel.day_night.sun_height if city.travel else 30.0
+	s.spill.light_energy = 0.9*(1-smoothstep(-5.0,4.0,sun))*float(s.open)
+	s.spill.visible = s.spill.light_energy>0.01
 
 func _open(b: Dictionary) -> bool: return stream.business(b.seed_id,b.index,stream.hour)
 
@@ -177,6 +193,17 @@ func open(b: Dictionary) -> void:
 	lamp.light_specular = 0.2
 	lamp.light_cull_mask = LAYER
 	s.root.add_child(lamp)
+	# 天黑以后店里的光洒到门口的台阶和人行道上
+	var spill := OmniLight3D.new()
+	spill.position = Vector3(b.door*0.5,1.9,0.75)
+	spill.omni_range = 5.5
+	spill.omni_attenuation = 1.1
+	var tint: Vector3 = Extra.MOOD[b.layout][1]
+	spill.light_color = Color(tint.x,tint.y,tint.z)*(1.0/tint.x)
+	spill.light_specular = 0.3
+	s.root.add_child(spill)
+	s.spill = spill
+	_glow(s)
 	shops[b.key] = s
 	# 先把活儿列出来，_tick 里一帧做一件，走过店门口不卡
 	if s.open:
@@ -194,7 +221,9 @@ func open(b: Dictionary) -> void:
 		13: s.todo.append(_washers.bind(s))
 		15: s.todo.append(_cats.bind(s))
 		16: s.todo.append(_reading.bind(s))
-		17: s.todo.append(_piano.bind(s))
+		17:
+			s.todo.append(_piano.bind(s))
+			s.todo.append(_drums.bind(s))
 		24: s.todo.append(_copier.bind(s))
 
 func _hire(s: Dictionary) -> void:
@@ -382,7 +411,7 @@ func _guests(s: Dictionary) -> void:
 	for j in many:
 		var g := {phase=rng.randf()*9,t=0.0,sit=false}
 		var kind: int = GUESTS[(rng.randi()%2)*2+j]
-		if chairs and s.b.layout!=18:
+		if chairs and s.b.layout!=18 and (j==0 or not s.b.layout in [8,16]):   # 鞋店、书店只一个人坐着，另一个照旧看货
 			var i: int = chairs.pop_at(rng.randi()%chairs.size())
 			var q: Array = s.seats[i]
 			s.taken[i] = true
@@ -394,7 +423,7 @@ func _guests(s: Dictionary) -> void:
 				var d := _dish(s)
 				s.root.add_child(d)
 				d.position = _plate(s,q)
-		elif not s.b.layout in [14,18,9]:
+		elif not s.b.layout in [14,18,9,17]:
 			var right := bool(j%2)
 			var x := rng.randf_range(-1.7,1.9)
 			var deep: float = Art.widths[s.b.layout][int(right)]
@@ -520,6 +549,10 @@ func _shelf(s: Dictionary,row: Array) -> void:
 	var deep: float = Art.widths[s.b.layout][int(row[3])]
 	var item := _thing(row)
 	s.root.add_child(item)
+	if row[6]>1.3:   # 摆在中岛上的，从两边过道都够得着
+		item.position = at(s,row[3],row[4],row[5],row[6])
+		_spot(s,s.root,item.position-Vector3.UP*0.04,Vector3(0.42,0.62,0.42),func(): return _shelf_words(s,row),func(): _shelf_use(s,row))
+		return
 	item.position = at(s,row[3],row[4],row[5]+0.02,minf(row[6]+0.12,deep-0.05))
 	var face := at(s,row[3],row[4],0,deep/2+0.03)
 	_spot(s,s.root,Vector3(face.x,row[5]-0.25,face.z),Vector3(deep*s.b.w/4.2+0.1,0.75,1.3),func(): return _shelf_words(s,row),func(): _shelf_use(s,row))
@@ -613,6 +646,8 @@ func _mould(s: Shaper,what: String,shape: String,c: Color) -> void:
 		"果": return art._fruit(0)
 		"花": return art.bouquet(0,0,0,0,false)
 		"鞋": return art.shoe(0,0,0,4)
+		"球": return Extra._globe(art,Vector3.ZERO,0.8)
+		"叠": return art.folded(0,0,0,4,c)
 	match shape:
 		"袋":
 			s.hexa([Vector3(-0.09,0,-0.05),Vector3(0.09,0,-0.05),Vector3(0.09,0,0.05),Vector3(-0.09,0,0.05),Vector3(-0.085,0.25,-0.008),Vector3(0.085,0.25,-0.008),Vector3(0.085,0.25,0.008),Vector3(-0.085,0.25,0.008)],Shaper.PLAIN,c)
@@ -763,7 +798,7 @@ func _spin(s: Dictionary,i: int,dt: float) -> void:
 
 func _cats(s: Dictionary) -> void:
 	s.cats = []
-	for q in [[0.98,0,0],[-0.98,1,1],[1.95,1,2]]:
+	for q in [[0.98,0,0],[-0.98,1,1],[1.95,1,2],[0.20,-1,1]]:   # 最后一只睡在猫爬架顶上
 		var cat := _shaped("猫%d" % q[2],func(m: Shaper):
 			var c: Color = [Color("d9904a"),Color("e8e2d6"),Color("5a5a60")][q[2]]
 			m.ell(Vector3(0,0.1,0),Vector3(0.18,0.1,0.11),18,9,Shaper.WOOL,c)
@@ -776,13 +811,13 @@ func _cats(s: Dictionary) -> void:
 			for k in 3: m.ell(Vector3(-0.04+k*0.08,0.17,0),Vector3(0.018,0.032,0.09),10,5,Shaper.WOOL,c.darkened(0.22)))
 		var tail := _shaped("猫尾%d" % q[2],func(m: Shaper): m.path([Vector3.ZERO,Vector3(0.08,0.02,0.03),Vector3(0.13,0.06,0.09),Vector3(0.12,0.12,0.13)],0.02,8,Shaper.WOOL,[Color("c07c3a"),Color("d8d0c2"),Color("4a4a50")][q[2]]))
 		s.root.add_child(cat)
-		cat.position = at(s,false,q[0],0.24+q[1]*0.92,0.42)
+		cat.position = at(s,false,q[0],0.24+q[1]*0.92,0.42) if q[1]>=0 else at(s,false,q[0],1.37,1.99)
 		cat.rotation.y = _yaw(at(s,false,q[0],0,0),at(s,false,q[0],0,1))-0.5   # 脸斜朝着过道
 		cat.add_child(tail)
 		tail.position = Vector3(0.16,0.08,0.02)
 		var one := {node=cat,tail=tail,t=0.0,happy=0.0}
 		s.cats.append(one)
-		_spot(s,s.root,at(s,false,q[0],0.18+q[1]*0.92,0.42),Vector3(0.85,0.72,0.85),
+		_spot(s,s.root,at(s,false,q[0],0.18+q[1]*0.92,0.42) if q[1]>=0 else at(s,false,q[0],1.32,1.99),Vector3(0.85,0.88 if q[1]==0 else 0.72,0.85) if q[1]>=0 else Vector3(0.45,0.36,0.45),
 			func(): return "喂小鱼干" if carry and carry.paid and carry.good[2]=="鱼干" else "摸摸猫",
 			func():
 				var fed: bool = carry and carry.paid and carry.good[2]=="鱼干"
@@ -824,6 +859,31 @@ func _piano(s: Dictionary) -> void:
 			s.tune += 1
 			if s.tune<=16: feel(5,0.5))
 
+## 架子鼓：站着、坐着都能敲。鼓槌落一下，镲片跟着晃
+func _drums(s: Dictionary) -> void:
+	var q: Array = Extra.ISLE[17]
+	var mid := Vector3(0,0.11,(q[1]+q[2])/2)
+	var wide: float = (s.b.w-0.08)/4.2
+	var flip := -1.0 if s.b.variant==1 else 1.0
+	for one: Array in Extra.KIT:
+		var top := mid+Vector3(one[1]*wide*flip,one[2],one[3])
+		_spot(s,s.root,top-Vector3.UP*0.05,Vector3(one[4]*2,0.17,one[4]*2),func(): return "敲一下" if one[0]=="鼓" else "敲镲片",func():
+			_ring(one[6],one[7],s.root.to_global(top),0.7,0.85 if one[0]=="镲" else (0.45 if one[6]>180 else 0.08))
+			var stick := _shaped("鼓槌",func(m: Shaper):
+				m.tube(Vector3(0,0,0),Vector3(0,0.05,-0.36),0.006,0.009,8,Shaper.WOOD,Color("d8b27a"),true)
+				m.ell(Vector3.ZERO,Vector3(0.011,0.011,0.014),8,5,Shaper.WOOD,Color("e2c08c")))
+			s.root.add_child(stick)
+			stick.position = top+Vector3(0,0.012,0)
+			var from: Vector3 = s.root.to_local(player.global_position)
+			stick.rotation.y = atan2(top.x-from.x,top.z-from.z)
+			stick.rotation.x = 0.7
+			var move := stick.create_tween()
+			move.tween_property(stick,"rotation:x",0.0,0.05)
+			move.tween_property(stick,"rotation:x",0.6,0.14)
+			move.tween_callback(stick.queue_free)
+			s.beat = s.get("beat",0)+1
+			if s.beat<=16: feel(5,0.5))
+
 func _copier(s: Dictionary) -> void:
 	for i in 3:
 		var x := (i-1)*1.55
@@ -847,9 +907,9 @@ func _draw(s: Dictionary,i: int) -> void:
 	stroke.rotation.y = n*1.3
 	if n<6: feel(5,1)
 
-## 一声短音：琴键、剪刀、按键都用它，头一回算好就留着
-func _ring(pitch: float,length: float,where: Vector3,loud: float) -> void:
-	var key := [roundi(pitch),roundi(length*100)]
+## 一声短音：琴键、剪刀、按键都用它，头一回算好就留着。rough 是掺多少沙沙声，鼓和镲用
+func _ring(pitch: float,length: float,where: Vector3,loud: float,rough := 0.0) -> void:
+	var key := [roundi(pitch),roundi(length*100),roundi(rough*100)]
 	if not _notes.has(key):
 		var bytes := PackedByteArray()
 		var n := int(22050*length)
@@ -857,6 +917,7 @@ func _ring(pitch: float,length: float,where: Vector3,loud: float) -> void:
 		for i in n:
 			var t := i/22050.0
 			var body := sin(TAU*pitch*t)+0.45*sin(TAU*pitch*2*t)*exp(-t*3)+0.2*sin(TAU*pitch*3*t)*exp(-t*6)
+			if rough>0: body = lerpf(body,randf_range(-1.6,1.6),rough)
 			bytes.encode_s16(i*2,int(clampf(body*0.5*exp(-t*3.2/length)*minf(1,t*400),-1,1)*30000))
 		var wav := AudioStreamWAV.new()
 		wav.format = AudioStreamWAV.FORMAT_16_BITS

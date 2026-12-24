@@ -79,7 +79,9 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 const Pace := preload("res://脚本/稳帧.gd")
 var _gap := 1
 func _process(_dt: float) -> void:
-	if _last:
+	# 藏起来以后 _seen 不会再报「在画面里」，所以重新露面不能等它，要先跟上再说
+	var back: bool = not visible and is_instance_valid(who) and who.body.visible
+	if _last and not back:
 		if (Engine.get_process_frames()+_turn)%_gap: return
 		_gap = 1
 		if not _seen.is_on_screen(): return

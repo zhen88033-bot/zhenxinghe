@@ -282,6 +282,7 @@ func update(city: City,p: Vector3) -> void:
 		open(city,b,selected[b.key])
 	for shell in dirty.values(): rebuild(shell)
 	dirty.clear()
+	for b in active.values(): if b.near and b.get("leaves"): swing(b,p,city.get_physics_process_delta_time())
 	peak = maxi(peak,Time.get_ticks_usec()-t)
 
 func choose(city: City,p: Vector3,look: Vector3) -> void:
@@ -343,6 +344,21 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 	for b in active.values():
 		if not selected.has(b.key) or not is_instance_valid(b.cell) or b.cell.is_queued_for_deletion(): release(b)
 
+
+## 走到门跟前，两扇玻璃门顺着人走的方向推开，走远了自己合上
+func swing(b: Dictionary,p: Vector3,dt: float) -> void:
+	var q: Vector3 = b.face.affine_inverse()*p-Vector3(b.door,0,0)
+	var want := 0.0
+	if absf(q.x)<1.3 and absf(q.z)<1.7 and absf(q.y)<1.5:
+		if b.swing==0.0: b.push = 1.0 if q.z>0 else -1.0   # 在外头就往里推，在里头就往外推
+		want = b.push
+	if b.swing==want: return
+	b.swing = move_toward(lerpf(b.swing,want,1-exp(-dt*7)),want,dt*0.12)
+	for i in 2:
+		var k := i*2-1
+		var m: MeshInstance3D = b.leaves[i]
+		var size: Vector3 = m.scale
+		m.basis = Basis(Vector3.UP,-k*b.swing*1.45)*Basis.from_scale(Vector3(-k*absf(size.x),absf(size.y),1))
 
 func close_market() -> void:
 	if bazaar.is_empty(): return

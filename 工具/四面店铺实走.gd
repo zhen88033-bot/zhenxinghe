@@ -92,7 +92,8 @@ func visit(side: int,b: Array) -> void:
 		walls["没开 "+str(side)] = walls.get("没开 "+str(side),0)+1
 		return
 	var from := f*Vector3(b[1],0,1.9)
-	for to: Vector3 in [Vector3(b[1],0,-0.87),Vector3(0.23,0,-1.1),Vector3(0.23,0,-5.5)]:
+	var aisle := maxf(0.23,preload("res://脚本/店铺添置.gd").lane(shops[b[3]],1.0,city._details.interiors.art.widths))   # 有中岛的走右边过道
+	for to: Vector3 in [Vector3(b[1],0,-0.87),Vector3(0.23,0,-1.2),Vector3(aisle,0,-1.9),Vector3(aisle,0,-5.7)]:
 		if not sweep(from,f*to,b[2],side):
 			for i in 4:   # 等一会儿再扫，分清是店还在换还是真挡着
 				await stand(f*Vector3(b[1],0.25,2.0),4)
