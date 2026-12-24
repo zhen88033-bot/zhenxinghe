@@ -318,7 +318,7 @@ func _input(e: InputEvent) -> void:
 					for key in _labels:
 						if _labels[key].has_point(e.position):
 							label = key
-							p = _halts[key] if _halts.has(key) else stops.get(key,places[key])
+							p = _points[key]
 							break
 					navigate(p,label)
 				_press = Vector2.INF
@@ -443,13 +443,102 @@ func _plot_names() -> void:
 	if zoom<0.75 or not expanded: return
 	var used: Array[Rect2] = []
 	for p: Dictionary in travel.city.places:
-		if p.n=="" or p.has("quiet"): continue
+		if p.n=="" or p.has("quiet") or p.k=="医院": continue   # 医院另有标记
 		var at := screen(_city+(Vector2(p.gx,p.gz) if p.k in ["菜市场","卫生站"] else Vector2(p.x,p.z)))
 		if not Rect2(Vector2.ZERO,size).has_point(at): continue
 		var box := Rect2(at-Vector2(p.n.length()*7,12),Vector2(p.n.length()*14,18))
-		if used.any(func(q: Rect2) -> bool: return q.intersects(box)): continue
+		if used.any(func(q: Rect2) -> bool: return q.intersects(box)) or _labels.values().any(func(q: Rect2) -> bool: return q.intersects(box)): continue
 		used.append(box)
 		caption(at-Vector2(p.n.length()*7,0),p.n,MUTED,14)
+
+## 医院、派出所、消防站：[名字, 地图坐标, 哪一类, 主角常去的]。常去的排前头，名字先占位置
+const HELP := {"医院":RED,"派出所":MINT,"消防站":Color("d2601a")}
+var _marks := []
+var _shown := []    # 这一帧画出来的 [屏幕坐标, 半径, 类, 名字，空的就不写]
+var _beside := []   # 跟医院同名的地铁站，写成「附属医院站」：[屏幕坐标, 名字]
+var _points := {}   # 图上能点的名字各指哪儿
+func _find_marks() -> void:
+	const Dest := preload("res://脚本/街区.gd").DEST
+	for q in [["星华派出所","派出所"],["星华消防救援站","消防站"]]: _marks.append([q[0],_city+Dest[q[0]],q[1],true])
+	for p: Dictionary in travel.city.places:
+		if p.k!="医院" or p.n=="": continue
+		var q := [p.n,_city+(Vector2(p.gx,p.gz) if p.has("gx") else Vector2(p.x,p.z)),"医院",p.n=="附属医院"]
+		if q[3]: _marks.push_front(q)
+		else: _marks.append(q)
+
+func _marked(title: String) -> bool:
+	return _marks.any(func(q): return q[0]==title)
+
+# 先占好地方，后画的公交站、地名都让开它们
+func _place_marks(pad: float) -> void:
+	if _marks.is_empty(): _find_marks()
+	_shown.clear()
+	_beside.clear()
+	if zoom<0.05: return
+	var area := Rect2(10,pad+12,size.x-20,size.y-pad*2-24)
+	var radius := 11.0 if expanded and zoom>=0.3 else 8.0
+	for q in _marks:
+		var at := screen(q[1])
+		if not area.has_point(at): continue
+		var title: String = q[0]
+		var icon := Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2)
+		var box := icon.merge(Rect2(at-Vector2(0,13),Vector2(radius+title.length()*16+6,26)))
+		var named: bool = q[3] or zoom>=0.3
+		if not expanded: named = named and preferences.get("map_labels", true)
+		if named and _labels.values().any(func(other): return other.intersects(box)): named = false
+		_labels[title] = box if named else icon
+		_points[title] = q[1]
+		_shown.append([at,radius,q[2],title if named else ""])
+	if not expanded and not preferences.get("map_labels", true): return
+	for q in _marks:
+		if not stops.has(q[0]): continue
+		var at := screen(stops[q[0]])
+		var title: String = q[0]+"站"
+		var box := Rect2(at-Vector2(8,13),Vector2(title.length()*16+24,26))
+		if not area.has_point(at) or _labels.values().any(func(other): return other.intersects(box)): continue
+		_labels[title] = box
+		_points[title] = stops[q[0]]
+		_beside.append([at,title])
+
+func _badge(at: Vector2, r: float, kind: String) -> void:
+	var tone: Color = HELP[kind]
+	draw_circle(at,r+2,SLIP,true,-1,true)
+	match kind:
+		"医院":
+			draw_circle(at,r,tone,true,-1,true)
+			draw_rect(Rect2(at-Vector2(r*.62,r*.2),Vector2(r*1.24,r*.4)),Color.WHITE)
+			draw_rect(Rect2(at-Vector2(r*.2,r*.62),Vector2(r*.4,r*1.24)),Color.WHITE)
+		"派出所":
+			_shape(at,r,[0,-1, .85,-.7, .8,.2, .5,.68, 0,1.02, -.5,.68, -.8,.2, -.85,-.7],tone)
+			var star := []
+			for i in 10:
+				var tip := Vector2.UP.rotated(i*PI/5)*(.52 if i%2==0 else .22)
+				star.append_array([tip.x,tip.y-.06])
+			_shape(at,r,star,Color("f3cf5b"))
+		"消防站":
+			draw_circle(at,r,tone,true,-1,true)
+			_shape(at,r,[.08,-.8, .5,-.2, .58,.2, .38,.58, 0,.72, -.38,.58, -.58,.2, -.42,-.22, -.2,.02],Color.WHITE)
+			_shape(at,r,[.02,-.05, .26,.3, .16,.52, 0,.58, -.18,.52, -.26,.28],tone)
+
+func _shape(at: Vector2, r: float, numbers: Array, tone: Color) -> void:
+	var points := PackedVector2Array()
+	for i in range(0,numbers.size(),2): points.append(at+Vector2(numbers[i],numbers[i+1])*r)
+	draw_colored_polygon(points,tone)
+
+func _draw_marks() -> void:
+	for i in range(_shown.size()-1,-1,-1): _badge(_shown[i][0],_shown[i][1],_shown[i][2])
+	for q in _beside: caption(q[0]+Vector2(9,6),q[1])
+	for q in _shown: if q[3]!="": caption(q[0]+Vector2(q[1]+4,6),q[3],HELP[q[2]])
+
+func _legend(pad: float) -> void:
+	var at := Vector2(22,size.y-pad-42)
+	draw_rect(Rect2(at,Vector2(278,32)),SLIP)
+	draw_rect(Rect2(at,Vector2(278,32)),INK,false,1)
+	var x := 18.0
+	for kind: String in HELP:
+		_badge(at+Vector2(x,16),9,kind)
+		caption(at+Vector2(x+14,22),kind,INK,16)
+		x += kind.length()*16+38
 
 # 公交站放大了才画；正在引路时把要坐的那段线描出来
 func _draw_buses() -> void:
@@ -478,7 +567,7 @@ func _draw_buses() -> void:
 		var title: String = fleet.names[q[1]]
 		if not expanded or zoom<1.0 or _halts.has(title) or places.has(title): continue
 		var box := Rect2(at-Vector2(8,13),Vector2(title.length()*14+24,24))
-		if used.any(func(r: Rect2) -> bool: return r.intersects(box)): continue
+		if used.any(func(r: Rect2) -> bool: return r.intersects(box)) or _labels.values().any(func(r: Rect2) -> bool: return r.intersects(box)): continue
 		used.append(box)
 		_halts[title] = Vector2(fleet.spots[q[1]].x,fleet.spots[q[1]].z)
 		caption(at+Vector2(9,5),title,TEAL,14)
@@ -498,11 +587,15 @@ func _draw() -> void:
 				draw_circle(p,6,Rail.COLORS[n])
 				draw_circle(p,3,PAPER)
 
-	_plot_names()
-	_draw_buses()
 	var pad := 70 if expanded else 30
 	_labels.clear()
-	for key in _halts: _labels[key] = Rect2(screen(_halts[key])-Vector2(8,13),Vector2(key.length()*14+24,24))
+	_points.clear()
+	_place_marks(pad)
+	_plot_names()
+	_draw_buses()
+	for key in _halts:
+		_points[key] = _halts[key]
+		_labels[key] = Rect2(screen(_halts[key])-Vector2(8,13),Vector2(key.length()*14+24,24))
 	var active := target.is_finite()
 	var end := screen(_route_end) if active else Vector2.ZERO
 	if active:
@@ -524,16 +617,19 @@ func _draw() -> void:
 			elif not rect.has_point(a): a = b+(a-b).limit_length(size.length())
 			elif not rect.has_point(b): b = a+(b-a).limit_length(size.length())
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
+	_draw_marks()
 	_nearby()
 	for key in places if expanded else _near_names:
 		if not expanded and not preferences.get("map_labels", true): break
 		if not expanded and _indoors and key == "星河枕": continue
+		if _marked(key): continue
 		var pos := screen(stops.get(key,places[key]))
 		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
 		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
 		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
 		if _labels.values().any(func(other): return other.intersects(box)): continue
 		_labels[key] = box
+		_points[key] = stops.get(key,places[key])
 		if not stops.has(key): draw_circle(pos,4,RED)
 		caption(pos+Vector2(9+indent,6),key)
 	if active:
@@ -568,6 +664,7 @@ func _draw() -> void:
 		var mode := "寻枕" if seeking_pillow() else ("沿路" if not path.is_empty() else "直线")
 		caption(Vector2(82,21),mode if active else ("地图" if touch else "N  地图"))
 		caption(Vector2(12,size.y-9),status if active else ("星兜沟" if here.length()<1000 else ("枕川" if here.distance_to(_city)<13000 else "旷野")),MINT)
+	if expanded: _legend(pad)
 	if expanded: caption(Vector2(22,106),"↑ 北",RED,20)
 	var length := pow(10,floor(log(85/zoom)/log(10)))
 	if length*zoom < 17: length *= 5

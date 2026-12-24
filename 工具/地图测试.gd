@@ -46,6 +46,17 @@ func run():
 	check(m.destination == "自定义标记","自由选点")
 	click(m.size/2,MOUSE_BUTTON_RIGHT)
 	check(not m.target.is_finite(),"取消目标")
+	for q in [["附属医院","医院"],["星华派出所","派出所"],["星华消防救援站","消防站"],["鸿雁医院","医院"]]:
+		var mark: Array = m._marks.filter(func(k): return k[0]==q[0]).front()
+		m.origin = mark[1]
+		m.zoom = 1.3
+		m.queue_redraw()
+		await process_frame
+		await process_frame
+		check(m._shown.any(func(k): return k[0].distance_to(m.size/2)<1 and k[2]==q[1] and k[3]==q[0]),"地图标出"+q[0])
+		click(m.size/2)
+		check(m.destination==q[0] and m.target.distance_to(mark[1])<0.1,"点标记导航到"+q[0])
+	click(m.size/2,MOUSE_BUTTON_RIGHT)
 	click(m._buttons.get_child(4).get_global_rect().get_center())
 	print(m.path.size()," ",m.remaining)
 	check(m.path.size()>100 and m.remaining>53000,"跨区路线")
