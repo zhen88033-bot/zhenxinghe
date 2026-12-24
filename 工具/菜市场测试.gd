@@ -272,17 +272,22 @@ func home() -> void:
 	for age: float in [7.0,30.0]:
 		life.s.born = ui.day_night.date-int(age*365.25)
 		ui.day_night.hour = 15.0
+		life.s.last = ui.day_night.date-1
+		life._restored()   # 照读档走一遍，身高、家里的位置才跟着年龄变
+		for i in 200:
+			if you.baby==null and not you.locked: break
+			await physics_frame
 		life.home_scenes.refresh()
 		for i in 60: await physics_frame
 		var house = ui.travel.birth_home
 		var spot = life.home_scenes.stove_spot
 		check(house!=null and spot.is_inside_tree() and spot.collision_layer==2,"灶台能用 %d 岁" % age)
-		var at: Vector3 = house.to_global(house.spots["灶台"].look)
 		you.held = false
 		you.locked = false
 		you.global_position = house.to_global(house.spots["灶台"].at)+Vector3.UP*0.05
 		you.velocity = Vector3.ZERO
 		for i in 20: await physics_frame
+		var at: Vector3 = house.to_global(house.spots["灶台"].look)   # 走远了世界会整体平移，站稳了再算
 		var d := (at-you.eye()).normalized()
 		you.look_to(atan2(-d.x,-d.z),asin(d.y))
 		for i in 4: await physics_frame
