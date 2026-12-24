@@ -81,6 +81,26 @@ func openings(a: Vector2, d: Vector2, length: float, edge: float) -> Array[Vecto
 		_opening(r,Folk.lobby_step(t)-a,d,length,edge,bays[1]*bays[2]/2+.6,-1.0)
 	return r
 
+## p 附近几处大门的门柱、岗亭占的地方，写法同 市区.gd 的 boxes。铺子的门要让开它们，尺寸和 _gate() 里的对得上
+func posts(p: Vector2, reach: float) -> Array:
+	var r := []
+	var lo := Vector2i(((p-Vector2.ONE*reach)/TILE).floor())-Vector2i.ONE
+	var hi := Vector2i(((p+Vector2.ONE*reach)/TILE).floor())+Vector2i.ONE
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			for i in _tiles.get(Vector2i(x,z),[]):
+				var q: Dictionary = city.places[i]
+				if not q.has("gyaw") or q.k in ["商场","菜市场","卫生站"] or Vector2(q.gx,q.gz).distance_to(p)>reach: continue
+				var school: bool = q.k in ["小学","中学"]
+				var half := 3.0 if q.k=="幼儿园" else 6.0 if school else 8.6 if q.k=="医院" else 4.0
+				var parts := [[half+0.25,-0.6,0.52,0.6],[-half-0.25,-0.6,0.52,0.6]]
+				if school: parts.append([-4.7,-0.65,1.0,0.35])
+				elif q.k!="幼儿园": parts.append([half-1.2,-4.2,0.95,1.1])
+				for b in parts:
+					var o := Vector2(b[0],b[1]).rotated(-q.gyaw)+Vector2(q.gx,q.gz)
+					r.append(PackedFloat32Array([o.x,o.y,b[2],b[3],q.gyaw,0,3]))
+	return r
+
 func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: float, half: float, near := 2.0) -> void:
 	var x := v.dot(d)
 	var z := v.dot(-d.orthogonal())-edge

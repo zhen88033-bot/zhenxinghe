@@ -49,6 +49,7 @@ var _nearby := {}
 var _casters := {}    # 挂着零件的节点 -> 会投影子的那些零件
 var _cutting: Array[MultiMeshInstance3D] = []  # 走近了等着拆成小块的片，一次拆一片
 const Folk := preload("res://脚本/户籍.gd")
+const Street := preload("res://脚本/街边造型.gd")
 var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden, col, mine}，门窗零件照旧由这里挂
 
 ## 加载时先把零件做好，免得第一次走到哪栋楼跟前卡一下
@@ -58,6 +59,8 @@ func warm() -> void:
 	var keys := signs.names()+SMALL.keys()+["门扇","窗","窗窄","窗简","大窗","底层大窗","阳台","阳台简","檐口","腰线","压顶","金属","金属亮","木片","灯带","单元门","石柱脚","转角石左","转角石右","带窗","商场橱窗","商场柱","广告框","采光顶","冷却塔",
 		"窗现代","窗现简","飘窗","阳台现代","散水","壁柱","柱头","遮阳板","擦窗机"]
 	for i in Parts.SHOPFRONTS: keys.append_array(["铺面%d" % i,"开铺%d" % i])
+	for i in Street.SHOPS.size(): keys.append("开铺%d" % (Parts.SHOPFRONTS+i))
+	keys.append_array(["实墙","外摆"])
 	for key: String in keys: meshes[key] = Lod.lighter(_model(key))
 	for name: String in Signs.FONTS: Signs.font(name).get_string_size("店")  # 头一次用系统字体要现找现读
 
@@ -467,7 +470,7 @@ func _part(groups: Dictionary,t: Transform3D,key: String,p: Vector3,size := Vect
 
 # 零件按标准尺寸画，这里拉伸到实际的宽高
 func _fit(groups: Dictionary,t: Transform3D,key: String,p: Vector3,w: float,h: float) -> void:
-	var nominal: Vector2 = Parts.SIZE["铺面" if key.begins_with("铺面") or key.begins_with("开铺") else key]
+	var nominal: Vector2 = Parts.SIZE["铺面" if key.begins_with("铺面") or key.begins_with("开铺") or key=="实墙" else key]
 	_part(groups,t,key,p,Vector3(w/nominal.x,h/nominal.y,1))
 
 func _dice(a: int,b: int) -> float:
@@ -535,10 +538,16 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 			_part(groups,face,"檐口",Vector3(0,fh*3+0.1,0),Vector3(width+0.5,0.62,1.2))
 			_part(groups,face,"压顶",Vector3(0,(floors-2)*fh,0.06),Vector3(width+0.4,0.22,0.4))
 		if kind==2:
+			var made: bool = root and root.has_meta("source") and t.origin.y<1
+			var uses := _uses(root,t,side,cols,w,hall,seed_id) if made else []
+			var dressed := _dress(seed_id,cols,turn,uses) if made and side==2 else []
 			for i in cols:
 				if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
-				_fit(groups,face,("开铺%d" if side==2 and root and root.has_meta("source") and t.origin.y<1 else "铺面%d")%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
-			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7),hall)
+				var x := (i+0.5)*w-width/2
+				if made and uses[i]==TIGHT: continue
+				if made and uses[i]==WALL: _fit(groups,face,"实墙",Vector3(x,0,0),w,fh)
+				else: _fit(groups,face,("开铺%d" if made else "铺面%d")%_front(seed_id,side,i,dressed),Vector3(x,0,0),w,fh)
+			if made or side==2 and root and t.origin.y<1: _names(groups,root,face,side,cols,w,fh,seed_id,turn,hall,uses,dressed)
 			if side==2 and hall:
 				if not meshes.has("大堂"): meshes["大堂"] = preload("res://脚本/写字楼.gd").portal()
 				if real.is_empty(): _part(groups,face,"大堂",Vector3.ZERO,Vector3(hall[1]*w/10.0,1,1))
@@ -624,7 +633,8 @@ func _is_hospital(root: Node3D,t: Transform3D) -> bool:
 	return not q.is_empty() and Geometry2D.is_point_in_polygon(p,q.poly)
 
 # 店招（样式见 招牌.gd）、墙上侧挂的牌子、门口摆的东西。只有近处看得清，远了不画
-func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := []) -> void:
+## side 是哪一面，2 临街；四面的店一样能进，侧挂的牌子和门口的摊子只有临街那面有
+func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := [],uses := [],dressed := []) -> void:
 	var names: Array = NAMES
 	var city := root.get_parent() as City
 	if city:
@@ -638,29 +648,33 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float
 	var body := StaticBody3D.new()
 	body.name = "门口摆设"
 	for i in cols:
-		if hall and i>=hall[0] and i<hall[0]+hall[1]: continue
+		if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
+		if uses and uses[i]!=OPEN: continue
+		# 着色器按 x、z 的正方向数开间，从面里看，有两面是反的
+		var index := cols-1-i if side in [1,2] else i
+		var special: bool = dressed and dressed[0]==i
 		# 玻璃后面的陈设三种轮着来（着色器里同一个算法），店名从对得上的那一类里挑
-		var trade := (cols-1-i+int(seed_turn))%3
+		var trade := (index+seed_turn)%3
 		var pool: Array = pools[trade] if pools[trade].size() else names
-		var title: String = pool[(seed_id+i/3)%pool.size()]
+		var title: String = dressed[1] if special else pool[(seed_id+i/3+[5,2,0,7][side])%pool.size()]
 		var x := (i+0.5)*w-w*cols/2
 		var look := Signs.design(title,seed_id)
-		var tint := Color(look.board,((seed_id*73+(cols-1-i)*397)%1009)/1009.0)  # 几点亮灯跟着这家店几点开门
+		var tint := Color(look.board,((seed_id*73+index*397)%1009)/1009.0)  # 几点亮灯跟着这家店几点开门
 		var tall := fh*0.27
 		var board := face*Transform3D(Basis.IDENTITY,Vector3(x,fh*0.69,0.28))
 		_sign(groups,root,board*Transform3D(Basis.from_scale(Vector3(w/Signs.W,tall/Signs.H,1)),Vector3.ZERO),Signs.key(look,title),tint)
 		var spot := signs.letter(root,board,title,look,w,tall)
 		var words: Array = spot[2]
 		if spot[1]>0: _sign(groups,root,board*Transform3D(Basis.from_scale(Vector3.ONE*spot[1]),spot[0]),"图标·"+look.icon,tint)
-		if i%2==seed_id%2:
+		if side==2 and i%2==seed_id%2:
 			var hook := face*Transform3D(Basis.IDENTITY,Vector3(x+w*0.5,fh*1.32,0))
 			var kind := Signs.blade(look)
 			_sign(groups,root,hook,"侧挂·"+kind,tint)
 			words.append_array(signs.blade_text(root,hook,title,look))
-			if kind=="圆牌": for side: float in [-1,1]: _sign(groups,root,hook*Transform3D(Basis(Vector3.UP,side*PI/2),Vector3(side*0.055,0,0.54)),"图标·"+look.icon,tint)
+			if kind=="圆牌": for k: float in [-1,1]: _sign(groups,root,hook*Transform3D(Basis(Vector3.UP,k*PI/2),Vector3(k*0.055,0,0.54)),"图标·"+look.icon,tint)
 		if not root.has_meta("lettering"): root.set_meta("lettering",[])
-		root.get_meta("lettering").append([words,seed_id,cols-1-i,false])
-		var front := floori(_dice(seed_id+2,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
+		root.get_meta("lettering").append([words,seed_id,index,false])
+		var front := _front(seed_id,side,i,dressed)
 		var door: float = Parts.DOORS[front]
 		if root.has_meta("source"):
 			var item: Array = root.get_meta("source")
@@ -670,9 +684,12 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,cols: int,w: float
 			_part(groups,face,"门扇",Vector3(x+door*w/4.2,0,0),Vector3(w/4.2,fh/3.6,1))
 			if not root.has_meta("bays"): root.set_meta("bays",[])
 			root.get_meta("bays").append({key=frame.origin,cell=root,slot=slot,frame=groups["门扇"][slot],item=item,center=item[1].origin,base=base,face=frame,
-				title=title,w=w,fh=fh,i=i,index=cols-1-i,seed_id=seed_id,front=front,door=door*w/4.2,
+				title=title,w=w,fh=fh,i=i,side=side,id=side*1000+i,plan=_plan(item[1].basis.get_scale(),side,x,w),index=index,seed_id=seed_id,front=front,door=door*w/4.2,
 				layout=interiors.layout(title),variant=(seed_id+i)%2,near=false})
-		var kind := _display(title)
+		if special:
+			_showcase(groups,face,body,x,w,title,seed_id)
+			continue
+		var kind := _display(title) if side==2 else ""
 		if kind.is_empty(): continue
 		# 摆在没有门的那一侧
 		var at := Vector3(x+(1.45 if door<=0 else -1.45)*w/4.2,0,0.2)
@@ -699,6 +716,111 @@ static func _display(title: String) -> String:
 	for q in DISPLAY:
 		for word: String in q[1]: if word in title: return q[0]
 	return ""
+
+const OPEN := 0    # 能开店
+const WALL := 1    # 门前走不开人，或者进深撞上写字楼的大堂：砌成实墙，不装样子
+const TIGHT := 2   # 贴着隔壁那栋楼，看不见，不画
+const ROOM := 8.0  # 店多深，和 沿街陈设.gd 一致
+
+## 一间店在楼里占的地方，俯视，原点是楼的正中
+static func _plan(size: Vector3,side: int,x: float,w: float) -> Rect2:
+	var turn := Basis(Vector3.UP,side*PI/2)
+	var deep := (size.z if side%2==0 else size.x)/2
+	var a := turn*Vector3(x-w/2,0,deep-ROOM)
+	var b := turn*Vector3(x+w/2,0,deep)
+	return Rect2(Vector2(a.x,a.z),Vector2(b.x-a.x,b.z-a.z)).abs()
+
+static func _bounds(q: PackedVector2Array) -> Rect2:
+	var r := Rect2(q[0],Vector2.ZERO)
+	for p in q: r = r.expand(p)
+	return r
+
+var _beside := []   # 上一栋问过的楼：[正中, 结果]。四面挨着问，只查一次
+
+## 一栋楼边上挡路的东西，俯视的轮廓和外框：别的楼、围墙、门柱、树、路灯
+func _around(root: Node3D,home: Transform3D,size: Vector3) -> Array:
+	var city := root.get_parent() as City
+	if not city: return []
+	if _beside and _beside[0]==home.origin and _beside[2]==root: return _beside[1]
+	var out := []
+	for q: PackedFloat32Array in city.neighbours(home,size):
+		var line := PackedVector2Array()
+		for v: Vector2 in [Vector2(-q[2],-q[3]),Vector2(q[2],-q[3]),Vector2(q[2],q[3]),Vector2(-q[2],q[3])]: line.append(v.rotated(-q[4])+Vector2(q[0],q[1]))
+		out.append([line,_bounds(line)])
+	var c := _cell_of(home.origin)
+	var far := Vector2(size.x,size.z).length()/2+3
+	for u in range(-1,2):
+		for v in range(-1,2):
+			for e in cells.get(c+Vector2i(u,v),[]):
+				if e[0]!="树" and e[0]!="路灯": continue
+				var p := Vector2(e[1].origin.x,e[1].origin.z)
+				if p.distance_to(Vector2(home.origin.x,home.origin.z))>far: continue
+				out.append([PackedVector2Array([p+Vector2(-0.3,-0.3),p+Vector2(0.3,-0.3),p+Vector2(0.3,0.3),p+Vector2(-0.3,0.3)]),Rect2(p-Vector2(0.3,0.3),Vector2(0.6,0.6))])
+	_beside = [home.origin,out,root]
+	return out
+
+## 一面墙上每个开间拿来做什么
+func _uses(root: Node3D,t: Transform3D,side: int,cols: int,w: float,hall: Array,seed_id: int) -> Array:
+	var size := t.basis.get_scale()
+	var home := t.orthonormalized()
+	home.origin += root.position
+	var outlines: Array = _around(root,home,size) if side!=2 else []
+	var core: Array = interiors.lobby(size,hall[1]*hall[2]) if hall else []
+	var turn := Basis(Vector3.UP,side*PI/2)
+	var deep := (size.z if side%2==0 else size.x)/2
+	# 先剔掉够不着这面墙的
+	var wide := w*cols/2
+	var strip := PackedVector2Array([Vector2(-wide,0.05),Vector2(wide,0.05),Vector2(wide,2.4),Vector2(-wide,2.4)].map(func(v: Vector2) -> Vector2:
+		var p := home*(turn*Vector3(v.x,0,deep+v.y))
+		return Vector2(p.x,p.z)))
+	var bounds := _bounds(strip)
+	outlines = outlines.filter(func(q: Array) -> bool: return bounds.intersects(q[1]) and not Geometry2D.intersect_polygons(strip,q[0]).is_empty())
+	# 墙根外 a 到 b 米、左右 x0 到 x1 这一块地上有没有东西。围墙只有一拃厚，得拿整块地去比，不能只看几个点
+	var taken := func(x0: float,x1: float,a: float,b: float) -> bool:
+		var patch := PackedVector2Array([Vector2(x0,a),Vector2(x1,a),Vector2(x1,b),Vector2(x0,b)].map(func(v: Vector2) -> Vector2:
+			var p := home*(turn*Vector3(v.x,0,deep+v.y))
+			return Vector2(p.x,p.z)))
+		return outlines.any(func(q: Array) -> bool: return not Geometry2D.intersect_polygons(patch,q[0]).is_empty())
+	var out := []
+	for i in cols:
+		var x := (i+0.5)*w-w*cols/2
+		var use := OPEN
+		var door: float = x+Parts.DOORS[_front(seed_id,side,i,[])]*w/4.2
+		if outlines and taken.call(x-0.2,x+0.2,0.3,0.6): use = TIGHT
+		elif outlines and taken.call(door-0.7,door+0.7,0.05,2.4): use = WALL
+		elif side!=2 and core.any(func(r: Rect2) -> bool: return r.intersects(_plan(size,side,x,w).grow(-0.05))): use = WALL
+		out.append(use)
+	return out
+
+## 临街那面隔几栋挑一间，做成橱窗挑出来的老字号：[第几个开间, 店名]。卖什么要跟玻璃后面远看的陈设对得上
+func _dress(seed_id: int,cols: int,turn: int,uses: Array) -> Array:
+	if cols<4 or _dice(seed_id+77,1)>0.6: return []
+	var list := range(1,cols-1).filter(func(i: int) -> bool: return uses[i]==OPEN and (cols-1-i+turn)%3<2)
+	if list.is_empty(): return []
+	var i: int = list[floori(_dice(seed_id+77,2)*list.size())%list.size()]
+	var pool: Array = ["草原奶食","星河便利","北疆书屋","青山药房"] if (cols-1-i+turn)%3==0 else ["月城烧麦","焙子铺"]
+	return [i,pool[seed_id%pool.size()]]
+
+func _front(seed_id: int,side: int,i: int,dressed: Array) -> int:
+	if dressed and dressed[0]==i: return Parts.SHOPFRONTS+Street.SHOPS.find(dressed[1])
+	return floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
+
+## 挑出来的橱窗要挡人，中间门口留空；吃食铺子门口有的撑一把伞、摆一张小桌
+func _showcase(groups: Dictionary,face: Transform3D,body: StaticBody3D,x: float,w: float,title: String,seed_id: int) -> void:
+	var k := w/4.2
+	for side: float in [-1,1]:
+		var cs := CollisionShape3D.new()
+		cs.shape = BoxShape3D.new()
+		cs.shape.size = Vector3(1.3*k,2.7,Street.WINDOW_DEPTH)
+		cs.transform = face*Transform3D(Basis.IDENTITY,Vector3(x+side*1.45*k,1.35,Street.WINDOW_DEPTH/2))
+		body.add_child(cs)
+	if title not in ["月城烧麦","草原奶食","焙子铺"] or seed_id%2: return
+	var at := Vector3(x+w/2,0,2.9)
+	_part(groups,face,"外摆",at)
+	var table := CollisionShape3D.new()
+	table.shape = Street.pillar(0.45,0.75)
+	table.transform = face*Transform3D(Basis.IDENTITY,at+Vector3.UP*0.375)
+	body.add_child(table)
 
 func _word(root: Node3D,face: Transform3D,words: String,at: Vector3,px: float,reach: float,color := Color("fff6e2")) -> Label3D:
 	var label := Label3D.new()
