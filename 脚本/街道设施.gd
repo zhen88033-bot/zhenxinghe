@@ -29,7 +29,7 @@ func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 	name = "街道设施"
 	flow.add_child(self)
 	# 这些模型首次造型耗时较长，在加载期做好，各街区只挂实例。
-	for key in Models.SHOPS+["花箱","单车","电动车","站台","信号大","信号小"]:
+	for key in ["花箱","单车","电动车","站台","信号大","信号小"]:
 		models.model(key)
 
 func _tick() -> void:
@@ -410,11 +410,9 @@ func _build(e: int, near: Array[int]) -> void:
 	if seed_id%4==0 and not open.call(hi-3.6,0.8): _put(root,"监控杆",Vector3(hi-3.6,0.06,edge+0.62)).visibility_range_end = 110
 	var choice := seed_id%6
 	_furnish(root,lo,hi,mid,edge,choice,seed_id,end or seed_id%5==0,doors)
-	if hi-lo<16: return
-	if open.call(mid,3.0): return
+	if hi-lo<16 or open.call(mid,3.0): return
 	if choice in [1,2]:
 		for j in 4: _put(root,"电动车" if j==3 else "单车",Vector3(mid+j*0.87-1.3,0.07,edge+3.46),1.13)
-	_frontage(root,p-base,d,mid,edge,seed_id)
 
 func _prop(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance3D:
 	var node := _put(parent,key,pos,yaw)
@@ -473,44 +471,3 @@ func _sign(root: Node3D, x: float, edge: float, p: Vector2, d: Vector2) -> void:
 	_label(signpost,title,Vector3(0,2.77,-0.14),minf(0.46,3.48/title.length()))
 	var city := _label(signpost,"ᠭᠣᠣᠯ    枕川",Vector3(0,3.27,-0.14),0.3)
 	city.font = mongol
-
-func _window(parent: Node3D, pos: Vector3, index: int, yaw := 0.0) -> void:
-	var key: String = Models.SHOPS[index%Models.SHOPS.size()]
-	var shop := _put(parent,key,pos,yaw)
-	_label(shop,key,Vector3(0,3.21,-0.385),0.66)
-	# 吃食铺子门口撑一把遮阳伞，摆两只凳子。
-	if key in ["月城烧麦","草原奶食","焙子铺"] and index%2==0: _prop(shop,"外摆",Vector3(2.95,0,-2.75))
-	_label(shop,"营业中",Vector3(2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.26)
-	_label(shop,"今日特惠",Vector3(-2.22,1.5,-Models.WINDOW_DEPTH-0.06),0.21)
-	# 橱窗挑在人行道上，得能挡住人；中间的门口留空。
-	var body := StaticBody3D.new()
-	for side in [-1,1]:
-		var shape := CollisionShape3D.new()
-		shape.shape = BoxShape3D.new()
-		shape.shape.size = Vector3(2.5,2.7,Models.WINDOW_DEPTH)
-		shape.position = Vector3(side*2.24,1.35,-Models.WINDOW_DEPTH/2)
-		body.add_child(shape)
-	shop.add_child(body)
-
-# 沿街的楼一楼都是门脸，挑正对这一段的几间换上能看见货架的橱窗
-func _frontage(root: Node3D, p: Vector2, d: Vector2, mid: float, edge: float, seed_id: int) -> void:
-	var city: City = flow.world.city
-	var cell := Vector2i((p/City.CELL).floor())
-	for x in range(cell.x-1,cell.x+2):
-		for z in range(cell.y-1,cell.y+2):
-			var k := Vector2i(x,z)
-			for u in 2:
-				for v in 2: city._sort(Vector2i((Vector2(k+Vector2i(u,v))*City.CELL/city.chunk).floor()))
-			for ref in city._grid.get(k,[]):
-				var box: PackedFloat32Array = city.boxes[ref[0]]
-				var i: int = ref[1]
-				if box[i+2]<5 or box[i+3]<5.99 or box[i+3]>8.51 or box[i+5]>0.1: continue
-				var center := Vector2(box[i],box[i+1])
-				var axis := Vector2.from_angle(-box[i+4])
-				if absf(axis.dot(d))<0.9999: continue
-				var front := center+d.orthogonal()*box[i+3]
-				var dz := (p-front).dot(d.orthogonal())
-				var dx := (front-p).dot(d)
-				if absf(dz-1)>0.24 or absf(dx)>box[i+2]-3.6: continue
-				_window(root,Vector3(mid,0,edge+FRONT-1+dz),seed_id,-d.angle_to(axis if axis.dot(d)>0 else -axis))
-				return

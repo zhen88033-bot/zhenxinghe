@@ -1,6 +1,7 @@
 extends RefCounted
 ## 只保存近景格中已有店名的开间。所有位置都是市区局部坐标。
 const Furnishing := preload("res://脚本/沿街陈设.gd")
+const Tiles := preload("res://脚本/分块.gd")   # 楼走近了会拆成小块，藏楼、还楼都得走 put()，不然旧外墙还画着，真店看着像假的
 var mall := preload("res://脚本/商场内景.gd").new()
 var current := {}
 var _malls := []
@@ -33,7 +34,7 @@ func warm() -> void:
 static func layout(title: String) -> int:
 	for pair in [[19,["寿衣","花圈"]],[20,["鲜肉","水产","熟食","羊肉"]],[4,["鲜花","礼品"]],[1,["水果","五谷","粮油","干货","豆腐"]],[2,["药","康复","陪护"]],
 		[3,["文具","体育用品"]],[16,["书"]],[22,["五金"]],[24,["打印"]],[6,["奶茶","咖啡","烘焙"]],[7,["火锅","烤肉"]],[23,["窗帘"]],[10,["服饰","装","校服"]],[8,["鞋"]],
-		[12,["珠宝","眼镜"]],[11,["手机","数码"]],[13,["洗衣"]],[17,["琴行"]],[18,["托管","小饭桌"]],[14,["宾馆"]],[15,["宠物"]],[9,["美发","美甲"]],[21,["茶叶"]],[5,["焙子"]]]:
+		[12,["珠宝","眼镜"]],[11,["手机","数码"]],[13,["洗衣"]],[17,["琴行"]],[18,["托管","小饭桌"]],[14,["宾馆"]],[15,["宠物"]],[9,["美发","美甲"]],[21,["茶叶"]],[5,["焙子","烧麦"]]]:
 		for word: String in pair[1]:
 			if word in title: return pair[0]
 	return [0,5,9][preload("res://脚本/市区近景.gd")._trade(title)]
@@ -68,11 +69,11 @@ func release(b: Dictionary) -> void:
 		b.erase("leaf")
 	active.erase(b.key)
 	var shell: Dictionary = shells[b.center]
-	shell.bays.erase(b.i)
+	shell.bays.erase(b.get("id",0))
 	if shell.bays.is_empty():
 		# 楼上的写字楼开着时，裙楼由它自己画，见 写字楼.gd 的 shopfront()
 		if is_instance_valid(shell.host): shell.host.shopfront(false,false)
-		else: shell.source.set_instance_transform(shell.id,shell.original)
+		else: Tiles.put(shell.source,shell.id,shell.original)
 		if is_instance_valid(shell.cs): shell.cs.disabled = false
 		shell.node.hide()
 		shell.node.queue_free()
@@ -116,7 +117,7 @@ func replace_shell(city: City,b: Dictionary) -> Dictionary:
 		if host and host.info.at.distance_to(Vector2(b.center.x,b.center.z))>0.3: host = null
 		shell = {host=host,source=source,id=id,original=b.item[5],node=node,cs=cs,bays={},body=null,base=city._details._mass()}
 		shells[b.center] = shell
-		source.set_instance_transform(id,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
+		Tiles.put(source,id,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
 	return shell
 
 func open(city: City,b: Dictionary,near: bool) -> void:
@@ -132,25 +133,31 @@ func open(city: City,b: Dictionary,near: bool) -> void:
 		b.was = b.frame
 		b.leaf.set_instance_transform(b.slot,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
 	active[b.key] = b
-	shell.bays[b.i] = b
+	shell.bays[b.id] = b
 	dirty[b.center] = shell
 
-# 楼体.res 的第 2 个面为 -Z。只重排这个面的索引，屋顶、楼上、其他三面和全部实例数据照旧。
-func facade(base: Mesh,rects: Array) -> Mesh:
+const FACES := [0,2,1,3]   # 近景的四面（0 是 +Z、1 是 +X、2 是临街的 -Z、3 是 -X）在楼体网格里排第几
+
+## 只重排开了店的那几面的索引，屋顶、楼上和全部实例数据照旧。cuts 是 面 -> 留下来的墙，坐标从面里看，左负右正
+func facade(base: Mesh,cuts: Dictionary) -> Mesh:
 	if arrays.is_empty(): arrays = base.surface_get_arrays(0)
 	var a := arrays.duplicate()
-	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-	var template := idx[6]
-	idx = idx.slice(0,6)+idx.slice(12)
+	var source: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var idx := PackedInt32Array()
+	for side in 4: if not cuts.has(side): idx.append_array(source.slice(FACES[side]*6,FACES[side]*6+6))
+	idx.append_array(source.slice(24))
 	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	for r: Rect2 in rects:
-		if r.size.x<0.00001 or r.size.y<0.00001: continue
-		var n := points.size()
-		for p in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
-			points.append(Vector3(-p.x,p.y,-0.5))
-			for j in [Mesh.ARRAY_NORMAL,Mesh.ARRAY_COLOR,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2]:
-				a[j].append(a[j][template])
-		idx.append_array(PackedInt32Array([n,n+2,n+1,n,n+3,n+2]))
+	for side: int in cuts:
+		var template := source[FACES[side]*6]
+		var turn := Basis(Vector3.UP,side*PI/2)
+		for r: Rect2 in cuts[side]:
+			if r.size.x<0.00001 or r.size.y<0.00001: continue
+			var n := points.size()
+			for p in [r.position,Vector2(r.end.x,r.position.y),r.end,Vector2(r.position.x,r.end.y)]:
+				points.append(turn*Vector3(p.x,p.y,0.5))
+				for j in [Mesh.ARRAY_NORMAL,Mesh.ARRAY_COLOR,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_TEX_UV2]:
+					a[j].append(a[j][template])
+			idx.append_array(PackedInt32Array([n,n+2,n+1,n,n+3,n+2]))
 	a[Mesh.ARRAY_TANGENT] = null
 	a[Mesh.ARRAY_VERTEX] = points
 	a[Mesh.ARRAY_INDEX] = idx
@@ -160,48 +167,78 @@ func facade(base: Mesh,rects: Array) -> Mesh:
 	return mesh
 
 func rebuild(shell: Dictionary) -> void:
-	var ids: Array = shell.bays.keys()
-	ids.sort()
-	var b: Dictionary = shell.bays[ids[0]]
+	var b: Dictionary = shell.bays.values()[0]
 	var size: Vector3 = b.item[1].basis.get_scale()
 	var top: float = b.fh*0.67/size.y
-	var rects := [Rect2(-0.5,top,1,1-top)]
-	var left := -0.5
-	var solid := -size.x/2
-	var body := StaticBody3D.new()
-	body.transform = b.base
-	var cut := false
-	var rooms := ids.map(func(i): return [i*shell.bays[i].w-size.x/2,shell.bays[i]])
-	# 写字楼的大堂也占着正中一截，那里空着，屋里由 写字楼.gd 搭
-	if shell.host: rooms.append([-shell.host.wide/2,{w=shell.host.wide,near=false,hall=true}])
-	rooms.sort_custom(func(a,c): return a[0]<c[0])
-	for q in rooms:
-		var bay: Dictionary = q[1]
-		var start: float = q[0]
-		rects.append(Rect2(left,0,start/size.x-left,top))
-		left = (start+bay.w)/size.x
-		if bay.has("hall"):
-			if start-solid>0.01: art.block(body,(solid+start)/2,0,-size.z/2,start-solid,size.y,size.z)
-			solid = start+bay.w
-			continue
-		if not bay.near: continue
-		cut = true
-		if start-solid>0.01: art.block(body,(solid+start)/2,0,-size.z/2,start-solid,size.y,size.z)
-		solid = start+bay.w
-		art.block(body,start+bay.w/2,0,-(8+size.z)/2,bay.w,size.y,size.z-8)
-		art.block(body,start+bay.w/2,bay.fh*0.68,-4,bay.w,size.y-bay.fh*0.68,8)
-	rects.append(Rect2(left,0,0.5-left,top))
-	shell.node.multimesh.mesh = facade(shell.base,rects)
+	var rows := {}   # 面 -> [从哪儿起, 多宽]，占着的开间
+	var holes: Array[Rect2] = []   # 楼里挖空的地方，俯视
+	var lids := []
+	for bay: Dictionary in shell.bays.values():
+		var wide := size.x if bay.side%2==0 else size.z
+		rows.get_or_add(bay.side,[]).append([bay.i*bay.w/wide-0.5,bay.w/wide])
+		if bay.near:
+			holes.append(bay.plan)
+			lids.append(bay)
+	var cut := not lids.is_empty()
+	if shell.host:   # 写字楼的大堂和楼芯那里空着，屋里由 写字楼.gd 搭
+		rows.get_or_add(2,[]).append([-shell.host.wide/2/size.x,shell.host.wide/size.x])
+		holes.append_array(lobby(size,shell.host.wide))
+	var cuts := {}
+	for side: int in rows:
+		rows[side].sort_custom(func(p,q): return p[0]<q[0])
+		var rects := [Rect2(-0.5,top,1,1-top)]
+		var left := -0.5
+		for q in rows[side]:
+			rects.append(Rect2(left,0,q[0]-left,top))
+			left = q[0]+q[1]
+		rects.append(Rect2(left,0,0.5-left,top))
+		cuts[side] = rects
+	shell.node.multimesh.mesh = facade(shell.base,cuts)
 	if shell.body:
 		shell.body.free()
 		shell.body = null
 	if shell.host: shell.host.shopfront(true,cut)
 	elif is_instance_valid(shell.cs): shell.cs.disabled = cut
-	if cut:
-		if size.x/2-solid>0.01: art.block(body,(solid+size.x/2)/2,0,-size.z/2,size.x/2-solid,size.y,size.z)
-		shell.node.add_child(body)
-		shell.body = body
-	else: body.free()
+	if not cut: return
+	var body := StaticBody3D.new()
+	body.transform = b.item[1].orthonormalized()
+	for r: Rect2 in fill(Rect2(-size.x/2,-size.z/2,size.x,size.z),holes):
+		var o := r.get_center()
+		art.block(body,o.x,0,o.y,r.size.x,size.y,r.size.y)
+	for bay: Dictionary in lids:
+		var o: Vector2 = bay.plan.get_center()
+		art.block(body,o.x,bay.fh*0.68,o.y,bay.plan.size.x,size.y-bay.fh*0.68,bay.plan.size.y)
+	shell.node.add_child(body)
+	shell.body = body
+
+## 写字楼大堂和楼芯占的地方，俯视，原点是楼的正中，-Z 临街。底商进深不能伸进去
+static func lobby(size: Vector3,wide: float) -> Array[Rect2]:
+	return [Rect2(-wide/2,-size.z/2,wide,size.z/2+0.3),Rect2(-3.3,0,6.6,4.8)]
+
+## 整块地去掉几个方洞，剩下的切成几块方的。一条条竖着切，左右一样的并成一条
+static func fill(area: Rect2,holes: Array[Rect2]) -> Array[Rect2]:
+	var xs := [area.position.x,area.end.x]
+	for h in holes:
+		for x: float in [h.position.x,h.end.x]: if x>area.position.x and x<area.end.x: xs.append(x)
+	xs.sort()
+	var out: Array[Rect2] = []
+	var last_runs := []
+	for i in xs.size()-1:
+		if xs[i+1]-xs[i]<0.01: continue
+		var mid: float = (xs[i]+xs[i+1])/2
+		var here := holes.filter(func(h: Rect2) -> bool: return h.position.x<mid and h.end.x>mid)
+		here.sort_custom(func(p: Rect2,q: Rect2) -> bool: return p.position.y<q.position.y)
+		var runs := []
+		var z := area.position.y
+		for h: Rect2 in here:
+			if h.position.y-z>0.01: runs.append(Vector2(z,h.position.y))
+			z = maxf(z,h.end.y)
+		if area.end.y-z>0.01: runs.append(Vector2(z,area.end.y))
+		if runs==last_runs and not runs.is_empty():
+			for j in runs.size(): out[out.size()-1-j].size.x = xs[i+1]-out[out.size()-1-j].position.x
+		else: for r: Vector2 in runs: out.append(Rect2(xs[i],r.x,xs[i+1]-xs[i],r.y-r.x))
+		last_runs = runs
+	return out
 
 func inside(b: Dictionary,p: Vector3) -> bool:
 	var q: Vector3 = b.face.inverse()*p
@@ -239,13 +276,15 @@ func update(city: City,p: Vector3) -> void:
 
 func choose(city: City,p: Vector3,look: Vector3) -> void:
 	var list := []
+	# 前后两排店的进深叠着一截，人已经在哪家里就认哪家，走到店深处不会被当成进了后头那家
+	var home := active.values().any(func(b: Dictionary) -> bool: return b.near and inside(b,p))
 	for cell in city._details.live.values():
 		if not cell or not cell.has_meta("bays"): continue
 		for b in cell.get_meta("bays"):
 			var delta: Vector3 = b.face.origin-p
+			if delta.length_squared()>2500: continue
 			var d := delta.length()
-			if d>50: continue
-			var occupied: bool = inside(b,p) and (active.has(b.key) and b.near or not in_front(b,p))
+			var occupied: bool = inside(b,p) and (active.has(b.key) and b.near or not home and not in_front(b,p))
 			if fast and not active.has(b.key): continue
 			if not occupied and (fast or p.y>5 or not business(b.seed_id,b.index,hour)): continue
 			if not occupied and delta.dot(b.face.basis.z)>0.5: continue
@@ -256,7 +295,17 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 			if active.has(b.key): held = 6.0 if active[b.key].near else 4.0
 			b.rank = -100.0 if occupied else d-6*look.dot(delta.normalized())-held
 			b.span = d-held
+			b.turn = -100.0 if occupied else d-(1.5 if active.has(b.key) else 0.0)
 			list.append(b)
+	# 同一栋楼两面的店进深会叠在一起（楼角、前后两排），同时只开离人近的那家。看朝哪边不算数，免得转个头就换
+	list.sort_custom(func(a,b): return a.turn<b.turn)
+	var taken := {}
+	list = list.filter(func(b: Dictionary) -> bool:
+		var plans: Array = taken.get_or_add(b.center,[])
+		var small: Rect2 = b.plan.grow(-0.05)
+		if plans.any(func(r: Rect2) -> bool: return r.intersects(small)): return false
+		plans.append(b.plan)
+		return true)
 	list.sort_custom(func(a,b): return a.rank<b.rank)
 	selected.clear()
 	pending.clear()
@@ -305,7 +354,7 @@ func select_mall(city: City,p: Vector3) -> void:
 	var shell := replace_shell(city,current)
 	var t: float = 3.67/current.height
 	var a: float = 8.6/current.w
-	shell.node.multimesh.mesh = facade(shell.base,[Rect2(-0.5,t,1,1-t),Rect2(-0.5,0,0.5-a,t),Rect2(a,0,0.5-a,t)])
+	shell.node.multimesh.mesh = facade(shell.base,{2:[Rect2(-0.5,t,1,1-t),Rect2(-0.5,0,0.5-a,t),Rect2(a,0,0.5-a,t)]})
 	if is_instance_valid(shell.cs): shell.cs.disabled = true
 	current.root = Node3D.new()
 	current.root.name = "商场内景"

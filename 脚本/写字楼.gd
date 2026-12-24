@@ -144,13 +144,13 @@ func _shell() -> void:
 	var top := base
 	for k: float in [-1.0, 1.0]:
 		s.col(minf(k * w, k * hx), -G, -hz, maxf(k * w, k * hx), top, -hz + .2)
-	_front = Shaper.new()
-	_front.solids = s.solids.duplicate()
-	s.solids.clear()
-	s.col(-w, 3.1, -hz, w, top, -hz + .2)
 	s.col(-hx, -G, hz - .2, hx, top, hz)
 	s.col(-hx, -G, -hz, -hx + .2, top, hz)
 	s.col(hx - .2, -G, -hz, hx, top, hz)
+	_front = Shaper.new()   # 裙楼四面的墙，底下有店开着时让给那边
+	_front.solids = s.solids.duplicate()
+	s.solids.clear()
+	s.col(-w, 3.1, -hz, w, top, -hz + .2)
 	var up: float = base + info.high.size.y
 	for k: float in [-1.0, 1.0]:
 		s.col(minf(k * tx, k * (tx + .16)), top, -tz - .16, maxf(k * tx, k * (tx + .16)), up, tz + .16)
@@ -164,7 +164,7 @@ func _shell() -> void:
 	_front = null
 	add_child(wall)
 
-## 裙楼底下的店开着（见 沿街内景.gd）：门脸由那边画；cut 是有店能走进去，大堂两边的墙也让给那边
+## 裙楼底下的店开着（见 沿街内景.gd）：门脸由那边画；cut 是有店能走进去，四面的墙都让给那边
 func shopfront(shown: bool, cut: bool) -> void:
 	for mi in _podium: mi.visible = not shown
 	get_node("门脸/碰撞").collision_layer = 0 if cut else 1
