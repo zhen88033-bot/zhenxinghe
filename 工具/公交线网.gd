@@ -47,14 +47,7 @@ func pack() -> void:
 	village = Vector2(base[0],base[1])
 	flow = preload("res://脚本/街上.gd").new()
 	net = Network.new()
-	flow.net = net
-	flow.first.resize(net.points.size())
-	flow.first.fill(-1)
-	flow.following.resize(net.edges.size())
-	for e in net.edges.size():
-		flow.following[e] = flow.first[net.edges[e]]
-		flow.first[net.edges[e]] = e
-	flow.cross.setup(flow)
+	flow.setup_network(net)
 	cross = flow.cross
 	city = load("res://场景/市区.scn").instantiate()
 	city.estates.setup(city)

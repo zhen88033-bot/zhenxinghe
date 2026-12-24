@@ -3,6 +3,7 @@ extends Node3D
 ## 位置都来自 city.places（工具/城区规划.gd 烘焙时写进去），挂在市区下面，跟着原点走。
 const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
+const Make := preload("res://脚本/公园造型.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const FONT := preload("res://资源/字体.tres")
 const Parts := preload("res://脚本/楼房细部.gd")
@@ -85,6 +86,31 @@ func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: fl
 	var z := v.dot(-d.orthogonal())-edge
 	if z>near and z<11 and x>-half and x<length+half: r.append(Vector2(x-half,x+half))
 
+# 提前约一秒准备门卫衣帽。每个任务只写自己的数组，场景节点仍由主线程创建。
+var _uniforms := {}
+const PREPARE := 290.0
+
+func _prepare_guard(p: Dictionary) -> void:
+	if not p.has("gyaw") or p.has("quiet") or p.k in ["商场","菜市场","卫生站","幼儿园","小学","中学"]: return
+	if _uniforms.has(p.n) or _uniforms.size()>=16: return
+	var id := absi(hash(p.n))
+	var look := preload("res://脚本/父母造型.gd").look(0,"保安队长",1,id%4,48,id)
+	var result := []
+	var task := WorkerThreadPool.add_task(func(): result.append(Actor.tailor_data(look)),false,"门卫衣帽")
+	_uniforms[p.n] = [task,result,at(p)]
+
+func _collect(title: String) -> Dictionary:
+	var job: Array = _uniforms[title]
+	WorkerThreadPool.wait_for_task_completion(job[0])
+	_uniforms.erase(title)
+	return job[1][0]
+
+func _exit_tree() -> void:
+	_finish_guards()
+
+func _finish_guards() -> void:
+	for title in _uniforms.keys(): _collect(title)
+
 func follow(p: Vector3) -> void:
 	var here := Vector2(p.x,p.z)
 	for node in _live.values():
@@ -113,17 +139,23 @@ func follow(p: Vector3) -> void:
 		_bars = _bars.filter(func(q: Array) -> bool: return not node.is_ancestor_of(q[0]))
 		node.queue_free()
 		_live.erase(i)
+	for title in _uniforms.keys():
+		var job: Array = _uniforms[title]
+		if job[2].distance_to(here)>PREPARE+30 and WorkerThreadPool.is_task_completed(job[0]): _collect(title)
 	var k := Vector2i((here/TILE).floor())
 	var want := []
 	for x in range(-2,3):
 		for z in range(-2,3):
 			for i in _tiles.get(k+Vector2i(x,z),[]):
 				var d := at(city.places[i]).distance_to(here)
-				if d<NEAR and not _live.has(i): want.append([d,i])
+				if _live.has(i): continue
+				if d<NEAR: want.append([d,i])
+				elif d<PREPARE: _prepare_guard(city.places[i])
 	want.sort()
 	for q in want: _queue.append(q[1])  # 一帧搭一处，由近到远
 
 func clear() -> void:
+	_finish_guards()
 	for n in _live.values(): n.queue_free()
 	_live.clear()
 	_bars.clear()
@@ -225,6 +257,7 @@ func _gate(root: Node3D, p: Dictionary) -> void:
 	guard.gear = false
 	guard.coat = Color("27364e")
 	guard.grown("保安队长",false,hash(p.n),48,false)
+	if _uniforms.has(p.n): guard.prepared = _collect(p.n)
 	guard.position = Vector3(half-2.5,0.08,-3.4)
 	guard.rotation.y = PI
 	gate.add_child(guard)
@@ -305,36 +338,21 @@ func _garden(root: Node3D, p: Dictionary) -> void:
 	_label(yard,p.n+"\n邻里守望   文明养犬",Vector3(-gx,2.62,-gz+2.75),0.2,Color.WHITE)
 
 func _kiosk(s: Shaper) -> void:
-	s.tube(Vector3.ZERO,Vector3.UP*0.22,2.9,2.9,6,Shaper.CONCRETE,STONE,true)
-	for i in 6:
-		var v := Vector3(2.4,0,0).rotated(Vector3.UP,i*PI/3)
-		var w := Vector3(2.4,0,0).rotated(Vector3.UP,(i+1)*PI/3)
-		s.solids.append([Transform3D(Basis.IDENTITY,v+Vector3.UP*1.4),Vector3(0.24,2.6,0.24)])
-		s.tube(v+Vector3.UP*0.2,v+Vector3.UP*2.7,0.11,0.11,8,Shaper.WOOD,Color("7d3023"))
-		if i!=1: s.tube(v.lerp(w,0.06)*0.97+Vector3.UP*0.62,v.lerp(w,0.94)*0.97+Vector3.UP*0.62,0.16,0.16,4,Shaper.WOOD,Color("9a6a42"))
-	s.lathe(Vector3.ZERO,[[0.1,2.6],[3.1,2.6],[3.1,2.72],[1.4,3.3],[0.2,4.0],[0.05,4.3]],6,Shaper.TILE,Color("46554f"))
+	Make.pavilion(s,2.4,[1])
+	for q in [[3.0,0.15],[2.6,0.30]]: for k in 3:   # 台基，两级都迈得上去
+		s.at(0,0,0,k*PI/3)
+		s.col(-q[0]*0.5,0,-q[0]*0.866,q[0]*0.5,q[1],q[0]*0.866)
+		s.pop()
 
-func _slide(s: Shaper) -> void:
-	s.tube(Vector3.UP*0.04,Vector3.UP*0.07,4.1,4.1,20,Shaper.PLAIN,Color("4f8f8a"),true)
-	for x: float in [-0.7,0.7]: for z: float in [-0.7,0.7]: s.tube(Vector3(x-1,0,z),Vector3(x-1,3,z),0.06,0.06,8,Shaper.PAINT,Color("e0a63a"))
-	s.solid_box(-1.75,1.4,-0.75,-0.25,1.52,0.75,Shaper.PAINT,Color("c94f3a"))
-	s.lathe(Vector3(-1,0,0),[[1.35,2.9],[0.1,3.9]],4,Shaper.PAINT,Color("3b7fb0"))
-	for i in 5: s.solid_box(-2.0-i*0.28,1.12-i*0.28,-0.45,-1.7-i*0.28,1.24-i*0.28,0.45,Shaper.PAINT,Color("d9d5c8"))
-	var b := Basis(Vector3.BACK,-atan2(1.4,2.6))
-	s.push(Transform3D(b,Vector3(1.05,0.78,0)))
-	s.solid_box(-1.5,-0.05,-0.42,1.5,0.03,0.42,Shaper.GLOSS,Color("e8bd3f"))
-	for z: float in [-0.46,0.4]: s.box(-1.5,-0.05,z,1.5,0.28,z+0.06,Shaper.GLOSS,Color("d2552f"))
-	s.pop()
+func _slide(s: Shaper) -> void: Make.slide(s)
 
 func _beds(s: Shaper) -> void:
-	s.solid_box(-3.2,0,-1.3,3.2,0.42,1.3,Shaper.CONCRETE,STONE)
-	s.box(-3.0,0.42,-1.1,3.0,0.46,1.1,Shaper.SOIL,Shaper.C.soil)
-	for i in 34:
-		var o := Vector3(s.rnd(-2.8,2.8),0.6,s.rnd(-0.9,0.9))
-		s.ell(o,Vector3(0.3,0.26,0.3),7,4,Shaper.PLAIN,Color("4c7a3f") if i%3 else [Color("d8456a"),Color("e9b73c"),Color("d9582f")][(i/3)%3])
+	Make.bed(s,Vector2(3.2,1.3))
 	for side: float in [-1.0,1.0]:
-		for i in 3: s.box(-1.4,0.42,side*(1.9+i*0.14)-0.05,1.4,0.46,side*(1.9+i*0.14)+0.05,Shaper.WOOD,Shaper.C.wood_light)
-		for x: float in [-1.1,1.1]: s.solid_box(x-0.05,0,side*2.04-0.2,x+0.05,0.42,side*2.04+0.2,Shaper.METAL,DARK)
+		s.at(0,0,side*2.0,0.0 if side>0 else PI)
+		Make.bench(s)
+		s.col(-0.92,0,-0.3,0.92,0.42,0.26)
+		s.pop()
 
 func _pavilion(root: Node3D, p: Dictionary) -> void:
 	var o := Node3D.new()
@@ -345,9 +363,42 @@ func _pavilion(root: Node3D, p: Dictionary) -> void:
 	_model(o,"花坛",_beds,Vector3(6,0,6))
 	_model(o,"滑梯",_slide,Vector3(6.5,0,-6))
 	_model(o,"园名石",func(s: Shaper) -> void:
-		s.ell(Vector3(0,0.7,0),Vector3(2.3,1.0,0.6),9,6,Shaper.CONCRETE,Color("a59f93"))
+		Make.rock(s,Vector3(0,0.62,0),Vector3(2.3,1.05,0.85),Color("9b9488"),77,28,16,0.52)
+		Make.rock(s,Vector3(-2.2,0.12,0.45),Vector3(0.55,0.4,0.45),Color("8f897c"),12)
+		Make.rock(s,Vector3(2.1,0.1,0.3),Vector3(0.7,0.45,0.5),Color("8f897c"),31)
+		for i in 9:
+			s.at(-2.6+i*0.66,0,-0.75+0.2*sin(i*2.1))
+			Make.shrub(s,0.42,0.55,Color("557d3a"),110,Color(Make.FLOWERS[i%3]) if i%2 else Color(0,0,0,0))
+			s.pop()
 		s.col(-2,0,-0.5,2,1.6,0.5),Vector3(-6,0,7))
-	_label(o,p.n,Vector3(-6,0.85,7.64),0.55,RED)
+	_label(o,p.n,Vector3(-6,0.62,7.535),0.55,RED)
+	# 广场四角的庭院灯和朝里的长椅
+	var spots := PackedVector3Array()
+	for i in 4:
+		var a := (i+0.5)*PI/2
+		var at := Vector3(sin(a),0,cos(a))*11.2
+		_model(o,"庭院灯",func(s: Shaper) -> void:
+			Make.lamp(s)
+			s.col(-0.12,0,-0.12,0.12,3,0.12),at)
+		_model(o,"长椅",func(s: Shaper) -> void:
+			Make.bench(s)
+			s.col(-0.92,0,-0.3,0.92,0.42,0.26),Vector3(sin(a+0.2),0,cos(a+0.2))*11.4,a+0.2+PI)
+		spots.append(at+Vector3.UP*Make.LAMP_Y)
+	spots.append(Vector3(-7,2.5,-5))
+	var glow := preload("res://脚本/园灯.gd").new()
+	glow.setup(city,spots)
+	o.add_child(glow)
+	# 长椅、花坛边、凉亭里都能坐
+	var rest := preload("res://脚本/公园.gd").new()
+	rest.city = city
+	o.add_child(rest)
+	for i in 4:
+		var d := Vector3(sin((i+0.5)*PI/2+0.2),0,cos((i+0.5)*PI/2+0.2))
+		rest.seat_at(d*11.4+Vector3.UP*0.42,-d,Vector3(1.5,0.95,1.5),"在长椅上坐会儿")
+	for z: float in [-1.0,1.0]: rest.seat_at(Vector3(6,0.42,6+z*2.0),Vector3(0,0,z),Vector3(1.8,0.95,0.7),"在花坛边坐会儿")
+	for k: int in [0,2,3,4,5]:
+		var d := Vector3(sin(k*PI/3),0,cos(k*PI/3))
+		rest.seat_at(Vector3(-7,0.72,-5)+d*1.85,-d,Vector3(1.2,0.8,1.2),"在凉亭里坐会儿")
 
 func _field(root: Node3D, p: Dictionary) -> void:
 	var o := Node3D.new()

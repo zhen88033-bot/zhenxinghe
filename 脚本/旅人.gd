@@ -192,25 +192,36 @@ func _joints() -> void:
 ## 做一身要两百来毫秒，做过的留着：在家、产房和抱孩子时是同一个人，不用重做
 static var _wardrobe := {}
 
-func _tailor() -> Dictionary:
-	var key := look.hash()
-	if _wardrobe.has(key): return _wardrobe[key]
-	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
+var prepared := {}
+
+static func tailor_data(look: Dictionary) -> Dictionary:
 	var made := {}
 	var bare := look.duplicate()
 	bare.hat = ""
 	for l in [bare,look]:
 		var top := Kin.new(l)
 		top.trinkets()
-		made["face" if is_same(l,look) else "bare"] = top.mesh() if top._p else null
+		made["face" if is_same(l,look) else "bare"] = top.mesh_data() if top._p else []
 	var f := Kin.new(look)
 	f.garment()
-	made.garment = f.mesh() if f._p else null
+	made.garment = f.mesh_data() if f._p else []
 	if look.legs == "裙":
 		for split in [false,true]:
 			f = Kin.new(look)
 			f.skirt(split)
-			made["split" if split else "skirt"] = f.mesh()
+			made["split" if split else "skirt"] = f.mesh_data()
+	return made
+
+func _tailor() -> Dictionary:
+	var key := look.hash()
+	if _wardrobe.has(key):
+		prepared = {}
+		return _wardrobe[key]
+	if _wardrobe.size() >= 8: _wardrobe.erase(_wardrobe.keys()[0])
+	var made := tailor_data(look) if prepared.is_empty() else prepared
+	prepared = {}
+	for part in made:
+		made[part] = Kin.finish_mesh(made[part]) if made[part] else null
 	_wardrobe[key] = made
 	return made
 
