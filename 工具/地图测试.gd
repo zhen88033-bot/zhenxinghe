@@ -56,6 +56,16 @@ func run():
 		check(m._shown.any(func(k): return k[0].distance_to(m.size/2)<1 and k[2]==q[1] and k[3]==q[0]),"地图标出"+q[0])
 		click(m.size/2)
 		check(m.destination==q[0] and m.target.distance_to(mark[1])<0.1,"点标记导航到"+q[0])
+	m.zoom = 0.1
+	for title in ["星华广场","星河中学","市政府","河畔营地"]:
+		m.origin = m.stops.get(title,m.places[title])
+		m.queue_redraw()
+		await process_frame
+		await process_frame
+		check(m._labels.has(title),"拉远了还写着"+title)
+		check(m._shown.any(func(k): return k[2]=="医院" and k[3]==""),"拉远了还有普通医院")
+		var boxes: Array = m._labels.values()
+		check(range(boxes.size()).all(func(i): return range(i).all(func(j): return not boxes[i].intersects(boxes[j]))),"图标和地名互不压")
 	click(m.size/2,MOUSE_BUTTON_RIGHT)
 	click(m._buttons.get_child(4).get_global_rect().get_center())
 	print(m.path.size()," ",m.remaining)

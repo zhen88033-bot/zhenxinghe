@@ -469,7 +469,7 @@ func _find_marks() -> void:
 func _marked(title: String) -> bool:
 	return _marks.any(func(q): return q[0]==title)
 
-# 先占好地方，后画的公交站、地名都让开它们
+# 先占好地方，后画的公交站、地名都让开它们。拉远了（倍率不到 0.3）反过来：普通医院等地名写完再挑空地画，见 _far_hospitals
 func _place_marks(pad: float) -> void:
 	if _marks.is_empty(): _find_marks()
 	_shown.clear()
@@ -478,6 +478,7 @@ func _place_marks(pad: float) -> void:
 	var area := Rect2(10,pad+12,size.x-20,size.y-pad*2-24)
 	var radius := 11.0 if expanded and zoom>=0.3 else 8.0
 	for q in _marks:
+		if zoom<0.3 and not q[3]: continue
 		var at := screen(q[1])
 		if not area.has_point(at): continue
 		var title: String = q[0]
@@ -499,6 +500,19 @@ func _place_marks(pad: float) -> void:
 		_labels[title] = box
 		_points[title] = stops[q[0]]
 		_beside.append([at,title])
+
+func _far_hospitals(pad: float) -> void:
+	if zoom<0.05 or zoom>=0.3: return
+	var area := Rect2(10,pad+12,size.x-20,size.y-pad*2-24)
+	for q in _marks:
+		if q[3]: continue
+		var at := screen(q[1])
+		var icon := Rect2(at-Vector2.ONE*8,Vector2.ONE*16)
+		if not area.has_point(at) or _labels.values().any(func(other): return other.intersects(icon)): continue
+		_labels[q[0]] = icon
+		_points[q[0]] = q[1]
+		_shown.append([at,8.0,q[2],""])
+		_badge(at,8,q[2])
 
 func _badge(at: Vector2, r: float, kind: String) -> void:
 	var tone: Color = HELP[kind]
@@ -627,11 +641,17 @@ func _draw() -> void:
 		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
 		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
 		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
+		var write := pos+Vector2(9+indent,6)
+		if zoom<0.3 and not key.ends_with("B口") and _marks.any(func(q): return q[3] and _labels.has(q[0]) and _labels[q[0]].intersects(box)):
+			# 右边被派出所这些标记占了，就写到点的上头
+			box = Rect2(pos-Vector2(key.length()*8+2,37),Vector2(key.length()*16+4,22))
+			write = pos-Vector2(key.length()*8,20)
 		if _labels.values().any(func(other): return other.intersects(box)): continue
 		_labels[key] = box
 		_points[key] = stops.get(key,places[key])
 		if not stops.has(key): draw_circle(pos,4,RED)
-		caption(pos+Vector2(9+indent,6),key)
+		caption(write,key)
+	_far_hospitals(pad)
 	if active:
 		var pin := end
 		if not expanded:
