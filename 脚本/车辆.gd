@@ -8,6 +8,7 @@ extends CharacterBody3D
 @export var lamp_position := Vector3(1.24, 0.97, 0)
 @export var max_speed := 11.0  ## 前进极速，米/秒
 @export var back_speed := 2.2  ## 倒车
+@export var chase := 0.0  ## 车身长的，第三人称镜头再往后退多少
 const MAX_STEER := 0.7
 const REVERSE_DELAY := 0.25
 const ROAD_MASK := 1 << 4

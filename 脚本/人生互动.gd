@@ -2,6 +2,7 @@ extends StaticBody3D
 ## 准星对准能按 E 的东西：座位、同学、爸妈。只在互动层，不挡人走路。
 var label := ""
 var action := Callable()
+var words := Callable()   # 要跟着情形变的提示，给了就不看 label
 
 static func make(parent: Node3D, at: Vector3, extent: Vector3, words: String, call: Callable) -> StaticBody3D:
 	var body: StaticBody3D = load("res://脚本/人生互动.gd").new()
@@ -20,7 +21,7 @@ static func make(parent: Node3D, at: Vector3, extent: Vector3, words: String, ca
 	return body
 
 func prompt() -> String:
-	return label
+	return words.call() if words.is_valid() else label
 
 func use() -> void:
 	if action.is_valid(): action.call()

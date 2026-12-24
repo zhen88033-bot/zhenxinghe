@@ -74,6 +74,10 @@ const MOM := {
 	"自家公司的会计": ["西装 裙","8f6f86","f3ece4","4a3f4c","高跟鞋","","8f6f86","眼镜 项链 手镯"],
 	"在家照顾你": ["开衫","d8a7a0","f4ece0","8a7f86","拖鞋","","d8a7a0","手镯"],
 	"开美容院的": ["连衣裙 裙","a83f5f","","a83f5f","高跟鞋","","f0d6c8","项链 耳环 手镯"]}
+## 男女一个样的制服。爸妈不干的行当只写在这儿，上面两张表要和 人生档案.gd 里的职业一一对应
+const UNIFORMS := {
+	"警察": DAD["警察"],
+	"消防员": ["工装","d2591f","","b84c1a","工靴","头盔 c4231c","e8d23a","反光条 手套"]}
 const ELDERS := [["棉袄","4a5568","","3b3f47","布鞋","毛线帽 5a5f68","2f3744","老花镜"], ["棉袄","7a4a5c","","45424a","布鞋","","c9a15a","手镯"]]
 const HAIR_DAD := [["碎发","寸头"], ["寸头","背头"], ["偏分","碎发"], ["偏分","背头"]]
 const HAIR_MOM := [["麻花辫","长直发","马尾"], ["卷发","大波浪","短发"], ["波波头","长直发","低髻"], ["低髻","丸子头","短发"]]
@@ -98,7 +102,7 @@ static func look(who: int, job: String, wealth: int, temper: int, age: int, seed
 	var woman := who % 2 == 1
 	var elder := who >= 2
 	var table: Dictionary = MOM if woman else DAD
-	var row: Array = ELDERS[who - 2] if elder else table.get(job, table["工厂工人" if not woman else "会计"])
+	var row: Array = ELDERS[who - 2] if elder else UNIFORMS.get(job, table.get(job, table["工厂工人" if not woman else "会计"]))
 	var gear: Array = Array(row[7].split(" ", false))
 	var hat: PackedStringArray = row[5].split(" ", false)
 	var top: String = row[0].get_slice(" ", 0)

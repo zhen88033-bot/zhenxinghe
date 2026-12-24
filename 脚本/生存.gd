@@ -12,7 +12,7 @@ const Shops := preload("res://脚本/店铺经营.gd")
 const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
-	"ticket":0, "meal":false, "car":"", "fleet":{}}
+	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}}
 var held := {} # 尚未付款的实物，读档时退回货架
 var data := INITIAL.duplicate(true)
 
@@ -27,6 +27,7 @@ static func valid(d: Variant) -> bool:
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
 	if not Shops.valid(d.get("shops",{})): return false
 	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
+	if not preload("res://脚本/派出所.gd").valid(d.get("station",{})): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
 	for key in neighbors:
@@ -41,6 +42,11 @@ static func valid(d: Variant) -> bool:
 	for key in ["bank","medicine","housing","ticket"]:
 		var cap := 2 if key in ["housing","ticket"] else 9 if key == "medicine" else 1000000000
 		if not d.get(key,0) is int or d.get(key,0) < 0 or d.get(key,0) > cap: return false
+	if not d.get("pantry",{}) is Dictionary: return false
+	for title in d.get("pantry",{}):   # 菜市场买的菜：几两、多新鲜
+		var q: Variant = d.pantry[title]
+		if not title is String or not q is Dictionary or not q.get("liang") is int or q.liang < 0 or q.liang > 999: return false
+		if not q.get("fresh") is float or not is_finite(q.fresh) or q.fresh < 0 or q.fresh > 1: return false
 	for key in ["decor","room","meal"]:
 		if not d.get(key,false) is bool: return false
 	if not d.get("car","") is String or not d.get("fleet",{}) is Dictionary: return false
@@ -67,6 +73,30 @@ func vehicle(model: String) -> Dictionary:
 func can_run() -> bool:
 	var n: Array = data.needs
 	return not data.enabled or (n[0] > 20 and n[1] > 5 and n[2] > 5 and n[3] > 10)
+
+## 手头的菜能做什么：[菜名, 用哪几样]，没有菜就是空的。前头几道是家常搭配，都凑不齐就单炒一样
+const DISHES := [["葱爆羊肉",["羊腿肉","大葱"]],["鲤鱼炖豆腐",["鲤鱼","豆腐"]],["猪肉白菜炖粉条",["五花肉","大白菜","粉条"]],["土豆炖牛肉",["牛腱子","土豆"]],["红烧排骨",["排骨","土豆"]],
+	["番茄炒鸡蛋",["番茄","鸡蛋"]],["香菇青菜",["香菇","菠菜"]],["菠菜炒鸡蛋",["菠菜","鸡蛋"]],["白菜豆腐汤",["大白菜","豆腐"]],["豆腐干炒豆芽",["豆腐干","豆芽"]],["拍黄瓜配莜面",["莜面","黄瓜"]],["红枣小米粥",["小米","红枣"]]]
+const SOLO := {"五花肉":"红烧肉","羊腿肉":"手把羊肉","排骨":"清炖排骨","牛腱子":"酱牛肉","鲤鱼":"红烧鲤鱼","带鱼":"干煎带鱼","大虾":"白灼虾","花甲":"辣炒花甲","番茄":"糖拌番茄","土豆":"炒土豆丝","黄瓜":"拍黄瓜","茄子":"红烧茄子",
+	"大白菜":"醋熘白菜","菠菜":"清炒菠菜","香菇":"蚝油香菇","豆腐":"家常豆腐","豆腐干":"炒豆腐干","豆芽":"清炒豆芽","粉条":"酸辣粉条","鸡蛋":"煎鸡蛋","小米":"小米粥","莜面":"莜面窝窝","红枣":"红枣茶","大葱":"葱花汤"}
+const FRUIT := ["苹果","橙子","香蕉","葡萄"]
+const PORTION := 5   ## 做一顿每样最多用几两
+
+func dish() -> Array:
+	var shelf: Dictionary = data.get("pantry",{})
+	for row in DISHES: if row[1].all(func(k): return shelf.has(k)): return row
+	for k in SOLO: if shelf.has(k): return [SOLO[k],[k]]
+	return []
+
+## 从菜里拿出一份，返回用掉的平均有多新鲜
+func take(names: Array) -> float:
+	var sum := 0.0
+	for k in names:
+		var q: Dictionary = data.pantry[k]
+		sum += q.fresh
+		q.liang -= mini(q.liang,PORTION)
+		if q.liang<=0: data.pantry.erase(k)
+	return sum/names.size()
 
 func change(index: int, amount: float) -> void:
 	data.needs[index] = clampf(data.needs[index] + amount, 0, 100)

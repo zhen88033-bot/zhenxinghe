@@ -168,8 +168,11 @@ func tube(a: Vector3, b: Vector3, r0: float, r1: float, sides: int, mat: int, c:
 		grid([middle, q[1]], [face, face], e, m, true)
 
 func mesh() -> ArrayMesh:
-	var am := ArrayMesh.new()
-	if _i.is_empty(): return am
+	return finish_mesh(mesh_data())
+
+# 后台只整理本次造型自己的顶点和简化索引，渲染资源由主线程创建。
+func mesh_data() -> Array:
+	if _i.is_empty(): return []
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = _p
@@ -185,7 +188,12 @@ func mesh() -> ArrayMesh:
 		maker.generate_lods(60, -1, [])
 		# 嘴、缝线这些细条一简化就断，所以误差放大几倍再交给引擎，近处不换
 		for k in maker.get_surface_lod_count(0): far[maker.get_surface_lod_size(0, k) * 4] = maker.get_surface_lod_indices(0, k)
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], far)
+	return [a,far]
+
+static func finish_mesh(data: Array) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	if data.is_empty(): return am
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data[0], [], data[1])
 	am.surface_set_material(0, load("res://资源/人物.tres"))
 	am.surface_set_name(0, "人物")
 	return am

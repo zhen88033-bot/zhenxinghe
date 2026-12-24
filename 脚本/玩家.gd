@@ -406,7 +406,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
 	var b := cam.global_basis
 	var side: float = [0.52, -0.52, 0.0][preferences.get("shoulder", 0)]
-	var offset := b.y * 0.88 if riding else b.x * side
+	var offset := b.y * (0.88 + riding.chase * 0.25) if riding else b.x * side
 	var start := eye() + _slip - Vector3.UP * (_drop + (0.36 if shop_seated else 0.0))
 	var pivot := start
 	# 支点离墙留 2 厘米，正好贴着墙会被当成卡在墙里，臂长一下归零
@@ -414,7 +414,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	var length: float = preferences.get("follow", 3.25)
 	if riding is SkyFalcon: length = preferences.get("sky_distance", 15)
 	elif riding is DawnJet: length = preferences.get("dawn_distance", 8)
-	elif riding: length = preferences.get("car_distance", 6)
+	elif riding: length = preferences.get("car_distance", 6) + riding.chase
 	var limit := _clear_distance(pivot, b.z * length)
 	if limit < _boom:
 		# 仰视时地面几毫米的起伏会放大成镜头前后弹，差一点点就缓着收；探测球半径比 BOOM_SLACK 大得多，不会穿墙。

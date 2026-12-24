@@ -39,7 +39,7 @@ func enter(kind: int,v := 0) -> Dictionary:
 	stream.hour = 12
 	you.global_position = Vector3(0,0.1,60)
 	await frames(2)
-	var bays: Array = city._details.live[Vector2i(0,-1)].get_meta("bays")
+	var bays: Array = city._details.live[Vector2i(0,-1)].get_meta("bays").filter(func(q): return q.side==2)
 	var b: Dictionary = bays[4]
 	b.title = TITLES[kind]
 	b.layout = kind

@@ -14,7 +14,8 @@ const SIZE := {"窗":Vector2(2.04,1.51),"窗简":Vector2(2.04,1.51),"窗窄":Vec
 	"窗现代":Vector2(2.04,1.51),"窗现简":Vector2(2.04,1.51),"飘窗":Vector2(2.04,1.51),"阳台现代":Vector2(3.4,2.9),"开启扇":Vector2(1.6,3.7)}
 const BAY := 1.1       # 封阳台挑出去多少，与 楼房.gdshader 一致
 const SHOPFRONTS := 8  # 铺面有几种
-const DOORS := [0.0,-1.15,1.15,0.0,-1.15,1.15,0.0,-1.15]
+const DOORS := [0.0,-1.15,1.15,0.0,-1.15,1.15,0.0,-1.15, 0.0,0.0,0.0,0.0,0.0,0.0]   # 后六间是橱窗挑出来的老字号，见 街边造型.gd 的 SHOPS
+const Street := preload("res://脚本/街边造型.gd")
 var cache := {}
 
 func model(key: String) -> Mesh:
@@ -101,7 +102,15 @@ func model(key: String) -> Mesh:
 				_b(s,minf(-k*0.09,l),0.02+i*0.58,0,maxf(-k*0.09,l),0.56+i*0.58,0.09,Shaper.CONCRETE,Color("cfc5b3"))
 		"果摊","米袋","花桶","餐桌","蒸笼","转灯","药柜","广告牌": _goods(s,key)
 		"门扇": _leaves(s,0)
-		_: _shopfront(s,int(key.right(1)),key.begins_with("开铺"))
+		"实墙": _blank(s)
+		"外摆": return Street.new().model(key)
+		_:
+			var i := int(key.trim_prefix("开铺").trim_prefix("铺面"))
+			if i<SHOPFRONTS: _shopfront(s,i,key.begins_with("开铺"))
+			else:
+				s.at(0,0,0,PI)   # 街边的造型朝 -Z
+				Street.new().shop(s,i-SHOPFRONTS)
+				s.pop()
 	cache[key] = s.mesh()
 	return cache[key]
 
@@ -282,6 +291,14 @@ func _leaves(s: Shaper,door: float) -> void:
 		s.tube(Vector3(door+k*0.74,2.12,0.1),Vector3(door+k*0.74,2.2,0.1),0.025,0.025,8,Shaper.CHROME,STEEL,true)
 	s.box(door+0.2,1.62,0,door+0.56,1.86,0.03,Shaper.PLAIN,Color("a8322a"))
 	s.box(door+0.23,1.65,0.03,door+0.53,1.83,0.034,Shaper.PLAIN,WHITE)
+
+## 开不了店的那一间：抹灰的实墙、石头勒脚、一扇高处的百叶
+func _blank(s: Shaper) -> void:
+	_b(s,-2.1,0,0,2.1,3.46,0.07,Shaper.CONCRETE,Color("c9c0b0"))
+	_b(s,-2.1,0,0,2.1,0.46,0.12,Shaper.CONCRETE,Color("8f8a81"))
+	_b(s,-2.1,3.38,0,2.1,3.48,0.14,Shaper.CONCRETE,TRIM)
+	_b(s,-0.55,2.3,0,0.55,2.9,0.1,Shaper.METAL,DARK)
+	for j in 6: s.box(-0.5,2.34+j*0.09,0.1,0.5,2.39+j*0.09,0.13,Shaper.METAL,STEEL)
 
 func _shopfront(s: Shaper,i: int,separate := false) -> void:
 	var accent: Color = [Color("a63a2c"),Color("2f5b86"),Color("3f7566"),Color("4a4038"),Color("7a4a2c"),Color("2e3338"),Color("8c3b46"),Color("5b6b4a")][i]

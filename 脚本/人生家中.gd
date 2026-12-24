@@ -21,6 +21,7 @@ var laptop: Node3D
 var screen: Label3D
 var desk_spot: StaticBody3D
 var laptop_spot: StaticBody3D
+var stove_spot: StaticBody3D   # 家里的灶台：菜市场买的菜在这儿做
 var busy := ""             # 「作业」「查分」：玩家坐在桌前
 var question := {}         # 本子上这道题
 var _course := ""
@@ -82,7 +83,30 @@ func setup(owner_life: Control) -> void:
 	screen.position = Vector3(0, 0.135, -0.104)
 	laptop.add_child(screen)
 	laptop_spot = Spot.make(laptop, Vector3(0, 0, 0.05), Vector3(0.4, 0.3, 0.3), "查中考成绩", _sit_score)
+	stove_spot = Spot.make(self, Vector3.ZERO, Vector3(0.75, 0.55, 0.8), "", _cook)
+	stove_spot.words = _stove_words
 	hide()
+
+func _groceries() -> Dictionary: return life.player.life.data.get("pantry", {})
+
+func _stove_words() -> String:
+	if _groceries().is_empty(): return "灶台"
+	if life.years() < 10: return "把买来的菜放到灶台上"
+	var dish: Array = life.player.life.dish()
+	return "做%s  ·  用买来的%s" % [dish[0], "、".join(dish[1])] if dish else "灶台  ·  光有水果，做不成菜"
+
+## 十岁以下够不着锅，菜交给家里人；再大些自己开火
+func _cook() -> void:
+	var food := _groceries()
+	if food.is_empty(): return life.hud.say("家里没什么菜了，去菜市场买点回来做", 3)
+	var body = life.player.life
+	if life.years() < 10:
+		var names := "、".join(food.keys().slice(0, 3))
+		food.clear()
+		body.change(5, 8)
+		return life.hud.say("你踮着脚把%s放到灶台上，家里人说回头就做给你吃" % names, 4)
+	if body.dish().is_empty(): return life.hud.say("光有水果，做不成菜", 3)
+	life.hud.daily.actions.cook_here()
 
 func _mat(c: Color, lit := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -124,6 +148,9 @@ func _attach() -> bool:
 func refresh() -> void:
 	var on: bool = _attach() and s().alive and Story.age(s(), life.now()) >= 6
 	visible = on
+	var hearth: bool = get_parent() != null and s().alive and life.years() >= 3 and get_parent().spots.has("灶台")
+	stove_spot.collision_layer = 2 if hearth else 0
+	if hearth: stove_spot.position = transform.affine_inverse() * (get_parent().spots["灶台"].look + Vector3(0, -0.1, 0))
 	var hw: Array = s().get("hw", []) if on else []
 	if busy != "作业":
 		for i in books.size():

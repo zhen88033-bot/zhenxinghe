@@ -2,8 +2,10 @@ extends RefCounted
 ## 地块、楼体分开建模。地块用于裙楼，楼体轮廓用于塔楼。
 const Data := preload("res://脚本/街区数据.gd")
 const Park := preload("res://脚本/游乐园.gd")
+const Police := preload("res://脚本/派出所.gd")
+const Firehouse := preload("res://脚本/消防站.gd")
 const DEST := {
-	"星河乐园": Vector2(-56,-3), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
+	"星河乐园": Vector2(-56,-3), "星华派出所": Vector2(163,381), "星华消防救援站": Vector2(270,76), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
 	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
 	"望山西路地下通道": Vector2(-160,927), "大昙寺广场": Vector2(-1150,2518),
 	"月下老街": Vector2(-1290,2530), "万汇广场": Vector2(5600,-1629),
@@ -12,6 +14,7 @@ const DEST := {
 	"月城公园": Vector2(-229,1360), "大墨河骑行道": Vector2(362,9874),
 	"苍岚山观景台": Vector2(-2500,-9000)
 }
+const Green := preload("res://脚本/公园.gd")
 const Trees := preload("res://脚本/树木.gd")
 const GLASS := Color("385968")
 const IVORY := Color("e1d9c9")
@@ -42,6 +45,8 @@ func build(parent: City) -> void:
 		_block(1481064460+i,26 if i<5 else (27 if i in [7,8] else 31),[118,106,83,94,36,132,132,36,43,128][i],GLASS if i!=8 else Color("817471"))
 	_crossing()
 	_finish()
+	city.clear_site(city.station.transform,Police.HALF+Vector2(1,1.6))
+	city.station.build()
 	_old_town()
 	_east()
 	_station(false)
@@ -78,6 +83,12 @@ static func place_square(city: City) -> void:
 	city.park = Park.new()
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
+	Police.carve(city.places)
+	city.station = Police.new()
+	city.add_child(city.station)
+	city.firehouse = Firehouse.new()
+	city.firehouse.transform = Firehouse.SITE
+	city.add_child(city.firehouse)
 	city.get_node("地名/星华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
@@ -90,6 +101,8 @@ func _square() -> void:
 	city.clear_site(city.park.transform,Vector2(100,92),[PackedVector2Array(Park.LOT)])
 	city.get_node("星华广场实景").build()
 	city.park.build()
+	city.clear_site(Firehouse.SITE*Transform3D(Basis.IDENTITY,Vector3(1,0,-10)),Vector2(27,30))
+	city.firehouse.build()
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	group = Node3D.new()
@@ -389,57 +402,16 @@ func _station(east: bool) -> void:
 		_sign("%d 站台"%(i+1),0,5,p+4,0.8)
 	_finish()
 
-func _trail(points: Array,w: float,color: Color) -> void:
-	for i in points.size()-1:
-		var a: Vector2 = points[i]
-		var b: Vector2 = points[i+1]
-		var m := (a+b)*0.5
-		var l := a.distance_to(b)*0.5
-		s.at(m.x,0,m.y,-(b-a).angle())
-		s.box(-l-0.5,0.05,-w,l+0.5,0.11,w,Shaper.SLAB,color)
-		s.pop()
-
+## 两座公园的造型和布置都在 公园.gd
 func _park() -> void:
-	_begin("月城公园",0,0)
-	_trail([Vector2(-277,1188),Vector2(-308,1240),Vector2(-230,1360),Vector2(-154,1430),Vector2(-68,1415),Vector2(119,1365),Vector2(78,1190),Vector2(-52,1101),Vector2(-277,1188)],2.8,Color("cfb687"))
-	_trail([Vector2(-154,1430),Vector2(-119,1510),Vector2(-252,1653),Vector2(-279,1710),Vector2(-292,1840),Vector2(-209,1910),Vector2(52,1850),Vector2(99,1710),Vector2(115,1532),Vector2(119,1365)],2.3,Color("c3ac8e"))
-	for p in [Vector2(-230,1360),Vector2(99,1710),Vector2(-292,1840)]:
-		s.at(p.x,0,p.y)
-		for j in 6:
-			s.at(0,0,0,j*PI/3)
-			s.solid_box(-0.18,0,3,0.18,3.8,3.36,Shaper.WOOD,RED)
-			s.pop()
-		s.lathe(Vector3.ZERO,[[0.1,3.5],[4.8,3.5],[4.8,3.9],[2,4.5],[0.1,6]],6,Shaper.TILE,Color("315346"))
-		s.pop()
-	s.at(-119,0,1900)
-	s.solid_box(-0.8,0,-0.8,0.8,13,0.8,Shaper.METAL,IVORY)
-	for i in 16:
-		var a := TAU*i/16
-		var v := Vector3(cos(a)*12,14+sin(a)*12,0)
-		var b := a+TAU/16
-		s.tube(Vector3(0,14,0),v,0.1,0.1,6,Shaper.METAL,IVORY)
-		s.tube(v,Vector3(cos(b)*12,14+sin(b)*12,0),0.2,0.2,6,Shaper.METAL,RED)
-		s.box(v.x-1,v.y-1.7,-1,v.x+1,v.y,1,Shaper.METAL,[RED,GOLD,GLASS,IVORY][i%4])
-	s.pop()
-	_finish()
+	var node := Green.new()
+	node.start(city,"月城公园")
+	node.lake()
 
 func _river() -> void:
-	_begin("大墨河滨河公园",0,0)
-	var bank := [Vector2(-517,10213),Vector2(-13,10017),Vector2(447,9887),Vector2(570,9825),Vector2(833,9753),Vector2(970,9761)]
-	for side in [-1,1]:
-		var path := []
-		for p in bank: path.append(p+Vector2(0,42*side))
-		_trail(path,3.4,Color("af5442"))
-		_trail(path,0.065,IVORY)
-	s.at(358,0,9912,0.275)
-	s.solid_box(-2.7,-0.1,-47,2.7,0.18,47,Shaper.PLANK,Color("987554"))
-	for side in [-1,1]:
-		var x: float = side*2.55
-		s.solid_box(x-0.09,1.1,-47,x+0.09,1.3,47,Shaper.METAL,IVORY)
-		for z in range(-46,47,4):
-			s.box(x-0.08,0,z,x+0.08,1.2,z+0.12,Shaper.METAL,IVORY)
-	s.pop()
-	_finish()
+	var node := Green.new()
+	node.start(city,"大墨河滨河公园")
+	node.river()
 
 # 只换这一片的网格，边缘与原地形对接。顶点、光照法线和碰撞一起更新。
 func _mountain() -> void:

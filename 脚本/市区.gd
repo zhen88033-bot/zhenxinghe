@@ -19,6 +19,8 @@ var travel: Travel
 var lamps: Node3D  # 人身边真的路灯，见 脚本/街灯.gd；手机上不放，全由着色器画
 var _at := Vector2i.MAX
 var park: Node3D   # 广场北面的游乐园，见 游乐园.gd
+var station: Node3D   # 望山路东边的派出所，见 派出所.gd
+var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 
@@ -239,6 +241,7 @@ func _ready() -> void:
 func in_shop(p: Vector3) -> bool:
 	var shops = _details.interiors
 	if not shops.current.is_empty() and shops.inside(shops.current,p): return true
+	if not shops.bazaar.is_empty() and shops.inside(shops.bazaar,p): return true
 	return shops.active.values().any(func(bay): return bay.near and shops.inside(bay,p))
 
 ## 人要是落在楼里（换了规划以后，老存档站的地方可能盖了楼），挪到最近的墙外。p 是市区坐标
@@ -264,6 +267,25 @@ func outside(p: Vector3) -> Vector3:
 					moved = true
 		if not moved: break
 	return p
+
+## 一栋楼边上还有哪些落地的楼，给的是碰撞盒那七个数。home 是楼的正中
+func neighbours(home: Transform3D, size: Vector3) -> Array:
+	var r := []
+	var reach := Vector2(size.x, size.z).length() / 2 + 3.0
+	var k := Vector2i(floori(home.origin.x / CELL), floori(home.origin.z / CELL))
+	var n := ceili((reach + 65.0) / CELL)   # 隔壁那栋最长一百二十来米，正中可能离得远
+	for x in range(k.x - n, k.x + n + 1):
+		for z in range(k.y - n, k.y + n + 1):
+			_sort(Vector2i(floori(x * CELL / chunk), floori(z * CELL / chunk)))
+			_sort(Vector2i(floori((x + 1) * CELL / chunk), floori((z + 1) * CELL / chunk)))
+			for q in _grid.get(Vector2i(x, z), []):
+				var b: PackedFloat32Array = boxes[q[0]]
+				var i: int = q[1]
+				var d := Vector2(b[i] - home.origin.x, b[i + 1] - home.origin.z).length()
+				if b[i + 5] > 0.5 or b[i + 2] <= 0 or d < 0.3 or d > reach + Vector2(b[i + 2], b[i + 3]).length(): continue
+				r.append(b.slice(i, i + 7))
+	r.append_array(estates.posts(Vector2(home.origin.x, home.origin.z), reach + 12))
+	return r
 
 ## 找 p 处那栋楼：[片, 第几个数]，没有就是空数组
 func box_at(p: Vector2) -> Array:
