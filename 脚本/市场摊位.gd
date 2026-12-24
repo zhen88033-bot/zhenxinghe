@@ -42,6 +42,7 @@ var todo := []
 var staffed := false
 var _sold := {}          # 市场 -> [哪天, {摊_格_件: true}]，收摊前走开再回来，卖掉的还是空着
 var _mm := {}
+var _lifted := []        # 被准星抬起来的格子
 
 func setup(c: City,s) -> void:
 	city = c
@@ -81,6 +82,7 @@ func close() -> void:
 	if bag: _refund("")
 	todo.clear()
 	stalls.clear()
+	_lifted.clear()
 	people.clear()
 	staffed = false
 	if is_instance_valid(root):
@@ -180,7 +182,10 @@ func _bin_words(s: Dictionary,bin: Dictionary) -> String:
 	if j!=bin.aim:   # 对着的那件微微抬起来
 		if bin.aim>=0: _put(bin,bin.aim,0)
 		bin.aim = j
-		if j>=0: _put(bin,j,0.028)
+		if j>=0:
+			_put(bin,j,0.028)
+			if not bin.get("up",false): _lifted.append(bin)
+			bin.up = true
 	bin.seen = Time.get_ticks_msec()
 	var g: Array = bin.good
 	if not staffed or s.clerk.is_empty(): return "%s · 摊主还没过来" % g[0]
@@ -277,6 +282,7 @@ func _scale_use(s: Dictionary) -> void:
 
 func _weigh(dt: float) -> void:
 	for s in stalls:
+		if not s.get("lit",false) and not bag: continue   # 没人用的秤一直是零
 		var words := "0.0 斤"
 		if mine(s) and bag.on:
 			var was: float = bag.read
@@ -289,6 +295,7 @@ func _weigh(dt: float) -> void:
 					folk._ring(1500,0.12,s.node.to_global(Bazaar.SCALE),0.3)
 					say("%s：%s，一共 %d 块，零头给你抹了。" % [s.clerk.name,_heft(weight()),total()])
 		if s.screen.text!=words: s.screen.text = words
+		s.lit = words!="0.0 斤"
 
 static func _heft(liang: int) -> String:
 	if liang<10: return "%d 两" % liang
@@ -309,6 +316,17 @@ func _hire(s: Dictionary) -> void:
 func _shade(person: Node3D,on: bool) -> void:
 	for mi in person.find_children("*","GeometryInstance3D",true,false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## 这一拍要不要重摆手脚：眼前的每拍摆，远的隔几拍（骨架本来也是隔着跟的），画面外的更少。走动照样每拍算
+func _moves(q: Dictionary) -> bool:
+	var tick := Engine.get_physics_frames()
+	if tick<q.get("due",0): return false
+	var p: Person = q.node
+	var far := p.global_position.distance_to(player.global_position)
+	var gap := 1 if far<6 else 2 if far<12 else 4
+	if far>=6 and not p.suit._seen.is_on_screen(): gap = 10
+	q.due = tick+gap-posmod(tick+p.get_instance_id(),gap)   # 各人错开，别挤在同一拍
+	return true
 
 func _clerk_words(s: Dictionary) -> String:
 	if mine(s):
@@ -465,9 +483,10 @@ func _shop(g: Dictionary,dt: float) -> void:
 		var s: Dictionary = next.shop
 		var face: Vector3 = s.at*Vector3(s.at.affine_inverse()*p.position*Vector3(1,0,0)+Vector3(0,0,-0.4))
 		g.yaw = lerp_angle(g.yaw,folk._yaw(p.position,face),1-exp(-dt*7))
-		p.pose(g.yaw,-0.3,0,false,false)
 		var beat := fmod(g.t,3.4)
-		if beat<2.2: p.reach(1,Vector3(0.27,0.75,-0.1).lerp(Vector3(0.12,1.05,-0.55),sin(beat/2.2*PI)))
+		var move := _moves(g)
+		if move: p.pose(g.yaw,-0.3,0,false,false)
+		if move and beat<2.2: p.reach(1,Vector3(0.27,0.75,-0.1).lerp(Vector3(0.12,1.05,-0.55),sin(beat/2.2*PI)))
 		if g.t>=next.time:
 			g.t = 0.0
 			g.tote.show()
@@ -482,13 +501,13 @@ func _shop(g: Dictionary,dt: float) -> void:
 	var ahead := func(q: Vector3) -> bool: return (q-p.position).length()<0.85 and (q-p.position).dot(dir)>0.2
 	if g.wait<2.5 and (ahead.call(you) or people.any(func(o): return not is_same(o,g) and ahead.call(o.node.position))):
 		g.wait += dt
-		p.pose(g.yaw,0,0,false,false)
+		if _moves(g): p.pose(g.yaw,0,0,false,false)
 		return
 	g.wait = maxf(0,g.wait-dt*0.7)
 	if gap.length()>0.05: g.yaw = lerp_angle(g.yaw,atan2(-dir.x,-dir.z),1-exp(-dt*8))
 	p.position = p.position.move_toward(to,PACE*dt)
 	g.phase += PACE*dt*3.85
-	p.pose(g.yaw,0,g.phase,false,false,false,false,false,Vector3(0,0,-PACE))
+	if _moves(g): p.pose(g.yaw,0,g.phase,false,false,false,false,false,Vector3(0,0,-PACE))
 	if p.position.distance_to(to)<0.03: g.path.pop_front()
 
 # ───────── 每一拍 ─────────
@@ -518,11 +537,12 @@ func _physics_process(dt: float) -> void:
 		for s in stalls: if s.clerk: _mind(s,dt)
 		for g in people: _shop(g,dt)
 	var now := Time.get_ticks_msec()
-	for s in stalls:
-		for bin in s.bins:
-			if bin.aim>=0 and now-bin.get("seen",0)>180:   # 视线移开了，放平
-				_put(bin,bin.aim,0)
-				bin.aim = -1
+	for bin in _lifted.duplicate():
+		if now-bin.seen<=180: continue
+		if bin.aim>=0: _put(bin,bin.aim,0)   # 视线移开了，放平
+		bin.aim = -1
+		bin.up = false
+		_lifted.erase(bin)
 	_weigh(dt)
 	if bag:
 		_hold()
@@ -534,6 +554,10 @@ func _mind(s: Dictionary,dt: float) -> void:
 	var p: Person = c.node
 	c.phase += dt
 	s.busy = maxf(0,s.busy-dt)
+	c.lag = c.get("lag",0.0)+dt
+	if not _moves(c): return
+	dt = c.lag
+	c.lag = 0.0
 	var you: Vector3 = s.node.to_local(player.global_position)
 	var look := PI
 	if you.length()<3.6 and you.z>0: look = folk._yaw(p.position,you)
