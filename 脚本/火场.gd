@@ -271,12 +271,14 @@ func _轿车() -> void:
 	_shown.append(mi)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
-	var cs := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(model.wide*2,1.35,model.half*2)
-	cs.shape = box
-	cs.position.y = 0.75
-	body.add_child(cs)
+	# 照车形分两块：车身到引擎盖那么高，中间一截车厢。整个做成一个高盒子，引擎盖上的火就埋在里头，水浇不着
+	for q in [[0.05,0.88,-model.half,model.half],[0.88,1.42,-0.7,1.4]]:
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(model.wide*2,q[1]-q[0],q[3]-q[2])
+		cs.shape = box
+		cs.position = Vector3(0,(q[0]+q[1])/2,(q[2]+q[3])/2)
+		body.add_child(cs)
 	add_child(body)
 
 func _小吃摊() -> void:
