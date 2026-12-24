@@ -12,6 +12,10 @@ boot_splash/show_image=false
 config/icon="res://资源/图标.png"
 config/windows_native_icon="res://资源/图标.ico"
 
+[autoload]
+
+BackgroundMusic="*res://脚本/背景音乐.gd"
+
 [display]
 
 window/size/viewport_width=1600

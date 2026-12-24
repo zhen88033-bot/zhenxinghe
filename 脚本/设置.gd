@@ -80,6 +80,7 @@ const PAGES := {
 	"声音": {
 		"mute": ["静音    M", false],
 		"master": ["主音量", 100, 0, 100, 1, "%"],
+		"music": ["背景音乐", 35, 0, 100, 1, "%"],
 		"background_mute": ["切到后台时静音", false],
 		"weather_sound": ["风沙与雨声", 100, 0, 100, 1, "%"],
 		"thunder": ["雷声", 100, 0, 100, 1, "%"],
@@ -407,6 +408,7 @@ func _apply_mute() -> void:
 func _apply_sound() -> void:
 	_apply_mute()
 	AudioServer.set_bus_volume_db(0, _gain(v.master))
+	BackgroundMusic.set_level(v.music)
 	if not day: return
 	_wind.volume_db = _wind_db + _gain(v.wind)
 	player.steps.volume_db = _step_db + _gain(v.steps)
