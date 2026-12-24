@@ -212,6 +212,22 @@ func run() -> void:
 	street.stun = 0
 	aim(street,-13,0)
 	car.release()
+	# 模拟车流索引隔三步才重建，自驾车期间跨格再返回。
+	var origin := car.global_position
+	var parked_at := origin+travel.origin()
+	flow._index()
+	flow._hulls(parked_at)
+	var proxy = null
+	for h in flow._around(parked_at):
+		if h in flow.hulls and h.position.is_equal_approx(parked_at): proxy = h
+	check(proxy!=null,"找到停放车辆的替身")
+	if proxy:
+		car.global_position += Vector3.RIGHT*80
+		flow._hulls(parked_at)
+		check(not flow._around(parked_at).has(proxy) and flow._around(parked_at+Vector3.RIGHT*80).count(proxy)==1,"跨格后旧位置不留替身")
+		car.global_position = origin
+		flow._hulls(parked_at)
+		check(flow._around(parked_at).count(proxy)==1,"回到原格只查到一次")
 	var worst := INF
 	p.global_position = to_world(street.position)+Vector3(0,30,0)
 	flow.last = Vector2(travel.where().x,travel.where().z)
