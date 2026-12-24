@@ -85,6 +85,31 @@ func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: fl
 	var z := v.dot(-d.orthogonal())-edge
 	if z>near and z<11 and x>-half and x<length+half: r.append(Vector2(x-half,x+half))
 
+# 提前约一秒准备门卫衣帽。每个任务只写自己的数组，场景节点仍由主线程创建。
+var _uniforms := {}
+const PREPARE := 290.0
+
+func _prepare_guard(p: Dictionary) -> void:
+	if not p.has("gyaw") or p.has("quiet") or p.k in ["商场","菜市场","卫生站","幼儿园","小学","中学"]: return
+	if _uniforms.has(p.n) or _uniforms.size()>=16: return
+	var id := absi(hash(p.n))
+	var look := preload("res://脚本/父母造型.gd").look(0,"保安队长",1,id%4,48,id)
+	var result := []
+	var task := WorkerThreadPool.add_task(func(): result.append(Actor.tailor_data(look)),false,"门卫衣帽")
+	_uniforms[p.n] = [task,result,at(p)]
+
+func _collect(title: String) -> Dictionary:
+	var job: Array = _uniforms[title]
+	WorkerThreadPool.wait_for_task_completion(job[0])
+	_uniforms.erase(title)
+	return job[1][0]
+
+func _exit_tree() -> void:
+	_finish_guards()
+
+func _finish_guards() -> void:
+	for title in _uniforms.keys(): _collect(title)
+
 func follow(p: Vector3) -> void:
 	var here := Vector2(p.x,p.z)
 	for node in _live.values():
@@ -113,17 +138,23 @@ func follow(p: Vector3) -> void:
 		_bars = _bars.filter(func(q: Array) -> bool: return not node.is_ancestor_of(q[0]))
 		node.queue_free()
 		_live.erase(i)
+	for title in _uniforms.keys():
+		var job: Array = _uniforms[title]
+		if job[2].distance_to(here)>PREPARE+30 and WorkerThreadPool.is_task_completed(job[0]): _collect(title)
 	var k := Vector2i((here/TILE).floor())
 	var want := []
 	for x in range(-2,3):
 		for z in range(-2,3):
 			for i in _tiles.get(k+Vector2i(x,z),[]):
 				var d := at(city.places[i]).distance_to(here)
-				if d<NEAR and not _live.has(i): want.append([d,i])
+				if _live.has(i): continue
+				if d<NEAR: want.append([d,i])
+				elif d<PREPARE: _prepare_guard(city.places[i])
 	want.sort()
 	for q in want: _queue.append(q[1])  # 一帧搭一处，由近到远
 
 func clear() -> void:
+	_finish_guards()
 	for n in _live.values(): n.queue_free()
 	_live.clear()
 	_bars.clear()
@@ -225,6 +256,7 @@ func _gate(root: Node3D, p: Dictionary) -> void:
 	guard.gear = false
 	guard.coat = Color("27364e")
 	guard.grown("保安队长",false,hash(p.n),48,false)
+	if _uniforms.has(p.n): guard.prepared = _collect(p.n)
 	guard.position = Vector3(half-2.5,0.08,-3.4)
 	guard.rotation.y = PI
 	gate.add_child(guard)
