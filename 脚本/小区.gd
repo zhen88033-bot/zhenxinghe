@@ -26,10 +26,13 @@ var _bars := []         # [杆子, 大门]
 var _meshes := {}
 var _last := Vector2.INF
 var _queue := []
+const Bazaar := preload("res://脚本/菜市场.gd")
+var markets := {}       # 楼的正中 -> 占着它几间门脸的菜市场，见 菜市场.gd 的 settle()
 
 func setup(parent: City) -> void:
 	city = parent
 	name = "小区"
+	markets = Bazaar.settle(city)
 	for i in city.places.size():
 		var p: Dictionary = city.places[i]
 		var k := Vector2i((at(p)/TILE).floor())
@@ -87,6 +90,7 @@ func _opening(r: Array[Vector2], v: Vector2, d: Vector2, length: float, edge: fl
 func follow(p: Vector3) -> void:
 	var here := Vector2(p.x,p.z)
 	for node in _live.values():
+		if node.has_meta("shutter"): _roll(node,p)
 		if not node.has_meta("rotor"): continue
 		var rotor: Node3D = node.get_meta("rotor")
 		var q: Vector3 = rotor.get_parent().transform.affine_inverse()*p-rotor.position
@@ -135,6 +139,7 @@ func _build(p: Dictionary) -> Node3D:
 	if p.has("quiet"): return root  # 早就盖好的，别处有模型
 	if p.k!="商场" and p.has("park"): _cars(root,p)
 	if p.k in ["商场"]: _mall(root,p)
+	elif p.k=="菜市场" and p.has("wide"): _market(root,p)
 	elif p.k in ["菜市场","卫生站"]: _board(root,p)
 	elif p.has("gyaw"): _gate(root,p)
 	if p.has("bx"): _back_gate(root,p)
@@ -692,6 +697,31 @@ func _ambulance(s: Shaper) -> void:
 	s.box(-0.26,0.42,2.75,0.26,0.56,2.76,Shaper.PLAIN,Color("2d5ca8"))
 	s.col(-1,0,-2.85,1,2.45,2.75)
 
+## 菜市场的门脸。里头由 沿街内景.gd 在人走近时搭
+func _market(root: Node3D, p: Dictionary) -> void:
+	var o := Node3D.new()
+	o.position = Vector3(p.gx,0,p.gz)
+	o.rotation.y = p.gyaw
+	root.add_child(o)
+	var size := "%.2f×%d×%.1f" % [p.unit,p.span,p.fh]
+	_model(o,"市场门脸"+size,Bazaar.portal.bind(p),Vector3.ZERO)
+	_label(o,p.n,Vector3(0,p.fh*0.67+0.10+p.fh*0.155,0.32),minf(0.72,p.wide*0.8/p.n.length()),Color("fff3cf"))
+	var door := _model(o,"市场卷帘"+size,Bazaar.shutter.bind(p),Vector3.ZERO)
+	_label(door,"营业时间 6:00—19:30",Vector3(0,1.45,0.06),0.15,Color("2c4a40"))
+	root.set_meta("shutter",[door,p])
+	_roll(root,Vector3(p.gx,0,p.gz)+Vector3.UP*50)
+
+## 到点落闸，场里还有你就先不落
+func _roll(root: Node3D, at_: Vector3) -> void:
+	var q: Array = root.get_meta("shutter")
+	var door: Node3D = q[0]
+	var inner = city._details.interiors
+	var shut: bool = not Bazaar.is_open(inner.hour) and not (inner.bazaar.get("place",{}).get("core")==q[1].core and inner.inside(inner.bazaar,at_))
+	if door.visible==shut and door.has_meta("set"): return
+	door.set_meta("set",true)
+	door.visible = shut
+	for body in door.find_children("*","StaticBody3D",true,false): body.collision_layer = 1 if shut else 0
+
 func _board(root: Node3D, p: Dictionary) -> void:
 	var o := Node3D.new()
 	o.position = Vector3(p.gx,0,p.gz)
@@ -699,9 +729,5 @@ func _board(root: Node3D, p: Dictionary) -> void:
 	root.add_child(o)
 	var market: bool = p.k=="菜市场"
 	_model(o,p.k+"牌",func(s: Shaper) -> void:
-		s.box(-5,2.7,0.32,5,3.75,0.62,Shaper.PAINT,GREEN if market else Color("2d6ea8"))
-		if not market: return
-		for side: float in [-1.0,1.0]:  # 门口的菜摊、果摊
-			s.solid_box(side*3.4-1.1,0,1.2,side*3.4+1.1,0.75,2.1,Shaper.WOOD,Shaper.C.wood_light)
-			for i in 24: s.ell(Vector3(side*3.4-0.9+(i%8)*0.26,0.84,1.35+(i/8)*0.27),Vector3.ONE*0.12,7,5,Shaper.PLAIN,[Color("c8362b"),Color("e8932c"),Color("4f8a3c")][(i/8+(1 if side>0 else 0))%3]),Vector3.ZERO)
+		s.box(-5,2.7,0.32,5,3.75,0.62,Shaper.PAINT,GREEN if market else Color("2d6ea8")),Vector3.ZERO)
 	_label(o,p.n,Vector3(0,3.22,0.66),minf(0.75,8.6/p.n.length()),Color.WHITE)

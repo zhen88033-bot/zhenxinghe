@@ -239,6 +239,7 @@ func _ready() -> void:
 func in_shop(p: Vector3) -> bool:
 	var shops = _details.interiors
 	if not shops.current.is_empty() and shops.inside(shops.current,p): return true
+	if not shops.bazaar.is_empty() and shops.inside(shops.bazaar,p): return true
 	return shops.active.values().any(func(bay): return bay.near and shops.inside(bay,p))
 
 ## 人要是落在楼里（换了规划以后，老存档站的地方可能盖了楼），挪到最近的墙外。p 是市区坐标

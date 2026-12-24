@@ -166,6 +166,8 @@ func prompt(spot: Spot) -> String:
 	match spot.kind:
 		"灶台":
 			if d.needs[1] >= 100 and d.needs[2] >= 100: return "灶台  ·  吃饱喝足了"
+			var dish := life.dish()
+			if dish: return "做%s  ·  用买来的%s" % [dish[0],"、".join(dish[1])]
 			return "做饭喝茶  ·  饱腹 +65  水分 +60"
 		"外卖柜":
 			if d.city.route: return "外卖柜  ·  出车中不能接单"
@@ -190,8 +192,7 @@ func use(spot: Spot) -> void:
 		return
 	match spot.kind:
 		"灶台":
-			if d.needs[1] >= 100 and d.needs[2] >= 100: p.notice.emit("吃饱喝足了，过会儿再做饭")
-			else: showtime.start("做饭",_cook)
+			cook_here()
 		"外卖柜":
 			if d.city.route: p.notice.emit("正在出车，请先在手机结束本趟")
 			elif d.job == spot.title: showtime.start("交付",_deliver.bind(spot.title))
@@ -220,6 +221,13 @@ func use(spot: Spot) -> void:
 					d.city.fish = 0
 					_ledger("夜市卖鱼    +¥%d" % (FISH_PRICE*n))
 					p.notice.emit("卖出 %d 尾鱼，收入 ¥%d" % [n,FISH_PRICE*n])
+
+## 站在灶台前开火。人生模式家里的灶台也走这里
+func cook_here() -> void:
+	if not _free(): return
+	var n: Array = life.data.needs
+	if n[1] >= 100 and n[2] >= 100: world.player.notice.emit("吃饱喝足了，过会儿再做饭")
+	else: showtime.start("做饭",_cook)
 
 ## 快捷键：1 吃便当，2 喝水。
 func quick(slot: int) -> void:
@@ -260,7 +268,19 @@ func _cook() -> String:
 	life.change(1,65)
 	life.change(2,60)
 	world.day_night.advance_time(.5)
-	return "热饭和茶水都备好了"
+	var dish := life.dish()
+	if dish.is_empty(): return "热饭和茶水都备好了"
+	# 菜市场买的菜：越新鲜越香，吃了心里舒坦，身子也好
+	var fresh := life.take(dish[1])
+	life.change(5,8+10*fresh)
+	life.change(0,1+3*fresh)
+	var words := "%s出锅了，%s" % [dish[0],"新鲜就是香" if fresh > .7 else "家常味道" if fresh > .4 else "菜有点蔫，凑合吃"]
+	for k in Life.FRUIT:
+		if not life.data.pantry.has(k): continue
+		life.take([k])
+		life.change(5,4)
+		return words+"　饭后还切了一盘%s" % k
+	return words
 
 func _snack(price: int, what: String, need: int, amount: float) -> String:
 	if life.data.cash < price: return "现金不足"

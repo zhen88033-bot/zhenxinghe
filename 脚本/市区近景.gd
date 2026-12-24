@@ -44,6 +44,7 @@ var _box: Mesh        # 远处用的方块
 var _bodies := {}     # 片 -> 现在是不是有体块的楼
 var _casters := {}    # 挂着零件的节点 -> 会投影子的那些零件
 var _cutting: Array[MultiMeshInstance3D] = []  # 走近了等着拆成小块的片，一次拆一片
+const Bazaar := preload("res://脚本/菜市场.gd")
 const Folk := preload("res://脚本/户籍.gd")
 var opened := {}      # 换成能进去的楼：楼的位置 -> {entries, hidden, col, mine}，门窗零件照旧由这里挂
 
@@ -469,6 +470,9 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 	if kind==0 and t.origin.y<1 and Folk.home_kind(size): doors = Folk.units(size,data.b)
 	var hall := []
 	if kind==2 and t.origin.y<1 and root and _crowned(spot): hall = Folk.lobby(size)
+	var stall := {}   # 被菜市场占去的几间：不挂铺面和店招，由 小区.gd 的 _market() 搭门脸
+	if kind==2 and t.origin.y<1 and root and hall.is_empty() and root.get_parent() is City:
+		stall = (root.get_parent() as City).estates.markets.get(Bazaar.key(spot),{})
 	var modern := kind==0 and size.y>25 and seed_id%3!=0   # 高层三分之二是细框、飘窗、空调机位，其余照旧是欧式窗套
 	var turn := floori(data.b*7)
 	for side in 4:
@@ -511,8 +515,16 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 		if kind==2:
 			for i in cols:
 				if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
+				if side==2 and stall and i>=stall.first and i<stall.first+stall.span: continue
 				_fit(groups,face,("开铺%d" if side==2 and root and root.has_meta("source") and t.origin.y<1 else "铺面%d")%(floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS),Vector3((i+0.5)*w-width/2,0,0),w,fh)
-			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7),hall)
+			if side==2 and root and t.origin.y<1: _names(groups,root,face,cols,w,fh,seed_id,floori(data.b*7),hall if hall else ([stall.first,stall.span] if stall else []))
+			if side==2 and stall and root.has_meta("source"):
+				if not root.has_meta("markets"): root.set_meta("markets",[])
+				var item: Array = root.get_meta("source")
+				var base := Transform3D(face.basis,face.origin+root.position)
+				root.get_meta("markets").append({key=base.origin+Vector3.UP,cell=root,item=item,center=item[1].origin,base=base,
+					face=base.translated_local(Vector3((stall.first+stall.span/2.0)*w-width/2,0,0)),i=stall.first,from=stall.first*w,w=stall.span*w,fh=fh,
+					deep=Bazaar.DEEP,lid=3.2,depth=Bazaar.DEEP,seed_id=seed_id,place=stall,near=true,title=stall.n,layout=-1})
 			if side==2 and hall:
 				if not meshes.has("大堂"): meshes["大堂"] = preload("res://脚本/写字楼.gd").portal()
 				if real.is_empty(): _part(groups,face,"大堂",Vector3.ZERO,Vector3(hall[1]*w/10.0,1,1))

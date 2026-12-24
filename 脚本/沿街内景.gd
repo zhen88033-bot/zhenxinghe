@@ -1,5 +1,6 @@
 extends RefCounted
 ## 只保存近景格中已有店名的开间。所有位置都是市区局部坐标。
+const Tiles := preload("res://脚本/分块.gd")
 const Furnishing := preload("res://脚本/沿街陈设.gd")
 var mall := preload("res://脚本/商场内景.gd").new()
 var current := {}
@@ -11,6 +12,9 @@ func malls(city: City) -> Array:
 	return _malls
 
 var art := Furnishing.new()
+var market := preload("res://脚本/菜市场.gd").new()
+var bazaar := {}   # 搭好了的那处菜市场
+var sellers: Node3D   # 菜市场里的摊主、顾客和买卖，见 市场摊位.gd
 var folk: Node3D   # 店里的人和事，见 沿街店面.gd。跟着市区走
 var active := {}
 var shells := {}
@@ -28,6 +32,7 @@ var selected := {}
 
 func warm() -> void:
 	mall.warm()
+	market.warm()
 	art.warm()
 
 static func layout(title: String) -> int:
@@ -50,10 +55,14 @@ func staff(city: City) -> void:
 	folk.setup(city,self)
 	city.add_child(folk)
 	folk.warm()
+	sellers = preload("res://脚本/市场摊位.gd").new()
+	sellers.setup(city,self)
+	city.add_child(sellers)
 
 func clear() -> void:
 	if is_instance_valid(folk): folk.drop_all()
 	close_mall()
+	close_market()
 	for b in active.values(): release(b)
 	last = Vector3.INF
 	pending.clear()
@@ -72,7 +81,7 @@ func release(b: Dictionary) -> void:
 	if shell.bays.is_empty():
 		# 楼上的写字楼开着时，裙楼由它自己画，见 写字楼.gd 的 shopfront()
 		if is_instance_valid(shell.host): shell.host.shopfront(false,false)
-		else: shell.source.set_instance_transform(shell.id,shell.original)
+		else: Tiles.put(shell.source,shell.id,shell.original)
 		if is_instance_valid(shell.cs): shell.cs.disabled = false
 		shell.node.hide()
 		shell.node.queue_free()
@@ -116,7 +125,7 @@ func replace_shell(city: City,b: Dictionary) -> Dictionary:
 		if host and host.info.at.distance_to(Vector2(b.center.x,b.center.z))>0.3: host = null
 		shell = {host=host,source=source,id=id,original=b.item[5],node=node,cs=cs,bays={},body=null,base=city._details._mass()}
 		shells[b.center] = shell
-		source.set_instance_transform(id,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
+		Tiles.put(source,id,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
 	return shell
 
 func open(city: City,b: Dictionary,near: bool) -> void:
@@ -171,7 +180,7 @@ func rebuild(shell: Dictionary) -> void:
 	var body := StaticBody3D.new()
 	body.transform = b.base
 	var cut := false
-	var rooms := ids.map(func(i): return [i*shell.bays[i].w-size.x/2,shell.bays[i]])
+	var rooms := ids.map(func(i): return [shell.bays[i].get("from",i*shell.bays[i].w)-size.x/2,shell.bays[i]])
 	# 写字楼的大堂也占着正中一截，那里空着，屋里由 写字楼.gd 搭
 	if shell.host: rooms.append([-shell.host.wide/2,{w=shell.host.wide,near=false,hall=true}])
 	rooms.sort_custom(func(a,c): return a[0]<c[0])
@@ -188,8 +197,10 @@ func rebuild(shell: Dictionary) -> void:
 		cut = true
 		if start-solid>0.01: art.block(body,(solid+start)/2,0,-size.z/2,start-solid,size.y,size.z)
 		solid = start+bay.w
-		art.block(body,start+bay.w/2,0,-(8+size.z)/2,bay.w,size.y,size.z-8)
-		art.block(body,start+bay.w/2,bay.fh*0.68,-4,bay.w,size.y-bay.fh*0.68,8)
+		var deep: float = bay.get("deep",8.0)   # 菜市场比小店深、比小店高
+		var lid: float = bay.get("lid",bay.fh*0.68)
+		art.block(body,start+bay.w/2,0,-(deep+size.z)/2,bay.w,size.y,size.z-deep)
+		art.block(body,start+bay.w/2,lid,-deep/2,bay.w,size.y-lid,deep)
 	rects.append(Rect2(left,0,0.5-left,top))
 	shell.node.multimesh.mesh = facade(shell.base,rects)
 	if shell.body:
@@ -222,6 +233,7 @@ func update(city: City,p: Vector3) -> void:
 		stamp = tick+revision*200000
 		choose(city,p,look)
 		select_mall(city,p)
+		select_market(city,p)
 	# 近档先退下来，保证队列排空前也不超过上限。同一帧换成中档，不让着色器画的旧橱窗露一下脸。
 	for b in pending.duplicate():
 		if active.has(b.key) and active[b.key].near and not selected[b.key]:
@@ -279,6 +291,40 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 	for b in active.values():
 		if not selected.has(b.key) or not is_instance_valid(b.cell) or b.cell.is_queued_for_deletion(): release(b)
 
+
+func close_market() -> void:
+	if bazaar.is_empty(): return
+	if is_instance_valid(sellers): sellers.close()
+	release(bazaar)
+	bazaar = {}
+
+## 最近的一处菜市场：六十米内搭好，走出八十米收掉。收了摊就不再搭，人还在里头的等人出来
+func select_market(city: City,p: Vector3) -> void:
+	var trading: bool = market.is_open(hour)
+	if not bazaar.is_empty():
+		if inside(bazaar,p) and not in_front(bazaar,p): return
+		if bazaar.face.origin.distance_to(p)<80 and trading: return
+		close_market()
+	if fast or p.y>11: return
+	var best := 60.0
+	for cell in city._details.live.values():
+		if not cell or not cell.has_meta("markets"): continue
+		for b in cell.get_meta("markets"):
+			var d: float = b.face.origin.distance_to(p)
+			var within: bool = inside(b,p) and not in_front(b,p)
+			if not within and (d>=best or not trading): continue
+			best = -1.0 if within else d
+			bazaar = b
+	if bazaar.is_empty(): return
+	var shell := replace_shell(city,bazaar)
+	bazaar.root = Node3D.new()
+	bazaar.root.name = bazaar.title
+	bazaar.root.transform = bazaar.face
+	city.add_child(bazaar.root)
+	market.build(bazaar)
+	shell.bays[bazaar.i] = bazaar
+	dirty[bazaar.center] = shell
+	if is_instance_valid(sellers): sellers.open(bazaar)
 
 func close_mall() -> void:
 	if current.is_empty(): return
