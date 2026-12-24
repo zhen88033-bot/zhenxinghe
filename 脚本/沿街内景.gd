@@ -275,6 +275,11 @@ func update(city: City,p: Vector3) -> void:
 	peak = maxi(peak,Time.get_ticks_usec()-t)
 
 func choose(city: City,p: Vector3,look: Vector3) -> void:
+	# 行车时只会保留已经进入的店。离开最后一家后不用逐帧遍历整条街的橱窗。
+	if fast and active.is_empty():
+		selected.clear()
+		pending.clear()
+		return
 	var list := []
 	# 前后两排店的进深叠着一截，人已经在哪家里就认哪家，走到店深处不会被当成进了后头那家
 	var home := active.values().any(func(b: Dictionary) -> bool: return b.near and inside(b,p))

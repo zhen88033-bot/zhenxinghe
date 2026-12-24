@@ -35,12 +35,17 @@ func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 func _tick() -> void:
 	for h: Dictionary in heads:
 		var state: Array = cross.walk_light(h.j,h.arm) if h.walk else cross.light(h.j,h.arm.group,h.left)
-		var word := "走" if h.walk and state[0]==0 else "站" if h.walk else "左" if h.left else "圆"
-		h.on.mesh = models.lit(word,COLORS[state[0]])
-		h.on.position = Vector3(0,2.3 if state[0]==0 else 2.7,-0.142) if h.walk else Vector3(h.x+[-0.5,0.0,0.5][state[0]],Models.HEAD_Y,-0.126)
+		if h.get("phase",-1)!=state[0]:
+			h.phase = state[0]
+			var word := "走" if h.walk and state[0]==0 else "站" if h.walk else "左" if h.left else "圆"
+			h.on.mesh = models.lit(word,COLORS[state[0]])
+			h.on.position = Vector3(0,2.3 if state[0]==0 else 2.7,-0.142) if h.walk else Vector3(h.x+[-0.5,0.0,0.5][state[0]],Models.HEAD_Y,-0.126)
+			if h.timer: h.timer.modulate = COLORS[state[0]]
 		if h.timer:
-			h.timer.modulate = COLORS[state[0]]
-			h.timer.text = "%02d" % ceili(state[1])
+			var seconds := ceili(state[1])
+			if h.get("seconds",-1)!=seconds:
+				h.seconds = seconds
+				h.timer.text = "%02d" % seconds
 
 func update(center: Vector2, dt: float) -> void:
 	if not flow.world.in_city or flow.world.player.global_position.y > 110:
