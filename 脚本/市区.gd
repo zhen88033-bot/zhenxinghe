@@ -19,6 +19,7 @@ var travel: Travel
 var lamps: Node3D  # 人身边真的路灯，见 脚本/街灯.gd；手机上不放，全由着色器画
 var _at := Vector2i.MAX
 var park: Node3D   # 广场北面的游乐园，见 游乐园.gd
+var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 

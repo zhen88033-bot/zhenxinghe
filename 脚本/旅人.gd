@@ -125,22 +125,33 @@ func _ready() -> void:
 
 ## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
 var _appearance := []
+var _mine := [{},0.0]
+var duty := ""   ## 上班时换上哪行的行头，空的就穿自己的
+
+func uniform(job: String) -> void:
+	duty = job
+	player_look(_mine[0],_mine[1])
+
 func player_look(story: Dictionary, age: float) -> void:
-	var grown_up := age >= 18 and not story.is_empty()
+	_mine = [story,age]
+	var grown_up := duty != "" or age >= 18 and not story.is_empty()
 	var woman: bool = story.get("sex","男") == "女"
-	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,story.get("job","") if grown_up else "",int(age/10) if grown_up else 0]
+	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0]
 	if key == _appearance: return
 	_appearance = key
 	suit.free()
 	suit = Modern.new()
+	if hair_and_hat:
+		hair_and_hat.queue_free()
+		hair_and_hat = null
 	look = {}
 	male = not woman
 	shoulder = .190 if woman else .216
-	kit.visible = story.is_empty()
+	kit.visible = story.is_empty() and duty == ""
 	tail.visible = kit.visible
 	head.get_node("毛线帽").visible = kit.visible
 	if grown_up:
-		grown(story.job,woman,story.seed,int(age),false)
+		grown(duty if duty else story.job,woman,story.get("seed",0),int(age) if age >= 18 else 26,false)
 		if look.legs == "裙" and not skirts:
 			skirts.append(_part(body,null))
 			for leg in legs: skirts.append(_part(leg,null))
