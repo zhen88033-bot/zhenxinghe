@@ -361,7 +361,7 @@ func _floor(v: bool) -> void:
 ## p（当前原点下的坐标）在不在城里哪间屋子里
 func indoors(p: Vector3) -> bool:
 	if not in_city: return false
-	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or city.tenants.indoors(city.to_local(p))
+	return house != null and house.indoors(p) or birth_home != null and birth_home.indoors(p) or city.tenants.indoors(city.to_local(p)) or city.station != null and city.station.indoors(city.to_local(p))
 
 func _surround(now: bool) -> void:
 	var p := _flat(where())

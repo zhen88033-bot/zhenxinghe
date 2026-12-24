@@ -2,8 +2,9 @@ extends RefCounted
 ## 地块、楼体分开建模。地块用于裙楼，楼体轮廓用于塔楼。
 const Data := preload("res://脚本/街区数据.gd")
 const Park := preload("res://脚本/游乐园.gd")
+const Police := preload("res://脚本/派出所.gd")
 const DEST := {
-	"星河乐园": Vector2(-56,-3), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
+	"星华派出所": Vector2(163,381), "星河乐园": Vector2(-56,-3), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
 	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
 	"望山西路地下通道": Vector2(-160,927), "大昙寺广场": Vector2(-1150,2518),
 	"月下老街": Vector2(-1290,2530), "万汇广场": Vector2(5600,-1629),
@@ -42,6 +43,8 @@ func build(parent: City) -> void:
 		_block(1481064460+i,26 if i<5 else (27 if i in [7,8] else 31),[118,106,83,94,36,132,132,36,43,128][i],GLASS if i!=8 else Color("817471"))
 	_crossing()
 	_finish()
+	city.clear_site(city.station.transform,Police.HALF+Vector2(1,1.6))
+	city.station.build()
 	_old_town()
 	_east()
 	_station(false)
@@ -78,6 +81,9 @@ static func place_square(city: City) -> void:
 	city.park = Park.new()
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
+	Police.carve(city.places)
+	city.station = Police.new()
+	city.add_child(city.station)
 	city.get_node("地名/星华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
