@@ -71,7 +71,9 @@ func aim(q: Node3D,from: Vector3) -> bool:
 
 func aisle(s: Dictionary,q: Node3D) -> Vector3:
 	var p: Vector3 = s.root.to_local(q.global_position)
-	return s.root.to_global(Vector3(0,0.13,clampf(p.z,-6.0,-1.2)))
+	var x := lane(s.b,signf(p.x) if absf(p.x)>0.05 else 1.0)
+	if absf(p.z+6.95)<0.9: x = 0.0   # 柜台，站在正前头
+	return s.root.to_global(Vector3(x,0.13,clampf(p.z,-6.0,-1.2)))
 
 func visit(kind: int) -> void:
 	for v in 2:
@@ -83,7 +85,9 @@ func visit(kind: int) -> void:
 		# 每样东西都要在过道上够得着
 		for q in spots(s):
 			if q.prompt()=="" or not is_instance_valid(q): continue
-			check(await aim(q,aisle(s,q)),"够不着 "+tag+" "+q.prompt())
+			var ok := await aim(q,aisle(s,q))
+			if not ok and "敲" in q.prompt(): ok = await aim(q,s.root.to_global(Vector3(0,0.13,-3.95)))   # 里头的鼓被镲片挡着，站到正前头
+			check(ok,"够不着 "+tag+" "+q.prompt()+" 在 "+str(s.root.to_local(q.global_position))+" 人在 "+str(s.root.to_local(you.global_position))+" 对着 "+str(you.target))
 		if v==1: continue
 		if folk.GOODS.has(kind): await trade(s,tag)
 		if folk.SEATS.has(kind): await dine(s,tag,kind)
@@ -99,6 +103,10 @@ func visit(kind: int) -> void:
 			var n := spots(s).filter(func(q): return "按 " in q.prompt())
 			check(n.size()==14,"琴键 "+str(n.size()))
 			for q in n: q.use()
+			var kit := spots(s).filter(func(q): return "敲" in q.prompt())
+			check(kit.size()==6,"架子鼓 "+str(kit.size()))
+			for q in kit: q.use()
+			check(s.beat==6,"敲得响")
 		if kind==11:
 			var pad = find(s,"样机")
 			for i in 4: pad.use()
@@ -117,6 +125,7 @@ func trade(s: Dictionary,tag: String) -> void:
 	var good = find(s,"拿起")
 	check(good!=null,"有货 "+tag)
 	if good==null: return
+	you.life.data.needs[5] = 40.0   # 前头几家买开心了会顶到头，看不出涨没涨
 	good.use()
 	check(folk.carry.size()>0 and folk.hand.get_child_count()==1,"拿在手里 "+tag)
 	check("放回" in good.prompt(),"能放回 "+tag)
@@ -141,7 +150,7 @@ func trade(s: Dictionary,tag: String) -> void:
 	you.global_position = s.b.face*Vector3(s.b.door,0.1,1.6)
 	await frames(4)
 	check(folk.carry.is_empty() and "还没付钱" in said and you.life.data.cash==cash,"没付钱收回 "+tag)
-	you.global_position = s.b.face*Vector3(0,0.13,-4)
+	you.global_position = s.b.face*Vector3(lane(s.b),0.13,-4)
 	await frames(4)
 	# 钱不够
 	good.use()
@@ -163,7 +172,7 @@ func dine(s: Dictionary,tag: String,kind: int) -> void:
 	check(folk.seat.size()>0 and you.shop_seated,"坐住了 "+tag)
 	if folk.seat.is_empty(): return
 	check(you.global_position.distance_to(folk.seat.at)<0.2,"坐在椅子上 "+tag)
-	if kind in [14]:
+	if kind in [8,14,16,17]:
 		check("歇着" in chair.prompt(),"歇脚")
 	else: check(await aim(chair,Vector3.ZERO),"坐着能对准桌面 "+tag+" 实际 "+str(you.target))
 	if folk.MENU.has(kind):
@@ -213,7 +222,7 @@ func leave(s: Dictionary,tag: String) -> void:
 	var p: Vector3 = s.root.to_local(you.global_position)
 	check(absf(p.x)<1.4 and p.y<0.3,"起身站在过道 "+tag+str(p))
 	# 起身以后家具照旧挡人
-	you.global_position = s.root.to_global(Vector3(0,0.13,-3.9))
+	you.global_position = s.root.to_global(Vector3(lane(s.b,-1.0),0.13,-3.9))
 	await frames(2)
 	check(you.test_move(you.global_transform,Vector3(-2.5,0,0)),"家具挡人 "+tag)
 
@@ -230,6 +239,14 @@ func limits() -> void:
 		check(folk.shops[s.b.key].clerk.is_empty(),"打烊没人")
 		check(not you.shop_seated,"打烊后站起来")
 	stream.hour = 12
+	# 老存档可能正站在后来摆了中岛的地方：得能自己出来，不能卡死
+	s = await enter(0)
+	you.global_position = s.root.to_global(Vector3(0,0.13,-3.7))
+	await frames(20)
+	press(KEY_D,true)
+	await frames(60)
+	press(KEY_D,false)
+	check(absf(s.root.to_local(you.global_position).x)>0.4 or absf(s.root.to_local(you.global_position).z+3.7)>1.3,"从中岛里出得来 "+str(s.root.to_local(you.global_position)))
 	stream.fast = true
 	await frames(40)
 	check(folk.shops.is_empty(),"高速经过不请人")

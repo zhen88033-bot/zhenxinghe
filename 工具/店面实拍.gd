@@ -57,7 +57,7 @@ func visit(title: String,face: Transform3D) -> void:
 	you.global_position = travel.city.global_transform*face*Vector3(0,0.14,1.6)
 	travel._surround(true)
 	await rest(40)
-	you.global_position = travel.city.global_transform*face*Vector3(0,0.14,-3)
+	you.global_position = travel.city.global_transform*face*Vector3(0.9,0.14,-2)
 	stream.peak = 0
 	var s := {}
 	for i in 120:

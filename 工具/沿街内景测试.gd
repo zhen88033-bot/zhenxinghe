@@ -57,6 +57,9 @@ func fixture(w: float,d: float,h: float,data: Color,theme := "") -> void:
 		spare = city._details.cells[Vector2i(0,-1)][0]
 	city.follow(Vector3(0,0,4))
 
+## 过道正中的 x
+func lane(b: Dictionary,side := 1.0) -> float: return preload("res://脚本/店铺添置.gd").lane(b,side,stream.art.widths)
+
 func walk(to: Vector3) -> bool:
 	for i in 600:
 		var delta := to-actor.position
@@ -111,7 +114,7 @@ func run() -> void:
 				var mesh: Mesh = stream.art.model(kind,v,close)
 				maximum = maxi(maximum,mesh.get_faces().size()/3)
 			totals.append(maximum)
-			check(maximum<=(55000 if close else 2400),"预算 %s %s" % [kind,maximum])
+			check(maximum<=(70000 if close else 2400),"预算 %s %s" % [kind,maximum])
 		print(kind," ",totals)
 	var b: Dictionary = stream.active.values()[0]
 	var entry: Vector3 = b.face*Vector3(b.door,0,0)
@@ -119,12 +122,12 @@ func run() -> void:
 	actor.position = entry+Vector3(0,0.02,2)
 	await shot("门口",entry+Vector3(0,1.6,3),entry+Vector3(0,1.45,-3))
 	check(await walk(entry+Vector3(0,0,-1)),"进店")
-	check(await walk(b.face*Vector3(0,0,-4)),"进到店中")
+	check(await walk(b.face*Vector3(lane(b),0,-2)) and await walk(b.face*Vector3(lane(b),0,-4)),"进到店中")
 	await shot("店内",b.face*Vector3(0,1.6,-0.5),b.face*Vector3(0,1.3,-6))
 	stream.hour = 1
 	city.follow(actor.position)
 	check(stream.active.has(b.key),"打烊留人")
-	check(await walk(entry+Vector3(0,0,-1)),"回门口")
+	check(await walk(b.face*Vector3(lane(b),0,-2)) and await walk(entry+Vector3(0,0,-1)),"回门口")
 	check(await walk(entry+Vector3(0,0,2)),"离店")
 	check(stream.active.is_empty(),"打烊关门")
 	await physics_frame
@@ -172,7 +175,10 @@ func shops() -> void:
 				check(budget(bay.root).y<=(8 if bay.near else 2) and (bay.near or bay.root.find_children("*","StaticBody3D",true,false).is_empty()),"中档无碰撞")
 			check(near<=8 and mid<=24 and mid>0,"数量")
 			var door := entry+Vector3(0,0,-0.87)
-			for target in [door,b.face*Vector3(0.23,0,-1.1),b.face*Vector3(0.23,0,-5.8),b.face*Vector3(-0.23,0,-5.8),b.face*Vector3(-0.23,0,-1.1),door,entry+Vector3(0,0,1.8)]:
+			# 有中岛的店从一边过道进去、绕到另一边出来
+			var x := maxf(lane(b),0.23)
+			var y := minf(lane(b,-1.0),-0.23)
+			for target in [door,b.face*Vector3(0.23,0,-1.2),b.face*Vector3(x,0,-1.8),b.face*Vector3(x,0,-5.9),b.face*Vector3(y,0,-5.9),b.face*Vector3(y,0,-1.8),b.face*Vector3(-0.23,0,-1.2),door,entry+Vector3(0,0,1.8)]:
 				check(await walk(target),"进出 "+b.title+" 门型 "+str(b.front))
 			print("实走 ",b.title," 门型 ",b.front," 布局 ",b.layout)
 		print("商铺分帧峰值 ",stream.peak)
@@ -216,10 +222,15 @@ func come_in(b: Dictionary,tag: String) -> void:
 	await physics_frame
 	check(stream.active.has(b.key) and b.near,tag+" 近档 "+b.title)
 	var door: Vector3 = b.face*Vector3(b.door,0,-0.87)
-	for target: Vector3 in [door,b.face*Vector3(0.23,0,-1.1),b.face*Vector3(0.23,0,-5.8)]: check(await walk(target),tag+" 进 "+b.title)
+	var x := maxf(lane(b),0.23)
+	for target: Vector3 in [door,b.face*Vector3(0.23,0,-1.2),b.face*Vector3(x,0,-1.8),b.face*Vector3(x,0,-5.9)]: check(await walk(target),tag+" 进 "+b.title)
 	check(city.in_shop(actor.position) and actor.is_on_floor(),tag+" 站在店里 "+b.title)
+	check(b.swing==0.0,tag+" 走进去以后门自己合上 "+str(b.swing))
+	if stream.art.Extra.ISLE.has(b.layout): check(actor.test_move(Transform3D(actor.basis,b.face*Vector3(x,0.15,-3.7)),b.face.basis*Vector3(-x,0,0)),tag+" 中岛挡人 "+b.title)
+	for j in 40: city.follow(b.face*Vector3(b.door,0.1,-0.9))
+	check(absf(b.swing)==1.0,tag+" 走到跟前门推开 "+str(b.swing))
 	check(actor.test_move(actor.transform,b.face.basis.x*3) and actor.test_move(actor.transform,-b.face.basis.x*3) and actor.test_move(actor.transform,-b.face.basis.z*4),tag+" 三面有墙 "+b.title)
-	for target: Vector3 in [b.face*Vector3(0.23,0,-1.1),door,b.face*Vector3(b.door,0,1.8)]: check(await walk(target),tag+" 出 "+b.title)
+	for target: Vector3 in [b.face*Vector3(x,0,-1.8),b.face*Vector3(0.23,0,-1.2),door,b.face*Vector3(b.door,0,1.8)]: check(await walk(target),tag+" 出 "+b.title)
 
 ## 四面的门脸都是真店：挨家走进去；楼角两面不同时开；贴着隔壁的那面不装店；老字号的橱窗走得进去
 func four() -> void:
