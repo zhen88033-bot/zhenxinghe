@@ -103,6 +103,8 @@ func _ready() -> void:
 			_autosave_due = true)
 	if travel:
 		travel.notice.connect(say)
+		BackgroundMusic.set_city(travel.in_city)
+		travel.moved.connect(BackgroundMusic.set_city)
 		travel.moved.connect(func(_c):
 			_help(8)
 			_autosave_due = true)
