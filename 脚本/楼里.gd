@@ -406,6 +406,7 @@ func _lay_street() -> void:
 	for q in [house.get("b", {}), tower.info.merged({size = tower.info.low.size}) if tower else {}]:   # 打开着的楼碰撞收走了，照样绕着走
 		if q.is_empty(): continue
 		boxes.append_array([q.at.x, q.at.y, q.size.x / 2, q.size.z / 2, (q.form as Transform3D).basis.get_euler().y, 0.0, 10.0])
+	if city.station: boxes.append_array(city.station.footprint())
 	var roads := []
 	var net = world.get_node("街上").net
 	var off := Folk.flat(world._city_at)

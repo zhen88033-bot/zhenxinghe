@@ -99,8 +99,8 @@ static func look(who: int, job: String, wealth: int, temper: int, age: int, seed
 	rng.seed = hash([seed_value, who, "模样"])
 	var woman := who % 2 == 1
 	var elder := who >= 2
-	var table: Dictionary = MOM if woman else DAD
-	var row: Array = ELDERS[who - 2] if elder else table.get(job, table["工厂工人" if not woman else "会计"])
+	var table: Dictionary = MOM if woman and job != "警察" else DAD  # 女警和男警一身制服
+	var row: Array = ELDERS[who - 2] if elder else table.get(job, table["工厂工人" if table == DAD else "会计"])
 	var gear: Array = Array(row[7].split(" ", false))
 	var hat: PackedStringArray = row[5].split(" ", false)
 	var top: String = row[0].get_slice(" ", 0)
