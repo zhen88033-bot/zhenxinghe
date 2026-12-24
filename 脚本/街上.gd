@@ -17,6 +17,9 @@ var _boxes := {}               # 同款车共用一个碰撞盒
 var neighborhood := preload("res://脚本/街坊.gd").new()
 var buses := preload("res://脚本/公交.gd").new()   # 真实线路的公交车和站台
 var net: Network
+# 路网不动，方向按有向边存，长度由往返两条边共用。
+var _directions := PackedVector2Array()
+var _lengths := PackedFloat32Array()
 var world: Travel
 var levels: PackedVector2Array = Network.DATA.get_meta("levels")
 var kinds: PackedByteArray = Network.DATA.get_meta("kinds")
@@ -196,7 +199,7 @@ class Actor extends MeshInstance3D:
 	func walk(distance: float) -> void:
 		phase += distance*4.8
 		if unseen():
-			for i in [1,3]: limbs[i].position.y += drop
+			# 上一次 walk 结束时腿已补回高度。
 			drop = 0
 			return
 		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
@@ -215,19 +218,29 @@ class Shell extends StaticBody3D:
 	func bumped(v: Vector3, normal: Vector3) -> float:
 		return struck.call(v,normal)
 
-func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
-	world = travel
+func setup_network(network: Network) -> void:
 	net = network
-	name = "街上"
-	world.add_child(self)
 	cross.setup(self)
 	first.resize(net.points.size())
 	first.fill(-1)
 	following.resize(net.edges.size())
+	_directions.resize(net.edges.size())
+	_lengths.resize(net.widths.size())
 	for e in net.edges.size():
 		var id := net.edges[e]
+		if e%2 == 0:
+			var delta := net.points[net.edges[e^1]]-net.points[id]
+			_lengths[e>>1] = delta.length()
+			_directions[e] = delta.normalized()
+			_directions[e^1] = -_directions[e]
 		following[e] = first[id]
 		first[id] = e
+
+func setup(travel: Travel, network: Network, gates: Dictionary) -> void:
+	world = travel
+	name = "街上"
+	world.add_child(self)
+	setup_network(network)
 	streets.setup(self,gates)
 	buses.setup(self)
 	neighborhood.setup(world,self)
@@ -347,7 +360,7 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 	for road in near:
 		var e := road*2
 		if not _allowed(e,true): continue
-		var length := _start(e).distance_to(_start(e^1))
+		var length := _lengths[e>>1]
 		if length<4: continue
 		for slot in 16:
 			var id := "街邻%d_%d" % [road,slot]
@@ -405,7 +418,7 @@ func alight(at: Vector3, e: int) -> void:
 			a.leave_crossing()
 			a.edge = e
 			var v := Vector2(at.x,at.z)-_start(e)
-			a.along = clampf(v.dot(_direction(e)),0,_start(e).distance_to(_start(e^1)))
+			a.along = clampf(v.dot(_direction(e)),0,_lengths[e>>1])
 			a.offset = v-_direction(e)*a.along
 			a.rest = 0
 			a.lead = null
@@ -503,7 +516,7 @@ func _tumble(a: Actor, dt: float) -> void:
 	if a.lead or not a.trek.is_empty(): return
 	var d := _direction(a.edge)
 	var from := Vector2(a.position.x,a.position.z)-_start(a.edge)
-	a.along = clampf(from.dot(d),0,_start(a.edge).distance_to(_start(a.edge^1)))
+	a.along = clampf(from.dot(d),0,_lengths[a.edge>>1])
 	a.offset = from-d*a.along
 
 # 骑手起身后从哪儿接着骑：滑到哪就在哪回到车道，但不越过停止线；转弯途中的回到原来的弯道上。
@@ -514,7 +527,7 @@ func _regain(a: Actor) -> Vector3:
 	a.regain = 0
 	if a.turn.is_empty():
 		var q: Dictionary = cross.entries.get(a.edge,{})
-		var end: float = q.along-a.half-0.4 if not q.is_empty() else _start(a.edge).distance_to(_start(a.edge^1))-1
+		var end: float = q.along-a.half-0.4 if not q.is_empty() else _lengths[a.edge>>1]-1
 		var d := _direction(a.edge)
 		a.regain = clampf((a.position-a.spot).dot(Vector3(d.x,0,d.y)),0,maxf(0,end-a.along))
 		a.regain_way = Vector3(d.x,0,d.y)*a.regain
@@ -552,6 +565,14 @@ func _shake(a: Actor, dt: float) -> void:
 
 # 停在路上或正开着的自驾车放进车流的格子里，街车照样跟车、让车、变道。
 func _hulls(center: Vector3) -> void:
+	# 车流隔步重建索引，自驾车每步更新，先撤掉上一批替身。
+	_near_cars.clear()
+	for i in parked:
+		var h := hulls[i]
+		var key := _cell(h.position)
+		if _cells.has(key):
+			_cells[key].erase(h)
+			if _cells[key].is_empty(): _cells.erase(key)
 	parked = 0
 	var origin := world.origin()
 	for v: DriveVehicle in get_tree().get_nodes_in_group("自驾车"):
@@ -571,13 +592,13 @@ func _hulls(center: Vector3) -> void:
 		h.speed = maxf(0,v.speed)
 		h.position = p
 		h.rotation.y = v.global_rotation.y-PI/2
-		_cells.get_or_add(Vector2i(floori(p.x/24),floori(p.z/24)),[]).append(h)
+		_cells.get_or_add(_cell(p),[]).append(h)
 
 # 人行道上停着车，从它旁边挤过去要偏开多少。
 func _detour(a: Actor) -> float:
 	var d := _direction(a.edge)
-	var r := right(a.edge)
-	var line := _start(a.edge)+d*a.along+_lane(a.edge,true)
+	var r := -d.orthogonal()
+	var line := _start(a.edge)+d*a.along+r*_foot_shift(a.edge)
 	for i in parked:
 		var h := hulls[i]
 		if absf(h.position.y-a.position.y)>2: continue
@@ -606,7 +627,7 @@ func _start(e: int) -> Vector2:
 	return net.points[net.edges[e]]
 
 func _direction(e: int) -> Vector2:
-	return _start(e).direction_to(_start(e^1))
+	return _directions[e]
 
 func _allowed(e: int, foot: bool) -> bool:
 	var kind := kinds[e>>1]
@@ -614,12 +635,15 @@ func _allowed(e: int, foot: bool) -> bool:
 	return net.widths[e>>1] >= 5.5 and (e%2 == 0 or not (kind & 8))
 
 func _lane(e: int, foot: bool) -> Vector2:
-	var w := net.widths[e>>1]
 	if not foot: return right(e)*_lane_side(e,99)
+	return right(e)*_foot_shift(e)
+
+func _foot_shift(e: int) -> float:
+	var w := net.widths[e>>1]
 	var shift := w*0.5-0.45
 	if streets.active.has(e): shift = w*0.5+STROLL
 	elif streets.active.has(e^1): shift = -w*0.5-STROLL
-	return right(e)*shift
+	return shift
 
 func right(e: int) -> Vector2:
 	return -_direction(e).orthogonal()
@@ -646,7 +670,7 @@ func _verge(e: int) -> float:
 	return far
 
 func _walkable(e: int, along: float) -> bool:
-	return cross.usable(e,along,true) and along>=_verge(e^1) and along<=_start(e).distance_to(_start(e^1))-_verge(e)
+	return cross.usable(e,along,true) and along>=_verge(e^1) and along<=_lengths[e>>1]-_verge(e)
 
 ## 第 lane 条车道的中线离路中线多远，行驶方向右手为正
 func _lane_side(e: int, lane: int) -> float:
@@ -696,14 +720,15 @@ func _jaywalk(a: Actor, e: int, node: int) -> bool:
 func _place(a: Actor, distance: float) -> void:
 	var e := a.edge
 	var d := _direction(e)
-	var lane := _lane(e,true)+right(e)*(a.dodge-(0.25 if a.paired else 0.0)) if a.foot else right(e)*_side(a,e)
+	var r := -d.orthogonal()
+	var lane := r*_foot_shift(e)+r*(a.dodge-(0.25 if a.paired else 0.0)) if a.foot else r*_side(a,e)
 	var drift := 0.16
 	if a.foot: drift = 0.9 if a.astray else (0.32 if a.dodge==0 else 0.6)
 	a.offset = lane if distance==0 and a.offset==Vector2.ZERO else a.offset.move_toward(lane,distance*drift)
 	if a.astray and a.offset.distance_squared_to(lane)<0.01: a.astray = false
 	var p := _start(e)+d*a.along+a.offset
 	var y := levels[e>>1]
-	var length := _start(e).distance_to(_start(e^1))
+	var length := _lengths[e>>1]
 	a.position = Vector3(p.x,lerpf(y[e%2],y[1-e%2],a.along/length),p.y)
 	if a.foot and (streets.active.has(e) or streets.active.has(e^1)): a.position.y += 0.055
 	_steer(a,d,distance)
@@ -711,7 +736,8 @@ func _place(a: Actor, distance: float) -> void:
 
 func _steer(a: Actor, d: Vector2, distance: float) -> void:
 	var yaw := atan2(-d.x,-d.y)
-	a.rotation.y = yaw if distance == 0 else rotate_toward(a.rotation.y,yaw,distance*0.6)
+	var current := a.rotation.y
+	if current != yaw: a.rotation.y = yaw if distance == 0 else rotate_toward(current,yaw,distance*0.6)
 
 func _roll(a: Actor, distance: float) -> void:
 	if a.foot: a.walk(distance)
@@ -744,7 +770,7 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 			var e := near[rng.randi_range(0,near.size()-1)]*2
 			if rng.randf() < 0.5 and _fits(a,e+1): e += 1
 			if not _fits(a,e): continue
-			var length := _start(e).distance_to(_start(e^1))
+			var length := _lengths[e>>1]
 			if length < 1: continue
 			var along := rng.randf()*length
 			if not cross.usable(e,along,a.foot): continue
@@ -849,18 +875,30 @@ func _gap(a: Actor, obstacle: Vector3, width: float) -> float:
 
 var _crowds := {}  # 行人也分格
 
+# 同格的人车共享九宫格查询结果，数组只读，里面的对象仍取实时位置。
+var _near_cars := {}
+var _near_walkers := {}
+
+static func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/24),floori(p.z/24))
+
 func _index() -> void:
+	_near_cars.clear()
+	_near_walkers.clear()
 	_cells.clear()
 	_crowds.clear()
 	for p in people:
-		if p.visible: _crowds.get_or_add(Vector2i(floori(p.position.x/24),floori(p.position.z/24)),[]).append(p)
+		if p.visible: _crowds.get_or_add(_cell(p.position),[]).append(p)
 	for pool in [cars,riders,guests,buses.actors]:
 		for a: Actor in pool:
-			if a.visible: _cells.get_or_add(Vector2i(floori(a.position.x/24),floori(a.position.z/24)),[]).append(a)
+			if a.visible: _cells.get_or_add(_cell(a.position),[]).append(a)
 
 func _around(p: Vector3, cells := _cells) -> Array:
+	var k := _cell(p)
+	var cache := _near_walkers if is_same(cells,_crowds) else _near_cars
+	if cache.has(k): return cache[k]
 	var r := []
-	var k := Vector2i(floori(p.x/24),floori(p.z/24))
+	cache[k] = r
 	for x in range(k.x-1,k.x+2):
 		for z in range(k.y-1,k.y+2):
 			var c = cells.get(Vector2i(x,z))
@@ -873,23 +911,29 @@ static func _brake(room: float, lead: float) -> float:
 
 # 直行看正前方：[还能走多远, 最高速度]
 func _look(a: Actor, others: Array, player: Vector3) -> Vector2:
+	var at := a.position
 	var d := -a.basis.z.normalized()
 	var x := a.basis.x.normalized()
 	var r := Vector2(INF,INF)
 	for other: Actor in others:
 		if other==a: continue
-		var v := other.position-a.position
+		var v := other.position-at
 		if absf(v.y)>2.5: continue
 		var front := v.dot(d)
 		if front<=0 or front>42: continue
-		var c := absf(d.dot(other.basis.z))
+		var heading := d.dot(other.basis.z)
+		var c := absf(heading)
 		var s := sqrt(maxf(0,1-c*c))
 		if absf(v.dot(x))>a.wide+other.wide*c+other.half*s+0.25: continue
 		var room := front-a.half-other.half*c-other.wide*s
 		r.x = minf(r.x,room-0.8)
-		r.y = minf(r.y,_brake(room,other.speed*maxf(0,-d.dot(other.basis.z))))
-	for walker: Actor in _around(a.position,_crowds):
-		var room := _gap(a,walker.position,a.wide+0.5)-a.half-0.3
+		r.y = minf(r.y,_brake(room,other.speed*maxf(0,-heading)))
+	for walker: Actor in _around(at,_crowds):
+		var v := walker.position-at
+		if absf(v.y)>2.5 or absf(v.dot(x))>a.wide+0.5: continue
+		var front := v.dot(d)
+		if front<=0: continue
+		var room := front-a.half-0.3
 		r = Vector2(minf(r.x,room-0.8),minf(r.y,_brake(room,0)))
 	var driving := world.player.riding != null
 	var room := _gap(a,player,a.wide+(1.5 if driving else 0.6))-a.half-(2.4 if driving else 0.4)
@@ -1076,7 +1120,7 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 		_shine(a)
 		return
 	while true:
-		var length := _start(a.edge).distance_to(_start(a.edge^1))
+		var length := _lengths[a.edge>>1]
 		if a.along < length: break
 		a.along -= length
 		a.edge = _next(a)
@@ -1175,7 +1219,7 @@ func _stroll(a: Actor, dt: float, player: Vector3) -> void:
 		if not _plan_walk(a,q): _drop(a)
 		return
 	while true:
-		var length := _start(a.edge).distance_to(_start(a.edge^1))
+		var length := _lengths[a.edge>>1]
 		var verge := _verge(a.edge) if q.is_empty() else 0.0
 		if a.along < length-verge: break
 		var from := a.edge
@@ -1336,7 +1380,8 @@ func _physics_process(dt: float) -> void:
 		timer = 1.0
 		for pool in [people,riders]:
 			for a: Actor in pool: a.shade(a.position.distance_squared_to(player)<SHADE_RANGE*SHADE_RANGE)
+	var raining := world.day_night.sky_state.y > 0
 	for person in people:
-		person.umbrella.visible = world.day_night.sky_state.y > 0
-		if person.umbrella.visible: person.limbs[0].rotation.x = .52
+		if person.umbrella.visible != raining: person.umbrella.visible = raining
+		if raining: person.limbs[0].rotation.x = .52
 	last = center
