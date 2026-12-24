@@ -408,7 +408,9 @@ func _apply_mute() -> void:
 func _apply_sound() -> void:
 	_apply_mute()
 	AudioServer.set_bus_volume_db(0, _gain(v.master))
-	BackgroundMusic.set_level(v.music)
+	# 用路径找，不直接写 BackgroundMusic：--script 跑测试时脚本先编译，那会儿全局节点还没登记
+	var music := get_node_or_null("/root/BackgroundMusic")
+	if music: music.set_level(v.music)
 	if not day: return
 	_wind.volume_db = _wind_db + _gain(v.wind)
 	player.steps.volume_db = _step_db + _gain(v.steps)
