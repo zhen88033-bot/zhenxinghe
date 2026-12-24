@@ -25,4 +25,4 @@ static func words(s: String, space := "跳跃", use := "互动") -> String:
 		if key == "E": rest = rest.trim_prefix(use)  # “按 E 起身”不说成“点「起身」起身”
 		out = out.substr(0, m.get_start()) + to + rest
 	out = _use.sub(out, "点「%s」$1" % use, true).replace("点「起身」起身", "点「起身」").replace("点「下车」下车", "点「下车」")
-	return out.replace("点一下空格", "点一下「%s」" % space).replace("跟节拍按 1", "跟节拍点「跟拍」").replace("空格", "「%s」" % space).replace("回车", "点「眯会儿」").replace("鼠标", "滑动")
+	return out.replace("点一下空格", "点一下「%s」" % space).replace("跟节拍按 1", "跟节拍点「跟拍」").replace("空格", "「%s」" % space).replace("回车", "点「眯会儿」").replace("鼠标", "滑动").replace("　左键也行", "")

@@ -70,6 +70,7 @@ func _use() -> String:
 	if hud.metro.visible: return "互动"
 	if _aboard(): return "下车"
 	if hud.travel and hud.travel.city.park and hud.travel.city.park.toss.holding(): return "扔圈"
+	if hud.travel and hud.travel.city.firehouse and hud.travel.city.firehouse.gun.kind and player.full: return "喷"
 	return "互动"
 
 func _space() -> String:
