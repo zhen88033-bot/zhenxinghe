@@ -219,6 +219,9 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
 
+## 在车里挪了座，镜头从原处慢慢挪过去
+func shift_eye(by: Vector3) -> void: _slip += by
+
 func _view_offset() -> Vector2:
 	var pitch := -0.10 if riding.wheels.size() == 4 else -0.2
 	return Vector2(angle_difference(_yaw, riding.yaw()), pitch - _pitch)
@@ -471,6 +474,12 @@ func _find_target() -> void:
 		target = null
 		hint.emit(full)
 		return
+	if riding and not third_person and riding.get("cabin"):   # 坐在车里先看手边的东西
+		var near: Node3D = riding.cabin.pick(cam.global_position, -cam.global_basis.z)
+		if near:
+			target = near
+			hint.emit(near.prompt())
+			return
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D
