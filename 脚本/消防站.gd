@@ -499,6 +499,9 @@ func _change() -> void:
 	if player.baby or not player.can_drive:
 		_say("没有合身的战斗服，等满十八岁再来。训练场的水枪可以试试")
 		return
+	if travel.city.station.cases.duty:
+		_say("身上还穿着警服，先回派出所换下来")
+		return
 	duty = true
 	saved = 0
 	next = 25.0
