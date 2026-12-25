@@ -29,6 +29,27 @@ func _initialize() -> void:
 			check("菜市场·%s·%.1f"%[part.get_method(),fh],s.mesh)
 	var kit: Dictionary = load("res://脚本/公交造型.gd").kit()
 	for part: String in ["body","door"]: check("公交·"+part,func(): return kit[part])
+	var school := preload("res://脚本/小学楼.gd").new()
+	for piece: String in ["_pupil_desk","_class_back","_library","_studio","_music","_lecture"]:
+		check("小学·"+piece,func() -> Mesh:
+			var s := Shaper.new(5)
+			school.primary_desks = false
+			match piece:
+				"_pupil_desk": school._pupil_desk(s,0,0,3)
+				"_class_back": school._class_back(s,5,-5.35,-10.44)
+				"_library": school._library(s,6,-10.44)
+				"_lecture": school._lecture(s,5,-5.35,-10.44,"教室")
+				_: school.call(piece,s,6,-5.35)
+			return s.mesh())
+	for level in 2: check("小学·外墙%d"%level,func() -> Mesh:
+		school._level = level
+		return school._walls(34,14,level==0,true).mesh())
+	check("小学·走廊",func() -> Mesh:
+		var n: MeshInstance3D = school._storey(26,14,1,4,1,10,"")
+		var m := n.mesh
+		n.free()
+		return m)
+	school.free()
 	print("重叠面测试 ","有要改的" if failed else "全过","，查了 %d 样，用 %.1f 秒"%[seen,(Time.get_ticks_msec()-began)/1000.0])
 	quit(int(failed))
 

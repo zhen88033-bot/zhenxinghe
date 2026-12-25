@@ -84,6 +84,9 @@ static func place_square(city: City) -> void:
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
 	Police.carve(city.places)
+	city.schools = preload("res://脚本/新小学.gd").new()
+	city.schools.carve(city.places)
+	city.add_child(city.schools)
 	city.station = Police.new()
 	city.add_child(city.station)
 	city.firehouse = Firehouse.new()
@@ -103,6 +106,7 @@ func _square() -> void:
 	city.park.build()
 	city.clear_site(Firehouse.SITE*Transform3D(Basis.IDENTITY,Vector3(1,0,-10)),Vector2(27,30))
 	city.firehouse.build()
+	city.schools.build(city)
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	group = Node3D.new()

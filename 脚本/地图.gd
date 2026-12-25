@@ -77,6 +77,7 @@ func setup(world: Travel) -> void:
 	places = shortcuts.duplicate()
 	var primary: Node3D = travel.city.get_node("星河小学")
 	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
+	for i in travel.city.schools.sites.size(): places[travel.city.schools.sites[i].name] = _city+travel.city.schools.door(i)
 	var garden: Node3D = travel.city.get_node("星河幼儿园")
 	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
 	for title in preload("res://脚本/街区.gd").DEST:
