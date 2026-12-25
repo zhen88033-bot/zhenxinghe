@@ -142,11 +142,17 @@ func _shell() -> void:
 			_wall(s, side, -.5, -gap, 0, 1)
 			_wall(s, side, gap, .5, 0, 1)
 			_wall(s, side, -gap, gap, 3.1 / info.low.size.y, 1)
-	s.quad(Vector3(-.5, 1, -.5), Vector3(.5, 1, -.5), Vector3(.5, 1, .5), Vector3(-.5, 1, .5), Vector3.UP, LIT, Color.WHITE)
+	# 裙楼的屋面和塔楼头一层的地面一样高，塔楼底下那块空出来，不然屋面盖花了地毯
+	var hole := Vector2((tx + .1) / info.low.size.x, (tz + .1) / info.low.size.z)
+	for q in [[-.5, -.5, .5, -hole.y], [-.5, hole.y, .5, .5], [-.5, -hole.y, -hole.x, hole.y], [hole.x, -hole.y, .5, hole.y]]:
+		s.quad(Vector3(q[0], 1, q[1]), Vector3(q[2], 1, q[1]), Vector3(q[2], 1, q[3]), Vector3(q[0], 1, q[3]), Vector3.UP, LIT, Color.WHITE)
 	var m := s.mesh()
 	m.surface_set_material(0, preload("res://资源/楼房.tres"))
 	var mass: Mesh = Near.new().mass_mesh(func(part: int, _n: int) -> bool: return part > 0)
-	var list := [["裙楼", _paint_mm(m, [low])], ["塔楼", _paint_mm(_tower_mesh(), [high])], ["裙楼体块", _paint_mm(mass, [low])], ["体块", _paint_mm(mass, [high])]]
+	# 裙楼屋顶的机房、水箱，落在塔楼底下的不要，不然戳进塔楼头一层
+	var foot := Rect2(-tx - .16, -tz - .16, tx * 2 + .32, tz * 2 + .32)
+	var roof: Mesh = Near.new().mass_mesh(func(part: int, n: int) -> bool: return part > 0 and not (part in [3, 4] and Near.roof_plot(part, n, info.low.size).intersects(foot)))
+	var list := [["裙楼", _paint_mm(m, [low])], ["塔楼", _paint_mm(_tower_mesh(), [high])], ["裙楼体块", _paint_mm(roof, [low])], ["体块", _paint_mm(mass, [high])]]
 	_tower = list[1][1]
 	for q in list:
 		var mi := MultiMeshInstance3D.new()
