@@ -1,12 +1,12 @@
-extends "res://脚本/校园.gd"
+extends "res://脚本/小学楼.gd"
 ## 360 地图 5bbf8de630b9e38b 的中心转至新华广场米制坐标。
 ## Esri World Imagery 19级 424815–424817 / 196888–196891，按屋顶、跑道和树带校正。
 ## 操场活动参考 360 快资讯 96ce48b967d0f71d4 足球公开课、内蒙古新闻网 030394141 开学典礼。
 ## 正面、校界和邻楼按用户提供的运动会实景图。校门、后楼和室内布局仍为推定。
-const RED := Color("b57768")
+const RED := Color("a85f4e")
 const TURF := Color("597956")
 const EDGE := Color("315565")
-const Trees := preload("res://脚本/树木.gd")
+const Live := preload("res://脚本/校园动静.gd")
 
 func contains_local(p: Vector3) -> bool:
 	if p.y < -1 or p.y > 21: return false
@@ -24,8 +24,8 @@ func _ready() -> void:
 		s.solid_box(-66,0,z-1.6,-62,0.32,z+1.6,Shaper.CONCRETE,TRIM)
 		s.box(-65.8,0.32,z-1.4,-62.2,0.35,z+1.4,Shaper.SOIL,Color("644f3c"))
 		_tree(s,-64,z)
-	s.solid_box(-52,-0.1,-22,59,0.06,47,Shaper.SLAB,Color("c1b9ac"))
-	s.solid_box(-52,-0.1,-58,11,0.06,-22,Shaper.SLAB,TILE)
+	s.solid_box(-52,-0.1,-22,59,0.06,47,Shaper.SLAB,Color("9d958a"))
+	s.solid_box(-52,-0.1,-58,11,0.06,-22,Shaper.SLAB,Color("9d958a"))
 	_fence(s,-52,-58,48,true)
 	_wall(s,-52,-58,11,-58)
 	_wall(s,11,-58,11,-22)
@@ -35,27 +35,30 @@ func _ready() -> void:
 	_gate(s)
 	primary_desks = true
 	lined = true
-	facade_color = Color("9cbdd7")
+	facade_color = Color("86a9c4")
 	_block(-15,-12,66,14,5,"教学楼",0,true)
 	_block(-20,-40,54,14,3,"综合楼")
 	_front(s)
+	_grounds(s)
 	_neighbours(s)
 	_toilets(s)
 	# 实景中的旗台在两个门厅之间，留出西门横向通道。
 	s.at(-39,0,13)
-	s.solid_box(20.7,0.06,-17.3,25.3,0.38,-14.7,Shaper.PLAIN,Color("793f39"))
-	s.col(22.9,0.35,-16.1,23.1,18,-15.9)
-	s.tube(Vector3(23,0.35,-16),Vector3(23,18,-16),0.105,0.06,10,Shaper.METAL,WHITE)
-	s.at(0,5,0)
-	s.box(23,10.9,-16.03,25.7,12.7,-15.97,Shaper.CLOTH,Color("da3126"))
-	_flag_stars(s)
-	s.pop()
+	s.solid_box(20.4,0.06,-17.6,25.6,0.22,-14.4,Shaper.QUARTZ,Color("a39a8c"))
+	s.solid_box(20.9,0.22,-17.1,25.1,0.38,-14.9,Shaper.QUARTZ,Color("8d4a40"))
+	for x: float in [21.0,25.0]:   # 汉白玉栏杆
+		for z: float in [-17.0,-16,-15.0]: s.tube(Vector3(x,0.38,z),Vector3(x,1.05,z),0.055,0.055,10,Shaper.QUARTZ,WHITE,true)
+		s.box(x-0.04,0.86,-17.0,x+0.04,0.94,-15.0,Shaper.QUARTZ,WHITE)
+	s.col(22.9,0.35,-16.1,23.1,15,-15.9)
+	s.tube(Vector3(23,0.35,-16),Vector3(23,15,-16),0.09,0.05,12,Shaper.CHROME,WHITE)
+	s.ell(Vector3(23,15.1,-16),Vector3.ONE*0.13,12,8,Shaper.CHROME,Color("e2b74c"))
 	s.pop()
 	for z in range(2,46,7):
-		_poplar(s,-50,z)
-		if z < 14 or z > 34: _tree(s,51,z)
+		_tree(s,-50.4,z,1.75)
+		if z < 14: _tree(s,51,z)
 	_field(s)
 	add_child(s.build("晨华校园"))
+	_life()
 	var middle := Shaper.new(90)
 	_south(middle)
 	add_child(middle.build("相邻初中"))
@@ -67,35 +70,35 @@ func _facade(s: Shaper, w: float, door: bool) -> void:
 		return
 	for i in 22:
 		var x := -31.5+i*3
-		var paint := WHITE if i in [4,5,6] else facade_color
+		var paint := CHALK if i in [4,5,6] else facade_color
 		if door and i in [5,17]:
-			s.solid_box(x-1.5,2.7,-0.24,x+1.5,3.6,0,Shaper.PLAIN,paint)
+			s.solid_box(x-1.5,2.7,-0.24,x+1.5,3.6,0,Shaper.PAINT,paint)
 			for side in [-1,1]:
 				s.solid_box(x+side*1.38-0.12,0,-0.24,x+side*1.38+0.12,2.7,0.12,Shaper.METAL,FRAME)
 			continue
-		s.wall_x(x-1.5,x+1.5,-0.12,0.24,0,3.6,[[x-1.14,x+1.14,0.88,2.91]],Shaper.PLAIN,paint)
-		s.window_s(x-1.14,x+1.14,0.88,2.91,-0.09,WHITE,2)
-		s.box(x-1.14,2.39,-0.05,x+1.14,2.91,0,Shaper.PLAIN,Color("526e85"))
-		s.box(x-1.14,2.36,0,x+1.14,2.42,0.04,Shaper.METAL,WHITE)
-		s.box(x-1.16,0.76,0,x+1.16,0.86,0.15,Shaper.PLAIN,FRAME)
+		s.window_s(x-1.14,x+1.14,0.95,2.96,-0.09,CHALK,2)
+		_spandrel(s,x,3.0,paint)
+		_lining(s,x-1.5,x+1.5,x-1.2,x+1.2)
+		s.col(x-1.5,0,-0.24,x+1.5,3.6,0)
+	_belt(s,w)
 
 func _front(s: Shaper) -> void:
 	for i in 23:
 		var x := -48.0+i*3
-		var tint := WHITE if i%2 == 1 or i in [4,6] else Color("7d9fb9")
-		s.box(x-0.2,0.1,-12,x+0.2,18.5,-11.67,Shaper.PLAIN,tint)
+		var tint := CHALK if i%2 == 1 or i in [4,6] else Color("6d8fab")
+		s.box(x-0.2,0.1,-12,x+0.2,18.5,-11.55,Shaper.PAINT,tint)
 	for x in [-48,-39,-27]:
-		s.box(x-0.38,18.3,-12.4,x+0.38,21.7,-11.55,Shaper.PLAIN,WHITE)
-		s.box(x-0.38,21,-18,x+0.38,21.7,-12.4,Shaper.PLAIN,WHITE)
+		s.box(x-0.38,18.3,-12.4,x+0.38,21.7,-11.55,Shaper.PAINT,CHALK)
+		s.box(x-0.38,21,-18,x+0.38,21.7,-12.4,Shaper.PAINT,CHALK)
 	# 走廊中段的楼名牌嵌在窗下。
-	s.box(-17.1,2.76,-11.94,-12.9,3.48,-11.82,Shaper.PLAIN,facade_color)
-	s.box(-48.4,21,-12.45,-26.6,21.8,-11.5,Shaper.PLAIN,WHITE)
+	s.box(-17.1,2.76,-11.94,-12.9,3.48,-11.82,Shaper.PAINT,facade_color)
+	s.box(-48.4,21,-12.45,-26.6,21.8,-11.5,Shaper.PAINT,CHALK)
 	for x in [-31.5,4.5]:
-		s.box(x-4.6,2.85,-11.98,x+4.6,4.04,-9.7,Shaper.PLAIN,WHITE)
-		if x < 0: s.box(x-4.3,2.95,-9.7,x+4.3,3.93,-9.62,Shaper.PLAIN,Color("273446"))
+		s.box(x-4.6,2.85,-11.98,x+4.6,4.04,-9.7,Shaper.PAINT,CHALK)
+		if x < 0: s.box(x-4.3,2.95,-9.7,x+4.3,3.93,-9.62,Shaper.PAINT,Color("273446"))
 		for side in [-1,1]:
 			var a: float = x+side*4.28
-			s.solid_box(a-0.22,0.06,-10.5,a+0.22,2.85,-10,Shaper.PLAIN,WHITE)
+			s.solid_box(a-0.22,0.06,-10.5,a+0.22,2.85,-10,Shaper.PAINT,CHALK)
 		_light(self,Vector3(x,2.65,-10.6),6)
 	for i in 4:
 		var x := -13.5+i*6
@@ -115,12 +118,6 @@ func _fence(s: Shaper,x: float,z: float,length: int,west: bool) -> void:
 		s.box(a-r,0,-r,a+r,2.24+0.12*cos(a*PI),r,Shaper.METAL,tint)
 	s.pop()
 
-func _poplar(s: Shaper,x: float,z: float) -> void:
-	s.solid_box(x-0.2,0,z-0.2,x+0.2,7,z+0.2,Shaper.WOOD,Color("928877"))
-	for i in 9:
-		var a := i*2.4
-		var h := s.rnd(4.2,6.8)
-		s.ell(Vector3(x+cos(a),4+h,z+sin(a)),Vector3(1.1,h,1.1),8,7,Shaper.LEAF,Color("436546").lightened(i*0.026),0.046)
 
 func _gate(s: Shaper) -> void:
 	s.at(-52,0,-6,-PI/2)
@@ -140,7 +137,7 @@ func _gate(s: Shaper) -> void:
 
 func _plan(title: String, level: int, slot: int, _floors: int, _span: float) -> String:
 	if title == "教学楼" or level == 0: return "教室"
-	if level == 1: return "阅览室"
+	if level == 1: return ["阅览室","阅览室","美术室","音乐室"][slot%4]
 	return "实验室" if slot < 2 else "微机室"
 
 func _name_room(block: Node3D, at: Vector3, title: String, level: int, slot: int, kind: String) -> void:
@@ -148,23 +145,6 @@ func _name_room(block: Node3D, at: Vector3, title: String, level: int, slot: int
 	var words := "%s年级（%d）班"%["一二三四五六"[grade],slot+1] if kind == "教室" else kind
 	_label(block,at+Vector3(0,2.12,0.14),words,0.15)
 
-func _tree(s: Shaper, x: float, z: float) -> void:
-	s.col(x-0.2,0,z-0.2,x+0.2,3,z+0.2)
-	var size := s.rnd(1.12,1.34)
-	Trees.plant(self,s.xf*Transform3D(Basis(Vector3.UP,s.rnd(0,TAU)).scaled(Vector3.ONE*size),Vector3(x,0,z)))
-
-func _flag_stars(s: Shaper) -> void:
-	for i in 5:
-		var center: Vector2 = [Vector2(5,5),Vector2(10,2),Vector2(12,4),Vector2(12,7),Vector2(10,9)][i]
-		var angle := -PI/2 if i == 0 else center.angle_to_point(Vector2(5,5))
-		var r := 0.27 if i == 0 else 0.09
-		var p := Vector3(23+center.x*0.09,12.7-center.y*0.09,-15.959)
-		for j in 5:
-			var a := Vector2.from_angle(angle+j*TAU/5)*r
-			for side in [-1,1]:
-				var b := a.rotated(side*PI/5)*0.382
-				for point in [p,p+Vector3(a.x,-a.y,0),p+Vector3(b.x,-b.y,0)]:
-					s.v(point,Vector3.BACK,Color.YELLOW,Shaper.CLOTH)
 
 func _field(s: Shaper) -> void:
 	s.at(3,0.065,23)
@@ -213,6 +193,123 @@ func _field(s: Shaper) -> void:
 		s.pop()
 	s.pop()
 
+# ───────── 前院、后院、活动场 ─────────
+var _lights_at := PackedVector3Array()
+
+# 西门进来是一条石板主路，教学楼前一溜花池；东北角是活动场，两栋楼之间是带廊架、菜园的小花园，东南角是看台
+func _grounds(s: Shaper) -> void:
+	var pale := Color("b9ab98")
+	var dark := Color("80766b")
+	s.box(-51.6,0.06,-7.4,33,0.072,-4.6,Shaper.SLAB,pale)
+	for z: float in [-7.55,-4.6]: s.box(-51.6,0.06,z,33,0.08,z+0.15,Shaper.KERB,dark)
+	for x: float in [-31.5,4.5]: s.box(x-1.8,0.06,-9.6,x+1.8,0.073,-7.55,Shaper.SLAB,pale)
+	for q in [[-46.5,-37.5],[-25.6,-20.5],[-9.8,-1.4],[10.6,17.4]]: _planter(s,q[0],-11.2,q[1],-10.2)
+	# 活动场
+	s.box(20,0.06,-21,58.2,0.075,-8,Shaper.TRACK,Color("4f8a86"))
+	s.box(40.5,0.075,-20.4,57.6,0.082,-8.6,Shaper.TRACK,Color("a85f4e"))
+	var o := 0.088
+	for line in [[Vector3(41,0,-20),Vector3(57,0,-20),Vector3(57,0,-9),Vector3(41,0,-9),Vector3(41,0,-20)],[Vector3(46.6,0,-20),Vector3(46.6,0,-14.4),Vector3(51.4,0,-14.4),Vector3(51.4,0,-20)]]: _stripe(s,line,0.06,o)
+	var arc := []
+	for i in 25: arc.append(Vector3(49+6.2*cos(PI*i/24),0,-19.4+6.2*sin(PI*i/24)))
+	_stripe(s,arc,0.06,o)
+	s.at(49,0.08,-20.4)
+	s.solid_box(-0.1,0,-0.25,0.1,2.9,-0.05,Shaper.PAINT,BRIGHT[3])
+	s.box(-0.08,2.7,-0.1,0.08,2.86,0.95,Shaper.PAINT,BRIGHT[3])
+	s.box(-0.9,2.45,0.95,0.9,3.5,1.02,Shaper.GLOSS,WHITE)
+	_stripe_ring(s,Vector3(0,2.6,1.27))
+	s.pop()
+	for x: float in [35.6]: for z: float in [-18.6,-14.6,-10.6]: _ping_pong(s,x,z)
+	# 跳房子：一到九格
+	for i in 9:
+		var x := 22.0+floorf(i/3.0)*1.65+(0.0 if i%3==0 else 0.82)
+		var z := -9.3+(0.0 if i%3==0 else (-0.42 if i%3==1 else 0.42))
+		s.box(x-0.38,0.075,z-0.38,x+0.38,0.084,z+0.38,Shaper.PAINT,BRIGHT[i%4])
+		_label(self,Vector3(x,0.095,z),str(i+1),0.4)
+		(get_child(-1) as Label3D).rotation = Vector3(-PI/2,-PI/2,0)
+	s.at(30,0.05,-15)
+	Make.slide(s)
+	s.pop()
+	# 两栋楼之间的小花园
+	s.box(-51,0.06,-39.4,10,0.066,-26.4,Shaper.LAWN,Color("5c7a4d"))
+	for q in [[-51,-33.9,10,-32.1],[-16.9,-39.6,-13.1,-26.2],[-21.7,-39.6,-18.3,-32.1]]: s.box(q[0],0.066,q[1],q[2],0.078,q[3],Shaper.SLAB,Color("b3a48f"))
+	for q in [[-12.4,-31.3,-5,-30.1],[-3,-31.3,4,-30.1],[-31,-31.3,-23,-30.1],[-12.4,-36,-5,-34.8],[-3,-36,4,-34.8]]: _planter(s,q[0],q[1],q[2],q[3])
+	for q in [[-8,-28.4],[2,-28.4],[-27,-28.4],[-8.5,-37.7],[3,-37.7],[-46.5,-37.3],[-47.5,-28.6]]: _tree(s,q[0],q[1])
+	for x: float in [-9.5,-1.0,-26.0]: _bench(s,x,-29.4,0.0)
+	_pergola(s,-40,-29.4)
+	# 菜园：四畦，畦头插着班牌
+	for i in 4:
+		var x := -36.0+i*3.3
+		s.solid_box(x-1.2,0.06,-38.9,x+1.2,0.3,-35.1,Shaper.WOOD,Color("8a6440"))
+		s.box(x-1.1,0.3,-38.8,x+1.1,0.34,-35.2,Shaper.SOIL,Shaper.C.soil)
+		for r in 3:
+			for c in 7:
+				var at := Vector3(x-0.7+r*0.7,0.33,-38.5+c*0.5)
+				for k in 7:
+					var a := k*2.4
+					if i%2==0: s.leaf(at,Vector3(cos(a),0.8,sin(a)),0.26,0.15,Color("6f9a4a"),0.1,1)
+					else: s.blade(at,a,0.55,0.03,1.35,0.25,Color("5b8a3c"),0.2,2)
+		s.box(x-0.02,0.3,-35.05,x+0.02,0.85,-35.01,Shaper.WOOD,OAK)
+		s.box(x-0.3,0.66,-35.01,x+0.3,0.95,-34.98,Shaper.PAINT,JADE)
+		_label(self,Vector3(x,0.8,-34.96),["二年级 白菜","三年级 小葱","四年级 生菜","五年级 韭菜"][i],0.11)
+	_stand(s,52.4,40.5,9,-PI/2)
+	for q in [[-46,46],[50,2.4],[-44,2.4]]: _lights_at.append(_flood(s,q[0],q[1],atan2(3-q[0],23-q[1])))
+	for q in [[-46,-8.6],[-36,-3.4],[-22,-3.4],[-8,-3.4],[10,-3.4],[22,-6.4],[38.6,-7.2],[-24.2,-33],[-3,-33],[-44,-31]]: _lights_at.append(_lantern(s,q[0],q[1]))
+	for q in [[-49.6,-2.9],[19,-10.5],[-22.8,-28.0],[47.5,33.4]]:
+		s.at(q[0],0.06,q[1],PI/2)
+		Make.bin(s)
+		s.pop()
+
+func _stripe_ring(s: Shaper, o: Vector3) -> void:
+	var ring := []
+	for i in 17: ring.append(o+Vector3(0.23*cos(TAU*i/16),0,0.23*sin(TAU*i/16)))
+	s.path(ring,0.018,6,Shaper.METAL,BRIGHT[0])
+	for i in 8:
+		var a := TAU*i/8
+		for k: float in [-0.2,0.2]: s.tube(o+Vector3(0.23*cos(a),0,0.23*sin(a)),o+Vector3(0.13*cos(a+k*2),-0.38,0.13*sin(a+k*2)),0.006,0.006,3,Shaper.CLOTH,WHITE)
+
+# 紫藤廊架，下面一排长凳
+func _pergola(s: Shaper, x: float, z: float) -> void:
+	s.at(x,0.06,z)
+	for i in 4:
+		for k: float in [-1.1,1.1]: s.solid_box(-4.5+i*3-0.11,0,k-0.11,-4.5+i*3+0.11,2.6,k+0.11,Shaper.PAINT,WHITE)
+	for k: float in [-1.1,1.1]: s.box(-5.1,2.6,k-0.07,5.1,2.78,k+0.07,Shaper.WOOD,Color("8c5f3c"))
+	for i in 18: s.box(-4.95+i*0.58,2.78,-1.6,-4.87+i*0.58,2.9,1.6,Shaper.WOOD,Color("8c5f3c"))
+	for i in 3200:
+		var p := Vector3(s.rnd(-4.9,4.9),s.rnd(2.8,3.12),s.rnd(-1.5,1.5))
+		s.leaf(p,Vector3(s.rnd(-1,1),s.rnd(-0.5,0.4),s.rnd(-1,1)),s.rnd(0.19,0.28),s.rnd(0.1,0.14),s.vary(Color("557d3b"),0.2),0.2,1)
+	for i in 60:
+		var p := Vector3(s.rnd(-4.7,4.7),2.72,s.rnd(-1.4,1.4))
+		s.tube(p,p-Vector3.UP*s.rnd(0.25,0.45),0.055,0.012,6,Shaper.LEAF,s.vary(Color("9a7cc0"),0.15))
+	s.pop()
+	for i in 3: _bench(s,x-3+i*3,z-0.75,0.0)
+
+# 会动的东西、能坐的地方、校园里的灯
+func _life() -> void:
+	var city := get_parent() as City
+	var live := Live.new()
+	add_child(live)
+	live.setup(city,"星河小学")
+	live.flag(Vector3(-16,0.38,-3),13.9)
+	live.clock(Vector3(-40.6,19.9,-11.9),0.0,1.0)
+	live.bell(Vector3(-15,15,-11))
+	live.led(Vector3(-31.5,3.44,-9.6),0.0,0.52)
+	live.swing(Vector3(24.6,0.075,-17.2),0.0)
+	live.ball(Vector3(3,0.22,23),Rect2(-31,4,68,38),[[Vector3(-26,0,23),-1.0],[Vector3(32,0,23),1.0]])
+	live.rope(Vector3(12,0.06,-3.0))
+	live.piano(Vector3(-20+15+6-6+0.95+0.2,0.095+3.6+0.7,-43.3-5.35))
+	var door := [Vector3(4.5,0.095,-10.5),Vector3(4.5,0.095,-14)]
+	for q in [["摇绳",Vector3(9.6,0.06,-3.0)],["摇绳",Vector3(14.4,0.06,-3.0)],["乒乓",Vector3(33.7,0.075,-14.6)],["乒乓",Vector3(37.5,0.075,-14.6)],["追跑",Vector3(17,0.06,-1.2)],["跑步",Vector3(20,0.09,3.4)],["跑步",Vector3(18.5,0.09,3.4)],["拍球",Vector3(47.5,0.09,-13)],["看旗",Vector3(-13.6,0.06,-5.4)],["闲聊",Vector3(27.5,0.075,-10.8)]]:
+		live.pupil([q[1],Vector3(minf(q[1].x,22) if q[1].x>22 else q[1].x,0.075,-6.6)]+door,q[0])
+	var glow := preload("res://脚本/园灯.gd").new()
+	add_child(glow)
+	glow.setup(city,_lights_at)
+	var rest := preload("res://脚本/公园.gd").new()
+	rest.city = city
+	add_child(rest)
+	for x: float in [-9.5,-1.0,-26.0]: rest.seat_at(Vector3(x,0.48,-29.4),Vector3.BACK,Vector3(1.8,0.95,0.7),"在长椅上坐会儿")
+	for i in 3: rest.seat_at(Vector3(-43+i*3,0.48,-30.15),Vector3.BACK,Vector3(1.8,0.95,0.7),"在紫藤架下坐会儿")
+	for k in 3: rest.seat_at(Vector3(52.9+k*0.8,0.46+k*0.36,40.5),Vector3.LEFT,Vector3(0.7,0.9,7),"坐在看台上看操场")
+
 func _south(s: Shaper) -> void:
 	s.solid_box(-52,-0.1,47,59,0.06,82,Shaper.SLAB,TILE)
 	_wall(s,-52,47,-52,59)
@@ -220,11 +317,16 @@ func _south(s: Shaper) -> void:
 	_wall(s,-52,82,59,82)
 	_wall(s,59,82,59,47)
 	_fence(s,-52,47,111,false)
-	for x in range(-51,59,2):
-		s.ell(Vector3(x,0.69,46.35),Vector3(1.22,0.57,0.49),8,4,Shaper.LEAF,Color("446234"))
-		if (x+51)%8 == 0:
-			s.tube(Vector3(x,0,46.35),Vector3(x,2.4,46.35),0.08,0.06,6,Shaper.WOOD,FRAME)
-			s.ell(Vector3(x,2.48,46.35),Vector3(1.25,0.65,1.25),9,5,Shaper.LEAF,Color("9fa849"))
+	# 操场南边的绿篱，隔几步一棵修成圆头的金叶榆
+	for i in 86:
+		s.at(-50.4+i*1.27,0.02,46.3)
+		Make.shrub(s,0.7,0.95,Color("4f7038"),44)
+		s.pop()
+		if i%7!=3: continue
+		s.tube(Vector3(-50.4+i*1.27,0,46.3),Vector3(-50.4+i*1.27,1.9,46.3),0.06,0.045,8,Shaper.BARK,Color("6f6152"))
+		s.at(-50.4+i*1.27,1.65,46.3)
+		Make.shrub(s,0.95,1.5,Color("8f9a3e"),190)
+		s.pop()
 	s.at(56,0,68,-PI/2)
 	_building(s,0,0,24,18,5,Color("753e43"),true)
 	s.pop()

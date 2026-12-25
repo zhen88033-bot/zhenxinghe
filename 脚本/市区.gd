@@ -20,6 +20,7 @@ var lamps: Node3D  # 人身边真的路灯，见 脚本/街灯.gd；手机上不
 var _at := Vector2i.MAX
 var park: Node3D   # 广场北面的游乐园，见 游乐园.gd
 var station: Node3D   # 望山路东边的派出所，见 派出所.gd
+var schools: Node3D   # 全市的实验小学，见 新小学.gd
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var juniors := preload("res://脚本/片区初中.gd").new()   # 各片补的初中
