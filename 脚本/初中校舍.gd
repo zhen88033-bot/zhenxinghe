@@ -377,8 +377,12 @@ func _flagstand(s: Shaper, at: Vector3, rich := true) -> void:
 	s.at(at.x, at.y, at.z)
 	s.solid_box(-3, 0, -2, 3, 0.45, 2, Shaper.QUARTZ, Color("cfc9bd"))
 	s.solid_box(-2.1, 0.45, -1.3, 2.1, 0.86, 1.3, Shaper.QUARTZ, Color("ddd8cd"))
-	s.box(-3.04, 0.39, -2.04, 3.04, 0.45, 2.04, Shaper.QUARTZ, Color("8f4a3c"))
-	for i in 5: s.solid_box(-0.8, 0, 1.3+i*0.32, 0.8, 0.86-i*0.16, 1.62+i*0.32, Shaper.QUARTZ, TRIM)
+	# 红边只围一圈，不盖住台面：整块叠在台面上会闪
+	for q in [[-3.04,-2.04,3.04,-2.0],[-3.04,2.0,3.04,2.04],[-3.04,-2.0,-3.0,2.0],[3.0,-2.0,3.04,2.0]]:
+		s.box(q[0], 0.39, q[1], q[2], 0.45, q[3], Shaper.QUARTZ, Color("8f4a3c"))
+	# 台阶分两截：下台面上两级，下台外头两级，哪一级都不插进台子里
+	for q in [[1.3,1.65,0.45,0.72],[1.65,2.0,0.45,0.58],[2.04,2.36,0.0,0.3],[2.36,2.68,0.0,0.15]]:
+		s.solid_box(-0.8, q[2], q[0], 0.8, q[3], q[1], Shaper.QUARTZ, TRIM)
 	if rich:
 		for x: float in [-2.05, -1.0, 1.0, 2.05]:
 			for z: float in [-1.22, 1.22]:

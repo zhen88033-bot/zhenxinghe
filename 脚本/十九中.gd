@@ -360,8 +360,11 @@ func _storey(level: int) -> void:
 		s.wall_x(-31,31,-0.1,0.2,0,3.6,openings,skin,BASE if level==0 else RED,{nz=[Shaper.PAINT,LINING]})
 		if rear: for x in [-23,-2.6,2.6,23]: _downpipe(s,x,3.6)
 		s.pop()
-	s.solid_box(-31,-0.18,-25.3,31,0,-10.4,Shaper.TERRAZZO,Color("b5aea0"))
-	s.solid_box(-31,-0.18,-4,31,0,0,Shaper.TERRAZZO,Color("b5aea0"))
+	s.solid_box(-31,-0.18,-25.29,31,0,-10.4,Shaper.TERRAZZO,Color("b5aea0"))
+	s.solid_box(-31,-0.18,-4,31,0,-0.01,Shaper.TERRAZZO,Color("b5aea0"))
+	# 楼板缩在外墙里头，层间那道灰腰线另贴一条凸出墙面的：和墙叠在一个面上会闪
+	for z in [-25.32,-0.01]:
+		s.box(-31,-0.18,z,31,0,z+0.03,Shaper.TERRAZZO,Color("b5aea0"))
 	for span in [[-31,-22],[-20,-1],[1,20],[22,31]]:
 		s.solid_box(span[0],-0.18,-10.4,span[1],0,-4,Shaper.TERRAZZO,Color("b5aea0"))
 	for x in [-21,0,21]:
@@ -382,9 +385,11 @@ func _storey(level: int) -> void:
 	for side in [-1,1]:
 		for x in [3,11,19,23,31]:
 			var a: float = side*x
-			for span in [[-25.3,-15.3],[-12,0]]:
+			for span in [[-25.1,-15.3],[-12,-0.2]]:  # 只到外墙里皮，伸到外皮会戳出白楔子
 				s.solid_box(a-0.08,0,span[0],a+0.08,3.42,span[1],Shaper.PLASTER,WHITE)
 		var edge: float = side*31
+		for z in [-25.3,-0.2]:  # 山墙比前后墙宽出一截，补上墙角
+			s.solid_box(minf(edge,edge+side*0.08),0,z,maxf(edge,edge+side*0.08),3.42,z+0.2,skin,RED)
 		s.solid_box(edge-0.08,0,-15.3,edge+0.08,3.42,-12,skin,RED,{px=[Shaper.PAINT,LINING] if side<0 else [skin,RED],nx=[Shaper.PAINT,LINING] if side>0 else [skin,RED]})
 	for x in range(-28,29,4):
 		_lamp(s,x,3.32,-13.65)

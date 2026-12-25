@@ -5,6 +5,7 @@ var _city := AudioStreamPlayer.new()
 var _level := 0.0
 var _mix := 0.0
 var _target := 0.0
+var _ducked := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -13,6 +14,11 @@ func _ready() -> void:
 
 func set_level(percent: float) -> void:
 	_level = percent / 100.0
+	_apply_mix()
+
+## 车里开着收音机，这边先停下
+func duck(on: bool) -> void:
+	_ducked = on
 	_apply_mix()
 
 func set_city(in_city: bool) -> void:
@@ -30,7 +36,7 @@ func _apply_mix() -> void:
 	_track(_city, "res://资源/声音/青城漫步.ogg", sin(_mix * PI / 2.0))
 
 func _track(track: AudioStreamPlayer, path: String, gain: float) -> void:
-	var level := _level * gain
+	var level := 0.0 if _ducked else _level * gain
 	if level <= 0.0:
 		if track.playing: track.stream_paused = true
 		return
