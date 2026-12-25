@@ -510,7 +510,7 @@ func _mall(root: Node3D, p: Dictionary) -> void:
 		s.box(-0.55,2.05,0.07,0.55,2.35,0.09,Shaper.PAINT,GOLD)
 		for i in 5: s.box(-0.46,1.93-i*0.33,0.07,0.46,1.935-i*0.33,0.078,Shaper.PLAIN,Color("6d747a")),Vector3(-11.5,0,7.2))
 	_label(o,"楼 层 导 览",Vector3(-11.5,2.2,7.31),0.17,DARK)
-	var floors := ["4F  影城  美食广场","3F  童装  家居  书店","2F  女装  男装  运动","1F  珠宝  美妆  咖啡","B1  超市  停车场"]
+	var floors := ["4F  影城  火锅  烤肉","3F  儿童乐园  童装  书店","2F  电玩城  服饰  鞋","1F  冰场  珠宝  咖啡","服务台  一楼进门"]
 	for i in 5: _label(o,floors[i],Vector3(-11.5,1.77-i*0.33,7.29),0.105,Color.WHITE)
 	for side: float in [-1.0,1.0]:
 		_model(o,"花坛",_beds,Vector3(side*18,0,9))

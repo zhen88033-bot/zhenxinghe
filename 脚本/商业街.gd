@@ -13,7 +13,7 @@ const STORES := {
 	"网吧":["56468c","上网","游戏"],
 	"酒店":["995839","开房","淋浴","睡觉"],
 	"小区住宅":["557b51","租房","买房","装修","回家休息"],
-	"商场":["963f68","购物","上楼"],
+	"商场":["963f68","购物"],
 	"火车站":["385277","买票","候车","乘车"]
 }
 const Economy := preload("res://脚本/店铺经营.gd")
@@ -68,6 +68,7 @@ func sync() -> void:
 		var opened := Economy.opened(spec,clock.date,floori(clock.hour))
 		var front: Dictionary = fronts[id]
 		front.lights.visible = opened
+		if id=="m01": mall.open(opened)
 		front.status.text = "营业中" if opened else "已打烊"
 		front.status.modulate = Color("acffd7" if opened else "ffad93")
 		if not opened and inside(id): exiting = id
@@ -76,7 +77,7 @@ func sync() -> void:
 		update_stock(id)
 
 func unavailable(action: String) -> String:
-	if not services.has(action) or action in ["下楼","用餐","淋浴","睡觉","服药","医院导航"]: return ""
+	if not services.has(action) or action in ["用餐","淋浴","睡觉","服药","医院导航"]: return ""
 	var spec: Dictionary = Economy.SHOPS[services[action]]
 	if not Economy.opened(spec,clock.date,floori(clock.hour)): return "已打烊 · "+Economy.schedule(spec)
 	return ""
@@ -91,6 +92,7 @@ var cart: Node3D
 var pushing := false
 var shopping := preload("res://脚本/店内购物.gd").new()
 var decor: Node3D
+var mall: Node3D            # 星华商场.gd
 var goods: Node3D
 var builder := Rooms.new()
 var sites := preload("res://脚本/店铺选址.gd").new()
@@ -147,6 +149,7 @@ func setup(panel,metro) -> void:
 func refresh() -> void:
 	last_tick = -9999999
 	shopping.reset()
+	mall.reset()
 	var d := player.life.data
 	decor.visible = d.decor
 	for car in cars:
@@ -185,7 +188,6 @@ func prompt(action: String) -> String:
 		"返程": return "乘车回星华广场 ¥8"
 		"租房": return "短租一晚 ¥30"
 		"取钱": return "取款 ¥%d" % mini(10,d.bank)
-		"上楼","下楼": return "乘扶梯"+action
 		"洗漱包": return "购买并使用洗漱包 ¥5"
 		"喷漆": return "切换蓝漆 / 原漆 ¥10"
 		"加油","修车","改装":
@@ -198,7 +200,8 @@ func use_service(action: String) -> void:
 	if player.locked or player.riding or not daily.world.in_city: return
 	player.notice.emit(transact(action))
 
-func transact(action: String) -> String:
+## take_away：餐端走自己找桌子吃，见 星华商场.gd；地下街的柜台没有座，站着吃完
+func transact(action: String,take_away := false) -> String:
 	sync()
 	var reason := unavailable(action)
 	if reason!="": return reason
@@ -207,9 +210,6 @@ func transact(action: String) -> String:
 	if action == "医院导航":
 		daily.atlas.navigate(daily.atlas.places["附属医院"],"附属医院")
 		return "已导航至附属医院门诊"
-	if action in ["上楼","下楼"]:
-		escalator(action == "上楼")
-		return "商场 · "+action
 	if not d.enabled: return "按 I 开启生存玩法后使用服务"
 	var id: String = services.get(action,"")
 	if id!="" and id!="m01" and action not in ["睡觉","淋浴","服药"] and not shopping.present(id): return "店员不在岗"
@@ -237,10 +237,12 @@ func transact(action: String) -> String:
 			life.change(4,80)
 			hours = 0.25
 		"美食街":
-			life.change(1,65)
-			life.change(2,35)
-			life.change(3,25)
-			hours = 0.5
+			if take_away: message = "餐端好了，找张桌子坐下吃"
+			else:
+				life.change(1,65)
+				life.change(2,35)
+				life.change(3,25)
+				hours = 0.5
 		"服药":
 			if d.get("story",{}).get("injury","") != "" or not d.get("visit",{}).is_empty(): return "请到附属医院完成诊疗"
 			if d.needs[0] >= 100: return "身体健康，无需治疗"
@@ -324,16 +326,3 @@ func arrive(stop: Node3D) -> void:
 	player.look_to(stop.global_rotation.y,0)
 	player.reset_physics_interpolation()
 	daily.world.city.follow(player.global_position)
-
-func escalator(up: bool) -> void:
-	if player.flying: player.set_flying(false)
-	player.locked = true
-	var mall: Node3D = rooms["商场"]
-	var low := mall.to_global(Vector3(3.4,0.08,3.1))
-	var high := mall.to_global(Vector3(3.4,3.68,-2.7))
-	player.global_position = low if up else high
-	player.look_to(mall.global_rotation.y + (0.0 if up else PI),-0.15)
-	var tween := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	tween.tween_property(player,"global_position",high if up else low,3.5)
-	await tween.finished
-	player.locked = false
