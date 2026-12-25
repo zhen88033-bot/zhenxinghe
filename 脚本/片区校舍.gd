@@ -115,7 +115,7 @@ func _ground(s: Shaper) -> void:
 		var d := (b-a)/l
 		var near := clampf(-a.dot(d), 0, l)
 		var off := (a+d*near).length()
-		if off < 6: 
+		if off < 6:
 			var half := sqrt(maxf(0.0, 49.0-off*off))
 			_fence(s, a, a+d*(near-half))
 			_fence(s, a+d*(near+half), b)

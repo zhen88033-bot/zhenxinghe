@@ -125,7 +125,7 @@ func play(school: Node3D) -> void:
 	player.global_position = school.to_global(foot.node.position+Vector3(0,0,1.5))
 	var from: Vector3 = foot.node.position
 	m._use(foot)
-	for i in 60: await process_frame
+	await create_timer(1.0).timeout
 	check(foot.node.position.distance_to(from)>3,"足球踢得动")
 	var hoop: Vector3 = m.spec.hoops.filter(func(h): return h.kind=="篮筐").reduce(func(a,b): return a if a.at.distance_to(shot.node.position)<b.at.distance_to(shot.node.position) else b).at
 	var mid: Vector3 = shot.frame.origin
@@ -139,7 +139,7 @@ func play(school: Node3D) -> void:
 		await process_frame
 		await process_frame
 		m._use(shot)
-		for i in 110: await process_frame
+		await create_timer(1.6).timeout   # 按秒等球落下来，按帧等的话机器一快球还在天上
 		if m.score>0: break
 	check(m.score>0,"投得进")
 	travel.notice.disconnect(hear)
