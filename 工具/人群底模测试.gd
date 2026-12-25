@@ -24,6 +24,50 @@ func run() -> void:
 			player.sit(0)
 			verify(player)
 			if player.suit.adult != (age>=18) or player.male != (sex=="男"): errors += 1
+	# 上初中、高中换成那个学段的模型；上班时先换工作服，下班换回来；毕业了就是大人
+	var school_look := func(sex: String, stage: String, age: float) -> String:
+		player.player_look({"sex":sex,"seed":17,"job":"小学老师"},age,stage)
+		player.sit(0)
+		verify(player)
+		return player.suit._model.scene_file_path.get_file().get_basename()
+	for q in [["女","初中",12.5,"初中女"],["男","初三复读",15.5,"初中男"],["女","高中",16,"高中女"],["男","高中",18.2,"高中男"],
+		["男","小学",11,"男生"],["女","工作",17,"女生"],["女","大学",19,"成年女"],["男","工作",20,"成年男"]]:
+		var got: String = school_look.call(q[0],q[1],q[2])
+		if got != q[3]:
+			errors += 1
+			print(q," 换成了 ",got)
+	# 坐下时裙子铺到腿上，站起来放下
+	school_look.call("女","初中",13)
+	var skirt: MeshInstance3D = player.suit._skirt
+	for q in [[true,1.0],[false,0.0]]:
+		if q[0]: player.sit(0)
+		else: player.pose(0,0,0,false,false)
+		player.suit.follow()
+		if not is_equal_approx(skirt.get_blend_shape_value(skirt.find_blend_shape_by_name("坐下")),q[1]): errors += 1
+	school_look.call("男","高中",16)
+	player.uniform("消防员")
+	if not player.suit.adult: errors += 1
+	player.uniform("")
+	if player.suit.adult or player.school != "高中" or player.coat != player.Modern.SLEEVES["高中"][1]: errors += 1
+	school_look.call("男","工作",17)
+	if player.coat != Color("386984"): errors += 1
+	# 街上的学生按学段穿校服，双马尾只留给小学生和初中生
+	for q in [["小学生",true,"双马尾","双马尾"],["初中生",true,"双马尾","双马尾"],["初中生",true,"长直发","初中女"],["初中生",false,"","初中男"],
+		["高中生",true,"双马尾","高中女"],["高中生",false,"","高中男"],["大学生",false,"","男生"]]:
+		var pupil := Models.walker(Color("3163a3"),q[1],q[0],Models.DARK,1).duplicate()
+		if q[2]: pupil.style = q[2]
+		var spot := Node3D.new()
+		root.add_child(spot)
+		Models.pedestrian(spot,pupil)
+		var view = spot.get_node("人群底模")
+		view.build()
+		view.act()
+		verify(view.actor)
+		var got: String = view.actor.suit._model.scene_file_path.get_file().get_basename()
+		if got != q[3]:
+			errors += 1
+			print(q," 换成了 ",got)
+		spot.free()
 	player.player_look({},0)
 	player.pose(0,0,0,false,false)
 	verify(player)

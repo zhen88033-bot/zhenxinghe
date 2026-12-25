@@ -69,10 +69,12 @@ func build() -> void:
 	actor.skin_tone = outfit.tone
 	actor.male = outfit.male
 	actor.style = outfit.style
+	actor.school = outfit.get("school","")
 	actor.long_hair = not outfit.male
 	add_child(actor)
 	if outfit.extras:
-		actor._part(actor.body,outfit.extras)
+		var bag := actor._part(actor.body,outfit.extras)
+		if actor.school: bag.scale = Vector3(1.05,1,1.13)   # 校服外套比 T 恤厚，背带往外让一点
 	meshes = actor.find_children("*","MeshInstance3D",true,false)
 	fade = -1
 	for m in meshes:

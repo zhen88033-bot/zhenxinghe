@@ -5,6 +5,9 @@
 # 大人：再给一个「借用.glb」（女的给女生.glb，男的给男生.glb），从它借另一种发型和露出来的小臂；衣服拆成上身、上袖、下袖、裤子，好按职业换。
 #   … -- 成年男性.vrm 资源/底模/成年男.glb .5 - 资源/底模/男生.glb
 #   … -- 成人女底模.vrm 资源/底模/成年女.glb .35 - 资源/底模/女生.glb
+# 中学生：头发、脸、校服都照模型原样，只减面。双马尾（双马尾女生.vrm，.3）穿的也是初中这套水手服。
+#   … -- 女性初中学生.vrm 资源/底模/初中女.glb .3      … -- 男性初中学生.vrm 资源/底模/初中男.glb .4
+#   … -- 女性学生.vrm 资源/底模/高中女.glb .3          … -- 男性学生.vrm 资源/底模/高中男.glb .4
 import bpy, sys, os, shutil, tempfile, math
 import numpy as np
 import bmesh
@@ -69,6 +72,25 @@ bpy.ops.object.mode_set(mode='EDIT')
 for b in list(rig.data.edit_bones):
     if home.get(b.name) != b.name: rig.data.edit_bones.remove(b)
 bpy.ops.object.mode_set(mode='OBJECT')
+
+# 裙子：裙摆的骨头并给胯以后不会动，坐下时盖不住腿。改成越往下越跟着大腿走，正中间两条腿各管一半
+def pleats(o, key='001_03_Bottoms'):
+    return sorted({v for f in o.data.polygons if key in o.data.materials[f.material_index].name for v in f.vertices})
+def skirt(o):
+    mine = pleats(o)
+    if not mine: return
+    M = np.array(o.matrix_world)
+    joint = (rig.matrix_world @ rig.data.bones['J_Bip_L_UpperLeg'].head_local)
+    groups = {g.name: g for g in o.vertex_groups}
+    for i in mine:
+        q = M[:3, :3] @ np.array(o.data.vertices[i].co) + M[:3, 3]
+        down = float(step(-.03, .09, joint.z - q[2]))
+        left = float(step(-.055, .055, q[0] * np.sign(joint.x)))
+        for g in o.vertex_groups: g.remove([i])
+        for n, w in (('C_Hips', 1 - down), ('L_UpperLeg', down * left), ('R_UpperLeg', down * (1 - left))):
+            if w > .004: groups['J_Bip_' + n].add([i], w, 'REPLACE')
+    print('裙子', len(mine), '点跟着大腿走')
+skirt(body)
 
 # 表情
 for k in list(parts['Face'].data.shape_keys.key_blocks)[1:]:
@@ -243,6 +265,7 @@ def crop():
     bpy.data.images.remove(s)
     return o
 own = 'Hair' in parts  # 底模自己带头发
+man = not any('Eyelash' in m.name for m in parts['Face'].data.materials)  # 只有女生的脸有单独的睫毛
 if not own: parts['Hair'] = crop()
 
 # 刘海正中那绺收短，别压到两眼中间
@@ -280,9 +303,28 @@ def shorten(o, line=1.35, keep=.72):
 if own and lend:
     chin = rig.data.bones['J_Bip_C_Head'].head_local.z
     shorten(hair, chin + .035, .62)
-elif own:
+elif own and not man:  # 男生的头发本来就短
     shorten(hair)
     shorten(body)
+
+# 「坐下」变形：大腿放平以后前片都叠在腰上。先往下放一截、贴近大腿，转过去正好铺在腿面上；后片往里收，压在腿下
+def seated(o):
+    mine = pleats(o)
+    if not mine: return
+    if not o.data.shape_keys: o.shape_key_add(name='Basis', from_mix=False)
+    joint = np.array(rig.matrix_world @ rig.data.bones['J_Bip_L_UpperLeg'].head_local)
+    q = points(o)
+    p = q[mine]
+    ahead = -p[:, 1]  # Blender 里人面朝 -Y
+    down = step(-.03, .09, joint[2] - p[:, 2])
+    front = .5 + .5 * step(-.13, -.01, ahead)  # 两侧和后面也放一些，不然大腿外侧敞着
+    wide = np.abs(p[:, 0])
+    p[:, 0] = np.sign(p[:, 0]) * (wide + np.maximum(0, .192 - wide) * step(.09, .14, wide) * step(-.06, 0, joint[2] - p[:, 2]))  # 腿横过来时胯最宽，两侧撑开
+    p[:, 2] -= .135 * front * down
+    p[:, 1] = -(ahead + down * (np.clip(ahead, -.088, .088) - ahead))
+    q[mine] = p
+    write(o, q, o.shape_key_add(name='坐下', from_mix=False).data)
+seated(body)
 
 # 大人的衣服拆开
 def split(o, name, pick):
@@ -457,7 +499,7 @@ for half in (0, 1):
         k = step(1.1, .9, np.hypot((x - sx) / w1, (y - sy) / h1))
         glow[..., 3] = np.maximum(glow[..., 3], k)
 glow[..., :3] = 1
-if not own:
+if not own or man and not lend:
     # 男生底模的高光片只有几个小点大，画不下，直接画进瞳孔里
     k = np.asarray(glow[..., 3:4])
     new[..., :3] = new[..., :3] * (1 - k) + k

@@ -92,7 +92,7 @@ static func walker(coat: Color, long_hair: bool, role := "", pants := DARK, styl
 		look.merge(s.look,true)
 		look.merge({"top":"毛衣" if long_hair else "衬衫","legs":"裤","sleeves":"长","color":coat,"sleeve":coat,"pants":pants},true)
 	return {"coat":coat,"pants":pants,"look":look,"hair":hair,"tone":skin,"male":not long_hair,"shoulder":.190 if long_hair else .212,
-		"extras":s.mesh() if s._p else null,"style":s.look.style,"seed":style}
+		"extras":s.mesh() if s._p else null,"style":s.look.style,"seed":style,"school":{"初中生":"初中","高中生":"高中"}.get(role,"")}
 
 static func _gear(s: Figure, role: String, coat: Color) -> void:
 	if role in ["交警","环卫工人","外卖骑手"]:  # 反光条

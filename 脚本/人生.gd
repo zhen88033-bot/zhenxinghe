@@ -256,7 +256,7 @@ func _apply_age() -> void:
 		player.run_speed = player.walk_speed
 		player.jump_speed = 0.0
 	player._avatar.scale = Vector3.ONE * k
-	if a >= 3: player._avatar.player_look(s,a)
+	if a >= 3: player._avatar.player_look(s,a,stage())
 	player.set_baby(h if a < 3 else 0.0, a < 1.2 and not s.has("first_steps"))
 	player.lying = player.crawling and a < CRAWL
 	player.can_open = a >= 3
