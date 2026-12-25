@@ -296,6 +296,7 @@ func bend(angle: float) -> void:
 
 func reset_pose(first: bool) -> void:
 	body.visible = not first
+	if suit: suit.tucked = false
 	# 第一人称只显示手和袖子，避免镜头钻进底模。
 	if first and not hands[0].mesh:
 		for i in 2:

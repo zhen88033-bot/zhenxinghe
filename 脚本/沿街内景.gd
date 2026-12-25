@@ -5,10 +5,12 @@ const Tiles := preload("res://脚本/分块.gd")   # 楼走近了会拆成小块
 var mall := preload("res://脚本/商场内景.gd").new()
 var current := {}
 var _malls := []
+var blocks := []   # 商圈里按地块盖的那几座商场，街区.gd 登记：{…, panel=堵着门洞的墙}
+var life: Node3D   # 商场大厅里的人和玩法，见 商场活动.gd
 
 func malls(city: City) -> Array:
 	if _malls.is_empty():
-		_malls = city.places.filter(func(p): return p.k=="商场" and not p.has("quiet"))
+		_malls = city.places.filter(func(p): return p.k=="商场" and not p.has("quiet") and not p.has("plot"))
 	return _malls
 
 var art := Furnishing.new()
@@ -31,6 +33,7 @@ var revision := 0
 var selected := {}
 
 func warm() -> void:
+	mall.stock = art
 	mall.warm()
 	market.warm()
 	art.warm()
@@ -58,6 +61,9 @@ func staff(city: City) -> void:
 	sellers = preload("res://脚本/市场摊位.gd").new()
 	sellers.setup(city,self)
 	city.add_child(sellers)
+	life = preload("res://脚本/商场活动.gd").new()
+	life.setup(city,self)
+	city.add_child(life)
 
 func clear() -> void:
 	if is_instance_valid(folk): folk.drop_all()
@@ -251,7 +257,7 @@ static func fill(area: Rect2,holes: Array[Rect2]) -> Array[Rect2]:
 
 func inside(b: Dictionary,p: Vector3) -> bool:
 	var q: Vector3 = b.face.inverse()*p
-	if b.has("depth"): return absf(q.x)<b.w/2 and q.z>=-b.depth and q.z<0.4 and q.y<10.4
+	if b.has("depth"): return absf(q.x)<b.w/2 and q.z>=-b.depth and q.z<0.4 and q.y<21.0
 	return absf(q.x)<b.w/2 and q.z>=-8 and q.z<0.42 and q.y<b.fh*0.68 and q.y>=-0.3
 
 func in_front(b: Dictionary,p: Vector3) -> bool:
@@ -276,6 +282,7 @@ func update(city: City,p: Vector3) -> void:
 			open(city,b,false)
 			pending.erase(b)
 	if mall.jobs.size(): mall.step()
+	if not current.is_empty(): tend(p,city.get_physics_process_delta_time())
 	if pending.size() and (mall.jobs.is_empty() or inside(pending[0],p)):
 		var b: Dictionary = pending.pop_front()
 		if active.has(b.key): release(active[b.key])
@@ -396,38 +403,86 @@ func select_market(city: City,p: Vector3) -> void:
 
 func close_mall() -> void:
 	if current.is_empty(): return
+	if is_instance_valid(life): life.close()
 	mall.jobs.clear()
-	release(current)
+	mall.shops.clear()
+	if current.has("panel"):
+		current.root.hide()
+		current.root.queue_free()
+		_plug(current,true)
+	else: release(current)
 	current = {}
+
+## 商圈那几座的门洞本来就留着，没搭内景时用一块墙堵上
+func _plug(b: Dictionary,shut: bool) -> void:
+	b.panel.visible = shut
+	for cs in b.panel.find_children("*","CollisionShape3D",true,false): cs.disabled = not shut
+
+## 商场里离得近的铺子换成整间，走开了换回轮廓。一帧最多换一家；同一层、十三米内最多四家
+func tend(p: Vector3,dt: float) -> void:
+	mall.follow()
+	var q: Vector3 = current.face.affine_inverse()*p
+	var f := clampi(floori((q.y+0.6)/mall.H),0,mall.LEVELS-1)
+	for i in mall.insides.size(): mall.insides[i].visible = absi(i-f)<2
+	var want := []
+	for b in mall.shops:
+		if not b.has("root"): continue
+		if b.near and b.get("leaves"): swing(b,p,dt)
+		if b.f!=f: continue
+		var o: Vector3 = b.local.affine_inverse()*q
+		var d := Vector2(maxf(0,absf(o.x)-b.w/2),maxf(0,maxf(o.z,-8-o.z))).length()
+		if d<(16.0 if b.near else 13.0): want.append([d-(2.0 if b.near else 0.0),b])
+	want.sort_custom(func(a,c): return a[0]<c[0])
+	want.resize(mini(want.size(),4))
+	var keep := want.map(func(e): return e[1])
+	for b in mall.shops:
+		if b.near and not keep.any(func(c): return is_same(c,b)):
+			mall.swap(b,false)
+			return
+	for b in keep:
+		if not b.near:
+			mall.swap(b,true)
+			return
+
+## 街上的、商场里的，正开着整间的铺子
+func near_shops() -> Array:
+	return active.values()+mall.shops.filter(func(b): return b.near) if not current.is_empty() else active.values()
+
+func _sites(city: City) -> Array:
+	var sites := blocks.duplicate()
+	for cell in city._details.live.values():
+		if cell and cell.has_meta("malls"): sites.append_array(cell.get_meta("malls"))
+	return sites
 
 func select_mall(city: City,p: Vector3) -> void:
 	if not current.is_empty():
 		if inside(current,p): return
-		if current.face.origin.distance_to(p)<90 and hour>=10 and hour<22: return
+		var gap: float = current.face.origin.distance_to(p)
+		if gap<90 and hour>=10 and hour<22:   # 两座挨着的，走到另一座门口就换过去
+			if fast or Engine.get_physics_frames()%8 or not _sites(city).any(func(b): return b.face.origin!=current.face.origin and b.face.origin.distance_to(p)<minf(40,gap*0.6)): return
 		close_mall()
-	if fast or p.y>11: return
+	if fast or p.y>22: return
 	var best := 60.0
-	for cell in city._details.live.values():
-		if not cell or not cell.has_meta("malls"): continue
-		for b in cell.get_meta("malls"):
-			var d: float = b.face.origin.distance_to(p)
-			var in_hall: bool = inside(b,p) and not in_front(b,p)
-			if not in_hall and (d>=best or hour<10 or hour>=22): continue
-			best = -1 if in_hall else d
-			current = b
+	var sites := _sites(city)
+	for b in sites:
+		var d: float = b.face.origin.distance_to(p)
+		var in_hall: bool = inside(b,p) and not in_front(b,p)
+		if not in_hall and (d>=best or p.y>11 or hour<10 or hour>=22): continue
+		best = -1 if in_hall else d
+		current = b
 	if current.is_empty(): return
-	var shell := replace_shell(city,current)
-	var t: float = 3.67/current.height
-	var a: float = 8.6/current.w
-	shell.node.multimesh.mesh = facade(shell.base,{2:[Rect2(-0.5,t,1,1-t),Rect2(-0.5,0,0.5-a,t),Rect2(a,0,0.5-a,t)]})
-	if is_instance_valid(shell.cs): shell.cs.disabled = true
+	if current.has("panel"): _plug(current,false)
+	else: _open_front(city)
 	current.root = Node3D.new()
 	current.root.name = "商场内景"
 	current.root.transform = current.face
 	city.add_child(current.root)
 	mall.start(current.root,current)
-	if inside(current,p):
-		# 读档当帧先落好一、二层地板，余下装饰继续分帧。
-		mall.step()
-		mall.step()
-		mall.step()
+	if is_instance_valid(life): life.open(current)
+
+func _open_front(city: City) -> void:
+	var shell := replace_shell(city,current)
+	var t: float = 3.67/current.height
+	var a: float = 8.6/current.w
+	shell.node.multimesh.mesh = facade(shell.base,{2:[Rect2(-0.5,t,1,1-t),Rect2(-0.5,0,0.5-a,t),Rect2(a,0,0.5-a,t)]})
+	if is_instance_valid(shell.cs): shell.cs.disabled = true

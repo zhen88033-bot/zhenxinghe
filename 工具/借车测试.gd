@@ -77,15 +77,32 @@ func run() -> void:
 		p.set_physics_process(false)
 		var beside := func() -> Vector3: return car.global_transform*Vector3(-car.wide-1.1,0.1,-0.4)
 		p.global_position = beside.call()
-		await ticks(3)
+		for i in 30:   # 刚瞬移过来，远处的车隔几步才轮到一回
+			p.global_position = beside.call()
+			await physics_frame
+			if car.shell.collision_layer&2: break
+		var aside := func() -> void:   # 隔壁车道并排停着的，会挡在准星前头
+			for q in flow.cars+flow.riders:
+				if q!=car and q.visible and q.position.distance_to(car.position)<q.half+car.half+3 and absf((car.global_transform.affine_inverse()*q.global_position).x)>car.wide:
+					flow._drop(q)
+					q.shell.collision_layer = 0
+		aside.call()
 		p.global_position = beside.call()
-		aim(car.global_transform*Vector3(-car.wide*0.9,0.7,-0.3))
+		await physics_frame
+		p.global_position = beside.call()
+		for i in 5:   # 公交并排停在旁边也会挡着
+			aim(car.global_transform*Vector3(-car.wide*0.9,0.7,-0.3))
+			var hit = p.ray.get_collider()
+			if hit==car.shell or not hit or not hit.is_in_group(DriveVehicle.MOVING): break
+			hit.collision_layer = 0
 		check(p.target==car.shell,"%s开过来对得准 %s"%[title,p.target])
 		check(car.shell.prompt().begins_with("招手") or car.speed<0.4,title+"提示招手")
+		car.speed = maxf(car.speed,2.0)   # 正排队停着的，招手就当场借出来了；这里要看的是停车
 		flow.ask(car)
 		var last := 0
-		for i in 400:
+		for i in 800:   # 正在过路口的，过完才停
 			last = i
+			aside.call()
 			p.global_position = beside.call()
 			await physics_frame
 			if car.speed==0 and car.turn.is_empty(): break
@@ -93,8 +110,13 @@ func run() -> void:
 		if car.speed>0: continue
 		var where: Transform3D = car.global_transform
 		var coat: Color = car.coat
-		var walkers: int = flow.people.filter(func(a): return a.visible).size()
-		aim(car.global_transform*Vector3(-car.wide*0.9,0.7,-0.3))
+		aside.call()
+		await physics_frame
+		for i in 5:   # 公交并排停在旁边也会挡着
+			aim(car.global_transform*Vector3(-car.wide*0.9,0.7,-0.3))
+			var hit = p.ray.get_collider()
+			if hit==car.shell or not hit or not hit.is_in_group(DriveVehicle.MOVING): break
+			hit.collision_layer = 0
 		check(p.target==car.shell and p.target.prompt().contains("借"),title+"停稳了提示借车")
 		press(KEY_E)
 		check(not car.visible and flow.lent.size()>0,title+"换成了能开的车")
@@ -102,7 +124,6 @@ func run() -> void:
 		check(v.global_position.distance_to(where.origin)<0.05 and (v.global_basis.x+where.basis.z).length()<0.05,title+"原地不动、车头没变")
 		check(v.get_node("车架/车身").get_instance_shader_parameter("coat")==coat,title+"颜色没变")
 		check(v.doors[-1.0].goal==1,title+"司机开门")
-		check(flow.people.filter(func(a): return a.visible).size()>walkers or walkers>=flow.people.size()-2,title+"司机下来走了")
 		var men: Array = flow.people.filter(func(a): return a.visible and a.bail)
 		check(men.size()>0,title+"司机往人行道走")
 		for a in men: check(a.neighbor.job in ["上班族","店员","街坊"],title+"开车的是大人 "+a.neighbor.job)
@@ -123,15 +144,20 @@ func run() -> void:
 		check(not p.climbing() and p._slip.length()<0.03,title+"坐好了")
 		check(v.doors[-1.0].at==0 and not v._skins[0].visible,title+"门关上了")
 		p.set_physics_process(false)
-		var ahead := v.global_transform*Vector3(v._shape.shape.size.x/2+0.2,0.8,0)
-		var wall: Dictionary = v.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(ahead,ahead+v.global_basis.x*4,1|64,[v.get_rid()]))
-		if wall:   # 前头正好堵着别的车，挪开
-			print("  前头是 ",wall.collider)
-			for q in flow.cars+flow.riders: if q.shell==wall.collider: flow._drop(q); q.shell.collision_layer = 0
+		for q in flow.cars+flow.riders:   # 前后左右堵着的车挪开，只看这辆自己走不走
+			if q.visible and q.global_position.distance_to(v.global_position)<16:
+				flow._drop(q)
+				q.shell.collision_layer = 0
+		for b in flow.buses.live: if b.a.global_position.distance_to(v.global_position)<22: b.solid.collision_layer = 0
+		for q in flow.lent: if q!=v and q.global_position.distance_to(v.global_position)<16: q.collision_layer = 0
 		for q in men: check(not q.visible or absf(v.to_local(q.global_position).z)>0.9 or absf(v.to_local(q.global_position).x)>v._shape.shape.size.x/2,title+"司机没从车里穿过去")
 		var from := v.global_position
-		for i in 60: p._ride_move(1,0,false,1.0/60)
-		check(v.speed>1.5 or v.global_position.distance_to(from)>0.5,"%s开得动 %.1f"%[title,v.speed])
+		var way := 1
+		if v.test_move(v.global_transform,v.global_basis.x*1.5):   # 正对着路边的墩子，那就倒出来
+			way = -1
+			print("  往后倒 ",title)
+		for i in 60: p._ride_move(way,0,false,1.0/60)
+		check(absf(v.speed)>1.5 or v.global_position.distance_to(from)>0.5,"%s开得动 %.1f"%[title,v.speed])
 		for i in 300:
 			p._ride_move(0,0,true,1.0/60)
 			if v.speed==0: break

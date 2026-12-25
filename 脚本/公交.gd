@@ -242,6 +242,8 @@ func _spawn(center: Vector2, initial: bool) -> void:
 		var ok := true
 		for b in live:
 			if b.a.position.distance_squared_to(p)<196: ok = false
+		for i in flow.parked:   # 玩家的车停在这儿，别凭空压上去
+			if flow.hulls[i].position.distance_to(p)<flow.hulls[i].half+HALF+2: ok = false
 		if not ok: continue
 		var b := _launch(q[1],q[2],q[3])
 		for car in flow.cars+flow.riders:

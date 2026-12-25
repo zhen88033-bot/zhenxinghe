@@ -462,6 +462,7 @@ func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choic
 		var free := true
 		for r in busy:
 			if x>r.x-1.2 and x<r.y+1.2: free = false
+		if free and _at_school(root.global_transform*Vector3(x,0,edge+3.55)): free = false
 		if free:
 			var roll := absi(hash(seed_id*31+k))%100
 			if roll<30: _prop(root,"长椅",Vector3(x,0.06,edge+3.55))
@@ -479,6 +480,11 @@ func _furnish(root: Node3D, lo: float, hi: float, mid: float, edge: float, choic
 				x += 2
 		x += 6.5
 		k += 1
+
+## 高中的校名墙和校门跟前不摆东西，免得挡住校名、堵着进校的路。at 是全局坐标
+func _at_school(at: Vector3) -> bool:
+	var p: Vector3 = (flow.world.city.get_node("星河高级中学") as Node3D).to_local(at)
+	return p.x>188 and p.x<233 and absf(p.z)<16
 
 func _sign(root: Node3D, x: float, edge: float, p: Vector2, d: Vector2) -> void:
 	var signpost := _put(root,"路牌",Vector3(x,0,edge+0.66))

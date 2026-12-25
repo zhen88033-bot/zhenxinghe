@@ -64,10 +64,10 @@ static func bays_for(pay: int, kind: String) -> int:
 	var n := 2 if pay < 6000 else (3 if pay < 14000 else (4 if pay < 21000 else 5))
 	return clampi(n, 3, 4) if kind == "平房" else n
 
-## 随机挑一户。返回的只有数字，直接存进人生档案
-static func pick(city: City, st: Dictionary) -> Dictionary:
+## 随机挑一户。again 是第几回重挑，搬家时用。返回的只有数字，直接存进人生档案
+static func pick(city: City, st: Dictionary, again := 0) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([st.seed, "落户"])
+	rng.seed = hash([st.seed, "落户"] + ([again] if again else []))
 	var pay := pay_of(st)
 	var all := pools(city)
 	for attempt in 400:

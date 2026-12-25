@@ -83,7 +83,7 @@ func setup(world: Travel) -> void:
 		_minor[travel.city.schools.sites[i].name] = true
 	var garden: Node3D = travel.city.get_node("星河幼儿园")
 	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
-	for p: Dictionary in travel.city.juniors.campuses(travel.city.places):   # 各片补的初中，指到校门外几步
+	for p: Dictionary in travel.city.juniors.campuses(travel.city.places):   # 各片补的初中、高中，指到校门外几步
 		places[p.n] = _city+Vector2(p.gx,p.gz)+Vector2(sin(p.gyaw),cos(p.gyaw))*6
 	for q in preload("res://脚本/幼儿园选址.gd").LIST:
 		places[q[0]] = _city+Vector2(q[1],q[2])

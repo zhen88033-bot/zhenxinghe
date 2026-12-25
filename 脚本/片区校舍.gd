@@ -13,21 +13,30 @@ var lot := PackedVector2Array()   ## 地块的轮廓，学校自己的坐标
 var city: City
 
 var ready_now := false
+var wide := WIDE
+var deep := DEEP
 ## [x, z, 宽, 深, 层, 名字, 朝向, 前后通]
-const BLOCKS := [[0.0,-44.0,78.0,14.0,4,"教学楼",0.0,true],[56.0,-82.0,40.0,14.0,3,"综合楼",-PI/2,false]]
+var blocks := [[0.0,-44.0,78.0,14.0,4,"教学楼",0.0,true],[56.0,-82.0,40.0,14.0,3,"综合楼",-PI/2,false]]
 
-func draw() -> void:
+## 走近才搭的几块：[名字, 画法, 随机种子]，一帧提交一块
+func _parts() -> Array: return [["操场", _draw_field, 61]]
+
+## 每所的配色
+func _paint() -> void:
 	var c: Array = LOOKS[look%LOOKS.size()]
 	facade_color = Color(c[0])
 	trim = Color(c[1])
 	curtain = Color(c[2])
+
+func draw() -> void:
+	_paint()
 	lined = true
 	moving.bell = Vector3(0, 10, -40)
 	_later = []
 	_draft("校园", _draw_yard, 31+look)
-	_draft("操场", _draw_field, 61)
+	for q in _parts(): _draft(q[0], q[1], q[2])
 	_draft("吊扇", _draw_fan)
-	for q in BLOCKS:
+	for q in blocks:
 		var span: float = _bays(q[2])[1]
 		for i in q[4]:
 			if i < 2 or i == q[4]-1: _draft([q[5], i], _draw_storey.bind(q[2], q[3], i, q[4], q[5], q[7], false))
@@ -49,7 +58,8 @@ func _draw_yard(s: Shaper) -> void:
 	_ground(s)
 	_front(s)
 	_gate(s)
-	_label(self, Vector3(41.85, 3.18, -82), "综 合 楼", 0.5, -PI/2)
+	_label(self, Vector3(55.95, 4.35, -82), "综 合 楼", 0.85, -PI/2)   # 门头上已有小字，大字挂在上头的空墙上
+	_touch(func(label: Label3D): label.visibility_range_end = 90)
 	_roof(s, 0, 14.87, -51, 78, 14)
 	_roof(s, 63, 11.27, -82, 40, 14, PI/2)
 	_crown(s)
@@ -70,12 +80,13 @@ func open(in_city: City) -> void:
 	add_child(_make("校园", "校园", _draw_yard))
 	for q: Callable in words: q.call()
 	if not await _breathe(): return
-	for q in BLOCKS:
+	for q in blocks:
 		_block(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7])
 		if not await _breathe(): return
 		_corridor_glow(q[0], q[1], q[2], q[4], q[6])
-	add_child(_make("操场", "操场", _draw_field))
-	if not await _breathe(): return
+	for q in _parts():
+		add_child(_make(q[0], q[0], q[1]))
+		if not await _breathe(): return
 	_drawn.clear()
 	_start_motion(in_city)
 	(get_node("动静") as Motion).own_lights()
@@ -104,7 +115,7 @@ func _ground(s: Shaper) -> void:
 			var q := lot[ix[i+k]]
 			s.v(Vector3(q.x, 0.052, q.y), Vector3.UP, Color("5f7442"), Shaper.LAWN)
 	_grove(s)
-	s.solid_box(-WIDE, -0.1, -DEEP, WIDE, 0.06, 0, Shaper.SLAB, Color("b3aa9c"))
+	s.solid_box(-wide, -0.1, -deep, wide, 0.06, 0, Shaper.SLAB, Color("b3aa9c"))
 	s.solid_box(-6.5, -0.1, 0, 6.5, 0.05, 5, Shaper.SLAB, Color("a39d92"))
 	# 围墙顺着地块的边，留出校门。矮墙上立铁栏杆，外头看得见院里
 	for i in lot.size():
@@ -129,7 +140,7 @@ func _grove(s: Shaper) -> void:
 	for i in int(box.size.x/15):
 		for k in int(box.size.y/15):
 			var q := box.position+Vector2(i+0.5+s.rnd(-0.3, 0.3), k+0.5+s.rnd(-0.3, 0.3))*15
-			if absf(q.x) < WIDE+4 and q.y > -DEEP-4: continue
+			if absf(q.x) < wide+4 and q.y > -deep-4: continue
 			var clear := Geometry2D.is_point_in_polygon(q, lot)
 			for j in lot.size():
 				if clear and Geometry2D.get_closest_point_to_segment(q, lot[j], lot[(j+1)%lot.size()]).distance_to(q) < 4: clear = false
@@ -178,6 +189,10 @@ func _gate(s: Shaper) -> void:
 		moving.led = label
 		label.modulate = Color("ff6a3c")
 		label.visibility_range_end = 70)
+	_booth(s)
+
+## 门卫室、闸机和门外的一排矮桩
+func _booth(s: Shaper) -> void:
 	s.at(-9.6, 0.06, -3.2)
 	s.solid_box(-1.5, 0, -1.4, 1.5, 0.9, 1.4, Shaper.PAINT, Color("e2dfd5"))
 	s.solid_box(-1.45, 0.9, -1.35, 1.45, 2.3, 1.35, Shaper.GLOSS, Color("4f6b78"))

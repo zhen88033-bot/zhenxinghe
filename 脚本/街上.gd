@@ -1252,7 +1252,9 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 		if a.edge < 0:
 			_drop(a)
 			return
+	var yaw := a.rotation.y
 	_place(a,step)
+	if step==0 and a.rotation.y!=yaw: a.rotation.y = yaw   # 0 当成刚摆上去，会一下摆正；刚拐过弯就停下的不能那样扭
 	_shine(a)
 
 func _shine(a: Actor) -> void:

@@ -29,7 +29,7 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var city := travel.city
 	stream = city._details.interiors
-	var malls := city.places.filter(func(p): return p.k=="商场" and not p.has("quiet"))
+	var malls := city.places.filter(func(p): return p.k=="商场" and not p.has("quiet") and not p.has("plot"))
 	malls.sort_custom(func(a,b): return a.w>b.w)
 	print("商场 ",malls.size()," 极值 ",malls.front().w," ",malls.back().w)
 	var points := [Vector3(1200,0,-1300)]

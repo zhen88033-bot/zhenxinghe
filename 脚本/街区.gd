@@ -14,6 +14,9 @@ const DEST := {
 	"月城公园": Vector2(-229,1360), "大墨河骑行道": Vector2(362,9874),
 	"苍岚山观景台": Vector2(-2500,-9000)
 }
+## 商圈里按地块盖的商场：名字 -> [地块, 正门在第几条边]。门洞、内景都照它；挑门前没有马路的边，雨棚和挡车桩伸出去六米多
+const MALLS := {"振远广场":[971980269,6],"维月里购物中心":[971980270,7],"海阔广场":[691550111,1],"百族商场":[971983765,0],"万汇广场":[761169400,8]}
+const HALL := Vector2(118,56)   ## 内景的宽深，五块地都装得下
 const Green := preload("res://脚本/公园.gd")
 const Trees := preload("res://脚本/树木.gd")
 const GLASS := Color("385968")
@@ -36,8 +39,8 @@ func build(parent: City) -> void:
 		plots.append_array(Geometry2D.offset_polygon(PackedVector2Array(Data.PLOTS[id]),32))
 	city.clear_site(Transform3D.IDENTITY,Vector2(440,1050),plots)
 	_block(971980269,0,31,Color("bc9a75"),"振远广场",6)
-	_block(971980270,0,27,Color("dcd0bc"),"维月里购物中心",6)
-	_block(691550111,0,26,Color("b59473"),"海阔广场",0)
+	_block(971980270,0,27,Color("dcd0bc"),"维月里购物中心",7)
+	_block(691550111,0,26,Color("b59473"),"海阔广场",1)
 	_block(971983765,0,23,Color("a86851"),"百族商场",0)
 	for row in [[971992229,35],[971992230,56],[972266661,68],[1481064474,85],[1481064475,61],[1481064476,50]]:
 		_block(row[0],0,row[1],GLASS)
@@ -54,6 +57,16 @@ func build(parent: City) -> void:
 	_park()
 	_river()
 	_mountain()
+
+## 正门的位置：边的正中，+Z 朝外。第二个是那条边多长
+static func gate(title: String) -> Array:
+	var p := PackedVector2Array(Data.PLOTS[MALLS[title][0]])
+	var a := p[MALLS[title][1]]
+	var b := p[(MALLS[title][1]+1)%p.size()]
+	var m := (a+b)/2
+	var n := (b-a).orthogonal().normalized()
+	if Geometry2D.is_point_in_polygon(m+n*0.1,p): n = -n
+	return [Transform3D(Basis(Vector3.UP,atan2(n.x,n.y)),Vector3(m.x,0,m.y)),a.distance_to(b)]
 
 func _clear(x: float,z: float,w: float,d: float,yaw := 0.0) -> void:
 	city.clear_site(Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z)),Vector2(w,d))
@@ -88,6 +101,11 @@ static func place_square(city: City) -> void:
 	city.schools.carve(city.places)
 	city.add_child(city.schools)
 	preload("res://脚本/幼儿园.gd").open(city)
+	for title: String in MALLS:   # 大门、招牌、导览牌由 小区.gd 照别的商场一样搭
+		var q := gate(title)
+		var at: Transform3D = q[0]
+		var h: float = {"振远广场":31.0,"维月里购物中心":27.0,"海阔广场":26.0,"百族商场":23.0,"万汇广场":28.0}[title]
+		city.places.append({k="商场",n=title,x=at.origin.x,z=at.origin.z,yaw=0.0,poly=PackedVector2Array(),gx=at.origin.x,gz=at.origin.z,gyaw=at.basis.get_euler().y,w=q[1],h=h,plot=true})
 	city.station = Police.new()
 	city.add_child(city.station)
 	city.firehouse = Firehouse.new()
@@ -151,16 +169,18 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 		var w := a.distance_to(b)/2
 		s.at(mid.x,base,mid.y,atan2(normal.x,normal.y))
 		var top := h-base
-		for v in [Vector3(-w,0,0),Vector3(w,0,0),Vector3(w,top,0),Vector3(-w,0,0),Vector3(w,top,0),Vector3(-w,top,0)]:
-			faces.append(s.xf*v)
-		s.box(-w,0,-0.2,w,top,0,Shaper.PLAIN,color)
+		var open := i==front and MALLS.has(title)
+		for q in ([[-w,0,-8.6,3.67],[8.6,0,w,3.67],[-w,3.67,w,top]] if open else [[-w,0,w,top]]):   # 正门留着洞
+			for v in [Vector3(q[0],q[1],0),Vector3(q[2],q[1],0),Vector3(q[2],q[3],0),Vector3(q[0],q[1],0),Vector3(q[2],q[3],0),Vector3(q[0],q[3],0)]: faces.append(s.xf*v)
+			s.box(q[0],q[1],-0.2,q[2],q[3],0,Shaper.PLAIN,color)
 		if front>=0:
 			var t := s.xf*Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,0.0))
 			t = t*Transform3D(Basis.from_scale(Vector3(w*2,top,0.3)),Vector3.ZERO)
 			var data := Color(7,maxf(4.6,top/roundf(top/5.2)),fposmod(id*0.137+i*0.31,1.0),0.6)
-			walls.append([t,color,data])
-			if w>5: near._mall(groups,t,data,group,[2],0.0,false)
-			if i==front:
+			if open: _doorway(title,s.xf,t,color,data,w*2,top)
+			else: walls.append([t,color,data])
+			if w>5: near._mall(groups,t,data,group,[2],8.6 if open else 0.0,false)
+			if i==front and not open:
 				var word := near.Parts.letters(title,minf(3.4,w*0.42/title.length()),Color("fff0cf"))
 				word.transform = s.xf*Transform3D(Basis.IDENTITY,Vector3(0,top-3.6,0.55))
 				group.add_child(word)
@@ -190,6 +210,41 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	cs.shape = shape
 	body.add_child(cs)
 	group.add_child(body)
+
+## 正门那面墙开着洞。没搭内景时拿一块同样花色的墙堵着，沿街内景.gd 搭好内景再挪开
+func _doorway(title: String,at: Transform3D,t: Transform3D,color: Color,data: Color,wide: float,top: float) -> void:
+	var hole := Rect2(-8.6/wide,0,17.2/wide,3.67/top)
+	var base := near.mass_mesh(func(part: int,_n: int) -> bool: return part==0)
+	var stream = city._details.interiors
+	var kept: Array = stream.arrays
+	stream.arrays = base.surface_get_arrays(0)
+	var parts := []
+	for cuts in [[Rect2(-0.5,hole.end.y,1,1-hole.end.y),Rect2(-0.5,0,0.5+hole.position.x,hole.end.y),Rect2(hole.end.x,0,0.5-hole.end.x,hole.end.y)],[hole]]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = stream.facade(base,{2:cuts})
+		mm.instance_count = 1
+		mm.set_instance_transform(0,t)
+		mm.set_instance_color(0,color)
+		mm.set_instance_custom_data(0,data)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		group.add_child(mi)
+		parts.append(mi)
+	stream.arrays = kept
+	parts[1].name = title+"门洞"
+	var body := StaticBody3D.new()
+	body.transform = at
+	parts[1].add_child(body)
+	preload("res://脚本/沿街陈设.gd").block(body,0,0,-0.15,17.2,3.67,0.3)
+	stream.blocks.append({key=at.origin,title=title,face=at,seed_id=floori(data.b*65536),w=HALL.x,depth=HALL.y,height=top,panel=parts[1]})
+	var lawn := PackedVector2Array()   # 门前不留树和灯
+	for q: Vector2 in [Vector2(-10,0),Vector2(10,0),Vector2(10,9),Vector2(-10,9)]:
+		var v := at*Vector3(q.x,0,q.y)
+		lawn.append(Vector2(v.x,v.z))
+	city.clear_props(lawn)
 
 # 墙面是贴着轮廓的一片片薄楼板，和别处的楼用同一个着色器；挂上去的零件一种一批
 func _hang(walls: Array,groups: Dictionary) -> void:

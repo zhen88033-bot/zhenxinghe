@@ -398,7 +398,7 @@ func _stand(p: Person, dt: float) -> void:
 	if life.years() < 1.5 and not nurse.held and p.stay > 0 and you.y < .3 and you.distance_to(p.at) < 2.2:   # 你还趴在地上：蹲下来听
 		var low := smoothstep(0, .5, minf(p.stay, 4.0 - p.stay + .5))
 		p.actor.squat(1.32 * low)
-		p.actor.position.y += .018 * low
+		p.actor.position.y += p.at.y + .018 * low
 		p.actor.bend(-.35 * low)
 		for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * .2, lerpf(.85, .98, low), -.2 - .3 * low))
 		p.actor.head.rotation = Vector3(.05, 0, .07 * sin(p.stay * 5))
@@ -662,7 +662,9 @@ func _lie(p: Person, spot: Dictionary, k: float) -> void:
 	# 平躺：头朝床头，脸朝上
 	a.basis = Basis(Vector3.RIGHT, -PI / 2 * smoothstep(.3, 1, k)) * Basis(Vector3.UP, PI) * Basis.from_scale(a.scale)
 	for leg in a.legs: leg.visible = k < .95   # 腿在被子里
-	for i in 2: a.reach(i, Vector3((i * 2 - 1) * .13, 1.0, -.17 - .012 * sin(p.beat * 1.5)))   # 手搭在肚子上，一起一伏
+	for i in 2:
+		a.reach(i, Vector3((i * 2 - 1) * .25, .73, -.02))   # 胳膊顺在身子两边，盖在被子里
+	a.suit.tucked = p.ease > .9   # 和被子一块儿显出来
 	a.expression(.9 if p.stay > 0 else 0.0)
 
 # ───────── 跟你有关的 ─────────

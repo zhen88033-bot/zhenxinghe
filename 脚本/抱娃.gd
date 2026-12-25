@@ -20,6 +20,9 @@ const Hands := preload("res://脚本/小手.gd")
 const First := preload("res://脚本/第一次.gd")
 const Trip := preload("res://脚本/出门.gd")
 const Toddle := preload("res://脚本/学步.gd")
+const Aunt := preload("res://脚本/对门.gd")
+const Sight := preload("res://脚本/新生儿视野.gd")
+const BUSY := ["做饭","洗漱","打电话"]   ## 忙着这些，一时顾不上门口
 
 var life                # 人生.gd
 var house               # 家人.gd
@@ -56,6 +59,8 @@ var hands := Hands.new()
 var first := First.new()
 var trip := Trip.new()
 var toddle := Toddle.new()
+var aunt := Aunt.new()       # 对门的邻居
+var sight := Sight.new()
 var caught := 0              # 被追回来几回
 var unseen := 0.0            # 多久没人看见你了
 var _last := Vector3.ZERO    # 上回看见你在哪
@@ -96,6 +101,10 @@ func setup(owner_life, household, room: Node3D) -> void:
 	trip.setup(self)
 	add_child(toddle)
 	toddle.setup(self)
+	add_child(aunt)
+	aunt.setup(self)
+	add_child(sight)
+	sight.setup(life)
 
 func owns(p) -> bool: return p == who
 
@@ -105,6 +114,7 @@ func _exit_tree() -> void:
 ## 撂下手里的事：读档、睡了一觉、坐车、换场景。place 为真时把你放稳
 func reset(place := true) -> void:
 	trip.stop()
+	aunt.stop()
 	if who != null: _free()
 	_silence()
 	hands.drop()
@@ -139,6 +149,7 @@ func tick(dt: float) -> void:
 		if who != null or held: reset(false)
 		return
 	if life.years() >= 3:
+		if aunt.step: aunt.stop()
 		if who != null or held: reset()
 		return
 	_body()
@@ -153,6 +164,8 @@ func tick(dt: float) -> void:
 	_rest = maxf(0, _rest - dt)
 	if crying: _cried += dt
 	trip.tick(dt)
+	aunt.tick(dt)
+	if aunt.busy(): return
 	if who == null:
 		if trip.stage: return
 		if not life.at_home():
@@ -376,7 +389,7 @@ func _drive(dt: float) -> void:
 			if not life.at_home():
 				if _trail.is_empty(): return _free()
 				return _next([["跟"]])
-			if _go(p, _beside(p), dt * _hurry()): _next([["逗"]] if hands.hidden_under() else [])
+			if _go(p, _beside(p), dt * _hurry()): _next([["逗"]] if toddle.tucked() else [])
 		"喊":
 			house._stand(p, dt)
 			p.actor.head.rotation.y = .9 * sin(t * 3)
@@ -502,7 +515,7 @@ func _stoop(p, k: float, at: Vector3) -> void:
 	_idle_pose(p)
 	if home.to_local(at).y - p.at.y < .4:
 		p.actor.squat(1.3 * k)
-		p.actor.position.y += .018 * k
+		p.actor.position.y += p.at.y + .018 * k   # squat 按零点算高低；住楼上的，楼下的地在零点底下好几层
 	p.actor.bend(-.62 * k)
 	var hand: Vector3 = p.actor.to_local(at)
 	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * .24, 1.0, -.2).lerp(hand + Vector3((i * 2 - 1) * .09, -.06, .02), k))
@@ -815,7 +828,7 @@ func _beckon(p, dt: float) -> void:
 	house._turn(p, you, dt)
 	_idle_pose(p)
 	p.actor.squat(1.32)
-	p.actor.position.y += .018
+	p.actor.position.y += p.at.y + .018
 	p.actor.bend(-.4)
 	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * (.36 - .05 * sin(t * 3)), 1.08, -.62))
 	p.actor.head.rotation.x = .1
@@ -833,7 +846,7 @@ func catch_hug() -> void: _then([["抱"], ["歇"]])
 
 ## 他这会儿看得见你吗：在眼前这一片，中间没有墙、没有家具挡着
 func sees(p) -> bool:
-	if not _free_hands(p) or p.act == "睡觉": return false
+	if not _free_hands(p) or p.act == "睡觉" or toddle.veiled(): return false
 	var eye: Vector3 = p.actor.to_global(Vector3(0, 1.5, -.12))
 	var way := home.to_local(player.eye()) - home.to_local(eye)
 	if way.length() > 7: return false
@@ -909,7 +922,7 @@ func _start(p, words: String, list: Array) -> void:
 ## 一处一处找过去，看见你了就喊出来
 func _search(p, dt: float) -> void:
 	if not life.at_home(): return _then([["到", Vector3(0, 0, home.plan.d - .75)], ["开门"], ["跟"], ["抱"], ["回"], ["关门"], ["到", home.floor_near(RUG)], ["放", ""]])
-	if t > .6 and sees(p) or p.at.distance_to(_you()) < 1.0 and not hands.hidden_under():
+	if t > .6 and sees(p) or p.at.distance_to(_you()) < 1.0 and not toddle.tucked():
 		_say("%s：原来在这儿呢！" % NAMES[p.who], 0, 3)
 		caught += 1
 		return _next()
@@ -950,7 +963,7 @@ func _peekaboo(p, dt: float) -> void:
 ## 爬到家门外头去了，沿路记着，大人好顺着找过来
 func _track(dt: float) -> void:
 	if trip.stage: return
-	if held or not player.crawling and not toddle.walker() or player.lying: return
+	if held or aunt.holding or not player.crawling and not toddle.walker() or player.lying: return
 	if life.at_home():
 		if who == null:
 			_trail.clear()
@@ -967,10 +980,11 @@ func _track(dt: float) -> void:
 func _outside(dt: float) -> bool:
 	_away += dt
 	var p = _nearest_of(_awake())
-	if p == null and _away > 12: p = _nearest_of(house.people.filter(_free_hands))
-	if p == null and _away > 15:
-		life._go_home("对门邻居开门看见你，把你抱了回来")
+	# 屋里的人正忙着，或者都睡着、不在跟前：对门的先看见你
+	if _away >= 5 and (p == null and _away > 15 or aunt.around() and (p == null or p.act in BUSY)):
+		aunt.come(_trail)
 		return true
+	if p == null and _away > 12: p = _nearest_of(house.people.filter(_free_hands))
 	if p == null or _away < 5: return false
 	caught += 1
 	_start(p, "%s：门怎么开着？孩子呢！" % NAMES[p.who], [["起"], ["到", Vector3(0, 0, home.plan.d - .75)], ["开门"], ["跟"], ["抱"], ["回"], ["关门"], ["到", home.floor_near(RUG)], ["放", ""]])

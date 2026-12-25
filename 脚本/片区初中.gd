@@ -11,20 +11,25 @@ const SITES := [
 	[Vector2(349.39,7152.09),"南辰初级中学"], [Vector2(-3352.18,-4228.10),"启明初级中学"], [Vector2(-6772.65,9565.10),"朝霞初级中学"],
 	[Vector2(-11044.06,4115.68),"长风初级中学"], [Vector2(6884.60,-5894.44),"东岭初级中学"], [Vector2(6376.54,-2261.79),"明德初级中学"],
 	[Vector2(-4306.97,5468.85),"思源初级中学"], [Vector2(2283.95,8718.58),"新苗初级中学"], [Vector2(10421.46,4484.25),"东湖初级中学"]]
+var level := "初中"     ## 地块上记的 campus，片区高中.gd 换成「高中」
+var campus_script: GDScript = School
+var middle := 90.0     ## 清地时从校门往里多远算正中
 var city: City
 var list := []      ## {name, at 校门的变换, lot 校园坐标的轮廓, node, job}
 
 ## 赶在地图、小区记下这些地方之前改好
-static func settle(places: Array) -> void:
-	for q in SITES:
+static func settle(places: Array) -> void: convert_lots(places,SITES,"初中",School.WIDE,School.DEEP)
+
+static func convert_lots(places: Array, sites: Array, stage: String, wide: float, deep: float) -> void:
+	for q in sites:
 		for p: Dictionary in places:
 			if p.k!="厂房" or not p.has("gx") or Vector2(p.gx,p.gz).distance_squared_to(q[0])>4: continue
 			p.k = "中学"
 			p.n = q[1]
-			p.campus = true   # 校门、操场自己搭，不要 小区.gd 那一套
-			# 校园宽 116 米，原来的大门有时偏在一头，顺着街挪到放得下的地方
+			p.campus = stage   # 校门、操场自己搭，不要 小区.gd 那一套
+			# 校园有一百多米宽，原来的大门有时偏在一头，顺着街挪到放得下的地方
 			var at := Transform3D(Basis(Vector3.UP,p.gyaw),Vector3(p.gx,0,p.gz))
-			at = at.translated_local(Vector3(_slide(_outline(at,p.poly)),0,-0.5))
+			at = at.translated_local(Vector3(_slide(_outline(at,p.poly),wide,deep),0,-0.5))
 			p.gx = at.origin.x
 			p.gz = at.origin.z
 			break
@@ -33,12 +38,13 @@ static func campuses(places: Array) -> Array: return places.filter(func(p): retu
 
 func setup(parent: City) -> void:
 	city = parent
-	name = "片区初中"
+	name = "片区"+level
 	city.add_child(self)
 	for p: Dictionary in campuses(city.places):
+		if p.campus!=level: continue
 		var at := Transform3D(Basis(Vector3.UP,p.gyaw),Vector3(p.gx,0,p.gz))
 		var lot := _outline(at,p.poly)
-		city.clear_site(at.translated_local(Vector3(0,0,-90)),Vector2(150,150),[_shift(lot,Vector2(0,90))])
+		city.clear_site(at.translated_local(Vector3(0,0,-middle)),Vector2(150,150),[_shift(lot,Vector2(0,middle))])
 		# 正对校门的行道树、灯杆挪开，门前好走
 		var mouth := PackedVector2Array()
 		for v in [Vector3(-8,0,-1),Vector3(8,0,-1),Vector3(8,0,8),Vector3(-8,0,8)]: mouth.append(Vector2((at*v).x,(at*v).z))
@@ -73,17 +79,17 @@ static func _shift(poly: PackedVector2Array, by: Vector2) -> PackedVector2Array:
 	for v in poly: r.append(v+by)
 	return r
 
-static func _slide(lot: PackedVector2Array) -> float:
+static func _slide(lot: PackedVector2Array, wide: float, deep: float) -> float:
 	for i in 71:
 		var x := (i+1)/2*(1.0 if i%2 else -1.0)
-		if fits(lot,x): return x
+		if fits(lot,x,wide,deep): return x
 	return 0.0
 
 ## 校园那一方块往旁边挪 x 米，放不放得进地块
-static func fits(lot: PackedVector2Array, x: float) -> bool:
+static func fits(lot: PackedVector2Array, x: float, wide := School.WIDE, deep := School.DEEP) -> bool:
 	for i in 17:
 		var u := i/8.0-1.0
-		for q in [Vector2(x+u*School.WIDE,-0.6),Vector2(x+u*School.WIDE,-School.DEEP-0.5),Vector2(x+signf(u+0.001)*School.WIDE,-(absf(u))*School.DEEP-0.6)]:
+		for q in [Vector2(x+u*wide,-0.6),Vector2(x+u*wide,-deep-0.5),Vector2(x+signf(u+0.001)*wide,-(absf(u))*deep-0.6)]:
 			if not Geometry2D.is_point_in_polygon(q,lot): return false
 	return true
 
@@ -102,7 +108,7 @@ func follow(p: Vector3) -> void:
 			q.node = null
 
 func _begin(q: Dictionary, i: int) -> void:
-	var s: Node3D = School.new()
+	var s: Node3D = campus_script.new()
 	s.name = q.name+"校舍"
 	s.title = q.name
 	s.look = i

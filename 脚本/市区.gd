@@ -24,6 +24,7 @@ var schools: Node3D   # 全市的实验小学，见 新小学.gd
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var juniors := preload("res://脚本/片区初中.gd").new()   # 各片补的初中
+var seniors := preload("res://脚本/片区高中.gd").new()   # 各片补的高中
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 
 var cleared := []  ## 清出来盖别的东西的地：[at 的变换, 半宽半深, 圈, 逆变换]。草坪.gd 不在上面种草
@@ -165,6 +166,7 @@ func follow(p: Vector3) -> void:
 		lamps.follow(_details,q,get_physics_process_delta_time())
 	estates.follow(q)
 	if juniors.city: juniors.follow(q)
+	if seniors.city: seniors.follow(q)
 	tenants.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
@@ -231,9 +233,11 @@ func _enter_tree() -> void:
 	if has_node("地标/星华广场") and not has_node("广场铺装"):
 		preload("res://脚本/街区.gd").place_square(self)
 		juniors.settle(places)
+		seniors.settle(places)
 
 func _ready() -> void:
 	if has_node("地标/星华广场"): juniors.setup(self)
+	if has_node("地标/星华广场"): seniors.setup(self)
 	if has_node("地标/星华广场"): preload("res://脚本/幼儿园.gd").clear(self)
 	estates.setup(self)
 	tenants.setup(self)

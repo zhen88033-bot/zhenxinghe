@@ -44,6 +44,7 @@ var lie_yaw := 0.0   ## 躺着时脚朝哪边
 var step_height := STEP
 var full := ""       ## 手里攥着东西时准星下的提示；攥着就腾不出手来碰别的
 var aid := Callable() ## 小娃娃够小东西时帮着找，见 小手.gd
+var spare: Node3D = null ## 眼前没别的可按时，按 E 归它：手里抱着的东西放下来，见 随身.gd
 var tilt := 0.0      ## 翻身时视线跟着歪
 var roll := 0.0      ## 躺着翻到哪儿：0 仰着，正负 PI 趴着
 var lift := 0.0      ## 趴着时头抬起几成
@@ -102,6 +103,8 @@ var _pitch := 0.0
 var _bob := 0.0
 var _cam_y := 0.0
 var shop_seated := false
+var grip := 1.0   ## 脚底多抓地，冰面上小。见 商场活动.gd
+var stride := 1.0   ## 走多快的倍数
 var _drop := 0.0  # 上台阶后镜头平滑跟上
 var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
 var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
@@ -329,6 +332,14 @@ func _key(k: Key) -> float:
 		if alternate != null and Input.is_physical_key_pressed(alternate): return 1.0
 	return touch_keys.get(k, 0.0)
 
+## 准星正前方一臂远的地方，手里的活儿放这儿，看着哪儿都按得到
+func ahead() -> Vector3: return ray.global_position-ray.global_basis.z*0.6
+
+## 正按着走路的键：坐着的人这就要起身，前头有桌子挡着也算
+func steering() -> bool:
+	for k in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]: if _key(k)>0.2: return true
+	return false
+
 func running_input() -> bool:
 	return (_key(KEY_SHIFT) > 0) != preferences.get("auto_run", false)
 
@@ -355,11 +366,13 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	else:
 		motion_mode = MOTION_MODE_GROUNDED
 		var h := Basis(Vector3.UP, _yaw)
-		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run and life.can_run() else walk_speed)
-		var k := 1 - exp(-dt * (11.0 if is_on_floor() else 2.0))
+		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run and life.can_run() else walk_speed) * stride
+		var k := 1 - exp(-dt * (11.0 * grip if is_on_floor() else 2.0))
 		velocity.x = lerpf(velocity.x, w.x, k)
 		velocity.z = lerpf(velocity.z, w.z, k)
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
+		# 离原点一万多米时坐标只精确到一毫米上下，间隙还是一毫米就会粘在楼梯的坡面上，跟着放宽一点
+		safe_margin = clampf(maxf(absf(global_position.x),absf(global_position.z))*4e-7,0.001,0.008)
 		if not _step_up(dt): move_and_slide()
 	global_position = bounded(global_position)
 	var sp := Vector2(velocity.x, velocity.z).length()
@@ -441,7 +454,10 @@ func _follow(dt: float, bob := 0.0) -> void:
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y - (0.36 if shop_seated else 0.0) + bob * bob_scale - _drop + breath, 0) + _slip
-		if baby: baby.hide()
+		if baby:
+			baby.visible = lying and not baby.holding.is_empty()
+			if baby.visible: _lay()
+			baby.only_arm(baby.visible)
 		_avatar.visible = not baby and (carry or weak)
 		if _avatar.visible:
 			_avatar.pose(_yaw,0,0,false,false,carry,weak,true)
@@ -477,6 +493,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 		baby.visible = _avatar.visible
 		_avatar.hide()
 		if baby.visible:
+			baby.only_arm(false)
 			baby.rotation = Vector3(0,_yaw,0)
 			baby.position = Vector3.ZERO
 			baby.pose(Time.get_ticks_msec()*.001)
@@ -485,9 +502,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 				baby.position.y = _cam_y - .41*baby.scale.x   # 脸对着眼睛的位置
 				return
 			if lying:   # 仰面躺着，头在这儿，脚朝 lie_yaw
-				var size: float = baby.scale.x
-				baby.basis = Basis(Vector3.UP,lie_yaw)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,PI/2)*Basis.from_scale(Vector3.ONE*size)
-				baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*size
+				_lay()
 				baby.face.rotation.x += lift
 				return
 			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
@@ -538,6 +553,13 @@ func _sit_in() -> void:
 		var a := (i * 2 - 1) * 1.25 + riding.steer * 2.0
 		_avatar.reach(i, into * (Vector3(-0.02, cos(a), sin(a)) * 0.165 + Vector3(0, -0.01, 0)))
 
+func _lay() -> void:
+	var size: float = baby.scale.x
+	baby.pose(Time.get_ticks_msec()*.001)
+	baby.basis = Basis(Vector3.UP,lie_yaw)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,PI/2)*Basis.from_scale(Vector3.ONE*size)
+	baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*size
+	if not baby.holding.is_empty(): baby.hold()
+
 func _find_target() -> void:
 	if riding is SkyFalcon:
 		target = null
@@ -569,6 +591,7 @@ func _find_target() -> void:
 		var near: Node3D = aid.call() if d == null or lying else null
 		# 躺着时伸到手边的手指比远处的台子要紧
 		if d == null or near and not near is RigidBody3D: d = near
+	if d == null and is_instance_valid(spare) and not riding: d = spare
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

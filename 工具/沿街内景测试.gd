@@ -133,9 +133,11 @@ func run() -> void:
 	await physics_frame
 	check(actor.test_move(actor.transform,Vector3(0,0,-3)),"打烊不能进")
 	print("门脸峰值 ",stream.peak)
-	await shops()
-	await four()
-	for w in [118.0,39.2438888549805]: await mall_walk(w)
+	var part := OS.get_cmdline_user_args()   # 不给就全跑
+	if part.is_empty() or "店铺" in part:
+		await shops()
+		await four()
+	for w in [118.0,39.2438888549805] if part.is_empty() or "商场" in part else []: await mall_walk(w)
 	for key in ["果摊","花桶"]:
 		var total: int = city._details.parts.model(key).get_faces().size()/3
 		check(total<(3000 if key=="果摊" else 2000),key)
@@ -313,17 +315,29 @@ func mall_walk(w: float) -> void:
 		city.follow(Vector3(0,0,4))
 		await physics_frame
 	actor.position = Vector3(4.35,0.06,3)
-	for target in [Vector3(4.35,0,-10),Vector3(0,0,-13),Vector3(0,0,-27)]:
-		check(await walk(target),"进商场上楼")
-	check(actor.position.y>5.1,"二楼 "+str(actor.position))
+	check(await walk(Vector3(4.35,0,-9.6)) and await walk(Vector3(1.2,0,-12.6)),"进商场")
+	var mall = stream.mall
+	var ways: Array = mall.steps.filter(func(q): return q.up)
+	var back: Array = mall.steps.filter(func(q): return not q.up)
+	back.reverse()
+	for q in ways+back:   # 一层层坐到四楼，再一层层坐下来
+		var a: Vector3 = q.low if q.up else q.high
+		var z: Vector3 = q.high if q.up else q.low
+		var out := Vector3(0,0,signf(a.z-z.z))
+		check(await walk(a+out*1.45) and await walk(a-out*0.3),"走上扶梯 "+str(q))
+		for i in 1500:   # 站着不动，扶梯自己送
+			actor.velocity = Vector3.DOWN*0.6
+			actor.move_and_slide()
+			if absf(actor.position.y-z.y)<0.03 and i>300: break
+		check(absf(actor.position.y-z.y)<0.1,"扶梯送到 %s 实际 %s" % [z,actor.position])
+		check(await walk(z-out*1.45),"走下扶梯 "+str(q))
+		check(absf(actor.position.y-z.y)<0.1,"到了 %d 层 %s" % [roundi(z.y/5.2)+1,actor.position])
 	await shot("中庭",Vector3(6,6.9,-27),Vector3(0,5,-14))
-	check(await walk(Vector3(0,0,-12)),"下楼")
-	check(actor.position.y<0.2,"一楼 "+str(actor.position))
 	check(await walk(Vector3(4.35,0,-9)),"回门厅")
 	check(await walk(Vector3(4.35,0,3)),"出商场")
 	var counts := budget(stream.current.root)
 	print(w," 米商场 预算 ",counts," 峰值 ",stream.peak)
-	check(counts.x<=320000 and counts.y<=60,"商场预算")
+	check(counts.x<=1150000 and counts.y<=620,"商场预算")   # 四层全铺开的总数；看不见的楼层、远处的铺子不画，实际画多少见 商场实拍.gd
 	actor.position = Vector3(0.92,0.03,3)
 	check(await walk(Vector3(0.92,0,-3)),"旋转门进入")
 	check(await walk(Vector3(0.92,0,3)),"旋转门离开")
