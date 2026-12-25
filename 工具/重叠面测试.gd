@@ -32,16 +32,21 @@ func _initialize() -> void:
 	print("重叠面测试 ","有要改的" if failed else "全过","，查了 %d 样，用 %.1f 秒"%[seen,(Time.get_ticks_msec()-began)/1000.0])
 	quit(int(failed))
 
+## 单看这个模型露着、放到游戏里其实看不见的地方，别的测试接着写
+func hidden(_title: String, _at: Vector3, _n: Vector3) -> bool: return false
+
 func check(title: String, make: Callable) -> void:
 	if only and not only in title: return
 	seen += 1
 	var m: Mesh = make.call()
 	var tris := []
 	var bins := {}
+	var near := {}   # 一米一格 -> 碰到这格的三角面，看露没露出来时只比附近的
 	for s in m.get_surface_count():
 		var arr := m.surface_get_arrays(s)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] else PackedInt32Array(range(v.size()))
+		if not arr[Mesh.ARRAY_NORMAL] or not arr[Mesh.ARRAY_COLOR]: continue
 		var clear := m is ArrayMesh and (m as ArrayMesh).surface_get_name(s)=="玻璃"
 		for i in range(0,idx.size(),3):
 			var a := v[idx[i]]
@@ -55,6 +60,12 @@ func check(title: String, make: Callable) -> void:
 			var tri := {a=a,b=b,c=c,n=n,d=n.dot(a),axis=n.abs().max_axis_index(),clear=clear,
 				ink="玻璃" if clear else Color(arr[Mesh.ARRAY_COLOR][idx[i]]).to_html()}
 			tris.append(tri)
+			tri.lo = a.min(b).min(c)
+			tri.hi = a.max(b).max(c)
+			if not clear:
+				var lo := Vector3i(tri.lo.floor())
+				var hi := Vector3i(tri.hi.floor())
+				for x in range(lo.x,hi.x+1): for y in range(lo.y,hi.y+1): for z in range(lo.z,hi.z+1): near.get_or_add(Vector3i(x,y,z),[]).append(tri)
 			if n.y<-0.9: continue   # 朝下的贴着地，看不见
 			var key := Vector4i(roundi(n.x*50),roundi(n.y*50),roundi(n.z*50),roundi(tri.d*500))
 			for k in 2:
@@ -69,7 +80,11 @@ func check(title: String, make: Callable) -> void:
 			for j in range(i+1,l.size()):
 				var p: Dictionary = l[i]
 				var q: Dictionary = l[j]
-				if p.ink==q.ink or absf(p.d-q.d)>NEAR: continue
+				if p.ink==q.ink: continue
+				# 拿另一片的三个角来量，斜面离原点远了，光比 d 不准
+				if maxf(absf(p.n.dot(q.a)-p.d),maxf(absf(p.n.dot(q.b)-p.d),absf(p.n.dot(q.c)-p.d)))>NEAR: continue
+				var gap: Vector3 = p.lo.max(q.lo)-p.hi.min(q.hi)
+				if maxf(gap.x,maxf(gap.y,gap.z))>NEAR: continue
 				var pair := [p.a,p.b,p.c,q.a,q.b,q.c]
 				if done.has(pair): continue
 				done[pair] = true
@@ -86,7 +101,7 @@ func check(title: String, make: Callable) -> void:
 					var shown := 0
 					for k in cut.size()+1:
 						var spot := _lift(mid.lerp(cut[k],0.9) if k<cut.size() else mid,p)
-						if not _seen(spot+p.n*0.002,p.n,tris): continue
+						if hidden(title,spot,p.n) or not _seen(spot+p.n*0.002,p.n,near): continue
 						shown += 1
 						at = spot
 					if shown==0: continue
@@ -112,14 +127,26 @@ static func _lift(p: Vector2, t: Dictionary) -> Vector3:
 	return Vector3(p.x,p.y,(t.d-t.n.x*p.x-t.n.y*p.y)/t.n.z)
 
 # 从这一点往外看九个方向，有一个方向两米内没东西挡着，就算露在外面
-static func _seen(at: Vector3, n: Vector3, tris: Array) -> bool:
+static func _seen(at: Vector3, n: Vector3, near: Dictionary) -> bool:
+	var tris := []
+	var lo := Vector3i((at-Vector3.ONE*2).floor())
+	var hi := Vector3i((at+Vector3.ONE*2).floor())
+	var box := AABB(at-Vector3.ONE*2,Vector3.ONE*4)
+	var had := {}
+	for x in range(lo.x,hi.x+1): for y in range(lo.y,hi.y+1): for z in range(lo.z,hi.z+1):
+		for t: Dictionary in near.get(Vector3i(x,y,z),[]):
+			# 正面朝外的点，只有伸到它前头的面才挡得住
+			if t.n.dot(at)==t.d or maxf((t.a-at).dot(n),maxf((t.b-at).dot(n),(t.c-at).dot(n)))<=0 or not box.intersects(AABB(t.lo,t.hi-t.lo).grow(0.001)): continue
+			var id := [t.a,t.b,t.c]
+			if had.has(id): continue
+			had[id] = true
+			tris.append(t)
 	var u := n.cross(Vector3.UP if absf(n.y)<0.9 else Vector3.RIGHT).normalized()
 	var w := n.cross(u)
 	for k in 9:
 		var d := n if k==0 else (n+(u*cos(k*PI/4)+w*sin(k*PI/4))*1.2).normalized()
 		var shut := false
 		for t: Dictionary in tris:
-			if t.clear: continue
 			var hit = Geometry3D.ray_intersects_triangle(at,d,t.a,t.b,t.c)
 			if hit!=null and at.distance_to(hit)<2.0:
 				shut = true

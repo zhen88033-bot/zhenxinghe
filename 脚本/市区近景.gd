@@ -498,7 +498,8 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 	var doors: Array[int] = []
 	if kind==0 and t.origin.y<1 and Folk.home_kind(size): doors = Folk.units(size,data.b)
 	var hall := []
-	if kind==2 and t.origin.y<1 and root and _crowned(spot): hall = Folk.lobby(size)
+	var crown := _crowned(spot) if kind==2 and t.origin.y<1 and root else Vector3.ZERO
+	if crown: hall = Folk.lobby(size)
 	var stall := {}   # 被菜市场占去的几间：不挂铺面和店招，由 小区.gd 的 _market() 搭门脸
 	if kind==2 and t.origin.y<1 and root and hall.is_empty() and root.get_parent() is City:
 		stall = (root.get_parent() as City).estates.markets.get(Bazaar.key(spot),{})
@@ -640,13 +641,22 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 				if kind==0 and f in range(1,7) and luck>0.88: _part(groups,face,"花架",at)
 				if kind==0 and f<4 and not plain and luck<(0.75 if f==0 else 0.3): _fit(groups,face,"防盗网",at,w*0.6,fh*0.52)
 				if kind==0 and f<12 and luck>0.45: _part(groups,face,"空调",Vector3(x+w*0.44,y+fh*0.24,0))
-	_roof(groups,t.orthonormalized(),size,kind,floors,seed_id)
+	_roof(groups,t.orthonormalized(),size,kind,floors,seed_id,crown)
 
-# 裙楼上头有没有写字楼
-func _crowned(p: Vector2) -> bool:
+# 裙楼上头的写字楼多大，没有就是零
+func _crowned(p: Vector2) -> Vector3:
 	for e in cells.get(Vector2i((p/CELL).floor()),[]):
-		if e[0]=="楼" and roundi(e[2].r)==1 and e[1].origin.y>1 and Folk.flat(e[1].origin).distance_to(p)<0.3: return true
-	return false
+		if e[0]=="楼" and roundi(e[2].r)==1 and e[1].origin.y>1 and Folk.flat(e[1].origin).distance_to(p)<0.3: return e[1].basis.get_scale()
+	return Vector3.ZERO
+
+## 商铺裙楼屋顶上的机房（3）、水箱（4）占哪块地，俯视，和 楼房.gdshader 的 massing() 一样
+static func roof_plot(part: int,n: int,size: Vector3) -> Rect2:
+	var c := Vector2((n-1.5)*size.x*0.24+2.6,size.z*0.2)
+	var e := Vector2(1.5,1.5)
+	if part==3:
+		c = [Vector2(-0.3,-0.15),Vector2(0.1,0.12),Vector2(0.32,0.12)][n]*Vector2(size.x,size.z)
+		e = [Vector2(4,minf(5,size.z*0.5)),Vector2(2.6,1.8),Vector2(5,0.9)][n]
+	return Rect2(c-e/2,e)
 
 # 是不是医院里的楼：大门在 90 米内，而且这栋楼在医院那块地里
 func _is_hospital(root: Node3D,t: Transform3D) -> bool:
@@ -934,8 +944,11 @@ func _mall(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,fro
 	for i in floori(size.x/14.0):
 		if absf((i+0.5)*14-size.x/2)>11: _part(groups,top,"冷却塔",Vector3((i+0.5)*14-size.x/2,0,size.z*0.26))
 
-func _roof(groups: Dictionary,t: Transform3D,size: Vector3,kind: int,floors: int,seed_id: int) -> void:
+func _roof(groups: Dictionary,t: Transform3D,size: Vector3,kind: int,floors: int,seed_id: int,crown := Vector3.ZERO) -> void:
 	if kind==1: return
+	# 屋顶上还盖着写字楼的，塔楼占的那块不摆东西，不然戳进它的头一层
+	var tower := Rect2(-crown.x/2,-crown.z/2,crown.x,crown.z) if crown else Rect2()
+	var free := func(x: float,z: float,half: float) -> bool: return not crown or not tower.grow(half).has_point(Vector2(x,z))
 	var top := Transform3D(t.basis,t.origin+Vector3.UP*size.y)
 	if kind==0 and floors<=8:  # 朝南一排排太阳能热水器
 		for i in floori(size.x/3.2):
@@ -946,9 +959,9 @@ func _roof(groups: Dictionary,t: Transform3D,size: Vector3,kind: int,floors: int
 			_part(groups,top,"机房门",Vector3(x,0,-size.z*0.12+minf(5.0,size.z*0.6)/2))
 			if _dice(seed_id,n+340)<0.6: _part(groups,top,"卫星锅",Vector3(x+2.6,0,size.z*0.1))
 	for i in floori(size.x/6.8):
-		_part(groups,top,"通风帽",Vector3(i*6.8-size.x/2+3.2,0,-size.z*0.42))
+		if free.call(i*6.8-size.x/2+3.2,-size.z*0.42,0.3): _part(groups,top,"通风帽",Vector3(i*6.8-size.x/2+3.2,0,-size.z*0.42))
 	if kind==2 and size.x>24:
-		for i in 2: _part(groups,top,"冷却塔",Vector3(size.x*0.3-i*3.4,0,-size.z*0.2))
+		for i in 2: if free.call(size.x*0.3-i*3.4,-size.z*0.2,1.4): _part(groups,top,"冷却塔",Vector3(size.x*0.3-i*3.4,0,-size.z*0.2))
 
 # 平房：屋脊、烟囱、屋檐、门窗。墙和屋面仍是烘焙的网格
 func _cottage(groups: Dictionary,t: Transform3D) -> void:
