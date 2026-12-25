@@ -225,6 +225,80 @@ func street() -> void:
 			if i==8: travel._surround(true)
 			await process_frame
 		await stage(flow,travel,view[0])
+	if only.is_empty() or only.any(func(n: String) -> bool: return n.begins_with("公交侧") or n.begins_with("路沿")):
+		day.hour = 10.5
+		for i in 50:
+			travel.player.global_position = travel.city.to_global(Vector3(41,2.5,-6))
+			if i==8: travel._surround(true)
+			await process_frame
+		await bus_side(flow,travel)
+		await kerbs(flow,travel)
+
+## 路边停一辆公交，从人行道上看侧面。镜头每张只挪 0.2 毫米连拍，叠在一起的面会一张一个样
+func bus_side(flow, travel: Travel) -> void:
+	const best := 3196
+	flow.process_mode = Node.PROCESS_MODE_DISABLED
+	for a in flow.cars+flow.riders+flow.people: a.hide()
+	var guide = flow.cars[0]
+	guide.edge = best
+	guide.lane = flow._lanes(best)[0]-1
+	guide.along = flow._lengths[best>>1]*0.5
+	guide.offset = Vector2.ZERO
+	flow._place(guide,0)
+	var b = flow.buses._build()
+	b.a.global_transform = guide.global_transform
+	flow.buses._hang(b)
+	set_all(b.a,"coat",Color("0f8a4f"))
+	set_all(b.a,"glow",0.05)
+	b.a.show()
+	travel.player.global_position = b.a.to_global(Vector3(9,0.3,3))
+	for q in [["公交侧面",Vector3(4.9,1.7,2.6),Vector3(0,1.6,-0.4),66.0],["公交侧窗",Vector3(3.4,1.75,-0.9),Vector3(1.2,1.85,-1.9),44.0]]:
+		await shot(q[0],b.a.to_global(q[1]),b.a.to_global(q[2]),q[3],90)
+		await creep(q[0])
+	b.a.hide()
+	flow.process_mode = Node.PROCESS_MODE_INHERIT
+
+## 镜头每张只挪 0.2 毫米，连拍八张
+func creep(title: String) -> void:
+	if only.size() and not title in only: return
+	var from := cam.global_position
+	for i in 8:
+		cam.global_position = from+cam.global_basis.x*0.0002*i
+		for k in 2: await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(out+title+"_%d.png"%i)
+
+## 路沿石：隔着马路看对面、蹲在路边近看、斑马线口的坡道
+func kerbs(flow, travel: Travel) -> void:
+	const best := 3196
+	flow.process_mode = Node.PROCESS_MODE_DISABLED
+	for a in flow.cars+flow.riders+flow.people: a.hide()
+	var d: Vector2 = flow._direction(best)
+	var r: Vector2 = -d.orthogonal()   # 走的方向的右手边
+	var w: float = flow.net.widths[best>>1]*0.5
+	var y: float = flow.levels[best>>1].x
+	var parent: Node3D = flow.cars[0].get_parent()
+	var at := func(along: float, right: float, up: float) -> Vector3:
+		var p: Vector2 = flow._start(best)+d*along+r*right
+		return parent.to_global(Vector3(p.x,y+up,p.y))
+	var middle: float = flow._lengths[best>>1]*0.5
+	# 最近的一条斑马线，路沿在那儿放成坡
+	var ramp := []
+	var near := INF
+	for j in flow.streets.crossings:
+		for a in j.arms:
+			var edge: Vector2 = flow.streets.cross.edges_at(j,a,a.cross)
+			var spot: Vector2 = j.center+a.axis*(a.start+3.0)+a.right*edge.y
+			var far := spot.distance_to(flow._start(best)+d*middle)
+			if not a.painted or far>near: continue
+			near = far
+			var from: Vector2 = spot+a.axis*5.5-a.right*3.6
+			ramp = [parent.to_global(Vector3(from.x,j.y+1.3,from.y)),parent.to_global(Vector3(spot.x,j.y+0.05,spot.y))]
+	travel.player.global_position = at.call(middle,w+2,0.3)
+	for q in [["路沿对面",at.call(middle,w+0.9,1.65),at.call(middle+5,-w,0.1),30.0],["路沿近看",at.call(middle,w-2.6,0.75),at.call(middle+3.5,w,0.05),45.0],
+			["路沿坡道",ramp[0],ramp[1],45.0]]:
+		await shot(q[0],q[1],q[2],q[3],90)
+		await creep(q[0])
+	flow.process_mode = Node.PROCESS_MODE_INHERIT
 
 func stage(flow, travel: Travel, title: String) -> void:
 	const best := 3196   # 星华大街上一段平直的路，三车道带自行车道
