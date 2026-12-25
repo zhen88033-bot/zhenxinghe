@@ -100,7 +100,7 @@ func _coachwork() -> void:
 				var x := side*(WIDE-0.03)
 				glass(Vector3(x,SILL,posts[i]),Vector3(x,SILL,posts[i+1]),Vector3(x,HEAD,posts[i+1]),Vector3(x,HEAD,posts[i]),Vector3.RIGHT*side)
 				# 横框把玻璃夹在中间，里外都不能和玻璃同一个面，不然会闪
-				box(minf(x-side*0.025,x+side*0.015),1.98,posts[i],maxf(x-side*0.025,x+side*0.015),2.02,posts[i+1],GLOSS,Color("30383f"))
+				box(minf(x-side*0.025,x+side*0.015),1.98,posts[i]+0.02,maxf(x-side*0.025,x+side*0.015),2.02,posts[i+1]-0.02,GLOSS,Color("30383f"))
 		# 门楣
 	for d: float in DOORS:
 		box(IN,2.36,d-GAP,WIDE-0.02,HEAD,d+GAP,PLAIN,Color("242c33"))
@@ -242,10 +242,10 @@ func _belt(side: float, run: Array) -> void:
 	var r := R+0.075
 	var low := sqrt(r*r-pow(LOW-R,2))
 	var top := sqrt(r*r-pow(TOP-R,2))
-	var ends := [[run[0],run[0]]]   # 每个断口 [下沿的 z, 上沿的 z]
+	var ends := [[run[0]+0.005,run[0]+0.005]]   # 每个断口 [下沿的 z, 上沿的 z]
 	for z: float in AXLES:
 		if z>run[0] and z<run[1]: ends.append_array([[z-low,z-top],[z+low,z+top]])
-	ends.append([run[1],run[1]])
+	ends.append([run[1]-0.005,run[1]-0.005])
 	var a := minf(side*(WIDE-0.01),side*(WIDE+0.006))
 	var b := maxf(side*(WIDE-0.01),side*(WIDE+0.006))
 	for i in range(0,ends.size(),2):
@@ -275,7 +275,7 @@ func _inside() -> void:
 	# 地板：防滑灰胶、过道两条黄线、门口黄底
 	quad(Vector3(-IN,FLOOR,-5.5),Vector3(IN,FLOOR,-5.5),Vector3(IN,FLOOR,5.5),Vector3(-IN,FLOOR,5.5),Vector3.UP,PLAIN,Color("6d757b"))
 	for i in 36: box(-0.2,FLOOR,-3.7+i*0.25,0.2,FLOOR+0.003,-3.69+i*0.25,PLAIN,Color("565e64"))
-	for d: float in DOORS: box(0.72,FLOOR,d-0.55,IN,FLOOR+0.004,d+0.55,PLAIN,YELLOW)
+	for d: float in DOORS: box(0.72,FLOOR,d-0.55,IN-0.02,FLOOR+0.004,d+0.55,PLAIN,YELLOW)
 	# 内墙下半截和顶灯
 	for run: Array in [[-1,-5.3,5.42],[1,DOORS[0]+GAP,DOORS[1]-GAP],[1,DOORS[1]+GAP,5.42]]:
 		var x: float = run[0]*(IN-0.004)
@@ -301,7 +301,7 @@ func _inside() -> void:
 	# 后门对面的轮椅位：靠背板
 	box(-IN,0.9,-0.5,-1.08,1.6,0.1,PLAIN,SEAT)
 	# 司机：隔断、座椅、仪表台、方向盘
-	box(-IN,FLOOR,-4.06,-0.2,1.25,-4.02,PLAIN,GREY)
+	box(-IN+0.005,FLOOR,-4.06,-0.2,1.25,-4.02,PLAIN,GREY)
 	glass(Vector3(-IN,1.25,-4.04),Vector3(-0.2,1.25,-4.04),Vector3(-0.2,2.2,-4.04),Vector3(-IN,2.2,-4.04),Vector3.BACK)
 	box(-0.22,FLOOR,-5.0,-0.18,1.2,-4.02,PLAIN,GREY)
 	tube(Vector3(-0.2,1.2,-4.04),Vector3(-0.2,CEIL,-4.04),0.02,0.02,8,GLOSS,YELLOW)
