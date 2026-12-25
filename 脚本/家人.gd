@@ -258,7 +258,7 @@ func way_up() -> Array:
 		if q[0] == "梯": r.append(["梯", q[2], q[1]])
 		elif q[0] == "门": r.append(["门", q[1], not q[2]])
 		else: r.append(q)
-	r.append_array([["走", Vector3(0, 0, d + .85)], ["门", "家门", true], ["走", Vector3(0, 0, d - .75)], ["进屋"], ["门", "家门", false]])
+	r.append_array([["走", Vector3(0, 0, d + .85)], ["门", "家门", true], ["走", Vector3(0, 0, d - .75)], ["进屋"], ["门", "家门", false], ["换鞋"]])
 	return r
 
 ## 已经走到单元门外了，跟着进屋，再去忙自己的
@@ -448,6 +448,10 @@ func _step(p: Person, dt: float) -> void:
 				if p.opened == q[1] and you.length() < 2.2 and p.wait < 2.5 and not nurse.owns(p): return
 				if p.opened == q[1] and door.is_open: door.toggle()
 				p.opened = ""
+				p.wait = 0.0
+				p.steps.pop_front()
+		"换鞋":
+			if nurse.toddle.at_door(p, dt):
 				p.wait = 0.0
 				p.steps.pop_front()
 		"梯":

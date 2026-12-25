@@ -83,7 +83,7 @@ func _space() -> String:
 	if hud.metro.visible: return "变速"
 	if player.flying or player.riding is SkyFalcon: return "上升"
 	if player.riding: return "急刹"
-	return "哭" if player.crawling or player.held and player.baby else "跳跃"
+	return "哭" if player.baby else "跳跃"
 
 ## 眼下能用的数字键和各自的名字，跟 人生课堂.gd、人生小学.gd、小学校园生活.gd 的按键一一对应
 func _extras() -> Dictionary:
@@ -169,7 +169,7 @@ func _process(_dt: float) -> void:
 	var edge := _margins()
 	var next := [player.riding,player.flying,hud.metro.visible,hud.travel.in_city,hud.dream.state,more,size,hud.daily.showtime.action,player.life.data.enabled,
 		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.commute._standing,
-		life != null,age < 3,age < 12]
+		life != null,age < 1,age < 3,age < 12]
 	if state == next: return
 	if _acting(): _reset()
 	elif not state.is_empty() and state[9] != next[9]:  # 坐下、起身时松开所有手指，免得摇杆一直推着
@@ -227,6 +227,7 @@ func _process(_dt: float) -> void:
 			_add(KEY_SPACE,_space(),right,bottom,124)
 			if hud.transport.fleet.seated(): _add(KEY_ENTER,"眯会儿",right-294,bottom-128)
 			_add(KEY_V,"视角",right-294,bottom)
+			if player.baby and age >= 1 and not player.held: _add(KEY_C,"趴下",right-150,bottom-144)
 			if air: _add(KEY_C,"下降",right,bottom-144)
 			if player.riding:
 				_add(CENTER,"回正",right-150,bottom-144)

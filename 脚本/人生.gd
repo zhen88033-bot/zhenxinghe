@@ -160,7 +160,9 @@ func _residence(on: bool) -> void:
 	# 城区重新规划以后，老存档里那栋楼可能拆了，重新落一户
 	var gone: bool = on and not moved and world.city.box_at(Vector2(s.home.x, s.home.z)).is_empty() and (world.birth_home == null or world.birth_home.info.get("home", {}) != s.home)
 	var lost := Vector2(s.home.x, s.home.z) if gone else Vector2.INF
-	if moved or gone: s.home = Place.pick(world.city, s)
+	if moved or gone:
+		s.home = Place.pick(world.city, s)
+		s.erase("doodle")   # 画在从前那面墙上的，留在那儿了
 	var info := Home.describe(s, world.city) if on else {}
 	var old := world.birth_home
 	if old and old.info == info:
@@ -246,7 +248,10 @@ func _apply_age() -> void:
 		player.walk_speed = 0.55
 		player.run_speed = 0.8
 		player.jump_speed = 0.0
-	elif a < 1.5: player.jump_speed = 0.0   # 空格留着出声
+	elif a < 3:   # 摇摇晃晃，走不快；空格留着出声
+		player.walk_speed = lerpf(.85, 1.5, clampf((a - 1) / 2, 0, 1))
+		player.run_speed = lerpf(1.25, 2.5, clampf((a - 1) / 2, 0, 1))
+		player.jump_speed = 0.0
 	elif a > 70:
 		player.walk_speed *= 0.75
 		player.run_speed = player.walk_speed * 1.15
@@ -475,6 +480,7 @@ func pass_days(asleep := false) -> void:
 	life.needs = [hp, 82.0, 80.0, 90.0, 85.0, clampf(75.0 - s.risks[5] * 0.3, 20, 90)]
 	if report.is_empty(): report.append("日子平平淡淡地过去了")
 	close()
+	if s.alive and household and is_instance_valid(household): household.nurse.hands.lay()   # 长大了，家里摆的东西跟着换
 	if s.alive and asleep:
 		await _go_home("%s　·　%s" % [Story.date_text(day.date), First.woke(years())])
 	elif s.alive:

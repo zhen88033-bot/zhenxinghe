@@ -19,6 +19,7 @@ const PLAYFUL := ["陪你","看电视","看书","看手机","扫地","浇花","�
 const Hands := preload("res://脚本/小手.gd")
 const First := preload("res://脚本/第一次.gd")
 const Trip := preload("res://脚本/出门.gd")
+const Toddle := preload("res://脚本/学步.gd")
 
 var life                # 人生.gd
 var house               # 家人.gd
@@ -54,6 +55,7 @@ static var _sounds := {}
 var hands := Hands.new()
 var first := First.new()
 var trip := Trip.new()
+var toddle := Toddle.new()
 var caught := 0              # 被追回来几回
 var unseen := 0.0            # 多久没人看见你了
 var _last := Vector3.ZERO    # 上回看见你在哪
@@ -92,6 +94,8 @@ func setup(owner_life, household, room: Node3D) -> void:
 	first.setup(self)
 	add_child(trip)
 	trip.setup(self)
+	add_child(toddle)
+	toddle.setup(self)
 
 func owns(p) -> bool: return p == who
 
@@ -104,6 +108,7 @@ func reset(place := true) -> void:
 	if who != null: _free()
 	_silence()
 	hands.drop()
+	toddle.reset()
 	if first.mode: first.stop()
 	unseen = 0.0
 	_lost.clear()
@@ -140,6 +145,7 @@ func tick(dt: float) -> void:
 	_time += dt
 	hands.tick(dt)
 	first.tick(dt)
+	toddle.tick(dt)
 	_listen(dt)
 	_track(dt)
 	_fetch_rest -= dt
@@ -193,7 +199,7 @@ func _worst() -> float:
 
 # ───────── 出声 ─────────
 func _listen(dt: float) -> void:
-	var down: bool = player._key(KEY_SPACE) > 0 and (held or player.baby != null and life.years() < 1.5)
+	var down: bool = player._key(KEY_SPACE) > 0 and (held or player.baby != null)
 	if down: _press += dt
 	else:
 		if _press > 0 and _press <= TAP: _babble()
@@ -221,6 +227,7 @@ func _babble() -> void:
 	if hands.grasp:
 		hands.taste()
 		return
+	if toddle.call_out(): return
 	_coo.pitch_scale = randf_range(.9, 1.2)
 	_coo.play()
 	if held: _say("%s学着你的声音：%s" % [NAMES[who.who], ["啊——呜——","哦？是吗？","咿呀，咿呀"].pick_random()], 6, 2.5)
@@ -369,7 +376,7 @@ func _drive(dt: float) -> void:
 			if not life.at_home():
 				if _trail.is_empty(): return _free()
 				return _next([["跟"]])
-			if _go(p, _beside(p), dt * HURRY): _next([["逗"]] if hands.hidden_under() else [])
+			if _go(p, _beside(p), dt * _hurry()): _next([["逗"]] if hands.hidden_under() else [])
 		"喊":
 			house._stand(p, dt)
 			p.actor.head.rotation.y = .9 * sin(t * 3)
@@ -403,7 +410,7 @@ func _drive(dt: float) -> void:
 		"跟":
 			if _trail.is_empty(): return _then([["关门"]])
 			_at = mini(_at, _trail.size() - 1)
-			if house._walk(p, _trail[_at], dt * HURRY) and _at < _trail.size() - 1: _at += 1
+			if house._walk(p, _trail[_at], dt * _hurry()) and _at < _trail.size() - 1: _at += 1
 			if life.at_home(): _then([["回"], ["关门"]])
 			elif p.at.distance_to(_you()) < .75: _next()
 		"陪":
@@ -456,13 +463,17 @@ func _drive(dt: float) -> void:
 			if p.ease > 0: house._do(p, dt)
 			_carry(p, dt)
 		"放": _lower(p, dt)
-		_: trip.step(p, what, dt)
+		_:
+			if not toddle.step(p, what, dt): trip.step(p, what, dt)
 	if who == null: return
 	if _item and steps and steps[0][0] not in ["捡", "递", "拿"]: a.reach(1, Vector3(.22, 1.04, -.32))
 	if held and steps and steps[0][0] not in ["抱", "放", "乘"] and not trip.elsewhere:
 		_cradle(p)
 		player.carried(a.to_global(ARMS), 0.0 if leaning else angle_difference(facing, p.yaw), dt)
 	_props(p)
+
+## 会跑了，追你的人也得跑快些
+func _hurry() -> float: return maxf(HURRY, player.run_speed * 1.15 / house.PACE)
 
 func _go(p, to: Vector3, dt: float) -> bool:
 	_repath -= dt
@@ -831,7 +842,7 @@ func sees(p) -> bool:
 
 ## 手上忙着，隔一会儿扭头瞅一眼。只往上回看见你的地方瞅（家人.gd 摆好动作以后调）
 func peek(p) -> void:
-	if not player.crawling or player.lying or not p.steps.is_empty() or p.act in ["睡觉", "陪你"]: return
+	if not player.crawling or player.lying or toddle.low or not p.steps.is_empty() or p.act in ["睡觉", "陪你"]: return
 	var c := fmod(p.beat + p.who * 5.0, 13.0)
 	if c > 1.8: return
 	var way: Vector3 = _last - p.at
@@ -853,13 +864,14 @@ func _mind(dt: float) -> void:
 	if _lost: return _go_fetch(dt)
 	# 晚了，把你抱去睡
 	_bed -= dt
-	if (life.day.hour >= 20.5 or life.day.hour < 5) and life.years() < 1.5 and not in_crib() and _bed <= 0:
+	if (life.day.hour >= 20.5 or life.day.hour < 5) and not in_crib() and _bed <= 0:
 		var up = _nearest_of(_awake())
 		if up != null:
 			_bed = 150.0
 			return _start(up, "%s：几点了还不困呀？走，睡觉去" % NAMES[up.who], [["起"], ["追"], ["抱"], ["到", home.spots["摇篮"].at], ["放", "摇篮"]])
-	if not player.crawling or player.lying: return
-	unseen += dt
+	var walks := toddle.walker()
+	if not walks and (not player.crawling or player.lying): return
+	unseen = 0.0 if walks else unseen + dt
 	_blink -= dt
 	if _blink > 0: return
 	_blink = .2
@@ -868,12 +880,12 @@ func _mind(dt: float) -> void:
 		if not sees(p): continue
 		unseen = 0.0
 		_last = _you()
-		var words := danger()
+		var words := toddle.danger() if walks else danger()
 		if words:
 			_start(p, "%s：%s" % [NAMES[p.who], words], [["起"], ["追"], ["抱"], ["到", home.floor_near(RUG)], ["放", ""]])
 			caught += 1
 		return
-	if unseen < PATIENCE: return
+	if walks or unseen < PATIENCE: return
 	var p = _nearest_of(awake)
 	if p == null: return
 	_places.assign([_last, RUG, home.spots["摇篮"].at, home.spots["灶台"].at, home.spots["洗手"].at])
@@ -938,7 +950,7 @@ func _peekaboo(p, dt: float) -> void:
 ## 爬到家门外头去了，沿路记着，大人好顺着找过来
 func _track(dt: float) -> void:
 	if trip.stage: return
-	if held or not player.crawling or player.lying: return
+	if held or not player.crawling and not toddle.walker() or player.lying: return
 	if life.at_home():
 		if who == null:
 			_trail.clear()
@@ -980,7 +992,7 @@ func _go_fetch(dt: float) -> void:
 	_lost[1] += dt
 	if not is_instance_valid(toy) or toy.freeze or _lost[1] > 12: return _lost.clear()
 	if _lost[1] < 1.2 or toy.linear_velocity.length() > .3: return
-	if player.eye().distance_to(toy.global_position) < hands.REACH: return _lost.clear()
+	if hands.within(toy.global_position): return _lost.clear()
 	var near := _awake().filter(func(q): return q.act in PLAYFUL and q.steps.is_empty() and _length(q.at, _you()) < 7)
 	var p = _nearest_of(near)
 	if p == null: return
@@ -1046,6 +1058,7 @@ func _put_item(at: Vector3) -> void:
 
 ## 你把手里的东西举给他看：旧物有来历，玩具逗你一句
 func shown(p, toy) -> void:
+	if toddle.gift(p, toy): return
 	if who == null: house.attend(p.who, 3.5)
 	if toy.told: return _tell(p, toy)
 	player.life.change(5, 2)

@@ -68,6 +68,7 @@ func lay() -> void:
 	angle = 0.0
 	lift = 0.0
 	nurse.first.lay()
+	nurse.toddle.lay()
 	if not life.active(): return
 	if life.years() >= 3:   # 小时候攥着不放的那样，大了还摆在床头
 		if life.years() < 18 and life.s.get("comfort", "") in Toy.KINDS: _add(life.s.comfort, home.bed.position + Vector3(.3, .13, .32)).hold_still(true)
@@ -107,8 +108,8 @@ func lay() -> void:
 
 func _members() -> Array: return nurse.Plan.members(life.s, life.day.date)
 
-func _add(what: String, at: Vector3) -> RigidBody3D:
-	var toy := Toy.make(what)
+func _add(what: String, at: Vector3, shade := 0) -> RigidBody3D:
+	var toy := Toy.make(what, shade)
 	toy.hand = self
 	toy.lay_at = at
 	home.add_child(toy)
@@ -118,8 +119,13 @@ func _add(what: String, at: Vector3) -> RigidBody3D:
 
 # ───────── 抓 ─────────
 func can_grab(toy) -> bool:
-	if grasp != null or player.locked or player.baby == null or life.years() < GRASP or toy.freeze: return false
-	return player.eye().distance_to(toy.global_position) < REACH
+	if grasp != null or player.locked or player.baby == null or life.years() < GRASP or toy.freeze and not toy.firm: return false
+	return within(toy.global_position)
+
+## 够得着吗。站着的时候，脚边的东西弯个腰就捡起来
+func within(at: Vector3) -> bool:
+	var to := at - player.eye()
+	return to.length() < REACH or nurse.toddle.walker() and not nurse.toddle.low and not player.held and to.y < -.3 and Vector2(to.x, to.z).length() < .62
 
 ## 东西太小，准星不用正对着：眼前最近的那样就算
 func nearest() -> Node3D:
@@ -146,6 +152,7 @@ func grab(toy) -> void:
 ## 到了手里：自己抓的，或者大人递过来的
 func take(toy) -> void:
 	drop()
+	if toy.firm: nurse.toddle.loosen(toy)
 	grasp = toy
 	toy.away = 0.0
 	toy.hold_still(true)
@@ -159,13 +166,17 @@ func take(toy) -> void:
 
 ## 松开手，东西掉下去
 func drop() -> void:
-	player.full = ""
-	if grasp == null: return
-	var toy := grasp
-	grasp = null
-	if not is_instance_valid(toy): return
+	var toy := let_loose()
+	if toy == null: return
 	toy.put(_safe(toy.global_position))
 	life.hud._help(5)
+
+## 手里空了，东西怎么办由别人管
+func let_loose() -> RigidBody3D:
+	player.full = ""
+	var toy := grasp
+	grasp = null
+	return toy if is_instance_valid(toy) else null
 
 # 手伸到墙里去了，就从眼前松开
 func _safe(at: Vector3) -> Vector3:
@@ -179,6 +190,7 @@ func _let_go() -> void:
 		nurse.shown(to, grasp)
 		return
 	var toy := grasp
+	if _spin.length() < 1.6 and nurse.toddle.stack(toy): return
 	drop()
 	if _spin.length() > 1.6:
 		var strong := lerpf(.6, 1.0, clampf(life.years() / .9, 0, 1))
@@ -201,6 +213,7 @@ func _viewer():
 ## 塞进嘴里尝尝
 func taste() -> void:
 	if grasp == null: return
+	if grasp.title == "饼干": return nurse.toddle.eat(grasp)
 	_mouth = 2.6
 	nurse._say("你把%s塞进嘴里：%s" % [grasp.title, Toy.KINDS[grasp.title][1]], 0, 3)
 	if grasp.small(): nurse.spit_out(grasp)
@@ -217,20 +230,26 @@ func tick(dt: float) -> void:
 	if grasp != null and not is_instance_valid(grasp): grasp = null
 	if grasp != null:
 		if _down and not down:
-			if _armed: _let_go()
+			if _armed and not nurse.toddle.pen_up(): _let_go()
 			else: _armed = true
 		elif not down: _armed = true
+	if grasp != null: nurse.toddle.scribble(down and _armed)
 	if grasp != null:
 		var to = _viewer()
 		player.full = "给%s看" % nurse.NAMES[to.who] if to != null else "松手"
-	else: player.full = ""
+		if to == null and grasp.title == "蜡笔" and not nurse.toddle.wall().is_empty(): player.full = "按住画"
+		elif to != null and nurse.toddle.awaits(to, grasp): player.full = "递给%s" % nurse.NAMES[to.who]
+		elif to == null and nurse.toddle.perch() != null: player.full = "搭上去"
+	else: player.full = nurse.toddle.full()
 	_down = down
 	_stretch = move_toward(_stretch, 1.0 if down and grasp == null and life.years() >= GRASP else 0.0, dt * 4)
 	_hold(dt)
 	for toy in toys:
 		if toy.away > 0:
 			toy.away -= dt
-			if toy.away <= 0: toy.put(home.to_global(toy.lay_at))
+			if toy.away <= 0:
+				toy.show()
+				toy.put(home.to_global(toy.lay_at))
 		elif not toy.freeze and toy.position.y < -4: toy.put(home.to_global(toy.lay_at))
 	if player.held or not player.crawling:
 		angle = 0.0
