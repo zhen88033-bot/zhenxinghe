@@ -19,7 +19,7 @@ const SESSION := ["season", "weather"]  # 只管眼下这一局，不存进设�
 const MOONS := [-1, 0, 40, 90, 135, 180, 270, 318]  # 和“月相”的选项一一对应，度；-1 照电脑的日期算
 const BUSES := {"Doors":"doors", "Trike":"trike", "Yard":"yard", "Weather":"weather_sound",
 	"Thunder":"thunder", "Street":"street", "Announcements":"speech", "Metro":"metro", "Actions":"actions"}
-const DESKTOP_ONLY := ["steady", "fullscreen", "vsync", "taa", "taa_sharp", "ao", "ao_strength", "volume_fog", "volume_density",
+const DESKTOP_ONLY := ["steady", "fullscreen", "vsync", "taa", "taa_sharp", "fsr2", "ao", "ao_strength", "volume_fog", "volume_density",
 	"ssil", "ssr", "window_size", "borderless", "always_top", "pause_background", "background_mute", "mouse_use", "wheel_reverse", "map_scroll", "auto_run"]
 ## 人生里锁成默认值的项：速度、需求、车损、时间和天气都关系到平衡。自由探索照旧能调
 const LIFE_LOCKED := ["walk", "run", "jump", "fly", "boost", "hunger", "thirst", "energy", "hygiene", "mood",
@@ -56,6 +56,7 @@ const PAGES := {
 		"sharp_bias": ["纹理 Mipmap 偏移", 0, -1, 1, 0.1, ""],
 		"taa": ["时间抗锯齿 TAA", false],
 		"taa_sharp": ["TAA 锐化（开 TAA 时有效）", 100, 0, 200, 10, "%"],
+		"fsr2": ["FSR 2 抗锯齿与放大（代替 TAA）", false],
 	},
 	"光影": {
 		"lamp": ["村灯亮度", 100, 0, 200, 5, "%"],
@@ -386,13 +387,13 @@ func _apply_display(resize := false, window := true) -> void:
 	if not _steady.scaled.is_connected(_sharp): _steady.scaled.connect(_sharp)
 	# 测试里要固定的画面和 60 步物理，设了 DREAM_STEADY 才放开
 	_steady.setup(v.steady and not mobile() and DisplayServer.get_name() != "headless" and (not OS.has_environment("DREAM_TEST") or OS.has_environment("DREAM_STEADY")),
-		Engine.max_fps, v.scale / 100.0, v.taa and not mobile())
+		Engine.max_fps, v.scale / 100.0, v.taa and not mobile(), v.fsr2 and not mobile())
 	(_sharpen.get_child(0) as ColorRect).material.set_shader_parameter("amount", v.taa_sharp * 0.02)
 	w.mesh_lod_threshold = v.lod
 	w.use_debanding = v.deband
 	w.texture_mipmap_bias = v.sharp_bias
 
-func _sharp(scaled: bool) -> void: _sharpen.visible = not scaled and v.taa and not mobile() and v.taa_sharp > 0
+func _sharp(scaled: bool) -> void: _sharpen.visible = not scaled and v.taa and not v.fsr2 and not mobile() and v.taa_sharp > 0
 
 func _gain(percent: float) -> float:
 	return linear_to_db(percent / 100.0) if percent > 0 else -100.0

@@ -1,6 +1,6 @@
 extends Node
 signal scaled(on: bool)  ## 正在放大。FSR 自己会锐化，外面那遍锐化就不用了
-## 盯着帧率上限跑：显卡赶不上时把 3D 渲染比例降一档，抗锯齿在小画面上做，再用 FSR 1 放大锐化（FSR 2 光自己在 4K 上就要近 3 毫秒，省下的又花掉了）；宽裕了再升回去。界面和文字始终按原尺寸画。
+## 盯着帧率上限跑：显卡赶不上时把 3D 渲染比例降一档，抗锯齿在小画面上做，再用 FSR 1 放大锐化（FSR 2 光自己在 4K 上就要近 3 毫秒，省下的又花掉了，所以默认不用，设置里可以开）；宽裕了再升回去。界面和文字始终按原尺寸画。
 ## 物理步也跟着帧率走，不然画面有 120 帧，人和车还是一秒动 60 下。跟不上时退回 60 步。
 const STEPS := [1.0, 0.85, 0.77, 0.7, 0.64, 0.58, 0.5, 0.42]
 const LOOK := 0.5       # 多久看一次，秒
@@ -10,6 +10,7 @@ var target := 0         # 要跑多少帧，0 是不限
 var level := 0          # 现在是 STEPS 第几档
 var ceiling := 1.0      # 设置里的 3D 渲染比例，只往下降，不超过它
 var smooth := false     # 设置里开没开 TAA
+var fsr2 := false       # 设置里开没开 FSR 2。它自带时间抗锯齿，不降比例时也用它，免得一升一降画面变样
 var _time := 0.0
 var _frames := 0
 var _gpu := 0.0
@@ -23,7 +24,7 @@ var _slow := 0.0
 var _rest := 0.0        # 物理退回 60 步以后，多久再试
 var _penalty := 5.0
 
-func setup(active: bool, cap: int, scale: float, taa: bool) -> void:
+func setup(active: bool, cap: int, scale: float, taa: bool, second := false) -> void:
 	if ceiling != scale or active != on or cap != target:
 		level = 0
 		_calm = 0
@@ -34,6 +35,7 @@ func setup(active: bool, cap: int, scale: float, taa: bool) -> void:
 	target = cap
 	ceiling = scale
 	smooth = taa
+	fsr2 = second
 	RenderingServer.viewport_set_measure_render_time(get_window().get_viewport_rid(),on)
 	_reset()
 	_before = 0
@@ -56,12 +58,14 @@ func show_scale() -> void:
 	var w := get_window()
 	var s: float = ceiling*STEPS[level]
 	var rebuilt := on and s < 0.999
-	w.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rebuilt else Viewport.SCALING_3D_MODE_BILINEAR
-	w.use_taa = smooth
+	# FSR 2 只能放大。比例超过 100% 是往回缩，这时改用 TAA 顶上
+	var second := fsr2 and s <= 1.001
+	w.use_taa = (smooth or fsr2) and not second
+	w.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if second else Viewport.SCALING_3D_MODE_FSR if rebuilt else Viewport.SCALING_3D_MODE_BILINEAR
 	w.fsr_sharpness = 0.2
 	w.scaling_3d_scale = s
 	# 有时间抗锯齿抹匀，影子边少采几次样看不出来，4K 下能省 3 毫秒多
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if on and smooth else ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if on and (smooth or fsr2) else ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"))
 	scaled.emit(rebuilt)
 
 func _reset() -> void:

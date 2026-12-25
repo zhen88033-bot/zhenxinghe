@@ -79,6 +79,19 @@ func run() -> void:
 	check(Engine.physics_ticks_per_second == 60, "处理器跟不上时物理退回 60 步")
 	steady.setup(false, 120, 1.0, false)
 	check(Engine.physics_ticks_per_second == 60 and is_equal_approx(root.scaling_3d_scale, 1.0) and not root.use_taa, "关掉稳帧复原")
+	# FSR 2：代替 TAA，稳帧升降都用它；没开稳帧也能用；比例超过 100% 时退回 TAA
+	steady.setup(true, 120, 1.0, true, true)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 and not root.use_taa, "FSR 2 不降比例也开着，不叠 TAA")
+	steady.judge(.5, 16.0, 15.0)
+	check(steady.level == 2 and root.scaling_3d_scale < .8 and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2, "稳帧降档仍用 FSR 2")
+	steady.setup(false, 120, .7, false, true)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 and is_equal_approx(root.scaling_3d_scale, .7), "不开稳帧也能用 FSR 2")
+	steady.setup(false, 120, 1.5, false, true)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR and root.use_taa, "超采样时 FSR 2 退回 TAA")
+	steady.setup(true, 120, .7, false)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR, "没开 FSR 2 时照旧用 FSR 1")
+	steady.setup(false, 120, 1.0, false)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR and not root.use_taa, "关掉 FSR 2 复原")
 	steady.free()
 	# 阴影和遮蔽：[旧设置, 应该开着阴影吗, 应该开着遮蔽吗]。上一版整组关掉的重新打开阴影，只迁移一次；改过的组合保留
 	for q in [[{}, true, false], [{"fps200_version":1, "shadow":true, "ao":true}, true, true], [{"fps120_version":1, "shadow":false, "ao":false}, true, false], [{"fps120_version":1, "shadow":false, "ao":true}, false, true],
@@ -109,6 +122,10 @@ func run() -> void:
 	menu.change("brightness", 120)
 	menu.change("thunder", 30)
 	menu.change("third", true)
+	check(not menu.v.fsr2, "FSR 2 默认关闭")
+	menu.change("taa", true)
+	menu.change("fsr2", true)
+	check(root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 and not root.use_taa and not menu._sharpen.visible, "设置里打开 FSR 2")
 	menu.close_menu()
 	menu.free()
 	change_scene_to_file("res://场景/主场景.tscn")
@@ -118,6 +135,10 @@ func run() -> void:
 	var s: Settings = hud.settings
 	var p: Player = hud.player
 	check(p.third_person and p.preferences.follow == 4.75, "重载视角")
+	check(s.v.fsr2 and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2, "重载 FSR 2")
+	s.change("fsr2", false)
+	check(root.scaling_3d_mode != Viewport.SCALING_3D_MODE_FSR2 and root.use_taa, "关掉 FSR 2 换回 TAA")
+	s.change("taa", false)
 	check(is_equal_approx(s.day.world.environment.adjustment_brightness, 1.2), "重载亮度")
 	check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Thunder"))), .3), "雷声总线")
 	press(KEY_3)

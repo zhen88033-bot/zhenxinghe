@@ -76,6 +76,7 @@ func _start_warm() -> void:
 	# 这几样不一样，管线也不一样，要跟主画面相同
 	_warm.msaa_3d = w.msaa_3d
 	_warm.use_taa = w.use_taa
+	if w.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2: _warm.scaling_3d_mode = w.scaling_3d_mode
 	_warm.screen_space_aa = w.screen_space_aa
 	var eye := Camera3D.new()
 	eye.cull_mask = 0  # 什么都不画，只登记
