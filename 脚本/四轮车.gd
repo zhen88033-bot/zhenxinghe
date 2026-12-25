@@ -13,6 +13,8 @@ func _ready() -> void:
 		blades.fit(Vector3(1.095,1.13,0),Vector3(-.37,.76,0),Vector3.BACK)
 	elif model == "消防车":
 		blades.fit(Vector3(3.985,1.78,0),Vector3(-.16,1,0),Vector3.BACK)
+	elif model == "警车":
+		blades.fit(Vector3(1.0,1.0,0),Vector3(-.83,.4,0),Vector3.BACK)
 	elif model == "破晓喷气超跑":
 		blades.fit(Vector3(1.39,.82,0),Vector3(-1.03,.63,0),Vector3.BACK,true)
 	else:

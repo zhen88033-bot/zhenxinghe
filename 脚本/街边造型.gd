@@ -81,8 +81,9 @@ func model(key: String) -> Mesh:
 	var s := Shaper.new()
 	match key:
 		"步道":
-			s.box(0,-0.16,0,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
-			s.box(0,-0.1,0,1,0.075,0.21,Shaper.KERB,WHITE)
+			# 砖面从路沿石背后铺起，朝马路那面只有路沿石，叠在一起会闪
+			s.box(0,-0.16,0.21,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
+			s.box(0,-0.16,0,1,0.075,0.21,Shaper.KERB,WHITE)
 			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.BLIND,GOLD)
 			for i in 4:
 				var z := 1.69+i*0.1
@@ -216,7 +217,7 @@ func model(key: String) -> Mesh:
 			s.box(-0.27,0,-0.23,0.27,0.18,0.23,METAL,DARK)
 			s.box(-0.25,0.18,-0.21,0.25,1.18,0.21,METAL,green)
 			s.ell(Vector3.UP*1.18,Vector3(0.25,0.12,0.21),20,8,METAL,green)
-			for y in [0.18,1.14]: s.box(-0.262,y,-0.222,0.262,y+0.04,0.222,METAL,green.lightened(0.1))
+			for y in [0.18,1.15]: s.box(-0.262,y,-0.222,0.262,y+0.04,0.222,METAL,green.lightened(0.1))
 			s.box(-0.18,0.94,-0.222,0.18,1.05,-0.21,METAL,Shaper.C.alu)
 			s.box(-0.15,0.965,-0.226,0.15,0.995,-0.222,METAL,DARK)
 			s.hexa([Vector3(-0.17,1.0,-0.27),Vector3(0.17,1.0,-0.27),Vector3(0.17,1.03,-0.21),Vector3(-0.17,1.03,-0.21),
@@ -265,18 +266,19 @@ func model(key: String) -> Mesh:
 			s.box(-0.62,0,-0.14,0.62,0.05,0.14,METAL,DARK)
 			s.box(-0.68,0.4,-0.1,0.68,2.4,0.1,METAL,Shaper.C.alu)
 			s.box(-0.7,2.4,-0.13,0.7,2.46,0.13,METAL,DARK)
-			for k: float in [-1,1]:  # 两面画：远山、草坡、太阳，底下一条字
-				var f := func(x0: float,y0: float,x1: float,y1: float,d: float,c: Color) -> void: s.box(x0,y0,minf(k*0.1,k*(0.1+d)),x1,y1,maxf(k*0.1,k*(0.1+d)),Shaper.PLAIN,c)
-				f.call(-0.6,0.5,0.6,2.3,0.01,Color("bcd9e6"))
-				s.tube(Vector3(0.28,2.02,k*0.11),Vector3(0.28,2.02,k*0.112),0.12,0.12,20,Shaper.PLAIN,Color("f3c65b"),true)
+			for k: float in [-1,1]:  # 两面画：远山、草坡、太阳，底下一条字。一层压一层，各隔 5 毫米，挨近了远看会闪；框别太厚，影子也会闪
+				var f := func(x0: float,y0: float,x1: float,y1: float,d: float,c: Color) -> void:
+					var z := k*(0.1+d)
+					s.quad(Vector3(x0,y0,z),Vector3(x1,y0,z),Vector3(x1,y1,z),Vector3(x0,y1,z),Vector3(0,0,k),Shaper.PLAIN,c)
+				f.call(-0.6,0.5,0.6,2.3,0.012,Color("bcd9e6"))
+				s.tube(Vector3(0.28,2.02,k*0.1),Vector3(0.28,2.02,k*0.117),0.12,0.12,20,Shaper.PLAIN,Color("f3c65b"),true)
 				for i in 12:
 					var x := -0.6+i*0.1
-					f.call(x,0.95,x+0.1,1.24+0.13*sin(i*0.9)+0.05*sin(i*2.1),0.012,Color("7fa6b8"))
-					f.call(x,0.95,x+0.1,1.1+0.06*sin(i*0.6+2.0),0.014,Color("6d9a58"))
-				f.call(-0.6,0.5,0.6,0.95,0.015,TEAL)
-				for i in 3: f.call(-0.5,0.62+i*0.09,0.36-i*0.22,0.655+i*0.09,0.018,WHITE)
-				for x in [-0.64,0.6]: f.call(x,0.46,x+0.04,2.34,0.022,Shaper.C.alu)
-				for y in [0.46,2.3]: f.call(-0.64,y,0.64,y+0.04,0.022,Shaper.C.alu)
+					f.call(x,0.95,x+0.1,1.24+0.13*sin(i*0.9)+0.05*sin(i*2.1),0.017,Color("7fa6b8"))
+					f.call(x,0.95,x+0.1,1.1+0.06*sin(i*0.6+2.0),0.022,Color("6d9a58"))
+				f.call(-0.6,0.5,0.6,0.95,0.017,TEAL)
+				for i in 3: f.call(-0.5,0.62+i*0.09,0.36-i*0.22,0.655+i*0.09,0.022,WHITE)
+				for q in [[-0.64,0.46,-0.6,2.34],[0.6,0.46,0.64,2.34],[-0.6,0.46,0.6,0.5],[-0.6,2.3,0.6,2.34]]: s.box(q[0],q[1],minf(k*0.1,k*0.126),q[2],q[3],maxf(k*0.1,k*0.126),Shaper.PLAIN,Shaper.C.alu)
 		"阅报栏":
 			for x in [-1.3,1.3]:
 				s.box(x-0.05,0,-0.05,x+0.05,2.2,0.05,METAL,DARK)

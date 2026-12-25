@@ -286,7 +286,7 @@ func _board(style: String,count: int,wide: float,h: float) -> void:
 	var x := wide/2-0.04
 	match style:
 		"匾":  # 木匾、三道线脚的金边，上面一溜小瓦檐，两头挂灯笼
-			_box(-x,0.02,0,x,h-0.02,0.05,Shaper.WOOD,Color.WHITE,0.35,true)
+			_box(-x+0.01,0.03,0,x-0.01,h-0.03,0.05,Shaper.WOOD,Color.WHITE,0.35,true)   # 底板比框小一圈，侧面才不会和框叠在一起闪
 			_frame(x,0.02,h-0.02,0.075,0,0.11,Shaper.GLOSS,GOLD,0.3)
 			_frame(x-0.1,0.12,h-0.12,0.02,0,0.075,Shaper.GLOSS,GOLD,0.3)
 			for a: float in [-1,1]:
@@ -304,9 +304,9 @@ func _board(style: String,count: int,wide: float,h: float) -> void:
 				s.tube(Vector3(a*(x-0.22),h-0.05,0.3),Vector3(a*(x-0.22),h*0.66,0.3),0.008,0.008,4,Shaper.PLAIN,DARK)
 				_lantern(a*(x-0.22),h*0.47,0.3,0.17*h/H)
 		"斗方":  # 竹木条底子，一个字一块斜放的方牌
-			_box(-x,0.02,0,x,h-0.02,0.03,Shaper.WOOD,Color("6b4a30"))
-			for i in 7: _box(-x,0.05+i*(h-0.1)/7,0.02,x,0.05+(i+0.82)*(h-0.1)/7,0.06,Shaper.WOOD,s.vary(Color("c49a62"),0.08),0.22)
-			for a: float in [-x,x-0.12]: _box(a,0,0,a+0.12,h,0.1,Shaper.WOOD,Color("5d3d26"))
+			_box(-x+0.01,0.02,0,x-0.01,h-0.02,0.03,Shaper.WOOD,Color("6b4a30"))
+			for i in 7: _box(-x+0.01,0.05+i*(h-0.1)/7,0.02,x-0.01,0.05+(i+0.82)*(h-0.1)/7,0.06,Shaper.WOOD,s.vary(Color("c49a62"),0.08),0.22)
+			for a: float in [-x,x-0.12]: _box(a,0,0,a+0.12,h,0.09,Shaper.WOOD,Color("5d3d26"))
 			var step := _step(count,wide)
 			var r := minf(step*0.55,h*0.53)
 			for i in count:
@@ -358,7 +358,7 @@ func _board(style: String,count: int,wide: float,h: float) -> void:
 				if i%3==0: _disc(a,h-0.13,0.028,0.07,0.082,WHITE.darkened(0.06),0.5)
 			_lamps(x,h,2)
 		"铅笔":  # 黑板、木框，底下横一支大铅笔
-			_box(-x,0.02,0,x,h-0.01,0.045,Shaper.PLAIN,Color.WHITE,0.4,true)
+			_box(-x+0.01,0.03,0,x-0.01,h-0.02,0.045,Shaper.PLAIN,Color.WHITE,0.4,true)
 			_frame(x,0.02,h-0.01,0.06,0,0.09,Shaper.WOOD,Color("b98a58"),0.15)
 			var tip := x-0.05
 			for q in [[-tip,-tip+0.12,Color("d9707a")],[-tip+0.12,-tip+0.24,ALU],[-tip+0.24,tip-0.3,Color("eeb52e")]]: s.tube(Vector3(q[0],0.07,0.13),Vector3(q[1],0.07,0.13),0.062,0.062,6,Shaper.GLOSS,q[2],true)
@@ -389,13 +389,13 @@ func _board(style: String,count: int,wide: float,h: float) -> void:
 			var k := roundi(wide/0.26)
 			for i in k:
 				var a := lerpf(-x,x-0.2,float(i)/(k-1))
-				_cut(PackedVector2Array([Vector2(a,0.02),Vector2(a+0.1,0.02),Vector2(a+0.19,0.13),Vector2(a+0.09,0.13)]),0.08,0.09,Color("1f2022"))
+				_cut(PackedVector2Array([Vector2(a+0.002,0.023),Vector2(a+0.1,0.023),Vector2(a+0.188,0.127),Vector2(a+0.09,0.127)]),0.08,0.09,Color("1f2022"))
 			_box(-x-0.02,h-0.04,0,x+0.02,h+0.02,0.1,Shaper.METAL,STEEL)
 			for a: float in [-1,1]:
 				for y: float in [0.22,h-0.12]: s.tube(Vector3(a*(x-0.08),y,0.06),Vector3(a*(x-0.08),y,0.1),0.028,0.028,6,Shaper.CHROME,STEEL,true)
 			_lamps(x,h,2)
 		"理发":  # 两头红白蓝斜条
-			_box(-x,0.02,0,x,h-0.02,0.05,Shaper.GLOSS,Color.WHITE,0.55,true)
+			_box(-x+0.01,0.02,0,x-0.01,h-0.02,0.05,Shaper.GLOSS,Color.WHITE,0.55,true)
 			var y0 := 0.02
 			var y1 := h-0.02
 			for a: float in [-1,1]:
@@ -412,10 +412,10 @@ func _board(style: String,count: int,wide: float,h: float) -> void:
 		"条纹":  # 便利店那种白灯箱，上下几道通长色带
 			_box(-x-0.01,0,0,x+0.01,h,0.08,Shaper.GLOSS,ALU)
 			_box(-x+0.02,0.02,0.07,x-0.02,h-0.02,0.095,Shaper.GLOSS,Color("f6f4ec"),0.8)
-			_box(-x+0.02,h*0.74,0.09,x-0.02,h-0.02,0.1,Shaper.GLOSS,Color.WHITE,0.9,true)
-			_box(-x+0.02,h*0.69,0.09,x-0.02,h*0.725,0.1,Shaper.GLOSS,Color("f0962a"),1.0)
-			_box(-x+0.02,0.02,0.09,x-0.02,h*0.13,0.1,Shaper.GLOSS,Color.WHITE,0.9,true)
-			_box(-x+0.02,h*0.15,0.09,x-0.02,h*0.185,0.1,Shaper.GLOSS,Color("f0962a"),1.0)
+			_box(-x+0.025,h*0.74,0.09,x-0.025,h-0.025,0.1,Shaper.GLOSS,Color.WHITE,0.9,true)
+			_box(-x+0.025,h*0.69,0.09,x-0.025,h*0.725,0.1,Shaper.GLOSS,Color("f0962a"),1.0)
+			_box(-x+0.025,0.025,0.09,x-0.025,h*0.13,0.1,Shaper.GLOSS,Color.WHITE,0.9,true)
+			_box(-x+0.025,h*0.15,0.09,x-0.025,h*0.185,0.1,Shaper.GLOSS,Color("f0962a"),1.0)
 		_:  # 素：深色石板，一道细白框，不打灯
 			_box(-x,0.02,0,x,h-0.02,0.05,Shaper.PLAIN,Color.WHITE,0.25,true)
 			_frame(x-0.07,0.09,h-0.09,0.018,0.04,0.065,Shaper.PLAIN,Color("cfcbc0"),0.25)

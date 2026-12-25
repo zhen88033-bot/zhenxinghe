@@ -2,13 +2,17 @@ extends Node3D
 ## 星华派出所：望山路东边，富康西区临街的那块空地。整夜亮灯，随时能走进去。
 ## 坐标是派出所自己的：+Z 朝望山路，x 往南，原点在院子当中。楼占 z -14 到 -1，前院一直到 z 20 的院门，再往外是人行道。
 ## 这里管楼、院子和柜台上的事；捡东西、送孩子、巡逻这些要走到外头去的在 派出所差事.gd。
+## 换警服上班、出警在 派出所警情.gd，车在 警车.gd，值班室的监控墙在 派出所监控.gd，调解室在 派出所调解.gd。
 const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Looks := preload("res://脚本/父母造型.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
 const Trees := preload("res://脚本/树木.gd")
-const Models := preload("res://脚本/街景造型.gd")
 const Errands := preload("res://脚本/派出所差事.gd")
+const Patrol := preload("res://脚本/警车.gd")
+const Cases := preload("res://脚本/派出所警情.gd")
+const Mediation := preload("res://脚本/派出所调解.gd")
+const Monitors := preload("res://脚本/派出所监控.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const FONT := preload("res://资源/字体.tres")
 const NAME := "星华派出所"
@@ -22,6 +26,7 @@ const TOP := 7.4
 const AWAKE := 300.0   # 玩家离这么远以内，里头的人才动
 const CARD_PRICE := 20
 const CARD_AGE := 16
+const BAY := Transform3D(Basis(Vector3.UP,-PI/2),Vector3(10,YARD,5.4))   # 能开的那辆警车的车位，车头朝院门
 const MARK := Vector2(11,-6.2)   # 拍证件照站的地方
 const WHITE := Color("eceeec")
 const NAVY := Color("1f3f77")
@@ -36,6 +41,12 @@ var travel: Travel
 var player: Player
 var atlas: Control
 var errands := Errands.new()
+var cases := Cases.new()
+var talks := Mediation.new()
+var monitors := Monitors.new()
+var patrol: CharacterBody3D
+var _recall: StaticBody3D
+var seats := {}             # 调解室的五把椅子
 var desk: StaticBody3D      # 报案台
 var window: StaticBody3D    # 户籍窗口
 var staff := []             # [人, 坐着没有, 朝哪边]
@@ -97,7 +108,7 @@ func indoors(p: Vector3) -> bool:
 
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary: return false
-	for key in ["lost","found","kid","card","day","mask"]:
+	for key in ["lost","found","kid","card","day","mask","talk","cases"]:
 		if not d.get(key,0) is int: return false
 	return d.get("carry","") is String and d.get("card",0) in [0,1,2] and d.get("mask",0)>=0 and d.get("mask",0)<8
 
@@ -122,6 +133,10 @@ func build() -> void:
 	add_child(errands)
 	errands.station = self
 	errands.build()
+	for n in [cases,talks,monitors]:
+		n.station = self
+		add_child(n)
+		n.build()
 	if travel: errands.link()
 
 func link(world: Travel, map: Control) -> void:
@@ -129,6 +144,8 @@ func link(world: Travel, map: Control) -> void:
 	player = world.player
 	atlas = map
 	player.life.restored.connect(errands.reset)
+	player.life.restored.connect(cases.reset)
+	player.life.restored.connect(talks.reset)
 	if errands.station: errands.link()   # 界面的 _ready 比市区早，平常是楼后搭好
 
 func _done(s: Shaper, title: String, reach := 0.0) -> MeshInstance3D:
@@ -386,7 +403,7 @@ func _rooms() -> void:
 	# 调解室：圆桌、椅子、锦旗
 	s.lathe(Vector3(-11,F,-4.2),[[0.3,0],[0.06,0.06],[0.06,0.7],[0.85,0.72],[0.85,0.76],[0,0.76]],28,Shaper.VENEER,WOODY)
 	s.col(-11.7,F,-4.9,-10.3,F+0.76,-3.5)
-	for k in 5: _chair(s,Vector3(-11+cos(k*TAU/5)*1.35,F,-4.2+sin(k*TAU/5)*1.35),-k*TAU/5-PI/2,WOODY)
+	for k in 5: _chair(s,Vector3(-11+cos(k*TAU/5)*1.35,F,-4.2+sin(k*TAU/5)*1.35),-k*TAU/5+PI/2,WOODY)
 	for i in 3:
 		var x := -12.7+i*1.4
 		s.box(x-0.4,1.7,-7.5,x+0.4,2.9,-7.48,Shaper.CLOTH,Color("b3202a"))
@@ -398,7 +415,6 @@ func _rooms() -> void:
 		for j in 2:
 			var x := -13.2+i*1.15
 			s.box(x-0.52,1.55+j*0.72,-13.86,x+0.52,2.2+j*0.72,-13.8,Shaper.GLOSS,DARK)
-			Parts.lit(s,x-0.49,1.58+j*0.72,-13.8,x+0.49,2.17+j*0.72,-13.79,[Color("7f98a8"),Color("93a58f"),Color("a8a08c")][(i+j)%3],0.5,Shaper.SCREEN)
 	s.solid_box(-13.8,F,-9.9,-11.7,F+0.42,-8.0,Shaper.WOOD,WOODY)
 	s.box(-13.75,F+0.42,-9.0,-11.75,F+0.55,-8.05,Shaper.QUILT,Color("5b7d6b"))
 	_chair(s,Vector3(-12,F,-12.3),PI,DARK)
@@ -476,29 +492,20 @@ func _chair(s: Shaper, o: Vector3, yaw: float, c: Color) -> void:
 	s.pop()
 
 # ───────── 警车 ─────────
+## 头一辆换上警服就能开，另两辆摆着
 func _cars() -> void:
-	var mesh := Models.car(Color("f3f4f3"),false)
-	var s := Shaper.quick()
-	for side: float in [-1,1]:   # 腰上一道蓝，跟着车身鼓一点
-		for q in [[-1.0,-0.92],[-0.88,0.14],[0.18,0.98]]:
-			s.box(side*0.905-0.012,0.52,q[0],side*0.905+0.012,0.7,q[1],Shaper.GLOSS,NAVY)
-	s.box(-0.5,1.45,0.1,0.5,1.5,0.4,Shaper.PLAIN,DARK)
-	Parts.lit(s,-0.56,1.5,0.12,-0.08,1.62,0.38,Color("d8322c"),0.7,Shaper.SCREEN)
-	Parts.lit(s,0.08,1.5,0.12,0.56,1.62,0.38,Color("2f63d8"),0.7,Shaper.SCREEN)
-	s.box(-0.08,1.5,0.14,0.08,1.6,0.36,Shaper.GLOSS,WHITE)
-	s.col(-0.9,0.15,-2.3,0.9,1.45,2.3)
-	var trim := s.mesh()
 	for i in 3:
-		var car := MeshInstance3D.new()
+		if i==0:
+			patrol = Patrol.make()
+			patrol.name = "警车1"
+			patrol.transform = BAY
+			add_child(patrol)
+			continue
+		var car := Patrol.parked()
 		car.name = "警车%d"%(i+1)
-		car.mesh = mesh
 		add_child(car)
 		car.position = Vector3(10+i*3.1,YARD,5.4)
 		car.rotation.y = PI
-		var kit := MeshInstance3D.new()
-		kit.mesh = trim
-		kit.visibility_range_end = 220
-		car.add_child(kit)
 		var body := StaticBody3D.new()
 		var cs := CollisionShape3D.new()
 		cs.shape = BoxShape3D.new()
@@ -506,12 +513,9 @@ func _cars() -> void:
 		cs.position.y = 0.8
 		body.add_child(cs)
 		car.add_child(body)
-		for side: float in [-1,1]:
-			var l := _word("警 察",Vector3.ZERO,0.2,WHITE)
-			remove_child(l)
-			car.add_child(l)
-			l.position = Vector3(side*0.925,0.61,-0.34)
-			l.rotation.y = side*PI/2
+
+## 车扔在外头，没停在自己的车位上
+func astray() -> bool: return player.riding!=patrol and patrol.position.distance_to(BAY.origin)>8
 
 # ───────── 人 ─────────
 ## seed 一样的两位共用一身衣服，省加载
@@ -539,11 +543,19 @@ func _marks() -> void:
 	window = Spot.make(self,Vector3(2.5,F+0.5,-7.3),Vector3(4.4,1.6,1.5),"户籍窗口",_window_use)
 	Spot.make(self,Vector3(12.8,F+0.85,-6.3),Vector3(0.45,0.5,0.45),"按快门拍证件照",_shutter)
 	Spot.make(self,Vector3(-7.57,F+0.7,-6.22),Vector3(0.6,0.9,0.6),"接杯水喝",func() -> void:
+		if talks.pour(): return
 		if player.life.data.enabled: player.life.change(2,18)
 		say("喝了杯温水"))
 	for q in [Vector3(-6.6,F,-1.75),Vector3(4.0,F,-1.75),Vector3(6.0,F,-1.75)]: _seat(q,PI)
 	for x: float in [-20.5,-17.5]: _seat(Vector3(x,YARD,5.85),0.0)
-	for k in 5: _seat(Vector3(-11+cos(k*TAU/5)*1.35,F,-4.2+sin(k*TAU/5)*1.35),-k*TAU/5+PI/2)
+	for k in 5: seats[k] = _seat(Vector3(-11+cos(k*TAU/5)*1.35,F,-4.2+sin(k*TAU/5)*1.35),-k*TAU/5-PI/2)
+	var locker := Spot.make(self,Vector3(-7.35,F,-13.4),Vector3(0.95,1.9,0.5),"",cases.change)
+	locker.words = func() -> String: return "脱下警服，下班" if cases.duty else "换上警服上班"
+	_recall = Spot.make(self,Vector3(10,YARD,5.4),Vector3(1.6,0.9,3.6),"请同事把警车开回来",func() -> void:
+		if not astray(): return
+		cases.unload()
+		patrol.park(BAY)
+		say("警车开回来了"))
 	Spot.make(self,Vector3(11.4,F+0.4,-13.4),Vector3(4.6,1.7,0.8),"看看失物架",func() -> void:
 		var n: int = book().get("found",0)
 		say("架上有书包、行李箱和几把伞，都贴着捡到的日子" if n==0 else "你送来的 %d 件都登了记，等着人来领"%n))
@@ -560,11 +572,12 @@ func _marks() -> void:
 	a.position.y = 6
 
 # yaw 是坐下时脸朝 +Z 转过多少。坐和起身都交给广场那边的长椅，迈一步就起来
-func _seat(at: Vector3, yaw: float) -> void:
+func _seat(at: Vector3, yaw: float) -> StaticBody3D:
 	var spot := Spot.make(self,at,Vector3(0.7,0.95,0.6),"坐下歇会儿",func() -> void:
 		var plaza: Node3D = get_parent().get_node("星华广场实景")
 		plaza.sit(plaza.transform.affine_inverse()*(transform*(at+Vector3.UP*0.46)),rotation.y-plaza.rotation.y+yaw+PI))
 	spot.rotation.y = yaw
+	return spot
 
 # ───────── 柜台 ─────────
 func _chat() -> void:
@@ -573,7 +586,7 @@ func _chat() -> void:
 
 func _desk() -> void:
 	if book().get("carry","")!="": errands.hand_in()
-	else: say(errands.news())
+	elif not cases.ask(): say(errands.news())
 
 func young() -> bool:
 	var d := player.life.data
@@ -621,6 +634,7 @@ func _physics_process(dt: float) -> void:
 	if not travel: return
 	var here := to_local(player.global_position)
 	var near := travel.in_city and Vector2(here.x,here.z).length()<AWAKE
+	cases.tick(dt,here)   # 出警会走得很远，不管离所里多远都要算
 	if near!=_awake:
 		_awake = near
 		errands.appear(near)
@@ -645,16 +659,20 @@ func _physics_process(dt: float) -> void:
 		if not close: continue
 		if q[1]: q[0].sit(q[2])
 		else: q[0].pose(q[2],0,0,false,false)
-	var want := errands.at_door() or Vector2(here.x,here.z+1).length()<3.2 and here.y<3
+	var want := errands.at_door() or cases.at_door() or talks.at_door() or Vector2(here.x,here.z+1).length()<3.2 and here.y<3
 	_open = move_toward(_open,1.0 if want else 0.0,dt*2.2)
 	for i in 2: _leaves[i].position.x = (i*2-1)*(0.8+1.5*smoothstep(0,1,_open))
 	errands.tick(dt,here)
+	talks.tick(dt,here)
+	monitors.tick(dt,here)
 
 func _refresh() -> void:
 	var hour := travel.day_night.hour
 	for l in _yard_lamps: l.visible = hour<6.6 or hour>18.4
 	var b := book()
 	var carry: String = b.get("carry","")
+	_recall.collision_layer = 2 if astray() else 0
+	if patrol.position.distance_to(BAY.origin)<8 and absf(patrol.speed)<0.5: patrol.service()
 	desk.label = "把捡到的%s交给高警官"%carry if carry!="" else "问问高警官"
 	window.label = ["户籍窗口　办身份证","领身份证"+(" ¥%d"%CARD_PRICE if player.life.data.enabled else ""),"户籍窗口"][int(b.get("card",0))]
 	var n := mini(b.get("found",0),_shelf.size())
