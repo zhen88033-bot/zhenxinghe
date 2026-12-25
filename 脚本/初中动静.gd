@@ -153,7 +153,7 @@ func _slow(day: DayNight, you: Vector3) -> void:
 		l.light_energy = 14.0*dark*day.lamp_scale
 	if spec.has("led") and you.distance_to(spec.led.position)<120:
 		var week: String = "日一二三四五六"[posmod(day.date+4,7)]
-		spec.led.text = "%02d:%02d　星期%s　%s" % [int(hour),int(fmod(hour,1.0)*60),week,["欢迎来到"+String(school.name),"文明礼让　平安上学","好好学习　天天向上"][int(hour*6)%3]]
+		spec.led.text = "%02d:%02d　星期%s　%s" % [int(hour),int(fmod(hour,1.0)*60),week,["欢迎来到"+String(school.get("title") if school.get("title") else school.name),"文明礼让　平安上学","好好学习　天天向上"][int(hour*6)%3]]
 	if not city.travel.in_city:
 		_dismiss()
 		return

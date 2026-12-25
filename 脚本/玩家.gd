@@ -320,6 +320,8 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		velocity.x = lerpf(velocity.x, w.x, k)
 		velocity.z = lerpf(velocity.z, w.z, k)
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
+		# 离原点一万多米时坐标只精确到一毫米上下，间隙还是一毫米就会粘在楼梯的坡面上，跟着放宽一点
+		safe_margin = clampf(maxf(absf(global_position.x),absf(global_position.z))*4e-7,0.001,0.008)
 		if not _step_up(dt): move_and_slide()
 	global_position = bounded(global_position)
 	var sp := Vector2(velocity.x, velocity.z).length()
