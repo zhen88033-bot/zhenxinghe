@@ -70,6 +70,8 @@ func bring(from: Vector2, to: Vector2, own: bool) -> bool:
 func _shell(inside: bool) -> void:
 	ride.mesh = Shapes.cabin(TAXI if taxi else COAT) if inside else Street.Models.Vehicle.model("出租" if taxi else "越野").mesh
 	if not taxi: ride.set_instance_shader_parameter("coat", COAT)
+	ride.set_instance_shader_parameter("crew", 1.0 if taxi else .3)   # 自家车里坐着真人，只要亮灯
+	ride.set_instance_shader_parameter("plate", 208.0 if taxi else 77.0)
 	if _cabbie: _cabbie.visible = inside
 
 func sit_in(a: Node3D, where: String) -> void:

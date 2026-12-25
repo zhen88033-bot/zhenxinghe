@@ -9,8 +9,9 @@ func run() -> void:
 	var scene := Node3D.new()
 	root.add_child(scene)
 	var failed := false
+	var bus: Dictionary = preload("res://脚本/公交造型.gd").kit()
 	var models := [Cars.car(Color("b83d33"),false),Cars.car(Color("316484"),true),
-		Cars.van(Color("e6e2d8"),false),Cars.van(Color("247898"),true),Cars.bus(Color("198979")),
+		Cars.van(Color("e6e2d8"),false),Cars.van(Color("247898"),true),bus.body,
 		props.model("单车"),props.model("电动车"),Cars.Vehicle.model("两厢",Color("dfe2e4")).mesh]
 	for i in models.size():
 		var m := MeshInstance3D.new()
@@ -18,17 +19,25 @@ func run() -> void:
 		m.position.x = [0,3.3,8,11.5,19,30,32,-3.3][i]
 		scene.add_child(m)
 		var b := m.mesh.get_aabb()
+		var wheels: Mesh = m.mesh
+		if i==4:   # 公交的轮子是单独一块
+			wheels = bus.wheels
+			b = b.merge(wheels.get_aabb())
+			var axle := MeshInstance3D.new()
+			axle.mesh = wheels
+			m.add_child(axle)
 		print(i," ",b," 三角面 ",m.mesh.surface_get_array_index_len(0)/3)
 		if not b.is_finite() or absf(b.position.y)>0.012: failed = true
 		if i<5 and m.mesh.surface_get_array_index_len(0)/3<9000: failed = true
 		if i<5:
 			var axes := {}
-			var arrays := m.mesh.surface_get_arrays(0)
+			var arrays := wheels.surface_get_arrays(0)
 			for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV2]:
 				if uv.x>0: axes[uv] = true
 			if axes.size()!=2: failed = true
+			# 公交的后视镜往前伸出将近 0.2 米
 			var half: float = [2.35,2.32,2.45,2.95,5.6][i]
-			if maxf(absf(b.position.z),absf(b.end.z))>half+(0.12 if i==4 else 0.08) or b.size.z<half*1.98: failed = true
+			if maxf(absf(b.position.z),absf(b.end.z))>half+(0.2 if i==4 else 0.08) or b.size.z<half*1.98: failed = true
 	var riding := preload("res://脚本/骑行造型.gd")
 	for i in 5:
 		var a := MeshInstance3D.new()

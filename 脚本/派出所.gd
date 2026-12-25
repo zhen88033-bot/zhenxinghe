@@ -480,7 +480,7 @@ func _cars() -> void:
 	var mesh := Models.car(Color("f3f4f3"),false)
 	var s := Shaper.quick()
 	for side: float in [-1,1]:   # 腰上一道蓝，跟着车身鼓一点
-		for q in [[-1.3,-0.86],[-0.84,0.14],[0.18,1.1]]:
+		for q in [[-1.0,-0.92],[-0.88,0.14],[0.18,0.98]]:
 			s.box(side*0.905-0.012,0.52,q[0],side*0.905+0.012,0.7,q[1],Shaper.GLOSS,NAVY)
 	s.box(-0.5,1.45,0.1,0.5,1.5,0.4,Shaper.PLAIN,DARK)
 	Parts.lit(s,-0.56,1.5,0.12,-0.08,1.62,0.38,Color("d8322c"),0.7,Shaper.SCREEN)
