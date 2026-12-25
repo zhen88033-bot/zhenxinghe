@@ -22,7 +22,7 @@ void fragment(){vec3 a,em;float g;vec2 h;
 	if(v_mat>=31&&v_mat<=35){
 		a=COLOR.rgb;em=vec3(0.);g=0.;float rough=.92;
 		vec3 an=abs(v_lnormal);bool up=v_lnormal.y>.6;vec2 p=up?v_local.xz:(an.x>an.z?v_local.zy:v_local.xy),s=vec2(0.);
-		bool trail=(v_mat==31||v_mat==35)&&UV.x>0.;if(trail)p=UV;  // 公园步道：砖顺着路铺，UV.x 是走了多远，UV.y 是横着的位置
+		bool trail=(v_mat==31||v_mat==35)&&UV.x>0.;if(trail||(v_mat==33&&UV.x>0.))p=UV;  // 公园步道：砖顺着路铺，UV.x 是走了多远，UV.y 是横着的位置；路口转角的砖和盲道也这么铺
 		vec2 gx=dFdx(p),gy=dFdy(p);float f=max(length(gx),length(gy))+1e-4;
 		if(v_mat==31){a*=.79;gpaver(p,vec2(.25,.125),.008,f,true,a,s,rough);}
 		else if(v_mat==34)ggrass(p,f,0.,vec3(.02),a,s);
