@@ -1,6 +1,6 @@
 extends "res://脚本/校园.gd"
 ## 初中共用的校舍：在 校园.gd 的教学楼上换一套更细的外墙、教室和走廊，再加操场、旗台、车棚、球桌这些院里的东西。
-## 星河中学（十九中.gd）和各片初中（片区校舍.gd）都从这里来。会动的、能玩的登记在 moving 里，交给 初中动静.gd。
+## 星河中学（十九中.gd）、各片初中（片区校舍.gd）和星河高级中学（附中.gd）都从这里来。会动的、能玩的登记在 moving 里，交给 初中动静.gd。
 const Trees := preload("res://脚本/树木.gd")
 const Park := preload("res://脚本/公园造型.gd")
 const Detail := preload("res://脚本/楼房细部.gd")
@@ -15,6 +15,9 @@ const GRANITE := Color("a9a49a")
 var skin := Shaper.WALL_TILE        ## 外墙贴什么
 var trim := TRIM                    ## 腰线、窗套
 var curtain := CURTAIN
+var rubber := RUBBER                ## 跑道的颜色
+var turf := TURF                    ## 草坪、球场草皮的一深一浅
+var hedge := Color("2f4a28")        ## 绿篱里头的底色
 var flag_top := 13.0
 ## 交给 初中动静.gd 的：灯、旗、座位、球、跑道、球桌……
 var moving := {lamps = PackedVector3Array(), masts = [], seats = [], balls = [], hoops = [], tables = [], track = {}, flag = Vector3.INF, clock = Vector3.INF, clock_yaw = 0.0, bell = Vector3.ZERO}
@@ -115,7 +118,7 @@ func _dress(node: Node3D, w: float, d: float, kind: String) -> void:
 	for z in [mid-1.5, mid+1.5]:
 		var fan := _fan()
 		fan.position = Vector3(0.6, 2.96, z)
-		node.add_child(fan)
+		node.add_child(fan, true)
 	# 离得远了屋里的灯照不出来，窗后头换成一片片暖光；走近就撤掉，看见真的教室
 	var night := _make(["夜窗", w, d], "夜窗", _draw_night.bind(w, d))
 	night.visibility_range_begin = 17
@@ -218,7 +221,7 @@ func _corridor_glow(x: float, z: float, w: float, floors: int, yaw := 0.0) -> vo
 	glow.visibility_range_end = 700
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glow.visible = false
-	add_child(glow)
+	add_child(glow, true)   # 名字要留着“夜廊”开头，初中动静.gd 按名字找
 
 func _draw_corridor(s: Shaper, w: float, floors: int) -> void:
 	for i in floors:
@@ -273,7 +276,7 @@ func _track(s: Shaper, half: float, r: float, lanes: int, at: Vector3, yaw := 0.
 	s.push(Transform3D(Basis(Vector3.UP, yaw), at))
 	for i in 12:   # 剪草留下的深浅条纹
 		var z := -half+i*half/6
-		s.box(-r, 0, z, r, 0.02, z+half/6, Shaper.LAWN, TURF[i%2])
+		s.box(-r, 0, z, r, 0.02, z+half/6, Shaper.LAWN, turf[i%2])
 	for side in [-1, 1]:
 		for i in 40:
 			var a := PI*i/40
@@ -281,9 +284,9 @@ func _track(s: Shaper, half: float, r: float, lanes: int, at: Vector3, yaw := 0.
 			var u := Vector3(cos(a), 0, side*sin(a))
 			var v := Vector3(cos(b), 0, side*sin(b))
 			var o := Vector3(0, 0.02, side*half)
-			s.quad(o, o+u*r, o+v*r, o, Vector3.UP, Shaper.TRACK, RUBBER.darkened(0.12))
-			s.quad(o+u*r, o+v*r, o+v*(r+lanes*LANE), o+u*(r+lanes*LANE), Vector3.UP, Shaper.TRACK, RUBBER)
-		s.quad(Vector3(side*r, 0.02, -half), Vector3(side*r, 0.02, half), Vector3(side*(r+lanes*LANE), 0.02, half), Vector3(side*(r+lanes*LANE), 0.02, -half), Vector3.UP, Shaper.TRACK, RUBBER)
+			s.quad(o, o+u*r, o+v*r, o, Vector3.UP, Shaper.TRACK, rubber.darkened(0.12))
+			s.quad(o+u*r, o+v*r, o+v*(r+lanes*LANE), o+u*(r+lanes*LANE), Vector3.UP, Shaper.TRACK, rubber)
+		s.quad(Vector3(side*r, 0.02, -half), Vector3(side*r, 0.02, half), Vector3(side*(r+lanes*LANE), 0.02, half), Vector3(side*(r+lanes*LANE), 0.02, -half), Vector3.UP, Shaper.TRACK, rubber)
 	for lane in lanes+1:
 		var q := r+lane*LANE
 		for side in [-1, 1]:
@@ -332,11 +335,11 @@ func _goal(s: Shaper) -> void:
 		s.path([Vector3(x, 2.3, 0.02), Vector3(x, 2.2, 0.7), Vector3(x, 0.03, 1.7)], 0.006, 3, Shaper.PLAIN, CHALK)
 	for i in 7: s.tube(Vector3(-3, 0.03+i*0.31, 1.7-i*0.143), Vector3(3, 0.03+i*0.31, 1.7-i*0.143), 0.006, 0.006, 3, Shaper.PLAIN, CHALK)
 
-## 篮球场：塑胶面、标线、两个带网的篮架。长边沿 X，y 是地面高
-func _ballcourt(s: Shaper, at: Vector3, yaw := 0.0, tone := Color("3f6f86")) -> void:
+## 篮球场：塑胶面、标线、两个带网的篮架。长边沿 X，y 是地面高；edge 是塑胶面的半宽，几片挨着时收窄些免得叠上
+func _ballcourt(s: Shaper, at: Vector3, yaw := 0.0, tone := Color("3f6f86"), edge := 8.6) -> void:
 	var t := Transform3D(Basis(Vector3.UP, yaw), at)
 	s.push(t)
-	s.box(-15.4, 0, -8.6, 15.4, 0.018, 8.6, Shaper.TRACK, Color("56805c"))
+	s.box(-15.4, 0, -edge, 15.4, 0.018, edge, Shaper.TRACK, Color("56805c"))
 	s.box(-14, 0.018, -7.5, 14, 0.024, 7.5, Shaper.TRACK, tone)
 	for z in [-7.5, 7.5]: _line(s, Vector3(-14, 0.03, z), Vector3(14, 0.03, z))
 	for x in [-14, 0, 14]: _line(s, Vector3(x, 0.03, -7.5), Vector3(x, 0.03, 7.5))
@@ -400,13 +403,13 @@ func _flagstand(s: Shaper, at: Vector3, rich := true) -> void:
 	moving.flag = at+Vector3(0.06, flag_top, 0)
 
 ## 草坪：路缘石、修剪过的绿篱、几棵树。r 是 x0,z0,x1,z1
-func _green(s: Shaper, r: Rect2, y: float, trees: int, hedge := true, seed_id := 1) -> void:
+func _green(s: Shaper, r: Rect2, y: float, trees: int, fenced := true, seed_id := 1) -> void:
 	var a := r.position
 	var b := r.end
-	s.box(a.x, y, a.y, b.x, y+0.1, b.y, Shaper.LAWN, TURF[1])
+	s.box(a.x, y, a.y, b.x, y+0.1, b.y, Shaper.LAWN, turf[1])
 	for q in [[a.x-0.14,a.y-0.14,b.x+0.14,a.y],[a.x-0.14,b.y,b.x+0.14,b.y+0.14],[a.x-0.14,a.y,a.x,b.y],[b.x,a.y,b.x+0.14,b.y]]:
 		s.box(q[0], y, q[1], q[2], y+0.15, q[3], Shaper.KERB, GRANITE)
-	if hedge:
+	if fenced:
 		for q in [[a.x+0.15,a.y+0.15,b.x-0.15,a.y+0.6],[a.x+0.15,b.y-0.6,b.x-0.15,b.y-0.15]]: _hedge(s, q[0], q[1], q[2], q[3], y+0.1, 0.55)
 	var n := maxi(trees, 0)
 	for i in n:
@@ -422,7 +425,7 @@ func _green(s: Shaper, r: Rect2, y: float, trees: int, hedge := true, seed_id :=
 
 ## 黄杨、冬青这类四季常青的，用不随秋天变黄的材质
 func _hedge(s: Shaper, x0: float, z0: float, x1: float, z1: float, y: float, h: float) -> void:
-	s.box(x0+0.04, y, z0+0.04, x1-0.04, y+h*0.92, z1-0.04, Shaper.PLAIN, Color("2f4a28"))
+	s.box(x0+0.04, y, z0+0.04, x1-0.04, y+h*0.92, z1-0.04, Shaper.PLAIN, hedge)
 	s.col(x0, y, z0, x1, y+h, z1)
 	var n := int((x1-x0+z1-z0)*20)
 	for i in n:   # 面上一层碎叶

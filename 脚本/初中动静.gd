@@ -12,6 +12,8 @@ const HOOP := 0.23
 const MOODS := ["好球！","这球漂亮！","空心！"]
 
 var school: Node3D
+var middle := Vector3.ZERO  ## 校园正中，原点在角上的学校要给；离得远近从这里量
+var pupil := "初中生"
 var city: City
 var spec := {}
 var balls := []             ## {node, v, kind, held, spot, ...}
@@ -39,6 +41,8 @@ func setup(owner_school: Node3D, in_city: City, given: Dictionary) -> void:
 	city = in_city
 	spec = given
 	name = "动静"
+	middle = spec.get("middle",Vector3.ZERO)
+	pupil = spec.get("pupil","初中生")
 	if spec.flag.is_finite(): _hoist()
 	var glow := Glow.new()
 	glow.setup(city,spec.lamps)
@@ -73,8 +77,8 @@ func setup(owner_school: Node3D, in_city: City, given: Dictionary) -> void:
 	for n in school.find_children("夜窗","MeshInstance3D",true,false):
 		var h := absi(hash(Vector3i((_place(n)*3).round())))
 		_windows.append([n,(18.6+h%7*0.6) if h%5 else 0.0])   # 五间里有一间不开灯，其余晚自习下了陆续熄
-	for n in school.find_children("夜廊","MeshInstance3D",true,false): _windows.append([n,22.0])
-	_fans = school.find_children("吊扇","MeshInstance3D",true,false).map(func(n): return [n,_place(n)])
+	for n in school.find_children("夜廊*","MeshInstance3D",true,false): _windows.append([n,22.0])
+	_fans = school.find_children("吊扇*","MeshInstance3D",true,false).map(func(n): return [n,_place(n)])
 
 ## 在学校里的位置。搭的时候还没进场景树，自己往上乘
 func _place(n: Node3D) -> Vector3:
@@ -112,11 +116,12 @@ func _hoist() -> void:
 func _process(dt: float) -> void:
 	if not city or not city.travel: return
 	var day := city.travel.day_night
-	var you := school.to_local(city.travel.player.global_position)
+	var you := school.to_local(city.travel.player.global_position)-middle
+	var here := you+middle
 	_tick -= dt
 	if _tick<=0:
 		_tick = 0.4
-		_slow(day,you)
+		_slow(day,here)
 	if not city.travel.in_city: return
 	if you.length()>420: return
 	if _flag and _flag.visible:
@@ -124,9 +129,9 @@ func _process(dt: float) -> void:
 		_flag.position = spec.flag+Vector3(1.36,lerpf(-9.6,-1.0,up),0)
 	if _open(day) and day.climate.w<=0:
 		_turn = fposmod(_turn+dt*7.0,TAU)
-		for q in _fans: if q[1].distance_squared_to(you)<500: q[0].rotation.y = _turn
-	for b in balls: _roll(b,dt,you)
-	if spec.track: _race(dt,you)
+		for q in _fans: if q[1].distance_squared_to(here)<500: q[0].rotation.y = _turn
+	for b in balls: _roll(b,dt,here)
+	if spec.track: _race(dt,here)
 	_clock += dt
 	for i in runners.size(): _run(runners[i],i,dt)
 	if hoopers: _play(dt)
@@ -146,13 +151,13 @@ func _slow(day: DayNight, you: Vector3) -> void:
 	for l in _floods:
 		l.visible = dark>0.05 and hour>12 and hour<21.7
 		l.light_energy = 14.0*dark*day.lamp_scale
-	if spec.has("led") and you.length()<120:
+	if spec.has("led") and you.distance_to(spec.led.position)<120:
 		var week: String = "日一二三四五六"[posmod(day.date+4,7)]
 		spec.led.text = "%02d:%02d　星期%s　%s" % [int(hour),int(fmod(hour,1.0)*60),week,["欢迎来到"+String(school.name),"文明礼让　平安上学","好好学习　天天向上"][int(hour*6)%3]]
 	if not city.travel.in_city:
 		_dismiss()
 		return
-	if Story.school_day(day.date) and you.length()<330:
+	if Story.school_day(day.date) and (you-middle).length()<330:
 		var mark := -1
 		for i in Story.PERIODS.size():
 			for k in 2:
@@ -188,7 +193,7 @@ func _people(list: Array, on: bool, count: int) -> void:
 	var n := Node3D.new()
 	add_child(n)
 	n.scale = Vector3.ONE*(0.9+0.02*((i*3+kind)%4))
-	var limbs := Models.pedestrian(n,Models.walker(Color("3163a3"),woman,"初中生",Models.DARK,i+kind*4),70)
+	var limbs := Models.pedestrian(n,Models.walker(Color("3163a3"),woman,pupil,Models.DARK,i+kind*4),70)
 	var q := {node = n, limbs = limbs, phase = i*1.3, yaw = 0.0, to = Vector3.INF}
 	list.append(q)
 	if kind==0: q.s = i*6.5+3
