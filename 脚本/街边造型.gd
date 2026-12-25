@@ -81,8 +81,9 @@ func model(key: String) -> Mesh:
 	var s := Shaper.new()
 	match key:
 		"步道":
-			s.box(0,-0.16,0,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
-			s.box(0,-0.1,0,1,0.075,0.21,Shaper.KERB,WHITE)
+			# 砖面从路沿石背后铺起，朝马路那面只有路沿石，叠在一起会闪
+			s.box(0,-0.16,0.21,1,0.058,4.4,Shaper.SLAB,Color("aaa397"))
+			s.box(0,-0.16,0,1,0.075,0.21,Shaper.KERB,WHITE)
 			s.box(0,0.058,1.66,1,0.065,2.06,Shaper.BLIND,GOLD)
 			for i in 4:
 				var z := 1.69+i*0.1

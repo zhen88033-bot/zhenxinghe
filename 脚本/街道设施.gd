@@ -275,8 +275,9 @@ func _paint(s: Shaper, j: Junctions.Junction, a: Junctions.Arm) -> void:
 	# 斑马线口：路沿放平成坡，铺提示盲道。
 	for side: float in [-1,1]:
 		var z := edge.y if side>0 else edge.x
-		var ramp := [minf(z,z+side*0.24),maxf(z,z+side*0.24)]
-		s.box(a.start+1.0,0.0,ramp[0],a.start+5.0,0.079,ramp[1],Shaper.CONCRETE,Color("8f8b82"))
+		# 朝马路多出 8 毫米、比路沿石（最高 0.079）高 7 毫米，免得和它同一个面
+		var ramp := [minf(z-side*0.008,z+side*0.24),maxf(z-side*0.008,z+side*0.24)]
+		s.box(a.start+1.0,0.0,ramp[0],a.start+5.0,0.086,ramp[1],Shaper.CONCRETE,Color("8f8b82"))
 		for i in 3:
 			var near := z+side*(0.42+i*0.4)
 			s.box(a.start+1.2,0.0,minf(near,near+side*0.36),a.start+4.8,0.068,maxf(near,near+side*0.36),Shaper.PLAIN,Color("ffcf61") if i%2 else Models.GOLD)

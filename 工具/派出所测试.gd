@@ -1,5 +1,5 @@
 extends SceneTree
-## 星华派出所：从人行道走进院子、各间屋，捡东西交柜台、送妞妞、跟巡逻、拍证件照，半路走开和存档都查。
+## 星华派出所：走进院子和各间屋、捡东西、送妞妞、跟巡逻、拍证件照，换警服开警车出四种警、监控墙、调解，半路走开和存档都查。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/派出所测试.gd [-- 只跑哪几段]
 const Station := preload("res://脚本/派出所.gd")
 const Errands := preload("res://脚本/派出所差事.gd")
@@ -89,12 +89,34 @@ func run() -> void:
 	await put(Vector3(0,0.4,16))
 	await frames(20)
 	var parts := OS.get_cmdline_user_args()
-	for part in ["走路","失物","证件","巡逻","妞妞","走散","存档"]:
+	for part in ["走路","失物","证件","巡逻","妞妞","走散","存档","值班","抢包","老人","剐蹭","争执","监控","调解","撒手"]:
 		if parts.is_empty() or part in parts:
 			print("── ",part)
 			await call(part)
 	print("派出所测试 ","全过" if failed==0 else "没过 %d 项"%failed)
 	quit(int(failed>0))
+
+func until(done: Callable, seconds: float) -> bool:
+	for i in int(seconds*60):
+		if done.call(): return true
+		await physics_frame
+	return false
+
+## 跟到某人跟前
+func near(w, far := 1.6) -> void:
+	await put(w.at+Vector3(far,0.3,0.2))
+
+func spot_of(title: String) -> Node3D: return st.cases.folk[title].actor.get_meta("spot")
+
+func on_duty() -> void:
+	if not st.cases.duty: st.cases.change()
+	st.cases.next = 0.0
+
+func board() -> void:
+	p.touch_keys.clear()
+	var car = st.patrol
+	await put(car.position+car.basis*Vector3(0.2,0.2,-1.9))
+	await use(car,"警车")
 
 func 走路() -> void:
 	check(ui.atlas.places.has(Station.NAME),"地图上有")
@@ -268,3 +290,269 @@ func 存档() -> void:
 	p.life.restore({"life":d})
 	await frames(10)
 	check(st.book().get("found",0)==0,"读旧档从头记")
+
+func 值班() -> void:
+	var c = st.cases
+	var car: DriveVehicle = st.patrol
+	await put(Vector3(8.2,0.4,6.0))
+	await use(car,"没换衣服的警车")
+	check(p.riding==null,"没换警服不让开")
+	await put(Vector3(-7.2,0.5,-12.0))
+	var locker = st.get_children().filter(func(n) -> bool: return n is StaticBody3D and n.has_method("prompt") and n.prompt()=="换上警服上班")[0]
+	await use(locker,"更衣柜")
+	check(c.duty and p._avatar.duty=="警察","换上警服")
+	c.next = 0.1
+	await frames(20)
+	check(c.open and ui.atlas.destination==c._goal(),"来警情，地图指路：%s"%c.label)
+	c.alarm(1)
+	await put(Vector3(8.2,0.4,6.0))
+	await use(car,"警车")
+	check(p.riding==car and car.siren,"坐上驾驶位，警笛响着")
+	p.touch_keys[KEY_W] = 1.0
+	check(await until(func() -> bool: return car.position.z>21,12) and absf(car.position.x-10)<1,"自己开出院门 %s"%car.position)
+	check(await until(func() -> bool: return car.position.z>28,8),"下了马路 %s"%car.position)
+	check(car.fuel<100 and not p.life.data.fleet.has("警车") and p.life.data.car!="警车","不算自家的车")
+	p.touch_keys.clear()
+	p.touch_keys[KEY_SPACE] = 1.0
+	await until(func() -> bool: return absf(car.speed)<0.1,6)
+	p.touch_keys.clear()
+	car.leave()
+	await frames(5)
+	check(p.riding==null and not car.siren,"能下车，警笛停了")
+	await put(Vector3(10,0.4,8.2))
+	await frames(40)
+	await use(st._recall,"空车位")
+	check(car.position.distance_to(Station.BAY.origin)<0.5,"警车叫回来了")
+	await frames(40)
+	check(car.fuel==100,"回院里加满")
+	await put(Vector3(-7.2,0.5,-12.0))
+	await use(locker,"更衣柜")
+	check(not c.duty and c.kind=="" and p._avatar.duty=="" and ui.atlas.destination=="","脱了警服，警情交出去")
+	p.can_drive = false
+	c.change()
+	check(not c.duty,"未成年不能上班")
+	p.can_drive = true
+
+## 真的用脚追
+func chase(who: String, seconds: float) -> bool:
+	var c = st.cases
+	for i in int(seconds*60):
+		if not c.folk.has(who): return false
+		var w = c.folk[who]
+		var d := Vector2(w.at.x-at().x,w.at.z-at().z)
+		if d.length()<1.7:
+			p.touch_keys.clear()
+			var goal: Vector3 = spot_of(who).get_child(0).global_position
+			var v := (goal-p.eye()).normalized()
+			p.look_to(atan2(-v.x,-v.z),asin(v.y))
+			await physics_frame
+			if p.target==spot_of(who):
+				p.target.use()
+				return true
+			continue
+		p.look_to(st.global_rotation.y+atan2(-d.x,-d.y),0)
+		p.touch_keys[KEY_W] = 1.0
+		p.touch_keys[KEY_SHIFT] = 1.0
+		await physics_frame
+	p.touch_keys.clear()
+	return false
+
+func 抢包() -> void:
+	var c = st.cases
+	for pick in [0,4]:
+		on_duty()
+		c.alarm(pick)
+		var from: Vector3 = c.at(Vector3(4,0.3,0))
+		p.global_position = st.to_global(from)
+		await frames(30)
+		await near(c.folk["丢包的人"])
+		await use(spot_of("丢包的人"),"失主")
+		check(c.stage==1,"%s：问了失主，那人就跑"%c.label)
+		p.life.data.needs[3] = 100.0
+		check(await chase("跑的人",45),"用脚追得上，跑了 %.0f 秒"%c._run)
+		check(c.stage==2,"抓住了")
+		await frames(10)
+		var bag = c.props[-1]
+		await put(bag.position+Vector3(0.9,0.3,0.6))
+		await use(bag.get_meta("spot"),"挎包")
+		check(c.stage==3 and e.held=="挎包","包拿在手里")
+		await until(func() -> bool: return c.folk["丢包的人"].at.distance_to(c.folk["跑的人"].at)<2.5,70)
+		await near(c.folk["丢包的人"],-1.5)
+		await use(spot_of("丢包的人"),"还包")
+		check(c.stage==4 and e.held=="","还给失主了")
+		await near(c.folk["跑的人"],-1.5)
+		await use(spot_of("跑的人"),"带走")
+		check(c.guest_state=="跟","跟着走")
+		var cash: int = p.life.data.cash
+		if pick==0:
+			var car = st.patrol
+			var where: Vector3 = c.guest.at
+			car.park(Transform3D(Basis.IDENTITY,Vector3(where.x+3,0.1,28)))
+			await frames(4)
+			c.guest.at = Vector3(where.x+3,0.1,25.6)
+			await put(Vector3(where.x+1.4,0.3,25.6))
+			await use(spot_of("跑的人"),"请上车")
+			check(c.guest_state=="车上" and c.guest.actor.get_parent()==car._frame,"坐进后座")
+			await board()
+			check(p.riding==car,"我来开")
+			car.park(Station.BAY.translated_local(Vector3(3,0,0)))
+			await frames(20)
+		else:
+			await put(Vector3(1.5,0.4,-4.5))
+			c.guest.at = Vector3(0,0.32,1.5)
+			c._trail.clear()
+			c.guest_state = "跟"
+			await frames(120)
+		check(c.guest_state in ["到了",""] and not c.open and p.life.data.cash>cash,"带回所里交差，补助 ¥%d"%(p.life.data.cash-cash))
+		if p.riding: p.riding.release()
+		check(await until(func() -> bool: return not c.folk.has("跑的人"),60),"同事带进办公区")
+		st.patrol.park(Station.BAY)
+	# 追不上：跑到头就钻巷子，包还在
+	on_duty()
+	c.alarm(0)
+	await put(Vector3(Errands.GRAN.x+6,0.3,Errands.KERB+1))
+	c.folk["跑的人"].at.x = -240
+	c.stage = 1
+	check(await until(func() -> bool: return not c.folk.has("跑的人"),10) and c.stage==2,"跑没影了，包扔下")
+	await put(c.props[-1].position+Vector3(0.9,0.3,0.6))
+	await use(c.props[-1].get_meta("spot"),"挎包")
+	await until(func() -> bool: return c.folk["丢包的人"].at.distance_to(c.props[-1].position)<2.3,70)
+	await near(c.folk["丢包的人"],1.5)
+	await use(spot_of("丢包的人"),"还包")
+	await frames(5)
+	check(not c.open,"包还了也算办完")
+
+func 老人() -> void:
+	var c = st.cases
+	on_duty()
+	c.alarm(2)
+	await near(c.folk["大爷"])
+	await use(spot_of("大爷"),"大爷")
+	await use(spot_of("大爷"),"领大爷")
+	check(c.guest_state=="跟","大爷跟着走")
+	var from: Vector3 = c.guest.at
+	await walk(Vector2(from.x+14,from.z),20,0.6,false)
+	await frames(60)
+	check(c.guest.at.distance_to(from)>10 and c.guest.at.distance_to(at())<4,"跟得上 %.1f"%c.guest.at.distance_to(at()))
+	await use(spot_of("大爷"),"让他等")
+	check(c.guest_state=="等","能让他等着")
+	await use(spot_of("大爷"),"再带上")
+	# 从院门口领进大厅
+	c.guest.at = Vector3(10,0.2,12)
+	c._trail.clear()
+	await put(Vector3(10,0.4,10))
+	for q in [Vector2(0,9),Vector2(0,1),Vector2(0,-4)]: check(await walk(q,20,0.6,false),"领着走 %s"%q)
+	check(await until(func() -> bool: return c.folk.has("大爷的女儿"),20) and not c.open,"女儿在大厅接着了")
+	await frames(60*14)
+	check(c.folk["大爷的女儿"].at.z>-3.5,"父女俩起身回家 %s"%c.folk["大爷的女儿"].at)
+	await put(Vector3(-100,0.4,Errands.KERB))
+	await frames(60*3)
+
+func 剐蹭() -> void:
+	var c = st.cases
+	for pick in [1,5]:
+		on_duty()
+		c.alarm(pick)
+		await put(c.at(Vector3(0,0.3,5)))
+		await frames(30)
+		for i in 3:
+			await put(c.at(c.CONES[i]+Vector3(0,0.3,1.3)))
+			await use(c._cones[i].get_parent().get_meta("spot"),"放路锥",-0.3)
+			check(c._cones[i].visible,"第 %d 个路锥摆上"%(i+1))
+		await put(c.at(Vector3(-2.4,0.3,3.4)))
+		c.folk["前车司机"].at = c.at(Vector3(0.6,0,2.6))
+		c.folk["后车司机"].at = c.at(Vector3(-5.6,0,3.0))
+		await frames(4)
+		await use(c.props[-1].get_meta("spot"),"拍照")
+		check(c._shot and c.stage==0,"照片拍了，还得问人")
+		for who in ["前车司机","后车司机"]:
+			await put(st.to_local(c.folk[who].actor.global_position)+c.spot.basis*Vector3(0,0.3,1.5))
+			await use(spot_of(who),who)
+		check(c.stage==1,"问清楚了")
+		await use(spot_of("后车司机"),"叫他们挪车")
+		check(await until(func() -> bool: return c._roll>=1,15),"两辆车靠边了")
+		for i in 3:
+			await put(c.at(c.CONES[i]+Vector3(0,0.3,1.3)))
+			await use(c._cones[i].get_parent().get_meta("spot"),"收路锥",-0.3)
+		check(not c.open,"路锥收齐，办完了")
+
+func 争执() -> void:
+	var c = st.cases
+	on_duty()
+	c.alarm(3)
+	await put(c.at(Vector3(0,0.3,5)))
+	await frames(240)
+	check(c.stage==0,"站在边上劝不住")
+	check(await walk(Vector2(c.at(Vector3(0,0,1.1)).x,c.at(Vector3(0,0,1.1)).z),8,0.3,false),"走到两人中间")
+	check(await until(func() -> bool: return c.stage==1,6),"静下来了")
+	await put(c.at(Vector3(0,0.3,2.7)))
+	for n in 2:
+		for who in ["摊主","顾客"]: await use(spot_of(who),who)
+	check(not c.open and c.stage==2,"听完两边，劝开了")
+	await frames(60*8)
+	check(c.folk["顾客"].at.distance_to(c.at(Vector3(0.95,0,1)))>3,"顾客走了")
+
+func 监控() -> void:
+	on_duty()
+	st.cases.alarm(3)
+	await put(Vector3(-10.6,0.5,-12.0))
+	await frames(80)
+	var m = st.monitors
+	check(m.watching and m._names[0].text.begins_with("院门"),"进屋屏幕就亮 %s"%m._names[0].text)
+	check(m._names[5].text.begins_with(st.cases.label) and st.cases.folk["摊主"].actor.visible,"最后一路切到现场 %s"%m._names[5].text)
+	var was: Basis = m._cams[2].global_basis
+	var s = m.get_children().filter(func(n) -> bool: return n is StaticBody3D)[2]
+	await use(s,"屏幕")
+	await frames(90)
+	check(not m._cams[2].global_basis.is_equal_approx(was),"镜头转了")
+	await put(Vector3(0,0.5,-4))
+	check(not m.watching,"走开就不拍了")
+
+func 调解() -> void:
+	var t = st.talks
+	st.book().erase("talk")
+	ui.day_night.hour = 11
+	await put(Vector3(3,0.5,-4))
+	await frames(10)
+	check(t.state=="坐着" and t.pair[0].actor.visible,"两位邻居在屋里")
+	check(not t.pour(),"没听完不端水")
+	for i in 2:
+		await put(Vector3(-11,0.5,-6.4) if i==1 else Vector3(-9.2,0.5,-2.2))
+		await use(t.pair[i].actor.get_meta("spot"),t.NAMES[i])
+	check(t.heard[0] and t.heard[1],"两边都听了")
+	var tap = st.get_children().filter(func(n) -> bool: return n is StaticBody3D and n.get("label")=="接杯水喝")[0]
+	for i in 2:
+		await put(Vector3(-6.6,0.5,-6.2))
+		await use(tap,"饮水机")
+		check(e.held=="水杯","端着水")
+		await put(Vector3(-11,0.5,-6.4) if i==1 else Vector3(-9.2,0.5,-2.2))
+		await use(t.pair[i].actor.get_meta("spot"),t.NAMES[i])
+		check(t.cups[i] and e.held=="" and t._glass[i].visible,"水递过去了")
+	await put(Vector3(-6.6,0.5,-2.6))
+	check(await until(func() -> bool: return t.state=="握手",20),"起身握手")
+	check(await until(func() -> bool: return t.state=="回家" and absf(t.pair[0].at.z+0.9)<0.2,60) and st._open>0.6,"自动门给他们开 %.1f"%st._open)
+	check(await until(func() -> bool: return t.pair[1].at.z>3,30),"出门回家")
+	await put(Vector3(-100,0.4,Errands.KERB))
+	await until(func() -> bool: return t.state=="没人",90)
+	await frames(30)
+	check(t.state=="没人","今天不再来")
+	ui.day_night.date += 1
+	await frames(20)
+	check(t.state=="坐着","明天又有人来")
+
+func 撒手() -> void:
+	var c = st.cases
+	on_duty()
+	c.alarm(0)
+	c.since = c.QUIT
+	await put(Vector3(150,0.4,Errands.KERB))
+	await frames(60*7)
+	check(c.kind=="" and c.next>0,"没人去的由同事接手")
+	c.alarm(2)
+	await near(c.folk["大爷"])
+	c._elder_use()
+	c._elder_use()
+	p.life.restore({"life":p.life.data.duplicate(true)})
+	await frames(5)
+	check(not c.duty and c.kind=="" and e.held=="" and c.get_child_count()<=1,"读档后警情作罢，人都收走 %d"%c.get_child_count())
+	check(Life.valid(p.life.data),"存得下")

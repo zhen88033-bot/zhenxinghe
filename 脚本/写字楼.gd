@@ -233,16 +233,17 @@ func _lobby(city: City) -> void:
 	s.solid_box(-w, -.2, front + .02, w, 0, .25, Shaper.FLOOR_TILE, Color("77706a"))
 	s.solid_box(-w + .4, -G - .1, front - 1.9, w - .4, -.03, front + .02, Shaper.PAVE, Color("8f8c86"))
 	s.box(-1.5, 0, front + .6, 1.5, .012, front + 2.4, Shaper.CLOTH, Color("4a3f3a"))      # 蹭鞋垫
-	s.box(-w, 4.2, front, w, 4.3, .25, Shaper.PLASTER, WHITE)
+	# 吊顶、门头里皮、侧墙都从外墙往里让 2 厘米，不然和裙楼的外墙在同一个面上，会闪
+	s.box(-w, 4.2, front + .02, w, 4.3, .25, Shaper.PLASTER, WHITE)
 	for i in int((-front - 2) / 2.6):
 		var z := front + 1.8 + i * 2.6
 		Parts.lit(s, -w + .8, 4.14, z, w - .8, 4.2, z + .2, Color("fff0d6"))
 	for k: float in [-1.0, 1.0]:
-		s.wall_z(front, .25, k * (w - .06), .12, 0, 4.2, [], Shaper.QUARTZ, stone)
+		s.wall_z(front + .02, .25, k * (w - .06), .12, 0, 4.2, [], Shaper.QUARTZ, stone)
 		for i in 4:
 			var z := lerpf(front + .8, -.6, i / 3.0)
 			s.box(minf(k * (w - .12), k * (w - .15)), .1, z - .04, maxf(k * (w - .12), k * (w - .15)), 4.1, z + .04, Shaper.METAL, Color("b8935a"))
-	s.wall_x(-w, w, front + .1, .2, 3.1, 4.2, [], Shaper.PLASTER, WHITE)
+	s.wall_x(-w, w, front + .12, .2, 3.1, 4.2, [], Shaper.PLASTER, WHITE)
 	_core_front(s, -w, w, 4.2, Color("4c4640"))
 	# 门洞两边的落地玻璃，当中两扇自动门
 	s.push(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, front)))

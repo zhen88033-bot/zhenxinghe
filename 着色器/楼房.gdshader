@@ -34,7 +34,8 @@ vec3 massing(int part,int n,vec3 q,vec3 S,vec4 d){
 	float s=(n%2)==0?1.:-1.;
 	if(part==1){
 		float h=k==1?1.5:.8;if(k==7)h=1.8;bool z=n<2;
-		e=z?vec3(S.x,h,.2):vec3(.2,h,S.z-.4);c=z?vec3(0.,H+h*.5,s*(S.z*.5-.1)):vec3(s*(S.x*.5-.1),H+h*.5,0.);
+		// 比外墙缩进 2 厘米：底商上头接着盖的住宅，侧墙和底商一样宽，不缩就两层皮贴在一起闪
+		e=z?vec3(S.x-.04,h,.2):vec3(.2,h,S.z-.44);c=z?vec3(0.,H+h*.5,s*(S.z*.5-.12)):vec3(s*(S.x*.5-.12),H+h*.5,0.);
 	}else if(part==2){
 		float cols=max(1.,floor(S.x/3.4+.001)),cw=S.x/cols,col=mod(3.-mod(floor(d.z*7.),3.),3.)+3.*float(n/2);
 		if(k!=0||fl<3.||col>=cols)return c;
@@ -323,4 +324,5 @@ void fragment(){
 	a=mix(a,a*.7,climate.y*.5*(1.-gl));
 	vec2 sp=vec2((abs(v_n.x)>abs(v_n.z)?v_p.z:v_p.x),v_p.y),sx=dFdx(sp),sy=dFdy(sp);
 	if(dot(slope,slope)>0.)NORMAL=gbump(normalize(NORMAL),VERTEX,slope,sx,sy);
-	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(wrough,.12,gl)+dr,.05,1.);SPECULAR=mix(wspec,.55,gl);}
+	// 墙面的斑驳（dr）不能算到玻璃上，不然太阳的反光会碎成一片麻点
+	ALBEDO=a;EMISSION=em;ROUGHNESS=clamp(mix(wrough+dr,.12,gl),.05,1.);SPECULAR=mix(wspec,.55,gl);}
