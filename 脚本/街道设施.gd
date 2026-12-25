@@ -246,14 +246,32 @@ func _corner(s: Shaper, j: Junctions.Junction, k: int) -> void:
 	var at := func(i: int, off: float, y: float) -> Vector3:
 		var p := inner[i].lerp(outer[i],off/Junctions.WALK)-j.center
 		return Vector3(p.x,y,p.y)
+	# 砖顺着各自那条路铺，在转角正中斜着对缝，两头和直的步道接得上。
+	# 着色器只在 UV.x>0 时按 UV 铺砖，所以整体挪 100 米；UV.y 也挪开，免得被当成公园步道画上夜灯光斑
+	var arms := [j.arms[k],j.arms[(k+1)%j.arms.size()]]
+	var brick := func(p: Vector3, half: int) -> Vector2:
+		var arm: Junctions.Arm = arms[half]
+		var q := Vector2(p.x,p.z)
+		return Vector2(q.dot(arm.axis),arm.lo-q.dot(arm.right) if half else q.dot(arm.right)-arm.hi)+Vector2(100,100)
 	var along := 1.0  # 沿路沿量的长度，路缘石按它分块
+	var pace := 1.0  # 沿盲道中线量的长度，盲道砖按它分块
 	for i in 12:
 		var from := along
 		along += inner[i].distance_to(inner[i+1])
+		var step := pace
+		pace += at.call(i,1.86,0.0).distance_to(at.call(i+1,1.86,0.0))
 		var uv := PackedVector2Array([Vector2(from,0),Vector2(along,0),Vector2(along,0),Vector2(from,0)])
-		for band in [[0.0,0.21,0.075,Shaper.KERB,Models.WHITE],[0.21,1.66,0.058,Shaper.SLAB,Color("aaa397")],
-				[1.66,2.06,0.066,Shaper.BLIND,Models.GOLD],[2.06,4.4,0.058,Shaper.SLAB,Color("aaa397")]]:
-			s.quad(at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2]),Vector3.UP,band[3],band[4],uv)
+		var bands := [[0.0,0.21,0.075,Shaper.KERB,Models.WHITE],[0.21,1.66,0.058,Shaper.SLAB,Color("aaa397")],
+				[1.66,2.06,0.066,Shaper.BLIND,Models.GOLD],[2.06,4.4,0.058,Shaper.SLAB,Color("aaa397")]]
+		# 收边和盲道凸条，尺寸和 街边造型.gd 里直的步道一致
+		for z: float in [0.25,1.52,2.16,4.18]: bands.append([z,z+0.085,0.063,Shaper.KERB,Color("666865")])
+		for n in 4: bands.append([1.69+n*0.1,1.73+n*0.1,0.078,Shaper.BLIND,Color("ffcf61")])
+		for band in bands:
+			var p := [at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2])]
+			var map := uv
+			if band[3]==Shaper.SLAB: map = PackedVector2Array(p.map(func(v: Vector3) -> Vector2: return brick.call(v,int(i>=6))))
+			elif band[3]==Shaper.BLIND: map = PackedVector2Array([Vector2(step,band[0]),Vector2(pace,band[0]),Vector2(pace,band[1]),Vector2(step,band[1])])
+			s.quad(p[0],p[1],p[2],p[3],Vector3.UP,band[3],band[4],map)
 		var a: Vector3 = at.call(i,0.0,-0.1)
 		var b: Vector3 = at.call(i+1,0.0,-0.1)
 		var up := Vector3.UP*0.175
