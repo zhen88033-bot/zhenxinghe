@@ -685,10 +685,13 @@ func _lean(p, dt: float) -> bool:
 			_on_road = _road(_flat(at + dir * 1.2)) and not _road(_flat(at))
 		if _on_road: nurse._say("%s把你搂紧了：马路上车多，咱们不过去" % me, 8, 3)
 		else:
+			var here_ := Vector3(at.x, 0, at.z)
+			var free := way.fits(here_)   # 已经蹭着东西了，就只看走不走得出去
 			for k: float in [0.0, .5, -.5, 1.0, -1.0, 1.4, -1.4]:
 				var d := dir.rotated(Vector3.UP, k)
-				var q := Vector3(at.x, 0, at.z) + d * .45
-				if not way.fits(q): continue
+				var q := here_ + d * .45
+				# 光看落脚的地方，会从细柱子、墙角中间蹭过去
+				if not way.fits(q) or free and not (way.fits(here_ + d * .05) and way.fits(here_ + d * .15) and way.fits(here_ + d * .3)): continue
 				_keep_down(p, dt)
 				var to := to_home(q)
 				to.y = p.at.y
