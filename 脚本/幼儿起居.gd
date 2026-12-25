@@ -47,6 +47,8 @@ func setup(g) -> void:
 	bag = box(self,at,Vector3(.43,.53,.26),"ce553f")
 	box(self,at-Vector3.BACK*.14,Vector3(.34,.22,.05),"f8bc58")
 	item(self,at,Vector3(.46,.56,.33),"背上书包，和"+kg.carer()+"步行上学",go)
+	var bag_label: String = spots.back().label
+	spots.back().words = func() -> String: return life.keep.bag_words() if life.keep.bag_words() else bag_label
 	for i in 2:
 		var q := at+Vector3(0,-.23,-.43-i*.35)
 		books.append(box(self,q,Vector3(.33,.09,.28),PALETTE[i+2]))
@@ -108,6 +110,7 @@ func pack(i: int) -> void:
 	say("书包收拾好啦！" if packed==3 else "还有一件，看看书包旁边。")
 
 func go() -> void:
+	if life.keep.into_bag(): return
 	if not kg.Story.school_day(life.day.date) or life.day.hour>=11.5 or life.day.hour<5.5:
 		say("现在不用去幼儿园。")
 	elif kg.Story.sick(kg.story()): life.ask_leave()

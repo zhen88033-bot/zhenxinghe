@@ -78,6 +78,7 @@ var _napped := false
 var _picked := -1
 var _built_for := ""
 var _day := -1
+var _reminded := -1       # 哪天提醒过你东西忘拿了
 
 func setup(owner_life: Control) -> void:
 	life = owner_life
@@ -832,7 +833,8 @@ func _nap() -> void:
 	life.player.life.change(5, 4)
 	life.day.advance_time(maxf(0.0, 14.5 - life.day.hour) + 0.01)
 	life.hud.daily.sleeping = false
-	life.hud.say("你在小床上睡了一个香甜的午觉", 4)
+	var snug: String = life.keep.nap()
+	life.hud.say(snug if snug else "你在小床上睡了一个香甜的午觉", 4)
 	_spots()
 
 # ---------------------------------------------------------------- 每帧
@@ -1015,6 +1017,10 @@ func meet() -> void:
 		life.hud.say("%s：进去和老师打个招呼吧，放学我还在这里等你。" % carer(),4)
 		return
 	if guardian.position.x < .5: return
+	if life.keep.in_kinder() and _reminded != life.day.date:
+		_reminded = life.day.date
+		life.hud.say("%s：你的%s还在里头呢，要不要去拿？不拿就让它在这儿睡一晚" % [carer(), life.keep.toy.title], 5)
+		return
 	_picked = life.day.date
 	story()["接走日期"] = _picked
 	holding = false

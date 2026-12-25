@@ -43,6 +43,7 @@ var told := ""            # 旧物的来历，%s 是「我」或「你爸爸」�
 var firm := false         # 摞稳了的积木：先定住，有东西碰才散，见 学步.gd
 var shade := 0            # 积木、蜡笔是第几个颜色
 var owner_who := -1       # 旧物是谁的
+var outdoors := false     # 楼下小朋友的球，不归家里收拾
 var away := 0.0           # 被大人收走，还有多少秒才放回来
 
 static func make(what: String, tint := 0) -> RigidBody3D:

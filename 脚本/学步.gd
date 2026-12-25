@@ -4,7 +4,9 @@ extends Node
 const Story := preload("res://脚本/人生档案.gd")
 const Toy := preload("res://脚本/小物件.gd")
 const Spot := preload("res://脚本/人生互动.gd")
+const Drape := preload("res://脚本/落地帘.gd")
 const TALK := 1.3        ## 几岁见什么指什么
+const CREEP := 7.0 / 12  ## 几岁会爬，窗帘后头就钻得进去了
 const PAIR := 1.8        ## 几岁能把两个词连起来
 const SCRIBBLE := 1.5    ## 几岁家里有蜡笔
 const HIDE := 1.6        ## 几岁会捉迷藏
@@ -69,6 +71,8 @@ var _hold := 0.0
 var _hint := 0.0
 var _day := -1
 var _hiding := ""
+var drape: Drape = null      # 窗边拖到地的帘子，后头能藏人
+var _hang := 0.0             # 还等多久去量帘子挂哪儿：刚摆好的家具，碰撞要等一等才查得到
 
 func setup(owner_nurse) -> void:
 	nurse = owner_nurse
@@ -87,12 +91,14 @@ func _exit_tree() -> void:
 # ───────── 摆出来（小手.gd 的 lay 调） ─────────
 func lay() -> void:
 	reset()
-	for q in [stool, jar, _rack, _plaque]:
+	for q in [stool, jar, _rack, _plaque, drape]:
 		if is_instance_valid(q): q.queue_free()
 	stool = null
 	jar = null
 	_rack = null
 	_plaque = null
+	drape = null
+	_hang = .4 if life.active() and life.years() >= CREEP and life.years() < 3 else -1.0
 	_tower.clear()
 	_set.clear()
 	_fresh = 0
@@ -203,12 +209,35 @@ func tick(dt: float) -> void:
 	_key = down
 	_bricks(dt)
 	_look_at_doodle(dt)
+	_curtain(dt)
 	if not walker(): return
 	_hint -= dt
 	if is_instance_valid(jar) and _hint <= 0 and not player.held and not in_reach() and _facing(jar.global_position, .2, 1.7):
 		_hint = 1.0
 		nurse._say("饼干罐搁得老高，踮起脚也够不着。要是脚底下能垫点什么……", 150, 5)
 	_invite(dt)
+
+## 窗帘后头：能藏人的那幅
+func _curtain(dt: float) -> void:
+	if _hang > 0:
+		_hang -= dt
+		if _hang <= 0:
+			var at := Drape.find(home, player)
+			if at:
+				drape = Drape.new()
+				drape.setup(home, player, at[0], at[1])
+				home.add_child(drape)
+				for part in drape.get_children(): home.light.indoors(part)
+	if not is_instance_valid(drape): return
+	drape.tick(dt)
+	if not drape.behind and not player.held and not player.lying and nurse._you().distance_to(drape.spot) < 1.3 and _facing(drape.to_global(Vector3(0, .5, .1)), .5, 1.5):
+		nurse._say("窗帘一直拖到地，后头正好藏得下一个你", 400, 4)
+
+## 你在窗帘后头，外头看不见
+func veiled() -> bool: return is_instance_valid(drape) and drape.behind
+
+## 藏着：床底、桌底、窗帘后头
+func tucked() -> bool: return veiled() or hands.hidden_under()
 
 ## 手里没攥东西时，准星下面写什么（小手.gd 问）
 func full() -> String: return "放下小凳子" if carrying else ""
@@ -758,7 +787,7 @@ func _two_words(i: int) -> bool:
 
 # ───────── 捉迷藏 ─────────
 func concealed() -> bool:
-	return life.at_home() and _seen_by() == null and (low or hands.hidden_under())
+	return life.at_home() and _seen_by() == null and (low or tucked())
 
 func _playmate():
 	return nurse._nearest_of(nurse._awake().filter(func(q): return q.act in nurse.PLAYFUL and q.steps.is_empty() and nurse._length(q.at, nurse._you()) < 9))
@@ -780,6 +809,7 @@ func call_out() -> bool:
 	var p = _playmate()
 	if p == null: return false
 	_rest = 240.0
+	nurse._cooed = false   # 他只听见喊，没听清在哪儿
 	_plan_search()
 	nurse._start(p, "%s：咦？谁在喊呀？我来找找" % nurse.NAMES[p.who], [["起"], ["寻"]])
 	return true
@@ -787,12 +817,15 @@ func call_out() -> bool:
 func _plan_search() -> void:
 	_places.clear()
 	for k in ["沙发0", "床0", "灶台", "洗手", "台子0"]: if home.spots.has(k): _places.append(home.spots[k].at)
+	if is_instance_valid(drape): _places.append(_by_drape())
 	for i in range(_places.size() - 1, 0, -1):
 		var j: int = life.rng.randi_range(0, i)
 		var q := _places[i]
 		_places[i] = _places[j]
 		_places[j] = q
 	_hold = 0.0
+
+func _by_drape() -> Vector3: return home.floor_near(drape.spot + Vector3(0, 0, .6))
 
 func _over() -> bool: return not life.at_home() or nurse.crying and nurse.loud > .3 or nurse._worst() < nurse.LOW or not walker()
 
@@ -841,10 +874,12 @@ func _seek(p, dt: float) -> void:
 	var me: String = nurse.NAMES[p.who]
 	var you: Vector3 = nurse._you()
 	var gap: float = Vector2(p.at.x - you.x, p.at.z - you.z).length()
-	if nurse.t > .8 and (nurse.sees(p) and gap < 4.5 or gap < .55):
+	# 躲在窗帘后头：一动布就晃，他就看出来了
+	var shaken: bool = veiled() and drape.stir > .1 and gap < 2.2
+	if nurse.t > .8 and (nurse.sees(p) and gap < 4.5 or gap < (.3 if veiled() else .55) or shaken):
 		player.life.change(5, 8)
 		nurse._warm(p.who, 2)
-		nurse._say("%s：找——到——你——啦！%s" % [me, "该我藏了，你来找我！"], 0, 4)
+		nurse._say("%s%s：找——到——你——啦！%s" % ["窗帘动了一下。" if shaken else "", me, "该我藏了，你来找我！"], 0, 4)
 		return nurse._then([["藏"]])
 	if nurse._cooed:   # 你自己憋不住出了声
 		nurse._cooed = false
@@ -863,7 +898,8 @@ func _seek(p, dt: float) -> void:
 	if nurse._go(p, home.floor_near(_places[0]), dt):
 		_hold += dt
 		p.actor.head.rotation.y = 1.2 * sin(_hold * 3.6)
-		if _hold < dt * 1.5: nurse._say("%s：%s" % [me, ["这儿没有……", "是不是在这儿？……也没有", "奇怪了，跑哪儿去了？", "床上没有，柜子里也没有……"].pick_random()], 0, 2.5)
+		if _hold < dt * 1.5 and veiled() and _places[0].distance_to(_by_drape()) < .1: nurse._say("%s站在窗帘跟前：这帘子怎么鼓了一块？……嗯，大概是风" % me, 0, 3)
+		elif _hold < dt * 1.5: nurse._say("%s：%s" % [me, ["这儿没有……", "是不是在这儿？……也没有", "奇怪了，跑哪儿去了？", "床上没有，柜子里也没有……"].pick_random()], 0, 2.5)
 		if _hold > 1.9:
 			_hold = 0.0
 			_places.pop_front()

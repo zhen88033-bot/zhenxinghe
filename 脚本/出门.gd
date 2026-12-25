@@ -8,6 +8,7 @@ const Car := preload("res://脚本/出门车.gd")
 const Way := preload("res://脚本/探路.gd")
 const Neighbour := preload("res://脚本/邻居.gd")
 const Shop := preload("res://脚本/小铺.gd")
+const Pal := preload("res://脚本/玩伴.gd")
 const YOUNG := .16          ## 满俩月才抱下楼
 const RANGE := 170.0        ## 遛弯离单元门最远
 const BESIDE := [Vector3(-22.15, .08, -5.78), Vector3(-19.85, .08, -5.78)]   ## 产床两边（医院坐标）
@@ -32,6 +33,7 @@ var way: Way
 var mate = null              # 跟着一块儿走的那位
 var shop: Shop
 var neighbours: Array[Neighbour] = []
+var pal: Pal = null          # 楼下的小伙伴
 var elsewhere := false       # 你这会儿不在自家大人怀里（邻居抱着）
 var gripped := false
 var minding := false         # 你在提篮里
@@ -223,6 +225,11 @@ func _around(dt: float) -> void:
 	var h: float = life.day.hour
 	var out: bool = fine() and (h > 8.3 and h < 11.6 or h > 14.3 and h < 18.8)
 	for n in neighbours: n.tick(dt, out and close)
+	if pal == null and neighbours.size() and close:
+		pal = Pal.new()
+		pal.setup(self, neighbours[0])
+		home.add_child(pal)
+	if pal: pal.tick(dt, out and close)
 	if shop: shop.tick(dt, close and h > 7.5 and h < 19.5 and house.people.any(func(p): return _opening(p) or at_work(p)), func(q): return way.fits(city.to_local(q)))
 
 ## 没出门的时候：没人管的娃娃得有人来接；下午天好，看你的人会抱你下楼
@@ -874,7 +881,7 @@ func _mind_shop(p, dt: float) -> void:
 		minding = false
 		nurse._next()
 
-func babble() -> bool: return shop != null and in_basket() and shop.babble()
+func babble() -> bool: return pal != null and pal.babble() or shop != null and in_basket() and shop.babble()
 
 # ───────── 眼皮合上 ─────────
 func drowsy() -> bool:

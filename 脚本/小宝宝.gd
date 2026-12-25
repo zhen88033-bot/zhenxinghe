@@ -7,6 +7,9 @@ const MILK := Color("fff0ce")
 const BLUE := Color("416b78")
 const Figure := preload("res://脚本/人物造型.gd")
 const HEAD := .78  # 比大人的头小这么多
+var top := GOLD       # 上衣、裤子的颜色；girl 扎两个小揪揪。楼下的小伙伴换一身，见 玩伴.gd
+var bottom := BLUE
+var girl := false
 var torso := Node3D.new()
 var face := Node3D.new()
 var eyes: Array[Node3D] = []
@@ -40,8 +43,8 @@ func _ready() -> void:
 	torso.add_child(face)
 	face.position.y = .328
 	var s := Figure.new()
-	s.ell(Vector3(0,.017,0),Vector3(.114,.087,.093),24,14,Shaper.CLOTH,BLUE)
-	s.ell(Vector3(0,.123,0),Vector3(.116,.149,.102),24,16,Shaper.CLOTH,GOLD)
+	s.ell(Vector3(0,.017,0),Vector3(.114,.087,.093),24,14,Shaper.CLOTH,bottom)
+	s.ell(Vector3(0,.123,0),Vector3(.116,.149,.102),24,16,Shaper.CLOTH,top)
 	s.ell(Vector3(0,.168,-.071),Vector3(.079,.079,.034),20,12,Shaper.CLOTH,MILK)
 	# 口水巾上的小熊
 	for d in [-1,1]:
@@ -59,6 +62,10 @@ func _ready() -> void:
 	s.push(place)
 	s.skull()
 	s.hairdo()
+	if girl:
+		for d in [-1,1]:
+			s.ell(Vector3(.085*d,1.75,.02),Vector3(.034,.036,.034),14,9,Figure.HAIR,HAIR)
+			s.ell(Vector3(.068*d,1.735,.015),Vector3(.016,.016,.016),10,6,Shaper.CLOTH,Color("e0506a"))
 	piece(face,s)
 	mouth = oval(face,at.call(s.skin_at(0,1.446,-.001)),Vector3(.0155,.0125,.005),Color("a8343a"),Figure.DETAIL)
 	for d in [-1,1]:
@@ -69,15 +76,15 @@ func _ready() -> void:
 		look.eye(d,spot,Figure.SHUT)
 		eyes.append(piece(face,look,spot))
 		tears.append(oval(face,spot,Vector3(.006,.011,.005),Color("8de5ff"),Shaper.GLOSS))
-		var arm := limb(torso,Vector3(.11*d,.183,0),.107,.042,GOLD)
+		var arm := limb(torso,Vector3(.11*d,.183,0),.107,.042,top)
 		arms.append(arm)
 		var elbow := limb(arm,Vector3.DOWN*.107,.102,.035,MILK)
 		elbows.append(elbow)
 		oval(elbow,Vector3.DOWN*.109,Vector3(.031,.039,.033),SKIN,Figure.SKIN)
 		oval(elbow,Vector3(-d*.023,-.102,-.016),Vector3(.015,.02,.013),SKIN,Figure.SKIN)
-		var thigh := limb(self,Vector3(.062*d,.3,0),.135,.053,BLUE)
+		var thigh := limb(self,Vector3(.062*d,.3,0),.135,.053,bottom)
 		thighs.append(thigh)
-		var knee := limb(thigh,Vector3.DOWN*.135,.13,.044,BLUE)
+		var knee := limb(thigh,Vector3.DOWN*.135,.13,.044,bottom)
 		knees.append(knee)
 		var sock := Figure.new()
 		sock.ell(Vector3(0,-.002,-.025),Vector3(.044,.037,.068),16,10,Shaper.CLOTH,MILK)

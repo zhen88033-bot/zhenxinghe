@@ -1022,7 +1022,16 @@ static func valid(s: Variant) -> bool:
 	if not words is Dictionary or words.size() > 40: return false
 	for k in words:
 		if not k is String or k.length() > 8 or not words[k] is int or words[k] < 0: return false
-	for key in ["cookie", "slippers", "hid", "two_words", "scrawled"]:
+	# 对门、小伙伴、随身的那样东西、搬家也是后加的
+	if not s.get("pal", 0) is int or s.get("pal", 0) < 0 or s.get("pal", 0) > 99: return false
+	if s.get("toy_at", "家") not in ["家", "书包", "园", "箱", "怀"]: return false
+	var boxes = s.get("boxes", {})
+	if not boxes is Dictionary or boxes.get("st", "完") not in ["装", "拆", "完"]: return false
+	for key in {"装":["in"], "拆":["left"]}.get(boxes.get("st", ""), []):
+		if not boxes.get(key) is Array or boxes[key].size() > 4: return false
+	if boxes.get("st", "") == "装" and not boxes["in"].all(func(k): return k is String and k.length() < 9): return false
+	if boxes.get("st", "") == "拆" and not boxes.left.all(func(k): return k is int and k >= 0 and k < 4): return false
+	for key in ["neighbour", "nap_toy", "cookie", "slippers", "hid", "two_words", "scrawled"]:
 		if s.has(key) and not s[key] is bool: return false
 	# 初中的班级生活也是后加的
 	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,

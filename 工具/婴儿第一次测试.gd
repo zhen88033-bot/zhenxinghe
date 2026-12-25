@@ -251,7 +251,7 @@ func cling() -> void:
 	st.born = life.day.date - 6 * 366
 	life._restored()
 	await step_frames(30)
-	check(hands.toys.size() == 1 and toy("皮球").position.distance_to(world.birth_home.bed.position) < .6, "六岁了，它还在床头")
+	check(hands.toys.is_empty() and life.keep.toy != null and life.keep.toy.title == "皮球" and life.keep.toy.position.distance_to(world.birth_home.bed.position) < .6, "六岁了，它还在床头")
 
 func sleep() -> void:
 	var st := pick("板楼")
