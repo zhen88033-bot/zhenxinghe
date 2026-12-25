@@ -515,7 +515,7 @@ func _stoop(p, k: float, at: Vector3) -> void:
 	_idle_pose(p)
 	if home.to_local(at).y - p.at.y < .4:
 		p.actor.squat(1.3 * k)
-		p.actor.position.y += .018 * k
+		p.actor.position.y += p.at.y + .018 * k   # squat 按零点算高低；住楼上的，楼下的地在零点底下好几层
 	p.actor.bend(-.62 * k)
 	var hand: Vector3 = p.actor.to_local(at)
 	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * .24, 1.0, -.2).lerp(hand + Vector3((i * 2 - 1) * .09, -.06, .02), k))
@@ -828,7 +828,7 @@ func _beckon(p, dt: float) -> void:
 	house._turn(p, you, dt)
 	_idle_pose(p)
 	p.actor.squat(1.32)
-	p.actor.position.y += .018
+	p.actor.position.y += p.at.y + .018
 	p.actor.bend(-.4)
 	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * (.36 - .05 * sin(t * 3)), 1.08, -.62))
 	p.actor.head.rotation.x = .1
