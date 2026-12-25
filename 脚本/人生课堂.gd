@@ -249,7 +249,7 @@ func _relabel(on: bool) -> void:
 		for child in floor_node.get_children():
 			if child is Node3D and not child is Label3D and child.position.distance_to(Vector3(15, 0, -12)) < 0.1:
 				for label: Label3D in child.find_children("*", "Label3D", false, false):
-					if label.text.begins_with("静夜思"):
+					if label.text.begins_with("观沧海"):
 						_board = label
 						_board.set_meta("原文", label.text)
 

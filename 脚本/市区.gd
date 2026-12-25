@@ -22,6 +22,7 @@ var park: Node3D   # 广场北面的游乐园，见 游乐园.gd
 var station: Node3D   # 望山路东边的派出所，见 派出所.gd
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var estates := preload("res://脚本/小区.gd").new()
+var juniors := preload("res://脚本/片区初中.gd").new()   # 各片补的初中
 var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民楼、写字楼，和里头的人
 
 var cleared := []  ## 清出来盖别的东西的地：[at 的变换, 半宽半深, 圈, 逆变换]。草坪.gd 不在上面种草
@@ -162,6 +163,7 @@ func follow(p: Vector3) -> void:
 			lamps.setup(travel.day_night)
 		lamps.follow(_details,q,get_physics_process_delta_time())
 	estates.follow(q)
+	if juniors.city: juniors.follow(q)
 	tenants.follow(q)
 	var k := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
 	if q.y > 320: k = Vector2i.MAX  # 飞得比楼高
@@ -227,8 +229,10 @@ func _enter_tree() -> void:
 	# 界面先于市区执行 _ready，地铁和补给点会在那时读取进城位置。
 	if has_node("地标/星华广场") and not has_node("广场铺装"):
 		preload("res://脚本/街区.gd").place_square(self)
+		juniors.settle(places)
 
 func _ready() -> void:
+	if has_node("地标/星华广场"): juniors.setup(self)
 	estates.setup(self)
 	tenants.setup(self)
 	if has_node("地标/星华广场"):

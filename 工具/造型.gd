@@ -597,8 +597,32 @@ func poplar(x: float, z: float, h: float, n: int) -> void:
 		leaf(Vector3(x + cos(a) * q, h * (0.2 + t * 0.82), z + sin(a) * q), Vector3(cos(a) + rnd(-0.6, 0.6), rnd(-0.8, 0.6), sin(a) + rnd(-0.6, 0.6)), s, s * 0.85, vary(c, 0.28), 0.8, 1)
 
 # ───────── 交出成品 ─────────
+## 网格的数组先算好（合并顶点最费时间），不碰显卡，可以放在别的线程里。之后 mesh() 只管提交
+var _arrays := []   # [表面名, 数组]
+func ready_arrays() -> void:
+	for k: String in SURFACES:
+		if not surf.has(k): continue
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = surf[k].p
+		a[Mesh.ARRAY_NORMAL] = surf[k].n
+		a[Mesh.ARRAY_COLOR] = surf[k].c
+		a[Mesh.ARRAY_TEX_UV] = surf[k].u
+		a[Mesh.ARRAY_TEX_UV2] = surf[k].s
+		var st := SurfaceTool.new()
+		st.create_from_arrays(a)
+		st.index()
+		st.optimize_indices_for_cache()
+		_arrays.append([k, st.commit_to_arrays()])
+
 func mesh() -> ArrayMesh:
 	var am := ArrayMesh.new()
+	if _arrays:
+		for q in _arrays:
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1])
+			am.surface_set_material(am.get_surface_count() - 1, load("res://资源/%s.tres" % SURFACES[q[0]]))
+			am.surface_set_name(am.get_surface_count() - 1, SURFACES[q[0]])
+		return am
 	for k: String in SURFACES:
 		if not surf.has(k):
 			continue

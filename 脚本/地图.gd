@@ -79,6 +79,8 @@ func setup(world: Travel) -> void:
 	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
 	var garden: Node3D = travel.city.get_node("星河幼儿园")
 	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
+	for p: Dictionary in travel.city.juniors.campuses(travel.city.places):   # 各片补的初中，指到校门外几步
+		places[p.n] = _city+Vector2(p.gx,p.gz)+Vector2(sin(p.gyaw),cos(p.gyaw))*6
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
 	var landmarks := {"星河大学东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),

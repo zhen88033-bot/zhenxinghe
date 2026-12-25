@@ -111,14 +111,28 @@ func _stairs(s: Shaper) -> void:
 		for x in [-0.96, 0.96]:
 			s.box(x-0.02, y, z-0.18, x+0.02, y+0.94, z-0.14, Shaper.METAL, FRAME)
 
+## 画好还没提交显卡的东西：名目 -> Shaper。走近才搭的学校先在线程里画进来（见 片区校舍.gd），别处都是空的，当场画
+var _drawn := {}
+func _make(key: Variant, title: String, draw: Callable, random_seed := 20240817) -> MeshInstance3D:
+	var s: Shaper = _drawn.get(key)
+	if s == null:
+		s = Shaper.new(random_seed)
+		draw.call(s)
+	return s.build(title)
+
+## 一座楼里每侧几间、每间多宽
+static func _bays(w: float) -> Array:
+	var count := maxi(1, roundi((w-6)/20))
+	return [count, (w-6)/(count*2)]
+
 func _block(x: float, z: float, w: float, d: float, floors: int, title: String, yaw := 0.0, through := false, terrace := false) -> void:
 	var block := Node3D.new()
 	block.name = title
 	block.position = Vector3(x, 0.095, z)
 	block.rotation.y = yaw
 	add_child(block)
-	var count := maxi(1, roundi((w-6)/20))
-	var span := (w-6)/(count*2)
+	var count: int = _bays(w)[0]
+	var span: float = _bays(w)[1]
 	# 带平台的二层有额外外门，三层起才是可复制的标准层。
 	var typical_index := 2 if terrace else 1
 	var typical: Node3D
@@ -127,38 +141,7 @@ func _block(x: float, z: float, w: float, d: float, floors: int, title: String, 
 		if i > typical_index and i < floors-1:
 			floor_node = typical.duplicate()
 		else:
-			var s := Shaper.new()
-			_facade(s, w, i == 0 or (terrace and i == 1))
-			s.at(0, 0, -d, PI)
-			_facade(s, w, i == 0 and through)
-			s.pop()
-			for side in [-1, 1]:
-				var edge: float = side*w/2
-				s.solid_box(edge-0.09, 0, -d, edge+0.09, 3.6, 0, Shaper.PLASTER, facade_color)
-				if lined:
-					s.box(edge-0.11, 0, -d+0.24, edge+0.11, 3.42, -0.24, Shaper.PLASTER, facade_color, {px = [Shaper.PLASTER, WHITE if side<0 else facade_color], nx = [Shaper.PLASTER, WHITE if side>0 else facade_color]})
-				s.solid_box(minf(edge, side), -0.18, -d, maxf(edge, side), 0, 0, Shaper.FLOOR_TILE, TILE)
-				for j in count:
-					var wall: float = side*(3+j*span)
-					s.solid_box(wall-0.08, 0, -d+0.24, wall+0.08, 3.42, -3.3, Shaper.PLASTER, WHITE)
-					_lamp(s, wall+side*span/2, 3.32, -1.65)
-				if i > 0:
-					var a: float = side*1.08
-					s.solid_box(a-0.04, 0, -10.4, a+0.04, 1.05, -4, Shaper.METAL, JADE)
-			s.solid_box(-1, -0.18, -4, 1, 0, 0, Shaper.FLOOR_TILE, TILE)
-			s.solid_box(-1, -0.18, -d, 1, 0, -10.4, Shaper.FLOOR_TILE, TILE)
-			_lamp(s, 0, 3.32, -1.6)
-			_lamp(s, 0, 3.32, -11.6)
-			if i == 0:
-				s.solid_box(-1, -0.18, -10.4, 1, 0, -4, Shaper.FLOOR_TILE, TILE)
-				s.box(-2, 2.83, 0, 2, 3.32, 0.1, Shaper.PLAIN, JADE)
-			elif i == floors-1:
-				s.solid_box(-1.1, 0, -4, 1.1, 1.05, -3.92, Shaper.METAL, JADE)
-			if i < floors-1:
-				_stairs(s)
-			else:
-				s.solid_box(-w/2-0.22, 3.42, -d-0.22, w/2+0.22, 3.96, 0.22, Shaper.PLAIN, TRIM)
-			floor_node = s.build("楼层")
+			floor_node = _make([title, i], "楼层", _draw_storey.bind(w, d, i, floors, title, through, terrace))
 			if i == typical_index:
 				typical = floor_node
 		floor_node.name = "%d层" % (i+1)
@@ -178,6 +161,40 @@ func _block(x: float, z: float, w: float, d: float, floors: int, title: String, 
 				block.add_child(room)
 				_name_room(block, room.position, title, i, slot, kind)
 
+func _draw_storey(s: Shaper, w: float, d: float, i: int, floors: int, _title: String, through: bool, terrace: bool) -> void:
+	var count: int = _bays(w)[0]
+	var span: float = _bays(w)[1]
+	_facade(s, w, i == 0 or (terrace and i == 1))
+	s.at(0, 0, -d, PI)
+	_facade(s, w, i == 0 and through)
+	s.pop()
+	for side in [-1, 1]:
+		var edge: float = side*w/2
+		s.solid_box(edge-0.09, 0, -d, edge+0.09, 3.6, 0, Shaper.PLASTER, facade_color)
+		if lined:
+			s.box(edge-0.11, 0, -d+0.24, edge+0.11, 3.42, -0.24, Shaper.PLASTER, facade_color, {px = [Shaper.PLASTER, WHITE if side<0 else facade_color], nx = [Shaper.PLASTER, WHITE if side>0 else facade_color]})
+		s.solid_box(minf(edge, side), -0.18, -d, maxf(edge, side), 0, 0, Shaper.FLOOR_TILE, TILE)
+		for j in count:
+			var wall: float = side*(3+j*span)
+			s.solid_box(wall-0.08, 0, -d+0.24, wall+0.08, 3.42, -3.3, Shaper.PLASTER, WHITE)
+			_lamp(s, wall+side*span/2, 3.32, -1.65)
+		if i > 0:
+			var a: float = side*1.08
+			s.solid_box(a-0.04, 0, -10.4, a+0.04, 1.05, -4, Shaper.METAL, JADE)
+	s.solid_box(-1, -0.18, -4, 1, 0, 0, Shaper.FLOOR_TILE, TILE)
+	s.solid_box(-1, -0.18, -d, 1, 0, -10.4, Shaper.FLOOR_TILE, TILE)
+	_lamp(s, 0, 3.32, -1.6)
+	_lamp(s, 0, 3.32, -11.6)
+	if i == 0:
+		s.solid_box(-1, -0.18, -10.4, 1, 0, -4, Shaper.FLOOR_TILE, TILE)
+		s.box(-2, 2.83, 0, 2, 3.32, 0.1, Shaper.PLAIN, JADE)
+	elif i == floors-1:
+		s.solid_box(-1.1, 0, -4, 1.1, 1.05, -3.92, Shaper.METAL, JADE)
+	if i < floors-1:
+		_stairs(s)
+	else:
+		s.solid_box(-w/2-0.22, 3.42, -d-0.22, w/2+0.22, 3.96, 0.22, Shaper.PLAIN, TRIM)
+
 # 每间房派什么用场、门口写什么，各校可以另写。
 func _plan(_title: String, floor_index: int, _slot: int, floors: int, span: float) -> String:
 	return "阅览室" if span < 6 else ("微机室" if floor_index == floors-1 else ("实验室" if floor_index == 2 else "教室"))
@@ -190,7 +207,17 @@ func _room(w: float, d: float, kind: String) -> Node3D:
 	var key := [w, d, kind]
 	if _rooms.has(key):
 		return _rooms[key].duplicate()
-	var s := Shaper.new()
+	var r := w/2
+	var mid := -(d-3.3)/2
+	var node := _make(key, kind, _draw_room.bind(w, d, kind))
+	node.visibility_range_end = 75
+	_light(node, Vector3(0, 2.85, mid), 6.5)
+	if w > 6:
+		_label(node, Vector3(-r+0.19, 1.72, mid), "静夜思\n床前明月光，疑是地上霜。\n举头望明月，低头思故乡。" if kind == "教室" else ("光的折射" if kind == "实验室" else "信息技术"), 0.19, PI/2)
+	_rooms[key] = node
+	return node
+
+func _draw_room(s: Shaper, w: float, d: float, kind: String) -> void:
 	var r := w/2
 	var openings := [[-r+0.45, -r+1.85, 0, 2.35]]
 	if w > 6:
@@ -234,13 +261,6 @@ func _room(w: float, d: float, kind: String) -> Node3D:
 			for row in floori((w-4.5)/1.3)+1:
 				for col in 3:
 					_desk(s, -r+2.55+row*1.3, mid+(col-1)*2.65, kind)
-	var node := s.build(kind)
-	node.visibility_range_end = 75
-	_light(node, Vector3(0, 2.85, mid), 6.5)
-	if w > 6:
-		_label(node, Vector3(-r+0.19, 1.72, mid), "静夜思\n床前明月光，疑是地上霜。\n举头望明月，低头思故乡。" if kind == "教室" else ("光的折射" if kind == "实验室" else "信息技术"), 0.19, PI/2)
-	_rooms[key] = node
-	return node
 
 func _desk(s: Shaper, x: float, z: float, kind: String) -> void:
 	s.at(x, 0, z)
