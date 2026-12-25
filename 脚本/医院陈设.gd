@@ -401,7 +401,7 @@ static func guides(s: Shaper,tints: Array) -> void:
 static func room(s: Shaper,i: int,x: float,tint: Color) -> void:
 	match i:
 		0:
-			_bassinet(s,x+2.42,-8.9)
+			bassinet(s,x+2.42,-8.9)
 			_art(s,x,tint)
 		1: _kids(s,x)
 		2:
@@ -431,7 +431,7 @@ static func room(s: Shaper,i: int,x: float,tint: Color) -> void:
 			drip(s,x+1.42,-5.2)
 			_art(s,x,tint)
 
-static func _bassinet(s: Shaper,x: float,z: float) -> void:
+static func bassinet(s: Shaper,x: float,z: float) -> void:
 	s.col(x-.3,.08,z-.45,x+.3,1.0,z+.45)
 	for a: float in [-.24,.24]:
 		for b: float in [-.36,.36]: s.tube(Vector3(x+a,.1,z+b),Vector3(x+a,.78,z+b),.014,.014,8,Shaper.CHROME,ALU)
@@ -654,7 +654,7 @@ static func steps(s: Shaper) -> void:
 static func atrium(s: Shaper) -> void:
 	var v := VOID
 	# 回廊楼板和底下的吊顶边
-	s.solid_box(-v,TOP+.06,-.92,v,DECK,EDGE,Shaper.TERRAZZO,Color("d9d2c4"))
+	s.solid_box(-v,TOP+.06,-1.02,v,DECK,EDGE,Shaper.TERRAZZO,Color("d9d2c4"))
 	s.box(-v,TOP-.02,EDGE-.02,v,DECK+.06,EDGE+.04,Shaper.GLOSS,WHITE)
 	Parts.lit(s,-v,TOP-.06,EDGE-.05,v,TOP-.03,EDGE+.03,Color("ffe9c4"),1.4)
 	for q in [[-6.0,6.0]]:
@@ -662,21 +662,14 @@ static func atrium(s: Shaper) -> void:
 		s.col(q[0],DECK,EDGE-.05,q[1],DECK+1.1,EDGE+.05)
 		s.box(q[0],DECK+1.05,EDGE-.04,q[1],DECK+1.1,EDGE+.04,Shaper.VENEER,OAK)
 		for i in 9: s.box(lerpf(q[0],q[1],i/8.0)-.015,DECK,EDGE-.02,lerpf(q[0],q[1],i/8.0)+.015,DECK+1.05,EDGE+.02,Shaper.CHROME,ALU)
-	# 回廊后墙：木皮打底，两扇门，亮着灯的办公室窗
-	s.box(-v,DECK,-.92,v,SKY,-.88,Shaper.PAINT,Color("efe9dc"))
-	s.box(-v,DECK,-.88,v,DECK+.12,-.86,Shaper.GLOSS,Color("7c878a"))
-	for k: float in [-1.0,1.0]:
-		s.box(k*7.2-.5,DECK,-.88,k*7.2+.5,DECK+2.15,-.84,Shaper.VENEER,OAK)
-		s.box(k*7.2-.56,DECK+2.15,-.88,k*7.2+.56,DECK+2.21,-.82,Shaper.GLOSS,WHITE)
-		s.tube(Vector3(k*6.82,DECK+.95,-.8),Vector3(k*6.82,DECK+1.2,-.8),.014,.014,8,Shaper.CHROME,ALU,true)
-		Parts.lit(s,k*3.4-2.2,DECK+1.05,-.88,k*3.4+2.2,DECK+2.25,-.86,Color("dbe9ea"),.55)
-		for i in 5: s.box(k*3.4-2.2+i*1.1-.03,DECK+1.0,-.88,k*3.4-2.2+i*1.1+.03,DECK+2.3,-.83,Shaper.GLOSS,WHITE)
-		for y: float in [1.0,2.25]: s.box(k*3.4-2.23,DECK+y,-.88,k*3.4+2.23,DECK+y+.05,-.83,Shaper.GLOSS,WHITE)
-	for i in 75: s.box(-v+i*.22,DECK+2.45,-.88,-v+.1+i*.22,SKY,-.8,Shaper.VENEER,OAK if i%3 else OAK.darkened(.14))
+	# 回廊后墙：底下是二层那排屋子的真门（医院楼层.gd），往上是竖木条
+	s.box(-v,DECK+2.72,-1.0,v,SKY,-.88,Shaper.PAINT,Color("efe9dc"))
+	for i in 75: s.box(-v+i*.22,DECK+2.72,-.88,-v+.1+i*.22,SKY,-.8,Shaper.VENEER,OAK if i%3 else OAK.darkened(.14))
 	s.box(-4.0,6.78,-.8,4.0,7.38,-.76,Shaper.VENEER,Color("5f4630"))   # 标语牌
 	# 两侧高墙：下沿一条绿，往上是竖木条
 	for k: float in [-1.0,1.0]:
-		s.box(minf(k*v,k*(v+.05)),TOP,-.9,maxf(k*v,k*(v+.05)),SKY,9.95,Shaper.PAINT,Color("efe9dc"))
+		s.box(minf(k*v,k*(v+.05)),TOP,EDGE,maxf(k*v,k*(v+.05)),SKY,9.95,Shaper.PAINT,Color("efe9dc"))
+		s.box(minf(k*v,k*(v+.05)),DECK+3.2,-.9,maxf(k*v,k*(v+.05)),SKY,EDGE,Shaper.PAINT,Color("efe9dc"))   # 底下通两翼的走廊
 		s.box(minf(k*v,k*(v-.03)),TOP-.03,EDGE,maxf(k*v,k*(v-.03)),TOP+.16,9.95,Shaper.GLOSS,GREEN)
 		for i in 36: s.box(minf(k*v,k*(v-.07)),DECK+.1,EDGE+.1+i*.216,maxf(k*v,k*(v-.07)),SKY,EDGE+.2+i*.216,Shaper.VENEER,OAK if i%3 else OAK.darkened(.14))
 		# 柱子

@@ -89,7 +89,7 @@ static func _paint_mm(mesh: Mesh, list: Array) -> MultiMesh:
 		mm.set_instance_custom_data(i, q.data)
 	return mm
 
-func _wall(s: Shaper, side: int, a: float, b: float, y0: float, y1: float) -> void:
+static func _wall(s: Shaper, side: int, a: float, b: float, y0: float, y1: float) -> void:
 	var n: Vector3 = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][side]
 	var r := Vector3.UP.cross(n)
 	var o := n * .5

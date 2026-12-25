@@ -14,6 +14,7 @@ const FAR := 260.0
 const STONE := Color("c9bfae")
 const DARK := Color("3a4148")
 const GOLD := Color("e6c37a")
+const TEAL := Color("1f6f78")
 const RED := Color("b3372c")
 const GREEN := Color("3f7566")
 const PAINTS := ["e9eae6","2b2f36","9aa1a7","2c4a78","9c2f33"]
@@ -629,6 +630,8 @@ func _hospital(root: Node3D, p: Dictionary) -> void:
 	for back: float in [66.0,58.0,50.0]:
 		var ward: Array = find.call(0,back)
 		if ward.is_empty(): continue
+		_model(o,"侧楼门",_side_door.bind(TEAL),Vector3(0,0,-back+ward[2])).add_to_group("医院门")
+		_letters(o,"住 院 部",Vector3(0,3.62,-back+ward[2]+3.62),0.62,Color.WHITE)
 		_letters(o,"住 院 部",Vector3(0,ward[1]+3.7,-back+ward[2]+1.0),3.0,Color("e8f4f2"))
 		_model(o,"楼顶十字",_cross,Vector3(9.5,ward[1]+3.7,-back+ward[2]+0.8))
 		_model(o,"字架",_sign_frame,Vector3(0,ward[1]+1.5,-back+ward[2]+0.6))
@@ -638,13 +641,13 @@ func _hospital(root: Node3D, p: Dictionary) -> void:
 		if wing.is_empty(): continue
 		var front := Vector3(q[0]*62,0,-q[1]+wing[2])
 		var urgent: bool = q[2]=="急 诊"
-		_model(o,"急诊门" if urgent else "侧楼门",_side_door.bind(RED if urgent else Color("1f6f78")),front)
+		_model(o,"急诊门" if urgent else "侧楼门",_side_door.bind(RED if urgent else TEAL),front).add_to_group("医院门")
 		_letters(o,q[2],front+Vector3(0,3.62,3.62),0.62,Color.WHITE)
 		if urgent: _model(o,"救护车",_ambulance,front+Vector3(7.5,0,3.4),PI/2)
 
 ## 门诊楼正面：w 楼宽，h 楼高，z 是正面墙在哪
 func _clinic(o: Node3D, title: String, w: float, h: float, z: float) -> void:
-	_model(o,"门诊大门",_clinic_door,Vector3(0,0,z))
+	_model(o,"门诊大门",_clinic_door,Vector3(0,0,z)).add_to_group("医院门")   # 人走近了换成真门，见 医院楼.gd
 	_letters(o,"门 诊 大 厅",Vector3(0,4.5,z+6.16),0.62,Color.WHITE)
 	_letters(o,title,Vector3(0,h+3.3,z+1.0),minf(2.7,w*0.5/title.length()),Color("d8443c"))
 	_model(o,"字架",_sign_frame,Vector3(0,h+1.5,z+0.6))
@@ -659,7 +662,8 @@ func _clinic(o: Node3D, title: String, w: float, h: float, z: float) -> void:
 	for i in 4: _label(o,["急诊　←","门诊　↑","住院部　↑","医技楼　→"][i],Vector3(10.72,1.77-i*0.42,z+8.68),0.17,DARK)
 
 # 门诊大门：落客的玻璃雨棚、圆柱、坡道和扶手、自动门、两侧等候区的玻璃
-func _clinic_door(s: Shaper) -> void:
+## real 是换成走得进去的那种：玻璃透着，门扇另做
+func _clinic_door(s: Shaper,real := false) -> void:
 	var white := Color("eceeea")
 	var teal := Color("1f6f78")
 	var alu := Color("c9ced0")
@@ -687,27 +691,39 @@ func _clinic_door(s: Shaper) -> void:
 	for i in 13: s.box(-9.03+i*1.5,0,0,-8.97+i*1.5,4.2,0.24,Shaper.GLOSS,white)
 	for q in [[-9.0,-3.0],[3.0,9.0]]:
 		s.box(q[0],0,0,q[1],0.35,0.2,Shaper.QUARTZ,Color("5a5f62"))
-		Parts.lit(s,q[0],0.35,0,q[1],2.72,0.1,Color("dfeaf0"),-0.42)
+		if real:
+			s.glass(Vector3(q[0],0.35,0.05),Vector3(q[1],0.35,0.05),Vector3(q[1],2.72,0.05),Vector3(q[0],2.72,0.05),Vector3.BACK)
+			s.col(q[0],0,0,q[1],2.72,0.1)
+		else: Parts.lit(s,q[0],0.35,0,q[1],2.72,0.1,Color("dfeaf0"),-0.42)
 		s.box(q[0],1.05,0.1,q[1],1.17,0.115,Shaper.PLAIN,Color("9fc4c4"))
 		for x: float in [q[0]+1.0,q[0]+3.6]:  # 门边的候诊椅
 			for i in 3: s.solid_box(x+i*0.52,0.42,0.75,x+0.46+i*0.52,0.46,1.18,Shaper.CHROME,alu)
 			for i in 3: s.box(x+i*0.52,0.5,0.7,x+0.46+i*0.52,0.86,0.73,Shaper.CHROME,alu)
 			for k: float in [0.1,1.4]: s.box(x+k,0,0.75,x+k+0.05,0.42,1.18,Shaper.METAL,DARK)
 	for k: float in [-1.0,1.0]:
+		if real:
+			s.glass(Vector3(k*1.5,0.06,0.03),Vector3(k*3.0,0.06,0.03),Vector3(k*3.0,2.72,0.03),Vector3(k*1.5,2.72,0.03),Vector3.BACK)
+			s.box(k*1.53-0.03,0.06,0.0,k*1.53+0.03,2.72,0.12,Shaper.CHROME,alu)
+			s.col(minf(k*1.5,k*3.0),0,0,maxf(k*1.5,k*3.0),2.72,0.08)
+			_ramp_rail(s,k)
+			continue
 		s.box(minf(k*0.03,k*1.5),0.06,0.06,maxf(k*0.03,k*1.5),2.72,0.1,Shaper.GLOSS,Color("33505c"))
 		Parts.lit(s,minf(k*0.08,k*1.44),0.17,0.09,maxf(k*0.08,k*1.44),2.6,0.11,Color("dfeaf0"),-0.5)
 		for x: float in [k*0.05,k*1.47]: s.box(x-0.03,0.06,0.08,x+0.03,2.72,0.16,Shaper.CHROME,alu)
 		for y: float in [0.06,2.6]: s.box(minf(k*0.05,k*1.47),y,0.08,maxf(k*0.05,k*1.47),y+0.1,0.16,Shaper.CHROME,alu)
 		s.tube(Vector3(k*0.75,1.35,0.1),Vector3(k*0.75,1.35,0.11),0.14,0.14,18,Shaper.PLAIN,teal,true)
 		s.box(minf(k*1.5,k*3.0),0.06,0.0,maxf(k*1.5,k*3.0),2.72,0.08,Shaper.GLOSS,Color("33505c"))
-		# 坡道扶手
-		s.path([Vector3(k*8.7,0.9,0.4),Vector3(k*8.7,0.9,4.4),Vector3(k*8.7,0.5,4.6)],0.03,8,Shaper.CHROME,alu)
-		for z: float in [0.5,1.8,3.1,4.3]: s.tube(Vector3(k*8.7,0,z),Vector3(k*8.7,0.9,z),0.022,0.022,8,Shaper.CHROME,alu)
-		s.col(k*8.7-0.05,0,0.4,k*8.7+0.05,0.95,4.6)
+		_ramp_rail(s,k)
 	s.box(-0.25,2.55,0.16,0.25,2.66,0.26,Shaper.GLOSS,DARK)
 
+func _ramp_rail(s: Shaper,k: float) -> void:   # 坡道扶手
+	var alu := Color("c9ced0")
+	s.path([Vector3(k*8.7,0.9,0.4),Vector3(k*8.7,0.9,4.4),Vector3(k*8.7,0.5,4.6)],0.03,8,Shaper.CHROME,alu)
+	for z: float in [0.5,1.8,3.1,4.3]: s.tube(Vector3(k*8.7,0,z),Vector3(k*8.7,0.9,z),0.022,0.022,8,Shaper.CHROME,alu)
+	s.col(k*8.7-0.05,0,0.4,k*8.7+0.05,0.95,4.6)
+
 # 侧楼的门：挑檐、灯箱、对开门
-func _side_door(s: Shaper, tone: Color) -> void:
+func _side_door(s: Shaper, tone: Color, real := false) -> void:
 	var alu := Color("c9ced0")
 	s.box(-4,3.2,0,4,3.42,3.5,Shaper.GLOSS,Color("eceeea"))
 	Parts.lit(s,-4.08,3.18,3.4,4.08,4.1,3.56,tone,0.85,Shaper.SCREEN)
@@ -717,6 +733,16 @@ func _side_door(s: Shaper, tone: Color) -> void:
 	for x: float in [-3.6,3.6]:
 		s.tube(Vector3(x,0,3.0),Vector3(x,3.2,3.0),0.13,0.13,18,Shaper.CHROME,alu)
 		s.col(x-0.13,0,2.87,x+0.13,3.2,3.13)
+	if real:
+		for k: float in [-1.0,1.0]:
+			s.box(minf(k*2.35,k*2.6),0,0,maxf(k*2.35,k*2.6),3.1,0.16,Shaper.GLOSS,Color("eceeea"))
+			s.glass(Vector3(k*1.2,0.1,0.06),Vector3(k*2.35,0.1,0.06),Vector3(k*2.35,2.5,0.06),Vector3(k*1.2,2.5,0.06),Vector3.BACK)
+			s.box(k*1.23-0.03,0.05,0.02,k*1.23+0.03,2.5,0.14,Shaper.CHROME,alu)
+			s.box(minf(k*1.2,k*2.35),1.0,0.05,maxf(k*1.2,k*2.35),1.08,0.075,Shaper.PLAIN,tone)
+			s.col(minf(k*1.22,k*2.4),0,0,maxf(k*1.22,k*2.4),2.5,0.12)
+		s.box(-2.6,2.5,0,2.6,3.1,0.16,Shaper.GLOSS,Color("eceeea"))
+		s.box(-2.2,0,0.3,2.2,0.02,2.2,Shaper.PLAIN,Color("4b4f52"))
+		return
 	s.box(-2.6,0,0,2.6,3.1,0.16,Shaper.GLOSS,Color("eceeea"))
 	for k: float in [-1.0,1.0]:
 		s.box(minf(k*0.04,k*1.2),0.1,0.16,maxf(k*0.04,k*1.2),2.5,0.2,Shaper.GLOSS,Color("33505c"))

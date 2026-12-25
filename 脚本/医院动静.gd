@@ -220,7 +220,9 @@ func _route(from_seat: bool,seat: Array) -> Array:
 	if from_seat: r.reverse()
 	return r
 
-func _hide_at(side: float) -> Array: return [Vector3(0,.08,HALLWAY),Vector3(0,.08,11.4),Vector3(25.4*side,.08,11.4),Vector3(CORNER.x*side,.08,CORNER.z)]
+func _hide_at(side: float) -> Array:   # 西头让开楼梯电梯那座楼
+	var x := CORNER.x if side>0 else -31.0
+	return [Vector3(0,.08,HALLWAY),Vector3(0,.08,11.4),Vector3(x,.08,11.4),Vector3(x,.08,CORNER.z)]
 
 ## 叫到号了：有人在等、那间也空着，就起身进去看病
 func called(dept: int) -> void:

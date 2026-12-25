@@ -8,6 +8,7 @@ const Place := preload("res://脚本/落户.gd")
 const Home := preload("res://脚本/人生住宅.gd")
 const Block := preload("res://脚本/住宅楼.gd")
 const Tower := preload("res://脚本/写字楼.gd")
+const Ward := preload("res://脚本/医院楼.gd")
 const Family := preload("res://脚本/家人.gd")
 const Plan := preload("res://脚本/家人作息.gd")
 const Actor := preload("res://脚本/旅人.gd")
@@ -47,6 +48,9 @@ var city: City
 var world: Travel
 var house := {}            # 打开着的单元：{b, col, site, block, boxes, floor, room, hh, moves}
 var tower: Tower           # 打开着的写字楼
+var ward: Ward             # 打开着的医院的楼
+var _ward_boxes := []
+var _ward_of := {}         # 楼的位置 -> 是哪家医院的什么楼，不是医院就是空的
 var people: Array[Body] = []
 var anchor := Vector3.INF  # 楼离原点太远时，原点挪到这儿，见 远行.gd
 var leading: Body          # 你跟着谁走
@@ -93,17 +97,20 @@ func follow(p: Vector3) -> void:
 	_you = p
 	if world == null: return
 	_furnish_near()
+	if ward: ward.follow()
 	_wait -= get_physics_process_delta_time()
 	if _wait > 0: return
 	_wait = .3
 	if world.dream.state != Dream.AWAKE: return
 	_lay_street()
 	if city.in_shop(_you): return     # 人在底下的店里，楼先别换
-	if not _choose_house(): _choose_tower()
+	if ward and ward.inside(city.to_global(_you)): return
+	if not _choose_ward() and not _choose_house(): _choose_tower()
 
 func clear() -> void:
 	_close_house()
 	_close_tower()
+	_close_ward()
 	for p in people.duplicate(): _drop(p)
 	_paths.clear()
 	_denied.clear()
@@ -119,7 +126,7 @@ func _in_tower(p: Vector3) -> bool:
 
 ## 人在这些楼里，影子不用画远
 func indoors(p: Vector3) -> bool:
-	return _in_house(p) or _in_tower(p)
+	return _in_house(p) or _in_tower(p) or ward != null and ward.inside(city.to_global(p))
 
 func _gate(b: Dictionary, col: int) -> Vector3:
 	var q := Folk.doorstep(b, col)
@@ -172,6 +179,73 @@ func _choose_tower() -> void:
 		_close_tower()
 		_open_tower(best)
 	elif old < INF and old > 110: _close_tower()
+
+# ───────── 医院 ─────────
+const WINGS := [[-62.0, 40.0, "急诊"], [62.0, 40.0, "医技"], [-62.0, 72.0, "发热"], [62.0, 72.0, "体检"]]
+## 这栋楼是哪家医院的什么楼：按规划里离大门的位置认（工具/城区规划.gd 的 _hospital）
+func ward_info(t: Dictionary) -> Dictionary:
+	if _ward_of.has(t.at): return _ward_of[t.at]
+	var r := {}
+	for p: Dictionary in city.places:
+		if p.k != "医院" or not p.has("gyaw") or p.n == "附属医院" or Vector2(p.gx, p.gz).distance_to(t.at) > 130 or not Geometry2D.is_point_in_polygon(t.at, p.poly): continue
+		var out := Vector2(sin(p.gyaw), cos(p.gyaw))
+		var off: Vector2 = t.at - Vector2(p.gx, p.gz)
+		var x := off.dot(Vector2(out.y, -out.x))
+		var back := -off.dot(out)
+		var kind := ""
+		if absf(x) < 3: kind = "门诊" if back < 42 else "住院"
+		for q in WINGS: if absf(x - q[0]) < 3 and absf(back - q[1]) < 3: kind = q[2]
+		if kind == "": continue
+		r = t.duplicate()
+		r.merge({kind = kind, hospital = p.n, seed = absi(hash(Vector2i(t.at.round()))) % 100000, tone = city.estates.RED if kind == "急诊" else city.estates.TEAL})
+	_ward_of[t.at] = r
+	return r
+
+func _ward_step(t: Dictionary) -> Vector3: return t.form * Vector3(0, 0, -t.size.z / 2 - 1.8)
+
+func _choose_ward() -> bool:
+	var best := {}
+	var near := INF
+	if _you.y < 60 and (world.player.riding == null or absf(world.player.riding.speed) < 7):
+		for t in Folk.around(city, Folk.flat(_you), 80.0, "wards"):
+			var q := ward_info(t)
+			if q.is_empty() or _denied.has(t.at): continue
+			var d := _you.distance_to(_ward_step(t))
+			if d < near:
+				near = d
+				best = q
+	var old := INF
+	if ward:
+		old = _you.distance_to(_ward_step(ward.info))
+		if best and best.at == ward.info.at: return false
+	if best and near < 40 and near + 6 < old:
+		_close_ward()
+		return _open_ward(best)
+	if old < INF and old > 100: _close_ward()
+	return false
+
+func _open_ward(t: Dictionary) -> bool:
+	var front: Transform3D = t.form * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -t.size.z / 2))
+	if not city._details.take(city, t, front, Vector2(4.5, 5.0), {ward = true}): return false
+	_ward_boxes = city.lift_box(t.at)
+	if _ward_boxes.is_empty():
+		city._details.give(city, t.at)
+		_denied[t.at] = true
+		return false
+	ward = Ward.new()
+	ward.setup(t, city, world)
+	city.add_child(ward)
+	_far_origin(t.at)
+	return true
+
+func _close_ward() -> void:
+	if ward == null: return
+	ward.close()
+	city.drop_box(_ward_boxes)
+	city._details.give(city, ward.info.at)
+	city.remove_child(ward)
+	ward.queue_free()
+	ward = null
 
 func _far_origin(p: Vector2) -> void:
 	if Vector2(world._base.x, world._base.z).distance_to(p) > world.TO_HOUSE: anchor = Vector3(p.x, 0, p.y)
@@ -265,6 +339,13 @@ func arrive(p: Vector3) -> bool:
 		var n := clampi(roundi(at.y / house.block.fh) + 1, 1, b.storeys)
 		_fill_flat(n)
 		_settle_lift(house.block.lift, house.site, at)
+		return true
+	for t in Folk.around(city, q2, 60.0, "wards"):
+		var q: Vector3 = t.form.affine_inverse() * p
+		if absf(q.x) > t.size.x / 2 or absf(q.z) > t.size.z / 2 or q.y > t.size.y: continue
+		var w := ward_info(t)
+		if w.is_empty() or not _open_ward(w): return false
+		ward.arrive()
 		return true
 	for t in Folk.around(city, q2, 60.0, "towers"):
 		var q: Vector3 = t.form.affine_inverse() * p
