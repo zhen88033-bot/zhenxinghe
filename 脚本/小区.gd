@@ -159,7 +159,7 @@ func follow(p: Vector3) -> void:
 		clear()
 		return
 	for i in _live.keys():
-		if at(city.places[i]).distance_to(here)<FAR: continue
+		if at(city.places[i]).distance_to(here)<city.places[i].get("far",FAR): continue
 		var node: Node3D = _live[i]
 		_bars = _bars.filter(func(q: Array) -> bool: return not node.is_ancestor_of(q[0]))
 		node.queue_free()
@@ -174,7 +174,7 @@ func follow(p: Vector3) -> void:
 			for i in _tiles.get(k+Vector2i(x,z),[]):
 				var d := at(city.places[i]).distance_to(here)
 				if _live.has(i): continue
-				if d<NEAR: want.append([d,i])
+				if d<city.places[i].get("near",NEAR): want.append([d,i])
 				elif d<PREPARE: _prepare_guard(city.places[i])
 	want.sort()
 	for q in want: _queue.append(q[1])  # 一帧搭一处，由近到远
@@ -191,6 +191,9 @@ func _build(p: Dictionary) -> Node3D:
 	root.name = p.n if p.n else p.k
 	add_child(root)
 	if p.has("quiet") or p.has("campus"): return root  # 早就盖好的，别处有模型
+	if p.has("garden"):
+		root.add_child(preload("res://脚本/幼儿园.gd").make(city,p))
+		return root
 	if p.k!="商场" and p.has("park"): _cars(root,p)
 	if p.k in ["商场"]: _mall(root,p)
 	elif p.k=="菜市场" and p.has("wide"): _market(root,p)

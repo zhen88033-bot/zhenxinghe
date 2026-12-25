@@ -84,6 +84,7 @@ static func place_square(city: City) -> void:
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
 	Police.carve(city.places)
+	preload("res://脚本/幼儿园.gd").open(city)
 	city.station = Police.new()
 	city.add_child(city.station)
 	city.firehouse = Firehouse.new()
