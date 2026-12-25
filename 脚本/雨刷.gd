@@ -1,6 +1,7 @@
 extends Node3D
 ## 局部 X 横跨风挡，Y 顺着玻璃向车顶。
 var phase := 0.0
+var manual := false   # 车里拨了雨刷杆，不下雨也刮
 var day: DayNight
 
 func fit(base: Vector3, up: Vector3, right: Vector3, single := false) -> void:
@@ -25,7 +26,7 @@ func _process(dt: float) -> void:
 	if not day:
 		day = get_tree().get_first_node_in_group("天气时钟")
 		if not day: return
-	visible = day.sky_state.y > 0
+	visible = manual or day.sky_state.y > 0
 	if visible:
 		phase += dt*6.8
 		for arm in get_children(): arm.rotation.z = .83+.77*sin(phase)

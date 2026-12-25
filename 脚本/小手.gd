@@ -69,10 +69,10 @@ func lay() -> void:
 	lift = 0.0
 	nurse.first.lay()
 	nurse.toddle.lay()
+	life.keep.lay()
 	if not life.active(): return
 	if life.years() >= 3:   # 小时候攥着不放的那样，大了还摆在床头
-		if life.years() < 18 and life.s.get("comfort", "") in Toy.KINDS: _add(life.s.comfort, home.bed.position + Vector3(.3, .13, .32)).hold_still(true)
-		return
+		return   # 摆在哪儿、怎么带着走归 随身.gd
 	var cot: Vector3 = home.crib.position
 	_add("布老虎", cot + Vector3(-.24, .12, -.1))
 	_add("摇铃", cot + Vector3(.24, .1, .06))
@@ -190,6 +190,7 @@ func _let_go() -> void:
 		nurse.shown(to, grasp)
 		return
 	var toy := grasp
+	if _spin.length() < 1.6 and nurse.trip.pal and nurse.trip.pal.take(toy): return
 	if _spin.length() < 1.6 and nurse.toddle.stack(toy): return
 	drop()
 	if _spin.length() > 1.6:
@@ -199,7 +200,7 @@ func _let_go() -> void:
 		var way := (-cam.z - cam.x * clampf(_spin.x * .06, -.5, .5) + Vector3.UP * (.3 + clampf(_spin.y * .05, -.3, .4))).normalized()
 		toy.linear_velocity = way * clampf(1.2 + .4 * _spin.length(), 1.6, 4.6) * strong
 		toy.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
-	nurse.lost(toy)
+	if not toy.outdoors: nurse.lost(toy)
 
 ## 你举着东西看着谁
 func _viewer():
@@ -240,6 +241,7 @@ func tick(dt: float) -> void:
 		if to == null and grasp.title == "蜡笔" and not nurse.toddle.wall().is_empty(): player.full = "按住画"
 		elif to != null and nurse.toddle.awaits(to, grasp): player.full = "递给%s" % nurse.NAMES[to.who]
 		elif to == null and nurse.toddle.perch() != null: player.full = "搭上去"
+		if to == null and nurse.trip.pal and nurse.trip.pal.wants(grasp): player.full = nurse.trip.pal.wants(grasp)
 	else: player.full = nurse.toddle.full()
 	_down = down
 	_stretch = move_toward(_stretch, 1.0 if down and grasp == null and life.years() >= GRASP else 0.0, dt * 4)
@@ -250,7 +252,7 @@ func tick(dt: float) -> void:
 			if toy.away <= 0:
 				toy.show()
 				toy.put(home.to_global(toy.lay_at))
-		elif not toy.freeze and toy.position.y < -4: toy.put(home.to_global(toy.lay_at))
+		elif not toy.outdoors and not toy.freeze and toy.position.y < -4: toy.put(home.to_global(toy.lay_at))
 	if player.held or not player.crawling:
 		angle = 0.0
 		_turning = 0.0

@@ -1,21 +1,18 @@
 extends SceneTree
-## 运行一次生成皮卡的三个网格。车头朝 +X，驾驶位在 -Z 侧。
+## 运行一次生成皮卡的三个网格。车头朝 +X，驾驶位在 -Z 侧。内饰另由 工具/车内.gd 生成，改了车身要接着跑它。
 ##   Godot --path . --headless --script res://工具/皮卡.gd
-## 方向盘网格四轮车都在用，改了它跑车、破晓也会跟着变。
+## 这里的方向盘只有生活公交还在用，别的车用内饰里带的。
 const S := preload("res://工具/造型.gd")
 const K := preload("res://脚本/车饰.gd")
 const PAINT := Color("397674")
 const TRIM := Color("efe0bb")
 const DARK := Color("262930")
 const STEEL := Color("aeb5b6")
-const CABIN := Color("3d3b37")   # 仪表台、门板
-const LEATHER := Color("724839")
 var s := Shaper.new(62)
-var mat := S.METAL  # box() 用的材质：车壳 METAL，车里 PAINT
+var mat := S.METAL  # box() 用的材质
 
 func _initialize() -> void:
 	exterior()
-	interior()
 	save_mesh("车身")
 	wheel()
 	save_mesh("轮")
@@ -29,7 +26,7 @@ func exterior() -> void:
 	box(0, 0.82, 0, 4.4, 0.2, 1.8, PAINT)
 	box(0, 0.58, 0, 1.86, 0.29, 1.8, PAINT)
 	box(1.6, 0.96, 0, 1.2, 0.1, 1.78, PAINT)          # 引擎盖，后缘到风挡根
-	box(0.79, 0.94, 0, 0.42, 0.04, 1.7, DARK)         # 防火墙下沿
+	box(0.99, 0.94, 0, 0.06, 0.04, 1.7, DARK)         # 防火墙下沿
 	box(-1.38, 0.93, 0, 1.45, 0.04, 1.64, DARK)
 	box(-2.16, 1.04, 0, 0.08, 0.24, 1.78, PAINT)
 	box(-2.21, 1.08, 0, 0.03, 0.05, 0.3, DARK)
@@ -62,9 +59,8 @@ func exterior() -> void:
 		box(-0.42, 0.965, d*0.912, 0.012, 0.012, 0.01, DARK)  # 锁孔
 		box(-0.59, 1.39, d*0.84, 0.13, 0.76, 0.09, TRIM)
 		s.tube(Vector3(1.13,1,d*0.85), Vector3(0.76,1.76,d*0.84), 0.047,0.047,8,S.METAL,TRIM)
-		# 车门上半截、侧窗、窗框胶条
+		# 车门上半截、窗框胶条（侧窗能摇下来，在 工具/车内.gd）
 		box(0.28, 1.06, d*0.88, 1.6, 0.28, 0.04, PAINT)
-		s.glass(Vector3(-0.525, 1.2, d*0.872), Vector3(1.03, 1.2, d*0.872), Vector3(0.78, 1.733, d*0.872), Vector3(-0.525, 1.733, d*0.872), n)
 		box(0.25, 1.205, d*0.9, 1.55, 0.016, 0.02, DARK)
 		s.tube(Vector3(-0.525, 1.2, d*0.875), Vector3(-0.525, 1.733, d*0.875), 0.012, 0.012, 4, S.PLAIN, DARK)
 		# 门缝
@@ -133,49 +129,6 @@ func exterior() -> void:
 	s.tube(Vector3(-1.9, 0.38, 0.55), Vector3(-2.3, 0.38, 0.55), 0.035, 0.035, 12, S.CHROME, STEEL, true, S.PLAIN, Color("101010"))
 	box(-2.3, 0.4, -0.35, 0.1, 0.07, 0.07, DARK)
 	s.tube(Vector3(1.05, 1.0, 0.86), Vector3(0.9, 1.72, 0.88), 0.004, 0.0025, 4, S.METAL, DARK)
-
-func interior() -> void:
-	mat = S.PAINT
-	# 地板、脚垫、后围
-	box(0.2, 0.925, 0, 1.55, 0.012, 1.7, Color("2b2b2a"))
-	box(-0.56, 1.07, 0, 0.03, 0.3, 1.66, CABIN)
-	# 中央扶手箱、挡把、手刹
-	box(0.2, 0.97, 0, 0.6, 0.09, 0.18, CABIN)
-	box(0.2, 1.016, 0, 0.58, 0.004, 0.16, Color("2d2c2a"))
-	K.shifter(s, Vector3(0.42, 1.02, 0), false, Color("2b2b2b"))
-	K.handbrake(s, Vector3(0.12, 1.02, 0))
-	for z: float in [-0.04, 0.04]: K.disc(s, Vector3(-0.02, 1.019, z), Vector3.UP, 0.03, Color("111111"), S.PLAIN, 0.0, 12)
-	# 两只座椅、安全带
-	for d: float in [-1, 1]:
-		K.seat(s, Vector3(-0.02, 1.12, d*0.43), 0.54, LEATHER, Color("d7c3a0"), false, 0.18, 0.46, 0.4)
-		K.belt(s, Vector3(-0.56, 1.56, d*0.79), Vector3(-0.22, 1.04, d*0.7))
-		K.door_card(s, -0.5, 1.0, 0.94, 1.2, d*0.86, -d, CABIN, K.CHROME)
-		K.visor(s, Vector3(0.74, 1.72, d*0.42), 0.36, Color("cbbd9c"))
-	# 仪表台：台面、软垫、手套箱
-	box(0.88, 1.06, 0, 0.34, 0.18, 1.72, CABIN)
-	box(0.86, 1.155, 0, 0.36, 0.03, 1.72, S.dim(CABIN, 0.8))
-	box(0.83, 0.98, 0, 0.22, 0.06, 1.6, S.dim(CABIN, 0.85))
-	K.panel(s, Vector3(0.709, 1.06, 0.44), Vector3.LEFT, 0.36, 0.1, S.dim(CABIN, 1.12), S.PAINT, 0.0)
-	box(0.706, 1.09, 0.44, 0.006, 0.018, 0.08, K.CHROME)
-	# 仪表罩和两只表
-	box(0.78, 1.15, -0.43, 0.12, 0.13, 0.42, CABIN)
-	box(0.76, 1.222, -0.43, 0.16, 0.016, 0.44, S.dim(CABIN, 0.7))
-	K.gauge(s, Vector3(0.718, 1.15, -0.52), Vector3.LEFT, 0.058, 0.25)
-	K.gauge(s, Vector3(0.718, 1.15, -0.34), Vector3.LEFT, 0.058, 0.12, Color("fff1cf"))
-	for i in 4: K.panel(s, Vector3(0.717, 1.098, -0.47+i*0.03), Vector3.LEFT, 0.014, 0.01, [Color("ff3a20"),Color("ffb020"),Color("3aff6a"),Color("3a9bff")][i], S.GLOW, 0.4)
-	# 中控：收音机、旋钮、出风口
-	K.screen(s, Vector3(0.712, 1.06, 0), 0.18, 0.07, Color("ffbb55"))
-	for z: float in [-0.12, 0.12]:
-		s.tube(Vector3(0.7, 1.06, z), Vector3(0.68, 1.06, z), 0.018, 0.016, 12, S.CHROME, K.CHROME, true)
-		K.vent_box(s, Vector3(0.71, 1.12, z*0.55), 0.1, 0.04)
-	for d: float in [-1, 1]: K.vent(s, Vector3(0.712, 1.11, d*0.74), Vector3.LEFT, 0.04)
-	K.column(s, Vector3(0.55, 1.11, -0.43))
-	K.pedals(s, 0.88, 0.93, -0.43, true)
-	# 车顶：后视镜、顶灯、拉手
-	K.mirror(s, Vector3(0.765, 1.63, 0))
-	box(0.12, 1.728, 0, 0.18, 0.012, 0.12, Color("d9d3c2"))
-	K.panel(s, Vector3(0.12, 1.721, 0), Vector3.DOWN, 0.15, 0.09, Color("fff4d8"), S.GLOW, 0.25)
-	for d: float in [-1, 1]: box(-0.1, 1.7, d*0.78, 0.18, 0.02, 0.02, CABIN)
 
 func wheel() -> void:
 	mat = S.PLAIN

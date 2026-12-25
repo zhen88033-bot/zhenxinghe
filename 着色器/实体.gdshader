@@ -101,6 +101,10 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		g=.77+.14*steel.g;
 		a*=.85+.26*steel.r;
 	}
+	if(v_mat==48){  // 车漆：太阳底下亮色会冲过辉光的门槛，整块漆面像灯一样糊开。越亮的颜色压得越多，天黑了少压；光泽靠清漆反光
+		a/=1.+mix(1.5,.35,lamp_night)*max(a.r,max(a.g,a.b));
+		g=1.1;
+	}
 	if(v_mat==17 || v_mat==16 || v_mat==13 || v_mat==3){
 		a=mix(a,vec3(.71,.79,.87),climate.w*.86*smoothstep(.2,.8,v_lnormal.y));
 		a*=1.-climate.y*.24;

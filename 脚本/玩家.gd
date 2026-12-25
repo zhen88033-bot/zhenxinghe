@@ -44,6 +44,7 @@ var lie_yaw := 0.0   ## 躺着时脚朝哪边
 var step_height := STEP
 var full := ""       ## 手里攥着东西时准星下的提示；攥着就腾不出手来碰别的
 var aid := Callable() ## 小娃娃够小东西时帮着找，见 小手.gd
+var spare: Node3D = null ## 眼前没别的可按时，按 E 归它：手里抱着的东西放下来，见 随身.gd
 var tilt := 0.0      ## 翻身时视线跟着歪
 var roll := 0.0      ## 躺着翻到哪儿：0 仰着，正负 PI 趴着
 var lift := 0.0      ## 趴着时头抬起几成
@@ -217,6 +218,9 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	ray.add_exception(t)
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
+
+## 在车里挪了座，镜头从原处慢慢挪过去
+func shift_eye(by: Vector3) -> void: _slip += by
 
 func _view_offset() -> Vector2:
 	var pitch := -0.10 if riding.wheels.size() == 4 else -0.2
@@ -470,6 +474,12 @@ func _find_target() -> void:
 		target = null
 		hint.emit(full)
 		return
+	if riding and not third_person and riding.get("cabin"):   # 坐在车里先看手边的东西
+		var near: Node3D = riding.cabin.pick(cam.global_position, -cam.global_basis.z)
+		if near:
+			target = near
+			hint.emit(near.prompt())
+			return
 	var d: Node3D = null
 	ray.force_raycast_update()
 	if ray.is_colliding(): d = ray.get_collider() as Node3D
@@ -486,6 +496,7 @@ func _find_target() -> void:
 		var near: Node3D = aid.call() if d == null or lying else null
 		# 躺着时伸到手边的手指比远处的台子要紧
 		if d == null or near and not near is RigidBody3D: d = near
+	if d == null and is_instance_valid(spare) and not riding: d = spare
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

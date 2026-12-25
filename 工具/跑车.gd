@@ -1,4 +1,5 @@
 extends SceneTree
+## 内饰另由 工具/车内.gd 生成，改了车身要接着跑它。
 ## 从车尾到车头，依次给出横截面的纵向位置、高度、半宽。
 ##   Godot --path . --headless --script res://工具/跑车.gd [-- comet | -- solar]
 const S := preload("res://工具/造型.gd")
@@ -20,7 +21,6 @@ var profile := [
 
 func _initialize() -> void:
 	exterior()
-	interior()
 	save_mesh("车身")
 	wheel()
 	save_mesh("轮")
@@ -75,14 +75,14 @@ func bodywork(d: float) -> void:
 			var row := section(x,lerpf(a.y,b.y,inverse_lerp(a.x,b.x,x)),d,i==3)
 			for k in (7 if i==3 else 8):
 				var normal := (row[k]-prev[k]).cross(prev[k+1]-prev[k]).normalized()*d
-				s.quad(prev[k],row[k],row[k+1],prev[k+1],normal,S.GLOSS,S.dim(paint,0.55) if k<2 else paint)
+				s.quad(prev[k],row[k],row[k+1],prev[k+1],normal,S.CAR_PAINT,S.dim(paint,0.55) if k<2 else paint)
 			prev = row
 	# 保险杠端面和轮井背板
 	for end: float in [-1,1]:
 		var tip: Vector3 = profile[0 if end<0 else -1]
 		var edge := section(tip.x,tip.y,d,false)
 		for k in range(1,7):
-			s.quad(Vector3(tip.x,edge[k].y,0),edge[k],edge[k+1],Vector3(tip.x,edge[k+1].y,0),Vector3.RIGHT*end,S.GLOSS,paint)
+			s.quad(Vector3(tip.x,edge[k].y,0),edge[k],edge[k+1],Vector3(tip.x,edge[k+1].y,0),Vector3.RIGHT*end,S.CAR_PAINT,paint)
 		box(1.31*end,0.46,0.65*d,0.86,0.46,0.035,BLACK)
 		var lip := []
 		for k in 25:
@@ -150,7 +150,7 @@ func exterior() -> void:
 				s.hexa([Vector3(a.x,a.y,0.04*d),Vector3(a.x,a.y,0.19*d),
 					Vector3(b.x,b.y,0.19*d),Vector3(b.x,b.y,0.04*d),
 					Vector3(a.x,a.y+0.006,0.04*d),Vector3(a.x,a.y+0.006,0.19*d),
-					Vector3(b.x,b.y+0.006,0.19*d),Vector3(b.x,b.y+0.006,0.04*d)],S.GLOSS,white)
+					Vector3(b.x,b.y+0.006,0.19*d),Vector3(b.x,b.y+0.006,0.04*d)],S.CAR_PAINT,white)
 	else:
 		box(-1.96,0.96,0,0.23,0.055,1.91,BLACK)
 		K.panel(s, Vector3(-1.96,0.991,0), Vector3.UP, 0.04, 0.5, Color("ff2316"), S.GLOW, 0.6)  # 尾翼上的高位刹车灯
@@ -176,7 +176,7 @@ func exterior() -> void:
 			K.seam(s, Vector3(q[0],q[1],d*half(q[0])), Vector3(q[2],q[3],d*half(q[2])), n)
 		K.panel(s, Vector3(1.6,0.71,d*(half(1.6)+0.003)), n, 0.06, 0.018, Color("ffa21c"), S.GLOW, 0.6)
 		if d < 0:
-			K.disc(s, Vector3(-1.5,0.74,-half(-1.5)-0.003), Vector3.FORWARD, 0.036, S.dim(paint,0.85), S.GLOSS, 0.0, 16)
+			K.disc(s, Vector3(-1.5,0.74,-half(-1.5)-0.003), Vector3.FORWARD, 0.036, S.dim(paint,0.85), S.CAR_PAINT, 0.0, 16)
 			K.ring(s, Vector3(-1.5,0.74,-half(-1.5)-0.004), Vector3.FORWARD, 0.036, 0.003, Color("0c0d10"), S.PLAIN, 16)
 		s.tube(Vector3(-2,0.34,d*0.61),Vector3(-2.18,0.34,d*0.61),0.074,0.074,16,S.CHROME,RIM,true,S.PLAIN,BLACK)
 		K.ring(s, Vector3(-2.181,0.34,d*0.61), Vector3.LEFT, 0.06, 0.006, Color("3a3226"), S.PLAIN, 16)
@@ -185,58 +185,6 @@ func exterior() -> void:
 		K.panel(s, Vector3(2.153,0.41,d*0.64), Vector3.RIGHT, 0.28, 0.012, Color("f4fbff"), S.GLOW, 0.5)
 		lamp(-2.14,0.59,d*0.49,0.63,Color("ff2316"))
 		K.panel(s, Vector3(-2.156,0.59,d*0.49), Vector3.LEFT, 0.12, 0.03, Color("fff6e8"), S.GLOW, 0.25)  # 倒车灯
-	mat = S.METAL
-
-func interior() -> void:
-	mat = S.PAINT
-	var leather := Color("26262b") if comet or solar else Color("903631")
-	var trim := paint if comet or solar else Color("e8d6b5")
-	# 地毯、门槛、门板
-	box(0,0.326,0,1.42,0.012,1.5,Color("1e1f24"))
-	for d: float in [-1,1]:
-		K.door_card(s, -0.68, 0.62, 0.36, 0.72, d*0.76, -d, BLACK, trim)
-		box(-0.02,0.735,d*0.79,1.36,0.012,0.06,Color("2a2c33"))
-		box(-0.02,0.742,d*0.79,1.2,0.003,0.02,K.CHROME)
-		# 跑车座椅、安全带
-		K.seat(s, Vector3(-0.13,0.52,d*0.43), 0.54, leather, trim, true, 0.26, 0.58, 0.5)
-		K.belt(s, Vector3(-0.66,0.79,d*0.7), Vector3(-0.2,0.5,d*0.71))
-		# 防滚架
-		var hoop := []
-		for i in 9:
-			var a := PI*i/8
-			hoop.append(Vector3(-0.78,0.77+sin(a)*0.42,d*0.43-cos(a)*0.2))
-		s.path(hoop,0.024,8,S.CHROME,Color("3b3e45") if comet or solar else Color("c7cbd0"))
-	# 仪表台：主体、软垫、缝线
-	box(0.62,0.7,0,0.34,0.2,1.5,BLACK)
-	box(0.6,0.808,0,0.36,0.018,1.46,Color("22242c"))
-	box(0.432,0.802,0,0.004,0.004,1.42,trim)
-	box(0.47,0.64,0,0.1,0.06,1.4,Color("15161b"))
-	# 仪表罩：转速表居中，两侧时速、油量
-	box(0.56,0.85,-0.43,0.12,0.12,0.38,BLACK)
-	box(0.53,0.916,-0.43,0.18,0.02,0.4,Color("22242c"))
-	K.gauge(s, Vector3(0.497,0.85,-0.43), Vector3.LEFT, 0.058, 0.18, Color("ffe2b8") if solar else Color("cfe6ff"))
-	K.gauge(s, Vector3(0.499,0.845,-0.545), Vector3.LEFT, 0.042, 0.3)
-	K.gauge(s, Vector3(0.499,0.845,-0.315), Vector3.LEFT, 0.042, 0.72)
-	# 换挡拨片、转向柱、启动键
-	for z: float in [-1,1]:
-		box(0.47,0.83,-0.43+z*0.15,0.01,0.13,0.05,K.CHROME)
-	K.column(s, Vector3(0.41,0.79,-0.43))
-	K.disc(s, Vector3(0.447,0.71,-0.2), Vector3.LEFT, 0.018, Color("ff3020"), S.GLOW, 0.5, 14)
-	K.ring(s, Vector3(0.446,0.71,-0.2), Vector3.LEFT, 0.02, 0.004, K.CHROME, S.CHROME, 14)
-	# 中控屏、空调钮、出风口
-	K.screen(s, Vector3(0.44,0.73,0.03), 0.2, 0.11, Color("ffb35a") if solar else Color("6cc6ff"), -0.18)
-	for i in 3: s.tube(Vector3(0.425,0.64,-0.07+i*0.07),Vector3(0.405,0.64,-0.07+i*0.07),0.016,0.014,12,S.CHROME,K.CHROME,true,S.PLAIN,BLACK)
-	for z: float in [-0.15,0.17]: K.vent(s, Vector3(0.448,0.775,z), Vector3.LEFT, 0.032)
-	for d: float in [-1,1]: K.vent(s, Vector3(0.448,0.75,d*0.66), Vector3.LEFT, 0.038)
-	K.panel(s, Vector3(0.449,0.68,0.43), Vector3.LEFT, 0.42, 0.006, trim, S.PAINT, 0.0)  # 副驾饰条
-	# 中央通道：换挡、驾驶模式旋钮、扶手
-	K.shifter(s, Vector3(0.22,0.627,0), true, Color("16171c"))
-	K.disc(s, Vector3(0.04,0.628,0), Vector3.UP, 0.03, Color("2a2c33"), S.PLAIN, 0.0, 16)
-	K.ring(s, Vector3(0.04,0.632,0), Vector3.UP, 0.03, 0.006, trim, S.CHROME, 16)
-	box(-0.3,0.665,0,0.36,0.07,0.17,Color("23242a"))
-	box(-0.3,0.701,0,0.34,0.003,0.006,trim)
-	K.pedals(s, 0.72, 0.332, -0.43)
-	K.mirror(s, Vector3(0.2,1.23,0))
 	mat = S.METAL
 
 func wheel() -> void:
@@ -263,7 +211,7 @@ func wheel() -> void:
 	mat = S.METAL
 
 func box(x: float,y: float,z: float,w: float,h: float,l: float,c: Color) -> void:
-	s.box(x-w/2,y-h/2,z-l/2,x+w/2,y+h/2,z+l/2,mat,c)
+	s.box(x-w/2,y-h/2,z-l/2,x+w/2,y+h/2,z+l/2,S.CAR_PAINT if c==paint else mat,c)
 
 func lamp(x: float,y: float,z: float,width: float,c: Color) -> void:
 	box(x,y,z,0.025,0.094,width+0.04,BLACK)
