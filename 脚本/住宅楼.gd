@@ -408,7 +408,8 @@ func _level(ground: bool, top: bool, mine: bool, mess: int, zl: float, zs: float
 		strip.call(xr, zl, xr, zl + LOBBY, -1, 0)
 		_neighbour(s, xr, zl + LOBBY / 2, -PI / 2, Color("5b4634"))
 		s.wall_x(X + 0.1, xr, zl + LOBBY + 0.12, 0.24, 0, y1 + 0.2, [[cw - 0.47, cw + 0.47, 0, 2.12]], Shaper.WALL_TILE, Color("d9d2c4"))
-		for q in [[-0.57, 0.0, -0.47, 2.22], [0.47, 0.0, 0.57, 2.22], [-0.57, 2.12, 0.57, 2.22]]: s.box(cw + q[0], q[1], zl + LOBBY - 0.02, cw + q[2], q[3], zl + LOBBY + 0.24, Shaper.CHROME, Color("a9adb0"))
+		# 门套要包进墙洞里一点，和洞口齐平会跟墙砖叠面；往里顶到层门跟前，不留缝
+		for q in [[-0.57, 0.0, -0.462, 2.22], [0.462, 0.0, 0.57, 2.22], [-0.57, 2.112, 0.57, 2.22]]: s.box(cw + q[0], q[1], zl + LOBBY - 0.02, cw + q[2], q[3], zl + LOBBY + 0.249, Shaper.CHROME, Color("a9adb0"))
 		s.box(cw - 0.2, 2.28, zl + LOBBY - 0.04, cw + 0.2, 2.44, zl + LOBBY, Shaper.GLOSS, Color("20232a"))
 		s.at(X + 0.16, 0, zl + LOBBY)
 		Shapes.stamp(s, "消火栓", _hydrant.bind(0.0, 0.0))
@@ -639,6 +640,9 @@ func _rail(s: Shaper, a: Vector3, b: Vector3) -> void:
 	var mid := (a + b) / 2 + Vector3.UP * 0.5
 	var d := b - a
 	var basis := Basis.looking_at(-d.normalized(), Vector3.UP)
+	# 扶手和两头的立柱另挡一道：下面那块缩短了，跟随镜头会钻进扶手头上
+	s.solids.append([Transform3D(basis, (a + b) / 2 + Vector3.UP * 0.925), Vector3(0.07, 0.07, d.length())])
+	for p: Vector3 in [a, b]: s.solids.append([Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.49), Vector3(0.07, 0.98, 0.07)])
 	# 斜着的挡板两头会朝外倾，缩短一截，免得比看得见的栏杆多伸出去
 	s.solids.append([Transform3D(basis, mid), Vector3(0.04, 0.95, d.length() - absf(d.y) / d.length())])
 
