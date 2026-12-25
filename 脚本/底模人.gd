@@ -30,6 +30,10 @@ var _model: Node3D
 var _carried := []    # [网格, 跟着哪根骨头]
 var grips := []       # 骑车时两只手要握住的地方（旅人坐标）；空的就跟着旅人的手走
 const PALM := .06     # 手腕到掌心
+var tucked := false   # 盖着被子躺下：裙摆和鞋收起来，免得戳穿被子
+var point := {}       # 伸出一根食指：{i 哪只手, at 食指中段落在哪, dir 指向哪}，旅人坐标；空的就是平常的手
+var _pointer: MeshInstance3D   # 底模的手指不能单独动，伸手指时换上这只
+const KNUCKLE := .132 # 手腕到食指中段
 var _flap: Array[MeshInstance3D] = []  # 蹲下时跟着两条大腿的裙片
 var who: Node3D
 var face: MeshInstance3D
@@ -59,8 +63,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 		_smile["Fcl_BRW_Sorrow"] = .4  # 剑眉压得低，放平一点才不凶
 	who.add_child(self)
 	process_priority = 100
-	add_child(_seen)
-	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
+	_watch()
 	var twins: bool = actor.style == "双马尾" and school != "高中"  # 双马尾那位穿的也是水手服，和初中女生是一套
 	var model: Node3D = ((WOMAN if look.woman else MAN) if adult else PUPILS[school][int(boy)] if school and (boy or not twins) else BOY if boy else TWINS if twins else GIRL).instantiate()
 	add_child(model)
@@ -85,6 +88,18 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	mood({})
 	cut(short)
 	follow()
+
+func _watch() -> void:
+	add_child(_seen)
+	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
+
+## 换了地方（下车、回家）：旧的 _seen 离开过场景就不再报「在画面里」，人会定格在上一个姿势，得换个新的
+func _enter_tree() -> void:
+	if who == null or _seen.get_parent() != self: return
+	_seen.queue_free()
+	_seen = VisibleOnScreenNotifier3D.new()
+	_watch.call_deferred()
+	_last = []
 
 ## 近处每帧都跟，远了隔几帧，画面外的不跟
 const Pace := preload("res://脚本/稳帧.gd")
@@ -204,9 +219,9 @@ func _carry() -> void:
 	for c in _carried: c[0].transform = _model.transform*(_now[c[1]]*(_rest[c[1]] as Transform3D).affine_inverse())*back*Transform3D(Basis.from_scale(Vector3(1,c[2],1)),Vector3.ZERO)
 	if not _flap: return
 	var bent: bool = not who.skirts[0].visible
-	_carried[2][0].visible = not bent
+	_carried[2][0].visible = not bent and not tucked
 	for i in 2:
-		_flap[i].visible = bent
+		_flap[i].visible = bent and not tucked
 		_flap[i].transform = _model.transform*(_now[["L_UpperLeg","R_UpperLeg"][i]] as Transform3D)*Transform3D(TURN,Vector3.ZERO)
 
 ## 头发剪多短：0 是底模的长发，1 齐肩
@@ -255,6 +270,7 @@ func follow() -> void:
 	if not is_visible_in_tree() and _last: return
 	# 坐着听课的人一动不动，姿势没变就不重算
 	var now := [who.body.transform,who.head.basis,who.scale.y,who.eyes[0].scale.y,who.eyes[1].scale.y]
+	now.append_array([point.duplicate(),tucked])
 	for i in 2: now.append_array([who.legs[i].transform,who.knees[i].transform,who.boots[i].transform,who.hands[i].position,who.arms[i].position])
 	if now == _last: return
 	_last = now
@@ -291,7 +307,7 @@ func follow() -> void:
 		var flat := _dir(leg.basis.x)*-1.0
 		_put(s+"UpperLeg","C_Hips",_limb(from,q[0],flat),from)
 		_put(s+"LowerLeg",s+"UpperLeg",_limb(q[0],q[1],flat),q[0])
-		_put(s+"Foot",s+"LowerLeg",_spin(sole.basis),q[1])
+		_put(s+"Foot",s+"LowerLeg",_spin(sole.basis),q[1],.001 if tucked else 1.0)
 		if _id.has(s+"ToeBase"): _put(s+"ToeBase",s+"Foot",_spin(sole.basis))
 		# 胳膊：够得着就准准地放到旅人手腕的位置，够不着（垂着手的时候）就朝同一个方向伸直
 		_put(s+"Shoulder","C_UpperChest",trunk*Basis(Vector3.BACK,-side*.14))
@@ -312,15 +328,37 @@ func follow() -> void:
 		if grips:  # 握车把：掌心要正好落在把上，胳膊不留余量
 			way = _at(grips[i])-arm
 			reach = minf(way.length()-PALM/SIZE,most*.999)
+		var pointing: bool = not point.is_empty() and point.i == i
+		if pointing:   # 手指要正好伸到那儿，胳膊不留余量
+			way = _at(point.at-point.dir*KNUCKLE)-arm
+			reach = minf(way.length(),most*.999)
 		var pole: Vector3 = _at(who.arms[i].transform.origin*2-who.body.transform*Vector3((i*2-1)*who.shoulder,1.28,0))-(own+wrist)*.5
 		q = _solve(arm,arm+way.normalized()*reach,l1,l2,pole+Vector3(0,-.001,-.002))
 		_put(s+"UpperArm",s+"Shoulder",_aim(side,arm,q[0],trunk),arm)
 		_put(s+"LowerArm",s+"UpperArm",_aim(side,q[0],q[1],trunk),q[0])
-		_put(s+"Hand",s+"LowerArm",_aim(side,q[0],q[1],trunk),q[1])
+		_put(s+"Hand",s+"LowerArm",_aim(side,q[0],q[1],trunk),q[1],.001 if pointing else 1.0)
+		if pointing: _show_pointer(i,_model.transform*(q[1] as Vector3))
+	if _pointer: _pointer.visible = not point.is_empty()
 	_carry()
 	if _skirt: _skirt.set_blend_shape_value(_skirt.find_blend_shape_by_name("坐下"),smoothstep(.2,.9,1-maxf(who.legs[0].basis.y.y,who.legs[1].basis.y.y)))
 	var shut := 1-smoothstep(.0045,.030,who.eyes[0].scale.y)
 	face.set_blend_shape_value(face.find_blend_shape_by_name("Fcl_EYE_Close"),shut)
+
+func _show_pointer(i: int, wrist: Vector3) -> void:
+	if _pointer == null:
+		_pointer = _hang(null)
+		_pointer.layers = 1
+	if _pointer.get_meta("side",-1) != i:
+		var f := Kin.new(look) if adult else preload("res://脚本/人物造型.gd").new()
+		f.pointing(i*2-1,look.skin if adult else who.skin_tone)
+		_pointer.mesh = f.mesh()
+		_pointer.set_meta("side",i)
+	var y: Vector3 = -point.dir
+	var z := Vector3.UP.slide(y).normalized()   # 手背朝上
+	_pointer.transform = Transform3D(Basis(y.cross(z),y,z),wrist)
+
+## 食指中段这会儿真正在哪（世界坐标）。胳膊够不着时和 point.at 对不上
+func fingertip() -> Vector3: return _pointer.global_transform*Vector3(0,-KNUCKLE,0)
 
 ## 腿骨：底模站着时朝下，right 是膝盖的转轴
 func _limb(from: Vector3, to: Vector3, right: Vector3) -> Basis:

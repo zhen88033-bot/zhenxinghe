@@ -130,7 +130,8 @@ static func stool(s: Shaper,x: float,z: float,c: Color) -> void:
 	s.col(x-.17,.08,z-.17,x+.17,.53,z+.17)
 
 ## 病床：床架、脚轮、摇把、分段床垫、枕头、叠好的被子、护栏和床头床尾板。头朝 -z，床面 0.84 高（产床上的娃娃躺在这个高度）
-static func bed(s: Shaper,x: float,z: float,tint: Color,quilt := true) -> void:
+## low 是护栏放下来，守在床边的人才俯得过去
+static func bed(s: Shaper,x: float,z: float,tint: Color,quilt := true,low := false) -> void:
 	s.at(x,0,z)
 	s.col(-.58,.08,-1.12,.58,.84,1.12)
 	for a: float in [-.46,.46]:
@@ -150,9 +151,10 @@ static func bed(s: Shaper,x: float,z: float,tint: Color,quilt := true) -> void:
 		s.box(-.52,.42,e[0],.52,e[1],e[0]+.05,Shaper.GLOSS,Color("f2f2ec"))
 		s.box(-.4,e[1]-.22,e[0]-.004,.4,e[1]-.08,e[0]+.054,Shaper.GLOSS,tint.lerp(Color.WHITE,.2))
 	s.box(-.12,.62,1.17,.12,.9,1.178,Shaper.PLAIN,Color("fbfaf4"))   # 床尾卡
+	var down := .34 if low else 0.0
 	for k: float in [-1.0,1.0]:
-		for y: float in [.92,1.06]: s.tube(Vector3(k*.6,y,-.72),Vector3(k*.6,y,.12),.014,.014,8,Shaper.CHROME,ALU,true)
-		for i in 5: s.tube(Vector3(k*.6,.6,-.7+i*.2),Vector3(k*.6,1.06,-.7+i*.2),.01,.01,6,Shaper.CHROME,ALU)
+		for y: float in [.92,1.06]: s.tube(Vector3(k*.6,y-down,-.72),Vector3(k*.6,y-down,.12),.014,.014,8,Shaper.CHROME,ALU,true)
+		for i in 5: s.tube(Vector3(k*.6,.6-down,-.7+i*.2),Vector3(k*.6,1.06-down,-.7+i*.2),.01,.01,6,Shaper.CHROME,ALU)
 	s.pop()
 
 ## 床头设备带：氧气、负压、插座、呼叫铃，和一盏床头灯

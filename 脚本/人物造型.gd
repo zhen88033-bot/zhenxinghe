@@ -1105,6 +1105,22 @@ func sleeve(coat: Color, lower: bool) -> void:
 	wear = 0
 	loft([[.300, .350, .350, 0], [.315, .372, .372, 0], [.36, .352, .352, 0], [.41, .345, .345, 0], [.425, .28, .28, 0]], coat.darkened(.28), CLOTH, n, .022)
 
+## 伸出一根食指的手：手腕是原点，指头朝 -Y，手背朝 +Z，另外三指蜷着。食指在 x=0
+func pointing(side: int, skin: Color) -> void:
+	var out := -side   # 中指往小指那边排
+	tube(Vector3(out * .014, .05, 0), Vector3(out * .02, -.02, 0), .024, .024, 14, SKIN, skin)
+	ell(Vector3(out * .024, -.045, 0), Vector3(.036, .046, .0165), 16, 10, SKIN, skin)
+	seam([Vector3(out * .004, -.05, .001), Vector3(0, -.082, .003), Vector3(0, -.125, 0), Vector3(0, -.158, -.003)], .0094, skin, SKIN, .0084)
+	ell(Vector3(0, -.156, -.0025), Vector3(.0084, .0115, .0078), 12, 8, SKIN, skin)
+	ell(Vector3(0, -.158, .0035), Vector3(.0056, .0078, .0026), 10, 6, SKIN, skin.lerp(Color.WHITE, .45))   # 指甲盖
+	for j in 3:
+		var x := out * (.0175 + j * .0165)
+		var k: float = [1.0, .94, .82][j]
+		seam([Vector3(x, -.066, .002), Vector3(x, -.066 - .036 * k, -.006), Vector3(x, -.066 - .034 * k, -.028), Vector3(x, -.07, -.031)], .0092 * lerpf(1.0, k, .5), skin.darkened(.05 * (j % 2)), SKIN, .0078)
+		ell(Vector3(x, -.071, -.031), Vector3(.008, .0085, .008), 10, 6, SKIN, skin.darkened(.05 * (j % 2)))
+	seam([Vector3(-out * .004, -.02, -.006), Vector3(-out * .012, -.045, -.02), Vector3(out * .006, -.074, -.036)], .0112, skin, SKIN, .009)
+	ell(Vector3(out * .006, -.073, -.0355), Vector3(.009, .0095, .0088), 10, 6, SKIN, skin)
+
 ## 手：掌心朝里，四指并拢微微弯着，拇指在前
 func hand(side: int, skin: Color) -> void:
 	ell(Vector3(0, .018, 0), Vector3(.023, .044, .036), 12, 8, SKIN, skin)

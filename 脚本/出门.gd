@@ -11,6 +11,9 @@ const Shop := preload("res://脚本/小铺.gd")
 const YOUNG := .16          ## 满俩月才抱下楼
 const RANGE := 170.0        ## 遛弯离单元门最远
 const BESIDE := [Vector3(-22.15, .08, -5.78), Vector3(-19.85, .08, -5.78)]   ## 产床两边（医院坐标）
+const LEAN := .58    ## 俯身伸手指时弯多深
+const TWIST := .4    ## 伸手那边的肩膀往前送多少
+const CLOSE := .68    ## 伸手指的那位凑到离床中线这么近，才够得着你
 const SHY := Vector2(.58, 1.6)   ## 这个岁数认生
 
 ## 大人伸到你手心里的手指
@@ -34,6 +37,9 @@ var shop: Shop
 var neighbours: Array[Neighbour] = []
 var elsewhere := false       # 你这会儿不在自家大人怀里（邻居抱着）
 var gripped := false
+var _time := 0.0             # 产房里过了多久，手指轻晃用
+var _back := Vector3.INF     # 抱起你以后退回到哪儿
+var _curl := 0.0             # 小手攥得多紧
 var minding := false         # 你在提篮里
 
 var _finger := Finger.new()
@@ -48,6 +54,15 @@ var _check := 0.0
 var _idle := 0.0
 var _strayed := false
 var _crumbs: Array[Vector3] = []
+var _side := 0               # 另一位走在哪边：-1 左、1 右、0 跟在后头
+var _side_check := 0.0
+var _heading := 0.0          # 抱着你的人往哪边走，拐弯时慢慢转过来
+var _lead_at := Vector3.INF
+var _lead_pace := Vector3.ZERO
+var _mate_pace := Vector3.ZERO
+var _mate_way: Way           # 隔着床、隔着柱子落下了，自己找路赶上来
+var _mate_path := PackedVector3Array()
+var _mate_seeking := false
 var _plans := []
 var _out := 0.0
 var _lone := 0.0
@@ -74,6 +89,7 @@ func setup(owner_nurse) -> void:
 	city = world.city
 	name = "出门"
 	way = Way.new(city, player)
+	_mate_way = Way.new(city, player)
 	_finger.trip = self
 	add_child(_finger)
 	add_child(car)
@@ -82,6 +98,7 @@ func setup(owner_nurse) -> void:
 func _exit_tree() -> void:
 	car.outing = null   # 家都拆了，车里的人跟着没
 	car._drop()
+	_let_go()
 	if is_instance_valid(player): player.glide = Vector3.ZERO
 
 ## 眼睛从 old 挪到 new：不一下子跳过去
@@ -114,6 +131,7 @@ func born() -> void:
 	stage = "产房"
 	_wait = 0.0
 	gripped = false
+	_curl = 0.0
 	_list = house.people.filter(func(q): return house.present(q)).slice(0, 2)
 	for q in _list: _borrow(q)
 	var from: Vector3 = ward(Vector3(0, 0, 15)) + world._city_at
@@ -132,21 +150,58 @@ func _borrow(q) -> void:
 	q.spot.collision_layer = 0
 	q.actor.wear(false)
 
-## 守在床边：俯着身子看你。有一位把手指伸到你手心里
+## 守在床边：俯着身子看你。有一位凑到跟前，把手指伸到你手心里
 func bedside(dt: float) -> void:
 	_wait += 0.0 if player.locked or gripped else dt
+	_time += dt
 	var u := smoothstep(.4, 1.8, _wait) if _wait < 1.8 else 1.0
 	for i in _list.size():
 		var q = _list[i]
 		q.at = to_home(ward(BESIDE[i]))
-		house._turn(q, nurse._you(), dt)
+		if i < _list.size() - 1: house._turn(q, nurse._you(), dt)
 		q.actor.position = q.at
 		q.actor.pose(q.yaw, 0, 0, false, false)
 		q.actor.bend(-.3 * u)
-		var hand: Vector3 = q.actor.to_local(player.eye())
 		for k in 2: q.actor.reach(k, Vector3((k * 2 - 1) * .2, lerpf(.75, 1.02, u), lerpf(-.12, -.55, u)))
-		if i == _list.size() - 1: q.actor.reach(0, Vector3(-.2, 1.0, -.3).lerp(hand + Vector3(.03, -.12, .12 + .012 * sin(_wait * 2)), u))
-		q.actor.head.rotation = Vector3(-.28 * u, 0, .05 * sin(_wait * 1.3 + i))
+		if i == _list.size() - 1: _offer(q, BESIDE[i], u, dt)
+		var face: Vector3 = q.actor.to_local(player.eye())
+		q.actor.head.rotation = Vector3(-.28 * u, clampf(atan2(-face.x, -face.z), -.7, .7) * u, .05 * sin(_wait * 1.3 + i))
+
+## 站到床跟前，一只手撑着床沿，另一只伸出食指横在你手心里；你也把那只小手举起来
+func _offer(q, from: Vector3, u: float, dt: float) -> void:
+	if player.baby == null: return
+	_curl = move_toward(_curl, 1.0 if gripped else 0.0, dt * 4.0)
+	var size: float = player.baby.scale.x
+	var bed: Vector3 = life.hospital.birth.position
+	var side := signf(from.x - bed.x)
+	var lie := Basis(Vector3.UP, player.lie_yaw)
+	# 小手离得近的那只，举在胸口斜上方；没攥住时手指轻轻逗着，攥住了两只手一起微微地晃
+	var arm := 1 if (lie.inverse() * (q.actor.global_position - player.global_position)).x > 0 else 0
+	var sway := Vector3(0, .004 * sin(_time * 1.9), .003 * sin(_time * 1.3)) * _curl
+	var at: Vector3 = player.global_position + lie * (Vector3((arm * 2 - 1) * .16, .29, -.22) * size + sway)
+	var spot := Vector3(bed.x + side * CLOSE, from.y, life.hospital.to_local(at).z - .19)
+	q.at = to_home(ward(from.lerp(spot, u)))
+	house._turn(q, to_home(ward(Vector3(bed.x, 0, spot.z - .8 * TWIST))), dt)
+	q.actor.position = q.at
+	q.actor.pose(q.yaw, 0, 0, false, false)
+	q.actor.bend(-LEAN * u)
+	var body = q.actor
+	var near := 0 if body.to_local(at).x < 0 else 1
+	var dir: Vector3 = (life.hospital.global_basis * Vector3(-side, -.3, 0)).normalized()
+	var tickle: Vector3 = dir * (.008 * sin(_time * 4.0) - .03 * (1.0 - u)) * (1.0 - _curl)
+	var here: Vector3 = body.to_local(at + tickle)
+	var pointing: Vector3 = (body.global_basis.inverse() * dir).normalized()
+	var edge: Vector3 = body.to_local(life.hospital.to_global(Vector3(bed.x + side * .5, .9, spot.z - .22)))
+	body.reach(1 - near, Vector3((1 - near * 2) * .2, .75, -.12).lerp(edge, u))
+	body.reach(near, Vector3((near * 2 - 1) * .2, .75, -.12).lerp(here - pointing * body.suit.KNUCKLE, u))
+	body.suit.point = {i = near, at = here, dir = pointing} if u > .5 else {}
+	player.baby.holding = {i = arm, at = at, axis = dir, curl = _curl} if u > .5 else {}
+	_finger.global_position = at
+
+## 手抽回来
+func _let_go() -> void:
+	if is_instance_valid(player) and player.baby: player.baby.holding = {}
+	for q in _list: if is_instance_valid(q.actor): q.actor.suit.point = {}
 
 func aim() -> Node3D: return _finger if stage == "产房" and nurse.who == null and _list and _wait + float(gripped) > 1.5 else null
 func _last_name() -> String: return nurse.NAMES[_list[-1].who]
@@ -177,14 +232,17 @@ func _in_ward(dt: float) -> void:
 
 func _take() -> void:
 	gripped = false
+	_let_go()
 	var p = _list[-1]
 	mate = _list[0] if _list.size() > 1 else null
+	_back = to_home(ward(BESIDE[_list.size() - 1]))
 	_list = []
 	_crumbs.clear()
 	stage = "回家"
 	_strayed = false
 	_idle = 9.0
 	nurse._start(p, "", [["抱"], ["话", "%s：来，咱们回家喽" % nurse.NAMES[p.who]]] + _homeward())
+	nurse.t = .39   # 本来就俯着身子，接着往下抱，不先直起腰
 	life.hud._help(12)
 
 func _homeward() -> Array:
@@ -201,6 +259,9 @@ func tick(dt: float) -> void:
 	if stage == "产房": return _in_ward(dt)
 	_out += dt
 	if stage == "回家" and nurse.held: _bottle()
+	if _back.is_finite() and nurse.held:   # 抱起来，顺势从床跟前退开半步
+		nurse.who.at = nurse.who.at.move_toward(_back, dt * .75)
+		if nurse.who.at.is_equal_approx(_back) or nurse.steps[0][0] != "抱": _back = Vector3.INF
 	if mate: _tag_along(mate, dt)
 	if _driver and not is_instance_valid(car.ride):   # 停好车了，从街上走回来
 		var q = _driver
@@ -266,6 +327,8 @@ func _rescue() -> void:
 
 func stop() -> void:
 	if stage == "" and not is_instance_valid(car.ride): return
+	_let_go()
+	_back = Vector3.INF
 	var all := _list.duplicate()
 	for q in [mate, _driver]: if q: all.append(q)
 	stage = ""
@@ -300,17 +363,118 @@ func unload() -> void:
 			p.actor.reparent(home, false)
 			p.actor.position = p.at
 
-## 从你身后跟上来的那位：踩着前头那人的脚印走
+## 跟你们一块儿走的那位：并着肩走在旁边，不时侧过头看看你；门窄、路窄的地方才让到后头跟着
 func _tag_along(q, dt: float) -> void:
-	if nurse.who == null or q.actor.get_parent() != home: return
-	var lead: Vector3 = nurse.who.at
-	if _crumbs.is_empty() or _crumbs[-1].distance_to(lead) > .4: _crumbs.append(lead)
+	if nurse.who == null or q.actor.get_parent() != home or dt <= 0: return
+	var p = nurse.who
+	var lead: Vector3 = p.at
+	var pace := (lead - _lead_at).slide(Vector3.UP) / dt if _lead_at.is_finite() else Vector3.ZERO
+	_lead_at = lead
+	if pace.length() > 6: pace = Vector3.ZERO   # 往前挪了一截，不是走的
+	_lead_pace = _lead_pace.lerp(pace, 1 - exp(-dt * 6))
+	if _crumbs.is_empty() or _crumbs[-1].distance_to(lead) > .3: _crumbs.append(lead)
 	if q.at.distance_to(lead) > 25: q.at = _crumbs[0]
-	if _crumbs.size() > 4 and q.at.distance_to(lead) > 1.3:
-		if house._walk(q, _crumbs[0], dt * (1.6 if _crumbs.size() > 8 else 1.3)): _crumbs.pop_front()
-	else:
-		house._turn(q, lead, dt)
+	var moving := _lead_pace.length() > .3
+	if moving: _heading = lerp_angle(_heading, atan2(-_lead_pace.x, -_lead_pace.z), 1 - exp(-dt * 3))
+	_side_check -= dt
+	if _side_check <= 0:
+		_side_check = .2
+		_pick_side(q, lead)
+	# 旁边有地方就去旁边；没有就踩着前头的脚印，隔一步跟着
+	var to: Vector3 = lead + _abreast(_side)
+	if _side == 0:
+		var next := 0   # 从离得最近的那个脚印接着踩
+		for i in _crumbs.size(): if _crumbs[i].distance_to(q.at) < _crumbs[next].distance_to(q.at): next = i
+		_crumbs = _crumbs.slice(next)
+		while _crumbs.size() > 1 and _crumbs[0].distance_to(q.at) < .35: _crumbs.pop_front()
+		to = _crumbs[0] if q.at.distance_to(lead) > 1.15 else q.at
+	elif _crumbs.size() > 10: _crumbs.pop_front()
+	var gap: float = q.at.distance_to(lead)
+	if _side != 0 and gap < 1.6 or gap < 1.0:
+		_mate_path.clear()
+		_mate_seeking = false
+	elif _side == 0 and gap > 1.5 and _mate_path.is_empty():
+		if not _mate_seeking:
+			_mate_seeking = true
+			_mate_way.start(here(q), here(p))
+		if _mate_way.work(2.0):
+			_mate_seeking = false
+			_mate_path = _mate_way.path.duplicate()
+	while _mate_path.size() and _gap(here(q), _mate_path[0]) < .25: _mate_path.remove_at(0)
+	if _mate_path.size(): to = to_home(_mate_path[0])
+	var go: Vector3 = (to - q.at).slide(Vector3.UP)
+	var fast: float = maxf(house.PACE * 1.5, _lead_pace.length() * (1.55 if gap < 2.0 else 1.9))
+	var want: Vector3 = go * 2.2 + (_lead_pace if _side != 0 else Vector3.ZERO)
+	if _mate_path.size(): want = go.normalized() * fast
+	elif not moving and go.length() < .3: want = Vector3.ZERO
+	want = want.limit_length(fast)
+	# 换边、赶上来时别从抱着你的人身上穿过去
+	var apart: Vector3 = (q.at - lead).slide(Vector3.UP)
+	if apart.length() < .62 and apart.length() > .01:
+		var away := apart.normalized()
+		want += away * maxf(0, _lead_pace.dot(away) - want.dot(away) + (.62 - apart.length()) * 4.0)
+	_mate_pace = _mate_pace.lerp(want, 1 - exp(-dt * 7))
+	var speed := _mate_pace.length()
+	if speed < .12:
+		house._turn(q, lead, dt * .5)
+		_keep_down(q, dt)
 		house._idle(q)
+	else:
+		q.at = _sidestep(q.at, _mate_pace * dt, lead)
+		_keep_down(q, dt)
+		var way := atan2(-_mate_pace.x, -_mate_pace.z)
+		q.yaw = rotate_toward(q.yaw, way, dt * 5.0)
+		q.phase += dt * 7.4 * clampf(speed, .6, 2.2)
+		q.actor.position = q.at
+		q.actor.pose(q.yaw, 0, q.phase, false, false, false, false, false, Vector3(0, 0, -speed))
+	var you: Vector3 = q.actor.to_local(player.eye())
+	var glance := smoothstep(.1, .6, sin(_out * .8)) if speed >= .12 else 1.0
+	if you.z < .5: q.actor.head.rotation.y = clampf(atan2(-you.x, -you.z), -1.0, 1.0) * glance
+
+## 迈一步：前头是墙就顺着墙边绕，绕不开就等一等；也不往抱着你的人身上叠
+func _sidestep(at: Vector3, step: Vector3, lead: Vector3) -> Vector3:
+	var fits := func(q: Vector3) -> bool:
+		var there := city.to_local(home.to_global(q))
+		return way.fits(Vector3(there.x, 0, there.z))
+	var free: bool = fits.call(at)
+	var to := at
+	for turn: float in [0.0, .5, -.5, 1.1, -1.1, 1.5, -1.5]:
+		var q := at + step.rotated(Vector3.UP, turn) * cos(turn * .8)
+		if free and not fits.call(q): continue
+		to = q
+		break
+	var apart := (to - lead).slide(Vector3.UP)
+	if apart.length() < .45:
+		var out := (apart.normalized() if apart.length() > .01 else Basis(Vector3.UP, _heading) * Vector3.BACK) * minf(.45 - apart.length(), step.length() + .02)
+		if fits.call(to + out): to += out
+	if to == at and _side != 0:   # 卡住了：先让到后头去
+		_side = 0
+		_side_check = .8
+	return to
+
+## 并肩的位置：错开大半步，比抱着你的人稍稍靠前一点，你扭头就看得见
+func _abreast(side: int) -> Vector3: return Basis(Vector3.UP, _heading) * Vector3(side * .85, 0, -.2)
+
+func _pick_side(q, lead: Vector3) -> void:
+	var clear := func(side: int) -> bool:
+		for ahead: float in [0.0, .7]:
+			var at := city.to_local(home.to_global(lead + _abreast(side) + Basis(Vector3.UP, _heading) * Vector3(0, 0, -ahead)))
+			at.y = 0
+			if not way.fits(at) or _road(_flat(at)) and not _road(_flat(city.to_local(home.to_global(lead)))): return false
+		# 从这会儿站的地方过去，中间不能隔着墙
+		var from := city.to_local(home.to_global(q.at))
+		var there := city.to_local(home.to_global(lead + _abreast(side)))
+		for k: float in [.35, .7]:
+			var at := from.lerp(there, k)
+			at.y = 0
+			if not way.fits(at): return false
+		return true
+	var near := 1 if (Basis(Vector3.UP, -_heading) * (q.at - lead)).x >= 0 else -1
+	for side: int in ([_side, -_side] if _side != 0 else [near, -near]):
+		if clear.call(side):
+			_side = side
+			return
+	_side = 0
 
 # ───────── 大人的每一步 ─────────
 func step(p, what: Array, dt: float) -> void:

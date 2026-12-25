@@ -616,7 +616,7 @@ func _clinic(i: int) -> void:
 	if not i in [0,6]: Art.stool(s,x-.2,-6.2,tint)
 	var label: String = ["办理出院","儿科就诊 ¥12","内科就诊 ¥12","综合体检 ¥80","骨科就诊 ¥12","急诊就诊 ¥12","确认手术 ¥30","术后观察"][i]
 	_station(x+.62,-7.12,label,title,tint)
-	if i==0: Art.bed(s,x,-5,Color("f1bdb6"),false)
+	if i==0: Art.bed(s,x,-5,Color("f1bdb6"),false,true)
 	if i==6: Art.bed(s,x,-4.2,GREEN)
 	Art.room(s,i,x,tint)
 	Art.dress(s,i,x,tint)

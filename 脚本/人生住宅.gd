@@ -474,7 +474,13 @@ func _master(r: Vector2) -> void:
 		nooks.append_array([Vector3(x + .35, 0, 1.1), Vector3(x + .08, 0, 1.85)])
 	for u in [-.45, .45]:
 		var cover := Shaper.quick()
-		cover.ell(Vector3(x + u, .54, 1.78), Vector3(.45, .3, .8), 24, 12, Shaper.QUILT, plan.color)
+		# 顺着身子的起伏盖到胸口：胸、腿、脚尖高一点，两边落到床上
+		var line := Curve.new()
+		line.max_value = 2.0
+		for q in [[0.0, .77], [.03, .81], [.2, .81], [.45, .77], [.72, .72], [.87, .74], [.95, .68], [1.0, .545]]: line.add_point(Vector2(q[0], q[1]))
+		Fine.sheet(cover, Fine.steps(-1.0, 1.0, 20), [0.0, .01, .03] + Fine.steps(.08, 1.0, 22), func(s: float, v: float) -> Vector3:
+			var top := line.sample_baked(v)
+			return Vector3(x + u + s * .435, .545 + (top - .545) * (1.0 - pow(absf(s), 3.4)) + .004 * sin(s * 7.0 + v * 16.0) * (1.0 - absf(s)), lerpf(1.14, 2.5, v)), Vector3(x + u, 4, 1.7), false, Shaper.QUILT, plan.color)
 		covers.append(cover.build("盖着的被子"))
 		covers[-1].visibility_range_end = 40
 		covers[-1].hide()
