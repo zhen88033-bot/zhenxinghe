@@ -32,6 +32,7 @@ var info: Dictionary    # describe() 给的，拿来比对是不是同一户
 var plan: Dictionary    # 再加上量出来的尺寸
 var entry := Marker3D.new()
 var bed := Marker3D.new()
+var bed_half := .93            # 床半边多宽，单人床窄
 var crib := Marker3D.new()     # 躺在摇篮里时头在这儿
 var rug := Marker3D.new()      # 客厅地毯
 var desk := Marker3D.new()     # 写作业的书桌摆这儿
@@ -505,6 +506,7 @@ func _master(r: Vector2) -> void:
 func _kid_room(r: Vector2) -> void:
 	var x := r.x + .55
 	bed.position = Vector3(x, .46, .42)   # 有自己的屋就睡自己的床
+	bed_half = .5
 	art.col(x - .5, .27, .3, x + .5, .36, 2.3)
 	decor.big("儿童床", Fine.cot.bind(x, wood.lightened(.2), fabric.lightened(.2)))
 	nooks.append(Vector3(x + .05, 0, 1.2))

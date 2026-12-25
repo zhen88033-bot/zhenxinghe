@@ -484,6 +484,15 @@ func run() -> void:
 	life._restored()
 	await frames(5)
 	check(life.stage() == "幼儿园", "4 岁上幼儿园")
+	var rise: Node3D = life.kinder.home
+	var plain: Color = p._avatar.coat
+	var bedside = rise.get_parent()
+	check(rise.covers.all(func(c): return absf(c.position.x - bedside.bed.position.x) + .225 <= bedside.bed_half and c.position.y - .045 - bedside.bed.position.y < .12), "外套平放在床上，没悬在床外")
+	for i in 2:
+		rise.clothes[i].use()
+		check(p._avatar.coat == Color(rise.PALETTE[i+2]) and not rise.covers[i].visible and rise.covers[1-i].visible, "起床穿上" + ["绿","蓝"][i] + "色外套")
+	life._apply_age()
+	check(p._avatar.coat == Color(rise.PALETTE[3]), "日子往前过，外套还穿着")
 	await go_school()
 	var kg: Node3D = life.kinder
 	check(kg.enabled, "幼儿园挂出来了")
@@ -656,6 +665,7 @@ func run() -> void:
 	life._restored()
 	await frames(12)
 	check(life.stage() == "小学", "7 岁上小学")
+	check(p._avatar.coat == plain, "上小学换回自己的外套")
 	var routine = life.schoolday
 	var daily: Dictionary = routine.today()
 	check("铃响" in daily.done, "在家听见上学闹钟")

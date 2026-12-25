@@ -128,7 +128,13 @@ func _ready() -> void:
 ## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
 var _appearance := []
 var _mine := [{},0.0,""]
-var _plain_coat := coat   # 不穿校服时袖子的颜色
+var _plain_coat := coat   # 不穿校服时外套的颜色
+var _put_coat := Color.TRANSPARENT   # 在家挑的外套，换了学段或换了一世就脱下
+
+## 换件外套，底模和第一人称的袖子一起换
+func wear_coat(color: Color) -> void:
+	_put_coat = color
+	player_look(_mine[0],_mine[1],_mine[2])
 var duty := ""   ## 上班时换上哪行的行头，空的就穿自己的
 
 func uniform(job: String) -> void:
@@ -140,11 +146,12 @@ static func school_of(stage: String) -> String:
 	return {"初中":"初中","初三复读":"初中","高中":"高中","高三复读":"高中","中专":"高中"}.get(stage,"")
 
 func player_look(story: Dictionary, age: float, stage := "") -> void:
+	if stage != _mine[2] or story.is_empty(): _put_coat = Color.TRANSPARENT
 	_mine = [story,age,stage]
 	var at_school := school_of(stage) if duty == "" else ""
 	var grown_up := duty != "" or age >= 18 and not story.is_empty() and at_school == ""
 	var woman: bool = story.get("sex","男") == "女"
-	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school]
+	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school,_put_coat]
 	if key == _appearance: return
 	_appearance = key
 	suit.free()
@@ -155,7 +162,7 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 	look = {}
 	male = not woman
 	school = at_school
-	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _plain_coat
+	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _put_coat if _put_coat.a > 0 else _plain_coat
 	if sleeve != coat:
 		coat = sleeve
 		for part in arms+sleeves+hands: part.mesh = null   # 第一人称的袖子下次露面时照新颜色做

@@ -30,10 +30,11 @@ func setup(g) -> void:
 	life = g.life
 	var house = get_parent()
 	var bed: Vector3 = house.bed.position
-	item(self,bed+Vector3(0,.14,1.3),Vector3(1.74,.35,1.4),"钻进被窝 · 赖床或睡觉",sleep)
-	var p := bed+Vector3(.64,.22,.54)
+	# 两件外套沿床边一前一后平放在被子上，床尾那半截点了是钻被窝
+	item(self,bed+Vector3(0,.1,1.7),Vector3(house.bed_half*2-.12,.22,.76),"钻进被窝 · 赖床或睡觉",sleep)
+	var p := bed+Vector3(house.bed_half-.3,.145,.67)
 	for i in 2:
-		var at := p+Vector3(-.54*i,0,0)
+		var at := p+Vector3(0,0,.42*i)
 		covers.append(box(self,at,Vector3(.45,.09,.34),PALETTE[i+2]))
 		clothes.append(item(self,at,Vector3(.48,.2,.4),"穿上"+["绿色","蓝色"][i]+"外套",dress.bind(i)))
 	var door: Vector3 = house.entry.position
@@ -88,20 +89,12 @@ func setup(g) -> void:
 	_process(0)
 
 func dress(i: int) -> void:
-	var a = life.player._avatar
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(PALETTE[i+2])
-	for sleeve in a.sleeves+a.arms+[a.body.get_child(2)]: sleeve.material_override = mat
+	life.player._avatar.wear_coat(Color(PALETTE[i+2]))
 	clothes[i].collision_layer = 0
 	clothes[1-i].collision_layer = 2
 	covers[i].hide()
 	covers[1-i].show()
 	say("穿好了，去门边收拾书包吧。")
-
-func _exit_tree() -> void:
-	if is_instance_valid(life) and is_instance_valid(life.player) and is_instance_valid(life.player._avatar):
-		var a = life.player._avatar
-		for part in a.sleeves+a.arms+[a.body.get_child(2)]: part.material_override = null
 
 func wash() -> void:
 	life.player.life.change(4,45)
