@@ -20,7 +20,7 @@ var travel: Travel
 var expanded := false
 var stops := {}
 var places := {}
-var _minor := {}   # 全市的幼儿园太多，最后写，不抢站名、医院的地方
+var _minor := {}   # 全市的幼儿园、实验小学太多，最后写，不抢站名、医院的地方
 var shortcuts := {}
 var target := Vector2.INF
 var destination := ""
@@ -78,8 +78,13 @@ func setup(world: Travel) -> void:
 	places = shortcuts.duplicate()
 	var primary: Node3D = travel.city.get_node("星河小学")
 	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
+	for i in travel.city.schools.sites.size():
+		places[travel.city.schools.sites[i].name] = _city+travel.city.schools.door(i)
+		_minor[travel.city.schools.sites[i].name] = true
 	var garden: Node3D = travel.city.get_node("星河幼儿园")
 	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
+	for p: Dictionary in travel.city.juniors.campuses(travel.city.places):   # 各片补的初中，指到校门外几步
+		places[p.n] = _city+Vector2(p.gx,p.gz)+Vector2(sin(p.gyaw),cos(p.gyaw))*6
 	for q in preload("res://脚本/幼儿园选址.gd").LIST:
 		places[q[0]] = _city+Vector2(q[1],q[2])
 		_minor[q[0]] = true

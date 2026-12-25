@@ -104,7 +104,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 			continue
 		var path: PackedVector3Array
 		match index:
-			0: path = [Vector3(x,.095,15),Vector3(x,.095,-51),Vector3(1.46,.095,-54.44),Vector3(1.46,1.51,-57),Vector3(1.46,1.51,-72.6)]
+			0: path = [Vector3(x,.095,15),Vector3(x,.095,-30),Vector3(3.55+x*.3,.095,-35.5),Vector3(3.55+x*.3,.095,-45),Vector3(x,.095,-51),Vector3(1.46,.095,-54.44),Vector3(1.46,1.51,-57),Vector3(1.46,1.51,-72.6)]
 			1: path = [Vector3(218+x,.095,-14),Vector3(218+x,.095,64),Vector3(218+x,3.695,72),Vector3(218+x,3.695,78.6)]
 			3: path = [Vector3(-57,.06,3+x),Vector3(-57,.06,-6+x),Vector3(-31.5,.06,-6+x),Vector3(-31.5,.095,-13.6)]
 		var high := index==1

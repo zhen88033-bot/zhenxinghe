@@ -190,7 +190,7 @@ func _build(p: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = p.n if p.n else p.k
 	add_child(root)
-	if p.has("quiet"): return root  # 早就盖好的，别处有模型
+	if p.has("quiet") or p.has("campus"): return root  # 早就盖好的，别处有模型
 	if p.has("garden"):
 		root.add_child(preload("res://脚本/幼儿园.gd").make(city,p))
 		return root
