@@ -12,7 +12,7 @@ const Shops := preload("res://脚本/店铺经营.gd")
 const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
-	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}}
+	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}}
 var held := {} # 尚未付款的实物，读档时退回货架
 var data := INITIAL.duplicate(true)
 
@@ -28,6 +28,7 @@ static func valid(d: Variant) -> bool:
 	if not Shops.valid(d.get("shops",{})): return false
 	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
 	if not preload("res://脚本/派出所.gd").valid(d.get("station",{})): return false
+	if not preload("res://脚本/消防训练.gd").valid(d.get("firehouse",{})): return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
 	for key in neighbors:

@@ -121,7 +121,7 @@ func run() -> void:
 	p.life.data.cash = 100
 	await put(Vector3(11.2,TOP+0.1,8))
 	var parts := OS.get_cmdline_user_args()
-	for part in ["走动","油盆","出警","走开","存档","年纪"]:
+	for part in ["走动","油盆","训练","出警","队友","救人","救猫","走开","存档","年纪"]:
 		if parts.is_empty() or part in parts:
 			print("── ",part)
 			await call(part)
@@ -130,6 +130,7 @@ func run() -> void:
 
 func 走动() -> void:
 	check(ui.atlas.places.has(Station.NAME),"地图上有")
+	check(st.has_node(Station.NAME) and st.get_node(Station.NAME).is_in_group("地名"),"走进来弹的是站名")
 	check(await walk(Vector2(11.2,-1.5)),"从马路走进值班室")
 	check(await walk(Vector2(8.7,-5.6)) and await walk(Vector2(8.7,-8.0)),"走到器材间")
 	check(await walk(Vector2(11.0,-7.8)) and await walk(Vector2(12.85,-7.8)),"到楼梯口")
@@ -172,6 +173,187 @@ func 油盆() -> void:
 	p.touch_keys.clear()
 	await put(Vector3(4,TOP+0.1,-16.8))
 	check(await use("放回去") and st.gun.kind=="","灭火器放回架子")
+
+func 训练() -> void:
+	p.life.data.firehouse = {}
+	await put(Vector3(-15,TOP+0.1,-27.6))
+	check(await walk(Vector2(-15,-28.4)) and await use("爬训练塔") and st.climb.on,"对准直梯开始爬")
+	await frames(60)
+	check(at().y<TOP+0.5,"不按键就停在原处 %.2f"%at().y)
+	p.touch_keys[KEY_W] = 1.0
+	await until(func(): return not st.climb.on,14)
+	p.touch_keys.clear()
+	await frames(20)
+	check(at().y>TOP+11.9 and p.is_on_floor(),"爬上塔顶站住了 %s"%at())
+	await walk(Vector2(-15,-32))
+	check(await use("敲钟") and p.life.data.firehouse.get("tower",0.0)>5,"敲钟记下成绩 %s"%p.life.data.firehouse)
+	check(st.course._board.text.contains("登塔敲钟　%.1f 秒"%p.life.data.firehouse.get("tower",0.0)),"写到白板上")
+	check(not await walk(Vector2(-19,-32),3),"护栏拦得住")
+	await put(Vector3(-15,TOP+12.1,-31))
+	check(await walk(Vector2(-13.0,-32)) and await use("抱住绳子") and p.held,"抱住滑绳")
+	check(await until(func(): return not p.held,8) and at().y<TOP+0.2,"滑到地面 %s"%at())
+	await put(Vector3(-15,TOP+0.1,-28.4))
+	await use("爬训练塔")
+	p.touch_keys[KEY_W] = 1.0
+	await frames(120)
+	p.touch_keys = {KEY_E:1.0}
+	await frames(3)
+	p.touch_keys.clear()
+	check(not st.climb.on and not p.held and at().y>TOP+2,"爬到半道能松手")
+	await frames(90)
+	check(st.course.climbing<0,"掉下来不算数")
+	await put(Vector3(-21.4,TOP+0.1,14.6))
+	check(await use("折返跑") and st.course.running>=0,"起跑")
+	p.touch_keys[KEY_SHIFT] = 1.0
+	for z: float in [-35.4,15.0]:
+		for i in 60*20:
+			var d := Vector2(-22.5,z)-Vector2(at().x,at().z)
+			if d.length()<0.4 or st.course.running<0: break
+			p.look_to(st.global_rotation.y+atan2(-d.x,-d.y),0)
+			p.touch_keys[KEY_W] = 1.0
+			await physics_frame
+	p.touch_keys.clear()
+	check(p.life.data.firehouse.get("run",0.0)>10,"摸了红杆跑回来，成绩 %s"%p.life.data.firehouse)
+	await frames(30)
+	await use("折返跑")
+	await put(Vector3(-10,TOP+0.1,10))
+	check(st.course.running<0,"走开就不算这趟")
+	check(preload("res://脚本/生存.gd").valid(p.life.data),"带成绩的存档过得了检查")
+
+## 把车停到离 at（站里坐标）back 这么远的地方，人下车站在旁边
+func arrive(spot: Vector3, back: Vector3) -> void:
+	st.truck.park(st.truck.initial_transform)
+	st.mate.home()
+	await put(Vector3(-4.9,TOP+0.1,-4.3))
+	st.truck.mount(p,false)
+	await frames(5)
+	check(st.mate.where=="车上" and not st._crew[1][0].visible,"驾驶员坐上副驾，站里那个不在了")
+	st.truck.park(Transform3D(Basis(Vector3.UP,0.4),spot+back))
+	await frames(5)
+	st.truck.release()
+	await frames(5)
+
+func 队友() -> void:
+	if not st.duty: st._change()
+	st.next = 0
+	st.alarm(3)
+	var f = st.fire
+	await arrive(f.position,Vector3(10,0.05,5))
+	check(st.mate.where=="走位","到了火场自己下车 %s"%st.mate.where)
+	check(await until(func(): return st.mate.spraying(),30),"走到跟前端起第二支水枪")
+	check(st.mate.position.distance_to(f.position)<8,"离火 %.1f 米"%st.mate.position.distance_to(f.position))
+	var from: float = f.left()
+	await frames(60*12)
+	check(not f.out,"光靠他扑不灭，%.2f 变 %.2f"%[from,f.left()])
+	check(f.left()<0.95,"可他压得住火")
+	p.global_position = f.to_global(Vector3(3,0.1,4))
+	st._hose(st.truck)
+	check(await fight(f,50,[Vector3(3,0.1,4.5),Vector3(-3,0.1,-4)]),"和他一块扑灭")
+	await frames(30)
+	check(st.mate.gun.kind=="" and st.mate.where=="等着","火灭了他收枪往回走")
+	st.gun.drop()
+	st.truck.mount(p,false)
+	await frames(5)
+	check(st.mate.where=="车上","你上车他也上车")
+	st.truck.park(st.truck.initial_transform)
+	await frames(5)
+	st.truck.release()
+	await frames(5)
+	check(st.mate.where=="站里" and st._crew[1][0].visible,"回站归位")
+
+func 救人() -> void:
+	if not st.duty: st._change()
+	st.next = 0
+	for i in [0,2]:
+		st.alarm(i)
+		var f = st.fire
+		var v = st.rescue.victim
+		check(v!=null,"%s边上有人"%st.label)
+		p.global_position = st.to_global(v.position+(v.position-f.position).normalized()*1.6+Vector3.UP*0.2)
+		await frames(20)
+		var cash: int = p.life.data.cash
+		check(await use("扶起来") and st.rescue.follow,"扶起来")
+		var way: Vector3 = (v.position-f.position).normalized()
+		var from: Vector3 = v.position
+		for k in 60*16:
+			if st.rescue.safe: break
+			p.look_to(st.global_rotation.y+atan2(-way.x,-way.z),0)
+			# 跟得上就走，落下了就等等
+			p.touch_keys[KEY_W] = 1.0 if v.position.distance_to(at())<2.6 else 0.0
+			await physics_frame
+		p.touch_keys.clear()
+		check(st.rescue.safe and v.position.distance_to(from)>4,"跟着你走到安全的地方 %.1f 米"%v.position.distance_to(f.position))
+		check(p.life.data.cash==cash+30,"领到救人补助")
+	st.alarm(0)
+	var v = st.rescue.victim
+	p.global_position = st.to_global(v.position+Vector3(1.4,0.2,0))
+	await frames(20)
+	await use("扶起来")
+	p.global_position = st.to_global(v.position+Vector3(9,0.2,0))
+	await frames(5)
+	check(not st.rescue.follow and not st.rescue.safe,"自己跑远了他就又蹲下")
+	st._clear_fire()
+	check(st.rescue.victim==null,"警情撤了人也不留")
+
+func 救猫() -> void:
+	if not st.duty: st._change()
+	st.next = 0
+	var R = st.rescue
+	for i in R.TREES.size():
+		st.alarm(Station.SITES.size()+i)
+		var tree: Vector3 = R._tree
+		check(ui.atlas.target.is_finite(),"%s：地图指路"%st.label)
+		await arrive(tree,Vector3(13,0.05,3))
+		if i==0: check(await until(func(): return st.mate.where in ["走位","干活"],3),"队友下车帮忙")
+		p.global_position = st.truck.to_global(Vector3(-5.6,0.1,1.0))
+		await frames(8)
+		check(await use("取下拉梯") and R.ladder=="扛着","从车尾取下梯子")
+		p.look_to(p._yaw+PI,0)
+		await frames(8)
+		check(p.full.contains("扛着梯子"),"手里扛着")
+		p.global_position = st.to_global(tree+Vector3(1.2,0.2,2.0))
+		await frames(8)
+		p.touch_keys[KEY_E] = 1.0
+		await frames(4)
+		p.touch_keys.clear()
+		check(R.leaning(),"靠到树上")
+		var near := INF
+		for t: Node3D in travel.city.get_node("星华广场实景").find_children("树*","MeshInstance3D",true,false): near = minf(near,st.to_local(t.global_position).distance_to(tree))
+		check(near<0.05,"那儿真有棵树")
+		await frames(20)
+		p.global_position = st.to_global(R.foot()+R._dir*0.9+Vector3.UP*0.2)
+		await frames(20)
+		check(await use("爬梯子") and st.climb.on,"爬梯子")
+		p.touch_keys[KEY_W] = 1.0
+		await frames(110)
+		p.touch_keys = {KEY_E:1.0}
+		await frames(4)
+		p.touch_keys.clear()
+		check(R.arms and st.climb.on,"在梯子上把猫抱住，高 %.2f"%st.climb.h)
+		p.touch_keys[KEY_S] = 1.0
+		await until(func(): return not st.climb.on,4)
+		p.touch_keys.clear()
+		await frames(10)
+		check(at().distance_to(tree)<2.5 and at().y<tree.y+0.4,"下到地面")
+		check(p.full.contains("小猫"),"怀里抱着：%s"%p.full)
+		var cash: int = p.life.data.cash
+		await walk(Vector2(R.owner_.position.x,R.owner_.position.z),8,1.8)
+		await frames(3)
+		p.touch_keys[KEY_E] = 1.0
+		await frames(4)
+		p.touch_keys.clear()
+		check(not R.arms and R.scene()==null and p.life.data.cash>cash and p.full=="","还给主人，领到补助 ¥%d"%(p.life.data.cash-cash))
+		check(not ui.atlas.target.is_finite() and st.next>0,"导航收了，等下一趟")
+	st.truck.mount(p,false)
+	await frames(5)
+	check(R.ladder=="车上" and st.truck.has_node("车架/梯子"),"上车时梯子自己收好")
+	st.truck.release()
+	st.alarm(Station.SITES.size())
+	await put(Vector3(5,TOP+0.1,6))
+	R.since = R.QUIT-0.1
+	await frames(20)
+	check(R.cat==null and R.owner_==null,"没去救，猫自己下来了")
+	st.truck.park(st.truck.initial_transform)
 
 func 出警() -> void:
 	await put(Vector3(8.2,TOP+0.1,-12.8))

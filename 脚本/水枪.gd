@@ -8,6 +8,8 @@ const PIECES := 44        # 水带画成多少截
 const POWDER := 14.0      # 一瓶干粉能喷几秒
 
 var station: Node3D
+var mate: Node3D          # 队友端着的，空的就是玩家手里的，见 消防队友.gd
+var power := 1.0          # 浇得有多狠，队友那支只帮着压火
 var kind := ""            # "" 空着手，"水带"，"灭火器"
 var port := Callable()    # 水带从哪儿接出来，世界坐标
 var truck: Node3D         # 接在车上就用车里的水，接在消火栓上水用不完
@@ -119,13 +121,13 @@ func take(what: String, from := Callable(), car: Node3D = null) -> void:
 	port = from
 	truck = car
 	powder = POWDER
-	_ready_to = false
+	_ready_to = mate!=null   # 队友不用按键
 	for t in _nozzle: _nozzle[t].visible = t==what
 	_hose.multimesh.visible_instance_count = 0
 
 func drop() -> void:
 	var p: Player = station.player
-	if kind!="" and p: p.full = ""
+	if kind!="" and p and not mate: p.full = ""
 	take("")
 	_stop()
 
@@ -134,7 +136,10 @@ func _stop() -> void:
 	_mist.emitting = false
 	if _noise.playing: _noise.stop()
 
+func flying() -> bool: return not _t.is_empty()
+
 func pressing() -> bool:
+	if mate: return mate.spraying()
 	var p: Player = station.player
 	if p._key(KEY_E)>0: return true
 	return p.preferences.get("mouse_use",true) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -143,6 +148,7 @@ func _speed() -> float: return 21.0 if kind=="水带" else 10.0
 
 ## 枪口在哪、朝哪（世界坐标）。第三人称时枪在人手里，朝准星看着的地方喷
 func muzzle() -> Transform3D:
+	if mate: return mate.muzzle()
 	var p: Player = station.player
 	var b := p.cam.global_basis
 	if not p.third_person or p._boom<0.65:
@@ -164,7 +170,7 @@ func tick(dt: float, may: bool) -> void:
 		spraying = may and press and _ready_to and (full if kind=="水带" else powder>0)
 		if spraying:
 			if kind=="灭火器": powder = maxf(0,powder-dt)
-			elif truck: truck.water = maxf(0,truck.water-dt*0.9)
+			elif truck: truck.water = maxf(0,truck.water-dt*(0.2 if mate else 0.9))
 			var m := muzzle()
 			var tip := m*Vector3(0,0,-0.46)
 			_due += dt*(58.0 if kind=="水带" else 40.0)
@@ -205,7 +211,7 @@ func _fly(dt: float) -> void:
 		var t := _t[i]+dt
 		var wa := home*a
 		var wb := home*b
-		if t>(1.0 if gas else 3.2) or station.wet(wa,wb,0.026 if gas else 0.02): continue
+		if t>(1.0 if gas else 3.2) or station.wet(wa,wb,(0.026 if gas else 0.02)*power): continue
 		query.from = wa
 		query.to = wb
 		var hit := space.intersect_ray(query)
@@ -234,7 +240,7 @@ func _lay() -> void:
 	var from := station.to_local(port.call())
 	var m := muzzle()
 	var to := station.to_local(m*Vector3(0,0,0.16))
-	var feet := station.to_local(station.player.global_position)
+	var feet := station.to_local((mate if mate else station.player).global_position)
 	var ground := feet.y+0.05
 	var flat := Vector2(to.x-from.x,to.z-from.z)
 	var far := flat.length()

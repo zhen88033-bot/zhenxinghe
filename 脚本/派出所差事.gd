@@ -47,6 +47,7 @@ var _drop := MeshInstance3D.new()
 var _drop_spot: StaticBody3D
 var _hand := MeshInstance3D.new()
 var _shown := ""
+var held := ""             # 出警、调解时手里临时拿的：挎包、水杯。不存档
 var _card := 0.0
 var _bike: MeshInstance3D
 var _bike_spot: StaticBody3D
@@ -198,6 +199,14 @@ func thing(kind: String) -> Mesh:
 			s.ell(Vector3(0,0.13,0),Vector3(0.19,0.15,0.13),16,10,Shaper.CLOTH,Color("2f6d8c"))
 			s.box(-0.12,0.02,0.09,0.12,0.15,0.15,Shaper.CLOTH,Color("3d85a8"))
 			s.path([Vector3(-0.06,0.26,0),Vector3(-0.03,0.33,0),Vector3(0.03,0.33,0),Vector3(0.06,0.26,0)],0.012,6,Shaper.CLOTH,Color("21475a"))
+		"挎包":
+			s.box(-0.16,0,-0.05,0.16,0.21,0.05,Shaper.CLOTH,Color("9c3f4a"))
+			s.box(-0.165,0.1,-0.056,0.165,0.215,0.056,Shaper.CLOTH,Color("b04c58"))
+			s.box(-0.02,0.085,0.055,0.02,0.125,0.062,Shaper.CHROME,Color("d8c07a"))
+			s.path([Vector3(-0.15,0.2,0),Vector3(-0.1,0.36,0),Vector3(0,0.42,0),Vector3(0.1,0.36,0),Vector3(0.15,0.2,0)],0.009,6,Shaper.CLOTH,Color("7c313b"))
+		"水杯":
+			s.lathe(Vector3.ZERO,[[0,0.004],[0.026,0],[0.036,0.095],[0.033,0.095],[0.031,0.078],[0,0.078]],16,Shaper.PLAIN,Color("f2f3f0"))
+			s.lathe(Vector3.ZERO,[[0.0312,0.079],[0,0.0795]],16,Shaper.GLOSS,Color("bcd6e2"))
 		"证件":
 			s.box(-0.043,0,-0.027,0.043,0.002,0.027,Shaper.GLOSS,Color("dbe7ee"))
 			s.box(0.014,0.002,-0.018,0.036,0.003,0.012,Shaper.PLAIN,Color("9fb4c4"))
@@ -224,16 +233,16 @@ func show_card() -> void: _card = 4.0
 # 手里的东西：第一人称在视线右下角，第三人称在右手里
 func _holding() -> void:
 	var p: Player = station.player
-	var kind: String = "证件" if _card>0 else station.book().get("carry","")
+	var kind: String = "证件" if _card>0 else held if held!="" else station.book().get("carry","")
 	_hand.visible = kind!="" and not p.riding and not p.flying and not p.locked and not p.held
 	if not _hand.visible: return
 	if _shown!=kind:
 		_shown = kind
 		_hand.mesh = thing(kind)
 	if p.third_person:
-		_hand.global_transform = Transform3D(Basis(Vector3.UP,p._yaw),p._avatar.hands[1].global_position+Vector3.DOWN*(0.36 if kind=="书包" else 0.08))
+		_hand.global_transform = Transform3D(Basis(Vector3.UP,p._yaw),p._avatar.hands[1].global_position+Vector3.DOWN*(0.36 if kind in ["书包","挎包"] else 0.08))
 	else:
-		var low := Vector3(0.36,-0.56,-0.95) if kind=="书包" else Vector3(0.17,-0.17,-0.42)
+		var low := Vector3(0.36,-0.56,-0.95) if kind in ["书包","挎包"] else Vector3(0.17,-0.17,-0.42)
 		_hand.global_transform = p.cam.global_transform*Transform3D(Basis.from_euler(Vector3(0.75,0.25,0)),low)
 
 # ───────── 街上的三样 ─────────
