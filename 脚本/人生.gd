@@ -52,6 +52,7 @@ var _sign_t := 0.0
 var _busy := false
 var schoolday := preload("res://脚本/人生小学.gd").new()
 var commute := preload("res://脚本/上学路.gd").new()  # 上学放学：步行、通学公交、爸妈开车
+var keep := preload("res://脚本/随身.gd").new()  # 小时候攥着不放的那样东西，搬家的纸箱
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
 var _height := 800.0
@@ -105,6 +106,8 @@ func setup(ui: CanvasLayer) -> void:
 	home_scenes.setup(self)
 	add_child(commute)
 	commute.setup(self)
+	add_child(keep)
+	keep.setup(self)
 	world.city.add_child(hospital)
 	hospital.setup(self)
 	player.life.restored.connect(_restored)
@@ -455,6 +458,7 @@ func pass_days(asleep := false) -> void:
 	var start := day.date
 	var stop := start + _gap()
 	if start < Story.birthday(s): stop = mini(stop, Story.birthday(s))   # 周岁那天停下来抓周
+	stop = keep.halt(s, start, stop)   # 收拾东西、搬家的日子也停
 	var d := start
 	s.last = start - 1
 	var events := []
@@ -480,11 +484,16 @@ func pass_days(asleep := false) -> void:
 	life.needs = [hp, 82.0, 80.0, 90.0, 85.0, clampf(75.0 - s.risks[5] * 0.3, 20, 90)]
 	if report.is_empty(): report.append("日子平平淡淡地过去了")
 	close()
+	var moving: String = keep.morning(start) if s.alive else ""
+	if moving:
+		_residence(true)
+		_apply_age()
+		_place_family()
 	if s.alive and household and is_instance_valid(household): household.nurse.hands.lay()   # 长大了，家里摆的东西跟着换
 	if s.alive and asleep:
 		await _go_home("%s　·　%s" % [Story.date_text(day.date), First.woke(years())])
 	elif s.alive:
-		await _go_home("%s　·　%s" % [Story.date_text(day.date), Story.grade(s, now()) if Story.grade(s, now()) else stage()])
+		await _go_home("%s　·　%s" % [Story.date_text(day.date), moving if moving else Story.grade(s, now()) if Story.grade(s, now()) else stage()])
 	_busy = false
 	_after(events, not asleep)
 	if s.alive and not asleep:

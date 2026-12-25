@@ -64,6 +64,8 @@ var steer := 0.0  ## 往左为正，弧度
 var _steer_input := 0.0
 var _reverse_wait := 0.0
 var lamp := false: set = set_lamp
+var muffle := 0.0    ## 坐在关着窗的车里，发动机声压低多少分贝
+var near_side := -1.0  ## 下车先看哪边，-1 左 1 右
 var _fall := 0.0
 var _touch := Vector3.ZERO  # 上一步蹭着的墙面朝外的方向，没蹭着是零
 var _pressed: Array[RID] = []  # 压进车身里的公交、街车
@@ -438,7 +440,7 @@ func _cast(a: Vector3, b: Vector3, mask := 1) -> Dictionary:
 # 车旁边站得下人的地方，先看左边
 func _spot() -> Vector3:
 	var half: Vector3 = _shape.shape.size * 0.5
-	var side := half.z + 0.45
+	var side := (half.z + 0.45) * -near_side
 	for q: Vector2 in [Vector2(0.35, -side), Vector2(0.35, side), Vector2(-0.6, -side), Vector2(-0.6, side), Vector2(half.x + 0.45, 0), Vector2(-half.x - 0.45, 0)]:
 		var p := _standing(global_transform * Vector3(q.x, 0, q.y))
 		if p != Vector3.INF: return p
@@ -460,7 +462,7 @@ func _standing(p: Vector3) -> Vector3:
 func _hum(gas: float) -> void:
 	var k := absf(speed) / max_speed
 	_sound.pitch_scale = lerpf(_sound.pitch_scale, 0.8 + k * 1.1 + absf(gas) * 0.12, 0.12)
-	_sound.volume_db = lerpf(-13.0, -6.0, k)
+	_sound.volume_db = lerpf(-13.0, -6.0, k) + muffle
 
 func set_lamp(v: bool) -> void:
 	lamp = v
