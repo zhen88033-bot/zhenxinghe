@@ -19,6 +19,13 @@ const TINTS: Array[Color] = [Color("c47180"),Color("d79545"),GREEN,BLUE,Color("4
 const INSIDE := AABB(Vector3(-23.95,.0,-9.95),Vector3(47.9,7.7,19.9))
 const LAYER := 1<<13   ## 院内单独一层：窗都是磨砂的，太阳月亮不照这一层，免得穿墙漏进来
 const NEAR := 62.0   ## 多近才摆出院内的东西，米
+const Floor := preload("res://脚本/医院楼层.gd")
+const Core := preload("res://脚本/医院楼芯.gd")
+const Plan := preload("res://脚本/医院分科.gd")
+const HIGH := 9            ## 几层：裙楼两层，塔楼七层
+const PITCH := 3.43        ## 塔楼一层多高
+const GATE := -23.9        ## 楼梯电梯朝大厅的那面墙在哪儿（x），往西是新接出来的交通楼
+const DECKS := [AABB(Vector3(-24,-.1,-10),Vector3(48,8,20)),AABB(Vector3(-20,7.9,-10),Vector3(40,24,16)),AABB(Vector3(-30,-.1,-3.7),Vector3(10.2,32.6,10.1))]
 var s := Shaper.quick()
 var light := preload("res://脚本/室内光.gd").new()
 var hall := Node3D.new()       ## 院内：离得远整个藏起来
@@ -40,6 +47,10 @@ var _bench_body: StaticBody3D
 var life: Control
 var motion := preload("res://脚本/医院动静.gd").new()   ## 门、扶梯、走动的人
 var _dark := Shaper.quick()    # 夜里才亮的窗
+var core := Core.new()         ## 楼梯和电梯，每层都到
+var floors := {}               ## 摆好的楼层：几层 -> 医院楼层.gd。二层挨着中庭，走近了就一直在
+var storey := 0                ## 人在几层，0 是在外头
+var _bands := {}               ## 第几排窗 -> {shut, open, glow}：没人那层是画的窗，有人那层是透亮的
 var birth := Marker3D.new()
 var entry := Marker3D.new()
 
@@ -64,10 +75,8 @@ func setup(controller: Control) -> void:
 	motion.setup(self)
 	_building()
 	add_child(s.build("门诊住院楼"))
-	motion.night = _dark.build("夜窗")
-	motion.night.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(motion.night)
-	_dark = null
+	_windows()
+	_core()
 	_yard()
 	_sheet = hall
 	s = Shaper.quick()
@@ -103,41 +112,13 @@ func _fit(title: String,to: Node3D) -> void:
 	to.add_child(mi)
 	_ground(s.solids,to)
 
-## 家具脚下压一块软影：照碰撞盒的底面画，一间屋子一张网格
-func _ground(solids: Array,to: Node3D) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any := false
-	for q in solids:
-		var half: Vector3 = q[1]/2
-		var at: Transform3D = q[0]
-		var base := at.origin.y-half.y
-		if absf(at.basis.y.y)<.99 or base>.13 and absf(base-Art.DECK)>.02 or half.y*2>2.4 or maxf(half.x,half.z)>3.2: continue
-		any = true
-		var y := .0865 if base<1 else Art.DECK+.004
-		var e := Vector2(half.x,half.z)+Vector2.ONE*.34
-		for k in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,-1),Vector2(1,1),Vector2(-1,1)]:
-			var p: Vector2 = k*e
-			st.set_uv(p)
-			st.set_uv2(Vector2(half.x,half.z))
-			st.set_normal(Vector3.UP)
-			var w := at.basis*Vector3(p.x,0,p.y)+at.origin
-			st.add_vertex(Vector3(w.x,y,w.z))
-	if not any: return
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://着色器/墨影.gdshader")
-	st.set_material(m)
-	var mi := MeshInstance3D.new()
-	mi.name = "脚下的影"
-	mi.mesh = st.commit()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	to.add_child(mi)
+func _ground(solids: Array,to: Node3D) -> void: Floor.soft(solids,to,[[-9.0,.13,.0865],[Art.DECK-.02,Art.DECK+.02,Art.DECK+.004]])
 
 ## 监护仪亮着的屏，每间心率不一样
 func _screen(room: Node3D,x: float,i: int) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(.45,.32)
-	q.material = _pulse
+	q.material = Floor.pulse
 	var mi := MeshInstance3D.new()
 	mi.name = "监护仪屏"
 	mi.mesh = q
@@ -146,12 +127,6 @@ func _screen(room: Node3D,x: float,i: int) -> void:
 	room.add_child(mi)
 	mi.set_instance_shader_parameter("beat",1.13+.07*(i*3%5))
 	mi.set_instance_shader_parameter("shift",i*1.7)
-
-static var _pulse := _pulse_material()
-static func _pulse_material() -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://着色器/监护仪.gdshader")
-	return m
 
 ## 院子：路、环岛、花园、树、灯、救护车
 func _yard() -> void:
@@ -224,12 +199,14 @@ func _building() -> void:
 	s.solid_box(-25,-.12,10.1,25,.08,15,Shaper.SLAB,Color("aaa396"))   # 门前的石材平台
 	s.wall_x(-24,24,-10,.24,0,3.8,[],Shaper.PAINT,FACE)
 	s.wall_x(-24,24,10,.24,0,3.8,openings(),Shaper.QUARTZ,TRIM)
-	for x: float in [-24.06,24.06]: s.wall_z(-10,10,x,.24,0,3.8,[],Shaper.PAINT,FACE)
-	# 二层：中间让出两层通高的中庭，顶上开天窗
+	s.wall_z(-10,10,24.06,.24,0,3.8,[],Shaper.PAINT,FACE)
+	for q in [[-10.0,-1.2],[6.2,10.0]]: s.wall_z(q[0],q[1],-24.06,.24,0,3.8,[],Shaper.PAINT,FACE)   # 当中通楼梯电梯
+	# 裙楼屋面：中间让出两层通高的中庭，顶上开天窗
 	var v := Art.VOID+.05
-	for q in [[-24.3,3.7,-10.3,-v,8,10.3],[v,3.7,-10.3,24.3,8,10.3],[-v,3.7,-10.3,v,8,-1],[-v,7.64,-1,v,8,6.58],[-v,7.64,6.58,-5.04,8,9.42],[5.04,7.64,6.58,v,8,9.42],[-v,7.64,9.42,v,8,10.3]]:
-		s.solid_box(q[0],q[1],q[2],q[3],q[4],q[5],Shaper.CONCRETE,Color("a39d90"))
-	s.solid_box(-20,8,-10,20,32,6,Shaper.CONCRETE,Color("aa9d8a"))
+	for q in [[-24.3,-10.3,-v,10.3],[v,-10.3,24.3,10.3],[-v,-10.3,v,6.58],[-v,6.58,-5.04,9.42],[5.04,6.58,v,9.42],[-v,9.42,v,10.3]]:
+		s.solid_box(q[0],7.64,q[1],q[2],8,q[3],Shaper.CONCRETE,Color("a39d90"))
+	s.solid_box(-20,31.7,-10,20,32,6,Shaper.CONCRETE,Color("aa9d8a"))
+	_annex()
 	s.glass(Vector3(-5,8.05,6.6),Vector3(5,8.05,6.6),Vector3(5,8.05,9.4),Vector3(-5,8.05,9.4),Vector3.UP)
 	s.col(-5,8.0,6.6,5,8.08,9.4)
 	for q in [[-5.15,6.45,5.15,6.6],[-5.15,9.4,5.15,9.55],[-5.15,6.45,-5,9.55],[5,6.45,5.15,9.55]]: s.box(q[0],8,q[1],q[2],8.22,q[3],Shaper.GLOSS,DARK)
@@ -301,41 +278,149 @@ func _curtain() -> void:
 	s.box(-v-.2,7.66,10.2,v+.2,8.1,10.44,Shaper.CONCRETE,TRIM)
 	for k: float in [-1.0,1.0]: s.box(k*(v+.12)-.14,3.7,10.2,k*(v+.12)+.14,8.1,10.46,Shaper.PAINT,CLAY)
 
-# 裙楼和住院塔楼的外墙：带形窗、窗间铝板、遮阳板、空调机位，四面都做
+# 四面外墙：[朝哪, 墙离中心, 墙中点, 半宽, 从第几排窗, 到第几排, 让开的一段（墙自己的坐标，接交通楼）]
+const SIDES := [[0.0,10.3,-16.25,8.05,0,1,[]],[0.0,10.3,16.25,8.05,0,1,[]],[PI,10.3,0.0,24.3,0,1,[]],[PI/2,24.3,0.0,10.3,0,1,[]],[-PI/2,24.3,0.0,10.3,0,1,[-1.4,6.4]],
+	[0.0,6.0,0.0,20.0,1,8,[]],[PI,10.0,0.0,20.0,1,8,[]],[PI/2,20.0,2.0,8.0,1,8,[]],[-PI/2,20.0,-2.0,8.0,1,8,[-1.7,8.4]]]
+## 第 f 排窗的窗台多高：0 是二楼，1 到 7 是塔楼
+static func sill(f: int) -> float: return 4.5 if f==0 else 8.55+PITCH*(f-1)
+
+# 裙楼和住院塔楼的外墙：实墙、檐口、转角石；一排排的窗在 _band
 func _walls() -> void:
-	# [在哪一面, 墙离中心, 墙中点, 半宽, 从第几层, 到第几层]
-	for q in [[0.0,10.3,-16.25,8.05,0,1],[0.0,10.3,16.25,8.05,0,1],[PI,10.3,0.0,24.3,0,1],[PI/2,24.3,0.0,10.3,0,1],[-PI/2,24.3,0.0,10.3,0,1],
-			[0.0,6.0,0.0,20.0,1,8],[PI,10.0,0.0,20.0,1,8],[PI/2,20.0,2.0,8.0,1,8],[-PI/2,20.0,-2.0,8.0,1,8]]:
+	for q in SIDES:
+		s.push(Transform3D(Basis(Vector3.UP,q[0]),Vector3.ZERO))
+		s.at(q[2],0,q[1])
+		var w: float = q[3]
+		var low: float = 3.7 if q[4]==0 else 8.0
+		var top: float = 8.0 if q[4]==0 else 32.0
+		var runs := [[-w,w]]
+		if q[6]: runs = [[-w,q[6][0]],[minf(w,q[6][1]),w]]
+		for u in runs:
+			if u[1]-u[0]<.1: continue
+			var y := low
+			for f in range(q[4],q[5]):   # 窗洞上下的实墙
+				s.box(u[0],y,-.24,u[1],sill(f)-.05,0,Shaper.CONCRETE,Color("aa9d8a"))
+				y = sill(f)+2.15
+			s.box(u[0],y,-.24,u[1],top,0,Shaper.CONCRETE,Color("aa9d8a"))
+			for x in [[-w,-w+.8],[w-.8,w]]: if x[0]>=u[0] and x[1]<=u[1]: s.box(x[0],low,-.24,x[1],top,-.002,Shaper.CONCRETE,Color("aa9d8a"))
+			s.col(u[0],low,-.24,u[1],top,0)
+		for x: float in [-w,w-.5]: if runs.any(func(u): return x>=u[0] and x+.5<=u[1]): s.box(x,low,0,x+.5,top,.16,Shaper.QUARTZ,TRIM,{nz=null})
+		for u in runs:   # 檐口和女儿墙，交通楼那段断开，别横在三层的电梯门前
+			if u[1]-u[0]<.1: continue
+			var l: float = u[0]-(.1 if u[0]==-w else 0.0)
+			var r: float = u[1]+(.1 if u[1]==w else 0.0)
+			for k in [[-.5,-.2,.14],[-.2,.1,.34],[.7,.82,.12]]: s.box(l,top+k[0],-.3,r,top+k[1],k[2],Shaper.CONCRETE,TRIM)
+			s.box(u[0],top+.1,-.3,u[1],top+.7,.02,Shaper.CONCRETE,Color("b5a895"))
+		s.pop()
+		s.pop()
+
+## 第 f 排窗：窗格、铝框、遮阳板、陶板、空调机位。real 是有人的那层，玻璃透亮，不画窗里的深色和百叶
+func _band(f: int,real: bool) -> void:
+	for q in SIDES:
+		if f<q[4] or f>=q[5]: continue
 		s.push(Transform3D(Basis(Vector3.UP,q[0]),Vector3.ZERO))
 		s.at(q[2],0,q[1])
 		var w: float = q[3]
 		var n := maxi(2,floori((w*2-1.6)/2.0))
 		var u0 := int(q[2])
 		var step := (w*2-1.6)/n
-		for f in range(q[4],q[5]):
-			var y: float = f*3.5+4.5
-			var low: bool = q[0]==0.0 and q[4]==1 and f==1   # 这一层底下就是中庭，别伸下去
-			s.box(-w+.8,y-.1,0,w-.8,y+2.2,.04,Shaper.GLOSS,Color("4b5a60"),{nz=null})
-			s.box(-w+.5,y+2.2,0,w-.5,y+2.3,.5,Shaper.GLOSS,TRIM,{nz=null})   # 遮阳板
-			if not low: s.box(-w+.5,y-.2,0,w-.5,y-.1,.2,Shaper.GLOSS,TRIM,{nz=null})     # 窗台
-			if not low: s.box(-w,y-.62,0,w,y-.58,.03,Shaper.METAL,Color("7d8487"),{nz=null})
-			for i in n:
-				var x := -w+.8+(i+.5)*step
-				var lit := (i*7+f*3+int(q[0]*2))%5
+		var y := sill(f)
+		var low: bool = q[0]==0.0 and f==1   # 这一层底下就是中庭，别伸下去
+		for i in n:
+			var x := -w+.8+(i+.5)*step
+			var a := x-step/2-(.3 if i==0 else 0.0)
+			var b := x+step/2+(.3 if i==n-1 else 0.0)
+			if q[6] and b>q[6][0] and a<q[6][1]: continue
+			if not real: s.box(a,y-.1,0,b,y+2.2,.04,Shaper.GLOSS,Color("4b5a60"),{nz=null})
+			s.box(a,y+2.2,0,b,y+2.3,.5,Shaper.GLOSS,TRIM,{nz=null})   # 遮阳板
+			if not low:
+				s.box(a,y-.2,0,b,y-.1,.2,Shaper.GLOSS,TRIM,{nz=null})     # 窗台
+				s.box(a,y-.62,0,b,y-.58,.03,Shaper.METAL,Color("7d8487"),{nz=null})
+			var lit := (i*7+f*3+int(q[0]*2))%5
+			if real:
+				s.glass(Vector3(x-step*.42,y,.05),Vector3(x+step*.42,y,.05),Vector3(x+step*.42,y+2.1,.05),Vector3(x-step*.42,y+2.1,.05),Vector3.BACK)
+				for e in [[a,x-step*.42],[x+step*.42,b]]: s.box(e[0],y-.1,-.24,e[1],y+2.2,.04,Shaper.GLOSS,Color("4b5a60"))
+				for e: float in [y-.1,y+2.1]: s.box(a,e,-.24,b,e+.1,.04,Shaper.GLOSS,Color("4b5a60"))
+			else:
 				s.box(x-step*.42,y,.04,x+step*.42,y+2.1,.07,Shaper.GLOSS,[Color("34505d"),Color("2c4350"),Color("3a5866"),Color("2c4350"),Color("6d828a")][lit],{nz=null})
 				if (i*5+f*7+int(q[0]))%3: _glow(x-step*.4,y+.04,x+step*.4,y+2.06,Color("ffe6bd") if (i+f)%4 else Color("e4eef8"),.25+.12*((i*3+f)%4))
 				if lit==4: s.box(x-step*.42,y+.7+(i%3)*.3,.07,x+step*.42,y+2.1,.075,Shaper.CORRUGATED,Color("cfd3cc"),{nz=null})  # 放下来的百叶
 				if lit==1: s.box(x-step*.42,y,.07,x-step*.22,y+2.1,.078,Shaper.CLOTH,MINT,{nz=null})
-				if (i+f*2+u0)%3==0: s.box(x+step*.5-.09,y-.1,.04,x+step*.5+.09,y+2.2,.3,Shaper.PAINT,CLAY.lightened(.07*((i+f)%3)),{nz=null})  # 陶板
-				for k: float in [-.44,0.0,.44]: s.box(x+step*k-.025,y-.1,.04,x+step*k+.025,y+2.2,.13,Shaper.GLOSS,ALU,{nz=null})
-				s.box(x-step*.42,y+1.5,.04,x+step*.42,y+1.55,.11,Shaper.GLOSS,ALU,{nz=null})
-				if (i+f)%6==2 and not low: s.box(x-.38,y-.95,.02,x+.38,y-.3,.34,Shaper.GLOSS,Color("d9d9d2"))
-		for x: float in [-w,w-.5]: s.box(x,(3.7 if q[4]==0 else 8.0),0,x+.5,(8.0 if q[4]==0 else 32.0),.16,Shaper.QUARTZ,TRIM,{nz=null})
-		var top := 8.0 if q[4]==0 else 32.0
-		for k in [[-.5,-.2,.14],[-.2,.1,.34],[.7,.82,.12]]: s.box(-w-.1,top+k[0],-.3,w+.1,top+k[1],k[2],Shaper.CONCRETE,TRIM)
-		s.box(-w,top+.1,-.3,w,top+.7,.02,Shaper.CONCRETE,Color("b5a895"))
+			if (i+f*2+u0)%3==0: s.box(x+step*.5-.09,y-.1,.04,x+step*.5+.09,y+2.2,.3,Shaper.PAINT,CLAY.lightened(.07*((i+f)%3)),{nz=null})  # 陶板
+			for k: float in [-.44,0.0,.44]: s.box(x+step*k-.025,y-.1,.04,x+step*k+.025,y+2.2,.13,Shaper.GLOSS,ALU,{nz=null})
+			s.box(x-step*.42,y+1.5,.04,x+step*.42,y+1.55,.11,Shaper.GLOSS,ALU,{nz=null})
+			if (i+f)%6==2 and not low: s.box(x-.38,y-.95,.02,x+.38,y-.3,.34,Shaper.GLOSS,Color("d9d9d2"))
 		s.pop()
 		s.pop()
+
+## 每排窗单独一块，人上到哪层就换成透亮的那种
+func _windows() -> void:
+	var night := Node3D.new()
+	night.name = "夜窗"
+	motion.night = night
+	add_child(night)
+	for f in 8:
+		s = Shaper.quick()
+		_dark = Shaper.quick()
+		_band(f,false)
+		var shut := s.build("第%d层的窗" % (f+2))
+		add_child(shut)
+		var glow := _dark.build("第%d层的灯" % (f+2))
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		night.add_child(glow)
+		_bands[f] = {shut=shut,glow=glow,open=null}
+	_dark = null
+
+func _see_through(f: int,on: bool) -> void:
+	var b: Dictionary = _bands[f]
+	if on and b.open==null:
+		var was := s
+		s = Shaper.quick()
+		_band(f,true)
+		b.open = s.build("第%d层的真窗" % (f+2))
+		add_child(b.open)
+		s = was
+	if b.open: b.open.visible = on
+	b.shut.visible = not on
+	b.glow.visible = not on
+
+# ───────── 西头接出来的交通楼：楼梯、电梯，三层往上是一截玻璃连廊 ─────────
+func _annex() -> void:
+	var a := GATE-Core.D-.2     # 最西边
+	var z0 := -1.4
+	var z1 := 6.4
+	var top := 32.6
+	for z: float in [z0,z1-.18]: s.solid_box(a,-.12,z,GATE-.3,top,z+.18,Shaper.PAINT,FACE)
+	var y := -.12
+	for i in HIGH-1:   # 西墙，每个半层平台一扇窗，跟楼梯间里的对着
+		var h := (_level(i+1)+_level(i+2))/2
+		s.solid_box(a,y,z0,a+.18,h+.55,z1,Shaper.PAINT,FACE)
+		for q in [[z0,3.7],[5.7,z1]]: s.solid_box(a,h+.55,q[0],a+.18,h+2.2,q[1],Shaper.PAINT,FACE)
+		s.box(a-.12,h+.45,3.55,a+.2,h+.55,5.85,Shaper.QUARTZ,TRIM)
+		s.box(a-.3,h+2.2,3.55,a+.1,h+2.28,5.85,Shaper.GLOSS,TRIM)
+		y = h+2.2
+	s.solid_box(a,y,z0,a+.18,top,z1,Shaper.PAINT,FACE)
+	s.solid_box(a-.15,top,z0-.15,GATE+.1,top+.25,z1+.15,Shaper.CONCRETE,TRIM)
+	s.box(a-.06,8.0,z0-.06,GATE-.2,8.12,z1+.06,Shaper.QUARTZ,TRIM)
+	for k in 5: s.box(a-.1,.5,-.9+k*.75,a,top-.6,-.62+k*.75,Shaper.PAINT,CLAY if k%2 else CLAY.lightened(.1))   # 陶土竖条
+	s.box(a+.6,top-3.2,z1,GATE-.9,top-1.0,z1+.12,Shaper.GLOSS,GREEN)
+	for q in [[.13,.75],[.75,.13]]: Parts.lit(s,(a+GATE)/2-q[0],top-2.1-q[1],z1+.1,(a+GATE)/2+q[0],top-2.1+q[1],z1+.16,WHITE,.9,Shaper.SCREEN)
+	# 连廊：朝街、朝后都是落地玻璃
+	for f in range(3,HIGH+1):
+		var o := _level(f)-.08
+		s.solid_box(GATE,o-.2,-3.6,-19.6,o+.08,6.2,Shaper.TERRAZZO,Color("cfc8b9"))
+		for z: float in [-3.6,6.2]:
+			var n := -1.0 if z<0 else 1.0
+			s.glass(Vector3(GATE,o+.1,z),Vector3(-20,o+.1,z),Vector3(-20,o+3.05,z),Vector3(GATE,o+3.05,z),Vector3(0,0,n))
+			s.col(GATE,o,z-.05,-20,o+3.4,z+.05)
+			for i in 4: s.box(GATE+i*1.3-.03,o,z-.05,GATE+i*1.3+.03,o+3.1,z+.09,Shaper.GLOSS,DARK)
+			for k: float in [.08,1.02,3.02]: s.box(GATE,o+k,z-.04,-20,o+k+.06,z+.08,Shaper.GLOSS,DARK)
+			s.box(GATE-.1,o-.3,z-.04,-19.98,o+.06,z+n*.12,Shaper.GLOSS,TRIM)
+		Parts.lit(s,GATE,o+3.02,-3.55,-20.0,o+3.05,6.15,Color("f1f0ea"),.46)
+		for z: float in [-2.4,1.2,4.6]: Parts.lit(s,-22.6,o+3.0,z-.15,-21.3,o+3.02,z+.15,Art.LAMP,1.7)
+		s.wall_z(-3.6,6.0,-19.88,.24,o,o+3.43,[[-3.45,-.55,o,o+2.75]],Shaper.PAINT,Color("eeeadf"))
+		s.wall_z(-3.6,-1.2,GATE-.1,.2,o,o+3.43,[],Shaper.PAINT,Color("eeeadf"))
+		s.box(-20.02,o+2.72,-3.5,-19.7,o+2.8,-.5,Shaper.VENEER,Art.OAK)
+	s.solid_box(GATE-.1,31.68,-3.7,-19.9,32.0,6.3,Shaper.CONCRETE,Color("aa9d8a"))
 
 ## 夜里才亮的一扇窗，画到 _dark 里，跟着 s 当前的位置
 func _glow(x0: float,y0: float,x1: float,y1: float,c: Color,k: float) -> void:
@@ -421,11 +506,12 @@ func _light(x: float,z: float,energy: float,reach: float,high := 3.5,c := Color(
 
 ## 隔墙、吊顶、墙裙和门：不管站在哪间都可能看见，整个一块
 func _inside() -> void:
-	s.solid_box(-25,-.12,-1,25,.08,10.1,Shaper.TERRAZZO,Color("bfb6a5"))
+	s.solid_box(GATE,-.12,-1,25,.08,10.1,Shaper.TERRAZZO,Color("bfb6a5"))
+	s.solid_box(-25,-.12,6.2,GATE,.08,10.1,Shaper.TERRAZZO,Color("bfb6a5"))
 	s.solid_box(-25,-.12,-10,25,.08,-1,Shaper.QUARTZ,Color("c4beb0"))
 	for k: float in [-1.0,1.0]:   # 候诊区地面换个颜色，圈出一块
 		s.box(k*15.8-4.6,.08,2.6,k*15.8+4.6,.0825,8.6,Shaper.TERRAZZO,Color("8aa7a0"))
-		s.box(minf(k*23.88,k*23.95),.08,-.92,maxf(k*23.88,k*23.95),3.7,9.9,Shaper.PAINT,Color("efe9dc"))
+		s.box(minf(k*23.88,k*23.95),.08,-.92 if k>0 else 6.2,maxf(k*23.88,k*23.95),3.7,9.9,Shaper.PAINT,Color("efe9dc"))
 		var lamps := []
 		for x: float in [11.4,15.8,20.2]: lamps.append(Vector2(k*x,1.0))
 		for z: float in [3.4,7.6]: lamps.append(Vector2(k*10.0,z))
@@ -439,7 +525,7 @@ func _inside() -> void:
 		_light(k*17.5,.4,2.0,7)
 		_light(k*11.5,.4,2.0,7)
 		_light(k*4.2,.5,2.2,7,3.5)
-		for i in 3: Art.poster(s,k*23.86,1.6+i*3.2,-k,i+(0 if k<0 else 2),1.5,1.3,1.75)
+		if k>0: for i in 3: Art.poster(s,k*23.86,1.6+i*3.2,-k,i+2,1.5,1.3,1.75)
 	Art.ceiling(s,-Art.VOID,-.92,Art.VOID,Art.EDGE,[Vector2(-5.4,.5),Vector2(-1.8,.5),Vector2(1.8,.5),Vector2(5.4,.5)])
 	Art.atrium(s)
 	s.wall_x(-23.9,23.9,9.872,.02,.08,3.68,openings(),Shaper.PAINT,Color("efe9dc"))
@@ -453,7 +539,7 @@ func _inside() -> void:
 	for x: float in [-19.5,-12.5,0,12.5,19.5]: light.window(Vector3(x,2.3,9.6),Vector3(0,-.55,-1),8,1.5)
 	Art.guides(s,TINTS)
 	for q in [[-23.88,-22.85],[22.85,23.88]]: Art.skirt(s,true,9.88,q[0],q[1],-1,GREEN,false)
-	for k: float in [-1.0,1.0]: Art.skirt(s,false,k*23.88,-.92,9.88,-k,GREEN)
+	for k: float in [-1.0,1.0]: Art.skirt(s,false,k*23.88,-.92 if k>0 else 6.25,9.88,-k,GREEN)
 	for i in ROOMS.size():
 		var x := i*6-21.0
 		var tint: Color = TINTS[i]
@@ -486,6 +572,8 @@ func _lobby() -> void:
 	# 总导向牌，嵌在二楼回廊的檐口上
 	Parts.lit(s,-6.1,TOP_SIGN,Art.EDGE+.04,6.1,TOP_SIGN+.46,Art.EDGE+.1,GREEN,.62,Shaper.SCREEN)
 	_sign(0,TOP_SIGN+.23,Art.EDGE+.12,"← 01 产房  02 儿科  03 内科  04 体检    |    05 骨科  06 急诊  07 手术  08 复苏 →",.21)
+	Parts.lit(s,-23.8,2.86,1.6,-23.76,3.3,4.6,GREEN,.62,Shaper.SCREEN)
+	_sign(-23.74,3.08,3.1,"电梯 · 楼梯　2 — 9 层",.2).rotation.y = PI/2
 	_sign(0,7.08,-.74,"仁 心 仁 术   ·   守 护 健 康",.4,Color("fff4dc"))
 	for x: float in [-5.7,5.7]: Art.planter(s,x,7.9)
 	for i in 2: Art.vending(s,-23.4,7.0+i*1.15,1,[Color("2f6f8f"),Color("b5533c")][i])
@@ -540,8 +628,9 @@ func _process(dt: float) -> void:
 	if _look<=0:
 		_look = .25
 		_choose()
+	_climb()
 	if seat: _sitting(dt)
-	if not near: return
+	if not near or storey>2: return
 	var cam := get_viewport().get_camera_3d()
 	if cam==null: return
 	var eye := to_local(cam.global_position)
@@ -564,7 +653,120 @@ func _process(dt: float) -> void:
 		a.pose(q.yaw,0,0,false,false)
 
 ## 人在院里：影子只画近处的，街上的反射也停下
-func indoors(p: Vector3) -> bool: return INSIDE.has_point(to_local(p))
+func indoors(p: Vector3) -> bool:
+	var o := to_local(p)
+	return DECKS.any(func(b: AABB) -> bool: return b.has_point(o))
+
+# ───────── 楼上 ─────────
+## 第 n 层的地面多高
+static func _level(n: int) -> float: return .08 if n==1 else Art.DECK if n==2 else 8.08+PITCH*(n-3)
+
+func _core() -> void:
+	var levels: Array[float] = []
+	var names: Array[String] = []
+	for n in range(1,HIGH+1):
+		levels.append(_level(n))
+		names.append("挂号 · 急诊 · 药房" if n==1 else Plan.title("附属",n,HIGH,0))
+	core.position = Vector3(GATE,0,6.2)
+	core.rotation.y = PI/2
+	core.setup(levels,names,GREEN,life.world,true)
+	add_child(core)
+	for n in range(3,HIGH+1): for z: float in [-2.2,3.2]:
+		var l := OmniLight3D.new()
+		l.position = Vector3(-21.8,_level(n)+2.6,z)
+		l.light_color = Color("fff2dc")
+		l.light_energy = .9
+		l.omni_range = 5.5
+		l.light_specular = .15
+		l.light_cull_mask = LAYER|1
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 26
+		l.distance_fade_length = 8
+		l.add_to_group("自管灯")
+		add_child(l)
+
+## 二层绕着中庭：北边一溜屋子，东西两翼各有朝街的一排；西头是电梯厅
+func _second() -> Dictionary:
+	var north := []
+	var wn := []
+	for i in 24:
+		north.append(-23.5+i*47.0/23)
+		if i<23: wn.append([-23.5+(i+.08)*47.0/23,-23.5+(i+.92)*47.0/23,.58,2.68])
+	north[0] = GATE
+	north[23] = 23.94
+	var south := [-19.36,-17.29,-15.21,-13.14,-11.07,-8.3,8.3,11.07,13.14,15.21,17.29,19.36,21.43,23.94]
+	var ws := []
+	for k: float in [-1.0,1.0]: for i in 7: ws.append([k*16.25-7.25+(i+.08)*14.5/7,k*16.25-7.25+(i+.92)*14.5/7,.58,2.68])
+	return {kind="附属",storey=2,total=HIGH,seed=31,x0=GATE,x1=23.94,z0=-9.94,z1=9.94,h=3.2,zc=.5,c=1.5,edges=[north,south],wins=[wn,ws],core=0.0,skip=[-8.25,8.25],ends=["通","墙"],
+		segs=[{side=0,i0=0,i1=11,dir=-1},{side=0,i0=12,i1=23,dir=1},{side=1,i0=0,i1=5,dir=1},{side=1,i0=6,i1=13,dir=1}],
+		gaps=[[0,north[11],north[12]],[1,GATE,-19.36],[1,-8.25,8.25]],more=_landing,where=_where,guide=_guide}
+
+func _landing(q: Shaper) -> void:   # 二层的电梯厅，和挂钟背后那一截墙
+	q.wall_x(-23.5+11*47.0/23,-23.5+12*47.0/23,-1.0,.12,.08,2.8,[],Shaper.PAINT,Color("eeeadf"))
+	q.solid_box(GATE,-.2,2.0,-19.3,.08,9.94,Shaper.TERRAZZO,Color("cfc8b9"))
+	Parts.lit(q,GATE,3.28,2.0,-19.36,3.31,9.94,Color("f1f0ea"),.46)
+	for z: float in [3.6,6.0,8.4]: Parts.lit(q,-22.4,3.25,z-.15,-21.1,3.28,z+.15,Art.LAMP,1.7)
+	q.wall_x(GATE,-19.36,10.0,.12,.08,3.28,[[-23.33,-21.6,.58,2.68],[-21.26,-19.53,.58,2.68]],Shaper.PAINT,Color("eeeadf"))
+	q.wall_z(6.2,9.94,GATE-.06,.12,.08,3.28,[],Shaper.PAINT,Color("eeeadf"))
+	Art.skirt(q,false,GATE,6.25,9.94,1,Plan.TINTS["体检"])
+	Art.plant(q,-23.4,9.4,1.5)
+	Art.plant(q,-19.8,9.4,1.2)
+	Art.poster(q,GATE+.02,8.0,1,2,1.5,1.2,1.6)
+
+func _upper(n: int) -> Dictionary:
+	var edges := []
+	var wins := []
+	for i in 20:
+		edges.append(-19.2+i*38.4/19)
+		if i<19: wins.append([-19.2+(i+.08)*38.4/19,-19.2+(i+.92)*38.4/19,.55,2.65])
+	edges[0] = -19.62
+	edges[19] = 19.62
+	return {kind="附属",storey=n,total=HIGH,seed=31,x0=-19.62,x1=19.62,z0=-9.62,z1=5.62,h=2.9,zc=-2.0,c=1.45,edges=[edges,edges],wins=[wins,wins],core=-19.6,board=2.2,led=0.0,ends=["通","窗"],
+		segs=[{side=0,i0=0,i1=19,dir=1},{side=1,i0=0,i1=7,dir=-1},{side=1,i0=12,i1=19,dir=1}],mid={side=1,i0=7,i1=12,kind="护士站",name="护士站"},gaps=[],where=_where,guide=_guide}
+
+func _where(action: String) -> String:
+	var i := ROOMS.find(action)
+	return "在一楼 %02d %s" % [i+1,action] if i>=0 else {"药房":"在一楼大厅右侧取药","服药":"接杯温水就能服药","挂号":"在一楼大厅左侧"}.get(action,"看墙上的牌子")
+
+func _guide() -> String: return "导诊：2 层检查，3 层影像检验，4 层手术重症，5 层产科，6、7 层病房，8 层康复中医，9 层食堂"
+
+func _need(n: int) -> void:
+	if floors.has(n): return
+	var f := Floor.new()
+	f.setup(_second() if n==2 else _upper(n),life.world)
+	f.position.y = _level(n)-.08
+	add_child(f)
+	floors[n] = f
+
+## 人到哪层，哪层摆出来、窗换成透亮的；坐电梯时先备好要去的那层
+func _climb() -> void:
+	var p: Vector3 = life.player.global_position
+	if not near and indoors(p): _choose()   # 读档一下子落在楼上，别等下一轮看远近
+	var y := to_local(p).y
+	var was := storey
+	storey = core.storey_at(y)+1 if near and indoors(p) else 0
+	var keep := {}
+	if near: keep[2] = true
+	if storey>1: keep[storey] = true
+	if storey and core.lift.moving and core.lift.inside() and core.lift.want>0: keep[core.lift.want+1] = true
+	for n in keep: _need(n)
+	for n in floors.keys():
+		var f: Node3D = floors[n]
+		f.visible = n==storey or n==2 and storey<3
+		if not keep.has(n):
+			floors.erase(n)
+			remove_child(f)
+			f.queue_free()
+	if storey>1 and absf(y-_level(storey))<1.0: floors[storey].finish()
+	core.visible = near
+	for f in 8:
+		var on: bool = floors.has(f+2) and floors[f+2].visible and floors[f+2].ready_
+		if on==_bands[f].shut.visible: _see_through(f,on)
+	if was==storey or (was>2)==(storey>2): return
+	hall.visible = near and storey<3
+	for q in people:   # 上了三层，底下大厅就看不见了
+		q.node.visible = storey<3
+		q.node.process_mode = PROCESS_MODE_INHERIT if storey<3 else PROCESS_MODE_DISABLED
 
 ## 站在哪间诊室里，-1 是大厅或者外头
 func _room_of(p: Vector3) -> int:

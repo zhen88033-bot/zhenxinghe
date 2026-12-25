@@ -85,7 +85,7 @@ func _keep(q: Dictionary) -> void:
 static func _cell_of(p: Vector3) -> Vector2i: return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
 
 ## 走近一栋能进的楼：藏起它的方块和门前挡路的树、路灯，零件留着，只重挂它那一格。
-## how 记着开的是哪个单元、哪几个开间的窗后面真有屋子（居民楼），或者 lobby（写字楼）
+## how 记着开的是哪个单元、哪几个开间的窗后面真有屋子（居民楼），或者 lobby（写字楼）、ward（医院的楼）
 func take(city: Node3D,b: Dictionary,front: Transform3D,clear: Vector2,how: Dictionary) -> bool:
 	var home := _cell_of(b.form.origin)
 	if not cells.has(home): return false
@@ -99,7 +99,7 @@ func take(city: Node3D,b: Dictionary,front: Transform3D,clear: Vector2,how: Dict
 		var keep := []
 		for e in cells.get(c,[]):
 			var p: Vector3 = e[1].origin
-			if e[0]=="楼" and Folk.flat(p).distance_to(b.at)<0.3 and e[2].r<2.5:
+			if e[0]=="楼" and Folk.flat(p).distance_to(b.at)<0.3 and (e[2].r<2.5 or how.has("ward") and roundi(e[2].r)==6):
 				q.entries.append(e)
 				keep.append(e)
 				_vanish(q,e)

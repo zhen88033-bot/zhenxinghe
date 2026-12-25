@@ -263,6 +263,7 @@ func _launch(id: int, k: int, s: float) -> Bus:
 	_put_at(b,s)
 	b.a.speed = _limit(b.line,s)*0.8
 	b.a.set_instance_shader_parameter("coat",_coat(b.line))
+	b.a.set_instance_shader_parameter("plate",float(400+id*17+k))
 	_letters(b)
 	_fill(b)
 	b.a.show()

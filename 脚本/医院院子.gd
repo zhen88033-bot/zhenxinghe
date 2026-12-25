@@ -28,9 +28,9 @@ static func roads(s: Shaper) -> void:
 	for i in 5: s.box(-.07,.1,37.6+i*1.75,.07,.106,38.6+i*1.75,Shaper.PLAIN,Color("d3a94a"))
 	for k: float in [-1.0,1.0]: s.box(k*3.8-.06,.1,36.8,k*3.8+.06,.106,46,Shaper.PLAIN,LINE)
 	# 往西通停车场
-	var lane := Garden.smooth([Vector2(-15,27),Vector2(-24,24),Vector2(-32.6,23),Vector2(-32.6,-32)],false,1.5)
+	var lane := Garden.smooth([Vector2(-15,27),Vector2(-24,24),Vector2(-34.4,22),Vector2(-34.4,-32)],false,1.5)
 	Garden.ribbon(s,lane,Garden.sides_of(lane,false),-2.6,2.6,.098,Shaper.CONCRETE,ROAD)
-	for i in 14: s.box(-32.66,.1,-29+i*3.4,-32.54,.105,-27.4+i*3.4,Shaper.PLAIN,LINE)
+	for i in 14: s.box(-34.46,.1,-29+i*3.4,-34.34,.105,-27.4+i*3.4,Shaper.PLAIN,LINE)
 	# 门前斑马线和落客区
 	for i in 7: s.box(-2.45+i*.75,.1,15.65,-2.05+i*.75,.107,20.9,Shaper.PLAIN,LINE)
 	for k: float in [-1.0,1.0]: _arrow(s,k*8.6,19.0+.55,PI/2)

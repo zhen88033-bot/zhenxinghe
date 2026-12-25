@@ -425,6 +425,8 @@ func _shell(inside: bool) -> void:
 	else:
 		ride.mesh = Shapes.cabin(COAT) if inside else Street.Models.Vehicle.model("越野").mesh
 		ride.set_instance_shader_parameter("coat", COAT)
+		ride.set_instance_shader_parameter("crew", .3)   # 车里坐着真人，只要亮灯
+		ride.set_instance_shader_parameter("plate", 77.0)
 
 func _person(place_at: Vector3, look := {}, k := 1.0, pupil := false) -> Actor:
 	var a := Actor.new()

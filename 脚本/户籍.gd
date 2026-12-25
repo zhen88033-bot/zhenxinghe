@@ -60,17 +60,20 @@ static func key_of(p: Vector2, col: int, storey: int) -> Vector4i: return Vector
 # 把一批楼里能进的挑出来。换成能进的楼以后实例会藏起来，所以只在第一次见到时读
 static func _read(mi: MultiMeshInstance3D) -> Dictionary:
 	if _indexed.has(mi): return _indexed[mi]
-	var r := {homes = [], towers = []}
+	var r := {homes = [], towers = [], wards = []}
 	var podiums := {}
 	var tops := []
 	var mm := mi.multimesh
 	for i in mm.instance_count:
 		var d := mm.get_instance_custom_data(i)
 		var kind := roundi(d.r)
-		if kind > 2: continue
+		if kind > 2 and kind != 6: continue
 		var t := mi.transform * mm.get_instance_transform(i)
 		var size := t.basis.get_scale()
 		if size.x < 1: continue
+		if kind == 6:   # 医院的楼，是不是医院由 楼里.gd 看它在谁家院里
+			if t.origin.y < 1 and size.x > 31 and size.y > 10: r.wards.append({at = flat(t.origin), form = t.orthonormalized(), size = size, storeys = roundi(size.y / d.g), color = mm.get_instance_color(i), data = d})
+			continue
 		if kind == 0 and t.origin.y < 1:
 			var k := home_kind(size)
 			if k == "": continue
@@ -87,7 +90,7 @@ static func _read(mi: MultiMeshInstance3D) -> Dictionary:
 	_indexed[mi] = r
 	return r
 
-## p 周围 reach 米里的居民楼（homes）或写字楼（towers），按远近排
+## p 周围 reach 米里的居民楼（homes）、写字楼（towers）、机关医院的楼（wards），按远近排
 static func around(city: City, p: Vector2, reach: float, what: String) -> Array:
 	_fresh(city)
 	var r := []
