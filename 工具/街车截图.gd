@@ -225,6 +225,41 @@ func street() -> void:
 			if i==8: travel._surround(true)
 			await process_frame
 		await stage(flow,travel,view[0])
+	if only.is_empty() or only.any(func(n: String) -> bool: return n.begins_with("公交侧")):
+		day.hour = 10.5
+		for i in 50:
+			travel.player.global_position = travel.city.to_global(Vector3(41,2.5,-6))
+			if i==8: travel._surround(true)
+			await process_frame
+		await bus_side(flow,travel)
+
+## 路边停一辆公交，从人行道上看侧面。镜头每张只挪 0.2 毫米连拍，叠在一起的面会一张一个样
+func bus_side(flow, travel: Travel) -> void:
+	const best := 3196
+	flow.process_mode = Node.PROCESS_MODE_DISABLED
+	for a in flow.cars+flow.riders+flow.people: a.hide()
+	var guide = flow.cars[0]
+	guide.edge = best
+	guide.lane = flow._lanes(best)[0]-1
+	guide.along = flow._lengths[best>>1]*0.5
+	guide.offset = Vector2.ZERO
+	flow._place(guide,0)
+	var b = flow.buses._build()
+	b.a.global_transform = guide.global_transform
+	flow.buses._hang(b)
+	set_all(b.a,"coat",Color("0f8a4f"))
+	set_all(b.a,"glow",0.05)
+	b.a.show()
+	travel.player.global_position = b.a.to_global(Vector3(9,0.3,3))
+	for q in [["公交侧面",Vector3(4.9,1.7,2.6),Vector3(0,1.6,-0.4),66.0],["公交侧窗",Vector3(3.4,1.75,-0.9),Vector3(1.2,1.85,-1.9),44.0]]:
+		await shot(q[0],b.a.to_global(q[1]),b.a.to_global(q[2]),q[3],90)
+		if only.size() and not q[0] in only: continue
+		var from := cam.global_position
+		for i in 8:
+			cam.global_position = from+cam.global_basis.x*0.0002*i
+			for k in 2: await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(out+q[0]+"_%d.png"%i)
+	flow.process_mode = Node.PROCESS_MODE_INHERIT
 
 func stage(flow, travel: Travel, title: String) -> void:
 	const best := 3196   # 星华大街上一段平直的路，三车道带自行车道

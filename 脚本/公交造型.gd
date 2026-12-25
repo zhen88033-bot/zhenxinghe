@@ -86,7 +86,7 @@ func _coachwork() -> void:
 				box(minf(side*IN,side*WIDE),0.27,cuts[i],maxf(side*IN,side*WIDE),0.62,cuts[i+1],BODY_PLAIN,WHITE)
 			for i in range(1,cuts.size()-1,2): _arch(side,(cuts[i]+cuts[i+1])/2)
 			box(minf(side*IN,side*WIDE),0.62,run[0],maxf(side*IN,side*WIDE),SILL,run[1],BODY_PLAIN,WHITE) if cuts.size()==2 else _over(side,cuts)
-			box(minf(side*(WIDE-0.01),side*(WIDE+0.006)),0.86,run[0],maxf(side*(WIDE-0.01),side*(WIDE+0.006)),0.93,run[1],GLOSS,WHITE)
+			_belt(side,run)
 			# 窗：立柱、玻璃、推拉窗的横框
 			var posts := [run[0]]
 			var count := maxi(1,roundi((run[1]-run[0])/1.45))
@@ -99,11 +99,12 @@ func _coachwork() -> void:
 				if posts[i+1]-posts[i]<0.25: continue
 				var x := side*(WIDE-0.03)
 				glass(Vector3(x,SILL,posts[i]),Vector3(x,SILL,posts[i+1]),Vector3(x,HEAD,posts[i+1]),Vector3(x,HEAD,posts[i]),Vector3.RIGHT*side)
-				box(minf(x,x-side*0.03),1.98,posts[i],maxf(x,x-side*0.03),2.02,posts[i+1],GLOSS,Color("30383f"))
+				# 横框把玻璃夹在中间，里外都不能和玻璃同一个面，不然会闪
+				box(minf(x-side*0.025,x+side*0.015),1.98,posts[i],maxf(x-side*0.025,x+side*0.015),2.02,posts[i+1],GLOSS,Color("30383f"))
 		# 门楣
 	for d: float in DOORS:
 		box(IN,2.36,d-GAP,WIDE-0.02,HEAD,d+GAP,PLAIN,Color("242c33"))
-		box(IN-0.02,FLOOR-0.03,d-GAP,WIDE,FLOOR+0.004,d+GAP,GLOSS,YELLOW)
+		box(IN-0.02,FLOOR-0.03,d-GAP,WIDE+0.003,FLOOR+0.004,d+GAP,GLOSS,YELLOW)
 		for z: float in [d-GAP,d+GAP]: box(IN-0.01,FLOOR,z-0.02,WIDE-0.02,2.36,z+0.02,PLAIN,Color("242c33"))
 	# 车头：两侧圆角、风挡、线路屏的黑框、保险杠
 	for side: float in [-1,1]:
@@ -234,6 +235,25 @@ func _over(side: float, cuts: Array) -> void:
 		var y := 0.62 if i%2==0 else SILL-0.02
 		box(minf(side*IN,side*WIDE),y,cuts[i],maxf(side*IN,side*WIDE),SILL,cuts[i+1],BODY_PLAIN,WHITE)
 
+# 腰线：一条白带，遇到轮拱断开，断口顺着拱的弧度斜切
+func _belt(side: float, run: Array) -> void:
+	const LOW := 0.86
+	const TOP := 0.93
+	var r := R+0.075
+	var low := sqrt(r*r-pow(LOW-R,2))
+	var top := sqrt(r*r-pow(TOP-R,2))
+	var ends := [[run[0],run[0]]]   # 每个断口 [下沿的 z, 上沿的 z]
+	for z: float in AXLES:
+		if z>run[0] and z<run[1]: ends.append_array([[z-low,z-top],[z+low,z+top]])
+	ends.append([run[1],run[1]])
+	var a := minf(side*(WIDE-0.01),side*(WIDE+0.006))
+	var b := maxf(side*(WIDE-0.01),side*(WIDE+0.006))
+	for i in range(0,ends.size(),2):
+		var p: Array = ends[i]
+		var q: Array = ends[i+1]
+		hexa([Vector3(a,LOW,p[0]),Vector3(b,LOW,p[0]),Vector3(b,LOW,q[0]),Vector3(a,LOW,q[0]),
+			Vector3(a,TOP,p[1]),Vector3(b,TOP,p[1]),Vector3(b,TOP,q[1]),Vector3(a,TOP,q[1])],GLOSS,WHITE)
+
 # 轮眉：把方缺口补成圆的，车厢里是一个轮包
 func _arch(side: float, z: float) -> void:
 	const GAPS := 14
@@ -248,7 +268,7 @@ func _arch(side: float, z: float) -> void:
 		tube(p,q,0.018,0.018,6,PLAIN,RUBBER)
 	for d: float in [-1,1]: box(minf(side*IN,side*WIDE),0.27,minf(z+d*r,z+d*0.58),maxf(side*IN,side*WIDE),0.62,maxf(z+d*r,z+d*0.58),BODY_PLAIN,WHITE)
 	# 车厢里盖着轮子的台子
-	box(minf(side*0.72,side*IN),FLOOR,z-0.6,maxf(side*0.72,side*IN),1.1,z+0.6,PLAIN,GREY)
+	box(minf(side*0.72,side*IN),FLOOR,z-0.6,maxf(side*0.72,side*IN),1.1,z+0.6,PLAIN,GREY,{"px" if side>0 else "nx":[PLAIN,BLACK]})   # 朝外那面在轮舱里，是黑的
 	box(minf(side*0.7,side*IN),1.1,z-0.62,maxf(side*0.7,side*IN),1.13,z+0.62,GLOSS,Color("c8cdd0"))
 
 func _inside() -> void:
