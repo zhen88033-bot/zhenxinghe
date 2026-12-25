@@ -26,6 +26,88 @@ func aim(p: Player,room: Node3D,node: Node3D,at: Vector3) -> void:
 		key.pressed = true
 		p._unhandled_input(key)
 
+func press(p: Player,yaw: float,n: int) -> void:
+	p.look_to(yaw,0)
+	p.touch_keys[KEY_W] = 1.0
+	for i in n: await physics_frame
+	p.touch_keys.clear()
+
+func spot_near(m: Node3D,at: Vector3) -> Node3D:
+	var best: Node3D
+	for q in m.get_children():
+		if "act" in q and (not best or q.position.distance_to(at)<best.position.distance_to(at)): best = q
+	return best
+
+## 星华商场：扶梯自己把人送上去、送下来；拿货付钱；端餐坐下吃；全程不锁人
+func emporium(s: Node3D,p: Player) -> void:
+	var room: Node3D = s.rooms["商场"]
+	var m: Node3D = s.mall
+	var d := p.life.data
+	var yaw := room.global_rotation.y
+	var here := func() -> Vector3: return room.to_local(p.global_position)
+	d.cash = 200
+	d.food = 0
+	for i in 2:   # 0 上行，1 下行
+		p.global_position = room.to_global(Vector3(m.LANES[i],0.08 if i==0 else m.RISE+0.08,m.FOOT+0.8 if i==0 else m.FOOT-m.RUN-0.8))
+		p.velocity = Vector3.ZERO
+		for k in 5: await physics_frame
+		await press(p,yaw+(0.0 if i==0 else PI),24)
+		var from: Vector3 = here.call()
+		var free := true
+		for k in 900:
+			await physics_frame
+			free = free and not p.locked
+			if absf(here.call().y-(m.RISE if i==0 else 0.03))<0.08 and k>200: break
+		var to: Vector3 = here.call()
+		check(free and absf(to.y-(m.RISE if i==0 else 0.03))<0.12 and absf(to.z-from.z)>4,"站着不动，扶梯送到头 %d %s→%s" % [i,from,to])
+		await press(p,yaw+(0.0 if i==0 else PI),25)
+		to = here.call()
+		check(p.is_on_floor() and (to.z<m.FOOT-m.RUN-0.3 if i==0 else to.z>m.FOOT+0.3),"走下扶梯 %d %s" % [i,to])
+	# 自选、付钱
+	var stock: int = d.shops.stores.m01.stock["购物"]
+	var shelf := spot_near(m,Vector3(-4.95,1.45,0.3))
+	shelf.name = "货架"
+	await aim(p,room,shelf,Vector3(-3.7,0.08,0.3))
+	check(m.bag==1 and d.cash==200 and m.hand.visible,"拿一件在手里，还没付钱")
+	for k in 4: shelf.use()
+	check(m.bag==3,"最多抱三件")
+	var till := spot_near(m,Vector3(-2.45,0.85,-3.35))
+	till.name = "柜台"
+	await aim(p,room,till,Vector3(-2.45,0.08,-1.9))
+	check(m.bag==0 and d.cash==200-3*s.PRICE["购物"] and d.food==3 and d.shops.stores.m01.stock["购物"]==stock-3,"付三件的钱")
+	shelf.use()
+	p.global_position = room.to_global(Vector3(0,0.1,7))
+	for k in 4: await process_frame
+	check(m.bag==0 and d.cash==200-3*s.PRICE["购物"],"没付钱就出门，货放回去")
+	# 地下街的柜台没有座，当场吃完
+	d.needs[1] = 20.0
+	d.cash += s.PRICE["美食街"]
+	s.transact("美食街")
+	check(d.needs[1]>=80 and m.tray==0,"地下街柜台当场吃")
+	s.clock.hour = 15
+	# 端餐、坐下、一口口吃
+	var cash: int = d.cash
+	d.needs[1] = 20.0
+	var stall := spot_near(m,Vector3(-2.6,m.RISE+0.75,-3.35))
+	stall.name = "档口"
+	await aim(p,room,stall,Vector3(-2.6,m.RISE+0.08,-1.9))
+	check(m.tray==m.BITES and d.cash==cash-s.PRICE["美食街"] and d.needs[1]<25,"餐在手里，还没吃")
+	var chair := spot_near(m,Vector3(-1.0,m.RISE+0.5,3.32))
+	chair.name = "椅子"
+	await aim(p,room,chair,Vector3(0.6,m.RISE+0.08,3.4))
+	check(p.shop_seated and not p.locked,"坐下")
+	for k in 20: await physics_frame
+	check(p.target==m.bite,"坐着看得见饭")
+	for k in 2: chair.use()
+	check(m.tray==2 and d.needs[1]>50,"吃了两口")
+	await press(p,yaw+PI/2,30)
+	check(not p.shop_seated and m.tray==2,"吃一半端着走")
+	chair.use()
+	for k in 2: chair.use()
+	check(m.tray==0 and d.needs[1]>80,"接着吃完")
+	await press(p,yaw,20)
+	check(not p.shop_seated,"起身")
+
 func wait_until(done: Callable,what: String) -> void:
 	for i in 600:
 		if done.call(): return
@@ -232,14 +314,10 @@ func run() -> void:
 	s.transact("返程")
 	check(p.global_position.distance_to(s.rooms["火车站"].global_position)<7,"返程")
 	ui.day_night.hour = 22
-	check(s.transact("上楼").contains("打烊") and not p.locked,"闭店不能上楼")
+	check(s.transact("美食街").contains("打烊") and s.transact("购物").contains("打烊"),"商场闭店不卖东西")
 	ui.day_night.hour = 15
-	for action in ["上楼","下楼"]:
-		if action=="下楼": ui.day_night.hour = 22
-		s.transact(action)
-		for i in 225: await physics_frame
-		var pos: Vector3 = s.rooms["商场"].to_local(p.global_position)
-		check(not p.locked and absf(pos.y-(3.6 if action=="上楼" else 0.05))<0.2,"扶梯 "+str(pos))
+	for i in 3: await physics_frame
+	await emporium(s,p)
 	p.global_position = shop.to_global(Vector3(0,0.1,3))
 	p.look_to(shop.global_rotation.y,0)
 	p.velocity = Vector3.ZERO

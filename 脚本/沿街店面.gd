@@ -141,7 +141,7 @@ func _physics_process(dt: float) -> void:
 func choose(p: Vector3) -> void:
 	var list := []
 	if not stream.fast:
-		for b in stream.active.values():
+		for b in stream.near_shops():
 			if not b.near: continue
 			var d: float = b.face.origin.distance_to(p)
 			var inside: bool = stream.inside(b,p) and not stream.in_front(b,p)
@@ -163,7 +163,7 @@ func _glow(s: Dictionary) -> void:
 	s.spill.light_energy = 0.9*(1-smoothstep(-5.0,4.0,sun))*float(s.open)
 	s.spill.visible = s.spill.light_energy>0.01
 
-func _open(b: Dictionary) -> bool: return stream.business(b.seed_id,b.index,stream.hour)
+func _open(b: Dictionary) -> bool: return stream.hour>=10 and stream.hour<22 if b.has("mall") else stream.business(b.seed_id,b.index,stream.hour)
 
 func drop_all() -> void:
 	for s in shops.values(): close(s)

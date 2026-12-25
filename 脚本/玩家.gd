@@ -102,6 +102,8 @@ var _pitch := 0.0
 var _bob := 0.0
 var _cam_y := 0.0
 var shop_seated := false
+var grip := 1.0   ## 脚底多抓地，冰面上小。见 商场活动.gd
+var stride := 1.0   ## 走多快的倍数
 var _drop := 0.0  # 上台阶后镜头平滑跟上
 var _slip := Vector3.ZERO  # 上下车时镜头平滑挪过去
 var _swing := Vector2.ZERO  # 上车后还要转多少才朝着车头：左右、俯仰
@@ -285,6 +287,14 @@ func _key(k: Key) -> float:
 		if alternate != null and Input.is_physical_key_pressed(alternate): return 1.0
 	return touch_keys.get(k, 0.0)
 
+## 准星正前方一臂远的地方，手里的活儿放这儿，看着哪儿都按得到
+func ahead() -> Vector3: return ray.global_position-ray.global_basis.z*0.6
+
+## 正按着走路的键：坐着的人这就要起身，前头有桌子挡着也算
+func steering() -> bool:
+	for k in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]: if _key(k)>0.2: return true
+	return false
+
 func running_input() -> bool:
 	return (_key(KEY_SHIFT) > 0) != preferences.get("auto_run", false)
 
@@ -311,8 +321,8 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	else:
 		motion_mode = MOTION_MODE_GROUNDED
 		var h := Basis(Vector3.UP, _yaw)
-		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run and life.can_run() else walk_speed)
-		var k := 1 - exp(-dt * (11.0 if is_on_floor() else 2.0))
+		var w := (-h.z * f + h.x * s).limit_length() * (run_speed if run and life.can_run() else walk_speed) * stride
+		var k := 1 - exp(-dt * (11.0 * grip if is_on_floor() else 2.0))
 		velocity.x = lerpf(velocity.x, w.x, k)
 		velocity.z = lerpf(velocity.z, w.z, k)
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)

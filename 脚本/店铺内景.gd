@@ -59,7 +59,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 		box(room,Vector3(3.45*side,0.45,5.12),Vector3(4,0.9,0.13),OAK)
 		for x in [1.5,3.45,5.4]:
 			box(room,Vector3(x*side,1.4,5.13),Vector3(0.12,2.8,0.14),INK)
-		box(room,Vector3(side*5.32,1,-0.1),Vector3(0.08,0.17,9.8),tint)
+		if title!="商场": box(room,Vector3(side*5.32,1,-0.1),Vector3(0.08,0.17,9.8),tint)
 		box(room,Vector3(side*2.6,h-0.16,0),Vector3(0.3,0.08,6),"fff6cf")
 	box(room,Vector3(0,2.7+(h-2.7)/2,5),Vector3(11,h-2.7,0.3),tint,true)
 	box(room,Vector3(0,2.68,5.32),Vector3(11,0.09,0.58),"ffd694")
@@ -72,10 +72,7 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 	_front(room,tint,h,solo,title in PLAIN)
 	for j in range(1,spec.size()):
 		var action: String = spec[j]
-		if title in ["便利店","超市","饭店","网吧","汽修店"] or action in ["买药","加油"]: continue
-		if action == "上楼":
-			mall(room,tint,street)
-			continue
+		if title in ["便利店","超市","饭店","网吧","汽修店","商场"] or action in ["买药","加油"]: continue
 		var x := (j-2)*3.4 if spec.size()>=4 else -2.4 if j==1 else 2.4
 		var at := Vector3(x,0,-4)
 		if action == "回家休息": at = Vector3(-3.5,0,0.8)
@@ -96,16 +93,16 @@ func build(room: StaticBody3D,title: String,spec: Array,street: Node3D,solo := t
 	if title == "便民药房":
 		for size in [Vector3(0.3,1.2,0.1),Vector3(1.2,0.3,0.1)]:
 			box(room,Vector3(-3.4,1.8,5.25),size,"ea534c")
-	if title in ["商场","加油站"]:
-		var x := -4.85 if title == "商场" else 4.85
+	if title == "商场":
+		street.mall = preload("res://脚本/星华商场.gd").new()
+		street.mall.setup(room,street)
+	if title == "加油站":
+		var x := 4.85
 		box(room,Vector3(x,0.9,0.4),Vector3(0.8,1.8,3.2),INK,true)
 		for row in 3:
 			box(room,Vector3(x,0.38+row*0.49,0.4),Vector3(1.1,0.07,3.2),CREAM)
 			for j in 9:
-				var pack := box(room,Vector3(x-signf(x)*0.44,0.61+row*0.49,j*0.34-0.95),Vector3(0.24,0.38,0.27),[tint,"e7ad32","b6553a","73ad9b"][(j/3+row)%4])
-				if title!="加油站":
-					var items: Array = street.catalog(title).goods.keys()
-					street.display(pack,items[(j+row)%items.size()])
+				box(room,Vector3(x-signf(x)*0.44,0.61+row*0.49,j*0.34-0.95),Vector3(0.24,0.38,0.27),[tint,"e7ad32","b6553a","73ad9b"][(j/3+row)%4])
 	if title == "汽修店":
 		box(room,Vector3(-4.4,0.7,1),Vector3(1.2,1.4,3),tint,true)
 		for j in 3:
@@ -234,7 +231,7 @@ func counter(root: Node3D,at: Vector3,action: String,tint: String,street: Node3D
 	desk.street = street
 	root.add_child(desk)
 	desk.position = at
-	var width := 1.4 if action in ["返程","上楼","下楼"] else 2.25
+	var width := 1.4 if action in ["返程"] else 2.25
 	var bed := action in ["睡觉","回家休息"]
 	var seat := action == "候车"
 	var height := 0.55 if bed or seat else 1.0
@@ -291,15 +288,6 @@ func cart(room: Node3D,street: Node3D) -> void:
 			box(trolley,Vector3(0.24*side,0.25,z),Vector3(0.1,0.42,0.14),INK)
 	box(trolley,Vector3(0,0.92,0.4),Vector3(0.8,0.08,0.08),"c64231")
 
-func mall(room: Node3D,tint: String,street: Node3D) -> void:
-	box(room,Vector3(-1.7,3.5,0),Vector3(7.5,0.2,10),OAK,true)
-	box(room,Vector3(3.75,3.5,-3.5),Vector3(3.4,0.2,3),OAK,true)
-	for i in 16:
-		box(room,Vector3(3.4,0.11+0.22*i,2.65-0.3*i),Vector3(1.75,0.22,0.31),"647482",true)
-	counter(room,Vector3(1.55,0,2.3),"上楼",tint,street)
-	counter(room,Vector3(3.4,3.6,-4.2),"下楼",tint,street)
-	counter(room,Vector3(-2,3.6,-4),"美食街",tint,street)
-
 func storefront(room: StaticBody3D,hours: String) -> Dictionary:
 	var shutter := StaticBody3D.new()
 	shutter.name = "卷帘门"
@@ -320,7 +308,7 @@ func storefront(room: StaticBody3D,hours: String) -> Dictionary:
 	mat.emission_enabled = true
 	mat.emission = Color("ffdc94")
 	mat.emission_energy_multiplier = 2.4
-	for x in [-2.6,2.6]:
+	for x in [-2.6,2.6] if room.name!="商场" else []:   # 商场的灯在 星华商场.gd
 		var strip := box(lights,Vector3(x,3.35,0),Vector3(0.32,0.08,6),"fff6cf")
 		strip.material_override = mat
 	var rail := box(lights,Vector3(0,2.64,5.6),Vector3(10.7,0.05,0.04),"ffe6a6")
