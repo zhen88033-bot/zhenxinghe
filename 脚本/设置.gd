@@ -3,6 +3,7 @@ extends CanvasLayer
 signal closed
 signal save_asked
 signal load_asked
+signal menu_asked
 signal quitting  ## 退出前通知一声，村里借此自动存档
 static func mobile() -> bool:
 	return OS.has_feature("android") or OS.has_environment("DREAM_TOUCH")
@@ -245,6 +246,7 @@ var _reset: Button
 var _save := Timer.new()
 var _status := Label.new()
 var _saves := HBoxContainer.new()  # 存档、读档，进了村才有
+var _home: Button  # 返回主菜单，同上
 var _elapsed := 0.0
 var _started := Time.get_ticks_msec()
 var _wind: AudioStreamPlayer
@@ -352,6 +354,7 @@ func bind_world(p: Player, d: DayNight) -> void:
 		if sound.get_parent() is Door: sound.bus = "Doors"
 		elif sound.get_parent() is DriveVehicle: sound.bus = "Trike"
 	_saves.show()
+	_home.show()
 	day.flow_changed.connect(func(on): change("running", on))
 	# 滚轮能调到每秒 1500 米，这里只记住起飞时用得上的部分，不去改正在飞的速度
 	player.speed_changed.connect(func(speed):
@@ -795,11 +798,14 @@ func _build() -> void:
 	footer.add_theme_constant_override("separation", 12)
 	footer.add_child(_status)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_color_override("font_color", MUTED)
 	_reset = _button(footer, "本页恢复默认", _reset_page)
 	_tabs.tab_changed.connect(func(index: int):
 		_reset.visible = _tabs.get_tab_control(index) != _guide
 		if _reset.visible: _last_page = index)
+	_home = _button(footer, "返回主菜单", menu_asked.emit)
+	_home.hide()
 	_button(footer, "退出游戏" if mobile() else "退出游戏  Q", quit_game)
 	_button(footer, "返回" if mobile() else "返回  Esc", close_menu)
 	add_child(stats)

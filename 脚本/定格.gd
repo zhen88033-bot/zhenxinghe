@@ -19,8 +19,10 @@ func _work() -> void:
 	_busy = true
 	while _queue:
 		await get_tree().process_frame
+		if not is_inside_tree(): return  # 回主菜单了，整个场景都在拆
 		var job: Array = _queue.pop_front()
 		_done[job[0]] = await _freeze(job[1])
+		if not is_inside_tree(): return
 	_busy = false
 
 func _freeze(make: Callable) -> ArrayMesh:
@@ -32,11 +34,14 @@ func _freeze(make: Callable) -> ArrayMesh:
 		if m.mesh and m.is_visible_in_tree(): parts.append(m)
 	stage.hide()
 	stage.process_mode = Node.PROCESS_MODE_DISABLED   # 台子离镜头远，别让人群底模把骨架摘走
-	for i in 2: await get_tree().process_frame   # 骨架这时才把姿势交给渲染器
+	for i in 2:
+		await get_tree().process_frame   # 骨架这时才把姿势交给渲染器
+		if not is_inside_tree(): return null
 	var whole := ArrayMesh.new()
 	for m: MeshInstance3D in parts:
 		_add(whole,m,stage.global_transform.affine_inverse()*m.global_transform)
 		await get_tree().process_frame
+		if not is_inside_tree(): return null
 	stage.queue_free()
 	return whole
 
