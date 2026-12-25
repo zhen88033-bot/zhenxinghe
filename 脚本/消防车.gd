@@ -11,6 +11,7 @@ const YELLOW := Color("f2c230")
 const DARK := Color("23262b")
 const STEEL := Color("b6bcbf")
 const TANK := 100.0
+const RACK := Transform3D(Basis.IDENTITY,Vector3(-3.75,3.23,0.62))   # 车顶放拉梯的地方
 const PORT := Vector3(-4.05,1.25,0.0)   # 水带从这儿接出来
 
 var water := TANK
@@ -53,8 +54,10 @@ static func make() -> CharacterBody3D:
 	if _meshes.is_empty():
 		_meshes.body = _draw(func(s: Shaper) -> void: _hull(s,true))
 		_meshes.wheel = _draw(_wheel)
+		_meshes.ladder = _draw(func(s: Shaper) -> void: _ladder(s,Vector3.ZERO,Vector3(3.6,0,0),0.44))
 		_meshes.bar = _draw(_steering)
 	_mesh(frame,"车身",_meshes.body,Vector3.ZERO)
+	_mesh(frame,"梯子",_meshes.ladder,RACK.origin)
 	_mesh(frame,"方向盘",_meshes.bar,Vector3(3.36,1.66,-0.62))
 	for side: float in [-1.0,1.0]:
 		var word := "左" if side<0 else "右"
@@ -278,7 +281,6 @@ static func _hull(s: Shaper, pumper: bool) -> void:
 		# 车顶：水炮、梯子、护栏
 		s.lathe(Vector3(0.1,top+0.06,0),[[0.22,0],[0.18,0.25],[0.1,0.3],[0.1,0.5]],14,S.PAINT,RED)
 		s.tube(Vector3(-0.1,top+0.55,0),Vector3(0.75,top+0.8,0),0.1,0.055,12,S.CHROME,STEEL,true)
-		_ladder(s,Vector3(-3.7,top+0.22,0.62),Vector3(-0.5,top+0.22,0.62),0.44)
 		for z: float in [-1.1,1.1]:
 			s.tube(Vector3(-3.9,top+0.34,z),Vector3(0.6,top+0.34,z),0.022,0.022,6,S.CHROME,STEEL)
 			for i in 6: s.tube(Vector3(-3.9+i*0.9,top+0.05,z),Vector3(-3.9+i*0.9,top+0.34,z),0.018,0.018,6,S.CHROME,STEEL)

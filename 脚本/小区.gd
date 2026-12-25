@@ -803,7 +803,7 @@ func _market(root: Node3D, p: Dictionary) -> void:
 	root.add_child(o)
 	var size := "%.2f×%d×%.1f" % [p.unit,p.span,p.fh]
 	_model(o,"市场门脸"+size,Bazaar.portal.bind(p),Vector3.ZERO)
-	_label(o,p.n,Vector3(0,p.fh*0.67+0.10+p.fh*0.155,0.32),minf(0.72,p.wide*0.8/p.n.length()),Color("fff3cf"))
+	_label(o,p.n,Vector3(0,p.fh*0.67+0.10+p.fh*0.155,0.35),minf(0.72,p.wide*0.8/p.n.length()),Color("fff3cf"))
 	var door := _model(o,"市场卷帘"+size,Bazaar.shutter.bind(p),Vector3.ZERO)
 	_label(door,"营业时间 6:00—19:30",Vector3(0,1.45,0.06),0.15,Color("2c4a40"))
 	root.set_meta("shutter",[door,p])

@@ -132,10 +132,10 @@ func _stall(kind: String) -> void:
 	var half := LENGTH/2
 	# 柜台：贴白瓷砖的台身，踢脚发黑，前沿包不锈钢
 	box(0,0,-0.45,LENGTH,0.10,0.82,INK.darkened(0.2))
-	box(0,0.10,-0.44,LENGTH,TIP-0.16,0.86,tone.lerp(TILE,0.72),Shaper.WALL_TILE)
+	box(0,0.10,-0.44,LENGTH-0.06,TIP-0.16,0.86,tone.lerp(TILE,0.72),Shaper.WALL_TILE)
 	box(0,TIP-0.10,0.0,LENGTH,0.09,0.035,STEEL,Shaper.METAL)
 	box(0,0.52,0.0,LENGTH-0.1,0.10,0.012,tone)
-	for k: float in [-1,1]: box(k*(half-0.015),0.10,-0.44,0.03,0.90,0.88,STEEL,Shaper.METAL)
+	for k: float in [-1,1]: box(k*(half-0.015),0.10,-0.44,0.03,0.90,0.88,STEEL,Shaper.METAL)   # 两头的不锈钢板，瓷砖只贴到板子里侧
 	s.push(Transform3D(Basis(Vector3.RIGHT,TILT),Vector3(0,TIP,0)))
 	box(-0.21,-0.05,-0.42,3.12,0.05,0.84,STEEL if kind in ["鲜肉","水产"] else WOOD,Shaper.METAL if kind in ["鲜肉","水产"] else Shaper.WOOD)
 	for i in 4: _bin(kind,i)
@@ -186,14 +186,14 @@ func _bin(kind: String,i: int) -> void:
 	match kind:
 		"鲜肉":
 			box(x,0,-0.42,BIN,0.022,deep+0.06,STEEL.lightened(0.15),Shaper.METAL)
-			for k: float in [-1,1]: box(x+k*BIN/2,0,-0.42,0.012,0.045,deep+0.06,STEEL,Shaper.METAL)
+			for k: float in [-1,1]: box(x+k*BIN/2,0,-0.42,0.012,0.045,deep+0.07,STEEL,Shaper.METAL)
 			for j in 9: frond(Vector3(x-0.32+j*0.08,0.02,-0.03),Vector3(0.1*(j%3-1),0.8,0.5),0.07,0.04,Color("4f8a3c"),0.1)
 		"水产":
 			box(x,0,-0.42,BIN,0.035,deep+0.06,Color("dfeaf0"),Shaper.GLOSS)
-			for j in 60:   # 碎冰
+			for j in 60:   # 碎冰，深浅两色的高度错开一毫米
 				var q := Vector2(s.rf()-0.5,s.rf()-0.5)
-				box(x+q.x*0.66,0.02,-0.42+q.y*0.70,0.05+s.rf()*0.03,0.025+s.rf()*0.018,0.045,Color("eef6fa") if j%3 else Color("cfe2ec"),Shaper.GLOSS)
-			box(x+BIN/2,0,-0.42,0.014,0.07,deep+0.06,STEEL,Shaper.METAL)
+				box(x+q.x*0.66,0.02,-0.42+q.y*0.70,0.05+s.rf()*0.03,0.025+floorf(s.rf()*9)*0.002+0.001*float(j%3==0),0.045,Color("eef6fa") if j%3 else Color("cfe2ec"),Shaper.GLOSS)
+			box(x+BIN/2,0,-0.42,0.014,0.07,deep+0.07,STEEL,Shaper.METAL)
 		_:
 			var side: Color = Color("3c8a5c") if kind in ["蔬菜","叶菜"] else (Color("c99a5a") if kind=="水果" else WOOD)
 			for k: float in [-1,1]:
@@ -421,18 +421,19 @@ static func portal(q: Shaper,p: Dictionary) -> void:
 	var w: float = p.wide
 	var top: float = p.fh*0.67
 	for i in p.span+1:
-		var x := clampf(i*p.unit-w/2,-w/2+0.18,w/2-0.18)
+		var x := clampf(i*p.unit-w/2,-w/2+0.19,w/2-0.19)
 		q.box(x-0.18,0,-0.10,x+0.18,top+0.1,0.16,Shaper.WALL_TILE,Color("d9ddd4"))
 		q.box(x-0.21,0,-0.12,x+0.21,0.42,0.20,Shaper.CONCRETE,Color("7f8a84"))
-	q.box(-w/2,top,-0.05,w/2,p.fh+0.02,0.22,Shaper.PAINT,GREEN)
-	q.box(-w/2-0.02,p.fh-0.02,-0.05,w/2+0.02,p.fh+0.08,0.40,Shaper.METAL,Color("d5dad6"))
-	q.box(-w/2,top+0.10,0.22,w/2,p.fh-0.04,0.30,Shaper.PAINT,GREEN.darkened(0.12))
-	q.box(-w/2,top+0.04,0.22,w/2,top+0.10,0.36,Shaper.PAINT,Color("e8b84a"))
+	# 居民楼一层顶上有圈檐口，挑出 0.27（柱头 0.22）。牌子要比它们都靠外，平了就闪
+	q.box(-w/2,top,-0.05,w/2,p.fh+0.02,0.24,Shaper.PAINT,GREEN)
+	q.box(-w/2-0.02,p.fh-0.02,-0.04,w/2+0.02,p.fh+0.08,0.43,Shaper.METAL,Color("d5dad6"))
+	q.box(-w/2,top+0.10,0.24,w/2,p.fh-0.04,0.33,Shaper.PAINT,GREEN.darkened(0.12))
+	q.box(-w/2,top+0.04,0.24,w/2,top+0.10,0.39,Shaper.PAINT,Color("e8b84a"))
 	# 门柱之间的绿白条雨棚
 	var n := roundi(w/0.42)
 	for i in n:
-		var a := -w/2+i*w/n
-		var b := a+w/n
+		var a := lerpf(-w/2+0.01,w/2-0.01,float(i)/n)   # 比牌子两头各短一点
+		var b := lerpf(-w/2+0.01,w/2-0.01,(i+1.0)/n)
 		var c := Color("2f7a58") if i%2 else Color("eef0e8")
 		q.hexa([Vector3(a,top-0.32,1.30),Vector3(b,top-0.32,1.30),Vector3(b,top+0.02,0.20),Vector3(a,top+0.02,0.20),Vector3(a,top-0.29,1.31),Vector3(b,top-0.29,1.31),Vector3(b,top+0.05,0.21),Vector3(a,top+0.05,0.21)],Shaper.CLOTH,c)
 		q.box(a,top-0.50,1.29,b,top-0.30,1.31,Shaper.CLOTH,c)
