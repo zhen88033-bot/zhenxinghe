@@ -520,13 +520,14 @@ static func crate() -> Mesh:
 	_built["外卖箱"] = s._body_mesh()
 	return _built["外卖箱"]
 
+## 坐标按成年男底模站直时的头来（旅人坐标），戴的时候挂在头骨上，见 底模人.gd 的 crown()
 static func helmet() -> Mesh:
 	if _built.has("头盔"): return _built["头盔"]
 	var s := new()
 	var c := Color("d8dbd8")
 	var dark := Color("23262d")
-	var o := Vector3(0,1.635,0)
-	var size := Vector3(0.208,0.205,0.232)
+	var o := Vector3(0,1.608,0.030)
+	var size := Vector3(0.140,0.154,0.164)
 	var web := []
 	for j in 10:
 		var b := lerpf(-0.14,PI/2-0.001,j/9.0)
@@ -539,25 +540,25 @@ static func helmet() -> Mesh:
 	# 下沿一圈黑胶边、两道亮槽、帽檐、耳边的卡扣和带子
 	var brim := []
 	for i in 33: brim.append(o+Vector3(cos(i*TAU/32)*cos(-0.14),sin(-0.14),sin(i*TAU/32)*cos(-0.14))*size)
-	s.path(brim,0.0085,6,PLAIN,dark)
-	for x: float in [-0.055,0.055]:
+	s.path(brim,0.006,6,PLAIN,dark)
+	for x: float in [-0.036,0.036]:
 		var line := []
 		for i in 13:
 			var a := lerpf(0.5,PI-0.35,i/12.0)
 			line.append(o+Vector3(x/size.x,sin(a)*sqrt(1-pow(x/size.x,2)),-cos(a)*sqrt(1-pow(x/size.x,2)))*size*1.003)
-		s.path(line,0.006,5,PLAIN,dark)
+		s.path(line,0.004,5,PLAIN,dark)
 	var peak := []
 	for i in 4:
 		var line := []
 		for k in 13:
 			var a := lerpf(-PI/2-0.72,-PI/2+0.72,k/12.0)
-			var far := 1.0+0.28*(i/3.0)*(1-0.55*pow(k/6.0-1,2))
-			line.append(o+Vector3(cos(a)*size.x*far,-0.004-0.012*i,sin(a)*size.z*far))
+			var far := 1.0+0.22*(i/3.0)*(1-0.55*pow(k/6.0-1,2))
+			line.append(o+Vector3(cos(a)*size.x*far,-0.003-0.006*i,sin(a)*size.z*far))
 		peak.append(line)
 	s._web(peak,PLAIN,dark,func(_p: Vector3) -> Vector3: return Vector3.UP)
 	for x: float in [-1,1]:
-		s.tube(o+Vector3(x*0.205,-0.005,-0.02),o+Vector3(x*0.214,-0.005,-0.02),0.016,0.014,12,PLAIN,dark,true)
-		s.path([Vector3(x*0.19,1.61,-0.03),Vector3(x*0.14,1.50,-0.06),Vector3(x*0.06,1.425,-0.09),Vector3(0,1.415,-0.095)],0.0055,5,PLAIN,dark)
+		s.tube(o+Vector3(x*0.137,-0.005,-0.012),o+Vector3(x*0.144,-0.005,-0.012),0.011,0.010,12,PLAIN,dark,true)
+		s.path([o+Vector3(x*0.129,-0.022,-0.012),o+Vector3(x*0.098,-0.090,-0.042),o+Vector3(x*0.046,-0.136,-0.082),o+Vector3(0,-0.147,-0.090)],0.0038,5,PLAIN,dark)
 	_built["头盔"] = s._body_mesh()
 	return _built["头盔"]
 

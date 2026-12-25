@@ -9,7 +9,7 @@ const LET_GO := 11.3 / 12    ## 几岁敢松手
 const TALL := .62            ## 站着时眼睛多高
 const TOPPLE := .55          ## 歪到这儿就摔了
 const STEPS := 4             ## 连着走稳几步算会走
-const CALLS := {"布老虎":"虎虎", "皮球":"球球", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车"}
+const CALLS := {"布老虎":"虎虎", "皮球":"球球", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车", "蜡笔":"笔笔", "饼干":"饼饼", "拖鞋":"鞋鞋"}
 ## 抓周摆的：东西 -> [添一点哪样天赋, 大人怎么说]
 const RING := {
 	"书本":["语文", "抓着书了！将来是个念书的"],
@@ -84,6 +84,7 @@ func aim() -> Node3D:
 	var toy: Node3D = hands.nearest()
 	if toy: return toy
 	if nurse.trip.aim(): return nurse.trip.aim()
+	if nurse.toddle.aim(): return nurse.toddle.aim()
 	return _grip if offer() else null
 
 # ───────── 每一帧 ─────────
@@ -93,7 +94,7 @@ func tick(dt: float) -> void:
 		if _later[0] <= 0:
 			life.hud.say(_later[1], 3)
 			_later = []
-	if player.held or not player.crawling or player.lying or not life.at_home() and mode == "扶":
+	if player.held or not player.crawling or nurse.toddle.low or player.lying or not life.at_home() and mode == "扶":
 		if mode: stop()
 	else: _body(dt)
 	_drowse(dt)
@@ -125,6 +126,7 @@ func watched():
 	for lamp in home.lamps: things.append(["灯灯", lamp.global_position + Vector3.UP * .25, .2, 4.5])
 	things.append(["门门", home.to_global(Vector3(0, 1.1, home.plan.d)), .2, 4.0])
 	things.append(["花花", home.to_global(home.spots["花0"].look), .16, 3.0])
+	things.append_array(nurse.toddle.named())
 	for q in things:
 		var to: Vector3 = q[1] - eye
 		var off: float = to.angle_to(look) / q[2]
@@ -138,6 +140,7 @@ func speak() -> bool:
 	if life.years() < WORD: return false
 	var it = watched()
 	if it == null: return false
+	if nurse.toddle.speak(it): return true
 	var word: String = it[0]
 	nurse._coo.pitch_scale = 1.15
 	nurse._coo.play()
@@ -186,7 +189,7 @@ func _square(way: Vector3) -> Vector3:
 	return (home.global_basis * v).normalized()
 
 func offer() -> String:
-	if player.held or player.lying or not player.crawling: return ""
+	if player.held or player.lying or not player.crawling or nurse.toddle.low: return ""
 	match mode:
 		"": return "扶着站起来" if life.years() >= STAND and _near_edge > 0 else ""
 		"扶": return "松开手" if life.years() >= LET_GO else ""
@@ -428,7 +431,7 @@ func _drowse(dt: float) -> void:
 	cosy = cosy or riding
 	var tired: bool = _night() or n[3] < 40 or riding
 	var awake: bool = hands._spin.length() > .04 or [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT].any(func(k): return player._key(k) > 0)
-	if life.years() < 1.5 and cosy and tired and not awake and not life._busy and minf(minf(n[1], n[2]), n[4]) > nurse.LOW: _still += dt
+	if player.baby != null and cosy and tired and not awake and not life._busy and minf(minf(n[1], n[2]), n[4]) > nurse.LOW: _still += dt
 	else: _still = maxf(0, _still - dt * 8)
 	if _still > 2.5: nurse._say("眼皮越来越沉……%s" % ("睡一觉，睁眼就快到家了。想看窗外就动一动" if riding else "睡着了，醒来就又长大一截。不想睡就动一动" if _night() else "动一动就能醒着"), 40, 5)
 	lids = smoothstep(4.0, 10.0, _still)
@@ -470,7 +473,13 @@ static func woke(a: float) -> String:
 	if a < .75: return "一觉醒来，胳膊腿都有了劲，摇篮矮了一截，袖子也短了"
 	if a < 1: return "一觉醒来，牙床痒痒的，腿老想往下蹬"
 	if a < 1.1: return "一觉醒来，家里比平时热闹，都起得这么早"
-	return "一觉醒来，桌子好像没那么高了"
+	if a < 1.5: return "一觉醒来，桌子好像没那么高了，地毯上多了一堆积木"
+	if a < 1.8: return "一觉醒来，地毯上有根蜡笔，墙那么大一片，空着"
+	if a < 2.2: return "一觉醒来，话到了嘴边，一个词后头又跟出来一个词"
+	if a < 2.5: return "一觉醒来，手稳多了，跑起来也不怎么摔了"
+	if a < 2.8: return "一觉醒来，袖子又短了，他们说夏天的衣裳都穿不下了"
+	if a < 3: return "一觉醒来，听见他们在商量，过些天送你去幼儿园"
+	return "一觉醒来，床头放着一个新书包"
 
 ## 日子是跳过去的：错过的头几回，按家里的情形补上
 static func fill(s: Dictionary, date: int, rng: RandomNumberGenerator) -> void:

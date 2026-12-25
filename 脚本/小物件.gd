@@ -28,20 +28,28 @@ const KINDS := {
 	"算盘":[Vector3(.2, .025, .1), "珠子在嘴边滑来滑去"],
 	"听诊器":[Vector3(.12, .02, .2), "冰凉的一小片"],
 	"炒勺":[Vector3(.08, .04, .26), "有股葱花味"],
-	"小汽车":[Vector3(.075, .06, .14), "轱辘还在转"]}
+	"小汽车":[Vector3(.075, .06, .14), "轱辘还在转"],
+	"蜡笔":[Vector3(.018, .018, .085), "一嘴蜡味，牙都染上色了"],
+	"饼干":[Vector3(.052, .014, .052), "又脆又甜"],
+	"拖鞋":[Vector3(.19, .07, .24), "一股鞋味儿"]}
+const PILE := 1 << 20     ## 积木占的物理层：别的东西扔过来能砸倒，不绊人
+const SHADES := [Color("5a8fc0"), Color("d6564a"), Color("6fa860"), Color("e8b23a"), Color("8a6fb0"), Color("e08a4a")]   ## 积木各刷一个颜色
 const PLAYTHINGS := ["布老虎", "摇铃", "皮球", "木勺", "积木"]
 
 var title := ""
 var hand                  # 小手.gd
 var lay_at := Vector3.ZERO    # 本来放在家里哪儿
 var told := ""            # 旧物的来历，%s 是「我」或「你爸爸」这样的称呼；玩具是空的
+var firm := false         # 摞稳了的积木：先定住，有东西碰才散，见 学步.gd
+var shade := 0            # 积木、蜡笔是第几个颜色
 var owner_who := -1       # 旧物是谁的
 var away := 0.0           # 被大人收走，还有多少秒才放回来
 
-static func make(what: String) -> RigidBody3D:
+static func make(what: String, tint := 0) -> RigidBody3D:
 	var toy: RigidBody3D = load("res://脚本/小物件.gd").new()
 	toy.title = what
 	toy.name = what
+	toy.shade = tint
 	var shape := CollisionShape3D.new()
 	var size: Vector3 = KINDS[what][0]
 	if what in ["皮球", "玻璃弹珠", "毛线团"]:
@@ -52,18 +60,17 @@ static func make(what: String) -> RigidBody3D:
 		shape.shape.size = size
 	toy.add_child(shape)
 	var look := MeshInstance3D.new()
-	look.mesh = _model(what)
+	look.mesh = _model(what, tint)
 	look.visibility_range_end = 25
 	toy.add_child(look)
 	toy.mass = .12
-	toy.collision_layer = 2      # 只给手和准星碰，不绊人
-	toy.collision_mask = 1
+	toy.hold_still(false)        # 只给手和准星碰，不绊人
 	toy.continuous_cd = true
 	toy.linear_damp = .25
 	toy.angular_damp = 1.6 if shape.shape is SphereShape3D else .8
 	return toy
 
-func small() -> bool: return title not in PLAYTHINGS and title not in ["旧照片", "毛线团", "书本", "算盘", "听诊器", "炒勺", "小汽车"]
+func small() -> bool: return title not in PLAYTHINGS and title not in ["旧照片", "毛线团", "书本", "算盘", "听诊器", "炒勺", "小汽车", "饼干", "拖鞋"]
 
 func can_use() -> bool: return hand.can_grab(self)
 
@@ -73,8 +80,17 @@ func use() -> void: hand.grab(self)
 
 ## 停在手里或柜子上：不受力，也碰不着
 func hold_still(on: bool) -> void:
+	firm = false
 	freeze = on
-	collision_layer = 0 if on else 2
+	collision_layer = 0 if on else (2 | PILE if title == "积木" else 2)
+	collision_mask = 0 if on else 1 | PILE
+	if not on: sleeping = false
+
+## 摞稳了定住，照样抓得着、砸得到
+func settle(on: bool) -> void:
+	if firm == on: return
+	firm = on
+	freeze = on
 	if not on: sleeping = false
 
 func put(at: Vector3) -> void:
@@ -101,7 +117,7 @@ static func keepsake(job: String) -> Array:
 	if job == "在家照顾你": return ["毛线团", "%s怀你那会儿给你织毛衣，就剩了这一小团"]
 	return ["曲别针", "%s天天跟纸打交道，口袋里总能掏出两个这个"]
 
-static func _model(what: String) -> ArrayMesh:
+static func _model(what: String, tint := 0) -> ArrayMesh:
 	var s := Shaper.new()
 	match what:
 		"布老虎":
@@ -128,10 +144,24 @@ static func _model(what: String) -> ArrayMesh:
 			s.ell(Vector3(0, 0, -.058), Vector3(.024, .012, .036), 16, 8, Shaper.WOOD, Color("c99a62"))
 			s.ell(Vector3(0, .009, -.058), Vector3(.017, .005, .027), 14, 6, Shaper.WOOD, Color("8d6236"))
 		"积木":
-			s.box(-.035, -.035, -.035, .035, .035, .035, Shaper.PAINT, Color("5a8fc0"))
+			s.box(-.035, -.035, -.035, .035, .035, .035, Shaper.PAINT, SHADES[tint])
 			for n in [[0, 1, .036], [1, 0, .036]]:
 				for d in [-1, 1]:
 					s.ell(Vector3(n[0], n[1], 0) * n[2] * d, Vector3(.018, .018, .018) - Vector3(n[0], n[1], 0) * .0165, 14, 6, Shaper.PAINT, Color("f2c84b"))
+		"蜡笔":
+			var wax: Color = load("res://脚本/学步.gd").TINTS[tint]
+			s.tube(Vector3(0, 0, -.028), Vector3(0, 0, .042), .0088, .0088, 14, Shaper.PLAIN, wax.lightened(.12), true)
+			s.tube(Vector3(0, 0, -.028), Vector3(0, 0, -.043), .0075, .003, 12, Shaper.PLASTER, wax, true)
+			for z: float in [-.02, .034]: s.tube(Vector3(0, 0, z), Vector3(0, 0, z + .003), .0091, .0091, 14, Shaper.PLAIN, Color("2b2526"), true)
+		"饼干":
+			s.tube(Vector3(0, -.006, 0), Vector3(0, .005, 0), .026, .025, 20, Shaper.PLASTER, Color("d9a55e"), true)
+			for i in 7: s.ell(Vector3(cos(i * 2.4) * .0065 * (i % 4), .0055, sin(i * 2.4) * .0065 * (i % 4)), Vector3(.0028, .0018, .0028), 8, 5, Shaper.PLAIN, Color("7a4a26"))
+		"拖鞋":
+			for d in [-1, 1]:
+				s.ell(Vector3(.05 * d, -.024, -.05), Vector3(.042, .011, .066), 18, 8, Shaper.PLAIN, Color("e9dcc0"))
+				s.ell(Vector3(.05 * d, -.024, .05), Vector3(.035, .011, .062), 18, 8, Shaper.PLAIN, Color("e9dcc0"))
+				s.ell(Vector3(.05 * d, -.008, -.055), Vector3(.043, .034, .052), 18, 10, Shaper.CLOTH, Color("4a7f8c"))
+				s.ell(Vector3(.05 * d, .02, -.075), Vector3(.014, .009, .012), 10, 6, Shaper.CLOTH, Color("efaa42"))
 		"旧照片":
 			s.box(-.055, -.002, -.04, .055, .001, .04, Shaper.PLAIN, Color("f3efe2"))
 			s.box(-.048, .001, -.033, .048, .0016, .033, Shaper.PLAIN, Color("b69a78"))

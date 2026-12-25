@@ -148,14 +148,14 @@ static func _gate(s: Shaper, t: Dictionary) -> void:
 		s.solid_box(-0.35,0,2.2*k-0.3,0.35,3.5,2.2*k+0.3,Shaper.PLASTER,t.wall)
 		s.box(-0.41,0,2.2*k-0.36,0.41,0.5,2.2*k+0.36,Shaper.WALL_TILE,p[3])
 		for i in 3: s.box(-0.37,1.0+i*0.55,2.2*k-0.32,0.37,1.12+i*0.55,2.2*k+0.32,Shaper.PAINT,p[i])
-		s.tube(Vector3(0,3.5,2.2*k),Vector3(0,3.62,2.2*k),0.2,0.16,14,Shaper.CHROME,STEEL)
-		_ball(s,Vector3(0,3.88,2.2*k),0.29,Color("ffe3a6"),1.5)
+		s.tube(Vector3(0,3.5,2.55*k),Vector3(0,3.62,2.55*k),0.2,0.16,14,Shaper.CHROME,STEEL)
+		_ball(s,Vector3(0,3.88,2.55*k),0.29,Color("ffe3a6"),1.5)   # 靠牌子两头摆，让开云朵
 		# 收在两边的伸缩门
 		for i in 5: for e in 2: s.tube(Vector3(0.55+e*0.28,0.1,k*(1.86-i*0.05)),Vector3(0.83-e*0.28,1.15,k*(1.86-i*0.05)),0.018,0.018,5,Shaper.CHROME,STEEL)
 	s.box(-0.44,2.65,-2.9,0.44,3.53,2.9,Shaper.GLOSS,t.get("sign",p[2]))
 	for y: float in [2.6,3.5]: s.box(-0.49,y,-2.95,0.49,y+0.07,2.95,Shaper.GLOSS,p[1])
 	s.col(-0.44,2.65,-2.9,0.44,3.53,2.9)
-	Parts.lit(s,-0.3,2.6,-1.7,0.3,2.63,1.7,Color("ffe9c4"),-2.2)
+	Parts.lit(s,-0.3,2.57,-1.7,0.3,2.6,1.7,Color("ffe9c4"),-2.2)   # 贴在包边下面，不能同一个面，否则闪
 	for i in 4:   # 彩虹
 		var r := 1.2+i*0.2
 		for j in 28:
