@@ -924,7 +924,7 @@ func _hide_away(p, what: Array, dt: float) -> void:
 	house._turn(p, home.spots[_hiding].look, dt)
 	nurse._idle_pose(p)
 	p.actor.squat(1.3)
-	p.actor.position.y += .018
+	p.actor.position.y += p.at.y + .018
 	p.actor.bend(-.5)
 	for i in 2: p.actor.reach(i, Vector3((i * 2 - 1) * .1, 1.45, -.2))
 	var chest: Vector3 = home.to_global(p.at + Vector3.UP * .75)

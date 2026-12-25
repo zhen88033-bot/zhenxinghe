@@ -1,7 +1,7 @@
 extends "res://工具/婴儿手脚测试.gd"
 ## 婴儿时期第四步「出门」：抱着出院、坐车回家、下楼遛弯、邻居、看店。全程不黑屏、不锁人、一直是同一个大人抱着。
 ## Godot --headless --fixed-fps 60 --script res://工具/婴儿出门测试.gd -- 出院
-## 后面写 出院、睡着、半路、板楼、高层、平房、别墅、认生、看店、下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
+## 后面写 出院、睡着、半路、板楼、高层、平房、别墅、认生、看店、下地、楼上下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
 var trip:
 	get: return nurse.trip
 var dark := 0.0        # 幕布最黑到多少
@@ -24,7 +24,7 @@ func run() -> void:
 	world.day_night.hour = 10.0
 	await world.go(true, world.city.get_node("进城的地方"))
 	var all := {"出院":ride_home, "睡着":asleep_home, "半路":halfway, "板楼":downstairs.bind("板楼"), "高层":downstairs.bind("高层"), "平房":downstairs.bind("平房"), "别墅":downstairs.bind("别墅"),
-		"认生":shy, "看店":shop, "下地":on_foot, "读档":reload}
+		"认生":shy, "看店":shop, "下地":on_foot, "楼上下地":from_above, "读档":reload}
 	for q in all:
 		if want.is_empty() or q in want: await all[q].call()
 	unload_current_scene()
@@ -333,6 +333,25 @@ func on_foot() -> void:
 			ready = true
 			break
 	check(ready, "下午天好，带你的人自己抱你下楼")
+
+## 家在楼上，楼下的地比家里低好几层：放到地上照样抱得起来
+func from_above() -> void:
+	check(await outdoors(pick("板楼", func(q): return q.home.floor >= 2), 9.0), "从楼上抱到楼下")
+	var drop: float = world.birth_home.global_position.y - p.global_position.y
+	check(drop > 3, "楼下比家里低 %.1f 米" % drop)
+	keys([KEY_S])
+	check(await wait_for(func(): return not nurse.held, 10), "打挺放到地上")
+	keys([])
+	await wait_for(func(): return false, 1)
+	var far := 0.0
+	keys([KEY_SPACE])
+	for i in 60 * 8:
+		await watch()
+		if nurse.held: break
+		if nurse.who: far = maxf(far, absf(nurse.who.actor.global_position.y - p.global_position.y))
+	keys([])
+	check(nurse.held, "一哭又抱起来")
+	check(far < 1, "他蹲在地上抱，没飘到天上去（最高差 %.2f 米）" % far)
 
 func at_spot_(at: Vector3) -> void:
 	p.global_position = world.birth_home.to_global(at + Vector3.UP * .03)

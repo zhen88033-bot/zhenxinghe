@@ -133,7 +133,7 @@ func _walk(to: Vector3, dt: float, pace := PACE) -> bool:
 func _stoop(k: float, hand: Vector3) -> void:
 	_stand()
 	actor.squat(1.3 * k)
-	actor.position.y += .018 * k
+	actor.position.y += at.y + .018 * k
 	actor.bend(-.62 * k)
 	var h: Vector3 = actor.to_local(hand)
 	for i in 2: actor.reach(i, Vector3((i * 2 - 1) * .24, 1.0, -.2).lerp(h + Vector3((i * 2 - 1) * .09, -.06, .02), k))
