@@ -8,6 +8,7 @@ extends CanvasLayer
 const Saves := preload("res://脚本/存档.gd")
 const Cover := preload("res://脚本/加载幕.gd")
 var _confirm_load := false
+var _confirm_menu := false
 const AUTOSAVE_EVERY := 180.0  ## 玩着的时候每隔几秒自动存一次，暂停时不计
 var autosave := not OS.has_environment("DREAM_TEST")  ## 测试里默认关掉，免得盖掉测试自己存的档
 var _autosave_t := 0.0
@@ -83,6 +84,7 @@ func _ready() -> void:
 	player.hint.connect(func(s: String): $互动.prompt(touch.words(s) if touch else s))
 	settings.save_asked.connect(_save_game)
 	settings.load_asked.connect(_ask_load)
+	settings.menu_asked.connect(_ask_menu)
 	settings.quitting.connect(_autosave_now)
 	_feedback = $地名.duplicate()
 	add_child(_feedback)
@@ -117,7 +119,9 @@ func _ready() -> void:
 	if not resume: _opening()
 
 func _opening() -> void:
-	while Cover.up(): await get_tree().process_frame  # 加载幕撤了再开始计时
+	while Cover.up():  # 加载幕撤了再开始计时
+		await get_tree().process_frame
+		if not is_inside_tree(): return  # 幕还没撤完就回了主菜单
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_STOP)
 	tw.tween_interval(3.85)
@@ -226,6 +230,7 @@ func _pause(v: bool, guide := false) -> void:
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
+	_confirm_menu = false
 	_feedback.hide()
 	get_tree().paused = v
 	if v: settings.open_menu(guide)
@@ -311,7 +316,18 @@ func _ask_load() -> void:
 	else:
 		_pause(true)
 		_confirm_load = true
+		_confirm_menu = false
 		settings.tell("没存的会丢，再点读档确认")
+
+# 回封面前先存一下；半道上存不了就问一声，再点一次才走
+func _ask_menu() -> void:
+	if not _autosave_now() and not _confirm_menu:
+		_confirm_menu = true
+		_confirm_load = false
+		settings.tell("现在存不了档，没存的会丢，再点一次返回")
+		return
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://场景/封面.tscn")
 
 func _load_game() -> void:
 	if travel:

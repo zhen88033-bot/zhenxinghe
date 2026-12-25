@@ -191,9 +191,33 @@ func run() -> void:
 	p.global_position = spot
 	ui.settings.quitting.emit()
 	check(Saves.read_file(Saves.PATH).position.is_equal_approx(spot), "退出前自动存档")
-	# 封面：有存档时多出「继续游戏」，新开要确认一次
-	change_scene_to_file("res://场景/封面.tscn")
+	# 返回主菜单：半道上存不了，第一次只提醒，再点一次才走
+	var kept: Vector3 = Saves.read_file(Saves.PATH).position
+	press(ui, KEY_ESCAPE)
+	check(ui.settings._home.is_visible_in_tree(), "村里的设置页有返回主菜单")
+	dream.state = Dream.BUSY
+	p.global_position = spot + Vector3(0, 0, 3)
+	ui.settings._home.pressed.emit()
+	await process_frame
+	await process_frame
+	check(current_scene.name == "主场景" and paused and ui._confirm_menu, "存不了时先确认")
+	ui.settings._home.pressed.emit()
 	await scene_changed
+	check(current_scene.name == "封面" and not paused and Saves.read_file(Saves.PATH).position == kept, "确认后回主菜单")
+	check(not current_scene.settings._home.visible, "封面的设置页没有返回主菜单")
+	# 再进村，平时点一下就走，走之前先存
+	current_scene._enter(true)
+	await scene_changed
+	for i in 60: await physics_frame
+	ui = current_scene.get_node("界面")
+	ui.autosave = true
+	p = current_scene.get_node("枕河").player
+	p.global_position = spot
+	press(ui, KEY_ESCAPE)
+	ui.settings._home.pressed.emit()
+	check(Saves.read_file(Saves.PATH).position.is_equal_approx(spot), "回主菜单前自动存档")
+	await scene_changed
+	# 封面：有存档时多出「继续游戏」，新开要确认一次
 	await process_frame
 	var cover := current_scene
 	var titles: Array = cover._items.map(func(b): return b.text)
