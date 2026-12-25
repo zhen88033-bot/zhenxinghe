@@ -2,6 +2,7 @@ extends Node3D
 ## 星华消防救援站：星华广场东北、丁香国际楼前的空场上，车库正对南边的小路。
 ## 坐标是站里自己的：x 往东，z 往南（朝马路），原点在车库门线正中偏西。
 ## 换上战斗服就算上班，警情来了自己开车去、自己接水带灭；随时能走开、能脱衣服下班，没扑的火过一阵由邻近的队处置。
+## 训练塔、跑道和成绩板在 消防训练.gd，救猫、救人在 救援.gd，跟车的驾驶员在 消防队友.gd。
 const Spot := preload("res://脚本/人生互动.gd")
 const Truck := preload("res://脚本/消防车.gd")
 const Fire := preload("res://脚本/火场.gd")
@@ -48,12 +49,17 @@ var atlas: Control
 var truck: CharacterBody3D
 var gun := preload("res://脚本/水枪.gd").new()
 var drill := Fire.new()
+var climb := preload("res://脚本/爬梯.gd").new()
+var rescue := preload("res://脚本/救援.gd").new()
+var course := preload("res://脚本/消防训练.gd").new()
+var mate := preload("res://脚本/消防队友.gd").new()
 var fire: Node3D          # 眼下的警情，没有就是空
 var label := ""
+var goal := "火情"        # 地图上叫什么：火情、求助
 var duty := false
 var since := 0.0          # 这场火报了多久
 var next := 0.0           # 再过几秒来警情
-var saved := 0            # 这一班扑了几场
+var saved := 0            # 这一班出了几趟警
 var _last := -1
 var _handles: Array[Handle] = []
 var _shutters := []       # [节点, 碰撞, 开了几成, 车位 x]
@@ -64,6 +70,7 @@ var _bell: AudioStreamPlayer3D
 var _ringing := 0.0
 var _told := ""
 var _slide := -1.0        # 正顺着滑杆往下，手离地多高
+var _down := Vector2.ZERO # 滑的时候人在哪
 var _was_e := false
 var _clock := 0.0
 var _pose := 0.0
@@ -82,8 +89,8 @@ func build() -> void:
 	_upstairs()
 	_yard()
 	_shut()
+	_zone()   # 要赶在门头字前头：字的节点也叫站名，晚了会被改成乱名字，走进来弹的地名就不对
 	_signs()
-	_zone()
 	truck = Truck.make()
 	add_child(truck)
 	truck.transform = Transform3D(Basis(Vector3.UP,-PI/2),HOME)
@@ -102,6 +109,14 @@ func build() -> void:
 	drill.build("油盆")
 	drill.quench()
 	_people()
+	climb.station = self
+	add_child(climb)
+	add_child(rescue)
+	rescue.setup(self)
+	add_child(course)
+	course.setup(self)
+	add_child(mate)
+	mate.setup(self)
 	_bell = AudioStreamPlayer3D.new()
 	_bell.stream = _bell_sound()
 	_bell.unit_size = 10
@@ -260,7 +275,7 @@ func _inside() -> void:
 	_text("灭火器",Vector3(4.2,TOP+1.0,-7.1),0.2,PI,RED)
 	_handle(self,Vector3(8.2,TOP+0.4,-14.3),Vector3(5.5,1.7,0.5),func() -> String: return "脱下战斗服，下班" if duty else "换上战斗服，值班",_change)
 	_handle(self,Vector3(4.25,TOP,-7.42),Vector3(3.5,0.95,0.5),_bottle_words,_bottle)
-	_handle(self,Vector3(POLE.x,TOP+FLOOR2,POLE.z),Vector3(0.4,2.1,0.4),func() -> String: return "抱住滑杆滑下去",_grab)
+	_handle(self,Vector3(POLE.x,TOP+FLOOR2,POLE.z),Vector3(0.4,2.1,0.4),func() -> String: return "抱住滑杆滑下去",_grab.bind(Vector2(POLE.x,POLE.z+0.42)))
 	_handle(self,Vector3(4.6,TOP+0.78,-3.28),Vector3(0.4,0.35,0.4),func() -> String: return "拉响警铃",func() -> void: ring(8))
 	_handle(self,Vector3(HOME.x,TOP,-3.0),Vector3(2.6,1.2,0.5),func() -> String: return "请队友把消防车开回来" if _astray() else "",func() -> void:
 		truck.park(truck.initial_transform)
@@ -345,8 +360,6 @@ func _yard() -> void:
 		s.box(-2.7,y+2.85,-2.7,2.7,y+3.0,2.7,Shaper.CONCRETE,GREY)
 	s.col(-2.3,0,-2.3,2.3,12,2.3)
 	s.box(-2.3,0,-2.3,2.3,11.8,2.3,Shaper.PLAIN,Color("26282a"))
-	for x: float in [-0.22,0.22]: s.tube(Vector3(x,0,2.62),Vector3(x,12.6,2.62),0.025,0.025,6,Shaper.METAL,YELLOW)
-	for k in 40: s.tube(Vector3(-0.22,0.3+k*0.3,2.62),Vector3(0.22,0.3+k*0.3,2.62),0.015,0.015,5,Shaper.METAL,YELLOW)
 	s.pop()
 	# 消火栓
 	s.lathe(HYDRANT,[[0.2,0],[0.2,0.06],[0.12,0.08],[0.12,0.62],[0.16,0.64],[0.15,0.74],[0.06,0.84],[0.04,0.9]],16,Shaper.PAINT,RED)
@@ -380,7 +393,7 @@ func _yard() -> void:
 	s.quad(Vector3(18.07,TOP+9.4,8),Vector3(20.2,TOP+9.4,8),Vector3(20.2,TOP+10.8,8),Vector3(18.07,TOP+10.8,8),Vector3.BACK,Shaper.CLOTH,Color("d8231c"))
 	add_child(s.build("训练场"))
 	_text("训练点火",o+Vector3(0,1.22,0.16),0.16,0,DARK)
-	_text("训练塔",Vector3(-15,TOP+11.2,-29.4),0.7,0,RED)
+	_text("训练塔",Vector3(-13.75,TOP+8.58,-29.46),0.44,0,RED)
 	_handle(self,o+Vector3(0,0.1,0.1),Vector3(0.8,1.1,0.6),func() -> String: return "点着油盆练灭火" if drill.out else "关阀，把油盆盖灭",_light_pan)
 	_handle(self,HYDRANT,Vector3(0.6,1.0,0.6),_hose_words.bind(null),_hose.bind(null))
 	_handle(self,Vector3(4,TOP,-15.45),Vector3(2.0,0.8,0.5),_bottle_words,_bottle)
@@ -461,7 +474,7 @@ static func _bell_sound() -> AudioStreamWAV:
 # ───────── 站里的人 ─────────
 func _people() -> void:
 	for q in [[Vector3(6.2,TOP,-4.15),PI,true,true,"问值班员有没有警情",_ask,3],
-			[Vector3(-9.6,TOP,-3.2),-0.9,false,false,"和驾驶员聊聊",_say.bind("驾驶员：水罐车随时能走，换好衣服就能开。车尾是水带，两边厢里有灭火器。"),11],
+			[Vector3(-9.6,TOP,-3.2),-0.9,false,false,"和驾驶员聊聊",_say.bind("驾驶员：水罐车随时能走，换好衣服就能开，我坐副驾跟你去。车尾是水带和拉梯，两边厢里有灭火器。"),11],
 			[Vector3(9.8,TOP,-10.2),2.2,false,false,"和班长聊聊",_say.bind("班长：先站上风口，对着火根打。火头灭了再多冲几秒，不然还会着起来。"),20],
 			[Vector3(2.6,TOP,-26.4),-2.4,true,false,"和训练员聊聊",_say.bind("训练员：拧开黄箱子上的阀门就点着油盆，接上消火栓的水带，站在黄线后头练。"),28]]:
 		var a := Actor.new()
@@ -480,12 +493,13 @@ func _people() -> void:
 			add_child(chair)
 			chair.position = q[0]
 		for g: Node in a.find_children("*","GeometryInstance3D",true,false): g.visibility_range_end = 70
-		_handle(self,q[0],Vector3(0.7,1.85,0.7),func() -> String: return q[4],q[5])
+		_handle(self,q[0],Vector3(0.7,1.85,0.7),func() -> String: return "" if a==_crew[1][0] and mate.out() else q[4],q[5])
 
 func _say(words: String) -> void: travel.notice.emit(words)
 
 func _ask() -> void:
-	if fire and not fire.out: _say("值班员：%s着火了，就等你了。按 N 看地图。"%label)
+	if rescue.scene(): _say("值班员：%s上困着只小猫，老人家还等着呢。按 N 看地图。"%rescue.label)
+	elif fire and not fire.out: _say("值班员：%s着火了，就等你了。按 N 看地图。"%label)
 	elif not duty: _say("值班员：眼下没有警情。想出警，先到里屋换上战斗服。")
 	else:
 		_say("值班员：刚接到电话，我来派警！")
@@ -494,7 +508,7 @@ func _ask() -> void:
 # ───────── 上班、警情 ─────────
 func _change() -> void:
 	if duty:
-		_off("战斗服挂好了，今天扑了 %d 场火"%saved if saved else "战斗服挂好了，下班")
+		_off("战斗服挂好了，今天出了 %d 趟警"%saved if saved else "战斗服挂好了，下班")
 		return
 	if player.baby or not player.can_drive:
 		_say("没有合身的战斗服，等满十八岁再来。训练场的水枪可以试试")
@@ -514,41 +528,70 @@ func ring(seconds: float) -> void:
 	_ringing = seconds
 	if not _bell.playing: _bell.play()
 
-## 派一场火。pick 不给就轮着来
+## 派一回警。pick 不给就轮着来，前头几个是着火，SITES 后头接着 救援.gd 的 TREES
 func alarm(pick := -1) -> void:
 	_clear_fire()
 	if pick<0:
-		pick = randi()%SITES.size()
-		if pick==_last: pick = (pick+1)%SITES.size()
+		var n: int = SITES.size()+rescue.TREES.size()
+		pick = randi()%n
+		if pick==_last: pick = (pick+1)%n
 	_last = pick
+	if pick>=SITES.size():
+		rescue.start_cat(pick-SITES.size())
+		label = rescue.label
+		goal = "求助"
+		var at: Vector3 = rescue.TREES[pick-SITES.size()][1]
+		ring(4)
+		atlas.navigate(atlas._city+Vector2(at.x,at.z),label+goal)
+		_say("求助：%s上困着一只小猫。%s"%[label,"消防车还在外头，先去车位叫回来" if _astray() else "车尾有拉梯，上车出发"])
+		return
 	var q: Array = SITES[pick]
 	label = q[0]
+	goal = "火情"
 	since = 0.0
 	fire = Fire.new()
 	add_child(fire)
 	fire.transform = transform.affine_inverse()*Transform3D(Basis(Vector3.UP,q[2]),q[1])
 	fire.build(q[3])
 	fire.ignite()
+	if q[3] in ["轿车","小吃摊"]: rescue.add_victim(fire)
 	ring(7)
-	atlas.navigate(atlas._city+Vector2(q[1].x,q[1].z),label+"火情")
-	_say("警情：%s，%s着火。%s"%[label,{"轿车":"一辆小汽车","垃圾桶":"垃圾桶","小吃摊":"一个小吃摊","纸箱":"一堆纸箱"}[q[3]],"消防车还在外头，先去车位叫回来" if _astray() else "上车出发"])
+	atlas.navigate(atlas._city+Vector2(q[1].x,q[1].z),label+goal)
+	_say("警情：%s，%s着火%s。%s"%[label,{"轿车":"一辆小汽车","垃圾桶":"垃圾桶","小吃摊":"一个小吃摊","纸箱":"一堆纸箱"}[q[3]],"，边上还有人" if rescue.victim else "","消防车还在外头，先去车位叫回来" if _astray() else "上车出发"])
 
 func _clear_fire() -> void:
+	rescue.clear()
+	rescue.clear_victim()
+	if atlas.destination==label+goal: atlas.clear()
 	if not fire: return
-	if atlas.destination==label+"火情": atlas.clear()
 	fire.queue_free()
 	fire = null
 	label = ""
 
-func _done() -> void:
-	saved += 1
+## 这回警情完了：导航收掉，过一阵再来下一回
+func _stand_down() -> void:
 	next = randf_range(60,120)
 	truck.siren = false
-	if atlas.destination==label+"火情": atlas.clear()
-	var words := "火灭了，用时 %d 分 %02d 秒"%[int(since)/60,int(since)%60]
+	if atlas.destination==label+goal: atlas.clear()
+
+## 半道上单给的补助
+func _bonus(pay: int, words: String) -> void:
+	course.count("rescues")
+	if player.life.data.enabled:
+		player.life.data.cash += pay
+		player.life.change(5,8)
+		words += "　救人补助 ¥%d"%pay
+	_say(words)
+
+func _done(title := "火灭了", base := 60, time := -1.0) -> void:
+	if time<0: time = since
+	saved += 1
+	course.count("fires" if title=="火灭了" else "rescues")
+	_stand_down()
+	var words := "%s，用时 %d 分 %02d 秒"%[title,int(time)/60,int(time)%60]
 	var d := player.life.data
 	if d.enabled:
-		var pay := 60+maxi(0,40-int(since/6))
+		var pay := base+maxi(0,40-int(time/6))
 		d.cash += pay
 		player.life.change(5,14)
 		words += "　出警补助 ¥%d"%pay
@@ -556,6 +599,7 @@ func _done() -> void:
 
 ## 读档：手里的东西放下，警情作罢
 func _reset() -> void:
+	climb.let_go()
 	gun.drop()
 	if duty: _off("")
 	_clear_fire()
@@ -565,6 +609,9 @@ func _reset() -> void:
 	_drilling = -1.0
 	next = 0.0
 	_slide = -1.0
+	rescue.reset()
+	course.reset()
+	mate.home()
 
 func _astray() -> bool: return player.riding!=truck and truck.position.distance_to(HOME)>14
 
@@ -644,14 +691,15 @@ func _tools(dt: float) -> void:
 		_told = ""
 
 # ───────── 滑杆 ─────────
-func _grab() -> void:
+func _grab(at_: Vector2) -> void:
 	if player.locked or player.held or player.riding or player.flying: return
+	_down = at_
 	_slide = to_local(player.global_position).y
 	_was_e = true
 	player.held = true
 	player.velocity = Vector3.ZERO
 	var eye := player.eye()
-	var at := global_transform*Vector3(POLE.x,_slide,POLE.z+0.42)+Vector3.UP*player._cam_y
+	var at := global_transform*Vector3(_down.x,_slide,_down.y)+Vector3.UP*player._cam_y
 	player.glide = eye-at
 
 func _sliding(dt: float) -> void:
@@ -661,7 +709,7 @@ func _sliding(dt: float) -> void:
 		player.glide = Vector3.ZERO
 		return
 	_slide = maxf(TOP+0.08,_slide-dt*3.4)
-	var at := global_transform*Vector3(POLE.x,_slide,POLE.z+0.42)
+	var at := global_transform*Vector3(_down.x,_slide,_down.y)
 	player.carried(at+Vector3.UP*player._cam_y,0,dt)
 	player.hint.emit("松手")
 	if player.third_person and player._avatar.visible:
@@ -693,13 +741,18 @@ func _physics_process(dt: float) -> void:
 			_ringing = 0
 			_bell.stop()
 	if _slide>=0: _sliding(dt)
+	climb.tick(dt)
 	_tools(dt)
+	rescue.tick(dt)
+	course.tick(dt,here)
 	_duty(dt,far)
+	mate.tick(dt)
+	_crew[1][0].visible = near and not mate.out()
 	if not drill.out or drill._hiss>0: drill.tick(dt)
 	if _drilling>=0:
 		_drilling += dt
 		if drill.out:
-			_say("油盆扑灭了，用时 %.1f 秒"%_drilling)
+			course.record("pan",_drilling)
 			_drilling = -1.0
 	_heat(dt)
 	if not near: return
@@ -751,7 +804,7 @@ func _duty(dt: float, far: float) -> void:
 				return
 		elif fire.global_position.distance_to(player.global_position)>150: _clear_fire()
 		truck.siren = fire!=null and since>=0 and player.riding==truck and fire.global_position.distance_to(truck.global_position)>22
-	else: truck.siren = false
+	else: truck.siren = rescue.scene()!=null and player.riding==truck and rescue.scene().global_position.distance_to(truck.global_position)>30
 	if duty and (fire==null or since<0) and next>0:
 		next -= dt
 		if next<=0: alarm()
