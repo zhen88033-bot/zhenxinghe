@@ -389,6 +389,16 @@ func sit(yaw: float, lean := 0.0, hand := -1) -> void:
 	if lean > .8:
 		for eye in eyes: eye.scale.y = .004
 
+## 坐在车里：腿往前伸，脚放到坐垫下面 drop 处的地板上
+func at_wheel(drop: float) -> void:
+	sit(0.0)
+	bend(.06)
+	var fall := acos(clampf((drop/scale.y+.02)/.40,.15,1.0))
+	for i in 2:
+		legs[i].rotation.x = PI/2+.16
+		knees[i].rotation.x = -PI/2-.16+fall
+		boots[i].rotation.x = -fall*.5
+
 func parcel(at: Vector3) -> void:
 	props.put("包裹",at)
 	for i in 2: reach(i,at+Vector3((i*2-1)*.235,-.055,.056))

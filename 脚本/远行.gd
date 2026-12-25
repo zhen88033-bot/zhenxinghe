@@ -160,6 +160,7 @@ func _ready() -> void:
 	roads.collision_layer = 1 | DriveVehicle.ROAD_MASK
 	wild.add_child(roads)
 	_street_ground(roads)
+	terrain = [village_ground, wild_ground, roads]
 	for part: MeshInstance3D in wild.get_node("公路").get_children():
 		var shape := CollisionShape3D.new()
 		shape.shape = part.mesh.create_trimesh_shape()
@@ -178,6 +179,7 @@ func _ready() -> void:
 	layer.add_child(_curtain)
 	add_child(layer)
 
+var terrain := []  ## 只有地形的几个静态体：村子、旷野、公路。新添的车照它们设碰撞例外
 var quick := true  ## 人生模式里关掉一键直达，出门要自己走或坐车
 
 func _unhandled_key_input(e: InputEvent) -> void:

@@ -221,7 +221,7 @@ func run() -> void:
 		p._unhandled_input(click)
 		p.third_person = true
 		for i in 60: p._ride_move(0,0,false,1.0/60)
-		check(not p._avatar.visible and p._boom > 0, "第三人称跟车")
+		check(p._avatar.visible == (v.has_method("perch") and not v.perch().is_empty()) and p._boom > 0, "第三人称跟车")
 		p.third_person = false
 		check(absf(angle_difference(p.cam.rotation.y, v.yaw())) < 0.01, "中键视角回正")
 		check(v.speed > 0 and v.speed < expected, "松油门滑行")

@@ -195,6 +195,7 @@ func set_locked(v: bool) -> void:
 		target = null
 		hint.emit("")
 	else:
+		_walk = {}
 		_drop = 0.0
 		_slip = Vector3.ZERO
 		cam.position = Vector3(0, _cam_y, 0)
@@ -207,9 +208,11 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	target = null
 	velocity = Vector3.ZERO
 	_drop = 0.0
+	if _walk and _walk.car == null: _walk = {}
 	_slip = eye() + _slip - t.eye()
 	_center_view()
 	if not smooth:
+		_walk = {}
 		_slip = Vector3.ZERO
 		_swing = Vector2.ZERO
 		global_position = t.eye() - Vector3.UP * _cam_y
@@ -217,6 +220,42 @@ func ride(t: DriveVehicle, smooth := true) -> void:
 	ray.add_exception(t)
 	ray.target_position = _reach * 1.7  # 车身长，坐在座上也要够得着车后头的大门
 	ride_changed.emit(true)
+
+var _walk := {}   # 正在上下车：眼睛走的路。上车时是车里的坐标，下车时是离落脚处差多少
+
+## 沿 pts 上车（car 是那辆车）或下车（car 为空）；wait 是等门打开的时间
+func climb(pts: Array[Vector3], car: DriveVehicle, wait: float, span: float) -> void:
+	_walk = {pts = pts, car = car, wait = wait, span = span, t = 0.0}
+	if car == null: _slip = pts[0]
+
+func climbing() -> bool: return not _walk.is_empty()
+
+func _step_climb(dt: float, hurry: bool) -> void:
+	var w := _walk
+	var here := global_position
+	var jumped: bool = w.car == null and w.has("at") and here.distance_to(w.at) > 0.6
+	w.at = here
+	if jumped: _slip = Vector3.ZERO
+	if _slip == Vector3.ZERO:   # 别处把人直接摆到了新地方，不用再走
+		_walk = {}
+		return
+	w.t += dt * (2.5 if hurry else 1.0)
+	var k := clampf((w.t - w.wait) / w.span, 0, 1)
+	k = k * k * (3 - 2 * k)
+	var far := 0.0
+	for i in w.pts.size() - 1: far += w.pts[i].distance_to(w.pts[i + 1])
+	var left: float = far * k
+	var at: Vector3 = w.pts[-1]
+	for i in w.pts.size() - 1:
+		var l: float = w.pts[i].distance_to(w.pts[i + 1])
+		if left <= l and l > 0.0:
+			at = w.pts[i].lerp(w.pts[i + 1], left / l)
+			break
+		left -= l
+	# 拐点抹圆：往目标追，不直接跳过去
+	var goal: Vector3 = w.car.global_transform * at - w.car.eye() if w.car else at
+	_slip = goal if w.t < w.wait else _slip.lerp(goal, 1 - exp(-dt * 18))
+	if w.t >= w.wait + w.span + 0.15: _walk = {}
 
 ## 在车里挪了座，镜头从原处慢慢挪过去
 func shift_eye(by: Vector3) -> void: _slip += by
@@ -229,6 +268,7 @@ func _center_view() -> void:
 	_swing = _view_offset()
 
 func get_off(to: Vector3) -> void:
+	_walk = {}
 	_slip = global_position + _slip - to
 	global_position = to
 	cam.position = Vector3(0, _cam_y, 0) + _slip
@@ -257,7 +297,8 @@ func _ride_move(f: float, s: float, brake: bool, dt: float, jet := false) -> voi
 			var correction := _view_offset() * (1.0 - exp(-dt * 4.5 * preferences.get("center_rate", 100) / 100.0))
 			_yaw += correction.x
 			_pitch += correction.y
-	_slip -= _slip * k
+	if _walk: _step_climb(dt, absf(riding.speed) > 1.0)
+	else: _slip -= _slip * k
 	global_position = riding.eye() - Vector3.UP * _cam_y
 	_look(dt)
 	_find_target()
@@ -331,7 +372,8 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 			steps.play()
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
-	_slip *= exp(-dt * 7)
+	if _walk: _step_climb(dt, sp > 0.8)
+	else: _slip *= exp(-dt * 7)
 	_follow(dt, bob)
 	_find_target()
 
@@ -427,7 +469,10 @@ func _follow(dt: float, bob := 0.0) -> void:
 	cam.global_position = pivot + b.z * _boom
 	# 从准星线上与眼睛齐平的位置查找目标，镜头后退不改变交互距离。
 	ray.position.z = -_boom
-	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < 0.35
+	_avatar.visible = not riding and _boom > 0.65 and _slip.length() < (0.35 if _walk.is_empty() else 0.9)
+	if riding and _boom > 0.65:
+		_sit_in()
+		if _avatar.visible: return
 	if baby:
 		baby.visible = _avatar.visible
 		_avatar.hide()
@@ -460,9 +505,38 @@ func _follow(dt: float, bob := 0.0) -> void:
 			_avatar.position = Vector3.DOWN*0.36
 			_avatar.sit(_yaw)
 			return
-		_avatar.position = Vector3.ZERO
+		_avatar.position = Vector3(_slip.x,0,_slip.z) if _walk else Vector3.ZERO   # 刚从车门里迈出来
 		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
 		_avatar.pose(_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
+
+# 第三人称看得见自己：上车时走到门边钻进去，坐好后手扶着方向盘
+func _sit_in() -> void:
+	var spot: Array = riding.perch() if riding.has_method("perch") else []
+	if spot.is_empty() or baby: return
+	_avatar.visible = true
+	var size: float = _avatar.scale.y
+	var frame: Node3D = riding._frame
+	if _walk:
+		var from := eye() + _slip
+		var local := frame.global_transform.affine_inverse() * from
+		var inside := clampf(1.0 - (absf(local.z) - absf(spot[0].z)) / 0.55, 0, 1)
+		if inside < 0.5:
+			_bob += 0.09
+			var face := riding.global_position - from
+			_avatar.pose(atan2(-face.x, -face.z), 0, _bob * 2, false, false, false, false, false, Vector3(0, 0, -1.2))
+			_avatar.global_position = from - Vector3.UP * _cam_y
+			return
+		_avatar.at_wheel(spot[0].y - spot[1])
+		_avatar.global_transform = frame.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2) * Basis.from_scale(Vector3.ONE * size), Vector3(spot[0].x - 0.06, spot[0].y - 0.79 * size, local.z))
+		return
+	_avatar.at_wheel(spot[0].y - spot[1])
+	_avatar.global_transform = frame.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2) * Basis.from_scale(Vector3.ONE * size), spot[0] + Vector3(-0.06, -0.79 * size, 0))
+	if riding.cabin.aside: return
+	var hub: Node3D = spot[2]
+	var into := _avatar.global_transform.affine_inverse() * hub.global_transform
+	for i in 2:
+		var a := (i * 2 - 1) * 1.25 + riding.steer * 2.0
+		_avatar.reach(i, into * (Vector3(-0.02, cos(a), sin(a)) * 0.165 + Vector3(0, -0.01, 0)))
 
 func _find_target() -> void:
 	if riding is SkyFalcon:

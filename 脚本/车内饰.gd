@@ -9,8 +9,12 @@ const CLICK := preload("res://资源/声音/click.wav")
 const STATIONS := [["收音机 关", "", ""], ["FM 88.6", "星兜沟人民广播", "res://资源/声音/星兜沟.ogg"], ["FM 102.1", "青城音乐台", "res://资源/声音/青城漫步.ogg"]]
 const REACH := 1.5           # 坐着伸手、探身够得着多远
 const SWEEP := deg_to_rad(270.0)
-const GEARS := {"皮卡":4, "跑车":6, "流星":7, "逐日":7, "破晓":8}
-const TOP := {"皮卡":[140.0, 6.0], "跑车":[240.0, 8.0], "流星":[320.0, 8.0], "逐日":[480.0, 8.0], "破晓":[1200.0, 8.0]}
+const GEARS := {"皮卡":4, "跑车":6, "流星":7, "逐日":7, "破晓":8, "面包":5, "货车":5, "消防车":5}   # 没写的是六挡
+const TOP := {"皮卡":[140.0, 6.0], "跑车":[240.0, 8.0], "流星":[320.0, 8.0], "逐日":[480.0, 8.0], "破晓":[1200.0, 8.0], "面包":[140.0, 5.0], "货车":[140.0, 5.0], "消防车":[140.0, 5.0]}   # 没写的到 200
+const TINTS := {"皮卡":[Color("ffbe78"), Color("ffc466")], "跑车":[Color("ff6a4a"), Color("ffe9e0")], "流星":[Color("4fa8ff"), Color("dff1ff")], "逐日":[Color("ffa23c"), Color("ffe6c0")], "破晓":[Color("37cfff"), Color("a9f2ff")],
+	"越野":[Color("ffb765"), Color("ffe9cf")], "两厢":[Color("6fe3e0"), Color("d9fffb")], "出租":[Color("7fe0c8"), Color("ff7a5a")], "警车":[Color("6ea2ff"), Color("dbe7ff")], "消防车":[Color("ff8a4a"), Color("ffd9b8")]}   # 腿边的光、屏上的字
+const MANUAL := ["皮卡", "面包", "货车", "消防车"]
+const OPEN_TOP := ["跑车", "流星", "逐日"]
 ## 四挡手动挡的位置：前后、左右
 const GATE := {"P":Vector2.ZERO, "1":Vector2(-1,-1), "2":Vector2(1,-1), "3":Vector2(-1,0), "4":Vector2(1,0), "R":Vector2(1,1)}
 
@@ -54,13 +58,17 @@ var _eye_cam: Camera3D
 var _glass: ShaderMaterial
 var _frame := 0
 var day: DayNight
+var floor_y := 0.0           # 脚底下的地板
+var meter := -1.0             # 出租车计价器跳到多少，负的是没打表
+var _ran := 0.0
 
 func setup(which: String, vehicle: DriveVehicle) -> void:
 	kind = which
 	car = vehicle
 	for n in find_children("*", "", true, false):
 		var t := str(n.name)
-		if n is MeshInstance3D: _parts[t] = n
+		if n is MeshInstance3D:
+			if not t.begins_with("皮") or t == "皮卡": _parts[t] = n
 		elif t.begins_with("开关_") or t.begins_with("换座"):
 			var s := Spot.new()
 			s.cabin = self
@@ -72,6 +80,10 @@ func setup(which: String, vehicle: DriveVehicle) -> void:
 		if _parts.has(k):
 			open[k] = false
 			_at[k] = 0.0
+	var seat := get_node_or_null("换座左")
+	if seat:
+		var under: AABB = _parts["静"].mesh.get_aabb()
+		floor_y = maxf(under.position.y,seat.position.y-0.45)
 	_rest()
 	set_process(false)
 
@@ -80,6 +92,7 @@ func enter() -> void:
 	day = get_tree().get_first_node_in_group("天气时钟")
 	if not _horn: _build()
 	aside = false
+	meter = -1.0
 	_idle = 9.0
 	_greet = 5.0 if day and day.sun_height < 0.0 else 0.0
 	_said = 0.0
@@ -122,14 +135,14 @@ func _build() -> void:
 	_dome_light.omni_range = 1.7
 	_dome_light.light_specular = 0.3
 	add_child(_dome_light)
-	_dome_light.position = _parts["灯片"].position + Vector3(-0.02, -0.06, 0)
+	_dome_light.position = to_local(_parts["灯片"].global_position) + Vector3(-0.02, -0.06, 0)
 	_dash_light = OmniLight3D.new()   # 仪表、氛围灯映在腿边的那点光
-	_dash_light.light_color = {"皮卡":Color("ffbe78"), "跑车":Color("ff6a4a"), "流星":Color("4fa8ff"), "逐日":Color("ffa23c"), "破晓":Color("37cfff")}[kind]
+	_dash_light.light_color = TINTS.get(kind,[Color("ffd9a0")])[0]
 	_dash_light.light_energy = 0.0
 	_dash_light.omni_range = 1.3
 	_dash_light.light_specular = 0.0
 	add_child(_dash_light)
-	_dash_light.position = Vector3(0.62, get_node("盘座").position.y - 0.20, 0)
+	_dash_light.position = Vector3(get_node("盘座").position.x + 0.20, get_node("盘座").position.y - 0.20, 0)
 	for l in [_dome_light, _dash_light]:
 		l.shadow_enabled = false
 		l.hide()
@@ -158,7 +171,7 @@ func _build() -> void:
 			l.line_spacing = -6
 			l.shaded = false
 			l.double_sided = false
-			l.modulate = {"皮卡":Color("ffc466"), "跑车":Color("ffe9e0"), "流星":Color("dff1ff"), "逐日":Color("ffe6c0"), "破晓":Color("a9f2ff")}[kind]
+			l.modulate = TINTS.get(kind,[0,Color("f0f4ff")])[1]
 			l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			l.basis = Basis(Vector3.UP, n.get_meta("turn")) * Basis(Vector3.BACK, n.get_meta("tilt")) * Basis(Vector3.UP, -PI / 2)
 			n.add_child(l)
@@ -180,10 +193,10 @@ func pick(from: Vector3, way: Vector3) -> Node3D:
 	var close := 1.0
 	for s in spots:
 		if s.kind.begins_with("换座"):   # 只能换到另一个座上，别的东西优先
-			if (s.kind == "换座右") == aside: continue
+			if (s.kind == "换座右") == aside or s.r == 0: continue
 		var v := s.global_position - from
 		var along := v.dot(way)
-		if along < 0.08 or along > REACH: continue
+		if along < 0.08 or along > (1.95 if kind in ["货车", "消防车"] else REACH): continue
 		var off := (v - way * along).length() / s.r
 		if s.kind.begins_with("换座"): off = off * 0.2 + 0.79 if off < 1 else 9.0
 		if off < close:
@@ -199,6 +212,9 @@ func prompt_of(what: String) -> String:
 		"顶灯": return "关顶灯" if dome or _greet > 0 else "开顶灯"
 		"车灯", "车灯钮": return "关车灯" if car.lamp else "开车灯"
 		"雨刷", "雨刷钮": return "雨刷：" + ("停" if _wiping() else "刮")
+		"开门左", "开门右", "开门盖": return "开门下车" if what != "开门盖" else "掀开座舱盖下车"
+		"计价器": return "停表，清零" if meter >= 0 else "按下计价器"
+		"警灯": return "关警笛" if car.siren else "拉警笛"
 		"换座左": return "坐回驾驶位"
 		"换座右": return "坐到副驾"
 	var name_ := what.left(-1) if what.right(1) in ["左", "右"] else what
@@ -220,6 +236,18 @@ func operate(what: String) -> void:
 		"雨刷", "雨刷钮":
 			var w := _wiper()
 			if w: w.manual = not w.manual
+		"开门左", "开门右", "开门盖":
+			car.near_side = 1.0 if what == "开门右" else -1.0
+			car.leave()
+			if car.rider: car.near_side = 1.0 if aside else -1.0
+			return
+		"计价器":
+			meter = -1.0 if meter >= 0 else 0.0
+			_ran = 0.0
+			_write()
+		"警灯":
+			car.siren = not car.siren
+			car.by_hand = true
 		"换座左", "换座右":
 			if absf(car.speed) > 0.5:
 				car.rider.notice.emit("停稳了再换座")
@@ -268,22 +296,24 @@ func _slide() -> void:
 
 # ───────── 每一帧 ─────────
 func _process(dt: float) -> void:
-	if not car.rider: return
+	if not car or not car.rider: return
 	var going := absf(car.speed)
 	_idle = 0.0 if going > 0.15 or gas != 0 else _idle + dt
 	var kmh := going * 3.6
 	# 挡位、转速：按极速平分几挡，换挡时转速落一下
-	var many: int = GEARS[kind]
+	var many: int = GEARS.get(kind,6)
 	var share := clampf(going / car.max_speed, 0, 1) * many
 	var n := mini(floori(share), many - 1)
 	gear = "P" if _idle > 0.8 else ("R" if car.speed < -0.05 or gas < 0 and going < 0.1 else str(n + 1))
 	var want := 0.13 if gear == "P" else 0.13 + 0.10 * absf(gas) + 0.62 * (share - n) * (0.8 + 0.2 * absf(gas)) + (0.10 if n else 0.0)
 	if car.fuel <= 0 or car.condition <= 0: want = 0.0
 	rev = lerpf(rev, want, 1 - exp(-dt * 9))
-	_needle("车速", kmh / TOP[kind][0])
+	_needle("车速", kmh / TOP.get(kind,[200.0])[0])
 	_needle("转速", rev)
 	_needle("油量", car.fuel / 100.0)
 	_needle("水温", 0.46 + 0.12 * going / car.max_speed)
+	if kind == "消防车": _needle("水量", car.water / 100.0)
+	if meter >= 0: _ran += going * dt
 	(_parts["盘"] as Node3D).rotation.x = car.steer * 2.4
 	_press = move_toward(_press, 0, dt * 4)
 	_parts["盘"].position.x = 0.006 * _press
@@ -294,7 +324,7 @@ func _process(dt: float) -> void:
 	if _parts.has("推杆"): _ease("推杆", (0.45 if gear == "P" else 0.2 - 0.35 * maxf(0, gas)) - (0.35 if car.get("boosting") else 0.0), dt, 7)
 	if _parts.has("挡把"):
 		var lever: Node3D = _parts["挡把"]
-		if kind == "皮卡":
+		if kind in MANUAL:
 			var g: Vector2 = GATE.get(gear, Vector2.ZERO)
 			lever.rotation.z = lerpf(lever.rotation.z, 0.12 + g.x * 0.13, 1 - exp(-dt * 12))
 			lever.rotation.x = lerpf(lever.rotation.x, g.y * 0.10, 1 - exp(-dt * 12))
@@ -328,12 +358,12 @@ func _pose(k: String) -> void:
 
 ## 熄火时各样东西的样子
 func _rest() -> void:
-	for k in ["车速", "转速", "油量", "水温"]: _needle(k, 0)
+	for k in ["车速", "转速", "油量", "水温", "水量"]: _needle(k, 0)
 	_parts["盘"].rotation.x = 0
 	for k in ["油门", "刹车", "离合"]: if _parts.has(k): _parts[k].rotation.z = 0
 	if _parts.has("手刹"): _parts["手刹"].rotation.z = -0.42
 	if _parts.has("推杆"): _parts["推杆"].rotation.z = 0.45
-	if _parts.has("挡把"): _parts["挡把"].rotation = Vector3(0, 0, 0.12 if kind == "皮卡" else -0.20)
+	if _parts.has("挡把"): _parts["挡把"].rotation = Vector3(0, 0, 0.12 if kind in MANUAL else -0.20)
 	for k in ["车灯", "双闪", "雨刷", "顶灯"]: if _parts.has("拨_" + k): _parts["拨_" + k].rotation.z = 0.42
 	for k in open: _pose(k)
 	_parts["灯片"].hide()
@@ -365,7 +395,7 @@ func _lights(dt: float) -> void:
 
 ## 关着窗发动机声闷一些；敞篷或者摇下窗，跑快了灌风
 func _hush(going: float) -> void:
-	var airy := 1.0 if kind != "皮卡" and kind != "破晓" else 0.0
+	var airy := 1.0 if kind in OPEN_TOP else 0.0
 	if _at.has("车窗左"): airy = maxf(_at["车窗左"], _at["车窗右"])
 	var inside := not car.rider.third_person
 	car.muffle = lerpf(-6.0, 0.0, airy) if inside else 0.0
@@ -383,7 +413,7 @@ func _put(k: String, what: String) -> void:
 
 func _write() -> void:
 	var s: Array = STATIONS[station]
-	if kind == "皮卡": _put("收音机", (s[0] + "\n" + s[1]) if station else (_clock() + "\nAM  FM"))
+	if kind == "皮卡" or not _labels.has("续航"): _put("收音机", (s[0] + "\n" + s[1]) if station else (_clock() + "\nAM  FM"))
 	else: _put("收音机", ("%s  %s" % [s[0], s[1]]) if station else "收音机  轻触打开")
 	_put("时刻", _clock())
 	_put("天气", str(day.weather).replace(" · ", " ") if day else "")
@@ -391,11 +421,14 @@ func _write() -> void:
 	var far := car.fuel * 12.0 / maxf(0.01, car._rate("fuel_rate"))
 	_put("续航", "续航 %d km" % roundi(far) if car._rate("fuel_rate") > 0 else "续航 不限")
 	_put("车况", "车况 %d%%" % ceili(car.condition))
-	if kind == "破晓":
+	_put("油", "油量\n%d%%\n\n车况\n%d%%" % [roundi(car.fuel), ceili(car.condition)])
+	if kind == "出租": _put("计价", "空 车" if meter < 0 else "¥ %.1f" % (8.0 + 1.5 * ceilf(maxf(0, _ran / 1000.0 - 3.0))))
+	if kind == "消防车": _put("水", "水 %d%%" % roundi(car.water))
+	if _labels.has("车速"):
 		var unit: int = car.rider.preferences.get("units", 0) if car.rider else 0
 		_put("车速", "%d" % roundi(absf(car.speed) * [3.6, 2.236936, 1.0][unit]))
 		_put("单位", "%s   %s" % [["km/h", "mph", "m/s"][unit], gear if gear in ["P", "R"] else "D" + gear])
-		_put("充能", "%s %d%%" % ["喷气" if car.get("boosting") else "充能", roundi(car.get("charge") * 100)])
+		if kind == "破晓": _put("充能", "%s %d%%" % ["喷气" if car.get("boosting") else "充能", roundi(car.get("charge") * 100)])
 
 func _clock() -> String:
 	if not day: return "--:--"

@@ -807,8 +807,8 @@ func _duty(dt: float, far: float) -> void:
 				_clear_fire()
 				return
 		elif fire.global_position.distance_to(player.global_position)>150: _clear_fire()
-		truck.siren = fire!=null and since>=0 and player.riding==truck and fire.global_position.distance_to(truck.global_position)>22
-	else: truck.siren = rescue.scene()!=null and player.riding==truck and rescue.scene().global_position.distance_to(truck.global_position)>30
+		if not truck.by_hand: truck.siren = fire!=null and since>=0 and player.riding==truck and fire.global_position.distance_to(truck.global_position)>22
+	elif not truck.by_hand: truck.siren = rescue.scene()!=null and player.riding==truck and rescue.scene().global_position.distance_to(truck.global_position)>30
 	if duty and (fire==null or since<0) and next>0:
 		next -= dt
 		if next<=0: alarm()

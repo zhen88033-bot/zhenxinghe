@@ -1,6 +1,6 @@
 extends SceneTree
 ## 车里的东西对得准、按得动，指针挡把跟着车走。APPDATA 隔离到 .godot/test/ 后，用 --headless --fixed-fps 60 运行。
-const CARS := {"皮卡":"旷野/东院外皮卡","跑车":"旷野/东院外跑车","流星":"旷野/东院外流星","逐日":"旷野/东院外逐日","破晓":"旷野/东院外破晓"}
+const CARS := {"轿车":"","出租":"","越野":"","两厢":"","面包":"","货车":"","警车":"","消防车":"","皮卡":"旷野/东院外皮卡","跑车":"旷野/东院外跑车","流星":"旷野/东院外流星","逐日":"旷野/东院外逐日","破晓":"旷野/东院外破晓"}
 var failures := 0
 var p: Player
 
@@ -50,8 +50,22 @@ func run() -> void:
 	travel.day_night.running = false
 	travel.day_night.hour = 11
 	await frames(3)
+	var only := OS.get_cmdline_user_args()
+	var spare: Transform3D = current_scene.get_node(CARS["跑车"]).global_transform
+	if only!=PackedStringArray(["跑车"]): current_scene.get_node(CARS["跑车"]).global_position += Vector3(0,0,400)   # 街车和特种车轮流用跑车的车位
 	for title: String in CARS:
-		var v := current_scene.get_node(CARS[title]) as DriveVehicle
+		if only.size() and not title in only: continue
+		var v: DriveVehicle
+		if CARS[title]:
+			v = current_scene.get_node(CARS[title])
+			if title=="跑车": v.global_transform = spare
+		else:   # 街上借的、派出所和消防站的，摆到跑车旁边的空地上
+			v = load("res://脚本/%s.gd"%title).make() if title in ["警车","消防车"] else load("res://脚本/街车驾驶.gd").of(title)
+			travel.wild.add_child(v)
+			v.global_transform = spare
+			v.set_terrain(travel.get_node("../村子/地面/碰撞"),travel.wild.get_node("碰撞"),travel.wild.get_node("公路碰撞"))
+			await physics_frame
+			await physics_frame
 		var c = v.cabin
 		check(c!=null,title+"有内饰")
 		if c==null: continue
@@ -62,6 +76,10 @@ func run() -> void:
 		# 每样东西坐着都对得准、按下去有反应
 		for s in c.spots:
 			if s.kind.begins_with("换座"): continue
+			if s.kind.begins_with("开门") or s.kind=="警灯":   # 按了就下车、拉响警笛，单独查
+				aim(s.global_position)
+				check(p.target and p.target.get("kind")==s.kind,"%s 对准%s"%[title,s.kind])
+				continue
 			aim(s.global_position)
 			var got: String = p.target.kind if p.target and p.target.get("kind") else "空"
 			check(got==s.kind,"%s 对准%s，得到%s"%[title,s.kind,got])
@@ -96,7 +114,7 @@ func run() -> void:
 			check(not c.aside,title+"坐回驾驶位")
 		# 开起来，指针和挡把跟着动
 		var gears := {}
-		for i in 90:
+		for i in (90 if CARS[title] else 150):
 			p._ride_move(1,0.25 if title=="流星" else 0.0,false,1.0/60)
 			c._process(1.0/60)
 			gears[c.gear] = true
@@ -130,7 +148,23 @@ func run() -> void:
 		check(p.target==null,title+"第三人称不碰车里的东西")
 		p.third_person = false
 		v.release()
+		# 对着门把手按一下，从那一侧开门下车
+		for s in c.spots:
+			if not s.kind.begins_with("开门"): continue
+			v.mount(p,false)
+			c.operate(s.kind)
+			var side_ := 1.0 if s.kind=="开门右" else -1.0
+			check(p.riding==null,title+s.kind+"下了车")
+			check(v.doors[side_].goal==1,title+s.kind+"门开着")
+			check(p.climbing(),title+"有下车的动作")
+			for i in 200: p.step_move(0,0,0,false,1.0/60)
+			check(not p.climbing() and p._slip.length()<0.02,title+"下车站稳了")
+		if not CARS[title]: v.queue_free()
 		print(title," 查完")
+	if only.size():
+		print("车内测试失败数 ",failures)
+		quit(failures)
+		return
 	# 天黑上车，顶灯先亮一会儿，按一下就灭
 	travel.day_night.hour = 23
 	await frames(3)

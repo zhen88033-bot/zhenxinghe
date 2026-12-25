@@ -680,7 +680,7 @@ func tick(dt: float, here: Vector3) -> void:
 			for title: String in folk.keys(): _show(folk[title],title,here)
 		else:
 			for w: Errands.Walker in folk.values(): w.actor.hide()
-		station.patrol.siren = open and guest==null and station.player.riding==station.patrol and here.distance_to(spot.origin)>22
+		if not station.patrol.by_hand: station.patrol.siren = open and guest==null and station.player.riding==station.patrol and here.distance_to(spot.origin)>22
 		if open:
 			_left = _left+dt if far>120 and guest_state!="车上" else 0.0
 			if since>QUIT and _left>5 or stage>0 and _left>90:

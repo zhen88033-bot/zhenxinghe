@@ -524,6 +524,8 @@ func start(mode: String, title: String, itinerary: Array) -> void:
 	status.show()
 	quick = false
 	distance = 0
+	gaze = Vector2(0.12,-0.10)
+	outside = false
 	begin_leg()
 
 func begin_leg() -> void:
@@ -541,8 +543,25 @@ func begin_leg() -> void:
 			break
 	follow()
 
+## 打车坐在后排右边，鼠标转头看窗外，V 切到车外看
+var gaze := Vector2.ZERO
+var outside := false
+func _input(e: InputEvent) -> void:
+	if not riding or kind != "出租车" or get_tree().paused: return
+	if e is InputEventMouseMotion:
+		gaze.x = wrapf(gaze.x-e.relative.x*0.0025,-PI,PI)
+		gaze.y = clampf(gaze.y-e.relative.y*0.0025,-1.0,0.9)
+	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_V:
+		outside = not outside
+		follow()
+		get_viewport().set_input_as_handled()
+
 func follow() -> void:
 	world.player.global_position = coach.global_position
+	if kind == "出租车" and not outside:
+		camera.position = coach.transform*Vector3(0.345,1.13,0.86)
+		camera.rotation = Vector3(gaze.y,coach.rotation.y+gaze.x,0)
+		return
 	var far_view := kind in ["普速","高铁","飞机"]
 	var offset := Vector3(17,10,32) if far_view else Vector3(3.8,4.4,11)
 	if kind in ["普速","高铁"]: offset = Vector3(22,12,-20)
@@ -586,7 +605,7 @@ func _process(dt: float) -> void:
 		budget -= meters
 		if budget>=0: segment += 1
 	follow()
-	status.text = "  %s   ·   %s   /   %.1f km    %d km/h    点击或回车到下一站  "%[line,word,distance/1000,roundi(speed_now*3.6)]
+	status.text = "  %s   ·   %s   /   %.1f km    %d km/h    点击或回车到下一站%s  "%[line,word,distance/1000,roundi(speed_now*3.6),"    V 车内车外" if kind=="出租车" else ""]
 	if segment < path.size(): return
 	var stop: Array = stops.pop_front()
 	quick = false

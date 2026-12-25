@@ -44,7 +44,7 @@ static func paint_for(style := "") -> Array:
 		pane.set_shader_parameter("film",t.film)
 		body.set_shader_parameter("ends",Vector4(span[0],span[1],t.clad,t.wide))
 		body.set_shader_parameter("arches",Vector4(t.axles[0],t.axles[1],t.r,t.r+ARCH))
-		body.set_shader_parameter("doors",Vector4(t.doors[0],t.doors[1],t.doors[2],t.rail-0.045))
+		for m: ShaderMaterial in [body,pane]: m.set_shader_parameter("doors",Vector4(t.doors[0],t.doors[1],t.doors[2],t.rail-0.045))
 		for key: String in ["lamp","tail","sweep","mouth","chin","boot"]: body.set_shader_parameter(key,t.get(key,Vector4.ZERO))
 		body.set_shader_parameter("face",["轿","越","电","货"].find(t.face))
 	_paints[style] = [body,pane]
@@ -496,7 +496,7 @@ func _cabin(t: Dictionary) -> void:
 	# 防火墙、仪表台、中控屏
 	box(-w,y-0.3,cowl+0.16,w,low-0.06,cowl+0.2,TRIM,dark)
 	pod(Vector3(0,low-0.085,cowl+0.36),Vector3(w,0.085,0.24),TRIM,dark,0.45,16,6)
-	box(-0.13,low-0.05,cowl+0.55,0.13,low+0.055,cowl+0.565,PLAIN,Color("11151b"))
+	box(-0.13,low-0.05,cowl+0.55,0.13,low+0.055,cowl+0.565,TRIM,Color("11151b"))
 	for i in t.seats.size():
 		var z: float = t.seats[i]
 		var spots := [-0.37,0.37] if i==0 else [-0.36,0.36]

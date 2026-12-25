@@ -16,6 +16,7 @@ const PORT := Vector3(-4.05,1.25,0.0)   # 水带从这儿接出来
 
 var water := TANK
 var siren := false: set = set_siren
+var by_hand := false   # 开车的人自己按了警笛开关，站里、所里就不再替他管，下车为止
 var _bar: Array[StandardMaterial3D] = []
 var _flash: Array[OmniLight3D] = []
 var _howl: AudioStreamPlayer3D
@@ -27,6 +28,7 @@ static func make() -> CharacterBody3D:
 	var car: CharacterBody3D = load("res://脚本/消防车.gd").new()
 	car.name = NAME
 	car.model = NAME
+	car.trim_kind = NAME
 	car.collision_layer = 3
 	car.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	car.max_speed = 25.0
@@ -55,10 +57,9 @@ static func make() -> CharacterBody3D:
 		_meshes.body = _draw(func(s: Shaper) -> void: _hull(s,true))
 		_meshes.wheel = _draw(_wheel)
 		_meshes.ladder = _draw(func(s: Shaper) -> void: _ladder(s,Vector3.ZERO,Vector3(3.6,0,0),0.44))
-		_meshes.bar = _draw(_steering)
+		for d: float in [-1,1]: _meshes[d] = _draw(func(s: Shaper) -> void: _door(s,d))
 	_mesh(frame,"车身",_meshes.body,Vector3.ZERO)
 	_mesh(frame,"梯子",_meshes.ladder,RACK.origin)
-	_mesh(frame,"方向盘",_meshes.bar,Vector3(3.36,1.66,-0.62))
 	for side: float in [-1.0,1.0]:
 		var word := "左" if side<0 else "右"
 		var turn := Node3D.new()
@@ -86,6 +87,12 @@ static func _draw(paint: Callable) -> Mesh:
 	paint.call(s)
 	return s.mesh()
 
+## 车身连着关好的门，工具/车内.gd 烘遮蔽时拿来挡光
+static func shell_mesh() -> Mesh:
+	return _draw(func(s: Shaper) -> void:
+		_hull(s,true)
+		for d: float in [-1,1]: _door(s,d))
+
 ## 停在旁边车位里的云梯车，只摆着看
 static func ladder_truck() -> MeshInstance3D:
 	var s := Shaper.new(120)
@@ -99,6 +106,9 @@ static func ladder_truck() -> MeshInstance3D:
 
 func _ready() -> void:
 	super()
+	for d: float in doors:
+		var leaf: Node3D = doors[d].leaf
+		_mesh(leaf,"门皮",_meshes[d],-leaf.position)
 	for side: float in [-1.0,1.0]:
 		_words("枕川消防",Vector3(-0.45,2.62,side*1.226),0.44,side,_frame)
 		_words("119",Vector3(1.55,1.38,side*1.216),0.36,side,_frame)
@@ -199,7 +209,6 @@ func port() -> Vector3: return _frame.global_transform*PORT
 func _turn_wheels() -> void:
 	$车架/左转向.rotation.y = steer
 	$车架/右转向.rotation.y = steer
-	$车架/方向盘.rotation.x = steer*3.0
 
 # ───────── 模型 ─────────
 static func _hull(s: Shaper, pumper: bool) -> void:
@@ -228,18 +237,28 @@ static func _hull(s: Shaper, pumper: bool) -> void:
 			s.box(x0,y0,minf(d*1.14,d*1.2),x1,y1,maxf(d*1.14,d*1.2),mat,c)
 		# 门板，前轮上头让出轮拱
 		side.call(0.95,0.62,2.1,1.75,RED)
-		side.call(2.1,1.1,3.4,1.75,RED)
-		side.call(3.4,0.62,3.95,1.75,RED)
-		side.call(0.95,1.12,3.95,1.2,YELLOW)
-		for x: float in [0.95,2.22,3.72]: side.call(x,1.75,x+0.12,2.78,RED)
+		side.call(2.1,1.1,2.30 if pumper else 3.4,1.75,RED)
+		if pumper:   # 前门另做，见 _door
+			side.call(2.30,1.0,3.4,1.125,RED)
+			side.call(3.4,0.62,3.72,1.125,RED)
+			side.call(3.72,0.62,3.95,1.75,RED)
+			side.call(0.95,1.13,2.30,1.2,YELLOW)
+			side.call(3.72,1.13,3.95,1.2,YELLOW)
+			side.call(2.30,2.735,3.72,2.78,RED)
+			b.call(2.30,1.08,d*1.09-0.06,3.72,1.128,d*1.09+0.06,STEEL,S.METAL)
+		else:
+			side.call(3.4,0.62,3.95,1.75,RED)
+			side.call(0.95,1.12,3.95,1.2,YELLOW)
+		for x: float in [0.95,2.22,3.72]: side.call(x,1.75,x+(0.08 if pumper and x==2.22 else 0.12),2.78,RED)
 		s.glass(Vector3(1.07,1.75,d*1.17),Vector3(2.22,1.75,d*1.17),Vector3(2.22,2.76,d*1.17),Vector3(1.07,2.76,d*1.17),out)
-		s.glass(Vector3(2.34,1.75,d*1.17),Vector3(3.8,1.75,d*1.17),Vector3(3.8,2.76,d*1.17),Vector3(2.34,2.76,d*1.17),out)
+		if not pumper: s.glass(Vector3(2.34,1.75,d*1.17),Vector3(3.8,1.75,d*1.17),Vector3(3.8,2.76,d*1.17),Vector3(2.34,2.76,d*1.17),out)
 		for x: float in [1.0,2.28,3.7]: K.seam(s,Vector3(x,0.7,d*1.202),Vector3(x,1.74,d*1.202),out)
-		for x: float in [2.02,3.42]: b.call(x,1.5,d*1.215-0.015,x+0.2,1.54,d*1.215+0.015,STEEL,S.CHROME)
+		for x: float in ([2.02] if pumper else [2.02,3.42]): b.call(x,1.5,d*1.215-0.015,x+0.2,1.54,d*1.215+0.015,STEEL,S.CHROME)
 		# 上车的踏步、后视镜
 		b.call(1.1,0.42,d*1.1-0.1,2.05,0.47,d*1.1+0.1,STEEL,S.METAL)
 		s.path([Vector3(3.85,2.55,d*1.18),Vector3(4.05,2.5,d*1.42),Vector3(4.05,1.9,d*1.42)],0.018,6,S.PAINT,DARK)
 		b.call(3.98,1.92,d*1.42-0.11,4.06,2.4,d*1.42+0.11,DARK,S.PAINT)
+		if pumper: b.call(3.976,1.95,d*1.42-0.09,3.981,2.37,d*1.42+0.09,Color("a9bac4"),S.CHROME)
 		# 车厢下沿，后轮让出来
 		side.call(-1.62,0.62,0.85,1.1,RED)
 		side.call(-4.0,0.62,-2.98,1.1,RED)
@@ -296,12 +315,15 @@ static func _hull(s: Shaper, pumper: bool) -> void:
 		b.call(2.75,2.94,0.05,3.05,3.1,0.95,Color("2456d8"))
 	# 驾驶室里头：灰内饰把车漆盖住
 	b.call(1.0,2.735,-1.13,3.75,2.755,1.13,Color("8f8c84"),S.PAINT)
-	b.call(3.78,1.5,-1.13,3.83,1.735,1.13,DARK,S.PAINT)
+	if not pumper: b.call(3.78,1.5,-1.13,3.83,1.735,1.13,DARK,S.PAINT)
 	b.call(3.78,1.722,-1.13,3.97,1.738,1.13,DARK,S.PAINT)
 	b.call(1.0,1.08,-1.13,1.02,2.74,1.13,Color("77756f"),S.PAINT)
 	for d: float in [-1,1]:
-		b.call(1.0,1.08,d*1.13-0.008,3.82,1.75,d*1.13+0.008,Color("55555a"),S.PAINT)
-		for x: float in [0.95,2.22,3.72]: b.call(x,1.75,d*1.13-0.008,x+0.12,2.74,d*1.13+0.008,Color("55555a"),S.PAINT)
+		if not pumper: b.call(1.0,1.08,d*1.13-0.008,3.82,1.75,d*1.13+0.008,Color("55555a"),S.PAINT)
+		for x: float in [0.95,2.22,3.72]:
+			if pumper: b.call(x-0.002,1.75,d*1.145-0.021,x+(0.082 if x==2.22 else 0.122),2.74,d*1.145+0.021,Color("55555a"),S.PAINT)
+			else: b.call(x,1.75,d*1.13-0.008,x+0.12,2.74,d*1.13+0.008,Color("55555a"),S.PAINT)
+	if pumper: return   # 能开的那辆，里头是 物件/车内_消防车.scn
 	b.call(3.4,1.08,-1.1,3.8,1.56,1.1,Color("2b2d31"),S.PAINT)
 	b.call(3.36,1.56,-1.1,3.8,1.6,1.1,DARK,S.PAINT)
 	for z: float in [-0.72,-0.52]: K.gauge(s,Vector3(3.355,1.48,z),Vector3.LEFT,0.07,0.2)
@@ -330,11 +352,21 @@ static func _wheel(s: Shaper) -> void:
 		s.tube(n*0.1,n*0.2,0.11,0.09,16,S.PAINT,RED,true)
 		K.hub_bolts(s,d,0.19,0.165,8)
 
-static func _steering(s: Shaper) -> void:
-	var ring := []
-	for i in 33: ring.append(Vector3(0,cos(i*TAU/32),sin(i*TAU/32))*0.23)
-	s.path(ring,0.02,8,S.PAINT,Color("222326"))
-	for i in 3:
-		var a := PI+i*TAU/3
-		s.tube(Vector3(0.01,0,0),Vector3(0,cos(a),sin(a))*0.23,0.014,0.012,6,S.PAINT,DARK)
-	s.box(-0.02,-0.06,-0.06,0.03,0.06,0.06,S.PAINT,DARK)
+## 能开的那辆的前门：下半截铁皮，上半截窗框和玻璃
+static func _door(s: Shaper, d: float) -> void:
+	var b := func(x0: float,y0: float,x1: float,y1: float,c: Color,mat := S.GLOSS,a := 1.14,e := 1.2) -> void:
+		s.box(x0,y0,minf(d*a,d*e),x1,y1,maxf(d*a,d*e),mat,c)
+	b.call(2.306,1.132,3.714,1.75,RED)
+	b.call(2.306,1.134,3.714,1.2,YELLOW,S.GLOSS,1.19,1.2025)
+	for x: float in [2.306,3.654]:
+		b.call(x,1.75,x+0.06,2.73,RED)
+		b.call(x-0.002,1.75,x+0.062,2.73,Color("55555a"),S.PAINT,1.125,1.166)
+	b.call(2.306,2.67,3.714,2.73,RED)
+	b.call(2.306,1.75,3.714,1.775,DARK,S.PLAIN,1.13,1.195)
+	for y: float in [1.775,2.665]: b.call(2.366,y,3.654,y+0.012,DARK,S.PLAIN,1.155,1.185)
+	s.glass(Vector3(2.36,1.77,d*1.17),Vector3(3.66,1.77,d*1.17),Vector3(3.66,2.675,d*1.17),Vector3(2.36,2.675,d*1.17),Vector3(0,0,d))
+	s.path([Vector3(2.42,1.52,d*1.20),Vector3(2.43,1.52,d*1.235),Vector3(2.60,1.52,d*1.235),Vector3(2.61,1.52,d*1.20)],0.012,8,S.CHROME,STEEL)
+
+func release() -> void:
+	super()
+	by_hand = false

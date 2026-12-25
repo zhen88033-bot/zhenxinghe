@@ -215,11 +215,12 @@ func _bike_body(electric: bool) -> Mesh:
 func coach(kind: String, title: String) -> Node3D:
 	var body := Node3D.new()
 	if kind == "出租车":
-		var car := MeshInstance3D.new()
-		car.mesh = preload("res://脚本/街景造型.gd").car(Color(GOLD),false)
+		var ride := preload("res://脚本/街车驾驶.gd")
+		var car := ride.dressed("出租")
+		car.set_instance_shader_parameter("crew",1.0)
+		car.set_instance_shader_parameter("bare",1.0)
+		ride.furnish(car,"出租")
 		body.add_child(car)
-		box(body,Vector3(0,1.55,0),Vector3(0.84,0.24,0.32),TEAL)
-		sign_text(body,Vector3(0,1.55,0.17),"TAXI",0.0025)
 		return body
 	if kind == "飞机":
 		var fuselage := MeshInstance3D.new()

@@ -423,10 +423,20 @@ func _shell(inside: bool) -> void:
 				text.visibility_range_end = 90
 				ride.add_child(text)
 	else:
-		ride.mesh = Shapes.cabin(COAT) if inside else Street.Models.Vehicle.model("越野").mesh
+		_furnish("越野", inside)
 		ride.set_instance_shader_parameter("coat", COAT)
 		ride.set_instance_shader_parameter("crew", .3)   # 车里坐着真人，只要亮灯
 		ride.set_instance_shader_parameter("plate", 77.0)
+
+# 车身不换，坐进去就把粗的座椅换成细的内饰
+func _furnish(title: String, inside: bool) -> void:
+	ride.mesh = Street.Models.Vehicle.model(title).mesh
+	ride.set_instance_shader_parameter("bare", float(inside))
+	var room: Node3D = ride.get_node_or_null("内饰")
+	if inside and not room:
+		room = Street.Drivable.furnish(ride, title)
+		room.name = "内饰"
+	if room: room.visible = inside
 
 func _person(place_at: Vector3, look := {}, k := 1.0, pupil := false) -> Actor:
 	var a := Actor.new()
@@ -495,7 +505,7 @@ func _chauffeur() -> void:
 func _seat_parent() -> void:
 	if not _parent: return
 	if aboard or _arrived or not _parked():
-		_sit(_parent, -.4, .68, -.02)
+		_sit(_parent, -.37, .68, .0)
 		_parent.reach(0, Vector3(-.15, 1.18, -.46))
 		_parent.reach(1, Vector3(.15, 1.18, -.46))
 		_parent.visible = aboard

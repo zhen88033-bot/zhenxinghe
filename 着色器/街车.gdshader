@@ -3,13 +3,16 @@ render_mode cull_disabled;
 // 路上的车共用：车漆、灯、格栅、轮胎、号牌、司机都在这一份里画，按顶点颜色 a 里的编号分。
 // 车身（40）的门缝、灯腔、格栅按车身坐标算，边缘是像素级的，不随减面走样。
 #include "街车窗.gdshaderinc"
-instance uniform float glow = 1.0;          // 行车灯：白天 0.05，夜里 1
-instance uniform float wheel_angle = 0.0;
-instance uniform vec4 coat : source_color = vec4(0.0);  // 给了就换车漆颜色，同款车共用一份网格
-instance uniform vec4 trim : source_color = vec4(0.0);  // 给了就是双色车身的下半截（出租车）
-instance uniform float signal = 0.0;        // 1 刹车，2 左转，4 右转，可以相加
-instance uniform float crew = 0.0;          // 0 没人，1 只有司机，2 起副驾也有人；没人的车不亮灯，0.3 只亮灯（里头坐着真人物）
-instance uniform float plate = 0.0;         // 号牌的种子
+instance uniform float glow : instance_index(0) = 1.0;          // 行车灯：白天 0.05，夜里 1
+instance uniform float wheel_angle : instance_index(1) = 0.0;
+instance uniform vec4 coat : source_color, instance_index(2) = vec4(0.0);  // 给了就换车漆颜色，同款车共用一份网格
+instance uniform vec4 trim : source_color, instance_index(3) = vec4(0.0);  // 给了就是双色车身的下半截（出租车）
+instance uniform float signal : instance_index(4) = 0.0;        // 1 刹车，2 左转，4 右转，可以相加
+instance uniform float crew : instance_index(5) = 0.0;          // 0 没人，1 只有司机，2 起副驾也有人；没人的车不亮灯，0.3 只亮灯（里头坐着真人物）
+instance uniform float plate : instance_index(6) = 0.0;         // 号牌的种子
+instance uniform float leaf : instance_index(7) = 0.0;          // 0 整辆；1 左前门开着、2 右前门开着（可相加），那块不画；-1、-2 只画左、右前门
+instance uniform float bare : instance_index(8) = 0.0;          // 1 不画车厢里那套粗的座椅仪表台，另有 车内_X.scn
+instance uniform float steer : instance_index(9) = 0.0;         // 前轮打了多少，往左为正
 global uniform float lamp_night;
 global uniform vec4 climate;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_black;
@@ -46,7 +49,15 @@ void vertex() {
 		mat2 roll = mat2(vec2(c, -s), vec2(s, c));
 		VERTEX.yz = roll * (VERTEX.yz - UV2) + UV2;
 		NORMAL.yz = roll * NORMAL.yz;
+		if (UV2.y < 0.0 && steer != 0.0) {   // 前轮绕自己的立轴转向
+			vec3 pin = vec3(sign(VERTEX.x) * (ends.w - 0.11), 0.0, UV2.y);
+			float cs = cos(steer), sn = sin(steer);
+			vec3 v = VERTEX - pin;
+			VERTEX = vec3(cs * v.x + sn * v.z, v.y, cs * v.z - sn * v.x) + pin;
+			NORMAL = vec3(cs * NORMAL.x + sn * NORMAL.z, NORMAL.y, cs * NORMAL.z - sn * NORMAL.x);
+		}
 	}
+	if (bare > 0.5 && (part == 49 || part == 50)) VERTEX = vec3(0.0, 0.4, 0.0);
 	// 42 司机，43 副驾：没人时收成一个点
 	if ((part == 42 && crew < 0.5) || (part == 43 && crew < 1.5)) VERTEX = vec3(0.0, 0.4, 0.0);
 	local = VERTEX;
@@ -80,6 +91,16 @@ float glyph(vec2 q, float index) {   // q 在一个字格里 0..1，y 向下
 }
 
 void fragment() {
+	if (leaf != 0.0) {
+		vec3 p = local;
+		float past = min(doors.y, doors.z);
+		vec2 arc = vec2(p.z - arches.x, p.y - arches.z);
+		bool mine = p.z > doors.x && p.z < past && p.y > ends.z + 0.035;
+		if (part == 40) mine = mine && UV.y > doors.w && UV2.y < 0.02 && length(arc) > arches.w + 0.02;
+		else mine = mine && abs(p.x) > ends.w * 0.955 && hub == vec3(0.0) && part != 42 && part != 43;   // 后视镜、把手
+		float side = p.x < 0.0 ? 1.0 : 2.0;
+		if (leaf < 0.0 ? !(mine && -leaf == side) : mine && mod(floor(leaf / side), 2.0) >= 1.0) discard;
+	}
 	vec3 color = COLOR.rgb;
 	int kind = part;
 	bool paint = part == 40 || part == 41;
@@ -103,7 +124,7 @@ void fragment() {
 		vec3 look = normalize(eye - p);   // 从这一点看向镜头
 		look /= max(abs(look.z), 0.35);
 		if (!FRONT_FACING) {   // 车厢里：顶棚浅灰，腰线下是深色门板
-			color = UV.x > 0.0 ? vec3(0.20, 0.195, 0.18) : vec3(0.022, 0.023, 0.025);
+			color = UV.x > 0.0 ? vec3(0.20, 0.195, 0.18) * (1.0 + 1.6 * bare) : vec3(0.022, 0.023, 0.025);
 			kind = 49;
 			paint = false;
 			float g, wd;

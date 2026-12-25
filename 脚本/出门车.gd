@@ -2,7 +2,8 @@ extends "res://脚本/上学路.gd"
 ## 抱着孩子出远门坐的车：出院回家时停在医院外头，开到家附近的路边。手头宽裕的自己开，别的人家打车。
 ## 怎么选路、靠边、看灯、让车都跟 上学路.gd 一样，这里只管谁坐哪儿、什么时候上下。什么时候叫车由 出门.gd 定。
 const TAXI := Color("2f8f86")
-const SEATS := {"开":Vector3(-.4, .68, -.02), "前":Vector3(.4, .68, -.02), "后":Vector3(-.1, .7, .88)}
+const SEATS := {"开":Vector3(-.37, .68, .0), "前":Vector3(.37, .68, .0), "后":Vector3(.345, .68, .92)}
+const LOW := .18            # 出租车是轿车，坐得比自家的越野低
 
 var outing                  # 出门.gd
 var holder: Node3D          # 抱着你的那个人
@@ -68,16 +69,19 @@ func bring(from: Vector2, to: Vector2, own: bool) -> bool:
 	return true
 
 func _shell(inside: bool) -> void:
-	ride.mesh = Shapes.cabin(TAXI if taxi else COAT) if inside else Street.Models.Vehicle.model("出租" if taxi else "越野").mesh
-	if not taxi: ride.set_instance_shader_parameter("coat", COAT)
-	ride.set_instance_shader_parameter("crew", 1.0 if taxi else .3)   # 自家车里坐着真人，只要亮灯
+	_furnish("出租" if taxi else "越野", inside)
+	if taxi:
+		ride.set_instance_shader_parameter("coat", Color("f2b23c"))
+		ride.set_instance_shader_parameter("trim", TAXI)
+	else: ride.set_instance_shader_parameter("coat", COAT)
+	ride.set_instance_shader_parameter("crew", 1.0 if taxi and not inside else .3)   # 坐着真人时只要亮灯
 	ride.set_instance_shader_parameter("plate", 208.0 if taxi else 77.0)
 	if _cabbie: _cabbie.visible = inside
 
 func sit_in(a: Node3D, where: String) -> void:
 	if a.get_parent() != ride: a.reparent(ride, false)
 	var q: Vector3 = SEATS[where]
-	_sit(a, q.x, q.y, q.z)
+	_sit(a, q.x, q.y - (LOW if taxi else 0.0), q.z)
 	a.show()
 	if where == "后": a.rotation.y = -.45   # 侧一点坐，你看得见窗外
 	if where == "开":

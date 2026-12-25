@@ -46,6 +46,9 @@ func _initialize() -> void:
 	# 单座弧形风挡，中心留出无遮挡的前视视野。
 	var roof := [Vector3(-1.26,.82,.52),Vector3(-.56,1.36,.46),Vector3(-.12,1.48,.41),
 		Vector3(.4,1.39,.44),Vector3(1.43,.76,.53)]
+	# 座舱盖单独存一份，上下车时从后头掀起来
+	var hull := s
+	s = Shaper.new(42)
 	for d: float in [-1,1]:
 		for i in roof.size()-1:
 			var a: Vector3 = roof[i]*Vector3(1,1,d)
@@ -53,6 +56,11 @@ func _initialize() -> void:
 			s.tube(a,b,.022,.022,8,S.GLOSS,DARK)
 			s.glass(a,b,Vector3(b.x,.71,.54*d),Vector3(a.x,.71,.54*d),Vector3.BACK*d)
 			if d>0: s.glass(a,b,b*Vector3(1,1,-1),a*Vector3(1,1,-1),Vector3(a.y-b.y,b.x-a.x,0).normalized())
+		s.tube(Vector3(-1.26,.715,.54*d),Vector3(1.43,.715,.54*d),.016,.016,8,S.GLOSS,DARK)
+	for x: float in [-1.26,1.43]: s.tube(Vector3(x,.715 if x<0 else .75,-.54),Vector3(x,.715 if x<0 else .75,.54),.016,.016,8,S.GLOSS,DARK)
+	save_part("座舱盖")
+	s = hull
+	for d: float in [-1,1]:
 		s.tube(Vector3(2.58,.72,d*1.04),Vector3(3.25,.41,d*.51),.032,.027,8,S.GLOSS,DARK)
 		s.tube(Vector3(2.58,.235,d*1.04),Vector3(3.25,.235,d*.51),.044,.04,8,S.GLOSS,DARK)
 		box(-.04,.27,d*.97,2.89,.1,.13,DARK)

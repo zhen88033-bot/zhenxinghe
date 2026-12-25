@@ -18,7 +18,6 @@ const WHEELS := [-1.75, 2.55]
 const R := 0.42
 static var _bus: ArrayMesh
 static var _leaf: ArrayMesh
-static var _cabin := {}      # 车漆颜色 -> 车厢
 
 static func bus() -> ArrayMesh:
 	if _bus: return _bus
@@ -136,65 +135,3 @@ static func leaf() -> ArrayMesh:
 	s.tube(Vector3(.06, .7, .1), Vector3(.06, 1.3, .1), .014, .014, 8, Shaper.CHROME, STEEL, true)
 	_leaf = s.mesh()
 	return _leaf
-
-## 爸妈车里头：坐在后排右边往前看。尺寸照着街车「越野」的外壳
-static func cabin(paint: Color) -> ArrayMesh:
-	if _cabin.has(paint): return _cabin[paint]
-	var s := Shaper.new(313)
-	var hide := Color("8d6a4c")
-	var ink := Color("22262b")
-	var lining := Color("d9d3c6")
-	# 地板、车顶、两侧门板
-	s.box(-.84, .34, -1.05, .84, .4, 1.45, Shaper.PAINT, Color("2c2f34"))
-	s.box(-.66, 1.58, -.3, .66, 1.64, 1.6, Shaper.PAINT, lining)
-	s.box(-.7, 1.62, -.3, .7, 1.67, 1.6, Shaper.PAINT, paint)
-	for side: float in [-1, 1]:
-		s.box(minf(side * .8, side * .92), .4, -1.05, maxf(side * .8, side * .92), 1.04, 1.5, Shaper.PAINT, ink)
-		s.box(minf(side * .79, side * .82), .62, -.8, maxf(side * .79, side * .82), .84, .06, Shaper.PAINT, hide)
-		s.box(minf(side * .79, side * .82), .62, .24, maxf(side * .79, side * .82), .84, 1.1, Shaper.PAINT, hide)
-		s.box(minf(side * .72, side * .8), .82, .3, maxf(side * .72, side * .8), .87, .8, Shaper.PAINT, ink)
-		s.box(minf(side * .78, side * .8), .94, -.55, maxf(side * .78, side * .8), .965, -.42, Shaper.CHROME, STEEL)
-		s.box(minf(side * .78, side * .8), .94, .42, maxf(side * .78, side * .8), .965, .55, Shaper.CHROME, STEEL)
-		# 前中后三根柱子，往里倾
-		for q in [[-1.0, -.28, .035], [.16, .2, .045], [1.42, 1.5, .07]]:
-			s.tube(Vector3(side * .86, 1.02, q[0]), Vector3(side * .67, 1.62, q[1]), q[2], q[2], 8, Shaper.PAINT, ink)
-		s.tube(Vector3(side * .67, 1.62, -.28), Vector3(side * .67, 1.62, 1.5), .035, .035, 8, Shaper.PAINT, ink)
-		for n: float in [-1, 1]:
-			s.glass(Vector3(side * .86, 1.04, -.95), Vector3(side * .86, 1.04, 1.45), Vector3(side * .68, 1.6, 1.5), Vector3(side * .68, 1.6, -.28), Vector3(n, 0, 0))
-	# 引擎盖、仪表台、中控
-	s.hexa([Vector3(-.88, .7, -2.2), Vector3(.88, .7, -2.2), Vector3(.86, .7, -.95), Vector3(-.86, .7, -.95), Vector3(-.8, .92, -2.2), Vector3(.8, .92, -2.2), Vector3(.84, 1.03, -.98), Vector3(-.84, 1.03, -.98)], Shaper.GLOSS, paint)
-	s.box(-.8, .62, -1.02, .8, 1.0, -.7, Shaper.PAINT, ink)
-	s.box(-.8, .84, -.7, .8, .9, -.685, Shaper.PAINT, hide)
-	s.box(-.12, .4, -.75, .12, .66, .3, Shaper.PAINT, ink)
-	s.box(-.16, .98, -.72, .16, 1.14, -.69, Shaper.PLAIN, DARK)
-	s.box(-.15, .99, -.689, .15, 1.13, -.687, Shaper.PAINT, Color("3f7fa8"))
-	s.box(-.55, 1.0, -.74, -.25, 1.1, -.7, Shaper.PLAIN, DARK)
-	for x: float in [-.68, -.06, .06, .68]: s.box(x - .05, .92, -.69, x + .05, .97, -.68, Shaper.CHROME, STEEL)
-	s.push(Transform3D(Basis(Vector3.RIGHT, -.35), Vector3(-.4, 1.0, -.52)))
-	var rim := []
-	for i in 21: rim.append(Vector3(cos(TAU * i / 20) * .17, sin(TAU * i / 20) * .17, 0))
-	s.path(rim, .014, 6, Shaper.PAINT, ink)
-	s.box(-.16, -.02, -.01, .16, .02, .01, Shaper.PAINT, ink)
-	s.box(-.05, -.05, -.015, .05, .05, .015, Shaper.PAINT, ink)
-	s.pop()
-	s.box(-.13, 1.5, -.35, .13, 1.57, -.32, Shaper.PLAIN, ink)
-	for n: float in [-1, 1]:
-		s.glass(Vector3(-.84, 1.03, -.98), Vector3(.84, 1.03, -.98), Vector3(.66, 1.6, -.3), Vector3(-.66, 1.6, -.3), Vector3(0, 0, n))
-		s.glass(Vector3(-.8, 1.1, 2.1), Vector3(.8, 1.1, 2.1), Vector3(.64, 1.58, 1.65), Vector3(-.64, 1.58, 1.65), Vector3(0, 0, n))
-	# 前排两把椅子、后排长椅
-	for x: float in [-.4, .4]:
-		s.box(x - .23, .5, -.3, x + .23, .68, .16, Shaper.PAINT, hide)
-		s.push(Transform3D(Basis(Vector3.RIGHT, .16), Vector3(x, .66, .14)))
-		s.box(-.23, 0, 0, .23, .56, .1, Shaper.PAINT, hide)
-		s.box(-.18, .06, .1, .18, .4, .115, Shaper.PAINT, Shaper.dim(hide, .7))
-		for d: float in [-.06, .06]: s.tube(Vector3(d, .56, .05), Vector3(d, .64, .05), .007, .007, 6, Shaper.CHROME, STEEL)
-		s.box(-.13, .62, .01, .13, .78, .09, Shaper.PAINT, hide)
-		s.pop()
-	s.box(-.76, .5, .62, .76, .7, 1.12, Shaper.PAINT, hide)
-	s.push(Transform3D(Basis(Vector3.RIGHT, .22), Vector3(0, .68, 1.1)))
-	s.box(-.76, 0, 0, .76, .6, .14, Shaper.PAINT, hide)
-	for x: float in [-.42, .42]: s.box(x - .13, .6, .02, x + .13, .74, .12, Shaper.PAINT, hide)
-	s.pop()
-	s.box(-.76, .6, 1.4, .76, 1.08, 2.15, Shaper.PAINT, ink)
-	_cabin[paint] = s.mesh()
-	return _cabin[paint]
