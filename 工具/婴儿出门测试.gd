@@ -1,13 +1,18 @@
 extends "res://工具/婴儿手脚测试.gd"
 ## 婴儿时期第四步「出门」：抱着出院、坐车回家、下楼遛弯、邻居、看店。全程不黑屏、不锁人、一直是同一个大人抱着。
 ## Godot --headless --fixed-fps 60 --script res://工具/婴儿出门测试.gd -- 出院
-## 后面写 出院、睡着、半路、板楼、高层、平房、别墅、认生、看店、下地、楼上下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
+## 后面写 伸手、出院、睡着、半路、板楼、高层、平房、别墅、认生、看店、下地、楼上下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
 var trip:
 	get: return nurse.trip
 var dark := 0.0        # 幕布最黑到多少
 var leap := 0.0        # 一帧最多挪多远
 var stuck := 0         # 陷在墙里几帧
 var hands_ := {}       # 抱过你的人
+var beside := 0        # 另一位走在旁边几帧
+var walked := 0        # 一家人一块儿走了几帧
+var through := 0       # 两个人叠到一块儿几帧
+var behind := 0.0      # 他最远落下多远
+var mate_stuck := 0    # 另一位陷在墙里几帧
 var _last := Vector3.INF
 var _base := Vector3.INF
 var _was := ""
@@ -23,7 +28,7 @@ func run() -> void:
 	world.day_night.date = 20622
 	world.day_night.hour = 10.0
 	await world.go(true, world.city.get_node("进城的地方"))
-	var all := {"出院":ride_home, "睡着":asleep_home, "半路":halfway, "板楼":downstairs.bind("板楼"), "高层":downstairs.bind("高层"), "平房":downstairs.bind("平房"), "别墅":downstairs.bind("别墅"),
+	var all := {"伸手":fingers, "出院":ride_home, "睡着":asleep_home, "半路":halfway, "板楼":downstairs.bind("板楼"), "高层":downstairs.bind("高层"), "平房":downstairs.bind("平房"), "别墅":downstairs.bind("别墅"),
 		"认生":shy, "看店":shop, "下地":on_foot, "楼上下地":from_above, "读档":reload}
 	for q in all:
 		if want.is_empty() or q in want: await all[q].call()
@@ -37,6 +42,11 @@ func reset_watch() -> void:
 	leap = 0.0
 	stuck = 0
 	hands_.clear()
+	beside = 0
+	walked = 0
+	through = 0
+	mate_stuck = 0
+	behind = 0.0
 	_last = Vector3.INF
 
 ## 走一步，顺便盯着：黑没黑、跳没跳、穿没穿墙、谁抱着
@@ -51,6 +61,13 @@ func watch() -> void:
 		if jumped > .8: print("  跳了 %.2f 米：%s" % [jumped, nurse.steps.slice(0, 2)])
 	_last = at
 	if nurse.held and nurse.who: hands_[nurse.who.who] = true
+	if nurse.held and trip.mate and nurse.steps and nurse.steps[0][0] == "走" and trip._lead_pace.length() > .3:
+		var off: Vector3 = Basis(Vector3.UP, -trip._heading) * (trip.mate.at - nurse.who.at)
+		walked += 1
+		if absf(off.x) > .5 and absf(off.z) < .7: beside += 1
+		if Vector2(off.x, off.z).length() < .35: through += 1
+		if not trip.way.fits(trip.here(trip.mate) * Vector3(1, 0, 1)): mate_stuck += 1
+		behind = maxf(behind, Vector2(off.x, off.z).length())
 	var now := str(nurse.steps[0].slice(0, 2 if nurse.steps[0][0] == "走" else 1)) if nurse.steps else "-"
 	if now != _was:
 		print("  · %s %s　离单元门 %d 米" % [trip.stage, now, p.global_position.distance_to(world.birth_home.outside.global_position)])
@@ -77,6 +94,31 @@ func be_born(seed_value: int) -> void:
 	await until(func(): return life.active() and not p.locked and world._curtain.modulate.a < .01, 15)
 	reset_watch()
 
+## 各样的家里，伸过来的手指都真落在小手心里，攥住才蜷起来
+func fingers() -> void:
+	var kinds := {"双亲":func(s): return Story.at_home(s, 0) and Story.at_home(s, 1), "跟妈妈":func(s): return Story.at_home(s, 1) and not Story.at_home(s, 0),
+		"跟爸爸":func(s): return Story.at_home(s, 0) and not Story.at_home(s, 1), "留守":func(s): return Story.family_of(s) == "留守"}
+	for kind in kinds:
+		await be_born(birth(Vector2(0, 9000), kinds[kind]))
+		if not await wait_for(func(): return p.target == trip._finger, 4):
+			check(false, "%s：没人伸手" % kind)
+			continue
+		var suit = trip._list[-1].actor.suit
+		var gap := func() -> float:
+			suit.follow()
+			return suit.fingertip().distance_to(p.baby.holding.at)
+		await wait_for(func(): return false, 1)
+		check(gap.call() < .02 and p.baby.holding.curl == 0, "%s：%s的手指搭在手心里，差 %.3f 米" % [kind, trip._last_name(), gap.call()])
+		trip.grip()
+		await wait_for(func(): return false, 1)
+		p.baby.hold()
+		var arm: Node3D = p.baby.arms[p.baby.holding.i]
+		var off: float = arm.position.distance_to(Vector3(.11 * (p.baby.holding.i * 2 - 1), .183, 0))
+		check(gap.call() < .005 and p.baby.holding.curl == 1 and off < .03, "%s：攥住了，差 %.3f 米，胳膊没脱开（%.3f）" % [kind, gap.call(), off])
+		trip.grip()
+		await wait_for(func(): return false, .5)
+		check(p.baby.holding.curl == 0, "%s：松开了" % kind)
+
 func ride_home() -> void:
 	await be_born(birth(Vector2(500, 1300), func(s): return s.wealth < 2 and Story.at_home(s, 0) and Story.at_home(s, 1)))
 	var ward: Vector3 = life.hospital.birth.global_position
@@ -90,6 +132,7 @@ func ride_home() -> void:
 	p.target.use()
 	keys([KEY_SPACE])
 	check(await wait_for(func(): return nurse.held, 8), "哭出声，就抱起来了")
+	check(p.baby.holding.is_empty() and life.household.people.all(func(q): return q.actor.suit.point.is_empty()), "抱起来以后手指收回去了")
 	keys([])
 	# 出产房时往大厅那边探一下
 	await wait_for(func(): return trip._path.size() > 0, 6)
@@ -120,6 +163,9 @@ func ride_home() -> void:
 	check(leap < .8, "睁着眼时没有跳过（一帧最多 %.2f 米）" % leap)
 	check(hands_.size() == 1, "一直是同一个人抱着")
 	check(stuck < 20, "没从墙里走（%d 帧）" % stuck)
+	check(walked > 600 and beside > walked * .6, "另一位大多并肩走着（%d/%d 帧）" % [beside, walked])
+	check(through < 20 and mate_stuck < 60, "两个人没叠到一块儿（%d 帧），他也没从墙里走（%d 帧）" % [through, mate_stuck])
+	check(behind < 3.5, "他没落下（最远 %.1f 米）" % behind)
 	check(trip.stage == "" and life.at_home() and life.s.get("came_home", false) and Story.valid(life.s), "到家了，存档校验通过")
 	check(not life.opened, "没开过面板")
 	await until(func(): return not is_instance_valid(trip.car.ride), 60)
