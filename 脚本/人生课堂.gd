@@ -323,7 +323,7 @@ func _build() -> bool:
 		var i := _coming.size()
 		var info: Dictionary = s.mates[i]
 		var a := Actor.new()
-		var rng := a.classmate(info)
+		var rng := a.classmate(info, "" if small else "初中")
 		a.gear = false
 		a.hide()
 		room.add_child(a)

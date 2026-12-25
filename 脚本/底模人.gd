@@ -11,6 +11,10 @@ const GIRL := preload("res://资源/底模/女生.glb")
 const BOY := preload("res://资源/底模/男生.glb")
 const WOMAN := preload("res://资源/底模/成年女.glb")
 const MAN := preload("res://资源/底模/成年男.glb")
+## 中学生的模型，前一个是女生。校服、头发、脸都照 参考模型/ 里原样，不染色
+const PUPILS := {"初中":[preload("res://资源/底模/初中女.glb"),preload("res://资源/底模/初中男.glb")],
+	"高中":[preload("res://资源/底模/高中女.glb"),preload("res://资源/底模/高中男.glb")]}
+const SLEEVES := {"初中":[Color("e9eaee"),Color("23262f")],"高中":[Color("d8c4a4"),Color("d8c4a4")]}  # 第一人称看见的袖子
 const WRINKLE := preload("res://资源/底模/皱纹.png")
 const Kin := preload("res://脚本/亲人造型.gd")
 const DROP := .985    # 女的衣服整件压低一点，领口才落在底模的脖子根
@@ -19,6 +23,7 @@ const BASE_SKIN := Color("f0c09b")  # 底模的肤色当作这个，别的肤色
 const TURN := Basis(Vector3.UP,PI)  # 底模面向 +Z，游戏里的人面向 -Z
 var SIZE := 1.04      # 男生的底模本来就高，少放大一点
 var boy := false
+var school := ""      # 初中、高中，空的就是小学生的模型
 var adult := false    # 大人：衣服按职业另做，上身跟着整个转，不一节一节弯
 var look := {}
 var _model: Node3D
@@ -28,6 +33,7 @@ var who: Node3D
 var face: MeshInstance3D
 var bones: Skeleton3D
 var _locks := []  # 带「短发」变形的网格
+var _skirt: MeshInstance3D   # 带「坐下」变形的裙子
 var _rest := {}
 var _now := {}
 var _id := {}
@@ -44,6 +50,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	look = actor.look
 	boy = actor.male and look.is_empty()
 	adult = not look.is_empty()
+	school = "" if adult else actor.school
 	if adult: SIZE = 1.0 if look.woman else .95
 	if boy:
 		SIZE = .97
@@ -52,7 +59,8 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 	process_priority = 100
 	add_child(_seen)
 	_seen.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
-	var model: Node3D = ((WOMAN if look.woman else MAN) if adult else BOY if boy else TWINS if actor.style == "双马尾" else GIRL).instantiate()
+	var twins: bool = actor.style == "双马尾" and school != "高中"  # 双马尾那位穿的也是水手服，和初中女生是一套
+	var model: Node3D = ((WOMAN if look.woman else MAN) if adult else PUPILS[school][int(boy)] if school and (boy or not twins) else BOY if boy else TWINS if twins else GIRL).instantiate()
 	add_child(model)
 	_model = model
 	model.transform = Transform3D(TURN.scaled(Vector3.ONE*SIZE),Vector3.ZERO)
@@ -65,6 +73,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 		m.custom_aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.8,2))
 		if m.find_blend_shape_by_name("Fcl_EYE_Close") >= 0: face = m
 		if m.find_blend_shape_by_name("短发") >= 0: _locks.append(m)
+		if m.find_blend_shape_by_name("坐下") >= 0: _skirt = m
 		# 无渲染设备时保留骨架和表情，跳过材质覆盖。
 		if DisplayServer.get_name() == "headless": continue
 		for i in m.mesh.get_surface_count():
@@ -94,6 +103,7 @@ func _process(_dt: float) -> void:
 ## 大人的布料染什么色。透明表示不染
 func _dye(title: String, part: String) -> Color:
 	if not "CLOTH" in title: return Color.TRANSPARENT
+	if school: return Color.TRANSPARENT   # 校服本来什么颜色就什么颜色
 	if not adult:
 		if "Tops" in title or "Onepiece" in title: return who.coat
 		if "Bottoms" in title: return who.pants
@@ -134,7 +144,7 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color, dye := Color.TRANSPAR
 			line.set_shader_parameter("ink",(hair if hair.a > 0 else Color("6b4636")).darkened(.45))
 			line.set_shader_parameter("back",.05)
 			line.set_shader_parameter("width",.8)
-			if not boy: m.set_shader_parameter("shine",SHINE)
+			if not boy or school: m.set_shader_parameter("shine",SHINE)
 			elif "Hair_00" in title: m.set_shader_parameter("shine",BOY_SHINE)
 		elif part == 5:
 			line.set_shader_parameter("ink",Color("55556a"))
@@ -293,6 +303,7 @@ func follow() -> void:
 		_put(s+"LowerArm",s+"UpperArm",_aim(side,q[0],q[1],trunk),q[0])
 		_put(s+"Hand",s+"LowerArm",_aim(side,q[0],q[1],trunk),q[1])
 	_carry()
+	if _skirt: _skirt.set_blend_shape_value(_skirt.find_blend_shape_by_name("坐下"),smoothstep(.2,.9,1-maxf(who.legs[0].basis.y.y,who.legs[1].basis.y.y)))
 	var shut := 1-smoothstep(.0045,.030,who.eyes[0].scale.y)
 	face.set_blend_shape_value(face.find_blend_shape_by_name("Fcl_EYE_Close"),shut)
 

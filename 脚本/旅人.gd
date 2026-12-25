@@ -12,6 +12,7 @@ var skin_tone := Color("edb58d")
 var long_hair := false
 var pants := Color("243149")
 var gear := true  ## 背包、围巾和毛线帽
+var school := ""  ## 「初中」「高中」：换成那个学段的模型，穿自己那套校服，coat、pants 只管第一人称的袖子
 var style := ""   ## 发型，不给就按肤色发色挑一个
 var look := {}    ## 父母造型.gd 给的模样。给了就换成大人的精细模型，上面几样都不看
 var trim := 0.0  ## 底模女生的头发剪多短，1 是齐肩
@@ -65,7 +66,8 @@ func _joint(at: Vector3) -> Node3D:
 	return joint
 
 ## 教室和放学结伴用同一份档案。返回随机数生成器，让身高和动作继续沿用原来的顺序。
-func classmate(info: Dictionary) -> RandomNumberGenerator:
+func classmate(info: Dictionary, at_school := "") -> RandomNumberGenerator:
+	school = at_school
 	var rng := RandomNumberGenerator.new()
 	rng.seed = info.k
 	var girl: bool = info.s == "女"
@@ -125,18 +127,24 @@ func _ready() -> void:
 
 ## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
 var _appearance := []
-var _mine := [{},0.0]
+var _mine := [{},0.0,""]
+var _plain_coat := coat   # 不穿校服时袖子的颜色
 var duty := ""   ## 上班时换上哪行的行头，空的就穿自己的
 
 func uniform(job: String) -> void:
 	duty = job
-	player_look(_mine[0],_mine[1])
+	player_look(_mine[0],_mine[1],_mine[2])
 
-func player_look(story: Dictionary, age: float) -> void:
-	_mine = [story,age]
-	var grown_up := duty != "" or age >= 18 and not story.is_empty()
+## 学段对应哪套模型；上班、退学的不穿校服
+static func school_of(stage: String) -> String:
+	return {"初中":"初中","初三复读":"初中","高中":"高中","高三复读":"高中","中专":"高中"}.get(stage,"")
+
+func player_look(story: Dictionary, age: float, stage := "") -> void:
+	_mine = [story,age,stage]
+	var at_school := school_of(stage) if duty == "" else ""
+	var grown_up := duty != "" or age >= 18 and not story.is_empty() and at_school == ""
 	var woman: bool = story.get("sex","男") == "女"
-	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0]
+	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school]
 	if key == _appearance: return
 	_appearance = key
 	suit.free()
@@ -146,6 +154,11 @@ func player_look(story: Dictionary, age: float) -> void:
 		hair_and_hat = null
 	look = {}
 	male = not woman
+	school = at_school
+	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _plain_coat
+	if sleeve != coat:
+		coat = sleeve
+		for part in arms+sleeves+hands: part.mesh = null   # 第一人称的袖子下次露面时照新颜色做
 	shoulder = .190 if woman else .216
 	kit.visible = story.is_empty() and duty == ""
 	tail.visible = kit.visible
