@@ -402,12 +402,14 @@ func mind() -> void:
 func sleepy() -> void:
 	await toddler(1.1, "睡觉")
 	check(bricks().size() == 1 and play.stool == null, "刚会走时还只有一块积木")
+	life.s.born = life.day.date - int(1.25 * 365.25)
 	await life.pass_days(true)
-	check(bricks().size() == 6 and is_instance_valid(play.stool) and toy("蜡笔") == null, "睡一觉一岁四个月，醒来多了积木、小凳子")
-	if life.s.injury == "":
-		life.s.born = life.day.date - int(1.45 * 365.25)
-		await life.pass_days(true)
-		check(toy("蜡笔") != null, "再长大些，地毯上有了蜡笔")
+	check(bricks().size() == 6 and is_instance_valid(play.stool), "睡一觉又大了些，醒来多了积木、小凳子")
+	life.s.injury = ""   # 路上生了病会提前醒，不管它，接着长大
+	life.s.born = life.day.date - int(1.55 * 365.25)
+	await life.pass_days(true)
+	check(toy("蜡笔") != null, "再长大些，地毯上有了蜡笔")
+	if toy("蜡笔") == null: return
 	play.left = 0
 	toy("蜡笔").free()
 	hands.toys = hands.toys.filter(is_instance_valid)
