@@ -162,8 +162,9 @@ func _help(sec: float) -> void:
 		keys = {"按住空格":"哭"}
 		var hands: bool = life_story.years() >= .25
 		if player.held: keys.merge({"W A D":"探身，往那边去", "按住 S":"打挺下来"})
-		elif not player.lying: keys = {"WASD":"爬" if player.crawling else "走动", "E":"抓东西、要抱"}.merged(keys if player.crawling else {})
+		elif not player.lying: keys = {"WASD":"爬" if player.crawling else "走动", "E":"抓东西、要抱"}.merged(keys)
 		elif life_story.years() >= 4.0 / 12: keys.merge({"A D":"左右晃，翻身", "按住 W":"趴着抬头"})
+		if not player.held and life_story.household and life_story.household.nurse.toddle.walker(): keys["按住 C"] = "趴下来钻"
 		var up: String = life_story.household.nurse.first.mode if life_story.household else ""
 		if up == "扶": keys = {"A D":"扶着横着挪", "E":"松手", "S":"坐下", "按住空格":"哭"}
 		elif up == "走": keys = {"W":"迈步", "A D":"歪了就往另一边扳", "S":"坐下", "按住空格":"哭"}

@@ -1008,6 +1008,22 @@ static func valid(s: Variant) -> bool:
 	var finds = s.get("finds", [])
 	if not finds is Array or finds.size() > 16 or not finds.all(func(k): return k is String and k.length() < 9): return false
 	if not s.get("rolled", 0) is int or s.get("rolled", 0) < 0 or s.get("rolled", 0) > 9: return false
+	# 学步期：墙上的画、会说的词、摞过多高
+	var doodle = s.get("doodle", [])
+	if not doodle is Array or doodle.size() > 200: return false
+	for q in doodle:
+		if not q is Array or q.size() != 3 or not q[0] is int or q[0] < 0 or q[0] > 3 or not q[1] is Vector3 or not q[1].is_finite(): return false
+		if not q[2] is PackedVector3Array or q[2].is_empty() or q[2].size() > 80: return false
+		for v in q[2]: if not v.is_finite(): return false
+	if s.has("doodle_name") and not (s.doodle_name is String and s.doodle_name.length() in range(1, 9)): return false
+	if s.has("doodle_age") and not (s.doodle_age is float and is_finite(s.doodle_age)): return false
+	if not s.get("tower", 0) is int or s.get("tower", 0) < 0 or s.get("tower", 0) > 9: return false
+	var words = s.get("words", {})
+	if not words is Dictionary or words.size() > 40: return false
+	for k in words:
+		if not k is String or k.length() > 8 or not words[k] is int or words[k] < 0: return false
+	for key in ["cookie", "slippers", "hid", "two_words", "scrawled"]:
+		if s.has(key) and not s[key] is bool: return false
 	# 初中的班级生活也是后加的
 	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,
 		"crush":TYPE_DICTIONARY,"first_love":TYPE_STRING,"paper":TYPE_DICTIONARY,"result":TYPE_DICTIONARY,"zk_seen":TYPE_BOOL}

@@ -28,6 +28,8 @@ var adult := false    # 大人：衣服按职业另做，上身跟着整个转�
 var look := {}
 var _model: Node3D
 var _carried := []    # [网格, 跟着哪根骨头]
+var grips := []       # 骑车时两只手要握住的地方（旅人坐标）；空的就跟着旅人的手走
+const PALM := .06     # 手腕到掌心
 var _flap: Array[MeshInstance3D] = []  # 蹲下时跟着两条大腿的裙片
 var who: Node3D
 var face: MeshInstance3D
@@ -181,6 +183,16 @@ func dress(m: Dictionary) -> void:
 	_last = []
 	follow()
 
+## 头盔这类另外做的东西挂到头上，跟着低头、转头。part 按成年男的头做，女的头矮一截
+func crown(part: Node3D) -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	part.reparent(holder,false)
+	part.position = Vector3(0,-0.055 if look.woman else 0.0,0)
+	_carried.append([holder,"C_Head",1.0])
+	_last = []
+	follow()
+
 func _hang(shape: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = shape
@@ -297,6 +309,9 @@ func follow() -> void:
 		way += aside*maxf(0,.27-out)*way.length()*smoothstep(.85,1.1,exact.length()/most)*smoothstep(.5,.9,-way.normalized().dot(trunk*Vector3.UP))
 		var reach := way.length()
 		if reach > most*.82: reach = most*(.82+.165*(1-exp(-(reach/most-.82)/.165)))
+		if grips:  # 握车把：掌心要正好落在把上，胳膊不留余量
+			way = _at(grips[i])-arm
+			reach = minf(way.length()-PALM/SIZE,most*.999)
 		var pole: Vector3 = _at(who.arms[i].transform.origin*2-who.body.transform*Vector3((i*2-1)*who.shoulder,1.28,0))-(own+wrist)*.5
 		q = _solve(arm,arm+way.normalized()*reach,l1,l2,pole+Vector3(0,-.001,-.002))
 		_put(s+"UpperArm",s+"Shoulder",_aim(side,arm,q[0],trunk),arm)

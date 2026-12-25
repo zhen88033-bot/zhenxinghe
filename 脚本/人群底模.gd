@@ -6,6 +6,8 @@ var actor: Actor
 var limbs: Array[MeshInstance3D]
 var outfit: Dictionary
 var cycle: Node3D
+var helmet: MeshInstance3D   # 骑车的头盔，人装出来以后挂到头上
+var grip := Vector3.ZERO     # 右边车把握手的地方，左边对称
 var cutoff: float
 var umbrella: MeshInstance3D
 var meshes: Array[Node] = []
@@ -16,7 +18,7 @@ var bare := false     # 远处不描边：线早就细得看不见，可每个�
 static var _plain := {}  # 材质 -> 不带描边的那份
 var _cast := 1        # 摘下来时投不投影子
 
-static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstance3D], distance: float, bike_body: Node3D = null) -> void:
+static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstance3D], distance: float, bike_body: Node3D = null) -> VisibleOnScreenNotifier3D:
 	var view := new()
 	view.name = "人群底模"
 	view.aabb = AABB(Vector3(-1,-.6,-1),Vector3(2,2.9,2))
@@ -28,6 +30,7 @@ static func bind_to(parent: Node3D, parts: Dictionary, joints: Array[MeshInstanc
 	view.screen_entered.connect(view._seen.bind(true))
 	view.screen_exited.connect(view._seen.bind(false))
 	parent.add_child(view)
+	return view
 
 func _seen(on: bool) -> void:
 	away = not on
@@ -75,6 +78,7 @@ func build() -> void:
 	if outfit.extras:
 		var bag := actor._part(actor.body,outfit.extras)
 		if actor.school: bag.scale = Vector3(1.05,1,1.13)   # 校服外套比 T 恤厚，背带往外让一点
+	if helmet: actor.suit.crown(helmet)
 	meshes = actor.find_children("*","MeshInstance3D",true,false)
 	fade = -1
 	for m in meshes:
@@ -132,7 +136,8 @@ func act() -> void:
 	if cycle:
 		actor.position.z = limbs[1].position.z
 		actor.bend(cycle.rotation.x)
-		if cycle.rotation.x < -.4: actor.head.rotation.x = -cycle.rotation.x*.7
+		if cycle.rotation.x < -.3: actor.head.rotation.x = -cycle.rotation.x*.7
+		actor.suit.grips = [grip*Vector3(-1,1,1)-actor.position,grip-actor.position]
 	for i in 2:
 		var arm := limbs[i*2]
 		var elbow: Transform3D = arm.transform * arm.get_child(0).transform
@@ -141,7 +146,6 @@ func act() -> void:
 		if cycle:
 			# 骑行时肘部向下、向外弯，手掌贴车把。
 			actor.arms[i].position += Vector3((i*2-1)*.04,-.10,.04)
-			if cycle.rotation.x < -.4: actor.hands[i].position.y -= .045
 		if i == 0 and umbrella and umbrella.visible and not get_parent().fall:
 			actor.hands[i].position = Vector3(-.226,.96,-.32)
 		var leg := limbs[i*2+1]

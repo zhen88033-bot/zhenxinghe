@@ -73,7 +73,7 @@ func set_body(height: float) -> void:
 	var shape: CapsuleShape3D = node.shape
 	if is_equal_approx(shape.height, height): return
 	shape = shape.duplicate()
-	shape.radius = minf(.25, height * .47)
+	shape.radius = height * .47 if height < .4 else clampf(height * .2, .16, .25)   # 刚会走的身子也细
 	shape.height = height
 	node.shape = shape
 	node.position.y = height * .5
