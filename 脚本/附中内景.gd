@@ -1,11 +1,11 @@
-extends "res://脚本/校园.gd"
+extends "res://脚本/初中校舍.gd"
 ## 星河高级中学教学楼里的房间。样子照学校官网的室内照片，出处见 说明.md。
 ## 房间原点在走廊侧墙中点，-Z 朝外窗；讲台在 -X 墙。
 const CREAM := Color("d8c9ad")
 const TERRAZZO := Color("cdc1a6")
 const BOARD := Color("1f4d3c")
 const SLATE := Color("22282c")
-const SEAT := Color("6f97cf")
+const SEAT := Color("7f9ab8")
 const DOOR := Color("6a2d25")
 const CLOTH_RED := Color("a8211c")
 const DARK := Color("2a2c30")
@@ -42,12 +42,16 @@ func _say(s: Shaper, x: float, y: float, z: float, words: String, size: float, c
 func _shine(s: Shaper, x: float, y: float, z: float, reach: float, color := Color("fff3dd"), power := 1.3) -> void:
 	_notes(s, "灯").append([s.xf * Vector3(x, y, z), reach, color, power])
 
-# 圆管、椭球画完后让它亮起来：发光材质的强度写在 UV 里。
+# 圆管、椭球画完后让它亮起来：强度写在 UV 里，材质换成白天黑夜都亮的 SCREEN（GLOW 白天会灭）。
 func _ignite(s: Shaper, from: int) -> void:
 	var u: PackedVector2Array = s.surf.solid.u
 	for i in range(from, u.size()):
-		u[i] = Vector2.RIGHT
+		u[i] = Vector2(1.2, 0)
 	s.surf.solid.u = u
+	var c: PackedColorArray = s.surf.solid.c
+	for i in range(from, c.size()):
+		c[i] = Color(c[i], Shaper.SCREEN/255.0)
+	s.surf.solid.c = c
 
 func _count(s: Shaper) -> int:
 	return s.surf.solid.u.size()
@@ -119,9 +123,66 @@ func _room(w: float, d: float, kind: String) -> Node3D:
 		var s := Shaper.new()
 		_furnish(s, w, d, kind)
 		_rooms[key] = _done(s, kind)
+		_finish(_rooms[key], w, d, kind)
 	# 预制的第一间也放进楼里，由场景负责释放。只有同类的后续房间才要复制。
 	var room: Node3D = _rooms[key]
 	return room.duplicate() if room.get_parent() else room
+
+## 花丛、盆栽：下半截贴着地鼓起来，叶子往外往上长，花开在顶上。初中校舍.gd 那份是个悬着的球，摆在草地上像碗
+func _sprig(s: Shaper, r: float, h: float, green: Color, leaves: int, flower := Color(0,0,0,0)) -> void:
+	s.ell(Vector3(0, h*0.1, 0), Vector3(r*0.82, h*0.66, r*0.82), 9, 7, Shaper.PLAIN, green.darkened(0.22))
+	for i in leaves:
+		var a := i*2.4
+		var up := s.rnd(0.0, 1.0)
+		var u := Vector3(cos(a)*sqrt(1-up*up*0.9), up, sin(a)*sqrt(1-up*up*0.9))
+		var p := Vector3(0, h*0.1, 0)+u*Vector3(r*0.78, h*0.62, r*0.78)
+		_blade(s, p, u+Vector3.UP*0.4, r*s.rnd(0.35, 0.55), s.vary(green.lightened(0.06), 0.25))
+		if flower.a > 0 and i%4 == 0 and up > 0.25:
+			for k in 5:   # 五瓣
+				var d := Vector3(cos(k*TAU/5), 0.35, sin(k*TAU/5))
+				_blade(s, p+u*r*0.3, d, r*0.17, s.vary(flower, 0.12))
+
+## 教室里会动、会亮的：吊扇，还有天黑后远看窗里的灯光。跟着房间一起复制
+var _night: Node3D
+func _finish(room: Node3D, w: float, d: float, kind: String) -> void:
+	if kind in ["教室", "智慧教室", "录播教室"]:
+		for x in [-1.6, 2.0]:
+			var fan := _fan()
+			fan.position = Vector3(x, 2.94, -(d-3.54)/2)
+			room.add_child(fan, true)
+	var key := "%s_%s" % [w, d]
+	if _night == null or _night.get_meta("key") != key:
+		if _night: _night.free()
+		_night = _make(["夜窗", w, d], "夜窗", _draw_night.bind(w, d))
+		_night.set_meta("key", key)
+		_night.visibility_range_begin = 17
+		_night.visibility_range_end = 700
+		_night.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_night.visible = false
+	room.add_child(_night.duplicate())
+
+## 门外走廊的墙：橱窗、绿植、消防栓。z 是墙面
+func _hallway(s: Shaper, r: float, kind: String) -> void:
+	for i in 2:
+		var x := -1.42+i*1.85
+		s.box(x-0.03, 1.27, 0.095, x+0.73, 1.88, 0.125, Shaper.SATIN_STEEL, Color("b9bfc1"))
+		s.box(x, 1.3, 0.125, x+0.7, 1.85, 0.13, Shaper.PLAIN, Color(["e7e2d2", "dfe6e6"][i]))
+		s.box(x, 1.76, 0.13, x+0.7, 1.85, 0.133, Shaper.PLAIN, [Color("8f4a3c"), Color("41707c")][i])
+		for k in 6:
+			var u := x+0.05+(k%3)*0.21
+			var v := 1.35+(k/3)*0.2
+			s.box(u, v, 0.13, u+0.18, v+0.16, 0.134, Shaper.PLAIN, Color(["b9cbd0", "d9c48f", "cfa28c", "b4c49c", "c4bbd0"][(k*2+i+kind.length())%5]))
+			s.box(u+0.02, v+0.03, 0.134, u+0.14, v+0.045, 0.136, Shaper.PLAIN, FRAME)
+	# 水磨石地面，靠墙一道深色走边；吊顶上补两块灯盘
+	s.box(-r, 0, 0.1, r, 0.008, 3.04, Shaper.TERRAZZO, Color("b9b2a2"))
+	for z in [0.1, 2.86]: s.box(-r, 0.008, z, r, 0.011, z+0.18, Shaper.TERRAZZO, Color("6f6a62"))
+	for x in [-r*0.55, r*0.55]: _lamp_panel(s, x-0.6, 1.5, 1.2, 0.3, 3.385)
+	# 不锈钢扶手压着墙裙上沿
+	s.box(-r+2.5, 1.17, 0.1, r-2.0, 1.2, 0.14, Shaper.SATIN_STEEL, Color("c4c9ca"))
+	s.lathe(Vector3(r-2.35, 0.012, 0.32), [[0.0, 0.0], [0.13, 0.0], [0.17, 0.3], [0.16, 0.32]], 14, Shaper.CERAMIC, Color("dcd9d0"))
+	s.at(r-2.35, 0.3, 0.32)
+	_sprig(s, 0.24, 0.62, Color("4c7a3c"), 60)
+	s.pop()
 
 func _shell(s: Shaper, w: float, deep: float, kind: String) -> void:
 	var r := w/2
@@ -140,7 +201,13 @@ func _shell(s: Shaper, w: float, deep: float, kind: String) -> void:
 	for x in [-r, r-0.4]:
 		s.box(x, 0, 0.08, x+0.4, 1.2, 0.095, Shaper.WALL_TILE, CREAM)
 	_ceiling(s, -r, 0.08, r, 3.04, 3.4, 0)
-	s.box(-0.95, 1.95, 0.08, 0.95, 2.29, 0.14, Shaper.PLAIN, JADE)
+	s.box(-0.95, 1.95, 0.08, 0.95, 2.29, 0.14, Shaper.PAINT, JADE)
+	s.box(-0.98, 1.92, 0.08, 0.98, 1.95, 0.15, Shaper.SATIN_STEEL, TRIM)
+	_hallway(s, r, kind)
+	# 门头上的亮子
+	for hole in gap:
+		s.box(hole[0], 2.46, 0.08, hole[1], 2.95, 0.1, Shaper.PAINT, TRIM)
+		s.box(hole[0]+0.06, 2.51, 0.1, hole[1]-0.06, 2.9, 0.105, Shaper.GLOSS, Color("596c74"))
 	var class_room := kind in ["教室", "智慧教室"]
 	if class_room:  # 电子班牌
 		s.at(-r+2.15, 0, 0.08)
@@ -154,7 +221,7 @@ func _shell(s: Shaper, w: float, deep: float, kind: String) -> void:
 	var floor_look := {"茶文化馆": [Shaper.FLOOR_TILE, Color("a5793f")], "心理发展指导中心": [Shaper.PAINT, Color("d39a5c")], "校史馆": [Shaper.GLOSS, Color("dfe1e0")],
 		"铸牢中华民族共同体意识实践教育基地": [Shaper.GLOSS, Color("cfd6dc")], "大数据基准教学中心": [Shaper.GREY_WOOD, Color("b7aa98")], "美术书法教室": [Shaper.PAINT, Color("8e99a6")],
 		"会议室": [Shaper.GREY_WOOD, Color("8a6a50")], "生态教育展室": [Shaper.FLOOR_TILE, Color("d8dad2")]}
-	var look: Array = floor_look.get(kind, [Shaper.QUARTZ, TERRAZZO] if class_room else [Shaper.FLOOR_TILE, Color("d3c8b2")])
+	var look: Array = floor_look.get(kind, [Shaper.TERRAZZO, TERRAZZO] if class_room else [Shaper.FLOOR_TILE, Color("d3c8b2")])
 	s.box(-r+0.08, 0, -deep, r-0.08, 0.012, -0.08, look[0], look[1])
 	var paint: Color = {"茶文化馆": Color("d9a13f"), "生态教育展室": Color("aab6bd"), "数字化地理教室": Color("e6eef0")}.get(kind, WHITE)
 	var dado: bool = kind not in ["茶文化馆", "生态教育展室", "校史馆", "铸牢中华民族共同体意识实践教育基地", "心理发展指导中心", "会议室"]
@@ -200,8 +267,12 @@ func _ceiling(s: Shaper, x0: float, z0: float, x1: float, z1: float, y: float, e
 			_lamp_panel(s, lerpf(x0, x1, float(i)/nx), lerpf(z0, z1, float(j)/nz), (x1-x0)/nx*2, (z1-z0)/nz, y-0.01)
 
 func _lamp_panel(s: Shaper, x: float, z: float, w: float, d: float, y: float, color := WHITE) -> void:
-	var on := PackedVector2Array([Vector2.ONE, Vector2.ONE, Vector2.ONE, Vector2.ONE])
-	s.quad(Vector3(x, y, z), Vector3(x+w, y, z), Vector3(x+w, y, z+d), Vector3(x, y, z+d), Vector3.DOWN, Shaper.GLOW, color, on)
+	var on := Vector2(1.05, 0)
+	s.quad(Vector3(x, y, z), Vector3(x+w, y, z), Vector3(x+w, y, z+d), Vector3(x, y, z+d), Vector3.DOWN, Shaper.SCREEN, color, PackedVector2Array([on, on, on, on]))
+	# 灯盘的铝边框，压在灯面下沿
+	if minf(w, d) > 0.3:
+		for q in [[x-0.02, z-0.02, x+w+0.02, z+0.012], [x-0.02, z+d-0.012, x+w+0.02, z+d+0.02], [x-0.02, z, x+0.012, z+d], [x+w-0.012, z, x+w+0.02, z+d]]:
+			s.quad(Vector3(q[0], y-0.004, q[1]), Vector3(q[2], y-0.004, q[1]), Vector3(q[2], y-0.004, q[3]), Vector3(q[0], y-0.004, q[3]), Vector3.DOWN, Shaper.PAINT, Color("c3c8c9"))
 
 # 黑色格栅吊顶和轨道射灯，展馆用。
 func _grille(s: Shaper, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
@@ -256,11 +327,22 @@ func _table(s: Shaper, x0: float, z0: float, x1: float, z1: float, h: float, top
 		for z in [z0+0.06, z1-0.12]:
 			s.box(x, 0, z, x+0.06, h-0.05, z+0.06, Shaper.METAL, leg)
 
-# 椅面朝 +Z 坐，靠背在 -Z。
+# 椅面朝 +Z 坐，靠背在 -Z。靠背分三片往里弯，椅面前沿往下卷。
 func _chair(s: Shaper, x: float, z: float, yaw: float, c: Color, office := false) -> void:
 	s.at(x, 0, z, yaw)
-	s.box(-0.2, 0.42, -0.2, 0.2, 0.47 if not office else 0.52, 0.2, Shaper.GLOSS, c)
-	s.box(-0.2, 0.55, -0.22, 0.2, 0.86 if not office else 1.05, -0.17, Shaper.GLOSS, c)
+	var seat := 0.455 if not office else 0.5
+	s.box(-0.2, seat-0.03, -0.2, 0.2, seat, 0.16, Shaper.PAINT, c)
+	s.hexa([Vector3(-0.2, seat-0.06, 0.2), Vector3(0.2, seat-0.06, 0.2), Vector3(0.2, seat-0.035, 0.21), Vector3(-0.2, seat-0.035, 0.21), Vector3(-0.2, seat-0.03, 0.16), Vector3(0.2, seat-0.03, 0.16), Vector3(0.2, seat, 0.16), Vector3(-0.2, seat, 0.16)], Shaper.PAINT, c)
+	var top := 0.84 if not office else 1.05
+	for k in [-1, 0, 1]:
+		var x0 := -0.2 if k < 0 else -0.075 if k == 0 else 0.075
+		var x1 := -0.075 if k < 0 else 0.075 if k == 0 else 0.2
+		var z0 := -0.175 if k < 0 else -0.215
+		var z1 := -0.175 if k > 0 else -0.215
+		var p := []
+		for q in [[0.57, 0.0], [top, -0.045]]:
+			p.append_array([Vector3(x0, q[0], z0-0.02+q[1]), Vector3(x1, q[0], z1-0.02+q[1]), Vector3(x1, q[0], z1+q[1]), Vector3(x0, q[0], z0+q[1])])
+		s.hexa(p, Shaper.PAINT, c)
 	for side in [-0.19, 0.16]:
 		s.box(side, 0, -0.2, side+0.03, 0.42, -0.17, Shaper.METAL, TRIM)
 		s.box(side, 0, 0.16, side+0.03, 0.42, 0.19, Shaper.METAL, TRIM)
@@ -286,11 +368,27 @@ func _pupil(s: Shaper, x: float, z: float) -> void:
 			s.box(x-0.02, 0, c+a, x+0.02, 0.6, c+a+0.03, Shaper.METAL, TRIM)
 			s.box(x-0.2, 0, c+a, x+0.2, 0.03, c+a+0.03, Shaper.METAL, TRIM)
 		_chair(s, x+0.5, c, -PI/2, SEAT)
-		if s.rf() > 0.35:
-			var h := s.rnd(0.04, 0.22)
-			s.box(x-0.18, 0.76, c-0.27, x+0.02, 0.76+h, c-0.02, Shaper.PLAIN, [TRIM, Color("bf4a3c"), Color("4f78a8"), Color("d8b45a")][int(s.rf()*4)])
+		# 摞起来的课本：一本一本错开，露出白书口；旁边摊着练习本、笔袋、水杯
+		var y := 0.76
+		for i in int(s.rf()*7):
+			var t := s.rnd(0.014, 0.034)
+			var a := c-0.27+s.rnd(0, 0.025)
+			var b := x-0.18+s.rnd(0, 0.025)
+			s.box(b, y, a, b+0.19, y+t, a+0.24, Shaper.PLAIN, s.vary([Color("d9d3c2"), Color("9b4a3f"), Color("4d6f92"), Color("c19c50"), Color("577a5e"), Color("7a5f86")][int(s.rf()*6)], 0.1), {pz = [Shaper.PLAIN, Color("e9e5d8")]})
+			y += t
 		if s.rf() > 0.4:
-			s.box(x-0.1, 0.762, c+0.02, x+0.1, 0.772, c+0.2, Shaper.PLAIN, WHITE)
+			s.box(x-0.1, 0.762, c+0.0, x+0.1, 0.77, c+0.14, Shaper.PLAIN, Color("e6e3d8"))
+			s.box(x-0.1, 0.77, c+0.142, x+0.1, 0.772, c+0.26, Shaper.PLAIN, Color("f0ede3"))
+			s.tube(Vector3(x-0.03, 0.777, c+0.05), Vector3(x+0.08, 0.777, c+0.12), 0.005, 0.005, 5, Shaper.PLAIN, DARK)
+		if s.rf() > 0.62:
+			s.box(x+0.13, 0.76, c-0.1, x+0.19, 0.8, c+0.1, Shaper.CLOTH, s.vary([Color("41617e"), Color("8a4d57"), Color("5f7d52")][int(s.rf()*3)], 0.1))
+		if s.rf() > 0.72:
+			s.tube(Vector3(x-0.14, 0.76, c+0.24), Vector3(x-0.14, 0.93, c+0.24), 0.03, 0.03, 10, Shaper.GLOSS, s.vary([Color("7fa3b5"), Color("c8cbc6"), Color("4e6a5a")][int(s.rf()*3)], 0.1), true)
+			s.tube(Vector3(x-0.14, 0.93, c+0.24), Vector3(x-0.14, 0.965, c+0.24), 0.022, 0.022, 10, Shaper.PLAIN, DARK, true)
+		# 有的椅背上搭着书包
+		if s.rf() > 0.66:
+			s.box(x+0.79, 0.42, c-0.13, x+0.9, 0.76, c+0.13, Shaper.CLOTH, s.vary([Color("33465c"), Color("5b3d42"), Color("3f5348")][int(s.rf()*3)], 0.1))
+			s.box(x+0.9, 0.46, c-0.1, x+0.93, 0.62, c+0.1, Shaper.CLOTH, Color("3a4149"))
 
 func _banner(s: Shaper) -> void:
 	for q in [[-2.75, "富强 民主 文明\n和谐 自由 平等"], [0.6, "公正 法治 爱国\n敬业 诚信 友善"]]:
@@ -357,7 +455,18 @@ func _classroom(s: Shaper, r: float, deep: float, kind: String) -> void:
 	else:
 		_blackboard(s, SLATE if kind == "智慧教室" else BOARD, 1.9)
 		_say(s, 0, 1.75, 0.07, "以星河之志\n铸青春梦想新章", 0.28, GOLD)
-		_poster(s, -3.9, 1.05, -2.3, 2.4, Color("4a8fc4"), "班级风采", 0.2)
+		# 班级风采：软木板，标题条下面钉着照片、奖状和便签
+		s.box(-3.95, 1.0, 0, -2.25, 2.45, 0.03, Shaper.WOOD, Color("8f6a48"))
+		s.box(-3.9, 1.05, 0.03, -2.3, 2.4, 0.035, Shaper.PAINT, Color("bd9c70"))
+		s.box(-3.8, 2.14, 0.035, -2.4, 2.35, 0.04, Shaper.PLAIN, Color("41647d"))
+		_say(s, -3.1, 2.245, 0.05, "班级风采", 0.15)
+		for i in 8:
+			var u := -3.82+(i%4)*0.37
+			var v := 1.62 if i < 4 else 1.14
+			s.box(u, v, 0.035, u+0.31, v+0.4, 0.039, Shaper.PLAIN, Color("ece8dd"))
+			s.box(u+0.025, v+0.1, 0.039, u+0.285, v+0.375, 0.041, Shaper.PLAIN, s.vary([Color("8fb0bd"), Color("a9b98a"), Color("c9a889"), Color("b7a7c0")][i%4], 0.12))
+			for k in 3: s.ell(Vector3(u+0.09+k*0.065, v+0.17, 0.041), Vector3(0.028, 0.07, 0.004), 7, 4, Shaper.PLAIN, [Color("39455a"), Color("d8c4a4"), Color("5a4038")][(k+i)%3])
+			s.ell(Vector3(u+0.155, v+0.385, 0.045), Vector3.ONE*0.012, 6, 4, Shaper.PLAIN, CLOTH_RED)
 		_poster(s, 2.3, 1.05, 3.9, 2.4, Color("e9e2cf"), "敦品\n砺学\n养志\n创新", 0.22, CLOTH_RED)
 		for i in 10:
 			s.box(-5+i*0.46, 0, 0, -4.56+i*0.46, 0.82, 0.32, Shaper.GLOSS, Color("c2cad0"))
