@@ -20,6 +20,7 @@ var travel: Travel
 var expanded := false
 var stops := {}
 var places := {}
+var _minor := {}   # 全市的幼儿园、实验小学太多，最后写，不抢站名、医院的地方
 var shortcuts := {}
 var target := Vector2.INF
 var destination := ""
@@ -77,9 +78,14 @@ func setup(world: Travel) -> void:
 	places = shortcuts.duplicate()
 	var primary: Node3D = travel.city.get_node("星河小学")
 	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
-	for i in travel.city.schools.sites.size(): places[travel.city.schools.sites[i].name] = _city+travel.city.schools.door(i)
+	for i in travel.city.schools.sites.size():
+		places[travel.city.schools.sites[i].name] = _city+travel.city.schools.door(i)
+		_minor[travel.city.schools.sites[i].name] = true
 	var garden: Node3D = travel.city.get_node("星河幼儿园")
 	places["星河幼儿园"] = _city+flat(garden.transform*(garden.get_node("园门口") as Node3D).position)
+	for q in preload("res://脚本/幼儿园选址.gd").LIST:
+		places[q[0]] = _city+Vector2(q[1],q[2])
+		_minor[q[0]] = true
 	for title in preload("res://脚本/街区.gd").DEST:
 		places[title] = _city+preload("res://脚本/街区.gd").DEST[title]
 	var landmarks := {"星河大学东门":Vector2(486,482),"卓越楼":Vector2(0,334),"南区食堂":Vector2(-75,248),
@@ -587,6 +593,26 @@ func _draw_buses() -> void:
 		_halts[title] = Vector2(fleet.spots[q[1]].x,fleet.spots[q[1]].z)
 		caption(at+Vector2(9,5),title,TEAL,14)
 
+func _names(keys: Array, pad: int) -> void:
+	for key in keys:
+		if not expanded and not preferences.get("map_labels", true): break
+		if not expanded and _indoors and key == "星河枕": continue
+		if _marked(key): continue
+		var pos := screen(stops.get(key,places[key]))
+		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
+		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
+		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
+		var write := pos+Vector2(9+indent,6)
+		if zoom<0.3 and not key.ends_with("B口") and _marks.any(func(q): return q[3] and _labels.has(q[0]) and _labels[q[0]].intersects(box)):
+			# 右边被派出所这些标记占了，就写到点的上头
+			box = Rect2(pos-Vector2(key.length()*8+2,37),Vector2(key.length()*16+4,22))
+			write = pos-Vector2(key.length()*8,20)
+		if _labels.values().any(func(other): return other.intersects(box)): continue
+		_labels[key] = box
+		_points[key] = stops.get(key,places[key])
+		if not stops.has(key): draw_circle(pos,4,RED)
+		caption(write,key)
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),PAPER)
 	_plots()
@@ -634,25 +660,10 @@ func _draw() -> void:
 			if a.distance_to(b)>1: draw_dashed_line(a,b,GOLD,2,7)
 	_draw_marks()
 	_nearby()
-	for key in places if expanded else _near_names:
-		if not expanded and not preferences.get("map_labels", true): break
-		if not expanded and _indoors and key == "星河枕": continue
-		if _marked(key): continue
-		var pos := screen(stops.get(key,places[key]))
-		var indent := 20 if pos.distance_to(screen(here)) < 16 else 0
-		if not Rect2(10,pad+12,size.x-20,size.y-pad*2-24).has_point(pos): continue
-		var box := Rect2(pos-Vector2(8,13),Vector2(key.length()*16+24+indent,26))
-		var write := pos+Vector2(9+indent,6)
-		if zoom<0.3 and not key.ends_with("B口") and _marks.any(func(q): return q[3] and _labels.has(q[0]) and _labels[q[0]].intersects(box)):
-			# 右边被派出所这些标记占了，就写到点的上头
-			box = Rect2(pos-Vector2(key.length()*8+2,37),Vector2(key.length()*16+4,22))
-			write = pos-Vector2(key.length()*8,20)
-		if _labels.values().any(func(other): return other.intersects(box)): continue
-		_labels[key] = box
-		_points[key] = stops.get(key,places[key])
-		if not stops.has(key): draw_circle(pos,4,RED)
-		caption(write,key)
+	var names: Array = places.keys() if expanded else _near_names
+	_names(names.filter(func(k): return not _minor.has(k)),pad)
 	_far_hospitals(pad)
+	_names(names.filter(func(k): return _minor.has(k)),pad)
 	if active:
 		var pin := end
 		if not expanded:

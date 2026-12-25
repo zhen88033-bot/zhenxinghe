@@ -68,6 +68,19 @@ func run() -> void:
 	for i in schools.sites.size():
 		var same := city.places.filter(func(q): return q.n==schools.sites[i].name).size()
 		if same!=1: check(false,"%s 重名 %d 处"%[schools.sites[i].name,same])
+	# 幼儿园占 x 0..36、z -16..27，别压在学校的地里
+	var hits := 0
+	for q in preload("res://脚本/幼儿园选址.gd").LIST:
+		var g := Transform3D(Basis(Vector3.UP,q[3]),Vector3(q[1],0,q[2]))
+		var yard := PackedVector2Array()
+		for c: Vector2 in [Vector2(0,-16),Vector2(36,-16),Vector2(36,27),Vector2(0,27)]:
+			var v := g*Vector3(c.x,0,c.y)
+			yard.append(Vector2(v.x,v.z))
+		for s in schools.sites:
+			if not Geometry2D.intersect_polygons(yard,s.poly).is_empty():
+				hits += 1
+				print("  ",q[0]," 压着 ",s.name)
+	check(hits==0,"实验小学跟幼儿园互不压着")
 	# 覆盖
 	var homes := city.places.filter(func(q): return q.k in ["板楼","高层","平房"])
 	var spots: Array = schools.sites.map(func(q): return Vector2(q.at.origin.x,q.at.origin.z))+[Vector2(3158,-1496)]

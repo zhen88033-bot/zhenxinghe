@@ -230,6 +230,7 @@ func _enter_tree() -> void:
 		preload("res://脚本/街区.gd").place_square(self)
 
 func _ready() -> void:
+	if has_node("地标/星华广场"): preload("res://脚本/幼儿园.gd").clear(self)
 	estates.setup(self)
 	tenants.setup(self)
 	if has_node("地标/星华广场"):

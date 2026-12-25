@@ -87,6 +87,7 @@ static func place_square(city: City) -> void:
 	city.schools = preload("res://脚本/新小学.gd").new()
 	city.schools.carve(city.places)
 	city.add_child(city.schools)
+	preload("res://脚本/幼儿园.gd").open(city)
 	city.station = Police.new()
 	city.add_child(city.station)
 	city.firehouse = Firehouse.new()

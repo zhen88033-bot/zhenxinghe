@@ -84,6 +84,11 @@ func _grow(key: Vector2i) -> Node3D:
 	if MASK.intersects(area) and not village_mask:
 		village_mask = (load("res://资源/贴图/村庄图.res") as Texture2D).get_image()
 		if village_mask.is_compressed(): village_mask.decompress()
+	# 公园边上清出来盖幼儿园这些的地，不长草
+	var city := travel.city
+	var shift := travel.wild.position-city.position
+	var mid := area.get_center()+Vector2(shift.x,shift.z)
+	var sites := city.cleared.filter(func(q): return Vector2(q[0].origin.x,q[0].origin.z).distance_to(mid) < q[1].length()+SIZE)
 	var ground: Array[Layer] = []
 	var avoid: Array[Layer] = []
 	var water: Layer
@@ -132,7 +137,7 @@ func _grow(key: Vector2i) -> Node3D:
 					bank = true
 					break
 		if kind == CITY and h < 15 and not bank: continue
-		var blocked := false
+		var blocked := sites.any(func(q): return city.in_site(q,Vector3(p.x,0,p.y)+shift))
 		for layer in avoid:
 			if layer.hit(p):
 				blocked = true
