@@ -47,6 +47,11 @@ func run() -> void:
 		p.third_person = third
 		var gate: Node3D = acts.lockers["东院大门"]
 		await face(gate,gate.to_global(Vector3(0,1,0)),2.0)
+		# 东院门外是村路，偶尔有人正好从柜子前走过，等他过去再看
+		for i in 10:
+			if p.target == gate: break
+			for j in 30: await physics_frame
+			p._find_target()
 		check(p.target == gate,"对准东院外卖柜")
 		await shot("外卖柜"+str(int(third)))
 		var stove: Node3D = acts.stoves[0]
