@@ -5,6 +5,11 @@ const Life := preload("res://脚本/生存.gd")
 const FONT := preload("res://资源/字体.tres")
 const FISH_PRICE := 25
 const KEBAB := 15
+# 外卖柜相对接单点往哪挪。接单点多半在路面上，柜子要立在路外：村里靠墙根、路口边，地铁站在进站口西侧。
+const LOCKER_OFFSET := {
+	"东院大门":Vector3(-3.2,0,.2), "十字路口":Vector3(3.2,0,7), "星华广场":Vector3(0,0,3),
+	"万民会堂":Vector3(-3.6,0,-4), "望山路":Vector3(-3.6,0,-4), "附属医院":Vector3(-3.6,0,-4),
+}
 
 class Spot extends StaticBody3D:
 	var kind := ""
@@ -34,13 +39,18 @@ func setup(daily: Control) -> void:
 	# 北房后厨的双锅灶、城里 13 层的电灶。盒子比原有碰撞稍大，准星先落在这里。
 	_stove(yard,Vector3(7.91,.71,-12.84),Vector3(.95,1.1,1.86))
 	_stove(world.house.get_node("家"),Vector3(11.275,.96,1.515),Vector3(.47,.3,.73))
+
+## 地铁口建好以后才能摆外卖柜：在那之前查到的接单点是车站坐标，落在路口正中。
+func place_lockers() -> void:
+	var root := world.get_parent()
+	var yard := root.get_node("东院") as Node3D
 	for title in Life.STOPS:
 		var pt: Vector2 = panel._point(title)
 		var host: Node3D = world.city if title in Life.STOPS.slice(2) else yard if title == "东院大门" else root.get_node("村子")
 		var at := Vector3(pt.x,0,pt.y)
-		if host == world.city: at = Vector3(pt.x-daily.atlas._city.x,.08,pt.y-daily.atlas._city.y)
+		if host == world.city: at = Vector3(pt.x-panel.atlas._city.x,.08,pt.y-panel.atlas._city.y)
 		else: at = host.to_local(at)
-		lockers[title] = _locker(host,at+Vector3(0,0,3),title)
+		lockers[title] = _locker(host,at+LOCKER_OFFSET[title],title)
 
 ## 手机里的城市生活建好以后，再把钓位和夜市摊放上去。
 func attach_city(life_city: Node) -> void:

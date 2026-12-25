@@ -44,6 +44,7 @@ func _ready() -> void:
 		daily.closed.connect(_pause.bind(false))
 		add_child(metro)
 		metro.setup(travel,atlas)
+		daily.actions.place_lockers()
 		var shops := preload("res://脚本/商业街.gd").new()
 		travel.city.add_child(shops)
 		travel.city.estates.say = func(words: String) -> void: say(words,8)

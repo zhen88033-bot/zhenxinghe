@@ -80,7 +80,7 @@ func run() -> void:
 	p.position = Vector3(dest.x,0,dest.y)
 	for i in 4: await physics_frame
 	var cross: Node3D = acts.lockers["十字路口"]
-	check(cross.global_position.distance_to(p.global_position) < 5,"十字路口外卖柜在路口旁")
+	check(cross.global_position.distance_to(p.global_position) < 10,"十字路口外卖柜在路口旁")
 	check(acts.prompt(cross).begins_with("送达外卖"),"送达提示")
 	acts.use(cross)
 	check(show.action == "交付","交付动作")
