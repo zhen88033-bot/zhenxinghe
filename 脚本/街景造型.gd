@@ -11,9 +11,6 @@ static func car(paint: Color, wagon: bool) -> Mesh:
 static func van(paint: Color, cargo: bool) -> Mesh:
 	return Vehicle.model("货车" if cargo else "面包",paint).mesh
 
-static func bus(paint: Color) -> Mesh:
-	return Vehicle.model("公交",paint).mesh
-
 const Gait := preload("res://脚本/步态.gd")
 
 const Crowd := preload("res://脚本/人群底模.gd")

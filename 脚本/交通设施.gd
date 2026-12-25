@@ -111,42 +111,34 @@ func bike(electric: bool) -> DriveVehicle:
 	v.add_child(sound)
 	return v
 
-## 轮子：原点在轴心，轴是 y（装上后绕 x 转 90°）。单车细辐条，电动车五根粗辐条加轮毂电机
-func _bike_wheel(electric: bool) -> ArrayMesh:
-	var s := Shaper.new(91 if electric else 90)
-	var tire := 0.05 if electric else 0.03
-	var r := 0.34 - tire
-	var ring := []
-	for i in 13:
-		var a := -PI/2 + i*TAU/12
-		ring.append([r + cos(a)*tire, sin(a)*tire])
-	s.lathe(Vector3.ZERO, ring, 28, Shaper.PLAIN, Color("1e1f22"))
-	var rim := r - tire*0.8
-	s.lathe(Vector3.ZERO, [[rim - 0.025, -0.014], [rim, -0.016], [rim + 0.004, 0.0], [rim, 0.016], [rim - 0.025, 0.014], [rim - 0.025, -0.014]], 28, Shaper.CHROME, Color("c3c8cc"))
+const Bikes := preload("res://脚本/两轮车.gd")
+
+## 轮子：原点在轴心，轴是 y（装上后绕 x 转 90°）。单车细辐条，电动车铸铝轮，后轮带轮毂电机
+func _bike_wheel(electric: bool) -> Mesh:
+	var s := Bikes.new()
+	var turn := Basis(Vector3.RIGHT,-PI/2)
 	if electric:
-		s.lathe(Vector3.ZERO, [[0.0, -0.05], [0.09, -0.05], [0.1, -0.03], [0.1, 0.03], [0.09, 0.05], [0.0, 0.05]], 20, Shaper.PAINT, Color("2a2d33"))
-		for i in 5:
-			var a := i*TAU/5
-			s.tube(Vector3(cos(a)*0.09, 0, sin(a)*0.09), Vector3(cos(a)*(rim - 0.02), 0, sin(a)*(rim - 0.02)), 0.018, 0.012, 6, Shaper.PAINT, Color(TEAL))
+		s.surf_rolls = false
+		s.push(Transform3D(turn,Vector3.ZERO))
+		s._cast(Vector3.ZERO,Vector3.BACK,0.34,0.085,true)
 	else:
-		s.lathe(Vector3.ZERO, [[0.0, -0.04], [0.025, -0.04], [0.025, 0.04], [0.0, 0.04]], 10, Shaper.CHROME, Color("c3c8cc"))
-		for i in 24:
-			var a := i*TAU/24
-			var side := -1.0 if i % 2 else 1.0
-			s.tube(Vector3(cos(a + 0.4*side)*0.025, side*0.03, sin(a + 0.4*side)*0.025), Vector3(cos(a)*(rim - 0.02), 0, sin(a)*(rim - 0.02)), 0.0025, 0.0025, 3, Shaper.CHROME, Color("d4d8db"))
-	return s.mesh()
+		turn = turn.scaled(Vector3.ONE*0.34/Bikes.BIKE_R)
+		s.push(Transform3D(turn,turn*Vector3(0,-Bikes.BIKE_R,0)))
+		s._spoked(0.0,false,true)
+	s.pop()
+	return s._body_mesh()
 
 ## 车身：车架、车把、车筐、挡泥板、链罩、曲柄、座、锁和二维码。车头朝 +x
-func _bike_body(electric: bool) -> ArrayMesh:
-	var s := Shaper.new(92 if electric else 93)
+func _bike_body(electric: bool) -> Mesh:
+	var s := Bikes.new()
 	var C := preload("res://脚本/车饰.gd")
 	var paint := Color(TEAL if electric else GOLD)
 	var dark := Color("23262c")
 	var steel := Color("c3c8cc")
 	var head := Vector3(0.5,0.98,0)
 	# 车架：低跨的下管、立管、后叉、前叉
-	s.path([head, Vector3(0.38,0.66,0), Vector3(0.18,0.4,0), Vector3(-0.02,0.34,0)], 0.03 if electric else 0.024, 10, Shaper.GLOSS, paint)
-	s.path([Vector3(-0.02,0.34,0), Vector3(-0.12,0.6,0), Vector3(-0.2,0.84,0)], 0.024, 10, Shaper.GLOSS, paint)
+	s._bend([head, Vector3(0.38,0.66,0), Vector3(0.18,0.4,0), Vector3(-0.02,0.34,0)], 0.03 if electric else 0.024, 10, Shaper.GLOSS, paint)
+	s._bend([Vector3(-0.02,0.34,0), Vector3(-0.12,0.6,0), Vector3(-0.2,0.84,0)], 0.024, 10, Shaper.GLOSS, paint)
 	s.tube(head + Vector3(0.02,0.04,0), head + Vector3(0.07,-0.16,0), 0.032, 0.032, 12, Shaper.GLOSS, paint, true)
 	for z: float in [-0.055, 0.055]:
 		s.tube(Vector3(-0.02,0.34,z*0.6), Vector3(-0.61,0.34,z), 0.013, 0.011, 6, Shaper.GLOSS, paint)
@@ -154,7 +146,7 @@ func _bike_body(electric: bool) -> ArrayMesh:
 		s.tube(head + Vector3(0.07,-0.16,z*0.4), Vector3(0.61,0.34,z), 0.016, 0.013, 8, Shaper.CHROME, steel)
 	# 车把、把套、刹把、车铃
 	s.tube(head + Vector3(0.02,0.04,0), Vector3(0.47,1.12,0), 0.016, 0.016, 8, Shaper.CHROME, steel)
-	s.path([Vector3(0.4,1.13,-0.3), Vector3(0.46,1.14,-0.16), Vector3(0.47,1.13,0), Vector3(0.46,1.14,0.16), Vector3(0.4,1.13,0.3)], 0.012, 8, Shaper.CHROME, steel)
+	s._bend([Vector3(0.4,1.13,-0.3), Vector3(0.46,1.14,-0.16), Vector3(0.47,1.13,0), Vector3(0.46,1.14,0.16), Vector3(0.4,1.13,0.3)], 0.012, 8, Shaper.CHROME, steel)
 	for k: float in [-1, 1]:
 		s.tube(Vector3(0.42,1.132,k*0.24), Vector3(0.39,1.128,k*0.33), 0.019, 0.019, 8, Shaper.PAINT, dark, true)
 		s.path([Vector3(0.45,1.14,k*0.17), Vector3(0.48,1.13,k*0.22), Vector3(0.46,1.11,k*0.3)], 0.006, 4, Shaper.PAINT, dark)
@@ -162,53 +154,39 @@ func _bike_body(electric: bool) -> ArrayMesh:
 	s.tube(Vector3(0.46,1.14,-0.13), Vector3(0.46,1.165,-0.13), 0.026, 0.026, 14, Shaper.CHROME, steel)
 	# 车筐和车灯
 	var basket := Vector3(0.72,0.98,0)
-	for y: float in [-0.1, 0.0, 0.11]:
-		var w := 0.15 if y < 0 else 0.17
-		s.path([basket + Vector3(-w,y,-0.18), basket + Vector3(w,y,-0.18), basket + Vector3(w,y,0.18), basket + Vector3(-w,y,0.18), basket + Vector3(-w,y,-0.18)], 0.006, 4, Shaper.PAINT, Color("2b2e34"))
-	for i in 7:
-		var z := -0.18 + i*0.06
-		for x: float in [-1, 1]: s.tube(basket + Vector3(x*0.15,-0.1,z), basket + Vector3(x*0.17,0.11,z), 0.004, 0.004, 3, Shaper.PAINT, Color("2b2e34"))
-	for i in 5:
-		var x := -0.12 + i*0.06
-		for z: float in [-1, 1]: s.tube(basket + Vector3(x,-0.1,z*0.18), basket + Vector3(x*1.13,0.11,z*0.18), 0.004, 0.004, 3, Shaper.PAINT, Color("2b2e34"))
-	C.box(s, basket + Vector3(0,-0.105,0), Vector3(0.3,0.008,0.36), Shaper.PAINT, Color("2b2e34"))
+	s._basket(basket + Vector3(0,0.005,0), Vector3(0.165,0.105,0.18))
 	s.tube(head + Vector3(0.04,-0.04,0), basket + Vector3(-0.15,-0.05,0), 0.01, 0.01, 6, Shaper.PAINT, dark)
 	s.ell(basket + Vector3(0.18,-0.12,0), Vector3(0.035,0.035,0.045), 12, 8, Shaper.PAINT, dark)
 	C.disc(s, basket + Vector3(0.214,-0.12,0), Vector3.RIGHT, 0.03, Color("fff6dc"), Shaper.GLOW, 0.8, 14)
 	# 挡泥板
-	for x: float in [-0.61, 0.61]:
-		var arc := []
-		for i in 9:
-			var a := deg_to_rad((25.0 if x > 0 else 15.0) + i*(16.0 if x > 0 else 18.0))
-			arc.append(Vector3(x + cos(a)*0.39*(-1 if x < 0 else 1), 0.34 + sin(a)*0.39, 0))
-		for i in arc.size() - 1:
-			s.hexa([arc[i] + Vector3(0,0,-0.04), arc[i+1] + Vector3(0,0,-0.04), arc[i+1] + Vector3(0,0,0.04), arc[i] + Vector3(0,0,0.04),
-				arc[i] + Vector3(0,0.012,-0.04), arc[i+1] + Vector3(0,0.012,-0.04), arc[i+1] + Vector3(0,0.012,0.04), arc[i] + Vector3(0,0.012,0.04)], Shaper.GLOSS, Color("e8e6df"))
+	s._fender(Vector3(0.61,0.34,0), 0.392, 25, 153, 0.042, Shaper.GLOSS, Color("e8e6df"))
+	s._fender(Vector3(-0.61,0.34,0), 0.392, 21, 172, 0.042, Shaper.GLOSS, Color("e8e6df"))
 	# 链罩、牙盘、曲柄和脚踏（电动车是踏板）
 	if electric:
-		C.box(s, Vector3(0.14,0.4,0), Vector3(0.5,0.035,0.28), Shaper.PAINT, dark)
+		s.pod(Vector3(0.14,0.4,0), Vector3(0.255,0.02,0.142), Shaper.PAINT, dark, 0.3, 16, 5)
 		for i in 5: C.box(s, Vector3(-0.04 + i*0.09,0.42,0), Vector3(0.05,0.006,0.24), Shaper.PLAIN, Color("3c4048"))
-		C.box(s, Vector3(-0.16,0.62,0), Vector3(0.34,0.3,0.19), Shaper.GLOSS, paint)
+		s.pod(Vector3(-0.16,0.62,0), Vector3(0.175,0.155,0.098), Shaper.GLOSS, paint, 0.28, 20, 10)
 		C.box(s, Vector3(-0.16,0.62,0.097), Vector3(0.2,0.08,0.004), Shaper.PLAIN, Color("f4f6f6"))
 		C.box(s, Vector3(-0.16,0.62,-0.097), Vector3(0.2,0.08,0.004), Shaper.PLAIN, Color("f4f6f6"))
 		C.panel(s, Vector3(-0.07,0.7,0.1), Vector3.BACK, 0.03, 0.012, Color("3dff8a"), Shaper.SCREEN, 0.8)
 		s.tube(Vector3(-0.61,0.34,0), Vector3(-0.61,0.34,0.08), 0.1, 0.1, 18, Shaper.PAINT, dark, true)
 	else:
-		C.box(s, Vector3(-0.3,0.36,0.075), Vector3(0.64,0.17,0.03), Shaper.GLOSS, Shaper.dim(paint, 0.85))
-		C.disc(s, Vector3(-0.02,0.34,0.095), Vector3.BACK, 0.09, Shaper.dim(paint, 0.85), Shaper.GLOSS, 0.0, 18)
+		# 全包链罩，两头圆
+		s.pod(Vector3(-0.31,0.345,0.072), Vector3(0.36,0.075,0.018), Shaper.GLOSS, Shaper.dim(paint, 0.85), 0.55, 24, 8)
+		C.disc(s, Vector3(-0.02,0.34,0.095), Vector3.BACK, 0.085, steel, Shaper.CHROME, 0.0, 24)
+		C.disc(s, Vector3(-0.02,0.34,0.097), Vector3.BACK, 0.06, Shaper.dim(paint, 0.85), Shaper.GLOSS, 0.0, 24)
 		for z: float in [-1, 1]:
 			var foot := Vector3(-0.02,0.34,0) + Vector3(cos(0.6*z), sin(0.6*z)*z, 0)*0.15 + Vector3(0,0,z*0.11)
 			s.tube(Vector3(-0.02,0.34,z*0.1), foot, 0.012, 0.01, 6, Shaper.CHROME, steel)
-			C.box(s, foot + Vector3(0,0,z*0.05), Vector3(0.09,0.025,0.09), Shaper.PAINT, dark)
+			s._pedal(foot + Vector3(0,0,z*0.05))
 	# 座和座杆
 	s.tube(Vector3(-0.2,0.84,0), Vector3(-0.24,0.92,0), 0.014, 0.014, 8, Shaper.CHROME, steel)
-	s.ell(Vector3(-0.27,0.94,0), Vector3(0.15,0.045,0.1), 14, 8, Shaper.PAINT, dark)
-	s.ell(Vector3(-0.17,0.94,0), Vector3(0.08,0.035,0.05), 12, 6, Shaper.PAINT, dark)
+	s._saddle(Vector3(-0.25,0.955,0), 0.14, 0.098)
 	# 后货架、智能锁和太阳能板、尾灯、二维码
 	for z: float in [-1, 1]:
 		s.path([Vector3(-0.3,0.7,z*0.06), Vector3(-0.38,0.72,z*0.08), Vector3(-0.8,0.72,z*0.08)], 0.009, 6, Shaper.CHROME, steel)
 		s.tube(Vector3(-0.7,0.72,z*0.08), Vector3(-0.61,0.36,z*0.06), 0.008, 0.008, 6, Shaper.CHROME, steel)
-	C.box(s, Vector3(-0.58,0.77,0), Vector3(0.3,0.09,0.17), Shaper.GLOSS, Color("f2f3f1"))
+	s.pod(Vector3(-0.58,0.77,0), Vector3(0.152,0.046,0.087), Shaper.GLOSS, Color("f2f3f1"), 0.2, 20, 8)
 	C.panel(s, Vector3(-0.58,0.816,0), Vector3.UP, 0.15, 0.22, Color("1a2f5a"), Shaper.CHROME, 0.0)
 	for i in 4: C.box(s, Vector3(-0.58,0.818,-0.06 + i*0.04), Vector3(0.21,0.002,0.003), Shaper.PLAIN, Color("8aa0c0"))
 	C.panel(s, Vector3(-0.735,0.77,0), Vector3.LEFT, 0.12, 0.035, Color("ff2a1c"), Shaper.GLOW, 0.8)
@@ -232,7 +210,7 @@ func _bike_body(electric: bool) -> ArrayMesh:
 		for i in 3: C.box(s, Vector3(-0.806,0.6,-0.05 + i*0.05), Vector3(0.002,0.06,0.02), Shaper.PLAIN, Color("1f5a3a"))
 	# 脚撑
 	s.tube(Vector3(-0.15,0.34,0.07), Vector3(-0.3,0.03,0.14), 0.01, 0.009, 6, Shaper.CHROME, steel)
-	return s.mesh()
+	return s._body_mesh()
 
 func coach(kind: String, title: String) -> Node3D:
 	var body := Node3D.new()

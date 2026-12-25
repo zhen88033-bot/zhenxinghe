@@ -177,6 +177,9 @@ class Actor extends MeshInstance3D:
 	var limbs: Array[MeshInstance3D] = []
 	var view: Node3D      # 人群底模，照着手脚画出来的人
 	var glow := -1.0      # 车灯现在多亮
+	var lamps := 0        # 亮着哪些信号灯：1 刹车，2 左转，4 右转
+	var was := 0.0        # 上一次的车速，看是不是在减速
+	var press := 0        # 刹车灯至少亮到什么时候（毫秒），免得一闪一闪
 	var shaded := true    # 手脚衣帽几十件都投影子很费，走远了就不投
 
 	func shade(on: bool) -> void:
@@ -274,10 +277,21 @@ func _vehicle(style: String, i: int) -> Actor:
 	var paint := Color(PAINTS[(i*7+i/10)%PAINTS.size()])
 	if car.taxi: paint = Color("f2b23c") if i%3 else Color("2f8f86")
 	car.set_instance_shader_parameter("coat",paint)
+	car.set_instance_shader_parameter("plate",float(i*29+7))
+	car.set_instance_shader_parameter("crew",2.0 if i%3==1 and not car.taxi else 1.0)   # 有的副驾也坐着人
 	preload("res://脚本/影子替身.gd").attach(car)
 	if car.taxi:
-		builder.box(car,Vector3(0,1.55,0.05),Vector3(0.84,0.2,0.26),"128579")
-		builder.sign_text(car,Vector3(0,1.55,0.19),"TAXI",0.0023)
+		car.set_instance_shader_parameter("trim",Color("2f8f86") if i%3 else Color("e4e6e2"))   # 双色车身
+		var dome := MeshInstance3D.new()
+		dome.mesh = Models.Vehicle.taxi_sign()
+		dome.position = Vector3(0,model.roof,0.12)
+		dome.visibility_range_end = 160
+		car.add_child(dome)
+		for back: bool in [false,true]:
+			var word := builder.sign_text(car,Vector3(0,model.roof+0.075,0.12+(0.082 if back else -0.082)),"出租",0.0016,not back)
+			word.font = preload("res://资源/字体.tres")
+			word.modulate = Color("16211f")
+			word.visibility_range_end = 60
 	if model.has("glass"):
 		var blades := preload("res://脚本/雨刷.gd").new()
 		car.add_child(blades)
@@ -291,6 +305,7 @@ func _rider(i: int) -> Actor:
 	a.wide = 0.36
 	a.slot = [-0.45,0.45,0.0][i%3]
 	a.limbs = Riding.assemble(a,i)
+	a.radius = Riding.wheel_radius(a.limbs)
 	return a
 
 # 外套、裤子、发型和背包各不相同，下雨时各撑各的伞。
@@ -1133,9 +1148,22 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 
 func _shine(a: Actor) -> void:
 	var glow := 1.0 if world.day_night.sun_height < 4 else 0.05
-	if a.glow==glow: return
-	a.glow = glow
-	a.set_instance_shader_parameter("glow",glow)
+	if a.glow!=glow:
+		a.glow = glow
+		a.set_instance_shader_parameter("glow",glow)
+	# 减速、停着亮刹车灯；要拐弯的提前打灯；被撞了开双闪
+	var now := Time.get_ticks_msec()
+	if a.speed<0.3 or a.speed<a.was-0.01: a.press = now+350
+	a.was = a.speed
+	var lit := 1 if now<a.press else 0
+	var way := a.turn if not a.turn.is_empty() else a.plan
+	if a.stun>0: lit |= 6
+	elif not way.is_empty():
+		if way.kind==Junctions.LEFT: lit |= 2
+		elif way.kind==Junctions.RIGHT: lit |= 4
+	if lit==a.lamps: return
+	a.lamps = lit
+	a.set_instance_shader_parameter("signal",float(lit))
 
 func _overtake(a: Actor, q: Dictionary, others: Array) -> void:
 	if not q.is_empty() and q.along-a.along<28: return

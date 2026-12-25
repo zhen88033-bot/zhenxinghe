@@ -44,10 +44,9 @@ static func kit() -> Dictionary:
 	return _kit
 
 func _skin() -> ArrayMesh:
-	_body_mesh()   # 顺带把车漆材质准备好
 	var m: ArrayMesh = mesh()
 	for i in m.get_surface_count():
-		if m.surface_get_name(i)=="实体": m.surface_set_material(i,finish)
+		if m.surface_get_name(i)=="实体": m.surface_set_material(i,paint_for()[0])
 	return m
 
 # 沿车长拉一条带子：profile 是 [x, y] 一串，右边画好左边镜像
@@ -69,7 +68,9 @@ func _coachwork() -> void:
 	var lit := PackedVector2Array([GLOW_UV,GLOW_UV,GLOW_UV,GLOW_UV])
 	# 车顶：外面一层，里面一层天花板
 	var dome := [[WIDE,HEAD],[1.235,2.68],[1.17,2.87],[1.02,2.98],[0.75,3.02],[0.0,3.03]]
-	_strip(dome,F,B,BODY_PLAIN,WHITE)
+	_strip(dome,F,B-0.02,BODY_PLAIN,WHITE)
+	_round_off(dome,F,-5.485,1.06,2.86)
+	_round_off(dome,B-0.02,5.56,1.13,HEAD)
 	_strip([[IN,HEAD],[1.1,CEIL],[0.0,CEIL+0.06]],-5.3,5.42,PLAIN,PANEL,true)
 	# 侧墙：左边一整条，右边让开两个门
 	for side: float in [-1,1]:
@@ -106,48 +107,126 @@ func _coachwork() -> void:
 		for z: float in [d-GAP,d+GAP]: box(IN-0.01,FLOOR,z-0.02,WIDE-0.02,2.36,z+0.02,PLAIN,Color("242c33"))
 	# 车头：两侧圆角、风挡、线路屏的黑框、保险杠
 	for side: float in [-1,1]:
-		var ring := [Vector2(WIDE,F),Vector2(1.21,-5.5),Vector2(1.1,-5.58)]
-		for i in 2:
-			var a: Vector2 = ring[i]
-			var b: Vector2 = ring[i+1]
-			var n := Vector3(side*(a.y-b.y),0,-(a.x-b.x)).normalized()
-			quad(Vector3(side*a.x,0.27,a.y),Vector3(side*b.x,0.27,b.y),Vector3(side*b.x,SILL+0.02,b.y),Vector3(side*a.x,SILL+0.02,a.y),n,BODY_PLAIN,WHITE)
-			quad(Vector3(side*a.x,2.54,a.y+0.1),Vector3(side*b.x,2.54,b.y+0.1),Vector3(side*(b.x-0.06),2.9,b.y+0.24),Vector3(side*(a.x-0.06),2.87,a.y+0.1),n,BODY_PLAIN,WHITE)
-			glass(Vector3(side*a.x,SILL,a.y),Vector3(side*b.x,SILL,b.y),Vector3(side*b.x,2.54,b.y+0.1),Vector3(side*a.x,2.54,a.y+0.1),n)
-		tube(Vector3(side*1.2,SILL,-5.43),Vector3(side*1.2,2.56,-5.34),0.035,0.035,8,PLAIN,Color("242c33"))
-		# 大灯、转向灯、雾灯
-		box(side*0.86-0.2,0.62,-5.62,side*0.86+0.2,0.82,-5.55,GLOSS,Color("20262d"))
-		for k: float in [0.76,0.95]: tube(Vector3(side*k,0.72,-5.63),Vector3(side*k,0.72,-5.6),0.07,0.07,16,GLOW,Color("fff3dc"),true)
-		quad(Vector3(side*0.66,0.84,-5.61),Vector3(side*1.08,0.84,-5.6),Vector3(side*1.08,0.87,-5.6),Vector3(side*0.66,0.87,-5.61),Vector3.FORWARD,GLOW,Color("fff3dc"),lit)
-		# 尾灯
-		box(side*1.08-0.09,0.82,5.55,side*1.08+0.09,1.3,5.61,GLOSS,RED)
-		quad(Vector3(side*1.02,1.0,5.615),Vector3(side*1.14,1.0,5.615),Vector3(side*1.14,1.24,5.615),Vector3(side*1.02,1.24,5.615),Vector3.BACK,GLOW,Color("ff3020"),lit)
+		var ring := _corner(Vector2(WIDE,F),Vector2(1.06,-5.58),6)
+		for i in ring.size()-1:
+			var a: Vector2 = ring[i][0]
+			var b: Vector2 = ring[i+1][0]
+			var na := Vector3(side*ring[i][1].x,0,ring[i][1].y)
+			var nb := Vector3(side*ring[i+1][1].x,0,ring[i+1][1].y)
+			patch(Vector3(side*a.x,0.27,a.y),Vector3(side*b.x,0.27,b.y),Vector3(side*b.x,SILL+0.02,b.y),Vector3(side*a.x,SILL+0.02,a.y),na,nb,nb,na,WHITE,BODY_PLAIN)
+			glass(Vector3(side*a.x,SILL,a.y),Vector3(side*b.x,SILL,b.y),Vector3(side*b.x,2.54,b.y+0.1),Vector3(side*a.x,2.54,a.y+0.1),(na+nb).normalized())
+		tube(Vector3(side*1.21,SILL,-5.47),Vector3(side*1.21,2.56,-5.38),0.03,0.03,8,PLAIN,Color("242c33"))
+		# 大灯：黑底灯罩，两颗透镜，上沿日行灯条，外侧转向灯
+		push(Transform3D(Basis(Vector3.UP,-side*0.10),Vector3(side*0.86,0.72,-5.575)))
+		pod(Vector3.ZERO,Vector3(0.265,0.115,0.055),GLOSS,Color("14181d"),0.45,20,8)
+		for x: float in [-0.10,0.05]:
+			tube(Vector3(x*side,-0.012,-0.045),Vector3(x*side,-0.012,-0.060),0.066,0.062,22,CHROME,SILVER,true)
+			var before := (_surface(PLAIN).u as PackedVector2Array).size()
+			tube(Vector3(x*side,-0.012,-0.060),Vector3(x*side,-0.012,-0.064),0.048,0.044,20,GLOW,Color("fff3dc"),true)
+			var uv: PackedVector2Array = surf.solid.u
+			for i in range(before,uv.size()): uv[i] = Vector2(2.6,0)
+			surf.solid.u = uv
+		pod(Vector3(-0.01*side,0.078,-0.040),Vector3(0.205,0.010,0.020),GLOW,Color("f4f8ff"),0.6,16,4,2.0)
+		pod(Vector3(0.175*side,-0.012,-0.036),Vector3(0.040,0.058,0.020),GLOSS,Color("e08a2c"),0.6,12,6)
+		pop()
+		pod(Vector3(side*0.93,0.42,-5.600),Vector3(0.060,0.034,0.030),GLOSS,WHITE,0.7,12,6)
+		# 尾灯：一竖排刹车、转向、倒车，底下反光片
+		pod(Vector3(side*1.09,1.02,5.565),Vector3(0.085,0.285,0.040),GLOSS,Color("1a1d22"),0.4,16,8)
+		for q: Array in [[1.20,BRAKE,RED,1.0],[1.075,BRAKE,RED,0.7],[0.945,GLOSS,Color("e08a2c"),0.0],[0.825,GLOSS,Color("e6e9ea"),0.0]]:
+			pod(Vector3(side*1.09,q[0],5.600),Vector3(0.060,0.052,0.014),q[1],q[2],0.75,16,6,q[3])
+		pod(Vector3(side*0.86,0.50,5.566),Vector3(0.10,0.020,0.008),GLOSS,RED,0.6,10,4)
 		# 兔耳后视镜
-		path([Vector3(side*1.14,2.72,-5.42),Vector3(side*1.33,2.74,-5.72),Vector3(side*1.36,2.5,-5.76)],0.022,8,PLAIN,BLACK)
-		ell(Vector3(side*1.36,2.3,-5.74),Vector3(0.1,0.21,0.055),14,8,PLAIN,RUBBER)
-	quad(Vector3(-1.1,0.27,-5.58),Vector3(1.1,0.27,-5.58),Vector3(1.1,SILL+0.02,-5.58),Vector3(-1.1,SILL+0.02,-5.58),Vector3.FORWARD,BODY_PLAIN,WHITE)
-	box(-1.12,0.24,-5.64,1.12,0.46,-5.5,PLAIN,Color("2a2f36"))
-	glass(Vector3(-1.1,SILL,-5.58),Vector3(1.1,SILL,-5.58),Vector3(1.1,2.54,-5.48),Vector3(-1.1,2.54,-5.48),Vector3.FORWARD)
+		path([Vector3(side*1.12,2.74,-5.40),Vector3(side*1.20,2.79,-5.56),Vector3(side*1.31,2.78,-5.70),Vector3(side*1.36,2.68,-5.76),Vector3(side*1.36,2.50,-5.76)],0.021,10,PLAIN,BLACK)
+		pod(Vector3(side*1.36,2.30,-5.74),Vector3(0.105,0.215,0.055),PLAIN,RUBBER,0.55,16,8)
+		_mirror(Vector3(side*1.36,2.33,-5.683),Vector2(0.086,0.155))
+		_mirror(Vector3(side*1.36,2.135,-5.690),Vector2(0.078,0.030))
+		# 车尾圆角
+		var tail := _corner(Vector2(WIDE,B-0.02),Vector2(1.13,5.56),5)
+		for i in tail.size()-1:
+			var a: Vector2 = tail[i][0]
+			var b: Vector2 = tail[i+1][0]
+			var na := Vector3(side*tail[i][1].x,0,tail[i][1].y)
+			var nb := Vector3(side*tail[i+1][1].x,0,tail[i+1][1].y)
+			patch(Vector3(side*a.x,0.27,a.y),Vector3(side*b.x,0.27,b.y),Vector3(side*b.x,HEAD,b.y),Vector3(side*a.x,HEAD,a.y),na,nb,nb,na,WHITE,BODY_PLAIN)
+		# 侧标志灯、裙板缝、轮眉边上的反光贴
+		for z: float in [-4.98,-2.2,-0.6,1.7,4.6]:
+			if side>0 and DOORS.any(func(d: float) -> bool: return absf(d-z)<GAP+0.05): continue
+			pod(Vector3(side*(WIDE+0.004),0.76,z),Vector3(0.012,0.016,0.045),GLOW,Color("ff9a2e"),0.6,8,4,1.2)
+		for z: float in [-2.75,-1.55,-0.55,1.25,2.45,4.15,5.0]:
+			if side>0 and DOORS.any(func(d: float) -> bool: return absf(d-z)<GAP+0.05): continue
+			box(side*(WIDE+0.001)-0.002,0.29,z,side*(WIDE+0.001)+0.002,0.84,z+0.008,PLAIN,BLACK)
+	quad(Vector3(-1.06,0.27,-5.58),Vector3(1.06,0.27,-5.58),Vector3(1.06,SILL+0.02,-5.58),Vector3(-1.06,SILL+0.02,-5.58),Vector3.FORWARD,BODY_PLAIN,WHITE)
+	pod(Vector3(0,0.355,-5.52),Vector3(1.19,0.115,0.13),PLAIN,Color("2a2f36"),0.3,24,8)
+	for i in 4: box(-0.52,0.335+i*0.030,-5.656,0.52,0.347+i*0.030,-5.640,PLAIN,BLACK)
+	glass(Vector3(-1.06,SILL,-5.58),Vector3(1.06,SILL,-5.58),Vector3(1.06,2.54,-5.48),Vector3(-1.06,2.54,-5.48),Vector3.FORWARD)
 	box(-1.1,2.5,-5.47,1.1,2.86,-5.3,PLAIN,BLACK)
-	quad(Vector3(-1.04,2.86,-5.47),Vector3(1.04,2.86,-5.47),Vector3(1.02,3.0,F),Vector3(-1.02,3.0,F),Vector3(0,0.6,-0.8),BODY_PLAIN,WHITE)
-	for side: float in [-1,1]: tube(Vector3(side*0.55,SILL+0.03,-5.62),Vector3(side*0.35,1.85,-5.56),0.012,0.008,6,PLAIN,BLACK)
-	K.badge(self,Vector3(0,0.86,-5.6),Vector3.FORWARD,0.075,STEEL)
+	box(-1.08,SILL-0.015,-5.592,1.08,SILL+0.035,-5.575,PLAIN,BLACK)
+	for side: float in [-1,1]:   # 雨刷：转轴、摇臂、胶条
+		var root := Vector3(side*0.56,SILL+0.01,-5.60)
+		var tip := Vector3(side*0.22,1.62,-5.555)
+		tube(root+Vector3(0,0,0.02),root-Vector3(0,0,0.015),0.022,0.018,10,PLAIN,BLACK,true)
+		tube(root,tip,0.010,0.007,6,PLAIN,BLACK)
+		tube(tip-Vector3(side*-0.08,0.40,0.022),tip+Vector3(side*-0.07,0.36,0.022),0.007,0.006,6,PLAIN,BLACK)
+	K.badge(self,Vector3(0,0.80,-5.592),Vector3.FORWARD,0.085,STEEL)
+	box(-0.52,0.795,-5.588,-0.11,0.805,-5.578,CHROME,SILVER)
+	box(0.11,0.795,-5.588,0.52,0.805,-5.578,CHROME,SILVER)
 	# 车尾
-	box(-WIDE,0.27,B,WIDE,1.5,5.56,BODY_PLAIN,WHITE)
-	box(-1.17,HEAD,B,1.17,2.9,5.55,BODY_PLAIN,WHITE)
-	for side: float in [-1,1]: box(minf(side*0.98,side*WIDE),1.5,B,maxf(side*0.98,side*WIDE),HEAD,5.56,BODY_PLAIN,WHITE)
+	box(-1.14,0.27,B,1.14,1.5,5.56,BODY_PLAIN,WHITE)
+	for side: float in [-1,1]: box(minf(side*0.98,side*1.14),1.5,B,maxf(side*0.98,side*1.14),HEAD,5.56,BODY_PLAIN,WHITE)
+	for q: Array in [[-1.0,1.48,1.0,1.52],[-1.0,HEAD-0.02,1.0,HEAD+0.02],[-1.0,1.48,-0.96,HEAD],[0.96,1.48,1.0,HEAD]]: box(q[0],q[1],5.555,q[2],q[3],5.566,PLAIN,BLACK)
 	glass(Vector3(-0.98,1.5,5.53),Vector3(0.98,1.5,5.53),Vector3(0.98,HEAD,5.53),Vector3(-0.98,HEAD,5.53),Vector3.BACK)
-	box(-1.12,0.24,5.5,1.12,0.42,5.64,PLAIN,Color("2a2f36"))
-	for i in 9: box(-0.8,0.66+i*0.05,5.555,0.8,0.68+i*0.05,5.58,PLAIN,BLACK)
-	push(Transform3D(Basis(Vector3.UP,PI/2),Vector3.ZERO))
-	K.plate(self,Vector3(5.65,0.36,0),1,K.PLATE_GREEN)
-	K.plate(self,Vector3(-5.65,0.36,0),-1,K.PLATE_GREEN)
-	pop()
+	pod(Vector3(0,2.50,5.556),Vector3(0.24,0.018,0.012),BRAKE,RED,0.5,12,4)
+	pod(Vector3(0,0.33,5.52),Vector3(1.19,0.095,0.13),PLAIN,Color("2a2f36"),0.3,24,8)
+	# 电机舱盖：一圈缝，里面百叶
+	box(-0.90,0.58,5.560,0.90,1.30,5.566,BODY_PLAIN,WHITE)
+	for q: Array in [[-0.91,0.57,0.91,0.578],[-0.91,1.302,0.91,1.31],[-0.91,0.57,-0.902,1.31],[0.902,0.57,0.91,1.31]]: box(q[0],q[1],5.558,q[2],q[3],5.5645,PLAIN,BLACK)
+	for i in 11:
+		var y := 0.72+i*0.042
+		hexa([Vector3(-0.72,y,5.566),Vector3(0.72,y,5.566),Vector3(0.72,y,5.582),Vector3(-0.72,y,5.582),Vector3(-0.72,y+0.028,5.566),Vector3(0.72,y+0.028,5.566),Vector3(0.72,y+0.020,5.569),Vector3(-0.72,y+0.020,5.569)],PLAIN,BLACK)
+	number(Vector3(0,0.355,-5.672),true,true)
+	number(Vector3(0,0.355,5.668),false,true)
 	# 车底、车顶的电池舱和空调
 	box(-1.0,0.2,-5.3,1.0,FLOOR-0.03,5.3,PLAIN,BLACK)
-	box(-0.95,3.0,-3.4,0.95,3.2,-0.6,GLOSS,WHITE)
-	box(-0.85,3.0,0.9,0.85,3.18,3.4,GLOSS,WHITE)
-	for i in 14: box(-0.8,3.2,-3.25+i*0.19,0.8,3.21,-3.18+i*0.19,PLAIN,RUBBER)
+	pod(Vector3(0,3.08,-2.0),Vector3(0.96,0.13,1.45),GLOSS,WHITE,0.22,28,8)
+	pod(Vector3(0,3.07,2.15),Vector3(0.86,0.12,1.30),GLOSS,WHITE,0.22,28,8)
+	for i in 14: box(-0.72,3.195,-3.25+i*0.19,0.72,3.216,-3.18+i*0.19,PLAIN,RUBBER)
+
+# 车顶两头收口：截面一边往里缩一边往下沉，最后封到 low 那么高
+func _round_off(dome: Array, z0: float, z1: float, narrow: float, low: float) -> void:
+	const CUTS := 6
+	var rows := []
+	for i in CUTS+1:
+		var t := i*PI/2/CUTS
+		var row := []
+		for q: Array in dome: row.append(Vector3(q[0]*lerpf(narrow/WIDE,1.0,cos(t)),q[1]-0.13*(1-cos(t))*(q[1]-HEAD)/0.6,lerpf(z0,z1,sin(t))))
+		rows.append(row)
+	var out := signf(z1-z0)
+	for side: float in [-1,1]:
+		var flip := Vector3(side,1,1)
+		for i in CUTS:
+			for k in dome.size()-1:
+				var n := []
+				for q: Array in [[i,k],[i,k+1],[i+1,k+1],[i+1,k]]:
+					var along: Vector3 = rows[mini(q[0]+1,CUTS)][q[1]]-rows[maxi(q[0]-1,0)][q[1]]
+					var across: Vector3 = rows[q[0]][mini(q[1]+1,dome.size()-1)]-rows[q[0]][maxi(q[1]-1,0)]
+					var m := along.cross(across).normalized()
+					if m.dot(Vector3(0.5,0.6,out*0.5))<0: m = -m
+					n.append(m*flip)
+				patch(rows[i][k]*flip,rows[i][k+1]*flip,rows[i+1][k+1]*flip,rows[i+1][k]*flip,n[0],n[1],n[2],n[3],WHITE,BODY_PLAIN)
+		for k in dome.size()-1:
+			var a: Vector3 = rows[CUTS][k]
+			var b: Vector3 = rows[CUTS][k+1]
+			if b.y<=low: continue
+			a = a.lerp(b,clampf((low-a.y)/maxf(b.y-a.y,0.001),0,1))
+			quad(a*flip,b*flip,Vector3(b.x,low,b.z)*flip,Vector3(a.x,low,a.z)*flip,Vector3(0,0,out),BODY_PLAIN,WHITE)
+
+# 从侧面到端面的圆角，返回 [[点, 法线], …]，都在 xz 平面上
+func _corner(a: Vector2, b: Vector2, cuts: int) -> Array:
+	var r := []
+	for i in cuts+1:
+		var t := i*PI/2/cuts
+		r.append([Vector2(lerpf(b.x,a.x,cos(t)),lerpf(a.y,b.y,sin(t))),Vector2(cos(t)*absf(b.y-a.y),sin(t)*signf(b.y-a.y)*absf(a.x-b.x)).normalized()])
+	return r
 
 # 轮舱以上、窗台以下那一段侧墙
 func _over(side: float, cuts: Array) -> void:
