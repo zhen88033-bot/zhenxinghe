@@ -523,6 +523,17 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 			if style==1: for i in range(1,floors): _part(groups,face,"遮阳板",Vector3(0,i*fh,0),Vector3(width+0.5,1,1))
 			if style==2: for i in range(0,floors,2): _part(groups,face,"金属亮",Vector3(0,i*fh+0.2,0.19),Vector3(width,0.4,0.52))
 			for i in cols: for f in mini(floors,16): if _dice(seed_id+side*53+i,f+700)<0.035: _fit(groups,face,"开启扇",Vector3((i+0.5)*w-width/2,f*fh,0),w,fh)
+			if side%2==0 and root and root.get_parent() is City:   # 楼顶前后各一排楼名，立在压顶的框上，后头两道横杆、几根撑子
+				for b in Folk.around(root.get_parent() as City,spot,2.0,"towers"):
+					var words := Folk.tower_name(root.get_parent() as City,b)
+					var tall := minf(4.6,width*0.6/words.length())
+					var sign := Parts.letters(words,tall,Color("e0301f"))
+					for l: Label3D in sign.get_children(): l.outline_size = 16   # 隔着一百来米看，笔画要粗
+					sign.transform = face*Transform3D(Basis.IDENTITY,Vector3(0,size.y+3.0+tall*0.55,0.45))
+					root.add_child(sign)
+					var span := tall*words.length()*1.02
+					_part(groups,face,"金属",Vector3(0,size.y+2.95,0.3),Vector3(span,0.14,0.2))
+					for i in words.length(): _part(groups,face,"金属",Vector3(-span/2+(i+0.5)*span/words.length(),size.y+2.6+tall*0.3,-0.1),Vector3(0.12,tall*0.6,0.12))
 			if side==0: _part(groups,face,"擦窗机",Vector3(width*0.2,size.y,-0.6))
 			for i in floors:  # 层间板上下两道扣盖，中间让给着色器里的彩釉玻璃
 				_part(groups,face,"金属",Vector3(0,(i+0.985)*fh,0.05),Vector3(width,0.09,0.12))

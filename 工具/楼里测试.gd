@@ -216,8 +216,14 @@ func office() -> void:
 	var o: Node3D = T.tower
 	await frames(60)
 	check(o._open > .9, "自动门给你开了")
+	var passing := [0.0]
+	var watch := func(): passing[0] = maxf(passing[0], o.live._pass.max())
+	physics_frame.connect(watch)
 	check(await walk(o, Vector2(0, -o.hz + 2), "进大堂") and await walk(o, Vector2(.56, -o.hz + 5.5), "闸机前") and await walk(o, Vector2(.56, -3.2), "过闸机"), "走进大堂、过了闸机")
 	check(T.people.any(func(q): return q.zone == "岗"), "大堂有保安坐着")
+	check(passing[0] > .9, "走到跟前闸机的玻璃翅收开，开了 %.2f" % passing[0])
+	await frames(60)
+	check(o.live._pass.max() == 0, "人过去又合上")
 	await walk(o, Vector2(o.LX, -1.7), "电梯口")
 	var n := 3
 	await ride(o.lift, 0, o.stop_of(n), func(): return await walk(o, Vector2(o.LX, o.lift.position.z), "进电梯"))
@@ -227,6 +233,8 @@ func office() -> void:
 	check(staff.size() >= 18, "这层上班的有 %d 个" % staff.size())
 	var sunk := staff.filter(func(q): return absf(q.actor.global_position.y - o.global_position.y - o.level(n)) > .6)
 	check(sunk.is_empty(), "人都在这层地面上，没陷下去")
+	physics_frame.disconnect(watch)
+	await lively(o, n, staff)
 	var places := {}
 	for q in staff: places[q.place] = places.get(q.place, 0) + 1
 	check(places.values().max() == 1, "没有两个人坐一张椅子")
@@ -246,6 +254,48 @@ func office() -> void:
 	await put(Vector3(g.x + 200, .5, g.y))
 	await frames(40)
 	check((T.tower == null or T.tower.info.at != t.at) and not city.box_at(t.at).is_empty(), "走远了写字楼还原")
+
+# 楼上会动的：屏幕跟着人亮，坐到空工位上，关灯、放卷帘
+func lively(o: Node3D, n: int, staff: Array) -> void:
+	var live = o.live
+	var y: float = o.level(n)
+	var seated := staff.filter(func(q): return q.place.begins_with("位") and q.steps.is_empty() and q.ease >= 1 and q.act != "伸懒腰")
+	var dark := seated.filter(func(q): return not live.sheets.any(func(s): return s.get("to", 0.0) == 1.0 and Vector2(s.seat.x - o.to_local(q.actor.global_position).x, s.seat.z - o.to_local(q.actor.global_position).z).length() < .7))
+	check(seated.size() > 5 and dark.is_empty(), "坐着的 %d 个人屏幕都亮着 %s" % [seated.size(), dark.map(func(q): return q.place)])
+	check(live.sheets.any(func(s): return s.get("to", 0.0) == 0.0), "没人的位子屏是黑的")
+	var was := here()
+	var desk: Dictionary = o.rests.filter(func(q): return q.words == "坐到空工位上")[0]
+	check(o._later.is_empty() and o.room.get_children().filter(func(q): return q.name.begins_with("角落")).size() == o._blocks.size() and o._blocks.size() > 0, "分帧搭的都搭完了，%d 处角落" % o._blocks.size())
+	check(o.rests.all(func(q): return not Geometry2D.is_point_in_polygon(Vector2(q.out.x, q.out.z), PackedVector2Array([Vector2(-o.CX, 0), Vector2(o.CX, 0), Vector2(o.CX, o.CZ), Vector2(-o.CX, o.CZ)])) and absf(q.out.x) < o.tx and absf(q.out.z) < o.tz), "%d 个空位起身都站在屋里" % o.rests.size())
+	p.global_position = o.to_global(desk.out + Vector3(0, y + .1, 0))
+	await frames(5)
+	live.sit(desk.at + Vector3.UP * y, desk.look, desk.out + Vector3.UP * y)
+	await frames(40)
+	var mine: Array = live.sheets.filter(func(s): return Vector2(s.seat.x - desk.at.x, s.seat.z - desk.at.z).length() < .1)
+	check(p.held and mine.size() > 0 and mine.all(func(s): return s.to == 1.0), "坐到空工位上，跟前的屏亮了")
+	check(o.storey == n and T._in_tower(T._you), "坐着还算在这层楼里")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(4)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	await frames(20)
+	check(not p.held and p.sunk == 0 and p.is_on_floor() and absf(o.to_local(p.global_position).y - y) < .1, "迈一步就起身，站在地上")
+	p.global_position = city.to_global(was)
+	await frames(30)
+	live.switch()
+	await frames(60)
+	check(live.zones.all(func(z): return z.k == 0.0 and not z.lamps[0][0].visible) and live.switch_words() == "开灯", "按开关，灯全灭")
+	live.switch()
+	await frames(60)
+	check(live.zones.all(func(z): return z.k == 1.0), "再按，全亮")
+	live.pull(1)
+	await frames(180)
+	check(live.blinds[1].k == 1.0 and live.pull_words(1) == "收起卷帘" and live.blinds[0].k == 0.0, "放下一面卷帘，别的面不动")
+	live.pull(1)
 
 # 裙楼底下的店铺（沿街内景.gd）和正中的大堂在同一栋楼里，两边都得进得去
 func together() -> void:

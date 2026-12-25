@@ -13,6 +13,7 @@ var _day: DayNight
 var _wait := 0.0
 var _seen := -1.0         # 上回拍反射时的亮度
 var _shots := 0
+var lamplight := LAMP     ## 点着灯时屋里映出来的颜色，办公楼的灯白一些
 var level := 0.0          ## 窗外有多亮，0 到 1
 
 func _ready() -> void:
@@ -88,7 +89,7 @@ func _update() -> void:
 		var by_lamp: float = q[2] * on * lerpf(1.0, .5, level)
 		var by_sky: float = q[1] * level
 		var total := by_lamp + by_sky
-		q[0].ambient_color = LAMP.lerp(DAY.lerp(sky, .35), by_sky / maxf(total, .001))
+		q[0].ambient_color = lamplight.lerp(DAY.lerp(sky, .35), by_sky / maxf(total, .001))
 		q[0].ambient_color_energy = maxf(total, .015)
 	# 反射是拍下来的，陈设摆齐、天色变了要重拍
 	_shots += 1
