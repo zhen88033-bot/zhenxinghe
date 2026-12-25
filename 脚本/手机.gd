@@ -40,12 +40,12 @@ func setup(map: Control) -> void:
 	theme = THEME
 	bold.base_font = FONT
 	bold.variation_embolden = 0.9
-	for i in 12:
+	for i in 13:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.add_theme_font_size_override("font_size",20)
 		b.size = Vector2(305,64)
-		if i == 11: b.add_theme_color_override("font_color",RED)
+		if i >= 11: b.add_theme_color_override("font_color",RED)
 		_indent(b,18)
 		add_child(b)
 		buttons.append(b)
@@ -65,7 +65,10 @@ func setup(map: Control) -> void:
 func layout() -> void:
 	origin = (size-Vector2(690,756))*.5
 	for i in buttons.size():
-		buttons[i].position = origin+Vector2(32+(i%2)*321,192+floori(i/2.0)*78 if i<10 else 656)
+		if i<10: buttons[i].position = origin+Vector2(32+(i%2)*321,192+floori(i/2.0)*78)
+		else:   # 底下一排：返回、紧急电话、收起
+			buttons[i].size.x = 198
+			buttons[i].position = origin+Vector2(32+[0,428,214][i-10],656)
 	avatar.position = origin+Vector2(34,218)
 	queue_redraw()
 
@@ -253,6 +256,9 @@ func refresh() -> void:
 			for dest in ["星华广场","望山路","星河大学北门","河畔营地","城市的家","东院大门"]: nav(dest)
 			add("拍照","拍")
 			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
+		"紧急电话":
+			info = "出了急事打这里，接通以后照实回答，按 1、2、3。\n车从派出所、消防站、附属医院开过来。没有急事别乱打。"
+			for q in [["110","报警"],["119","火警"],["120","急救"]]: add("%s  ·  %s"%q,"拨"+q[0])
 		"相册": info = "最近一次拍摄"
 		"钱包":
 			info = "手机支付  ·  最近五笔手机交易"
@@ -263,6 +269,8 @@ func refresh() -> void:
 	buttons[10].text = "返回首页" if page else "拍照"
 	buttons[11].show()
 	buttons[11].text = "收起手机"
+	buttons[12].visible = page != "紧急电话"
+	buttons[12].text = "紧急电话"
 	var home := page == ""
 	for i in 10:
 		buttons[i].alignment = HORIZONTAL_ALIGNMENT_LEFT if home else HORIZONTAL_ALIGNMENT_CENTER
@@ -306,6 +314,10 @@ func press(i: int) -> void:
 			refresh()
 		else: photo()
 		return
+	if i==12:
+		page = "紧急电话"
+		refresh()
+		return
 	var code: String = actions[i]
 	if code.begins_with("页"): page = code.substr(1)
 	elif code.begins_with("去"):
@@ -319,6 +331,9 @@ func execute(code: String) -> void:
 	var life := world.player.life
 	var hours := 0.0
 	match code.left(1):
+		"拨":
+			close()
+			hud.emergency.talk.dial(value)
 		"聘":
 			a.work = value
 			note = "已录用，到"+Profile.JOBS[value]+"打卡上班"

@@ -34,6 +34,16 @@ func run():
 	touch(0,pad.buttons[KEY_Y][0].get_center())
 	assert(paused and hud.phone.visible)
 	hud.phone.close()
+	hud.emergency.talk.dial("110")
+	for i in 400:
+		if hud.emergency.talk.asking(): break
+		await process_frame
+	pad._process(0)
+	if not check(pad.buttons.has(KEY_1) and pad.buttons.has(KEY_3) and pad.buttons[KEY_3][1]=="3","打着电话有 1、2、3 可点"): return
+	touch(0,pad.buttons[KEY_3][0].get_center())
+	if not check(hud.emergency.talk.step=="交代","点 3 回答打错了"): return
+	touch(0,pad.buttons[KEY_Y][0].get_center())
+	if not check(hud.emergency.talk.num=="" and not paused,"点手机挂断"): return
 	pad._process(0)
 	touch(0,pad.buttons[KEY_I][0].get_center())
 	assert(paused and hud.daily.opened)

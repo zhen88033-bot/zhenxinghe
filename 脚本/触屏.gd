@@ -87,6 +87,10 @@ func _space() -> String:
 
 ## 眼下能用的数字键和各自的名字，跟 人生课堂.gd、人生小学.gd、小学校园生活.gd 的按键一一对应
 func _extras() -> Dictionary:
+	if hud.travel and hud.emergency.talk.asking():
+		var answers := {}
+		for i in hud.emergency.talk.options.size(): answers[DIGITS[i]] = str(i+1)
+		return answers
 	var life = _life()
 	if life == null: return {}
 	match _seat():

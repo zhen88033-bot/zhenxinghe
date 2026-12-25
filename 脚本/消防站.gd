@@ -48,6 +48,7 @@ var atlas: Control
 var truck: CharacterBody3D
 var gun := preload("res://脚本/水枪.gd").new()
 var drill := Fire.new()
+var others := []          # 街头急事.gd 点着的火，水枪和灭火器一样浇得灭
 var fire: Node3D          # 眼下的警情，没有就是空
 var label := ""
 var duty := false
@@ -617,7 +618,7 @@ func _light_pan() -> void:
 
 ## 一颗水珠从 a 到 b（世界坐标）浇没浇到火。水枪.gd 每颗水珠每步都问
 func wet(a: Vector3, b: Vector3, power: float) -> bool:
-	for f in [fire,drill]:
+	for f in [fire,drill]+others:
 		if f and not f.out and f.global_position.distance_squared_to(b)<25 and f.splash(a,b,power): return true
 	return false
 
@@ -764,7 +765,7 @@ func _heat(dt: float) -> void:
 	_hot = maxf(0,_hot-dt)
 	if player.riding or player.locked: return
 	var least := 0.8 if duty else 1.7
-	for f in [fire,drill]:
+	for f in [fire,drill]+others:
 		if not f or f.out or f.nearest(player.global_position)>least or absf(f.global_position.y-player.global_position.y)>3: continue
 		if player.life.data.enabled: player.life.change(0,-6*dt)
 		if _hot<=0:
