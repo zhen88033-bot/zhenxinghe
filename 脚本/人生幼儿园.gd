@@ -6,7 +6,7 @@ extends Node3D
 ## 小朋友、老师和家长是有动作的模型：会跑过来抢玩具、蹲下挖沙、自己去滑滑梯、哭、鞠躬、跳舞、拍手。
 ## 少量事件：户外和画画时小朋友会抢你的玩具；六一儿童节上午操场上演节目；生病了家里给请假（在 人生.gd）。
 ## 上学时间溜出园门会被老师领回来。
-## 节点挂在 星河幼儿园 下面，坐标和 祥泰幼儿园.gd 一致：原点在西门，园子占 x 0..36、z -16..16，
+## 节点挂在 星河幼儿园 下面，坐标和 幼儿园造型.gd 一致：原点在西门，园子占 x 0..36、z -16..27，
 ## 三间活动室中心 x = 8 / 18 / 28，门在 z = -4，桌子在 z = -6.4 / -9.2，小床在 z -13.4..-11.6；操场在 z 4..14，
 ## 滑梯台子在 (25, 9)，梯子朝 +x、滑道朝 -x 落到 x≈20.8；沙坑 x 14..19.4、z 10..13.4。
 const Story := preload("res://脚本/人生档案.gd")
@@ -164,7 +164,7 @@ func activity_at(h: float) -> String:
 func inside() -> bool:
 	if not enabled or not life.world.in_city: return false
 	var p := to_local(life.player.global_position)
-	return p.x > 0.3 and p.x < 36 and absf(p.z) < 16 and absf(p.y) < 3
+	return p.x > 0.3 and p.x < 36 and p.z > -16 and p.z < 27 and absf(p.y) < 3
 
 func near() -> bool:
 	return enabled and life.world.in_city and global_position.distance_to(life.player.global_position) < 120
@@ -650,15 +650,9 @@ func _visit(a: Actor, to: Vector3, what: Array) -> Array:
 	var home: Array = _home.get(a, [a.position, a.rotation.y]) if a in staff.values() else [a.position,a.rotation.y]
 	return _route(a.position, near_at) + what + _route(near_at, home[0]) + [{"m":"站", "d":0.05, "yaw":home[1]}]
 
-## 屋里屋外之间要走活动室的门
+## 屋里屋外之间走活动室的门，绕开桌子、滑梯
 func _route(from: Vector3, to: Vector3) -> Array:
-	var out := []
-	var door := Vector3(room_x, 0.1, -3.0)
-	if from.z < -3.6 and to.z >= -3.6: out.append({"m":"跑", "to":Vector3(room_x, 0.1, -4.6)})
-	if (from.z < -3.6) != (to.z < -3.6): out.append({"m":"跑", "to":door})
-	if from.z >= -3.6 and to.z < -3.6: out.append({"m":"跑", "to":Vector3(room_x, 0.1, -4.6)})
-	out.append({"m":"跑", "to":to})
-	return out
+	return get_parent().way(from, to).map(func(p): return {"m":"跑", "to":p})
 
 func _yaw_to(from: Vector3, to: Vector3) -> float:
 	var d := to - from
@@ -696,6 +690,11 @@ func _animate(dt: float) -> void:
 					a.position += d.normalized() * minf(d.length(), dt * v)
 					a.position.y = _floor(a.position)
 					a.pose(atan2(-d.x, -d.z), 0, now * 11.0 * v / 1.1 + a.get_instance_id() % 7, false, false, false, false, false, Vector3(0, 0, -v))
+			"坐玩具":
+				done = st.t >= step.d or not get_parent().toys.put(a, step.seat)
+				if done:
+					a.position = step.seat.step
+					if step.seat.guest == a: step.seat.guest = null
 			"爬","滑":
 				var k := clampf(st.t / step.d, 0, 1)
 				a.position = (step.from as Vector3).lerp(step.to, k * k if m == "滑" else k)
@@ -939,6 +938,8 @@ func _wander(dt: float) -> void:
 				elif k[5] in [6,7] and randf()<.55:
 					var by := Vector3(15+k[5]%2*2,.08,11)
 					act(a,_route(a.position,by)+[{"m":"挖沙","d":4,"yaw":PI}])
+				elif randf() < 0.25 and get_parent().done and get_parent().toys.free_seat():
+					ride(k, get_parent().toys.free_seat(), randf_range(8, 16))
 				elif not sliding and randf() < 0.2:
 					sliding = true
 					act(a, [{"m":"跑", "to":LADDER}, {"m":"爬", "from":LADDER, "to":TOP, "d":1.6},
@@ -950,6 +951,19 @@ func _wander(dt: float) -> void:
 		var phase: float = Time.get_ticks_msec() * 0.012 + k[5]
 		a.pose(atan2(-to.x, -to.z), 0, phase, false, false, false, false, false, Vector3(0, 0, -1.1))
 	_spots()
+
+## 去南边坐秋千、跷跷板、转椅，坐够了再回来
+func ride(k: Array, seat, sec: float) -> void:
+	if kids.any(func(o): return _acts.has(o[0]) and _acts[o[0]].q.any(func(s): return s.get("seat") == seat)): return
+	act(k[0], _route(k[0].position, seat.step) + [{"m":"坐玩具", "seat":seat, "d":sec}] + _route(seat.step, k[2]))
+
+## 玩家坐上跷跷板，叫个小朋友来坐另一头
+func join(seat) -> void:
+	if activity != "户外": return
+	for k in kids:
+		if _acts.has(k[0]) or yard.owns(k[5]): continue
+		ride(k, seat, 30.0)
+		return
 
 func carer() -> String:
 	return "妈妈" if Story.at_home(story(),1) else ("爸爸" if Story.at_home(story(),0) else "奶奶")
