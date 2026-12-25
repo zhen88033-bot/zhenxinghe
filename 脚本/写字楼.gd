@@ -205,7 +205,7 @@ static func _frame(s: Shaper, w: float) -> void:
 	var dark := Color("2f3438")
 	for k: float in [-1.0, 1.0]:
 		s.box(minf(k * (w - .55), k * w), 0, -.02, maxf(k * (w - .55), k * w), 3.1, .34, Shaper.QUARTZ, stone)
-		s.box(minf(k * (w - .57), k * (w + .02)), 0, -.02, maxf(k * (w - .57), k * (w + .02)), .16, .37, Shaper.QUARTZ, dark)
+		s.box(minf(k * (w - .57), k * (w + .02)), 0, -.03, maxf(k * (w - .57), k * (w + .02)), .16, .37, Shaper.QUARTZ, dark)
 		for x: float in [.16, .39]: s.box(k * (w - x) - .012, .16, .34, k * (w - x) + .012, 2.86, .355, Shaper.SATIN_STEEL, Color("b08d57"))
 		Parts.lit(s, k * (w - .275) - .035, .4, .34, k * (w - .275) + .035, 2.7, .352, Color("ffe3b0"), 1.3)
 	s.box(-w, 2.86, -.02, w, 3.12, .34, Shaper.QUARTZ, stone)
@@ -355,7 +355,7 @@ func _lobby() -> void:
 		for x: float in [k * 1.3, k * (1.3 + w - .55) / 2, k * (w - .55)]: s.box(x - .025, 0, front + .05, x + .025, 2.86, front + .15, Shaper.SATIN_STEEL, STEEL)
 		s.box(a, 0, front + .06, b, .09, front + .14, Shaper.SATIN_STEEL, STEEL)
 		for i in int((b - a) / .12): s.box(a + .06 + i * .12, 1.2, front + .094, a + .1 + i * .12, 1.24, front + .106, Shaper.PLAIN, WHITE)    # 防撞的小方点
-	s.box(-1.3, 2.4, front + .02, 1.3, 2.86, front + .2, Shaper.SATIN_STEEL, Color("8d9398"))
+	s.box(-1.3, 2.4, front + .02, 1.3, 2.855, front + .2, Shaper.SATIN_STEEL, Color("8d9398"))
 	s.box(-.1, 2.46, front + .2, .1, 2.52, front + .24, Shaper.GLOSS, INK)
 	# 前台：石材台身悬空一道暖光，台面挑出来，里头矮半截是坐着用的
 	s.at(dx, 0, dz)
@@ -487,7 +487,7 @@ static var _ink: ShaderMaterial
 func _core_front(s: Shaper, x0: float, x1: float, h: float, c: Color, trim := STEEL) -> void:
 	s.wall_x(x0, x1, .125, .25, 0, h, [[LX - .47, LX + .47, 0, 2.12]], Art.MARBLE, c)
 	for x: float in [LX, -LX]:
-		for q in [[-.57, 0.0, -.47, 2.22], [.47, 0.0, .57, 2.22], [-.57, 2.12, .57, 2.22]]: s.box(x + q[0], q[1], -.03, x + q[2], q[3], .02, Art.BRASS, trim)
+		for q in [[-.57, 0.0, -.47, 2.22], [.47, 0.0, .57, 2.22], [-.57, 2.12, .57, 2.22]]: s.box(x + q[0], q[1], -.03, x + q[2], q[3], 0, Art.BRASS, trim)
 		s.box(x - .2, 2.3, -.03, x + .2, 2.48, 0, Shaper.GLOSS, Color("20232a"))
 	for k: float in [-1.0, 1.0]: s.box(minf(-LX, -LX + k * .465), 0, -.015, maxf(-LX, -LX + k * .465), 2.12, 0, Shaper.SATIN_STEEL, STEEL.darkened(.05))
 	s.box(-LX - .005, 0, -.02, -LX + .005, 2.12, -.014, Shaper.PLAIN, INK)
@@ -599,7 +599,7 @@ func _floor(n: int) -> void:
 	# 楼芯
 	_core_front(s, -CX, CX, HT, Color("8d877d"))
 	for k: float in [-1.0, 1.0]:
-		s.wall_z(0, CZ, k * (CX - .1), .2, 0, HT, [], Shaper.PAINT, WHITE)
+		s.wall_z(.25, CZ - .2, k * (CX - .1), .2, 0, HT, [], Shaper.PAINT, WHITE)      # 夹在前后两面墙当中，转角归那两面，不然两层墙叠着闪
 		s.box(minf(k * CX, k * (CX + .012)), 0, 0, maxf(k * CX, k * (CX + .012)), .1, CZ, Art.ALU, look.metal)
 		s.box(minf(k * CX, k * (CX + .03)), .1, .25, maxf(k * CX, k * (CX + .03)), HT, 2.0, Art.FELT, accent.lerp(Color("8d949a"), .45))
 		for e in [[0.0, 2.1, 2.14, 2.2], [0.0, 2.1, 3.12, 3.18], [2.1, 2.16, 2.14, 3.18]]: s.box(minf(k * CX, k * (CX + .04)), e[0], e[2], maxf(k * CX, k * (CX + .04)), e[1], e[3], Art.ALU, look.metal)
@@ -723,8 +723,8 @@ func _curtain_wall(s: Shaper) -> void:
 		var xs := []
 		var drops := []
 		for i in range(0, cols + 1):
-			var x := clampf(-w + i * 2.0 * w / cols, -w + .03, w - .03)
-			s.box(x - .03, y0, .0, x + .03, HT, .1, Art.ALU, Color("545b61"))
+			var x := clampf(-w + i * 2.0 * w / cols, -w + .035, w - .035)
+			s.box(x - .03, y0 + .03, .0, x + .03, HT, .1, Art.ALU, Color("545b61"))
 			if i == cols: break
 			xs.append(-w + (i + .5) * 2.0 * w / cols)
 			drops.append([.0, .35, .0, .6, .2][(i * 7 + side * 3 + storey) % 5])
@@ -790,7 +790,7 @@ func _glass_wall(s: Shaper, a: Vector2, b: Vector2) -> void:
 	s.box(0, HT - .06, -.025, l, HT, .025, Art.ALU, INK)
 	var n := maxi(1, roundi(l / 1.5))
 	for i in n + 1: s.box(clampf(i * l / n, .018, l - .018) - .018, 0, -.025, clampf(i * l / n, .018, l - .018) + .018, HT, .025, Art.ALU, INK)
-	for i in 9: s.box(0, 1.02 + i * .05, -.004, l, 1.02 + i * .05 + lerpf(.036, .008, i / 8.0), .004, Shaper.PAINT, Color("eef1f1"))       # 玻璃上的磨砂条，往上越来越细
+	for i in 9: s.box(.01, 1.02 + i * .05, -.004, l - .01, 1.02 + i * .05 + lerpf(.036, .008, i / 8.0), .004, Shaper.PAINT, Color("eef1f1"))       # 玻璃上的磨砂条，往上越来越细
 	s.col(0, 0, -.04, l, HT, .04)
 	s.pop()
 
@@ -994,7 +994,7 @@ func _office(s: Shaper, firm: Dictionary, look: Dictionary) -> void:
 	_glass_wall(s, Vector2(-4.2, z0), Vector2(x1, z0))
 	s.box(-5.4, 2.2, z0 - .03, -4.2, HT, z0 + .03, Art.ALU, INK)
 	_door_frame(s, -5.4, -4.2, z0)
-	s.wall_z(z0, tz, x1, .12, 0, HT, [], Shaper.PAINT, WHITE, {nx = [Art.SLAT, look.oak]})
+	s.wall_z(z0 - .03, tz, x1, .12, 0, HT, [], Shaper.PAINT, WHITE, {nx = [Art.SLAT, look.oak]})
 	var x := (x0 + x1) / 2 - .6
 	var z := tz - 1.9
 	var dark: Color = look.oak.darkened(.3)
@@ -1026,7 +1026,7 @@ func _office(s: Shaper, firm: Dictionary, look: Dictionary) -> void:
 
 # 经理室隔壁的洽谈室：圆桌、四把椅子、靠墙一排文件柜
 func _talks(s: Shaper, x0: float, x1: float, z0: float, firm: Dictionary, look: Dictionary) -> void:
-	s.wall_z(z0, tz, x1, .12, 0, HT, [], Art.FELT, firm.color.lerp(Color("8d949a"), .5))
+	s.wall_z(z0 - .03, tz, x1, .12, 0, HT, [], Art.FELT, firm.color.lerp(Color("8d949a"), .5))
 	_glass_wall(s, Vector2(x0, z0), Vector2(x1 - 1.6, z0))
 	_glass_wall(s, Vector2(x1 - .4, z0), Vector2(x1, z0))
 	s.box(x1 - 1.6, 2.2, z0 - .03, x1 - .4, HT, z0 + .03, Art.ALU, INK)
