@@ -36,16 +36,20 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 	var look := "人%d" % (i%12)+coat.to_html()
 	if not _cache.has(look): _cache[look] = Models.walker(coat,i%3==1,"",Color(PANTS[i%4]),i)
 	var parts: Dictionary = _cache[look]
-	# 胯对着车座，身子稍往前倾
-	var seat := Vector3(0,0.98,0.21) if kind!="踏板" else Vector3(0,0.86,0.28)
-	var lean := -0.45 if kind=="自行" else -0.28
+	# 胯对着车座，身子往前倾到手够得着车把；女的胳膊短，倾得多一点
+	var seat: Vector3 = {"自行":Vector3(0,0.98,0.18),"电动":Vector3(0,0.98,0.15),"踏板":Vector3(0,0.86,0.18)}[kind]
+	var lean: float = {"自行":[-0.48,-0.59],"电动":[-0.38,-0.48],"踏板":[-0.36,-0.47]}[kind][int(not parts.male)]
 	var body := _node(a,null)
 	body.basis = Basis(Vector3.RIGHT,lean)
 	body.position = seat-body.basis*Vector3(0,0.846,0)
-	if kind!="自行": _node(body,Bikes.helmet()).set_instance_shader_parameter("coat",coat if courier else Color("e4e6e2").lerp(coat,0.3*(i%3)))
+	var lid: MeshInstance3D = null
+	if kind!="自行":
+		lid = _node(body,Bikes.helmet())
+		lid.set_instance_shader_parameter("coat",coat if courier else Color("e4e6e2").lerp(coat,0.3*(i%3)))
 	if courier: _node(a,Bikes.crate()).set_instance_shader_parameter("coat",coat)
 	var joints: Array[MeshInstance3D] = []
-	var grip := Vector3(0.24,0.88,-0.29) if kind!="踏板" else Vector3(0.27,0.96,-0.32)
+	# 右手握在把套上的那一点，照着 两轮车.gd 里 _controls 的位置
+	var grip: Vector3 = {"自行":Vector3(0.244,1.041,-0.311),"电动":Vector3(0.252,1.041,-0.307),"踏板":Vector3(0.297,1.050,-0.352)}[kind]
 	for side: float in [-1,1]:
 		var arm := _node(a,null,body.transform*Vector3(side*parts.shoulder,1.285,0))
 		joints.append(arm)
@@ -65,7 +69,9 @@ static func assemble(a: MeshInstance3D, i: int) -> Array[MeshInstance3D]:
 		for k in 2:
 			var foot := Vector3((k*2-1)*0.1,0.42 if kind=="踏板" else 0.44,-0.2 if kind=="踏板" else -0.06)
 			_step(limbs[k],foot)
-	Models.Crowd.bind_to(a,parts,[joints[0],limbs[0],joints[1],limbs[1]],REACH,body)
+	var view := Models.Crowd.bind_to(a,parts,[joints[0],limbs[0],joints[1],limbs[1]],REACH,body)
+	view.helmet = lid
+	view.grip = grip
 	return limbs
 
 # 曲柄带着脚踏。脚踏始终放平，见 pedal()
