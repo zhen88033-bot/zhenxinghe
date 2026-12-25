@@ -1,12 +1,6 @@
-extends "res://脚本/附中内景.gd"
+extends "res://脚本/附中外墙.gd"
 ## 星河高级中学能走进去的单体建筑：科创中心、体育馆、食堂、美育中心礼堂、天文台、生态温室。
 ## 每座馆的陈设各做一个网格，坐标以建筑中心为原点，走远后不画。
-const RED := Color("af5540")
-const STONE := Color("d6cbb6")
-const BLUE := Color("405c72")
-const GRASS := Color("60814c")
-const STEEL := Color("b9c0c4")
-const GILT := Color("c99a3c")
 
 func _queue_halls() -> void:
 	var steam := Vector3(220, 0, 130)
@@ -22,6 +16,7 @@ func _place_jobs() -> void:
 		var node := _done(q[2], q[0], q[4])
 		if q[3] is Array:
 			_rooms[q[3]] = node
+			_finish(node, q[3][0], q[3][1], q[3][2])
 		else:
 			node.position = q[3]
 			add_child(node)
@@ -44,35 +39,42 @@ func _open_wing(s: Shaper, x: float, z: float, w: float, d: float, floors: int, 
 	var high := hollow*3.6
 	s.at(x, 0, z)
 	s.solid_box(-w/2, high, -d/2, w/2, floors*3.6, d/2, Shaper.BRICK, RED)
-	s.box(-w/2-0.4, floors*3.6, -d/2-0.4, w/2+0.4, floors*3.6+0.5, d/2+0.4, Shaper.PLAIN, STONE)
+	s.box(-w/2-0.4, floors*3.6, -d/2-0.4, w/2+0.4, floors*3.6+0.5, d/2+0.4, Shaper.PLASTER, STONE)
+	s.box(-w/2-0.22, floors*3.6-0.22, -d/2-0.22, w/2+0.22, floors*3.6, d/2+0.22, Shaper.PLASTER, STONE)
 	for i in 4:
 		var length := w if i%2==0 else d
 		var edge := (d if i%2==0 else w)/2
 		var door: Array = doors.get(i, [])
 		var gaps := []
 		s.at(0, 0, 0, i*PI/2)
+		_brickwork(s, length, edge, hollow, floors)
+		var plinths := [[-length/2-0.06, length/2+0.06]] if door.is_empty() else [[-length/2-0.06, door[0]-0.1], [door[1]+0.1, length/2+0.06]]
+		for q in plinths: s.box(q[0], 0.05, edge, q[1], 0.6, edge+0.06, Shaper.CONCRETE, PLINTH)
 		for j in int(length/4):
 			var a := j*4-length/2+0.9
-			for k in range(hollow, floors):
-				s.box(a, k*3.6+1, edge, a+2.25, k*3.6+3, edge+0.06, Shaper.PLAIN, BLUE)
-				s.box(a-0.1, k*3.6+0.88, edge, a+2.35, k*3.6+1, edge+0.18, Shaper.PLAIN, STONE)
 			if not door.is_empty() and a+2.25 > door[0] and a < door[1]:
 				continue
 			gaps.append([a, a+2.25, 1.0, (hollow-1)*3.6+3])
 			for k in hollow:
 				_pane(s, a, a+2.25, k*3.6+1, k*3.6+3, edge-0.1)
-				s.box(a-0.1, k*3.6+0.88, edge, a+2.35, k*3.6+1, edge+0.18, Shaper.PLAIN, STONE)
+				s.box(a-0.1, k*3.6+0.88, edge, a+2.35, k*3.6+1, edge+0.18, Shaper.PLASTER, STONE)
+				s.box(a-0.1, k*3.6+3, edge, a+2.35, k*3.6+3.1, edge+0.12, Shaper.PLASTER, STONE)
+				for e in [a-0.1, a+2.25]: s.box(e, k*3.6+1, edge, e+0.1, k*3.6+3, edge+0.09, Shaper.PLASTER, STONE)
+				for e in [a, a+2.238]: s.box(e, k*3.6+1, edge-0.25, e+0.012, k*3.6+3, edge-0.15, Shaper.PAINT, LINING)
 				if k > 0:
 					s.solid_box(a, k*3.6-0.6, edge-0.24, a+2.25, k*3.6+1, edge, Shaper.BRICK, RED, {nz = [Shaper.PLASTER, WHITE]})
 		if not door.is_empty():
 			gaps.append([door[0], door[1], 0.0, door[2]])
-			s.box(door[0]-0.5, door[2], edge, door[1]+0.5, door[2]+0.18, edge+1.8, Shaper.METAL, FRAME)
+			s.box(door[0]-0.5, door[2], edge, door[1]+0.5, door[2]+0.18, edge+1.8, Shaper.PAINT, STONE)
+			s.box(door[0]-0.52, door[2]-0.03, edge+1.74, door[1]+0.52, door[2]+0.21, edge+1.84, Shaper.PAINT, JADE)
+			Detail.lit(s, door[0]+0.8, door[2]-0.025, edge+0.8, door[1]-0.8, door[2]-0.005, edge+1.0, Color("fff0d2"), -1.6)
 			for a in [door[0], door[1]]:
 				s.box(a-0.08, 0, edge-0.26, a+0.08, door[2], edge+0.04, Shaper.METAL, FRAME)
 		gaps.sort_custom(func(p, q): return p[0] < q[0])
 		s.wall_x(-length/2, length/2, edge-0.12, 0.24, 0, high, gaps, Shaper.BRICK, RED, {nz = [Shaper.PLASTER, WHITE]})
 		s.pop()
 	s.pop()
+	_cap(s, x, floors*3.6+0.5, z, w, d)
 
 # 一段 3.6 米高的楼梯，从 start 朝转过 yaw 的 -Z 方向上；占地长 6.4、宽 2。
 func _flight(s: Shaper, start: Vector3, yaw: float) -> void:
@@ -119,13 +121,21 @@ func _steam(out: Shaper) -> void:
 	out.solid_box(-13, 0, -7, -12.76, 15, 10, Shaper.GLOSS, BLUE, {px = [Shaper.PAINT, WHITE]})
 	out.solid_box(12.76, 0, -7, 13, 15, 10, Shaper.GLOSS, BLUE, {nx = [Shaper.PAINT, WHITE]})
 	out.solid_box(-13, 14.6, -7, 13, 15, 10, Shaper.PLAIN, BLUE)
-	for i in range(-6, 7, 2):
-		out.box(i-0.05, 3, -7.09, i+0.05, 15, -7, Shaper.METAL, FRAME)
+	out.at(0, 0, 0, PI)
+	_curtain(out, -5.9, 5.9, 0, 15, 7.01, 1.97, 3, [[-2, 2, 0, 3.1], [-5.9, 5.9, 11.7, 14]])
+	out.pop()
+	out.at(0, 0, 0)
+	_curtain(out, -13, 13, 0, 15, 10.01, 2.17, 3)
+	out.pop()
+	for side: float in [-1.0, 1.0]:
+		out.at(0, 0, 1.5, side*PI/2)
+		_curtain(out, -8.5, 8.5, 0, 15, 13.01, 2.13, 3)
+		out.pop()
+	out.box(-13.3, 14.9, -7.2, 13.3, 15.35, 10.3, Shaper.PAINT, TRIM, {py = [Shaper.CONCRETE, Color("7e7d78")]})
 	for x in [-2, 2]:
 		out.box(x-0.07, 0, -7.2, x+0.07, 3, -6.74, Shaper.METAL, TRIM)
 	out.box(-4, 3, -8.6, 4, 3.2, -7, Shaper.METAL, FRAME)
-	for y in [6, 9, 12, 14.8]:
-		out.box(-9, y, -7.1, 9, y+0.2, -7, Shaper.METAL, FRAME)
+	Detail.lit(out, -1.6, 2.97, -8.2, 1.6, 2.995, -7.9, Color("fff0d2"), -1.6)
 	# 两侧玻璃圆塔只做露在墙外的那半圈。
 	for x in [-11, 11]:
 		for i in 32:
@@ -134,12 +144,12 @@ func _steam(out: Shaper) -> void:
 			var m := (a+b)/2
 			if absf(m.x) < 13 and m.z > -7:
 				continue
-			out.quad(a, b, b+Vector3.UP*15, a+Vector3.UP*15, (m-Vector3(x, 0, -7)).normalized(), Shaper.GLOSS, BLUE)
-			for y in [0, 4, 8, 12, 14.8]:
-				out.tube(a+Vector3.UP*y, b+Vector3.UP*y, 0.12, 0.12, 4, Shaper.METAL, FRAME)
-			if i%2 == 0:
-				out.tube(a, a+Vector3.UP*15, 0.06, 0.06, 4, Shaper.METAL, FRAME)
-		out.tube(Vector3(x, 14.9, -7), Vector3(x, 15, -7), 5.1, 5.1, 32, Shaper.PLAIN, BLUE, true)
+			for k in 5: _cell(out, a+Vector3.UP*k*3, b+Vector3.UP*k*3, 3, (m-Vector3(x, 0, -7)).normalized())
+			for y in [3, 6, 9, 12, 14.8]:
+				out.tube(a+Vector3.UP*y, b+Vector3.UP*y, 0.07, 0.07, 4, Shaper.SATIN_STEEL, PLATE)
+			out.tube(a, a+Vector3.UP*15, 0.045, 0.045, 4, Shaper.SATIN_STEEL, PLATE)
+		out.tube(Vector3(x, 14.9, -7), Vector3(x, 15.3, -7), 5.15, 5.15, 32, Shaper.PAINT, TRIM, true, Shaper.CONCRETE, Color("7e7d78"))
+		out.tube(Vector3(x, 0.05, -7), Vector3(x, 0.4, -7), 5.12, 5.12, 32, Shaper.CONCRETE, PLINTH)
 		for i in 8:
 			out.at(x, 0, -7, PI/2+(i+0.5)*PI/8)
 			out.col(-1, 0, 4.7, 1, 15, 5)
@@ -388,17 +398,47 @@ func _gym(out: Shaper) -> void:
 	out.wall_z(101, 178, 151.88, 0.24, 0, 16, [[169.5, 173.5, 0, 3]], Shaper.PLASTER, TRIM, {nx = [Shaper.PAINT, WHITE]})
 	out.solid_box(119, 0, 101, 152, 16, 101.24, Shaper.PLASTER, TRIM, {pz = [Shaper.PAINT, WHITE]})
 	out.solid_box(119, 0, 177.76, 152, 16, 178, Shaper.PLASTER, TRIM, {nz = [Shaper.PAINT, WHITE]})
-	out.solid_box(116, 16, 99, 154, 17, 180, Shaper.METAL, FRAME)
+	out.solid_box(116, 16, 99, 154, 16.6, 180, Shaper.PAINT, TRIM)
+	# 金属拱屋面，隔一跨一条采光带；两头封山花
+	var rise := func(k: int) -> float: return 16.6+2.6*sin(k*PI/14)
+	for k in 14:
+		var a := 116+k*38.0/14
+		var b := a+38.0/14
+		var n := Vector3(-(rise.call(k+1)-rise.call(k)), b-a, 0).normalized()
+		out.quad(Vector3(a, rise.call(k), 99), Vector3(b, rise.call(k+1), 99), Vector3(b, rise.call(k+1), 180), Vector3(a, rise.call(k), 180), n, Shaper.CORRUGATED, Color("8b979c"))
+		for z in [99.0, 180.0]: out.quad(Vector3(a, 16.6, z), Vector3(b, 16.6, z), Vector3(b, rise.call(k+1), z), Vector3(a, rise.call(k), z), Vector3.FORWARD if z == 99 else Vector3.BACK, Shaper.PAINT, TRIM)
+		if k in [3, 4, 9, 10]:
+			for i in 9: out.quad(Vector3(a, rise.call(k), 103+i*8.4)+n*0.04, Vector3(b, rise.call(k+1), 103+i*8.4)+n*0.04, Vector3(b, rise.call(k+1), 107+i*8.4)+n*0.04, Vector3(a, rise.call(k), 107+i*8.4)+n*0.04, n, Shaper.GLOSS, Color("5b7482"))
+	# 勒脚、蓝灰腰带、东墙的竖线条，免得几十米白墙光秃秃
+	for q in [[118.94, 100.94, 119, 178.06], [118.94, 100.94, 152.06, 101], [118.94, 178, 152.06, 178.06], [152, 100.94, 152.06, 169.4], [152, 173.6, 152.06, 178.06]]:
+		out.box(q[0], 0.05, q[1], q[2], 1.0, q[3], Shaper.CONCRETE, PLINTH)
+	for q in [[118.95, 100.95, 119, 178.05], [118.95, 100.95, 152.05, 101], [118.95, 178, 152.05, 178.05], [152, 100.95, 152.05, 178.05]]:
+		out.box(q[0], 8.7, q[1], q[2], 9.5, q[3], Shaper.PAINT, BLUE)
+	for i in 11:
+		var z := 104+i*7.0
+		if z > 167 and z < 176: continue
+		out.box(152, 1, z-0.25, 152.3, 16, z+0.25, Shaper.PLASTER, STONE)
+		if i < 9:
+			out.at(152, 0, z+3.5, PI/2)
+			_sham(out, -1.6, 1.6, 11, 14, 0)
+			out.pop()
+	for side in [[101.0, PI], [178.0, 0.0]]:
+		out.at(135.5, 0, side[0], side[1])
+		for i in 4: _sham(out, -13.5+i*7.6, -10.3+i*7.6, 11, 14, 0)
+		out.pop()
 	out.box(113, 3.1, 99, 119, 3.4, 180, Shaper.METAL, JADE)
 	out.box(152, 3, 168.5, 154.4, 3.2, 174.5, Shaper.METAL, JADE)
 	for z in [169.5, 173.5]:
 		out.box(151.7, 0, z-0.08, 152.05, 3, z+0.08, Shaper.METAL, FRAME)
 	for j in 11:
-		out.box(118.9, 4, 103+j*6.8, 119, 8.2, 108+j*6.8, Shaper.PLAIN, BLUE)
+		out.at(119, 0, 105.5+j*6.8, -PI/2)
+		_sham(out, -2.5, -0.1, 4, 8.2, 0)
+		_sham(out, 0.1, 2.5, 4, 8.2, 0)
+		out.pop()
 		out.at(119.1, 0, 105.5+j*6.8, PI/2)
 		_pane(out, -2.5, 2.5, 10, 14.2, 0, FRAME)
 		out.pop()
-		for y in [4, 10]:
+		for y in [10]:
 			for k in 6:
 				out.box(118.7, y+k*0.7, 103+j*6.8, 119, y+k*0.7+0.14, 108+j*6.8, Shaper.METAL, TRIM)
 	_sign(Vector3(152.1, 4.1, 171.5), "体 育 馆", 1.0, GOLD)
@@ -459,7 +499,7 @@ func _football(s: Shaper) -> void:
 	s.wall_x(-16.26, 16.26, 27.5, 0.24, 0, 6.9, [[4, 7, 0, 2.8]], Shaper.PAINT, WHITE)
 	# 二层楼板，给楼梯留洞。
 	for q in [[-16.26, -38.26, 16.26, 34.9], [-16.26, 37.1, 16.26, 38.26], [-16.26, 34.9, -3.8, 37.1], [11, 34.9, 16.26, 37.1]]:
-		s.solid_box(q[0], 6.9, q[1], q[2], 7.2, q[3], Shaper.PLANK, MAPLE, {ny = [Shaper.PLAIN, Color("2a2f35")]})
+		s.solid_box(q[0], 6.9, q[1], q[2], 7.2, q[3], Shaper.BOARD, Color("b98a58"), {ny = [Shaper.PLAIN, Color("2a2f35")]})
 	for i in 109:
 		s.box(-16.2, 6.72, -38.1+i*0.6, 13, 6.88, -37.95+i*0.6, Shaper.PLAIN, Color("2d3238"))
 	for i in 7:
@@ -483,7 +523,11 @@ func _football(s: Shaper) -> void:
 
 func _basketball(s: Shaper) -> void:
 	s.at(0, 7.2, 0)
+	# 场边一圈蓝色缓冲带，中间才是枫木地板
+	s.box(-16.2, 0, -38.2, 13.1, 0.006, 27.4, Shaper.BOARD, Color("b98a58"))
 	for z in [-21.5, 10.5]:
+		s.box(-10.4, 0.006, z-15.4, 7.4, 0.008, z+15.4, Shaper.PAINT, Color("41647d"))
+		s.box(-9.1, 0.008, z-14.1, 6.1, 0.0095, z+14.1, Shaper.BOARD, Color("cfa169"))
 		s.at(-1.5, 0.01, z, PI/2)
 		_court(s)
 		s.pop()
@@ -493,8 +537,10 @@ func _basketball(s: Shaper) -> void:
 		for i in 84:
 			var x := 13.5+row*1.0
 			var y := 0.35+row*0.35
-			s.box(x, y, -35.6+i*0.74, x+0.45, y+0.08, -35.1+i*0.74, Shaper.GLOSS, Color("2f67ad"))
-			s.box(x+0.4, y+0.08, -35.6+i*0.74, x+0.47, y+0.4, -35.1+i*0.74, Shaper.GLOSS, Color("2f67ad"))
+			var dye := Color("44749a") if i%12 > 1 else Color("c9cfd0")
+			var a := -35.6+i*0.74
+			s.box(x, y+0.05, a, x+0.42, y+0.1, a+0.5, Shaper.PAINT, dye)
+			s.hexa([Vector3(x+0.38, y+0.1, a), Vector3(x+0.43, y+0.1, a), Vector3(x+0.43, y+0.1, a+0.5), Vector3(x+0.38, y+0.1, a+0.5), Vector3(x+0.45, y+0.42, a+0.03), Vector3(x+0.49, y+0.42, a+0.03), Vector3(x+0.49, y+0.42, a+0.47), Vector3(x+0.45, y+0.42, a+0.47)], Shaper.PAINT, dye)
 	for i in 14:
 		s.at(16.24, 3.4, -35+i*4.8, -PI/2)
 		_athlete(s, 1.6, i+1, Color("8c949b"))
@@ -553,13 +599,24 @@ func _chandelier(s: Shaper, x: float, y: float, z: float) -> void:
 # 连体不锈钢餐桌，四个红圆凳。
 func _diner(s: Shaper, x: float, z: float) -> void:
 	s.col(x-0.65, 0, z-0.75, x+0.65, 0.76, z+0.75)
-	s.box(x-0.65, 0.72, z-0.34, x+0.65, 0.76, z+0.34, Shaper.CHROME, STEEL)
+	s.box(x-0.65, 0.73, z-0.34, x+0.65, 0.76, z+0.34, Shaper.GLOSS, Color("d5d3c9"))
+	s.box(x-0.67, 0.715, z-0.36, x+0.67, 0.735, z+0.36, Shaper.SATIN_STEEL, STEEL)
+	# 有的桌上还放着餐盘：不锈钢托盘、米饭、两格菜、一碗汤、一双筷子
+	for side in [-1, 1]:
+		for a in [-0.17, 0.17]:
+			if s.rf() < 0.8: continue
+			var o := Vector3(x+side*0.33, 0.76, z+a)
+			s.box(o.x-0.17, o.y, o.z-0.13, o.x+0.17, o.y+0.018, o.z+0.13, Shaper.SATIN_STEEL, STEEL)
+			s.ell(o+Vector3(-0.08, 0.02, 0.05), Vector3(0.055, 0.03, 0.05), 8, 4, Shaper.PLAIN, Color("e8e6dc"))
+			s.ell(o+Vector3(0.05, 0.018, 0.06), Vector3(0.06, 0.018, 0.045), 8, 4, Shaper.PLAIN, s.vary(Color("6d8a3f"), 0.15))
+			s.ell(o+Vector3(0.05, 0.018, -0.05), Vector3(0.06, 0.02, 0.045), 8, 4, Shaper.PLAIN, s.vary(Color("9c4f30"), 0.15))
+			s.lathe(o+Vector3(-0.09, 0.018, -0.06), [[0.025, 0.0], [0.05, 0.04]], 10, Shaper.CERAMIC, WHITE)
 	for side in [-1, 1]:
 		s.tube(Vector3(x+side*0.4, 0.05, z), Vector3(x+side*0.4, 0.72, z), 0.035, 0.035, 6, Shaper.CHROME, STEEL)
 		for a in [-1, 1]:
 			var p := Vector3(x+side*0.4, 0, z+a*0.6)
-			s.path([Vector3(p.x, 0.05, z), Vector3(p.x, 0.12, p.z), Vector3(p.x, 0.42, p.z)], 0.028, 5, Shaper.CHROME, STEEL)
-			s.tube(p+Vector3.UP*0.42, p+Vector3.UP*0.46, 0.16, 0.16, 12, Shaper.GLOSS, Color("d8341f"), true)
+			s.path([Vector3(p.x, 0.05, z), Vector3(p.x, 0.12, p.z), Vector3(p.x, 0.42, p.z)], 0.028, 5, Shaper.SATIN_STEEL, STEEL)
+			s.tube(p+Vector3.UP*0.42, p+Vector3.UP*0.46, 0.16, 0.16, 14, Shaper.PAINT, Color("a9503c"), true)
 
 func _canteen(s: Shaper) -> void:
 	s.box(-17.7, 0.055, -6.7, 17.7, 0.08, 6.7, Shaper.FLOOR_TILE, Color("d9cbb2"))
@@ -572,6 +629,10 @@ func _canteen(s: Shaper) -> void:
 			_lamp_panel(s, x+a-0.3, -2.3, 0.6, 0.6, 7.15, Color("fff0cf"))
 	for x in [-10.5, 0, 10.5]:
 		_chandelier(s, x, 7.16, -2)
+	# 墙裙：米色瓷砖到一人高，压一道木线
+	for q in [[-17.76, -6.76, 7.9, -6.72], [12.1, -6.76, 17.76, -6.72], [-17.76, -6.72, -17.72, 6.7], [17.72, -6.72, 17.76, 6.7]]:
+		s.box(q[0], 0.05, q[1], q[2], 0.98, q[3], Shaper.WALL_TILE, Color("c9b48f"))
+	for q in [[-17.76, -6.76, 7.9, -6.7], [12.1, -6.76, 17.76, -6.7]]: s.box(q[0], 0.98, q[1], q[2], 1.03, q[3], Shaper.WOOD, Color("8a6040"))
 	# 二层回廊。
 	s.solid_box(-17.76, 3.42, 2.8, 17.76, 3.6, 6.76, Shaper.FLOOR_TILE, Color("d9cbb2"), {ny = [Shaper.PAINT, WHITE], nz = [Shaper.PAINT, WHITE]})
 	_rail(s, Vector3(-15.3, 3.6, 2.85), Vector3(17.7, 3.6, 2.85))
@@ -589,7 +650,7 @@ func _canteen(s: Shaper) -> void:
 	var menu := ["面食", "炒菜", "米饭套餐", "蒙餐", "麻辣烫", "包子粥铺", "水饺", "风味小吃"]
 	for i in 8:
 		var x := -15.2+i*4.11
-		s.box(x, 2.3, 4.9, x+4.05, 2.9, 4.98, Shaper.GLOSS, [Color("4fb3a9"), Color("e8b52f"), Color("e88f2f")][i%3])
+		s.box(x, 2.3, 4.9, x+4.05, 2.9, 4.98, Shaper.GLOSS, [Color("4f8f88"), Color("b88f3c"), Color("a8623a")][i%3])
 		s.glass(Vector3(x, 1.25, 4.95), Vector3(x+4.05, 1.25, 4.95), Vector3(x+4.05, 2.3, 4.95), Vector3(x, 2.3, 4.95), Vector3.FORWARD)
 		s.box(x-0.04, 1, 4.9, x+0.04, 3.42, 5, Shaper.METAL, STEEL)
 		s.at(x+2.05, 0, 4.88, PI)
@@ -597,7 +658,19 @@ func _canteen(s: Shaper) -> void:
 		s.pop()
 		for k in 4:
 			s.box(x+0.4+k*0.9, 0.97, 5.15, x+1.1+k*0.9, 1.06, 5.4, Shaper.CHROME, STEEL)
-	s.box(-15.2, 2.9, 4.9, 17.7, 3.1, 5, Shaper.PLAIN, Color("2a5ea8"))
+	s.box(-15.2, 2.9, 4.9, 17.7, 3.1, 5, Shaper.PAINT, Color("41647d"))
+	# 窗口里：挂着的灯、后墙白瓷砖和一排蒸柜；窗口外排队的栏杆和餐盘车
+	for i in 8:
+		var x := -15.2+i*4.11
+		_lamp_panel(s, x+0.7, 5.6, 2.6, 0.3, 3.3, Color("fff0d4"))
+		s.box(x+0.3, 0.05, 6.1, x+3.7, 1.9, 6.7, Shaper.SATIN_STEEL, STEEL)
+		for k in 3: s.box(x+0.4+k*1.12, 0.3, 6.08, x+1.4+k*1.12, 1.75, 6.1, Shaper.SATIN_STEEL, Color("a7afb2"))
+		for k in 4: s.ell(Vector3(x+0.75+k*0.9, 1.05, 5.28), Vector3(0.3, 0.05, 0.1), 9, 4, Shaper.PLAIN, s.vary([Color("9c4f30"), Color("6d8a3f"), Color("c79a48"), Color("e4dfd0")][(i+k)%4], 0.12))
+	for i in 4:
+		var x := -12.6+i*8.2
+		for a in [0.0, 1.5]: s.tube(Vector3(x+a, 0.05, 4.1), Vector3(x+a, 1.0, 4.1), 0.025, 0.025, 8, Shaper.SATIN_STEEL, STEEL)
+		for y in [0.55, 0.98]: s.tube(Vector3(x, y, 4.1), Vector3(x+1.5, y, 4.1), 0.02, 0.02, 8, Shaper.SATIN_STEEL, STEEL)
+		s.col(x, 0, 4.06, x+1.5, 1, 4.14)
 	s.col(-17.7, 0, 4.75, 17.7, 3.42, 5.4)
 	for i in 12:
 		for j in 4:
@@ -621,7 +694,7 @@ func _auditorium(s: Shaper) -> void:
 	s.box(12, 0.055, -8.7, 39.7, 0.08, 8.7, Shaper.FLOOR_TILE, Color("d3cdbf"))
 	s.wall_z(-8.76, 8.76, 12, 0.24, 0, 10.8, [[-6.5, -4.3, 0, 2.6], [4.3, 6.5, 0, 2.6]], Shaper.PAINT, Color("7fa898"), {px = [Shaper.PAINT, WHITE]})
 	# 金色藻井。
-	s.quad(Vector3(-39.76, 10.5, -8.76), Vector3(12, 10.5, -8.76), Vector3(12, 10.5, 8.76), Vector3(-39.76, 10.5, 8.76), Vector3.DOWN, Shaper.PAINT, Color("d6ab4c"))
+	s.quad(Vector3(-39.76, 10.5, -8.76), Vector3(12, 10.5, -8.76), Vector3(12, 10.5, 8.76), Vector3(-39.76, 10.5, 8.76), Vector3.DOWN, Shaper.PAINT, Color("b99a62"))
 	for i in 16:
 		s.box(-29.3+i*2.75, 10.2, -8.76, -28.9+i*2.75, 10.5, 8.76, Shaper.PAINT, Color("f0e3c0"))
 		for j in 6:
@@ -633,13 +706,18 @@ func _auditorium(s: Shaper) -> void:
 	for j in 19:
 		for q in [[-36.85+j*4, 8.74], [35.1-j*4, -8.74]]:
 			if q[0] < 10:
-				s.box(q[0], 0, q[1]-0.02, q[0]+1.75, 10.2, q[1]+0.02, Shaper.PAINT, Color("6f9f8c"))
+				s.box(q[0], 0, q[1]-0.02, q[0]+1.75, 10.2, q[1]+0.02, Shaper.PAINT, Color("8fa396"))
+				# 扩声用的木条扩散板和一盏壁灯
+				for k in 6: s.box(q[0]+0.16+k*0.25, 1.1, q[1]-0.07, q[0]+0.3+k*0.25, 5.2, q[1]+0.07, Shaper.WOOD, Color("8a5f3f"))
+				var from := _count(s)
+				s.tube(Vector3(q[0]+0.875, 5.7, q[1]-signf(q[1])*0.12), Vector3(q[0]+0.875, 6.3, q[1]-signf(q[1])*0.12), 0.07, 0.1, 10, Shaper.GLOW, Color("ffdca0"), true)
+				_ignite(s, from)
 	# 窗户挂豆沙红的落地帘。
 	for j in 20:
 		for q in [[-39.1+j*4, 8.45], [36.85-j*4, -8.5]]:
 			if q[0] > -29 and q[0] < 9:
-				_drape(s, q[0]-0.1, q[0]+0.65, 0.5, 10.1, q[1], Color("a8564c"))
-				_drape(s, q[0]+1.6, q[0]+2.35, 0.5, 10.1, q[1], Color("a8564c"))
+				_drape(s, q[0]-0.1, q[0]+0.65, 0.5, 10.1, q[1], Color("7d4a45"))
+				_drape(s, q[0]+1.6, q[0]+2.35, 0.5, 10.1, q[1], Color("7d4a45"))
 	# 舞台、幕布和大屏。
 	s.solid_box(-39.76, 0, -8.76, -29.5, 1, 8.76, Shaper.PLANK, MAPLE, {px = [Shaper.WOOD, ROSEWOOD]})
 	for side in [-1, 1]:
@@ -668,10 +746,14 @@ func _auditorium(s: Shaper) -> void:
 			var z := -3.64+seat*0.56
 			if seat >= 17: z = 7.1+(seat-17)*0.56
 			elif seat >= 14: z = -8.2+(seat-14)*0.56
-			s.box(x-0.28, 0.36, z-0.22, x+0.14, 0.48, z+0.22, Shaper.CLOTH, Color("e6e4df"))
-			s.box(x+0.14, 0.36, z-0.24, x+0.26, 1, z+0.24, Shaper.CLOTH, Color("eeece6"))
-			s.box(x-0.25, 0, z-0.29, x+0.2, 0.62, z-0.26, Shaper.PLAIN, Color("8b7a66"))
-			s.box(x+0.26, 0.78, z-0.05, x+0.265, 0.86, z+0.05, Shaper.PLAIN, CLOTH_RED)
+			var cloth := s.vary(Color("c9c3b6"), 0.05)
+			# 坐垫前低后高，靠背往后仰、上头收窄；木扶手，背板是木的，正中一块红座号
+			s.hexa([Vector3(x-0.3, 0.3, z-0.22), Vector3(x+0.14, 0.3, z-0.22), Vector3(x+0.14, 0.3, z+0.22), Vector3(x-0.3, 0.3, z+0.22), Vector3(x-0.28, 0.46, z-0.22), Vector3(x+0.14, 0.43, z-0.22), Vector3(x+0.14, 0.43, z+0.22), Vector3(x-0.28, 0.46, z+0.22)], Shaper.CLOTH, cloth)
+			s.hexa([Vector3(x+0.1, 0.36, z-0.23), Vector3(x+0.2, 0.36, z-0.23), Vector3(x+0.2, 0.36, z+0.23), Vector3(x+0.1, 0.36, z+0.23), Vector3(x+0.19, 1.0, z-0.19), Vector3(x+0.27, 1.0, z-0.19), Vector3(x+0.27, 1.0, z+0.19), Vector3(x+0.19, 1.0, z+0.19)], Shaper.CLOTH, cloth)
+			s.hexa([Vector3(x+0.2, 0.3, z-0.22), Vector3(x+0.225, 0.3, z-0.22), Vector3(x+0.225, 0.3, z+0.22), Vector3(x+0.2, 0.3, z+0.22), Vector3(x+0.265, 0.94, z-0.18), Vector3(x+0.29, 0.94, z-0.18), Vector3(x+0.29, 0.94, z+0.18), Vector3(x+0.265, 0.94, z+0.18)], Shaper.WOOD, Color("70503a"))
+			s.box(x-0.24, 0.58, z-0.3, x+0.2, 0.62, z-0.25, Shaper.WOOD, Color("70503a"))
+			s.box(x-0.06, 0, z-0.29, x+0.1, 0.58, z-0.26, Shaper.PAINT, Color("4a4541"))
+			s.box(x+0.27, 0.78, z-0.035, x+0.283, 0.84, z+0.035, Shaper.PLAIN, Color("8f3a30"))
 	for q in [[-3.95, 3.92], [-8.5, -6.8], [6.8, 8.5]]:
 		s.col(-25.8, 0, q[0], 7.35, 0.98, q[1])
 	for x in [-33, -23, -13, -3, 7]:

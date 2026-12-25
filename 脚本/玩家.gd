@@ -410,7 +410,10 @@ func _follow(dt: float, bob := 0.0) -> void:
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y - (0.36 if shop_seated else 0.0) + bob * bob_scale - _drop + breath, 0) + _slip
-		if baby: baby.hide()
+		if baby:
+			baby.visible = lying and not baby.holding.is_empty()
+			if baby.visible: _lay()
+			baby.only_arm(baby.visible)
 		_avatar.visible = not baby and (carry or weak)
 		if _avatar.visible:
 			_avatar.pose(_yaw,0,0,false,false,carry,weak,true)
@@ -443,6 +446,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 		baby.visible = _avatar.visible
 		_avatar.hide()
 		if baby.visible:
+			baby.only_arm(false)
 			baby.rotation = Vector3(0,_yaw,0)
 			baby.position = Vector3.ZERO
 			baby.pose(Time.get_ticks_msec()*.001)
@@ -451,9 +455,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 				baby.position.y = _cam_y - .41*baby.scale.x   # 脸对着眼睛的位置
 				return
 			if lying:   # 仰面躺着，头在这儿，脚朝 lie_yaw
-				var size: float = baby.scale.x
-				baby.basis = Basis(Vector3.UP,lie_yaw)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,PI/2)*Basis.from_scale(Vector3.ONE*size)
-				baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*size
+				_lay()
 				baby.face.rotation.x += lift
 				return
 			var weight := clampf(Vector2(velocity.x,velocity.z).length()/walk_speed,0,1)
@@ -474,6 +476,13 @@ func _follow(dt: float, bob := 0.0) -> void:
 		_avatar.position = Vector3.ZERO
 		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
 		_avatar.pose(_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
+
+func _lay() -> void:
+	var size: float = baby.scale.x
+	baby.pose(Time.get_ticks_msec()*.001)
+	baby.basis = Basis(Vector3.UP,lie_yaw)*Basis(Vector3.FORWARD,roll)*Basis(Vector3.RIGHT,PI/2)*Basis.from_scale(Vector3.ONE*size)
+	baby.position = Vector3(0,.1,-.63).rotated(Vector3.UP,lie_yaw)*size
+	if not baby.holding.is_empty(): baby.hold()
 
 func _find_target() -> void:
 	if riding is SkyFalcon:
