@@ -297,6 +297,22 @@ func lively(o: Node3D, n: int, staff: Array) -> void:
 	check(live.blinds[1].k == 1.0 and live.pull_words(1) == "收起卷帘" and live.blinds[0].k == 0.0, "放下一面卷帘，别的面不动")
 	live.pull(1)
 
+# 过道最窄处有多宽：沿着 x 那条线，每隔一段往两边打射线
+func aisle(door: Node3D, x: float) -> float:
+	var space := p.get_world_3d().direct_space_state
+	var gap := 9.0
+	for i in 17:
+		for y: float in [.3, .8]:
+			var wide := 0.0
+			for k: float in [-1.0, 1.0]:
+				var from := door.to_global(Vector3(x, y, -1.5 - i * .25))
+				var ray := PhysicsRayQueryParameters3D.create(from, from + door.global_basis.x * k * 2.0, 1, [p.get_rid()])
+				ray.hit_from_inside = true
+				var hit := space.intersect_ray(ray)
+				wide += from.distance_to(hit.position) if hit else 2.0
+			gap = minf(gap, wide)
+	return gap
+
 # 裙楼底下的店铺（沿街内景.gd）和正中的大堂在同一栋楼里，两边都得进得去
 func together() -> void:
 	var t: Dictionary = Folk.around(city, Vector2(508, 1025), 60, "towers")[0]
@@ -314,10 +330,20 @@ func together() -> void:
 	door.transform = b.face
 	city.add_child(door)
 	await walk(door, Vector2(b.door, 1.6), b.title + " 门口")
-	check(await walk(door, Vector2(b.door, -.87), b.title + " 进店") and await walk(door, Vector2(.23, -1.1), "店中间") and await walk(door, Vector2(.23, -5.5), "往里走") and city.in_shop(here()), "走进大堂隔壁的「%s」" % b.title)
+	# 店中间可能摆着中岛：从右边过道走到柜台前，绕过去从左边出来，两边都得走得通
+	const Extra := preload("res://脚本/店铺添置.gd")
+	var art = city._details.interiors.art
+	var right: float = Extra.lane(b, 1.0, art.widths)
+	var left: float = Extra.lane(b, -1.0, art.widths)
+	if Extra.ISLE.has(b.layout):
+		for x: float in [right, left]:
+			var gap := aisle(door, x)
+			check(gap > .7, "%s %s边过道净宽 %.2f 米" % [b.title, "右" if x > 0 else "左", gap])
+	check(await walk(door, Vector2(b.door, -.87), b.title + " 进店") and await walk(door, Vector2(right, -1.4), "右边过道口") and await walk(door, Vector2(right, -5.5), "顺着右边过道往里走") and city.in_shop(here()), "走进大堂隔壁的「%s」" % b.title)
 	await frames(60)
 	check(p.is_on_floor() and T.tower == o, "在店里站得稳，楼也没换")
-	for q in [Vector2(.23, -1.1), Vector2(b.door, -.87), Vector2(b.door, 1.6)]: await walk(door, q, "出店")
+	check(await walk(door, Vector2(left, -5.5), "绕过中岛") and await walk(door, Vector2(left, -1.4), "左边过道出来"), "绕着中岛转一圈")
+	for q in [Vector2(b.door, -.87), Vector2(b.door, 1.6)]: await walk(door, q, "出店")
 	check(await walk(o, Vector2(0, -o.hz - 1.6), "大堂门口") and await walk(o, Vector2(0, -o.hz + 3), "进大堂"), "再走进大堂")
 	p.global_position = o.to_global(Vector3(0, o.level(3) + .1, -3))
 	await frames(40)
