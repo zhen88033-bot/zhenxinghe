@@ -27,7 +27,7 @@ var transport := preload("res://脚本/出行.gd").new()
 var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
-var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120
+var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120、122
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开

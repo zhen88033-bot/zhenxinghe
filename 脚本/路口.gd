@@ -46,6 +46,12 @@ class Junction:
 	var big := false      # 有左转专用相位
 	var shift := 0.0
 	var inside := {}      # 正在路口里走的车
+	var fault := false    # 红绿灯坏了，只闪黄灯
+	var hand := -1        # 灯坏时有人站在当中指挥，正放行哪一组；没人是 -1
+	var hand_was := -1
+	var hand_at := 0.0    # 什么时候换的
+	var hand_for := 22.0  # 打算放多久
+	var post := Vector2.INF   # 站在哪儿指挥，算过就记着
 
 var flow: Node3D
 var net: Network
@@ -305,6 +311,7 @@ func _clock(j: Junction, group: int) -> float:
 
 ## [0 绿 1 黄 2 红, 还剩几秒]
 func light(j: Junction, group: int, left := false) -> Array:
+	if j.fault: return _by_hand(j,group)
 	var t := _clock(j,group)
 	var from := 28.0 if left and j.big else 0.0
 	var green := (8.0 if left else 24.0) if j.big else 21.0
@@ -312,6 +319,58 @@ func light(j: Junction, group: int, left := false) -> Array:
 	if t>=from and t<from+green: return [0,from+green-t]
 	if t>=from+green and t<from+green+amber: return [1,from+green+amber-t]
 	return [2,fposmod(from-t,cycle(j))]
+
+# 灯坏了：没人管时各方向轮着蹭过去几辆，走得很慢；有人指挥就听他的，换边时先收住前一拨
+func _by_hand(j: Junction, group: int) -> Array:
+	if j.hand<0:
+		var t := fposmod(elapsed+j.shift-group*14.0,28.0)
+		return [0,6.0-t] if t<6 else [2,28.0-t]
+	var since := maxf(0,elapsed-j.hand_at)
+	if group!=j.hand: return [1,2.5-since] if group==j.hand_was and since<2.5 else [2,maxf(1,j.hand_for-since)]
+	return [0,maxf(1,j.hand_for-since)] if since>=4 or j.hand_was<0 else [2,4-since]
+
+## 站在路口当中的人放行 group 那一组
+func conduct(j: Junction, group: int, seconds := 22.0) -> void:
+	if j.hand==group: return
+	j.hand_was = j.hand
+	j.hand = group
+	j.hand_at = elapsed
+	j.hand_for = seconds
+
+## 路口当中哪儿能站人：离每条行车线都有两米的地方里，挑最靠中间的。站不下是 INF
+func stand(j: Junction) -> Vector2:
+	if j.post!=Vector2.INF or j.has_meta("站不下"): return j.post
+	var lines := []
+	for a in j.arms:
+		for r in a.roads:
+			if not r.coming_in: continue
+			var e: int = _locate(j,a,r,a.stop)[0]^1
+			var n: int = flow._lanes(e)[0]
+			for lane in n:
+				var all := choices(j,a,5.5)
+				for kind in moves(j,a,lane,n):
+					for way: Array in all.get(kind,[]):
+						var out: int = _locate(j,way[0],way[1],way[0].leave)[0]
+						var m: int = flow._lanes(out)[0]
+						for to in ([0] if kind==LEFT else [m-1] if kind==RIGHT else range(m)):
+							lines.append(curve(j,a,r,flow._lane_side(e,lane),way[0],way[1],flow._lane_side(out,to)).points)
+	var best := INF
+	for x in range(-8,9):
+		for z in range(-8,9):
+			var p := j.center+Vector2(x,z)
+			if p.distance_to(j.center)>=best: continue
+			var free := true
+			for pts: PackedVector2Array in lines:
+				for i in pts.size()-1:
+					if Geometry2D.get_closest_point_to_segment(p,pts[i],pts[i+1]).distance_to(p)<2.0:
+						free = false
+						break
+				if not free: break
+			if free:
+				best = p.distance_to(j.center)
+				j.post = p
+	if best==INF: j.set_meta("站不下",true)
+	return j.post
 
 ## 行人灯：和横穿这条斑马线的车相反，跟着另一条路的直行绿灯。返回 [0 走 2 停, 还剩几秒]
 func walk_light(j: Junction, a: Arm) -> Array:

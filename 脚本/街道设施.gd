@@ -34,6 +34,17 @@ func setup(owner_flow: Node3D, entrances: Dictionary) -> void:
 
 func _tick() -> void:
 	for h: Dictionary in heads:
+		if h.j.fault:   # 坏了：车灯一下一下闪黄，行人灯和倒计时都黑着
+			if h.get("phase",-1)!=9:
+				h.phase = 9
+				h.on.mesh = models.lit("圆",COLORS[1])
+				if not h.walk: h.on.position = Vector3(h.x,Models.HEAD_Y,-0.126)
+				if h.timer: h.timer.text = ""
+			h.on.visible = not h.walk and floori(cross.elapsed)%2==0
+			continue
+		if h.get("phase",-1)==9:
+			h.on.show()
+			h.seconds = -1
 		var state: Array = cross.walk_light(h.j,h.arm) if h.walk else cross.light(h.j,h.arm.group,h.left)
 		if h.get("phase",-1)!=state[0]:
 			h.phase = state[0]
