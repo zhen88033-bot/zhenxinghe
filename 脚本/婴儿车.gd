@@ -55,6 +55,7 @@ func setup(owner_trip) -> void:
 	_tap.act = flick
 	_pull.words = func() -> String: return "推开遮阳篷" if _want_hood > .5 else "拉下遮阳篷"
 	_pull.act = func() -> void:
+		Foley.play(self,Foley.CLOTH,-11.0,0.9,EYE)
 		_want_hood = 0.0 if _want_hood > .5 else 1.0
 		nurse._say("篷往后一折，天整个儿露了出来" if _want_hood < .5 else "篷拉下来，光一下子软了", 20, 3)
 	add_child(_tap)
@@ -267,6 +268,7 @@ func get_in() -> void:
 
 func flick() -> void:
 	_spin = 26.0
+	Foley.play(self,Foley.VANE,-12.0,1.0,PIN)
 	player.life.change(5, 1.5)
 	nurse._say("风车哗啦啦转成了一朵花", 12, 2.5)
 
@@ -282,6 +284,7 @@ func step(p, what: Array, dt: float) -> bool:
 				var old := player.eye()
 				unseat()
 				on = true
+				Foley.play(self,Foley.CLICK,-12.0,0.82,EYE)
 				trip.elsewhere = true
 				_last = Vector3.INF
 				trip.ease_from(old, eye_at())

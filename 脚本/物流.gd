@@ -367,6 +367,7 @@ func _hand_over() -> void:
 	for k in meal.gain: d[k] = mini(9,d[k]+meal.gain[k])
 	player.life.change(5,6)
 	say("骑手：您的%s，趁热吃！　便当 +1，按 1 就能吃" % meal.title,5)
+	Foley.play(player,Foley.BAG,-11.0)
 	meal.stage = "回去"
 	meal.t = 0.0
 	meal.w.stuck = 0.0
@@ -448,6 +449,7 @@ func unbox() -> void:
 	if h.get("kind","")!="快递" or not h.scanned: return
 	var words := Book.open(player.life.data,h.q.item,player.life.change)
 	if words=="": return say("背包装不下了，吃掉一些再拆",3)
+	Foley.play(player,Foley.TAPE,-10.0)
 	book.parcels.erase(h.q)
 	carry.clear()
 	refresh()
@@ -545,6 +547,7 @@ func _van() -> void:
 	if job.is_empty(): return
 	if carry.held.get("kind","")=="送货":
 		job.aboard.append(carry.clear().id)
+		Foley.play(player,Foley.CARTON,-8.0,0.85)
 		if job.pallet.is_empty():
 			var id := _nearest_load()
 			hud.atlas.navigate(flat(at_(street,door(id))),title(id))
@@ -561,6 +564,7 @@ func _door_words(id: String) -> String:
 func _unload(id: String) -> void:
 	if job.is_empty() or carry.held.get("kind","")!="送货" or carry.held.id!=id: return
 	carry.clear()
+	Foley.play(player,Foley.CARTON,-10.0)
 	job.left[id] -= 1
 	if job.left[id]>0:
 		say("%s：还差 %d 箱" % [title(id),job.left[id]],3)

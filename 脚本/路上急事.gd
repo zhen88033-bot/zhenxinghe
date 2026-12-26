@@ -277,6 +277,7 @@ func _trunk_use() -> void:
 	if _trunk_words()=="": return
 	if v.board=="箱里":
 		v.board = "手里"
+		Foley.play(h.player,Foley.WRENCH,-13.0)
 		h.say("拿到三角牌了。往来车那头走二十来米，摆在地上的黄圈里")
 	else:
 		v.pushing = not v.pushing
@@ -295,6 +296,7 @@ func _plant() -> void:
 	m.position = ring.position
 	m.rotation.y = v.yaw
 	v.lane.sign = m
+	Foley.play(m,Foley.BLOCKS,-10.0,0.9)
 	# 后头的车远远看见牌子就并道，不用冲到车尾才刹
 	var block := Street.Actor.new()
 	block.edge = -1
@@ -409,6 +411,7 @@ func _crash(a: Street.Actor, force: float) -> void:
 	if h.world.city.station.cases.duty or h.world.city.firehouse.duty: return
 	var v = h.Event.new()
 	v.kind = "追尾"
+	Foley.play(a,Foley.CRUMPLE,-5.0)
 	v.lane = {e=a.edge,along=a.along,side=a.offset.dot(flow.right(a.edge)),lane=a.lane}
 	v.cars = [a]
 	v.at = a.position

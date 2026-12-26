@@ -176,7 +176,7 @@ func _use() -> void:
 		farm.hold(_ground,1.2,_till.bind(i),_dig,0.6,same)
 	elif farm.holds("种子"): _plant(i)
 
-func _dig(_k: int) -> void: Foley.play(player,Foley.SWEEP,-7.0,0.72)
+func _dig(k: int) -> void: Foley.play(player,Foley.DIG,-8.0,1.0+0.04*(k%3))
 
 func _till(i: int) -> void:
 	var a := cells()
@@ -203,7 +203,7 @@ func _reap(i: int) -> void:
 	var what: String = Book.CROPS[int(a[i*4+1])-1][3]
 	var at: Vector3 = farm.to_local(to_global(middle(i)+Vector3.UP*0.3))
 	if not farm.stow(what,at): return farm.say("地头没有能装%s的筐，去拿个空的来"%what)
-	Foley.play(player,Foley.SNIP if what!="土豆" else Foley.SWEEP,-9.0)
+	Foley.play(player,Foley.SNIP if what!="土豆" else Foley.DIG,-9.0)
 	a[i*4+1] = 0
 	a[i*4+2] = 0
 	a[i*4] = 0      # 收完垄就塌了，下一茬重新翻
