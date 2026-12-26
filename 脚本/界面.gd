@@ -459,6 +459,8 @@ func _input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if get_tree().paused: return
+	var weather := -1 if day_night.dream > 0.5 else day_night.weather_mode
+	BackgroundMusic.set_context(player.flying, weather, day_night.sun_height < -3.0)
 	_autosave_t += dt
 	if _autosave_t >= AUTOSAVE_EVERY: _autosave_due = true
 	if _autosave_due and autosave and not _midway(): _autosave_now()

@@ -19,6 +19,7 @@ var _phase := 0.0
 
 func _ready() -> void:
 	BackgroundMusic.set_city(false)
+	BackgroundMusic.set_context(false, -1, false)
 	add_child(settings)
 	for n in [$大字]:  # 竖排：一字一行
 		var column := PackedStringArray()
