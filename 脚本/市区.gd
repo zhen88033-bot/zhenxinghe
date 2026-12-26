@@ -247,10 +247,16 @@ func _enter_tree() -> void:
 		seniors.settle(places)
 
 func _ready() -> void:
-	if has_node("地标/星华广场"): juniors.setup(self)
-	if has_node("地标/星华广场"): seniors.setup(self)
+	if has_node("地标/星华广场"):
+		juniors.setup(self)
+		seniors.setup(self)
+	else:
+		# 简化城区不建校舍，也要让两个管理节点随市区一起释放。
+		add_child(juniors)
+		add_child(seniors)
 	if has_node("地标/星华广场"): preload("res://脚本/幼儿园.gd").clear(self)
 	estates.setup(self)
+	_details.index_themes(self)
 	tenants.setup(self)
 	if has_node("地标/星华广场"):
 		preload("res://脚本/街区.gd").new().build(self)

@@ -118,8 +118,8 @@ func _pose() -> void:
 	_node.visible = not player.riding and not player.locked
 	var away := player.third_person
 	var at := player.cam.global_transform*Vector3(0,-0.52,-0.62)
-	if away: at = player.global_position+Basis(Vector3.UP,player._yaw)*Vector3(0,0.86,-0.42)
-	_node.global_transform = Transform3D(Basis(Vector3.UP,player._yaw),at)
+	if away: at = player.global_position+Basis(Vector3.UP,player.facing())*Vector3(0,0.86,-0.42)
+	_node.global_transform = Transform3D(Basis(Vector3.UP,player.facing()),at)
 	if away and player._avatar.visible:
 		var a: Node3D = player._avatar
 		for i in 2: a.reach(i,a.to_local(_node.global_transform*Vector3((i*2-1)*0.23,0.1,0.04)))

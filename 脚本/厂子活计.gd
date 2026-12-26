@@ -50,7 +50,7 @@ class Task extends Piece:
 		var b = unit.tool.free_hands()
 		if not is_instance_valid(b): return
 		var at: Vector3 = unit.to_local(unit.player.global_position+unit.tool.ahead()*0.7)
-		b.transform = Transform3D(Basis(Vector3.UP,unit.player._yaw-unit.global_rotation.y),Vector3(at.x,F,at.z))
+		b.transform = Transform3D(Basis(Vector3.UP,unit.player.facing()-unit.global_rotation.y),Vector3(at.x,F,at.z))
 		b.collision_layer = 2
 	## 手里的交出去，不要了
 	func hand_in() -> void:

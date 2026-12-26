@@ -7,7 +7,7 @@ const Lod := preload("res://脚本/减面.gd")
 const Props := preload("res://脚本/街边造型.gd")
 
 ## at 是树根的位置，缩放和转角都在 basis 里。far 是简化版画到多远，0 表示一直画
-static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
+static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "") -> void:
 	# 树干挡人挡车，树冠不挡
 	var girth := at.basis.x.length()
 	var tall := 2.6*at.basis.y.length()
@@ -15,7 +15,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
 	var kind := absi(hash(at.origin.snapped(Vector3.ONE*0.01)))%3
 	for near: bool in [true,false]:
 		var mi := MeshInstance3D.new()
-		mi.name = "树" if near else "树远"
+		mi.name = ("树" if near else "树远")+suffix
 		mi.mesh = load("res://资源/网格/枝叶%d.res"%kind) if near else Lod.load_mesh("res://资源/网格/枝叶中%d.res"%kind)
 		mi.transform = at
 		if near:
@@ -23,7 +23,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
 			mi.visibility_range_end_margin = FADE
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var shade := MeshInstance3D.new()  # 影子用简化版投，省一大半面数
-			shade.name = "树影"
+			shade.name = "树影"+suffix
 			shade.mesh = Lod.load_mesh("res://资源/网格/枝叶中%d.res"%kind)
 			shade.transform = at
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -36,7 +36,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
 			mi.visibility_range_end = minf(PLAIN,far) if far else PLAIN
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var shade := MeshInstance3D.new()  # 远处的影子只看得出一团，用最省的那份投
-			shade.name = "树远影"
+			shade.name = "树远影"+suffix
 			shade.mesh = Lod.load_mesh("res://资源/网格/枝叶远.res")
 			shade.transform = at
 			shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -45,7 +45,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0) -> void:
 			parent.add_child(shade,true)
 			if far==0 or far>PLAIN:
 				var plain := MeshInstance3D.new()
-				plain.name = "树更远"
+				plain.name = "树更远"+suffix
 				plain.mesh = shade.mesh
 				plain.transform = at
 				plain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

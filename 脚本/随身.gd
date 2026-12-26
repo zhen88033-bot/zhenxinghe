@@ -426,8 +426,8 @@ func _process(dt: float) -> void:
 	if player.locked and not life.kinder.busy: return
 	var cam := player.cam
 	var at := cam.global_transform * Vector3(.2, -.2, -.42)
-	if player.third_person: at = player.global_position + Basis(Vector3.UP, player._yaw) * Vector3(0, player._cam_y * .68, -.24)
-	held.global_transform = Transform3D(Basis(Vector3.UP, player._yaw + (.5 if not player.third_person else PI)), at)
+	if player.third_person: at = player.global_position + Basis(Vector3.UP, player.facing()) * Vector3(0, player._cam_y * .68, -.24)
+	held.global_transform = Transform3D(Basis(Vector3.UP, player.facing() + (.5 if not player.third_person else PI)), at)
 
 static func _model(what: String) -> ArrayMesh:
 	var s := Shaper.quick(9)

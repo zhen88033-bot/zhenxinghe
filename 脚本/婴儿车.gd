@@ -423,7 +423,7 @@ func _push(dt: float) -> void:
 		_key = down
 		return let_go()
 	_key = down
-	var turned := rotate_toward(_yaw, player._yaw, dt * 2.2)
+	var turned := rotate_toward(_yaw, player.facing(), dt * 2.2)
 	var b := Basis(Vector3.UP, turned)
 	var at := player.global_position + b * Vector3(0, 0, -.70)
 	if _seen.is_finite() and not _clear(player.global_position + b * Vector3(0, 0, -.95)) and _clear(_seen + Basis(Vector3.UP, _yaw) * Vector3(0, 0, -.70)):
@@ -482,6 +482,7 @@ func carry(dt: float) -> void:
 	var turn := angle_difference(_eye_yaw, _yaw) if _eye_yaw < INF else 0.0
 	_eye_yaw = _yaw
 	player.carried(eye_at() + Vector3.UP * .003 * sin(trip._out * 31) * clampf(absf(_speed), 0, 1), 0.0 if nurse.leaning else turn, dt)
+	player.body_yaw = _yaw   # 身子跟着车，头随便转
 	player.life.change(5, dt * .05)
 
 var _eye_yaw := INF

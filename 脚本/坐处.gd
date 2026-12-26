@@ -252,6 +252,7 @@ func tick(dt: float) -> void:
 			if p != null: nurse._come(p)
 	_turn_in = maxf(0, _turn_in - dt)
 	player.carried(eye_at(), angle_difference(player._yaw, prop.global_rotation.y) * (1 - exp(-dt * 6)) if _turn_in > 0 else 0.0, dt)
+	player.body_yaw = prop.global_rotation.y   # 坐在里头身子朝前，头随便转
 	_kick = _kick + dt if player._key(KEY_S) + player._key(KEY_DOWN) > 0 else 0.0
 	seated(dt)
 

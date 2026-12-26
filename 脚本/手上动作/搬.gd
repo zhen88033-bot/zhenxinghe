@@ -34,7 +34,7 @@ func free_hands() -> Node3D:
 func over(d: Node3D) -> bool: return d is Passer
 func prompt() -> String: return words.call()
 func use() -> void: act.call()
-func ahead() -> Vector3: return Vector3(-sin(player._yaw),0,-cos(player._yaw))
+func ahead() -> Vector3: return Vector3(-sin(player.facing()),0,-cos(player.facing()))
 
 func _physics_process(_dt: float) -> void:
 	if thing==null: return
@@ -45,12 +45,12 @@ func _physics_process(_dt: float) -> void:
 	var right := fore.cross(Vector3.UP)
 	var from := player.eye()
 	var at := from+right*hold.x+Vector3.UP*hold.y+fore*hold.z
-	thing.global_transform = Transform3D(Basis(Vector3.UP,player._yaw+turn),at)
+	thing.global_transform = Transform3D(Basis(Vector3.UP,player.facing()+turn),at)
 	var a: Node3D = player._avatar
 	if player.baby: return
 	if not (player.third_person and player._boom>0.65):
 		a.visible = true
-		a.pose(player._yaw,0,0,false,false,false,false,true)
+		a.pose(player.facing(),0,0,false,false,false,false,true)
 		a.transform = player.cam.transform.translated_local(Vector3(0,-1.47,0))
 	elif not a.visible: return
 	var into := a.global_transform.affine_inverse()

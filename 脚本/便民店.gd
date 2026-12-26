@@ -410,7 +410,7 @@ func _set_down() -> void:
 	var b = tool.free_hands()
 	if not is_instance_valid(b) or not b is Box: return
 	var at := to_local(player.global_position+tool.ahead()*0.7)
-	b.transform = Transform3D(Basis(Vector3.UP,player._yaw-global_rotation.y),Vector3(at.x,_floor(at),at.z))
+	b.transform = Transform3D(Basis(Vector3.UP,player.facing()-global_rotation.y),Vector3(at.x,_floor(at),at.z))
 	b.collision_layer = 2
 
 func _bin_box() -> void:

@@ -283,6 +283,8 @@ func _cast() -> void:
 
 func _cast_cell(root: Node3D,on: bool) -> void:
 	for part: Node in [root,root.get_node_or_null("树灯")]:
+		if not part or part.get_meta("近景投影",true)==on: continue
+		part.set_meta("近景投影",on)
 		for mi in _casters.get(part,[]):
 			if is_instance_valid(mi): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -393,6 +395,7 @@ func _build_props(city: Node3D,c: Vector2i,root: Node3D) -> void:
 	root.add_child(props)
 	var batches := {}
 	var solid := DisplayServer.get_name()!="headless"
+	var tree_count := 0
 	for item in cells[c]:
 		var t: Transform3D = item[1]
 		t.origin -= root.position
@@ -403,7 +406,10 @@ func _build_props(city: Node3D,c: Vector2i,root: Node3D) -> void:
 				if absi(hash(item[1].origin.snapped(Vector3.ONE*0.1)))%2: _part(batches,t.orthonormalized(),"道旗",Vector3.ZERO)
 				if solid: Props.block(props,"路灯",t)
 			"树":
-				if solid: Trees.plant(props,t)
+				# 每棵树有五个节点，直接给出序号，省去逐个试同名后缀。
+				if solid:
+					tree_count += 1
+					Trees.plant(props,t,0.0,str(tree_count) if tree_count>1 else "")
 				var pit: Array = city.travel.curb(item[1].origin) if city is City and city.travel else []
 				if pit: _part(batches,Transform3D(Basis(Vector3.UP,pit[1]),Vector3(t.origin.x,pit[0],t.origin.z)),"树池",Vector3.ZERO)
 				var mm: MultiMesh = item[3]
@@ -666,19 +672,44 @@ func _is_hospital(root: Node3D,t: Transform3D) -> bool:
 	var q: Dictionary = city.estates.nearest(p,["医院"],160.0)[1]
 	return not q.is_empty() and Geometry2D.is_point_in_polygon(p,q.poly)
 
+# 每处配套只登记到可能受影响的格子。按 THEMES 的优先级排，仍按每面墙的实际位置判距离。
+var _themes := {}
+var _pools := {}
+var _layouts := {}
+
+func index_themes(city: City) -> void:
+	_themes.clear()
+	for i in THEMES.size():
+		var radius: float = THEMES[i][1]
+		for place: Dictionary in city.places:
+			if place.k not in THEMES[i][0]: continue
+			var p := city.estates.at(place)
+			var lo := Vector2i(((p-Vector2.ONE*radius)/CELL).floor())
+			var hi := Vector2i(((p+Vector2.ONE*radius)/CELL).floor())
+			for x in range(lo.x,hi.x+1):
+				for z in range(lo.y,hi.y+1):
+					_themes.get_or_add(Vector2i(x,z),[]).append([i,p])
+
+func _theme(here: Vector3) -> int:
+	var p := Vector2(here.x,here.z)
+	for q: Array in _themes.get(_cell_of(here),[]):
+		if p.distance_to(q[1])<THEMES[q[0]][1]: return q[0]
+	return -1
+
+func _name_pools(theme: int) -> Array:
+	if _pools.has(theme): return _pools[theme]
+	var names: Array = NAMES if theme<0 else THEMES[theme][2]+NAMES.slice(0,8)
+	var pools := [[],[],[]]
+	for title: String in names: pools[_trade(title)].append(title)
+	for i in pools.size():
+		if pools[i].is_empty(): pools[i] = names
+	_pools[theme] = pools
+	return pools
+
 # 店招（样式见 招牌.gd）、墙上侧挂的牌子、门口摆的东西。只有近处看得清，远了不画
 ## side 是哪一面，2 临街；四面的店一样能进，侧挂的牌子和门口的摊子只有临街那面有
 func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := [],uses := [],dressed := []) -> void:
-	var names: Array = NAMES
-	var city := root.get_parent() as City
-	if city:
-		var here := root.position+face.origin
-		for q in THEMES:
-			if city.estates.nearest(Vector2(here.x,here.z),q[0],q[1])[1].is_empty(): continue
-			names = q[2]+NAMES.slice(0,8)
-			break
-	var pools := [[],[],[]]
-	for title: String in names: pools[_trade(title)].append(title)
+	var pools := _name_pools(_theme(root.position+face.origin) if root.get_parent() is City else -1)
 	var body := StaticBody3D.new()
 	body.name = "门口摆设"
 	for i in cols:
@@ -689,7 +720,7 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: in
 		var special: bool = dressed and dressed[0]==i
 		# 玻璃后面的陈设三种轮着来（着色器里同一个算法），店名从对得上的那一类里挑
 		var trade := (index+seed_turn)%3
-		var pool: Array = pools[trade] if pools[trade].size() else names
+		var pool: Array = pools[trade]
 		var title: String = dressed[1] if special else pool[(seed_id+i/3+[5,2,0,7][side])%pool.size()]
 		var x := (i+0.5)*w-w*cols/2
 		var look := Signs.design(title,seed_id)
@@ -717,9 +748,10 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: in
 			var slot: int = groups.get("门扇",[]).size()
 			_part(groups,face,"门扇",Vector3(x+door*w/4.2,0,0),Vector3(w/4.2,fh/3.6,1))
 			if not root.has_meta("bays"): root.set_meta("bays",[])
+			if not _layouts.has(title): _layouts[title] = interiors.layout(title)
 			root.get_meta("bays").append({key=frame.origin,cell=root,slot=slot,frame=groups["门扇"][slot],item=item,center=item[1].origin,base=base,face=frame,
 				title=title,w=w,fh=fh,i=i,side=side,id=side*1000+i,plan=_plan(item[1].basis.get_scale(),side,x,w),index=index,seed_id=seed_id,front=front,door=door*w/4.2,
-				layout=interiors.layout(title),variant=(seed_id+i)%2,near=false})
+				layout=_layouts[title],variant=(seed_id+i)%2,near=false})
 		if special:
 			_showcase(groups,face,body,x,w,title,seed_id)
 			continue

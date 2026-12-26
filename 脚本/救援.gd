@@ -213,7 +213,7 @@ func _process(_dt: float) -> void:
 	if not station or not station.player: return
 	var p: Player = station.player
 	var b := p.cam.global_basis
-	var flat := Basis(Vector3.UP,p._yaw)
+	var flat := Basis(Vector3.UP,p.facing())
 	var seen: bool = p.third_person and p._avatar.visible
 	if ladder=="扛着":
 		var at := p.global_position+flat*Vector3(0.4,1.22,0.0)

@@ -69,7 +69,8 @@ func run() -> void:
 				if here>=0 and flow.cross.entries.has(here) and b.piece+1<b.line.edges.size():
 					var known := false
 					for j in b.line.spans.size(): known = known or b.line.lights[j*3]==here
-					if not known: blind[here] = b.line.n
+					# 并进了对面那幅路的路口，公交照停止线停，见 公交.gd 的 _bare_light
+					if not known and not flow.cross.entries[here].j.wide: blind[here] = b.line.n
 				before[b] = [b.s,b.dwell,b.k]
 				if b.stuck>50: stuck[Vector2i(b.id,b.k)] = [b.line.n,roundi(b.s),b.a.position.snapped(Vector3.ONE)]
 			if i%10==0:

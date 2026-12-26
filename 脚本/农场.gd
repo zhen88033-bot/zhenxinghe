@@ -263,7 +263,7 @@ func clear() -> Dictionary:
 func down_words() -> String: return "放下%s"%hand.title if hand else ""
 
 func front(far := 0.75) -> Vector3:
-	var p := to_local(player.global_position)+Basis(Vector3.UP,player._yaw)*Vector3(0,0,-far)
+	var p := to_local(player.global_position)+Basis(Vector3.UP,player.facing())*Vector3(0,0,-far)
 	return Vector3(p.x,maxf(0.03,to_local(player.global_position).y),p.z)
 
 func put_down() -> void:
@@ -278,9 +278,9 @@ func put_down() -> void:
 	var n: Node3D = Art.show(was.mesh)
 	add_child(n)
 	n.position = at
-	n.rotation.y = player._yaw
+	n.rotation.y = player.facing()
 	if not was.two:
-		n.rotation = Vector3(-PI/2+0.02,player._yaw+0.5,0)
+		n.rotation = Vector3(-PI/2+0.02,player.facing()+0.5,0)
 		n.position.y = at.y+0.05
 	var item := [was,n]
 	item.append(Carry.handle(self,at,Vector3(0.7,0.45,0.7),func() -> String: return "拿起%s"%was.title if empty() and ready_hands() else "",func() -> void: _pick(item)))
@@ -303,7 +303,7 @@ func _pose() -> void:
 	n.visible = not player.riding and not player.locked
 	var away := player.third_person
 	var a: Node3D = player._avatar
-	var turn := Basis(Vector3.UP,player._yaw)
+	var turn := Basis(Vector3.UP,player.facing())
 	if hand.two:
 		var at := player.cam.global_transform*Vector3(0,-0.62,-0.72)
 		if away: at = player.global_position+turn*Vector3(0,0.82,-0.42)

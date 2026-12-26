@@ -238,3 +238,27 @@ func _手机() -> void:
 	ui.phone.press(0)
 	await shot("手机_求职",12)
 	ui.phone.close()
+
+## 倒空了推回格子：远看、推着走、问班长
+func _放桶() -> void:
+	_clock()
+	if post.piece: post._put_down()
+	unit._last = ""
+	for b in unit.bins:
+		b.send_home()
+		b.full = true
+	post._start(unit.next_piece())
+	unit.trike.park(Transform3D(unit.BAY.basis,Vector3(4.5,0.1,18.6)))
+	var b = unit.bins[0]
+	p.third_person = true
+	for q in [["远",Vector3(-1.5,0.2,14.6)],["近",Vector3(-8.4,0.2,13.4)],["格子",Vector3(-14.6,0.2,14.6)]]:
+		await look(q[1],b.spot+Vector3(0,0.2,0))
+		if not unit.pushing: unit.grab(b)
+		for k in unit.bins: k.full = false
+		await frames(50)
+		if q[0]=="远": post.boss_says(post.piece.step(),20)
+		await frames(10)
+		await shot("放桶_"+q[0])
+	p.third_person = false
+	unit.release()
+	b.send_home()

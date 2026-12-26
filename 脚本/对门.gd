@@ -256,7 +256,7 @@ func _lower(dt: float) -> void:
 		if u >= .55:
 			holding = false
 			player.held = false
-			player.lie_yaw = player._yaw
+			player.lie_yaw = player.facing()
 			life.hud._help(6)
 		return
 	_stoop(1 - smoothstep(.6, 1, u), _to)

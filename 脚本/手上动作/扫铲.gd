@@ -154,7 +154,7 @@ func pressing() -> bool:
 	if player._key(KEY_E)>0: return true
 	return player.preferences.get("mouse_use",true) and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
-func ahead() -> Vector3: return Vector3(-sin(player._yaw),0,-cos(player._yaw))
+func ahead() -> Vector3: return Vector3(-sin(player.facing()),0,-cos(player.facing()))
 ## 脚前 far 米的地面
 func front(far: float) -> Vector3: return player.global_position+ahead()*far
 
@@ -223,7 +223,7 @@ func _hold(working: bool) -> void:
 	if player.baby: return
 	if not third:
 		a.visible = true
-		a.pose(player._yaw,0,0,false,false,false,false,true)
+		a.pose(player.facing(),0,0,false,false,false,false,true)
 		a.transform = player.cam.transform.translated_local(Vector3(0.0 if kind=="盐桶" else 0.3,-1.47,0))   # 身子偏右些，别拿胳膊挡住脚前的地
 	elif not a.visible: return
 	var into := a.global_transform.affine_inverse()
