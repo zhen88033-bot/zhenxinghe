@@ -127,8 +127,7 @@ func throw() -> void:
 	r.node.global_position = p.eye()-b.z*0.45+b.x*0.18-Vector3.UP*0.25
 	r.v = global_basis.inverse()*(-b.z*4.6+Vector3.UP*1.5)
 	flying.append(r)
-	p.steps.pitch_scale = 1.6
-	p.steps.play()
+	Foley.play(p, Foley.CLOTH, -15.0, 1.65)
 
 func tick(dt: float) -> void:
 	_cool = maxf(0,_cool-dt)
@@ -161,6 +160,7 @@ func tick(dt: float) -> void:
 					break
 		if r.live and now.y<TOP+0.14:
 			r.node.position.y = TOP+0.14
+			if r.v.y < -1.2: Foley.play(r.node, Foley.RING)
 			if r.v.y<-1.2: r.v = Vector3(r.v.x*0.4,-r.v.y*0.25,r.v.z*0.4)
 			else:
 				r.live = false
@@ -171,6 +171,7 @@ func _win(q: Array, r: Ring) -> void:
 	r.rest = 1.2
 	r.v = Vector3.ZERO
 	r.node.position = Vector3(q[1].x,TOP+0.14,q[1].z)
+	Foley.play(r.node, Foley.RING, -9.0, 1.16)
 	won += 1
 	prizes.erase(q)
 	var node: Node3D = q[0]
