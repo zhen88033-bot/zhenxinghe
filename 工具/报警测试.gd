@@ -1,7 +1,8 @@
 extends SceneTree
 ## 手机打 110、119、120：真按键拨号、回答，车真开过来，人真下车办事；半路走开、挂断、谎报、读档都查。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/报警测试.gd [-- 只跑哪几段]
-## 段名：拨号 晕倒 着火 打架 自己 谎报 丢了 撒手 路人 冒事 村里。每段互不相干，可以分开同时跑（APPDATA 各用各的）。
+## 带「火」的四段和 路人、冒事 要开窗口跑（无界面模式读不到批量楼房），把 --headless 换成 --windowed --resolution 320x180 --disable-vsync
+## 段名：拨号 晕倒 店铺着火 居民楼着火 写字楼着火 火在屋里 打架 自己 谎报 丢了 撒手 路人 冒事 村里。每段互不相干，可以分开同时跑（APPDATA 各用各的）。
 const STREET := Vector3(-130,1,-225)   # 从广场中间挪到街边
 var failed := 0
 var p: Player
@@ -81,6 +82,7 @@ func arrive(num: String) -> bool:
 	return ok and e.teams.has(num)
 
 func run() -> void:
+	RenderingServer.render_loop_enabled = false   # 开窗口跑也不用真画
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		print("请把 APPDATA 指向 .godot/test/ 再跑")
 		quit(2)
@@ -101,7 +103,7 @@ func run() -> void:
 	await frames(60)
 	await until(func(): return e._sewn(),60)
 	var only := OS.get_cmdline_user_args()
-	for title in ["拨号","晕倒","着火","打架","自己","谎报","丢了","撒手","路人","冒事","村里"]:
+	for title in ["拨号","晕倒","店铺着火","居民楼着火","写字楼着火","火在屋里","打架","自己","谎报","丢了","撒手","路人","冒事","村里"]:
 		if only.size() and not title in only: continue
 		print("── ",title)
 		e.reset()
@@ -165,25 +167,120 @@ func _晕倒() -> void:
 	p.global_position += Vector3(260,0,0)
 	check(await until(func(): return e.teams.is_empty() and e.event==null,60),"走远了都收拾干净")
 
-func _着火() -> void:
-	if not await event("着火"): return
-	p.global_position += Basis(Vector3.UP,e.event.yaw)*Vector3(0,0,6)
+const Folk := preload("res://脚本/户籍.gd")
+
+## 走到一栋这种楼附近，让它着火
+func burn(kind: String) -> bool:
+	var city = travel.city
+	var hub: Vector3 = city.to_local(city.get_node("进城的地方").global_position)
+	var doors := []
+	if kind=="店铺": for i in 12: doors.append(Vector2(hub.x,hub.z)+Vector2.from_angle(i*TAU/12)*240)
+	elif kind=="写字楼": for t in Folk.around(city,Vector2(hub.x,hub.z),1500,"towers"): doors.append(t.form*Vector3(0,0,-t.low.size.z/2-26))
+	else: for b in Folk.around(city,Vector2(hub.x,hub.z),900,"homes"): if b.units: doors.append(b.form*Vector3(0,0,-b.size.z/2-26))
+	for i in mini(doors.size(),24):
+		var q = doors[i]
+		if q is Vector3: q = Vector2(q.x,q.z)
+		p.velocity = Vector3.ZERO
+		p.global_position = city.to_global(Vector3(q.x,1,q.y))
+		await frames(30)
+		if kind=="居民楼": await until(func(): return city.tenants._laying<0 and city.tenants._street!=null,6)   # 小区里的路要先铺好
+		var place: Dictionary = e._find_fire(kind)
+		if place.is_empty(): continue
+		check(e.happen("着火",place),"%s着火：%s，试了 %d 处"%[kind,place.name,i+1])
+		return true
+	check(false,"附近找得到能着火的"+kind)
+	return false
+
+## 火在不在楼的墙里头。楼的占地从 市区.gd 的碰撞数据里另算，不信 _find_fire 自己说的
+func indoors(village: Vector3) -> bool:
+	var city = travel.city
+	var at: Vector3 = village-travel._city_at
+	if city.tenants._in_house(at) or city.tenants._in_tower(at) or city.in_shop(at): return true
+	if not city.tenants.house.is_empty():     # 打开着的那栋整栋的碰撞都收走了，按占地算
+		var b: Dictionary = city.tenants.house.b
+		var q: Vector3 = b.form.affine_inverse()*at
+		if absf(q.x)<b.size.x/2 and absf(q.z)<b.size.z/2: return true
+	for list: PackedFloat32Array in city.boxes.values():
+		for i in range(0,list.size(),7):
+			if list[i+2]<=0 or list[i+5]>1 or absf(list[i]-at.x)>70 or absf(list[i+1]-at.z)>70: continue
+			var v := Vector2(at.x-list[i],at.z-list[i+1]).rotated(list[i+4])
+			if absf(v.x)<list[i+2] and absf(v.y)<list[i+3]: return true
+	return false
+
+func _blaze(kind: String) -> void:
+	if not await burn(kind): return
+	var v = e.event
+	check(indoors(v.at),"火在楼里头")
+	check(not indoors(v.place.door),"门口在外头")
+	var side := Basis(Vector3.UP,v.yaw)
+	p.global_position = v.place.door-travel.origin()+side*Vector3(-1.5,0.3,4)
+	await frames(90)
+	check(v.seen and v.folk.has("跑出来的") and not indoors(v.folk["跑出来的"].at),"里头的人跑到门外")
+	var city = travel.city
+	match kind:
+		"店铺":
+			var b: Dictionary = city._details.interiors.active.get(v.place.pin,{})
+			check(b.get("near",false) and b.swing>0.9,"店开着整间，门敞着")
+			check(not city._details.interiors.folk.shops.has(b.get("key")) or city._details.interiors.folk.shops[b.key].people.is_empty() and city._details.interiors.folk.shops[b.key].clerk.is_empty(),"店里没人了")
+		"居民楼": check(not city.tenants.house.is_empty() and city.tenants.house.block.get_node("单元门").is_open,"单元打开了，单元门敞着")
+		"写字楼": check(city.tenants.tower!=null and city.tenants.tower._open>0.9,"大堂打开了，自动门敞着")
+	var w = v.folk["跑出来的"]
+	await use(w.spot,"跑出来的人",w.at-travel.origin()+side*Vector3(0,0.2,1.3))
+	if kind=="店铺":
+		p.global_position = v.place.door-travel.origin()+Vector3.UP*0.2
+		p.look_to(v.yaw,0)      # 脸朝店里
+		await frames(5)
+		p.touch_keys[KEY_W] = 1.0
+		await until(func(): return city.in_shop(city.to_local(p.global_position)) and not city._details.interiors.in_front(city._details.interiors.active[v.place.pin],city.to_local(p.global_position)),3)
+		p.touch_keys.clear()
+		check(not city._details.interiors.in_front(city._details.interiors.active[v.place.pin],city.to_local(p.global_position)),"人能走进着火的店")
+		p.global_position = v.place.door-travel.origin()+side*Vector3(-1.5,0.3,4)
+		await frames(5)
 	await phone("119")
 	await answer(KEY_1)
 	await answer(KEY_1)
 	await answer(KEY_1)
+	if e.teams.has("119"): e.teams["119"].car.at = maxf(e.teams["119"].car.at,e.teams["119"].car._routes["去"].goal-60)   # 一路怎么开别的段测着，这里只开最后一截
 	if not await arrive("119"): return
 	var m = e.teams["119"]
-	check(await until(func(): return m.stage=="扑火",40),"消防员到位")
+	check(await until(func(): return m.stage=="扑火",90),"消防员到位")
+	for i in 2: check(e.far(m.crew[i].at,v.place.stands[i])<1.2,"消防员 %d 站到位，差 %.1f 米"%[i+1,e.far(m.crew[i].at,v.place.stands[i])])
 	var before: float = m.event.fire.left()
 	var ride: Node3D = m.car.ride
 	if await use(m.handle,"车上的灭火器",ride.global_transform*Vector3(3.0,0.2,1.2)):
-		check(travel.city.firehouse.gun.kind=="灭火器","拿到灭火器")
+		check(city.firehouse.gun.kind=="灭火器","拿到灭火器")
 	check(await until(func(): return m.event.fire.out,80),"火灭了，从 %.2f 开始扑，用了 %.0f 秒"%[before,m.t])
-	check(await until(func(): return m.stage=="收队",40),"收队")
-	check(travel.city.firehouse.gun.kind=="" and travel.city.firehouse._handles.all(func(h): return is_instance_valid(h)),"灭火器还回去了")
+	check(await until(func(): return m.stage=="收队",90),"收队")
+	check(city.firehouse.gun.kind=="" and city.firehouse._handles.all(func(h): return is_instance_valid(h)),"灭火器还回去了")
 	p.global_position += Vector3(260,0,0)
-	check(await until(func(): return e.teams.is_empty() and e.event==null,60) and travel.city.firehouse.others.is_empty(),"都收拾干净")
+	check(await until(func(): return e.teams.is_empty() and e.event==null,60) and city.firehouse.others.is_empty(),"都收拾干净")
+	check(city._details.interiors.burning.is_empty() and city.tenants.burning.is_empty(),"楼不再当着火的算")
+
+func _店铺着火() -> void: await _blaze("店铺")
+func _居民楼着火() -> void: await _blaze("居民楼")
+func _写字楼着火() -> void: await _blaze("写字楼")
+
+## 换着地方多挑几回，没有一回落在街上
+func _火在屋里() -> void:
+	var seen := {}
+	var out := 0
+	var count := 0
+	var city = travel.city
+	for i in 8:
+		e.reset()
+		p.velocity = Vector3.ZERO
+		p.global_position = city.get_node("进城的地方").global_position+Vector3(cos(i*TAU/8)*(200+i%3*60),1,sin(i*TAU/8)*(200+i%3*60))
+		await frames(25)
+		for only: String in ["","店铺","居民楼","写字楼"]:
+			var q: Dictionary = e._find_fire(only)
+			if q.is_empty(): continue
+			count += 1
+			seen[q.kind] = seen.get(q.kind,0)+1
+			if not indoors(q.fire.origin) or indoors(q.door):
+				out += 1
+				print("    火在里头 ",indoors(q.fire.origin)," 门口在里头 ",indoors(q.door),"：",q.kind," ",q.name," ",q.fire.origin)
+	print("    ",seen)
+	check(count>=8 and out==0,"挑了 %d 回，%d 回不在楼里"%[count,out])
 
 func _打架() -> void:
 	if not await event("打架"): return
@@ -208,7 +305,7 @@ func _打架() -> void:
 	check(await until(func(): return e.teams.is_empty() and e.event==null,60),"都收拾干净")
 
 func _路边() -> void:
-	var q: Array = e._find_place("晕倒")
+	var q: Array = e._find_place()
 	check(not q.is_empty(),"找着路边一块空地")
 	if q: p.global_position = q[0]-travel.origin()+Vector3.UP*0.3
 	await frames(30)
@@ -277,7 +374,7 @@ func _撒手() -> void:
 	check(await until(func(): return e.event==null and e.teams.is_empty(),240),"撒手走远，事情自己了结")
 
 func _路人() -> void:
-	if not await event("着火"): return
+	if not await burn("店铺"): return
 	e.event.age = 149
 	check(await until(func(): return e.teams.has("119"),5),"没人打，路人打了")
 	await arrive("119")

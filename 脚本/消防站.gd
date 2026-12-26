@@ -28,13 +28,14 @@ const WHITE := Color("cfcac0")
 const DARK := Color("33393d")
 const YELLOW := Color("f0c02e")
 const GREY := Color("a9adad")
-## 会着火的地方：[叫什么, 市区坐标（含地面多高）, 朝向, 烧什么]
+## 会着火的地方：[叫什么, 市区坐标（含地面多高）, 朝向, 烧什么, 在哪种楼里]。最后一项没有就是在外头烧。
+## 在楼里的，火摆哪儿跟着楼走：店铺写门面正中的坐标和朝向，门要开在正中；居民楼写楼的正中，朝向那格写第几个单元口；写字楼写楼的正中
 const SITES := [
 	["丁香国际楼前车场",Vector3(239,0.08,25),0.478,"轿车"],
-	["星华广场东北角",Vector3(-29,0.16,61),0.36,"垃圾桶"],
+	["烟酒茶行",Vector3(30.739,0,26.142),-2.7714,"货堆","店铺"],
 	["星河乐园大门外",Vector3(-36.2,0.08,-5.2),0.28,"小吃摊"],
-	["星华广场东南角",Vector3(-45,0.16,255),0.36,"纸箱"],
-	["星华广场东边小区",Vector3(118,0.08,68),0.36,"垃圾桶"]]
+	["光明国际",Vector3(26.726,0,-39.12),0,"沙发","写字楼"],
+	["星华广场东边小区",Vector3(89.251,0,103.283),1,"电动车","居民楼"]]
 
 class Handle extends StaticBody3D:
 	var words := Callable()
@@ -55,6 +56,7 @@ var rescue := preload("res://脚本/救援.gd").new()
 var course := preload("res://脚本/消防训练.gd").new()
 var mate := preload("res://脚本/消防队友.gd").new()
 var fire: Node3D          # 眼下的警情，没有就是空
+var place := {}           # 在楼里烧的：{fire, top 门头, door 门外, stands 站哪浇}，站里的坐标；在外头烧的是空的
 var label := ""
 var goal := "火情"        # 地图上叫什么：火情、求助
 var duty := false
@@ -532,6 +534,29 @@ func ring(seconds: float) -> void:
 	_ringing = seconds
 	if not _bell.playing: _bell.play()
 
+## 楼里着火的地方。读不到楼（无界面模式）是空的
+func _building(q: Array) -> Dictionary:
+	var city = travel.city
+	var at := Vector2(q[1].x,q[1].z)
+	var shops = city._details.interiors
+	var folk = city.tenants.Folk
+	var r := {}
+	match q[4]:
+		"店铺":
+			r = shops.blaze(Transform3D(Basis(Vector3.UP,q[2]),q[1]),0.0,shops.layout(q[0]))
+			shops.ignite("值班",q[1])
+		"居民楼":
+			for b in folk.around(city,at,1.0,"homes"):
+				r = city.tenants.stairwell(b,q[2])
+				city.tenants.ignite("值班",{what="楼道",at=b.at,col=q[2]})
+		"写字楼":
+			for t in folk.around(city,at,1.0,"towers"):
+				r = city.tenants.foyer(t)
+				city.tenants.ignite("值班",{what="大堂",at=t.at,col=-1})
+	if r.is_empty(): return r
+	var home := transform.affine_inverse()
+	return {fire=home*r.fire,top=home*r.top,door=home*r.door,stands=r.stands.map(func(p: Vector3) -> Vector3: return home*p)}
+
 ## 派一回警。pick 不给就轮着来，前头几个是着火，SITES 后头接着 救援.gd 的 TREES
 func alarm(pick := -1) -> void:
 	_clear_fire()
@@ -549,24 +574,36 @@ func alarm(pick := -1) -> void:
 		atlas.navigate(atlas._city+Vector2(at.x,at.z),label+goal)
 		_say("求助：%s上困着一只小猫。%s"%[label,"消防车还在外头，先去车位叫回来" if _astray() else "车尾有拉梯，上车出发"])
 		return
+	if SITES[pick].size()>4:
+		place = _building(SITES[pick])
+		if place.is_empty(): pick = 0
 	var q: Array = SITES[pick]
 	label = q[0]
 	goal = "火情"
 	since = 0.0
 	fire = Fire.new()
 	add_child(fire)
-	fire.transform = transform.affine_inverse()*Transform3D(Basis(Vector3.UP,q[2]),q[1])
+	fire.transform = place.fire if place else transform.affine_inverse()*Transform3D(Basis(Vector3.UP,q[2]),q[1])
 	fire.build(q[3])
+	if place:
+		var way: Vector3 = place.door-place.top
+		way.y = 0
+		fire.enclose(place.fire.affine_inverse()*place.top,place.fire.basis.inverse()*way.normalized())
 	fire.ignite()
 	if q[3] in ["轿车","小吃摊"]: rescue.add_victim(fire)
 	ring(7)
-	atlas.navigate(atlas._city+Vector2(q[1].x,q[1].z),label+goal)
-	_say("警情：%s，%s着火%s。%s"%[label,{"轿车":"一辆小汽车","垃圾桶":"垃圾桶","小吃摊":"一个小吃摊","纸箱":"一堆纸箱"}[q[3]],"，边上还有人" if rescue.victim else "","消防车还在外头，先去车位叫回来" if _astray() else "上车出发"])
+	var gate: Vector3 = transform*place.door if place else q[1]
+	atlas.navigate(atlas._city+Vector2(gate.x,gate.z),label+goal)
+	_say("警情：%s，%s着火%s。%s"%[label,{"轿车":"一辆小汽车","小吃摊":"一个小吃摊","货堆":"店里堆的货","电动车":"楼道里充电的电动车","沙发":"大堂的沙发"}[q[3]],"，边上还有人" if rescue.victim else "","消防车还在外头，先去车位叫回来" if _astray() else "上车出发"])
 
 func _clear_fire() -> void:
 	rescue.clear()
 	rescue.clear_victim()
 	if atlas.destination==label+goal: atlas.clear()
+	if place:
+		travel.city._details.interiors.ignite("值班",Vector3.INF)
+		travel.city.tenants.ignite("值班",{})
+		place = {}
 	if not fire: return
 	fire.queue_free()
 	fire = null

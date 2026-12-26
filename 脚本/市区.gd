@@ -352,6 +352,16 @@ func lift_box(p: Vector2) -> Array:
 	for q in r: _set_half([q[0], q[1]], Vector2.ZERO)
 	return r
 
+## p 处那栋楼的碰撞还在不在。让出生的家、别的内景占了的楼不在
+func has_box(p: Vector2) -> bool:
+	var k := Vector2i(floori(p.x / chunk), floori(p.y / chunk))
+	for x in range(k.x - 1, k.x + 2):
+		for z in range(k.y - 1, k.y + 2):
+			var b: PackedFloat32Array = boxes.get(Vector2i(x, z), PackedFloat32Array())
+			for i in range(0, b.size(), 7):
+				if b[i + 2] > 0 and absf(b[i] - p.x) <= 0.3 and absf(b[i + 1] - p.y) <= 0.3: return true
+	return false
+
 func drop_box(r: Array) -> void:
 	for q in r: _set_half([q[0], q[1]], q[2])
 

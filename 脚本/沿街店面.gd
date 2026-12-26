@@ -163,7 +163,7 @@ func _glow(s: Dictionary) -> void:
 	s.spill.light_energy = 0.9*(1-smoothstep(-5.0,4.0,sun))*float(s.open)
 	s.spill.visible = s.spill.light_energy>0.01
 
-func _open(b: Dictionary) -> bool: return stream.hour>=10 and stream.hour<22 if b.has("mall") else stream.business(b.seed_id,b.index,stream.hour)
+func _open(b: Dictionary) -> bool: return false if stream.alight(b) else stream.hour>=10 and stream.hour<22 if b.has("mall") else stream.business(b.seed_id,b.index,stream.hour)
 
 func drop_all() -> void:
 	for s in shops.values(): close(s)
@@ -205,6 +205,7 @@ func open(b: Dictionary) -> void:
 	s.spill = spill
 	_glow(s)
 	shops[b.key] = s
+	if stream.alight(b): return   # 着火了，人都跑出去了
 	# 先把活儿列出来，_tick 里一帧做一件，走过店门口不卡
 	if s.open:
 		s.todo.append(_hire.bind(s))

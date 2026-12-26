@@ -1,7 +1,7 @@
 extends Node3D
 ## 街上突然出的事，和打了电话以后赶来的人。坐标都用村庄坐标（Travel.where() 那套），节点每步跟着原点平移。
 ##   晕倒：有人倒在人行道上。拍拍他，打 120，照接线员说的按压胸口；救护车来了搭把手推担架，能跟车去医院。
-##   着火：垃圾桶、纸箱烧起来了。打 119；消防车上能拿灭火器一起扑。
+##   着火：只在走得进去的楼里烧——沿街店铺的货、居民楼楼道里的电动车、写字楼大堂的沙发。烟从门口冒出来，里头的人跑到门外。打 119；消防车上能拿灭火器一起扑。
 ##   打架：两个人吵着吵着动了手。打 110；民警来了把看见的告诉他们。
 ## 没有这些事也能打：自己不舒服叫救护车、东西丢了报警。什么事都没有就把人叫来，会挨说，第三回起罚款。
 ## 不打电话也行，过一阵有路人替他打。电话本身在 报警电话.gd，车在 出动车.gd。
@@ -12,11 +12,13 @@ const Fire := preload("res://脚本/火场.gd")
 const Car := preload("res://脚本/出动车.gd")
 const Ambulance := preload("res://脚本/救护车.gd")
 const Care := preload("res://脚本/诊疗.gd")
+const Folk := preload("res://脚本/户籍.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const OWNER := {"晕倒":"120","着火":"119","打架":"110"}
-const SEEN := {"晕倒":"前面有人倒在地上，过去看看","着火":"前面冒烟了，像是着火","打架":"前面有两个人打起来了"}
+const SEEN := {"晕倒":"前面有人倒在地上，过去看看","打架":"前面有两个人打起来了"}
 const NAMES := {"110":"民警","119":"消防员","120":"医生"}
 const LOOKS := {"110甲":[0,"警察",1,38,43],"110乙":[1,"警察",3,31,41],"119甲":[0,"消防员",3,30,51],"119乙":[0,"消防员",1,27,57],"120甲":[0,"医生",3,41,61],"120乙":[1,"护士",0,29,63],
+	"店员":[1,"超市收银员",1,1,34,81],"住户":[1,"会计",2,57,83],"保安":[0,"保安队长",2,45,87],
 	"病人":[0,"会计",2,57,71],"甲":[0,"程序员",1,29,72],"乙":[0,"开五金店的",3,46,73]}
 const FINE := 100
 const BYSTANDER := 150.0      # 没人打电话，多久由路人打
@@ -38,6 +40,7 @@ class Event:
 	var yaw := 0.0
 	var folk := {}
 	var fire: Node3D
+	var place := {}          # 着火：在哪栋楼里，见 _find_fire
 	var age := 0.0
 	var seen := false
 	var called := false
@@ -65,6 +68,9 @@ class Team:
 	var bed_at := Vector3.ZERO
 	var bed_yaw := 0.0
 	var loaded := false
+	var exit := Vector3.INF  # 人进了楼里，出来先走这个门
+	var path := PackedVector3Array()   # 从车走到门口拐的弯，直着能到就是空的
+	var long := 0.0          # 这条路多长
 	var helping := false
 	var riding := false      # 玩家跟车
 	var mine := false        # 送的是玩家自己
@@ -221,8 +227,7 @@ func _may() -> bool:
 	return not world.indoors(player.global_position)
 
 ## 在玩家附近的人行道上找块空地：[在哪, 朝向]，找不到是空的
-func _find_place(kind: String) -> Array:
-	var wide := 4.4 if kind=="着火" else 2.6
+func _find_place() -> Array:
 	var look := player._yaw
 	for k in 14:
 		var turn := look+(k%7-3)*0.45+(PI if k>6 else 0.0)
@@ -242,7 +247,7 @@ func _find_place(kind: String) -> Array:
 			if is_nan(y) or y<-0.1 or y>0.45: continue
 			at.y = y
 			var box := BoxShape3D.new()
-			box.size = Vector3(wide,1.3,1.9)
+			box.size = Vector3(2.6,1.3,1.9)
 			var query := PhysicsShapeQueryParameters3D.new()
 			query.shape = box
 			var yaw := atan2(-d.y,d.x)      # 横着的那面顺着马路
@@ -252,16 +257,112 @@ func _find_place(kind: String) -> Array:
 			return [at,yaw]
 	return []
 
-## 让街上出一件事。place 不给就在附近找地方。出不来返回假
-func happen(kind: String, place := []) -> bool:
+## 附近哪栋走得进去的楼着火。only 是 店铺、居民楼、写字楼 里的一种，不给就随便挑，找不到再换别的；都没有是空的
+## 返回 {kind, what 烧什么, name, fire, top 门头, door 门外, stands 消防员站哪, exit, pin}，坐标都换成了村庄坐标
+func _find_fire(only := "") -> Dictionary:
+	var kinds := ["店铺","店铺","居民楼","写字楼"]
+	kinds.shuffle()
+	if only: kinds = [only]
+	var tried := {}
+	for kind: String in kinds:
+		if tried.has(kind): continue
+		tried[kind] = true
+		var list: Array = call("_fires_"+kind)
+		list.shuffle()
+		list.sort_custom(func(a,b): return a.ahead and not b.ahead)   # 先挑眼前的
+		for i in mini(list.size(),12):
+			var q: Dictionary = list[i].make.call()
+			q.kind = kind
+			for k in ["top","door"]: q[k] += world._city_at
+			q.fire.origin += world._city_at
+			q.stands = q.stands.map(func(p: Vector3) -> Vector3: return p+world._city_at)
+			q.exit = q.door if kind=="写字楼" else Vector3.INF
+			if _served(q.door): return q
+	return {}
+
+const HOSE := 170.0           # 水带最多拉多远
+
+# 从车旁边走到门口：直着没有墙挡就是空的，要绕就是一串弯；绕也过不去返回假
+func _approach(from: Vector3, door: Vector3) -> Variant:
+	var a := Vector3(from.x,1.3,from.z)
+	var b := Vector3(door.x,1.3,door.z)
+	if far(a,b)<42 and _space().intersect_ray(PhysicsRayQueryParameters3D.create(to_global(a),to_global(b),1)).is_empty(): return PackedVector3Array()
+	var base := flat(world._city_at)
+	var r := PackedVector3Array()
+	var long := 0.0
+	var last := flat(from)
+	for q: Vector2 in world.city.tenants.footpath(flat(from)-base,flat(door)-base):
+		long += last.distance_to(q+base)
+		last = q+base
+		r.append(Vector3(last.x,0.1,last.y))
+	return r if r and long<HOSE else false
+
+# 消防车停得到跟前，人走得过去
+func _served(door: Vector3) -> bool:
+	for q in cars["119"].kerbs(flat(door),1):
+		var e: int = q[0]
+		var s: Vector2 = flow._start(e)+flow._direction(e)*q[1]+flow.right(e)*(flow.net.widths[e>>1]*0.5+0.5)
+		var from := Vector3(s.x,1.3,s.y)
+		if far(from,door)<HOSE and _approach(from,door) is PackedVector3Array: return true
+	return false
+
+func _candidate(list: Array, door: Vector3, make: Callable) -> void:
+	var gap := far(door+world._city_at,here())
+	if gap<18 or gap>60: return
+	var to := door+world._city_at-here()
+	list.append({ahead=Vector2(to.x,to.z).dot(Vector2(-sin(player._yaw),-cos(player._yaw)))>gap*0.4,make=make})
+
+func _fires_店铺() -> Array:
+	var list := []
+	var shops = world.city._details.interiors
+	for cell in world.city._details.live.values():
+		if not cell or not cell.has_meta("bays"): continue
+		for b in cell.get_meta("bays"):
+			if shops.business(b.seed_id,b.index,shops.hour) and (b.face.affine_inverse()*(here()-world._city_at)).z>2:
+				_candidate(list,b.face*Vector3(b.door,0,1.6),_shop_fire.bind(b))
+	return list
+
+func _shop_fire(b: Dictionary) -> Dictionary:
+	return world.city._details.interiors.blaze(b.face,b.door,b.layout).merged({what="货堆",name=b.title,pin=b.key})
+
+func _fires_居民楼() -> Array:
+	var list := []
+	for b in Folk.around(world.city,flat(here()-world._city_at),75.0,"homes"):
+		if not world.city.has_box(b.at) and world.city.tenants.house.get("b",{}).get("at",Vector2.INF)!=b.at: continue   # 出生的家占着
+		for col in b.units:
+			var p := Folk.doorstep(b,col)
+			_candidate(list,Vector3(p.x,0,p.y),_home_fire.bind(b,col))
+	return list
+
+func _home_fire(b: Dictionary, col: int) -> Dictionary:
+	return world.city.tenants.stairwell(b,col).merged({what="电动车",name="居民楼",pin={what="楼道",at=b.at,col=col}})
+
+func _fires_写字楼() -> Array:
+	var list := []
+	for t in Folk.around(world.city,flat(here()-world._city_at),90.0,"towers"):
+		var p := Folk.lobby_step(t)
+		_candidate(list,Vector3(p.x,0,p.y),_tower_fire.bind(t))
+	return list
+
+func _tower_fire(t: Dictionary) -> Dictionary:
+	return world.city.tenants.foyer(t).merged({what="沙发",name=Folk.tower_name(world.city,t),pin={what="大堂",at=t.at,col=-1}})
+
+## 让附近出一件事。place 不给就自己找地方：着火是 _find_fire 那样的字典，别的是 [在哪, 朝向]。出不来返回假
+func happen(kind: String, place = null) -> bool:
 	_clear_event()
-	if place.is_empty(): place = _find_place(kind)
+	if not place: place = _find_fire() if kind=="着火" else _find_place()
 	if place.is_empty(): return false
 	var v := Event.new()
 	v.kind = kind
-	v.at = place[0]
-	v.yaw = place[1]
 	event = v
+	if kind=="着火":
+		v.place = place
+		v.at = place.fire.origin
+		var way: Vector3 = place.door-place.top
+		v.yaw = atan2(way.x,way.z)          # +Z 朝楼外
+	else:
+		v.at = place[0]
+		v.yaw = place[1]
 	match kind:
 		"晕倒":
 			var w := _person("病人",v.at,_patient_words,_patient_use)
@@ -272,10 +373,17 @@ func happen(kind: String, place := []) -> bool:
 		"着火":
 			v.fire = Fire.new()
 			add_child(v.fire)
-			v.fire.position = v.at
-			v.fire.rotation.y = v.yaw
-			v.fire.build(["垃圾桶","纸箱"][randi()%2])
+			v.fire.transform = place.fire
+			v.fire.build(place.what)
+			var turn: Basis = place.fire.basis.inverse()
+			v.fire.enclose(place.fire.affine_inverse()*place.top,turn*(Basis(Vector3.UP,v.yaw)*Vector3.BACK))
 			v.fire.ignite()
+			_pin(place)
+			# 里头的人跑出来，站在门边上喊
+			var who: String = {"店铺":"店员","居民楼":"住户","写字楼":"保安"}[place.kind]
+			var w := _person(who,_aside(v),func() -> String: return "" if v.over else "问问里头怎么了",_escaped_use.bind(who))
+			w.yaw = v.yaw
+			v.folk["跑出来的"] = w
 			world.city.firehouse.others.append(v.fire)
 		"打架":
 			var side := Basis(Vector3.UP,v.yaw)*Vector3(0.48,0,0)
@@ -283,8 +391,36 @@ func happen(kind: String, place := []) -> bool:
 			v.folk["乙"] = _person("乙",v.at+side,func() -> String: return "" if v.over else "劝劝他们",_fighter_use.bind("乙"))
 	return true
 
+# 哪家店、哪栋楼着着火：叫它一直开着
+func _pin(place: Dictionary) -> void:
+	var on := not place.is_empty()
+	world.city._details.interiors.ignite("急事",place.pin if on and place.kind=="店铺" else Vector3.INF)
+	world.city.tenants.ignite("急事",place.pin if on and place.kind!="店铺" else {})
+
+# 门外一侧空着的地方，别挡消防员的路
+func _aside(v: Event) -> Vector3:
+	var side := Basis(Vector3.UP,v.yaw)
+	for q: Vector3 in [Vector3(2.4,0,1.2),Vector3(-2.4,0,1.2),Vector3(3.4,0,1.8),Vector3(-3.4,0,1.8)]:
+		var p: Vector3 = v.place.door+side*q
+		var shape := CapsuleShape3D.new()
+		shape.radius = 0.35
+		shape.height = 1.5
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform = Transform3D(Basis.IDENTITY,to_global(p+Vector3.UP*1.1))
+		query.collision_mask = 1 | DriveVehicle.CROWD_MASK
+		if _space().intersect_shape(query,1).is_empty(): return p
+	return v.place.door+side*Vector3(1.4,0,1.6)
+
+func _escaped_use(who: String) -> void:
+	var v := event
+	if not v or v.over: return
+	var what: String = {"店员":"堆在地上的货烧着了，店里人都出来了","住户":"楼道里充电的电动车烧起来了，我刚跑下来","保安":"大堂的沙发着了，里头的人都疏散了"}[who]
+	say("%s：%s。%s"%[who,what,"消防车在路上了" if v.called else "快打 119！"])
+
 func _clear_event() -> void:
 	if not event: return
+	if event.place: _pin({})
 	for w: Walker in event.folk.values(): w.actor.queue_free()
 	if event.fire:
 		world.city.firehouse.others.erase(event.fire)
@@ -359,7 +495,7 @@ func report(num: String, what: String) -> Array:
 		_dismiss(num)
 	var v := nearby()
 	if v and OWNER[v.kind]!=num: v = null
-	var at := v.at if v else here()
+	var at: Vector3 = here() if not v else v.place.door if v.place else v.at
 	if not world.in_city: return [false,"您在城外，最近的队在枕川，隔着五十多公里赶不过来。先找身边的人帮忙，进了城再打"]
 	if not cars[num].send(num,flat(at)): return [false,"您那儿车开不进去，请走到大马路边再打过来"]
 	var m := Team.new()
@@ -470,11 +606,21 @@ func _tick_team(m: Team, dt: float) -> void:
 			for i in m.crew.size():
 				var w := m.crew[i]
 				if not w.actor.visible: continue
+				if m.exit!=Vector3.INF and not w.has_meta("出来了"):
+					if _walk(w,m.exit,2.6,dt,0.6): w.set_meta("出来了",true)
+					home = false
+					continue
+				if m.path:   # 原路走回去
+					var back := m.path.duplicate()
+					back.reverse()
+					if not _follow(w,back,"走回",4.4,dt):
+						home = false
+						continue
 				if _walk(w,_by(m,Vector3(m.car.ride.wide+0.5,0,[-0.3,1.0][i])),2.6,dt,0.5): w.actor.hide()
 				else: home = false
 			if m.bed and is_instance_valid(m.bed) and not m.loaded:
 				m.bed_at = m.bed_at.move_toward(_by(m,Vector3(0,0.05,m.car.ride.half+1.2)),dt*2)
-			if home or m.t>25: _set_off(m)
+			if home or m.t>25+m.long/3: _set_off(m)
 		"收队":
 			if m.riding:
 				if m.car.arrived and not m.told:
@@ -714,22 +860,42 @@ func _get_off(m: Team) -> void:
 # ───────── 119 ─────────
 func _reach_119(m: Team, v: Event, lead: Walker, mate: Walker, dt: float) -> void:
 	if m.t<0.1: say("消防员：往后退！车侧面有灭火器，想帮忙就拿一瓶")
-	var out := Vector3(m.car.ride.position.x-v.at.x,0,m.car.ride.position.z-v.at.z).normalized()
+	if m.t<0.1:
+		m.exit = v.place.exit
+		var way = _approach(lead.at,v.place.door)
+		m.path = way if way is PackedVector3Array else PackedVector3Array()
+		if m.path: m.path.insert(0,lead.at)   # 两个人从同一处出发，后头的跟着走
+		m.long = 0
+		for i in range(1,m.path.size()): m.long += far(m.path[i-1],m.path[i])
 	var ready_ := 0
 	for i in 2:
-		var stand := v.at+out.rotated(Vector3.UP,(i*2-1)*0.55)*4.6
-		if far(m.crew[i].at,stand)<0.5 or _walk(m.crew[i],stand,3.6,dt,0.5): ready_ += 1
-	if ready_==2 or m.t>20:
-		for i in 2: m.hoses.append(_make_hose())
+		var w := m.crew[i]
+		if not w.has_meta("到门口"):     # 先到门外，再站到浇得着火的地方
+			if _follow(w,m.path,"走到",4.4,dt) and _walk(w,v.place.door,3.6,dt,0.9): w.set_meta("到门口",true)
+		elif _walk(w,v.place.stands[i],2.4,dt,0.2): ready_ += 1
+	if ready_==2 or m.t>30+m.long/3:
+		for i in 2: m.hoses.append(_make_hose(m.long))
 		_go(m,"扑火")
 
-func _make_hose() -> Node3D:
+# 顺着一串弯走，走完返回真。title 是记走到第几个的地方
+func _follow(w: Walker, path: PackedVector3Array, title: String, pace: float, dt: float) -> bool:
+	var i: int = w.get_meta(title,0)
+	if i>=path.size(): return true
+	if w.stuck>2.5:   # 让灯杆、停着的车卡住了：路是通的，挤过去
+		w.at += (path[i]-w.at).limit_length(1)*Vector3(1,0,1)*minf(1,dt*3)
+		_step(w,dt)
+	if _walk(w,path[i],pace,dt,0.8):
+		w.stuck = 0
+		w.set_meta(title,i+1)
+	return false
+
+func _make_hose(long: float) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = world.city.firehouse.gun._hose_mesh()
-	mm.instance_count = 16
+	mm.instance_count = 16+int(long)
 	var line := MultiMeshInstance3D.new()
 	line.name = "水带"
 	line.multimesh = mm
@@ -777,12 +943,15 @@ func _hose_down(m: Team, v: Event, lead: Walker, mate: Walker, dt: float) -> voi
 		var aim := goal+Vector3.UP*0.35-hand
 		tip.basis = Basis.looking_at(aim.normalized())
 		tip.get_node("水").emitting = true
-		_lay(n.get_node("水带"),_by(m,Vector3((i*2-1)*0.3,1.25,m.car.ride.half)),hand+tip.basis.z*0.16)
+		if m.path.is_empty() or m.due>=0.1: _lay(n.get_node("水带"),_by(m,Vector3((i*2-1)*0.3,1.25,m.car.ride.half)),hand+tip.basis.z*0.16,m.path)
 		if m.due>=0.1: v.fire.splash(to_global(goal+Vector3.UP*0.4),to_global(goal-Vector3.UP*0.4),0.018)
 	if m.due>=0.1: m.due = 0
 
 # 水带从车尾垂到地上，再到手里
-func _lay(line: MultiMeshInstance3D, a: Vector3, b: Vector3) -> void:
+func _lay(line: MultiMeshInstance3D, a: Vector3, b: Vector3, path := PackedVector3Array()) -> void:
+	if path:
+		_lay_along(line,a,b,path)
+		return
 	var last := a
 	var count := line.multimesh.instance_count
 	var ground := b.y-1.03
@@ -795,6 +964,32 @@ func _lay(line: MultiMeshInstance3D, a: Vector3, b: Vector3) -> void:
 		var d := p-last
 		if d.length()<0.001: d = Vector3.UP*0.001
 		line.multimesh.set_instance_transform(i,Transform3D(Basis(Quaternion(Vector3.UP,d.normalized()) if d.normalized().y>-0.999 else Quaternion(Vector3.RIGHT,PI)).scaled_local(Vector3(1,d.length()+0.03,1)),(last+p)/2))
+		last = p
+
+# 路远要拐弯的：贴着地沿走过的路铺，两头垂下来、提起来
+func _lay_along(line: MultiMeshInstance3D, a: Vector3, b: Vector3, path: PackedVector3Array) -> void:
+	var ground := b.y-1.03
+	var pts := PackedVector3Array([a,Vector3(a.x,ground,a.z).lerp(Vector3(path[0].x,ground,path[0].z),minf(1,1.2/maxf(1.2,far(a,path[0]))))])
+	for q in path: pts.append(Vector3(q.x,ground,q.z))
+	var back := (Vector3(path[-1].x,b.y,path[-1].z)-b).limit_length(0.9)
+	pts.append(Vector3(b.x+back.x,ground,b.z+back.z))
+	pts.append(b)
+	var total := 0.0
+	for i in range(1,pts.size()): total += pts[i-1].distance_to(pts[i])
+	var count := line.multimesh.instance_count
+	var last := a
+	var i := 1
+	var gone := 0.0      # 走过的整段有多长
+	for n in count:
+		var want := total*(n+1)/count
+		while i<pts.size()-1 and gone+pts[i-1].distance_to(pts[i])<want:
+			gone += pts[i-1].distance_to(pts[i])
+			i += 1
+		var p := pts[i-1].move_toward(pts[i],want-gone)
+		var d := p-last
+		if d.length()<0.001: d = Vector3.UP*0.001
+		var up := d.normalized()
+		line.multimesh.set_instance_transform(n,Transform3D(Basis(Quaternion(Vector3.UP,up) if up.y>-0.999 else Quaternion(Vector3.RIGHT,PI)).scaled_local(Vector3(1,d.length()+0.05,1)),(last+p)/2))
 		last = p
 
 # ───────── 110 ─────────
@@ -851,7 +1046,7 @@ func _tick_event(dt: float) -> void:
 	var gap := far(v.at,here())
 	if not v.seen and gap<45:
 		v.seen = true
-		say(SEEN[v.kind],5)
+		say(SEEN[v.kind] if not v.place else "前面的%s着火了，门口直冒烟"%({"店铺":"「%s」","居民楼":"%s楼道","写字楼":"%s大堂"}[v.place.kind]%v.place.name),5)
 	match v.kind:
 		"晕倒":
 			if v.folk.has("病人"):
@@ -862,6 +1057,13 @@ func _tick_event(dt: float) -> void:
 		"着火":
 			v.fire.tick(dt)
 			if v.fire.out: v.over = true
+			var w: Walker = v.folk["跑出来的"]
+			_step(w,dt)
+			_face(w,here() if far(here(),w.at)<5 else v.at,dt)
+			_show(w)
+			w.spot.collision_layer = 0 if v.over else 2
+			if not v.over:   # 朝里头指着喊
+				w.actor.reach(1,Vector3(0.2,1.35+0.08*sin(v.age*5),-0.5))
 		"打架": _brawl(v,dt)
 	if not v.called and not v.over and v.age>BYSTANDER and gap<AWAY and talk.num=="":
 		v.called = true
@@ -928,7 +1130,10 @@ func _physics_process(dt: float) -> void:
 	if event: _tick_event(dt)
 	elif auto and _sewn() and _may():
 		next -= dt
-		if next<=0: next = randf_range(150,280) if happen(["晕倒","着火","打架"].pick_random()) else 6.0
+		if next<=0:
+			var kinds := OWNER.keys()
+			kinds.shuffle()      # 附近没有能着火的楼就换别的事
+			next = randf_range(150,280) if kinds.any(func(k: String) -> bool: return happen(k)) else 6.0
 	for num in teams.keys(): _tick_team(teams[num],dt)
 	_press_pose(dt)
 	talk.hold()

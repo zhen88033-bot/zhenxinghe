@@ -71,6 +71,7 @@ var _turn := 0
 var _denied := {}
 var _fresh_flat := false
 var _fresh_floor := false
+var burning := {}          # 着火的楼：谁报的（急事、值班）-> {what = 楼道 / 大堂, at, col}，见 街头急事.gd、消防站.gd
 
 func setup(parent: City) -> void:
 	city = parent
@@ -90,6 +91,56 @@ func _exit_tree() -> void:
 func _day() -> DayNight: return world.day_night
 
 func now() -> float: return _day().date + _day().hour / 24.0
+
+# ───────── 着火 ─────────
+## 居民楼 b 第 col 个单元的楼道里着火时，火、门口在哪。都是市区坐标，+Z 朝楼外
+func stairwell(b: Dictionary, col: int) -> Dictionary:
+	var block := Block.new()
+	block.measure(_plan_of(b, col), [b.size.x / 2, b.size.z / 2, b.size.y], b.data)
+	var site: Transform3D = _site_of(b, block)
+	var d := block.entrance()
+	var x := (d.x + d.y) / 2
+	var z := block.deep + Block.T
+	var r := {fire = site * Transform3D(Basis.IDENTITY, Vector3(d.x + .42, 0, block.deep - 1.9)), top = site * Vector3(x, 2.0, z + .25), door = site * Vector3(x, 0, z + 2.6),
+		stands = [site * Vector3(x - .3, 0, z + 1.1), site * Vector3(x + .3, 0, z + 2.1)]}
+	block.gate.free()
+	block.free()
+	return r
+
+## 写字楼 t 的大堂里着火：烧的是等人那块地方的沙发
+func foyer(t: Dictionary) -> Dictionary:
+	var hz: float = t.low.size.z / 2
+	var bays := Folk.lobby(t.low.size)
+	var w: float = bays[1] * bays[2] / 2
+	var dz := -hz + (5.2 if hz > 12 else 4.6)      # 和 写字楼.gd 的 _lobby() 一致
+	var f: Transform3D = t.form * Transform3D(Basis.IDENTITY, Vector3(0, G, 0))
+	return {fire = f * Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-w + .75, 0, dz - 1.2)), top = f * Vector3(0, 2.3, -hz - .3), door = f * Vector3(0, 0, -hz - 1.8),
+		stands = [f * Vector3(.2, 0, -hz + 2.0), f * Vector3(.7, 0, -hz + 3.6)]}
+
+## 记下哪栋楼着火，门敞开，底下的人都出去；空的是没有火了
+func ignite(who: String, where: Dictionary) -> void:
+	if where.is_empty(): burning.erase(who)
+	else: burning[who] = where
+	_wait = 0.0
+
+func _alight(what: String, at: Vector2, col := -1) -> bool:
+	return burning.values().any(func(q: Dictionary) -> bool: return q.what == what and q.at == at and q.col == col)
+
+func _tend_fire() -> void:
+	var hall := tower != null and _alight("大堂", tower.info.at)
+	if tower: tower.alight = hall
+	var stairs := not house.is_empty() and _alight("楼道", house.b.at, house.col)
+	if stairs:
+		var gate := house.block.get_node_or_null("单元门") as Door
+		if gate and not gate.is_open: gate.toggle()
+	if not hall and not stairs: return
+	for p in people.duplicate(): if p.actor.position.y < 2.0 and (hall and p.frame == tower or stairs and p.frame == house.site): _drop(p)
+
+func _plan_of(b: Dictionary, col: int) -> Dictionary:
+	return {home = {x = b.at.x, z = b.at.y, kind = b.kind, front = -1, col = col, bays = 3, floor = 0}, d = {"板楼":6.5, "高层":7.0}[b.kind]}
+
+func _site_of(b: Dictionary, block: Node3D) -> Transform3D:
+	return b.form * Transform3D(Basis(Vector3.UP, PI), Vector3(block.xc, 0, block.deep / 2)) * Transform3D(Basis.IDENTITY, Vector3(0, G, 0))
 
 # ───────── 开门、关门 ─────────
 ## 玩家走到哪儿了，市区坐标。脚本/市区.gd 每个物理帧告诉它
@@ -143,6 +194,7 @@ func _choose_house() -> bool:
 			for col in b.units:
 				var d := _you.distance_to(_gate(b, col))
 				if leading and leading.goal == "家" and not leading.data.home.is_empty() and leading.data.home.b.at == b.at and leading.data.home.col == col and d < 48: d = 0.0
+				if _alight("楼道", b.at, col): d = maxf(0, d - 14)     # 着火的先开，远处就看得见
 				if d < near:
 					near = d
 					best = {b = b, col = col}
@@ -167,6 +219,7 @@ func _choose_tower() -> void:
 			var q := Folk.lobby_step(t)
 			var d := _you.distance_to(Vector3(q.x, 0, q.y))
 			if leading and leading.goal == "司" and leading.data.tower.at == t.at and d < 60: d = 0.0
+			if _alight("大堂", t.at): d = maxf(0, d - 14)
 			if d < near:
 				near = d
 				best = t
@@ -251,7 +304,7 @@ func _far_origin(p: Vector2) -> void:
 	if Vector2(world._base.x, world._base.z).distance_to(p) > world.TO_HOUSE: anchor = Vector3(p.x, 0, p.y)
 
 func _open_house(b: Dictionary, col: int) -> bool:
-	var plan := {home = {x = b.at.x, z = b.at.y, kind = b.kind, front = -1, col = col, bays = 3, floor = 0}, d = {"板楼":6.5, "高层":7.0}[b.kind]}
+	var plan := _plan_of(b, col)
 	var block := Block.new()
 	block.every = true
 	block.measure(plan, [b.size.x / 2, b.size.z / 2, b.size.y], b.data)
@@ -515,6 +568,13 @@ func _way(w: Dictionary) -> PackedVector2Array:
 		_paths[key] = r
 	return _paths[key]
 
+## 沿街绕开楼和围墙，从 a 走到 b，市区坐标，不含起点；没铺到、走不通是空的
+func footpath(a: Vector2, b: Vector2) -> PackedVector2Array:
+	if _street == null or _street_at.distance_to(a) > AREA or _street_at.distance_to(b) > AREA: return PackedVector2Array()
+	var r: PackedVector2Array = _street.route(a, b)
+	if r.size(): r[-1] = b
+	return r
+
 ## 出门去远处：沿街走一截，拐过去就看不见了
 func _stroll(from: Vector2, seed_value: int) -> PackedVector2Array:
 	var key := [from, seed_value % 5]
@@ -640,7 +700,7 @@ func _muster() -> void:
 # 大堂的保安，早七点到晚十点
 func _doorman() -> void:
 	var id := "写_%d_%d_保安" % [roundi(tower.info.at.x), roundi(tower.info.at.y)]
-	var on := _day().hour >= 7 and _day().hour < 22
+	var on := _day().hour >= 7 and _day().hour < 22 and not _alight("大堂", tower.info.at)
 	if _has(id):
 		if not on: for p in people.duplicate(): if p.data.id == id: _drop(p)
 		return
@@ -654,7 +714,7 @@ func _doorman() -> void:
 
 # 上下班路上的：钟点到了，该走到你附近的就现身
 func _commuters(hour: float) -> void:
-	if tower == null or _street == null or _you.y > 9 and not _in_tower(_you): return
+	if tower == null or _alight("大堂", tower.info.at) or _street == null or _you.y > 9 and not _in_tower(_you): return
 	var staff: Array = Folk.roster(city, tower.info).staff
 	var room := CROWD - _moving()
 	for team in staff:
@@ -698,7 +758,7 @@ static func _along(p: PackedVector2Array, s: float) -> Array:
 
 # 打开的单元里别的楼层：到点出门、到点回来。一次看一户
 func _neighbours(hour: float) -> void:
-	if house.is_empty() or _moving() >= CROWD: return
+	if house.is_empty() or _moving() >= CROWD or _alight("楼道", house.b.at, house.col): return
 	var block: Node3D = house.block
 	if _you.distance_to(_gate(house.b, house.col)) > 45 and not _in_house(_you): return
 	for again in 3:
@@ -873,6 +933,7 @@ func _physics_process(_dt: float) -> void:
 func _process(dt: float) -> void:
 	if world == null or not world.in_city: return
 	if house.is_empty() and tower == null and people.is_empty(): return
+	_tend_fire()
 	var t := now()
 	var skipped := _clock >= 0 and absf(t - _clock) * 24.0 > .08   # 睡了一觉、拨了钟：路上的都算走完了
 	_clock = t

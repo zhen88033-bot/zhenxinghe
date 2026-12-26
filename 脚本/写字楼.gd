@@ -55,6 +55,7 @@ var _podium: Array[MultiMeshInstance3D] = []
 var _front: Shaper
 var _leaves: Array[MeshInstance3D] = []
 var _open := 0.0
+var alight := false      # 大堂着火：自动门一直开着
 var callers: Array = []  # 大门要给谁开：楼里.gd 每帧给
 
 func setup(t: Dictionary, town: City) -> void:
@@ -551,7 +552,7 @@ func _lift() -> void:
 
 func _process(dt: float) -> void:
 	if _later: _later.pop_front().call()
-	var near := false
+	var near := alight
 	for p: Vector3 in callers:
 		var q := to_local(p)
 		if absf(q.x) < 1.7 and absf(q.z + hz) < 2.4 and q.y > -1 and q.y < 2.5: near = true
