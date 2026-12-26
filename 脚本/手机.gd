@@ -307,6 +307,7 @@ func help() -> Dictionary:
 func go(title: String) -> void:
 	if title=="手电筒":
 		lit = not lit
+		Foley.play(world.player,Foley.CLICK,-18,1.3 if lit else 1.0)
 		screen.fresh()
 		return
 	if title==page: return
@@ -350,6 +351,30 @@ func can(code: String) -> bool:
 	if code.begins_with("页"): return can_open(code.substr(1))
 	return codes.get(code,true)
 
+# 双音多频键盘，按行列配对。只在第一次按到这个键时合成 85 毫秒。
+var _tones := {}
+
+func _dial_sound(ch: String) -> void:
+	var key_id := "123456789*0#".find(ch)
+	if key_id < 0 or ch.length() != 1: return
+	if not _tones.has(ch):
+		var low: int = [697,770,852,941][floori(key_id/3.0)]
+		var high: int = [1209,1336,1477][key_id%3]
+		var tone := AudioStreamWAV.new()
+		tone.resource_name = "dial_" + str(key_id)
+		tone.format = AudioStreamWAV.FORMAT_16_BITS
+		tone.mix_rate = 16000
+		var data := PackedByteArray()
+		var count := 1360
+		data.resize(count*2)
+		for i in count:
+			var phase := TAU*i/tone.mix_rate
+			var fade := minf(1.0,mini(i,count-1-i)/80.0)
+			data.encode_s16(i*2,roundi(9600*fade*(sin(phase*low)+sin(phase*high))))
+		tone.data = data
+		_tones[ch] = tone
+	Foley.play(world.player,_tones[ch],-19)
+
 ## 点了一下。编号头一个字是哪类事，后面是对谁
 func tap(code: String) -> void:
 	if not visible: return
@@ -390,7 +415,9 @@ func tap(code: String) -> void:
 				"页": return go(rest)
 				"去": return route(rest)
 				"键":
-					if dialed.length()<11: dialed += rest
+					if dialed.length()<11:
+						dialed += rest
+						_dial_sound(rest)
 				"倍": zoom = float(rest)
 				"壁": box().wall = int(rest)
 				"图":
@@ -429,7 +456,7 @@ func receive(who: String, text: String) -> void:
 	if not world or not owned(): return
 	Book.post(d,who,text,minutes(),false,visible and page=="短信" and thread==who)
 	if not box().quiet:
-		Foley.play(world.player,Foley.CLICK,-14)
+		Foley.play(world.player,Foley.MESSAGE,-17)
 		if visible: screen.banner = {who=who,text=text,t=0.0}
 	refresh()
 	if page=="短信" and thread==who: screen.bottom()
@@ -988,7 +1015,7 @@ func _zoom(by: int) -> void:
 func photo() -> void:
 	if _shooting: return
 	screen.flash = 1.0
-	Foley.play(world.player,Foley.SNIP,-12)
+	Foley.play(world.player,Foley.SHUTTER,-12)
 	if DisplayServer.get_name()=="headless": return
 	_shooting = true
 	var view := get_viewport_rect().size

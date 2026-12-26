@@ -98,6 +98,7 @@ func take(info: Dictionary) -> String:
 	var why := why_not()
 	if why: return why
 	held = info
+	Foley.play(player,Foley.PAPER,-15.0,0.78)
 	_node = carton(info.get("tag",""),info.get("tint",Color("2b2f36")))
 	add_child(_node)
 	if info.has("down"): player.spare = _down

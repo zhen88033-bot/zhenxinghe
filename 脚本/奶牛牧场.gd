@@ -261,6 +261,7 @@ func _tick_cow(i: int, dt: float) -> void:
 			if c.road.is_empty():
 				if c.stall>=0 and stalls[c.stall].step==0:
 					stalls[c.stall].step = 1
+					Foley.animal(c.node,Foley.MOO,0.94+0.03*(i%5))
 				elif c.stall<0: c.wait = 6.0
 			goal = Vector2.INF
 	elif c.stall>=0: pass
@@ -281,6 +282,7 @@ func _tick_cow(i: int, dt: float) -> void:
 		c.wait -= dt
 		if c.wait<0:
 			c.wait = randf_range(5,14)
+			if c.wait > 12.5: Foley.animal(c.node,Foley.MOO,0.94+0.03*(i%5))
 			c.goal = YARD.grow(-1.8).position+Vector2(randf(),randf())*YARD.grow(-1.8).size if randf()<0.6 else Vector2.INF
 		if c.goal.is_finite():
 			if c.at.distance_to(c.goal)<0.4: c.goal = Vector2.INF
@@ -417,6 +419,7 @@ func _tick_birth(dt: float) -> void:
 		farm.say("出来了！是头小花牛　快拿干草给它擦干",4)
 
 func _born() -> void:
+	Foley.play(self,Foley.MOO,-10.0,1.55,PEN,&"Yard")
 	today()["接生"] = true
 	book().calves = mini(book().calves+1,99)
 	_birth = {}

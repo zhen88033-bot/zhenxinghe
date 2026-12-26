@@ -107,7 +107,7 @@ func _pit_use(i: int) -> void:
 	var t: Array = book().trees[i]
 	if t[0]>=5 or farm.frozen(): return
 	var h: StaticBody3D = pits[i][1]
-	var dig := func(_k: int) -> void: Foley.play(player,Foley.SWEEP,-6.0,0.65)
+	var dig := func(_k: int) -> void: Foley.play(player,Foley.DIG,-9.0,0.87)
 	match t[0]:
 		0:
 			if farm.holds("铁锹"): farm.hold(h,2.6,_step.bind(i),dig,0.65)

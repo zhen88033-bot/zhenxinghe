@@ -460,6 +460,7 @@ func _put_back() -> void:
 	if absf(to_local(player.global_position).z-BELT.z)>3.2:
 		system.say("别放地上，送回皮带那儿",3)
 		return
+	Foley.play(player,Foley.CARTON,-12.0)
 	system.carry.clear()
 
 func _bin_words(i: int) -> String:
@@ -473,6 +474,7 @@ func _drop_in(i: int) -> void:
 		system.say("分拣组长：放错了，面单上写的是%s" % BINS[system.carry.held.to],3)
 		return
 	system.carry.clear()
+	Foley.play(player,Foley.CARTON,-9.0,1.1)
 	fill(i)
 	good += 1
 	system.sorted(good)

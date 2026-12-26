@@ -130,6 +130,7 @@ func run() -> void:
 	check(not phone.body.visible,"手放下了")
 	# 短信
 	phone.receive("枕星驿站","取件码 1-1-01")
+	check(p.has_meta("foley_message"),"新短信触发提示音")
 	check(Book.unread(p.life.data)==1,"收起时来短信，记着没读")
 	await key(KEY_Y)
 	await click("页信息")
@@ -140,6 +141,11 @@ func run() -> void:
 	check(Book.valid(p.life.data.phone) and p.life.valid(p.life.data),"短信能存档")
 	check(p.life.valid({}.merged(p.life.data).merged({"phone":{}},true)),"旧档没有手机记录也能读")
 	check(not Book.valid({"msgs":[1],"wall":0,"quiet":false}),"坏记录不认")
+	p.remove_meta("foley_message")
+	phone.box().quiet = true
+	phone.receive("外卖骑手","已送达")
+	check(not p.has_meta("foley_message"),"勿扰时短信静音")
+	phone.box().quiet = false
 	# 朋友
 	p.life.data.city.contacts[0] = 1
 	phone.main_page()
@@ -155,6 +161,9 @@ func run() -> void:
 	await frames(60)
 	check(phone.body.stance=="拍" and not phone.body.palm.visible,"取景")
 	mouse(Vector2(300,300),true,MOUSE_BUTTON_WHEEL_UP)
+	if DisplayServer.get_name()=="headless":
+		phone.tap("快门")
+		check(p.has_meta("foley_shutter"),"拍照触发快门声")
 	check(phone.zoom==2,"滚轮变焦")
 	await key(KEY_ESCAPE)
 	check(phone.page=="" and phone.zoom==1,"退出相机")
@@ -171,6 +180,7 @@ func run() -> void:
 	for ch in ["1","2"]: await click("键"+ch)
 	await key(KEY_0)
 	check(phone.dialed=="120","点键盘、按数字键都能输号码")
+	check(p.has_meta("foley_dial_0") and p.has_meta("foley_dial_1") and p.has_meta("foley_dial_10"),"屏幕和键盘分别触发对应双音")
 	await click("拨出")
 	check(ui.emergency.talk.num=="120" and not phone.visible,"拨出去了")
 	await frames(60)
