@@ -160,16 +160,14 @@ func refresh() -> void:
 			info = "枕川   ·   在「%s」里回家、上学" % ("人生" if hud.life_story.active() else "更多") if hud.touch else "枕川   ·   G 往返星兜沟    /    J 回家    /    U 上学"
 			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
 			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
-			else: info += "\n从广场店员开始，或到星华广场认识小满。"
+			else: info += "\n广场便民店门口贴着招工红纸，或到星华广场认识小满。"
 			for app in APPS: add(app,"页"+app,(foot or app in ["出车","地图","钱包"]) and hud.life_story.allows(app))
 		"求职":
-			info = "当前  ·  %s      完成 %d 班      待领 ¥%d\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得补给。" % [a.work if a.work else "待业",a.shifts,a.wages]
-			for job in Profile.JOBS:
-				add("应聘"+job+"  ¥"+str(pay(job)),"聘"+job,a.work != job)
-				nav(Profile.JOBS[job])
-			if a.work:
-				add("到岗  ·  "+Profile.JOBS[a.work],"上班",city.near(Profile.JOBS[a.work]))
-			add("领取工资","工资",a.wages>0)
+			info = "下面几处门口贴着招工红纸，进门找管事的当面谈。底薪加计件，当天结现钱。"
+			for u in world.city.units:
+				var r: Dictionary = u.post.row()
+				if r.on or r.owed: info += "\n%s　%s，干过 %d 件%s"%[u.name,"在岗" if u.post.duty else "已录用" if r.on else "不干了",r.count,"，有 ¥%d 没领"%r.owed if r.owed else ""]
+			for u in world.city.units: nav(u.name)
 			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
 		"出车":
 			info = "车队停在星华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 望山路     公交  医院 → 广场 → 万民会堂"
@@ -230,7 +228,7 @@ func refresh() -> void:
 			nav("星河大学北门")
 			var school := city.near("星河大学北门",85)
 			if a.course<0: add("报名入学","入学",school)
-			elif a.exam==2: info += "\n已毕业  ·  城市研修证书    工资每班 +¥60"
+			elif a.exam==2: info += "\n已毕业  ·  城市研修证书    在便民店、剧场上班每班多 ¥60"
 			elif a.course<3:
 				info += "\n已修 %d / 3     每节课 1 小时"%a.course
 				add("上课  ·  "+LESSONS[a.course].split("  ")[0],"上课",school)
@@ -277,9 +275,6 @@ func refresh() -> void:
 		_indent(buttons[i],74 if home else 18)
 	queue_redraw()
 	seals.queue_redraw()
-
-func pay(job: String) -> int:
-	return (135 if job=="广场店员" else 165)+(60 if a.exam==2 else 0)
 
 func fare(kind: String) -> int:
 	return 115 if kind=="出租" else 230
@@ -334,9 +329,6 @@ func execute(code: String) -> void:
 		"拨":
 			close()
 			hud.emergency.talk.dial(value)
-		"聘":
-			a.work = value
-			note = "已录用，到"+Profile.JOBS[value]+"打卡上班"
 		"接":
 			a.route = value
 			a.stage = 0
@@ -367,16 +359,6 @@ func execute(code: String) -> void:
 			hours = .5
 		_:
 			match code:
-				"上班":
-					if not life.can_run() or d.needs[3]<20: note = "请先吃饭、喝水或休息"
-					else:
-						a.shifts += 1
-						a.wages += pay(a.work)
-						hours = 3
-						note = "下班了，记得领取工资。"
-				"工资":
-					money(a.wages,"工资到账")
-					a.wages = 0
 				"外卖":
 					close()
 					hud.daily._locate()

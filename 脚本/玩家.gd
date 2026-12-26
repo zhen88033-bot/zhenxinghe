@@ -591,7 +591,7 @@ func _find_target() -> void:
 		var near: Node3D = aid.call() if d == null or lying else null
 		# 躺着时伸到手边的手指比远处的台子要紧
 		if d == null or near and not near is RigidBody3D: d = near
-	if d == null and is_instance_valid(spare) and not riding: d = spare
+	if is_instance_valid(spare) and not riding and (d == null or spare.has_method("over") and spare.over(d)): d = spare
 	target = d
 	if d == null and riding and absf(riding.speed) < 0.3: hint.emit("下车")
 	else: hint.emit("" if d == null else d.prompt())

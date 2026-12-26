@@ -4,6 +4,9 @@ const Data := preload("res://脚本/街区数据.gd")
 const Park := preload("res://脚本/游乐园.gd")
 const Police := preload("res://脚本/派出所.gd")
 const Firehouse := preload("res://脚本/消防站.gd")
+const Sanitation := preload("res://脚本/环卫.gd")
+const Shop := preload("res://脚本/便民店.gd")
+const Theatre := preload("res://脚本/剧场.gd")
 const DEST := {
 	"星河乐园": Vector2(-56,-3), "星华派出所": Vector2(163,381), "星华消防救援站": Vector2(270,76), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
 	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
@@ -50,6 +53,9 @@ func build(parent: City) -> void:
 	_finish()
 	city.clear_site(city.station.transform,Police.HALF+Vector2(1,1.6))
 	city.station.build()
+	city.clear_site(city.sanitation.transform,Sanitation.HALF+Vector2(1,3))
+	city.clear_site(Theatre.SITE,Theatre.HALF+Vector2(1.5,2))
+	for u in city.units: u.build()
 	_old_town()
 	_east()
 	_station(false)
@@ -97,6 +103,7 @@ static func place_square(city: City) -> void:
 	city.park.transform = target*Park.SITE
 	city.add_child(city.park)
 	Police.carve(city.places)
+	Police.carve(city.places,Theatre.SITE,Theatre.HALF+Vector2(1,0.5))
 	city.schools = preload("res://脚本/新小学.gd").new()
 	city.schools.carve(city.places)
 	city.add_child(city.schools)
@@ -108,6 +115,11 @@ static func place_square(city: City) -> void:
 		city.places.append({k="商场",n=title,x=at.origin.x,z=at.origin.z,yaw=0.0,poly=PackedVector2Array(),gx=at.origin.x,gz=at.origin.z,gyaw=at.basis.get_euler().y,w=q[1],h=h,plot=true})
 	city.station = Police.new()
 	city.add_child(city.station)
+	city.sanitation = Sanitation.new()
+	var shop := Shop.new()
+	shop.transform = target*Shop.SITE
+	city.units = [city.sanitation,shop,Theatre.new()] as Array[Node3D]
+	for u in city.units: city.add_child(u)
 	city.firehouse = Firehouse.new()
 	city.firehouse.transform = Firehouse.SITE
 	city.add_child(city.firehouse)

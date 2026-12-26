@@ -71,6 +71,7 @@ func _use() -> String:
 	if _aboard(): return "下车"
 	if hud.travel and hud.travel.city.park and hud.travel.city.park.toss.holding(): return "扔圈"
 	if hud.travel and hud.travel.city.firehouse and hud.travel.city.firehouse.gun.kind and player.full: return "喷"
+	if hud.travel and hud.travel.city.sanitation.tool.kind and player.target==hud.travel.city.sanitation.tool: return {"扫帚":"扫","铁锹":"铲","盐桶":"撒"}[hud.travel.city.sanitation.tool.kind]
 	return "互动"
 
 func _space() -> String:
@@ -91,6 +92,10 @@ func _extras() -> Dictionary:
 		var answers := {}
 		for i in hud.emergency.talk.options.size(): answers[DIGITS[i]] = str(i+1)
 		return answers
+	if hud.travel and hud.asks.asking():
+		var replies := {}
+		for i in hud.asks.options.size(): replies[DIGITS[i]] = str(i+1)
+		return replies
 	var life = _life()
 	if life == null: return {}
 	match _seat():

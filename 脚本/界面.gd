@@ -28,6 +28,7 @@ var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
 var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120
+var asks := preload("res://脚本/问答.gd").new()  ## 跟人当面谈事，按 1、2、3 回话
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开
@@ -55,6 +56,9 @@ func _ready() -> void:
 		add_child(transport)
 		transport.setup(travel,atlas,traffic)
 		emergency.setup(travel,self)
+		asks.setup(self)
+		add_child(asks)
+		for u in travel.city.units: u.link(travel,self)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
@@ -70,6 +74,7 @@ func _ready() -> void:
 	else:
 		emergency.talk.free()
 		emergency.free()
+		asks.free()
 		phone.free()
 		daily.free()
 		atlas.free()
@@ -155,6 +160,8 @@ func _help(sec: float) -> void:
 		keys = {"W":"往上爬", "S":"往下爬", "E":"松手", "V":"视角"}
 	elif travel and travel.city.firehouse and travel.city.firehouse.gun.kind:
 		keys = {"WASD":"走动", "按住 E":"喷", "V":"视角"}
+	elif travel and travel.city.sanitation.tool.kind:
+		keys = {"WASD":"走动", {"扫帚":"按住 E","铁锹":"E","盐桶":"按住 E"}[travel.city.sanitation.tool.kind]:{"扫帚":"扫","铁锹":"铲","盐桶":"撒盐"}[travel.city.sanitation.tool.kind], "V":"视角"}
 	elif player.flying:
 		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
 	else:
@@ -357,7 +364,7 @@ func open_daily() -> void:
 	daily.show_menu(true)
 
 func _input(e: InputEvent) -> void:
-	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and emergency.key(e.physical_keycode):
+	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and (emergency.key(e.physical_keycode) or asks.key(e.physical_keycode)):
 		get_viewport().set_input_as_handled()
 		return
 	if life_story and life_story.handle(e):

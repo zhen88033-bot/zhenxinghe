@@ -217,7 +217,7 @@ func _may() -> bool:
 	if not world.in_city or event or not teams.is_empty() or talk.num!="": return false
 	if player.baby or player.locked or player.held or player.flying or player.global_position.y>4: return false
 	if hud.life_story and hud.life_story.active() and hud.life_story.years()<12: return false
-	if world.city.station.cases.duty or world.city.firehouse.duty: return false
+	if world.city.station.cases.duty or world.city.firehouse.duty or world.city.at_work(): return false
 	return not world.indoors(player.global_position)
 
 ## 在玩家附近的人行道上找块空地：[在哪, 朝向]，找不到是空的

@@ -163,6 +163,7 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 	male = not woman
 	school = at_school
 	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _put_coat if _put_coat.a > 0 else _plain_coat
+	if duty: sleeve = Color(load("res://脚本/父母造型.gd").UNIFORMS[duty][1])   # 上着班，第一人称露的也是工服袖子
 	if sleeve != coat:
 		coat = sleeve
 		for part in arms+sleeves+hands: part.mesh = null   # 第一人称的袖子下次露面时照新颜色做
