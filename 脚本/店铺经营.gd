@@ -22,9 +22,48 @@ const SHOPS := {
 ## r.way 是在路上的货：{商品: 件数}。没人看见的时候（离城、睡觉、快进）到点算送到；r.mine 是玩家领走的单子，等到第二天清早。
 const ORDER := [5,14]
 const ARRIVE := [9,18]
+## 厂里发来的货（见 厂子.gd）只记几件、哪天做的，件数算在 stock 里头，价钱和补货都照旧：
+##   r.depot 停在物流园等着搭车 {商品: [[件数, 哪天, 几点能装车], …]}　r.made 架上的 {商品: [[件数, 哪天], …]}，新的在前　r.asked 店里几点下的单
+const HAUL := 2             # 从厂里拉到物流园几个钟头
+const BATCHES := 6
+
+static func ship(book: Dictionary,id: String,item: String,n: int,tick: int) -> void:
+	var list: Array = book.stores[id].get_or_add("depot",{}).get_or_add(item,[])
+	list.append([n,floori(tick/24.0),tick+HAUL])
+	if list.size()>BATCHES: list.pop_front()
+
+## 架上厂里来的货。货卖掉了就从最早那批去掉
+static func made(r: Dictionary,item: String) -> Array:
+	var list: Array = r.get("made",{}).get(item,[])
+	var left: int = r.stock.get(item,0)
+	for b in list:
+		b[0] = mini(b[0],left)
+		left -= b[0]
+	while list and list.back()[0]<=0: list.pop_back()
+	return list
+
+static func count(list: Array) -> int: return list.reduce(func(n,b): return n+b[0],0)
+
+## 卖掉 n 件厂里来的；说了哪天的就只卖那天的
+static func sell_made(r: Dictionary,item: String,n: int,date := -1) -> void:
+	var list: Array = r.get("made",{}).get(item,[])
+	for i in range(list.size()-1,-1,-1):
+		if date>=0 and list[i][1]!=date: continue
+		var k := mini(n,list[i][0])
+		list[i][0] -= k
+		n -= k
+		if list[i][0]<=0: list.remove_at(i)
+
+static func _batches(all: Variant,id: String,wide: int) -> bool:
+	if not all is Dictionary: return false
+	for item in all:
+		if not SHOPS[id].goods.has(item) or not all[item] is Array or all[item].size()>40: return false
+		for b in all[item]:
+			if not b is Array or b.size()!=wide or not b.all(func(v): return v is int and absi(v)<=2400000) or b[0]<=0 or b[0]>999: return false
+	return true
 
 ## 按空缺下单，返回下没下
-static func order_goods(book: Dictionary,id: String,least := 1.0) -> bool:
+static func order_goods(book: Dictionary,id: String,least := 1.0,tick := -1) -> bool:
 	var r: Dictionary = book.stores[id]
 	if r.has("way"): return false
 	var way := {}
@@ -33,6 +72,7 @@ static func order_goods(book: Dictionary,id: String,least := 1.0) -> bool:
 		if r.stock[item]<room and r.stock[item]<=room*least: way[item] = room-r.stock[item]
 	if way.is_empty(): return false
 	r.way = way
+	if r.has("depot"): r.asked = tick if tick>=0 else book.last
 	return true
 
 ## 货送到了：上架、付货款。返回上了几件
@@ -42,13 +82,32 @@ static func receive(book: Dictionary,id: String) -> int:
 	for item in r.get("way",{}):
 		var line: Array = SHOPS[id].goods[item]
 		var qty := mini(r.way[item],line[1]-r.stock[item])
+		_unload(r,item,qty)
 		r.stock[item] += qty
 		r.supply += qty*line[0]
 		r.cash -= qty*line[0]
 		n += qty
 	r.erase("way")
 	r.erase("mine")
+	r.erase("asked")
 	return n
+
+## 这趟的 qty 件里，下单那会儿已经到了物流园的厂货先上
+static func _unload(r: Dictionary,item: String,qty: int) -> void:
+	var shelf := made(r,item)
+	var list: Array = r.get("depot",{}).get(item,[])
+	while list and qty>0 and list[0][2]<=r.get("asked",-1):
+		var k := mini(qty,list[0][0])
+		list[0][0] -= k
+		qty -= k
+		if shelf and shelf[0][1]==list[0][1]: shelf[0][0] += k
+		else:
+			shelf.push_front([k,list[0][1]])
+			r.get_or_add("made",{})[item] = shelf
+		if list[0][0]<=0: list.pop_front()
+	if r.has("depot") and list.is_empty():
+		r.depot.erase(item)
+		if r.depot.is_empty(): r.erase("depot")
 
 static func weekday(date: int) -> int:
 	return posmod(date+3,7)+1
@@ -91,6 +150,7 @@ static func valid(book: Variant) -> bool:
 		if not r.get("mine",false) is bool or not r.get("way",{}) is Dictionary: return false
 		for item in r.get("way",{}):
 			if not SHOPS[id].goods.has(item) or not r.way[item] is int or r.way[item]<=0 or r.way[item]>SHOPS[id].goods[item][1]: return false
+		if not _batches(r.get("depot",{}),id,3) or not _batches(r.get("made",{}),id,2) or not r.get("asked",0) is int: return false
 		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size(): return false
 		for item in SHOPS[id].goods:
 			if not r.stock.get(item) is int or r.stock[item]<0 or r.stock[item]>SHOPS[id].goods[item][1]: return false
@@ -138,7 +198,7 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 			r.wages += pay
 			r.cash -= pay
 	if h==5 and r.has("mine"): receive(book,id)
-	if h in ORDER: order_goods(book,id,1.0 if h==5 else 0.5)
+	if h in ORDER: order_goods(book,id,1.0 if h==5 else 0.5,date*24+h)
 	if h in ARRIVE and not r.has("mine"): receive(book,id)
 	if not opened(spec,date,h): return 0
 	rng.seed = hash([id,date,h])
@@ -147,6 +207,7 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 		income(r,visitors*spec.fee)
 		return visitors
 	var items: Array = spec.goods.keys()
+	var had: Dictionary = r.stock.duplicate()
 	var sold := 0
 	for item in items:
 		var count := visitors/items.size()
@@ -158,6 +219,10 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 	for i in visitors%items.size():
 		var item: String = items[rng.randi_range(0,items.size()-1)]
 		if r.stock[item]>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]}).is_empty(): sold += 1
+	if r.has("made"):   # 客人拿走的，一半是厂里新来的
+		for item in items:
+			sell_made(r,item,ceili((had[item]-r.stock[item])/2.0))
+			made(r,item)
 	if visitors>0: r.score = clampi(r.score+(1 if sold==visitors else -2),0,100)
 	return sold
 

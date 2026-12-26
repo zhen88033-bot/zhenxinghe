@@ -58,8 +58,15 @@ const PLANTS := {
 		"pitch":"插件、测灯、装箱，坐得住就行。底薪四十五，一件二十来块，当天结",
 		"bench":["压件机","电路板","压到底线","压过了，板子裂了"], "sort":["电路板","灯不亮的"], "pack":["板卡箱"],
 		"chat":["进来先摸一下那根铜棒，放静电","灯一闪就算过，不亮的挑出来","一天插三千个，做梦都在插","这板子是装在电梯里的"]}}
+## 哪家的货进便利店：店号、上哪组货架、架上叫什么。先拉到物流园，再跟店里自己的补货一道送，账在 店铺经营.gd 的 ship
+const SHOPS := {"水岸乳品厂":["x01","饮料","水岸鲜奶"], "光明食品厂":["x01","零食","光明月饼"]}
 const ASK := ["来应聘的？以前进过厂没有？","那规矩你都懂。","没事，活都是一样一样教的。","早七点到晚十一点有人，来了就有底薪四十五，干一件算一件，当天结现钱。先干一件我看看？"]
 const LEARN := 6           # 干满几件才让开叉车、接奶罐
+
+## 这组货架上厂里来的货叫什么、哪家做的
+static func brand(item: String) -> Array:
+	for title in SHOPS: if SHOPS[title][1]==item: return [SHOPS[title][2],title]
+	return []
 
 static func at(places: Array, title: String) -> Dictionary:
 	for p: Dictionary in places:

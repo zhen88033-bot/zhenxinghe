@@ -6,7 +6,7 @@ const Life := preload("res://脚本/生存.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const F := Hall.F
-const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","下班","发车","挡车","各厂","收搭","手作","存档","手机"]
+const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
 var failed := 0
 var p: Player
 var ui
@@ -460,6 +460,99 @@ func _发车() -> void:
 		unit._trip = []
 		await frames(3)
 		check(unit._parked.visible and unit._parked.position.is_equal_approx(unit.TRUCK.origin),"　回头又停好一辆")
+
+## 厂里发出的货：先到物流园，跟店里下一回补货上架；看得见、写着哪天产的，拿了付钱就少一件
+func _供货() -> void:
+	var E = load("res://脚本/店铺经营.gd")
+	var log = ui.freight
+	log.auto = false
+	p.life.data.enabled = true
+	p.life.data.shops = E.create(DayNight.day_of(2026,10,14)*24+14)   # 开局抽到的日子可能比这天晚，账不会倒着走
+	p.life.data.shops.stores.x01.stock = {"零食":20,"饮料":20,"洗漱包":20}
+	for title in ["水岸乳品厂","光明食品厂","星月家具厂"]:
+		await start(title)
+		await put(Vector3(-15,F,-9))
+		for i in 3: unit.store(i)
+		check(await until(func(): return unit._on_road>0,10),"%s发车"%title)
+	var shop = log.street.shopping
+	var street = shop.street
+	var r: Dictionary = shop.record("x01")
+	var item := "饮料"
+	check(r.get("depot",{}).size()==2 and r.depot[item][0][0]==24,"奶和月饼在物流园等着，家具不进便利店 %s"%[r.get("depot")])
+	check(E.count(E.made(r,item))==0 and not shop.cards[item].visible,"车刚走，架上还没有")
+	# 当天已经下的单不带这批：几点能装车看钟点
+	var cut: Dictionary = p.life.data.shops.duplicate(true)
+	var c: Dictionary = cut.stores.x01
+	c.erase("way")
+	c.stock[item] = 0
+	E.order_goods(cut,"x01",1.0,ui.day_night.date*24+15)
+	E.receive(cut,"x01")
+	check(c.stock[item]==35 and E.count(E.made(c,item))==0 and c.depot[item][0][0]==24,"还没拉到物流园的，赶不上这趟")
+	# 第二天清早下单，货车真的送进门
+	ui.day_night.date += 1
+	ui.day_night.hour = 6.5
+	street.sync()
+	r = shop.record("x01")
+	check(r.has("way") and r.has("asked"),"清早下了单")
+	r.stock[item] = 5
+	r.way[item] = 30
+	var cash: int = r.cash
+	var spent: int = r.way.keys().reduce(func(n,k): return n+r.way[k]*E.SHOPS.x01.goods[k][0],0)
+	log.deliver("x01")
+	check(r.stock[item]==35 and E.count(E.made(r,item))==24 and not r.get("depot",{}).has(item),"送到：架上 35 件，24 件是水岸鲜奶")
+	check(cash-r.cash==spent,"货款照旧")
+	var milk: Mesh = Hall.piece("奶")
+	var seen = func(): return shop.slots[item].filter(func(n): return n.visible and n.mesh==milk).size()
+	check(seen.call()==24 and shop.cards[item].visible and shop.cards[item].get_child(-1).text=="水岸乳品厂　10月14日产","看得见 24 只奶瓶，牌子：%s"%shop.cards[item].get_child(-1).text)
+	check(E.valid(p.life.data.shops) and load("res://脚本/生存.gd").valid(p.life.data),"存得进档")
+	var again = bytes_to_var(var_to_bytes(p.life.data.shops))
+	check(again==p.life.data.shops and E.valid(again),"读回来一样")
+	# 真走过去拿一瓶、放回、再拿、付钱
+	var room: Node3D = street.rooms["便利店"]
+	var rack: Node3D = shop.slots[item][0].get_parent()
+	p.life.data.water = 0
+	p.life.data.cash = 50
+	var reach = func():
+		p.velocity = Vector3.ZERO
+		p.global_position = room.to_global(rack.position+Vector3(0,-0.95,1.5))
+		await frames(20)
+		aim(shop.slots[item][3].global_position+Vector3.UP*0.1)
+		await frames(4)
+	await reach.call()
+	check(p.target==rack and p.target.prompt().contains("水岸鲜奶（10月14日产）"),"对准了：%s"%(p.target.prompt() if p.target else "空"))
+	await tap(KEY_E)
+	check(shop.picked.size()==1 and shop.picked[0][2]==ui.day_night.date-1 and seen.call()==23,"拿下一瓶，架上少一只")
+	check(shop.bag.get_children().any(func(n): return n is MeshInstance3D and n.mesh==milk),"篮里是奶瓶")
+	shop.put_back(item)
+	check(seen.call()==24,"放回去又是 24 只")
+	await reach.call()
+	await tap(KEY_E)
+	p.global_position = room.to_global(Vector3(0,0.06,-0.9))
+	await frames(20)
+	shop.checkout("x01")
+	check(await until(func(): return shop.queue=="付款",8),"店员扫了码")
+	shop.checkout("x01")
+	check(p.life.data.water==1 and p.life.data.cash==47 and r.stock[item]==34 and E.count(E.made(r,item))==23 and seen.call()==23,"付了 3 块，账上架上都少一瓶")
+	# 客人慢慢买走
+	ui.day_night.hour = 20
+	street.sync()
+	var left: int = E.count(E.made(shop.record("x01"),item))
+	check(left<23 and left<=shop.record("x01").stock[item] and seen.call()==left,"到晚上还剩 %d 瓶"%left)
+	# 走开没人看见，到点也算送到；老存档没有这几项照样认
+	ui.day_night.date += 6
+	street.sync()
+	r = shop.record("x01")
+	check(E.count(E.made(r,item))==0 and not shop.cards[item].visible,"过几天卖光了，牌子也收了")
+	E.ship(p.life.data.shops,"x01",item,24,ui.day_night.date*24+20)
+	ui.day_night.date += 1
+	ui.day_night.hour = 10
+	street.sync()
+	check(E.count(E.made(shop.record("x01"),item))>0,"没人看着，第二天九点也上了架")
+	var bad: Dictionary = p.life.data.shops.duplicate(true)
+	bad.stores.x01.made = {"饮料":[["多",1]]}
+	check(not E.valid(bad) and E.valid(E.create(100)),"坏账不认，老账认")
+	log.auto = true
+	p.life.data.enabled = false
 
 func _各厂() -> void:
 	for title in unit.Table.PLANTS:

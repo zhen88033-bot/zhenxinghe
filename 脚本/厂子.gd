@@ -9,6 +9,7 @@ const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
 const Lift := preload("res://脚本/叉车.gd")
 const Freight := preload("res://脚本/货运车.gd")
+const Shops := preload("res://脚本/店铺经营.gd")
 const F := Hall.F
 const OPEN := Vector2(7,23)
 const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
@@ -478,7 +479,12 @@ func _depart() -> void:
 	bays = [false,false,false]
 	for b in _bay_boards: b.hide()
 	shipped += 1
-	post.say("装车口：三板齐了，发车！　%s的货车开出了大门"%name)
+	var to_shop: Array = Table.SHOPS.get(name,[])
+	if to_shop:
+		player.life.sync_shops(world.day_night)
+		Shops.ship(player.life.data.shops,to_shop[0],to_shop[1],3*FULL,world.day_night.date*24+floori(world.day_night.hour))
+		post.say("装车口：三板齐了，发车！　这车%s先到物流园，便利店下回补货就跟着送去"%to_shop[2],6)
+	else: post.say("装车口：三板齐了，发车！　%s的货车开出了大门"%name)
 
 func _tick_truck(dt: float) -> void:
 	if _leaving>0:
