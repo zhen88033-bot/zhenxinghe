@@ -393,7 +393,8 @@ func _tick_bins(dt: float) -> void:
 func _rack_words() -> String:
 	if pushing: return "把桶挂上车尾，举起来倒" if pushing.full else "这桶已经空了，推回原处"
 	if tool.carried: return "把这一锹倒进车斗"
-	if not post.duty and not post.trying: return "车后头插着扫帚和铁锹"
+	if not post.duty and not post.trying:   # 试工完了、半路不干了，手里的家伙还得能放回来
+		return "车后头插着扫帚和铁锹" if tool.kind=="" else "把%s放回车上"%tool.kind
 	match tool.kind:
 		"": return "拿扫帚"
 		"扫帚": return "放下扫帚，换铁锹"
@@ -413,7 +414,10 @@ func _rack() -> void:
 		tool.carried = []
 		return
 	if not post.duty and not post.trying:
-		post.say("班里的家伙，应聘上了才好动")
+		if tool.kind=="": post.say("班里的家伙，应聘上了才好动" if post.hiring() else "先去屋里柜子换上工服，再来拿家伙")
+		else:
+			tool.take("")
+			hud._help(8)
 		return
 	match tool.kind:
 		"": if not hands_full(): tool.take("扫帚")

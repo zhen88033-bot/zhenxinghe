@@ -264,6 +264,16 @@ func _应聘() -> void:
 	var t: float = await sweep_piece()
 	check(post.row().on and post.row().owed>0,"试工过了，记下 ¥%d，扫了 %.0f 秒"%[post.row().owed,t])
 	check(not unit._paper.visible,"招到人，红纸揭了")
+	# 试工完还没换工服，手里的家伙也得放得回去
+	check(not post.duty and not post.trying and unit.tool.kind=="铁锹","试工完，铁锹还在手里（%s）"%unit.tool.kind)
+	for what in ["铁锹","扫帚","盐桶"]:
+		unit.tool.take(what)
+		await _tail()
+		check(unit.tool.kind=="" and p.spare==null,"没换工服也能把%s放回车上"%what)
+	await frames(60)   # 车上插着的隔一会儿才刷新
+	check(unit.trike.hung["铁锹"].visible and unit.trike.hung["扫帚"].visible,"扫帚和铁锹都插回车后头了")
+	await _tail()
+	check(unit.tool.kind=="","没换工服拿不走家伙")
 
 func _扫街() -> void:
 	hire()
