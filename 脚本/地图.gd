@@ -15,7 +15,7 @@ const MUTED := Color("5c5347")
 const THEME := preload("res://资源/界面主题.tres")
 const TEAL := Color("17706a")  # 公交站
 const MINI := Vector2(248,248)
-var network := Network.new()
+var network: Network
 var travel: Travel
 var expanded := false
 var stops := {}
@@ -53,6 +53,7 @@ func flat(p: Vector3) -> Vector2:
 	return Vector2(p.x,p.z)
 
 func setup(world: Travel) -> void:
+	network = Network.new()
 	travel = world
 	_city = flat(world.city.position)
 	clip_contents = true

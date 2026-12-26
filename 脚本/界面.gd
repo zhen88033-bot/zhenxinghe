@@ -146,6 +146,9 @@ func _help(sec: float) -> void:
 		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向"}.merged({"人生":"近况、出门"} if life_story and life_story.active() else {"地图":"寻枕"}))
 		return
 	var keys: Dictionary
+	if travel and phone.visible:
+		$按键.set_items(phone.help())
+		return
 	if player.riding is SkyFalcon:
 		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
 	elif player.riding:
@@ -234,7 +237,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool, guide := false) -> void:
-	if travel and phone.visible: phone.hide()
+	if travel and phone.visible: phone.stow()
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
@@ -242,11 +245,12 @@ func _pause(v: bool, guide := false) -> void:
 	_feedback.hide()
 	get_tree().paused = v
 	if v: settings.open_menu(guide)
-	if travel and (metro.phase == metro.Phase.CHOOSE or transport.riding):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		return
-	# 自动测试时不锁鼠标，免得影响正在用电脑的人
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
+	aim(v)
+
+## 鼠标归谁：有菜单时放开，走路时锁着转头。自动测试时不锁，免得影响正在用电脑的人
+func aim(menu := false) -> void:
+	if travel and (metro.phase == metro.Phase.CHOOSE or transport.riding): menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
@@ -255,7 +259,7 @@ func _notification(what: int) -> void:
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if settings.panel.visible: settings.close_menu()
-		elif travel and phone.visible: phone.close()
+		elif travel and phone.visible: phone.key(KEY_ESCAPE)
 		elif life_story and life_story.opened:
 			if life_story.page != "回顾": life_story.close()
 		elif travel and daily.opened: _pause(false)
@@ -366,6 +370,10 @@ func _input(e: InputEvent) -> void:
 	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and emergency.key(e.physical_keycode):
 		get_viewport().set_input_as_handled()
 		return
+	if travel and phone.visible and not get_tree().paused and e is InputEventKey and e.pressed and not e.echo:
+		if phone.key(e.physical_keycode):
+			get_viewport().set_input_as_handled()
+			return
 	if life_story and life_story.handle(e):
 		get_viewport().set_input_as_handled()
 		return
@@ -385,10 +393,6 @@ func _input(e: InputEvent) -> void:
 			return
 		if e.physical_keycode == KEY_O and not get_tree().paused and not daily.showtime.action:
 			transport.open()
-			get_viewport().set_input_as_handled()
-			return
-		if phone.visible:
-			if e.physical_keycode in [KEY_Y, KEY_ESCAPE]: phone.close()
 			get_viewport().set_input_as_handled()
 			return
 		if e.physical_keycode == KEY_Y and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:

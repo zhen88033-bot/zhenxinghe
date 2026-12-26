@@ -32,7 +32,7 @@ func run():
 	var pad = hud.get_node("触控")
 	for i in 40: await physics_frame
 	touch(0,pad.buttons[KEY_Y][0].get_center())
-	assert(paused and hud.phone.visible)
+	if not check(not paused and hud.phone.visible,"点「手机」掏出来，世界不停（%s %s %s）"%[paused,hud.phone.visible,hud.get_node("地名").text]): return
 	hud.phone.close()
 	hud.emergency.talk.dial("110")
 	for i in 400:

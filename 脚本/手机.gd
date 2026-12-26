@@ -1,34 +1,57 @@
 extends Control
+## 手里的手机：按 Y 从兜里掏出来举到眼前，世界不停，能边走边看；鼠标（或手指）直接点在它的屏幕上。
+## 机身和手是 手机机身.gd，屏幕上画什么是 手机屏.gd，这里管掏出收起、手指落在哪儿、每个应用里有什么、点了以后办什么事。
 const CityLife := preload("res://脚本/城市生活.gd")
 const Profile := preload("res://脚本/市民档案.gd")
-const FONT := preload("res://资源/字体.tres")
-const THEME := preload("res://资源/界面主题.tres")
-const PAPER := Color("efe6d2")
-const INK := Color("23201c")
-const MUTED := Color("5c5347")
-const RED := Color("b8322a")
-const BLUE := Color("1f3e7a")
-const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包","网购","点外卖"]
+const Body := preload("res://脚本/手机机身.gd")
+const Screen := preload("res://脚本/手机屏.gd")
+const Map := preload("res://脚本/手机地图.gd")
+const Book := preload("res://脚本/手机账.gd")
 const Parcels := preload("res://脚本/物流账.gd")
+const Climate := preload("res://脚本/日历天气.gd")
+const Setting := preload("res://脚本/设置.gd")
+const GRID := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","钱包","网购","点外卖","相册","天气","手电筒","设置"]
+const SHORT := {"住房与车辆":"住房","点外卖":"外卖"}
+const PAID := ["求职","出车","住房与车辆","装修","网购","点外卖","过年"]
+const ALWAYS := ["电话","信息","相机","地图","相册","天气","手电筒","设置","钱包","出车"]   # 坐在车里也能点开的
+const HELP := {"110":"报警","119":"火警","120":"急救","122":"交通事故"}
 const LESSONS := ["地理课  ·  揽月河流经枕川","交通课  ·  星华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
+const ZOOMS := [1.0,2.0,4.0]
 var city := CityLife.new()
 var world: Travel
 var hud: CanvasLayer
 var page := ""
+var trail := []            # 从哪几页点进来的，返回时倒着走
 var note := ""
-var buttons: Array[Button] = []
-var origin := Vector2.ZERO
-var actions := []
-var info := ""
+var rows := []             # 眼下这页一行行的内容，手机屏.gd 照着画
+var codes := {}            # 能点的编号 -> 现在行不行
 var person := 0
 var selected := 0
-var avatar: TextureRect
-var seals := Control.new()  # 首页每个应用前面的一方印章，画在按钮上面
-var bold := FontVariation.new()
+var thread := ""           # 正看着谁的短信
+var dialed := ""
+var lit := false           # 手电筒开着
+var zoom := 1.0
+var photos := []           # 相册里的照片，新的在前
+var big: Texture2D
+var shown := 0
+var body: Body
+var screen: Screen
+var face: Control          # 把屏幕贴到机身上的那层
+var _glass: SubViewport
+var _lens: Control
+var _thumbs := {}
+var _loaded := -1
+var _want := false
+var _third := false
+var _finger := -1
+var _look := false
+var _shooting := false
 var d: Dictionary:
 	get: return world.player.life.data
 var a: Dictionary:
 	get: return d.city
+
+func _init() -> void: hide()
 
 func setup(map: Control) -> void:
 	world = map.travel
@@ -37,270 +60,709 @@ func setup(map: Control) -> void:
 	city.setup(map)
 	hud.daily.actions.attach_city(city)
 	hide()
+	mouse_filter = MOUSE_FILTER_IGNORE
+	process_mode = PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	theme = THEME
-	bold.base_font = FONT
-	bold.variation_embolden = 0.9
-	for i in 15:
-		var b := Button.new()
-		b.focus_mode = FOCUS_NONE
-		b.add_theme_font_size_override("font_size",20)
-		b.size = Vector2(305,64)
-		if i in [11,12]: b.add_theme_color_override("font_color",RED)
-		_indent(b,18)
-		add_child(b)
-		buttons.append(b)
-		b.pressed.connect(press.bind(i))
-	avatar = TextureRect.new()
-	avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	avatar.size = Vector2(620,310)
-	add_child(avatar)
-	seals.mouse_filter = MOUSE_FILTER_IGNORE
-	seals.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	seals.draw.connect(_seals)
-	add_child(seals)
-	resized.connect(layout)
-	layout()
-
-func layout() -> void:
-	origin = (size-Vector2(690,756))*.5
-	for i in buttons.size():
-		var k := i if i<10 else i-3
-		if i<10 or i>12:   # 首页十二个应用排六行，挤紧一点
-			buttons[i].size.y = 62 if page=="" else 64
-			buttons[i].position = origin+Vector2(32+(k%2)*321,(184 if page=="" else 192)+floori(k/2.0)*(68 if page=="" else 78))
-		else:   # 底下一排：返回、紧急电话、收起
-			buttons[i].size.x = 198
-			buttons[i].position = origin+Vector2(32+[0,428,214][i-10],656)
-	avatar.position = origin+Vector2(34,218)
-	queue_redraw()
-
-func open() -> void:
-	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	page = "出车" if world.player.riding else ""
-	note = ""
-	show()
+	body = Body.new()
+	world.player.cam.add_child(body)
+	world.player.cam.add_child(body.torch)
+	body.torch.position = Vector3(0.12,-0.1,0)
+	body.torch.spot_range = 24
+	body.torch.spot_angle = 34
+	body.torch.light_energy = 14.0
+	body.torch.spot_attenuation = 0.8
+	body.torch.light_color = Color(1,0.97,0.9)
+	body.torch.hide()
+	_glass = SubViewport.new()
+	_glass.disable_3d = true
+	_glass.transparent_bg = true
+	_glass.gui_disable_input = true
+	_glass.msaa_2d = Viewport.MSAA_4X
+	_glass.size_2d_override = Vector2i(int(Screen.W),int(Screen.H))
+	_glass.size_2d_override_stretch = true
+	_glass.size = _glass.size_2d_override
+	_glass.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_glass)
+	screen = Screen.new()
+	_glass.add_child(screen)
+	screen.map = Map.new()
+	screen.map.borrow(map)
+	screen.add_child(screen.map)
+	screen.map.hide()
+	screen.setup(self)
+	for layer in [screen.map,screen.chrome]: screen.move_child(layer,-1)   # 应用底色在下，地图在中间，按钮和状态栏在上
+	_lens = Control.new()   # 变焦时把取景框里的世界放大
+	face = Control.new()
+	for c in [face,_lens]:
+		c.mouse_filter = MOUSE_FILTER_IGNORE
+		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		hud.add_child(c)
+		hud.move_child(c,0)
+	var glass := ShaderMaterial.new()
+	glass.shader = Shader.new()
+	glass.shader.code = "shader_type canvas_item;uniform sampler2D scene:hint_screen_texture,filter_linear;uniform vec2 mid;uniform float zoom=1.;void fragment(){COLOR=vec4(texture(scene,mid+(SCREEN_UV-mid)/zoom).rgb,1.);}"
+	_lens.material = glass
+	var corner := ShaderMaterial.new()   # 屏幕四角是圆的
+	corner.shader = Shader.new()
+	corner.shader.code = "shader_type canvas_item;void fragment(){vec2 p=abs(UV-.5)*vec2(330.,714.)-vec2(330.,714.)*.5+45.;float d=length(max(p,0.))-45.;COLOR.a*=smoothstep(.7,-.7,d);}"
+	face.material = corner
+	_lens.draw.connect(_draw_lens)
+	face.draw.connect(_draw_face)
+	world.player.life.expired.connect(func(): receive("房东","租期到了，家具先替你存着。想接着住，在「住房」里续租就行。"))
+	world.player.life.restored.connect(func():
+		_paper()
+		refresh())
+	_album()
+	_paper()
 	refresh()
 
+func box() -> Dictionary: return Book.of(d)
+
+# ───────── 掏出、收起 ─────────
+## 有没有自己的手机：人生里满 12 岁才有
+func owned() -> bool:
+	return d.enabled and world.player.baby==null and (not hud.life_story or not hud.life_story.active() or hud.life_story.years()>=12)
+
+func calling() -> bool: return hud.emergency.talk.num!=""
+
+func open() -> void:
+	if visible: return
+	var p := world.player
+	trail.clear()
+	note = ""
+	dialed = ""
+	page = "出车" if p.riding else ""
+	_third = p.third_person
+	p.third_person = false
+	_dress()
+	_album()
+	show()
+	screen.closing = false
+	screen.opening = 1.0
+	screen.banner = {}
+	screen.toast_t = 0
+	screen.lock = 1.0 if page=="" else 0.0
+	refresh()
+	Foley.play(world.player,Foley.CLOTH,-16)
+	_aim()
+	hud._help(9)
+
 func close() -> void:
+	if not visible: return
+	stow()
+	if not get_tree().paused: hud.aim()
+
+## 只把手机放下，鼠标归谁由叫它的管
+func stow() -> void:
+	if not visible: return
 	hide()
-	avatar.texture = null
-	hud._pause(false)
+	page = ""
+	_look = false
+	_finger = -1
+	screen._down = {}
+	world.player.third_person = _third
+	screen.settle()
+	refresh()
+	hud._help(6)
 
-## 搪瓷牌的左边距：首页给印章留位，其余页窄一些。暂时不能点的只褪色，不磕角。
-var _styles := {}
-func _indent(b: Button, left: int) -> void:
-	if not _styles.has(left):
-		var group := {}
-		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
-			var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
-			style.content_margin_left = left
-			if state == "disabled": style.chipped = false
-			group[state] = style
-		_styles[left] = group
-	for state in _styles[left]: b.add_theme_stylebox_override(state,_styles[left][state])
+## 取景时鼠标用来转头，别的时候用来点屏幕
+func _aim() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if page=="相机" and not Setting.free_mouse() else Input.MOUSE_MODE_VISIBLE
 
-func line_at(x: float,y: float,words: String,fs := 19, color := INK, font: Font = FONT) -> void:
-	draw_string(font,origin+Vector2(x,y),words,HORIZONTAL_ALIGNMENT_LEFT,630,fs,color)
+func _dress() -> void:
+	var who = world.player._avatar
+	body.dress(who.look.skin if who.look else who.skin_tone,who.coat)
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO,size),Color(INK,0.55))
-	# 黑色机身，里面一块麻纸屏。
-	var body := StyleBoxFlat.new()
-	body.set_corner_radius_all(46)
-	body.bg_color = Color("1a1a1c")
-	body.set_border_width_all(2)
-	body.border_color = Color("3a3a3e")
-	draw_style_box(body,Rect2(origin-Vector2(16,16),Vector2(722,788)))
-	var screen := StyleBoxFlat.new()
-	screen.set_corner_radius_all(32)
-	screen.bg_color = PAPER
-	draw_style_box(screen,Rect2(origin,Vector2(690,756)))
-	line_at(34,46,"月城  ·  "+world.day_night.clock()+"  ·  生活第 %d 天" % (1+floori(a.hours/24)),17,MUTED)
-	line_at(560,50,"¥ %d" % d.cash,26,INK,bold)
-	draw_line(origin+Vector2(28,66),origin+Vector2(662,66),INK,1.5)
-	line_at(32,108,page if page else "星河生活",32,INK,bold)
-	var shown: PackedStringArray = (hud.touch.words(info) if hud.touch else info).split("\n")
-	for i in shown.size(): line_at(34,142+i*29,shown[i],18)
-	line_at(34,615,note if note else "点返回键收起手机" if hud.touch else "P  收起手机      ·      I  补给与外卖      ·      N  大地图",18,RED if note else MUTED)
+func _process(dt: float) -> void:
+	if not world: return
+	var p := world.player
+	var idle: bool = get_tree().paused or _shooting
+	if visible and not idle and (hud._midway() or world.dream.state!=Dream.AWAKE or not d.enabled or p.baby or p.flying or p.riding and absf(p.riding.speed)>1.0): close()
+	var talk := calling()
+	if not visible and talk!=(page=="通话"):
+		page = "通话" if talk else ""
+		screen.settle()
+	var low: bool = (talk or lit) and not p.third_person and not p.riding and not p.held and not p.locked and p.baby==null
+	var stance := "收"
+	if visible: stance = "拍" if page=="相机" else "中" if hud.touch else "看"
+	elif low: stance = "低"
+	if stance!=body.stance:
+		if body.gone(): _dress()
+		body.stance = stance
+	body.open_back(stance=="拍")
+	body.move(dt)
+	body.visible = not idle and not body.gone()
+	face.visible = body.visible
+	_lens.visible = body.visible and page=="相机" and zoom>1
+	body.torch.visible = lit and not p.locked and p.baby==null
+	var view := get_viewport_rect().size
+	var walk := clampf(Vector2(p.velocity.x,p.velocity.z).length()/p.walk_speed,0,1.5) if not p.riding else 0.0
+	body.sway = Vector2(sin(p._bob)*0.006,absf(cos(p._bob))*0.007)*walk if stance!="拍" else Vector2.ZERO
+	body.place(p.cam.fov,view)
+	var dark: float = 1.0-clampf(world.day_night.sun_height/12.0+0.4,0,1)
+	body.glow.light_energy = 0.012*dark if stance!="拍" else 0.0
+	if not body.visible:
+		_glass.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	var k := clampf(body.now[0]*get_window().size.y*Body.SHOW.y/Body.H/Screen.H,1.0,3.0)
+	var px := Vector2i(roundi(Screen.W*k),roundi(Screen.H*k))
+	if absi(_glass.size.y-px.y)>40: _glass.size = px
+	_glass.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	if _want:
+		_want = false
+		for s in [screen.app,screen.list]: s.queue_redraw()
+	screen.tick(dt)
+	face.queue_redraw()
+	if _lens.visible: _lens.queue_redraw()
 
-func _seals() -> void:
-	if page != "": return
-	for i in APPS.size():
-		var b := buttons[_slot(i)]
-		if not b.visible: continue
-		var box := Rect2(b.position+Vector2(14,(b.size.y-4-44)/2),Vector2(44,44))
-		var fade := 1.0 if not b.disabled else 0.45
-		var white := (i + floori(i / 2.0)) % 2 == 0  # 白文红底白字、朱文红框红字，棋盘式交错像一页印谱
-		if white: seals.draw_rect(box,Color(RED,fade))
+func _at(uv: Vector2) -> Vector2: return body.to_view(uv,world.player.cam.fov,get_viewport_rect().size)
+
+func _draw_face() -> void:
+	var tex := _glass.get_texture()
+	var white := PackedColorArray([Color.WHITE])
+	for i in 4: for j in 8:   # 分成小格贴，斜着拿也不走形
+		var uv := PackedVector2Array([Vector2(i,j),Vector2(i+1,j),Vector2(i+1,j+1),Vector2(i,j+1)])
+		var at := PackedVector2Array()
+		for q in 4:
+			uv[q] /= Vector2(4,8)
+			at.append(_at(uv[q]))
+		face.draw_polygon(at,white,uv,tex)
+
+func _frame() -> PackedVector2Array:
+	var v := Screen.VIEW
+	var out := PackedVector2Array()
+	for q in [v.position,Vector2(v.end.x,v.position.y),v.end,Vector2(v.position.x,v.end.y)]: out.append(_at(q/Vector2(Screen.W,Screen.H)))
+	return out
+
+func _draw_lens() -> void:
+	var at := _frame()
+	_lens.material.set_shader_parameter("mid",(at[0]+at[2])/2/get_viewport_rect().size)
+	_lens.material.set_shader_parameter("zoom",zoom)
+	_lens.draw_colored_polygon(at,Color.WHITE)
+
+# ───────── 手指、按键 ─────────
+func _uv(at: Vector2) -> Vector2: return body.to_screen(at,world.player.cam.fov,get_viewport_rect().size)
+
+func _input(e: InputEvent) -> void:
+	if not visible or not world or get_tree().paused: return
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		var uv := _uv(e.position)
+		if e is InputEventScreenTouch and e.pressed:
+			if _finger>=0 or not Rect2(0,0,1,1).has_point(uv): return
+			_finger = e.index
+			screen.pointer(uv*screen.size,"down")
+		elif e.index!=_finger: return
+		elif e is InputEventScreenDrag: screen.pointer(uv*screen.size,"move")
 		else:
-			seals.draw_rect(box,PAPER)
-			seals.draw_rect(box.grow(-1.5),Color(RED,fade),false,3)
-		var name: String = APPS[i].trim_prefix("点")
-		for j in 2:
-			seals.draw_string(bold,box.position+Vector2(0,20+j*19),name[j],HORIZONTAL_ALIGNMENT_CENTER,44,17,Color(PAPER if white else RED,fade))
+			_finger = -1
+			screen.pointer(uv*screen.size,"up")
+		get_viewport().set_input_as_handled()
+		return
+	if not e is InputEventMouse or e.device==InputEvent.DEVICE_ID_EMULATION: return
+	if page=="相机" and not hud.touch:
+		if e is InputEventMouseButton:
+			get_viewport().set_input_as_handled()
+			if e.pressed:
+				match e.button_index:
+					MOUSE_BUTTON_LEFT: tap("快门")
+					MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN: _zoom(1 if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+					MOUSE_BUTTON_RIGHT: back()
+		return
+	get_viewport().set_input_as_handled()
+	var uv := _uv(e.position)
+	if e is InputEventMouseMotion:
+		if _look: world.player._mouse_look(e.relative)
+		else: screen.pointer(uv*screen.size,"move")
+	elif e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if e.pressed: screen.wheel(-1.0 if e.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0,uv*screen.size)
+	elif not e.pressed:
+		_look = false
+		screen.pointer(uv*screen.size,"up")
+	elif e.button_index==MOUSE_BUTTON_LEFT and Rect2(0,0,1,1).has_point(uv): screen.pointer(uv*screen.size,"down")
+	else: _look = true   # 按着空处拖，转头看看路
 
-## 第几个应用、第几行用哪个按钮：10 到 12 是底下那排
-static func _slot(i: int) -> int: return i if i<10 else i+3
+## 界面.gd 先问这里。返回真就是收下了；走路、跳、互动照旧
+func key(code: int) -> bool:
+	match code:
+		KEY_Y: close()
+		KEY_ESCAPE,KEY_BACKSPACE:
+			if page=="电话" and dialed and code==KEY_BACKSPACE: tap("键删")
+			elif page=="": close()
+			else: back()
+		KEY_ENTER,KEY_KP_ENTER:
+			if page=="电话" and dialed: tap("拨出")
+		KEY_F5,KEY_F9:
+			close()
+			return false
+		KEY_E,KEY_SPACE,KEY_SHIFT,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_C,KEY_M,KEY_H,KEY_F3,KEY_F11: return false
+		_:
+			if page=="电话" and code>=KEY_0 and code<=KEY_9: tap("键"+str(code-KEY_0))
+	return true
 
-func add(label: String, code: String, ok := true) -> void:
-	var b := buttons[_slot(actions.size())]
-	b.text = label
-	b.visible = true
-	b.disabled = not ok
-	actions.append(code)
+func help() -> Dictionary:
+	if page=="相机": return {"鼠标":"取景","左键":"拍照","滚轮":"变焦","WASD":"走动","Esc":"返回","Y":"收起手机"}
+	return {"鼠标":"点手机屏幕","空处拖动":"转头","滚轮":"翻页","WASD":"走动","Esc":"返回","Y":"收起手机"}
 
-func nav(title: String) -> void:
-	add("导航  ·  "+title,"去"+title)
+# ───────── 换页 ─────────
+func go(title: String) -> void:
+	if title=="手电筒":
+		lit = not lit
+		screen.fresh()
+		return
+	if title==page: return
+	screen.lock = 0.0
+	var from := page
+	trail.append(page)
+	page = title
+	if title=="电话": dialed = ""
+	if title=="相册": _album()
+	if title=="地图": screen.map.follow = true
+	refresh()
+	screen.enter(from=="",title)
+	if title in ["聊天","短信"]: screen.bottom()
+	if "相机" in [from,title]:
+		_aim()
+		hud._help(9)
+
+func back() -> void:
+	if page=="": return
+	var from := page
+	page = trail.pop_back() if trail else ""
+	if page=="":
+		screen.leave()
+		trail.clear()
+	else: screen.enter(false,page)
+	refresh()
+	if "相机" in [from,page]:
+		zoom = 1.0
+		_aim()
+		hud._help(9)
+
+func main_page() -> void:
+	trail.clear()
+	back()
+
+func can_open(title: String) -> bool:
+	if not world: return true
+	return (world.player.riding==null or title in ALWAYS) and hud.life_story.allows(title)
+
+func can(code: String) -> bool:
+	if code.begins_with("页"): return can_open(code.substr(1))
+	return codes.get(code,true)
+
+## 点了一下。编号头一个字是哪类事，后面是对谁
+func tap(code: String) -> void:
+	if not visible: return
+	if not can(code): return refuse(code)
+	note = ""
+	var rest := code.substr(1)
+	match code:
+		"没事": return
+		"主屏": return main_page()
+		"返回": return back()
+		"快门":
+			photo()
+			return
+		"大","小": return screen.map.grow(1.5 if code=="大" else 1/1.5,screen.map.size/2)
+		"定":
+			screen.map.follow = true
+			return
+		"全程": return screen.map.overview()
+		"停导": city.atlas.clear()
+		"不选": screen.map.pick = Vector2.INF
+		"导这":
+			_navigate(screen.map.pick,screen.map.picked)
+			screen.map.pick = Vector2.INF
+		"键删": dialed = dialed.left(-1)
+		"拨出":
+			if HELP.has(dialed): return execute("拨"+dialed)
+			note = "您拨打的号码是空号，请核对后再拨"
+			dialed = ""
+		"上一张","下一张": _show(shown+(1 if code=="下一张" else -1))
+		"做壁纸":
+			if DirAccess.copy_absolute(photos[shown],"user://壁纸.jpg")==OK:
+				box().wall = -1
+				_paper()
+				note = "已经换成壁纸"
+		"勿扰": box().quiet = not box().quiet
+		_:
+			match code.left(1):
+				"页": return go(rest)
+				"去": return route(rest)
+				"键":
+					if dialed.length()<11: dialed += rest
+				"倍": zoom = float(rest)
+				"壁": box().wall = int(rest)
+				"图":
+					_show(int(rest))
+					return go("照片")
+				"信": return _read(rest)
+				_: execute(code)
+	if visible: refresh()
+
+## 点了眼下不能用的，说一声为什么
+func refuse(code: String) -> void:
+	var rest := code.substr(1)
+	if code.begins_with("页"):
+		if world.player.riding: note = "先下车再用"
+		elif rest=="学业": note = "上学的事在「人生」里安排"
+		else: note = "满 %d 岁才能用"%(16 if rest=="求职" else 18)
+	elif code.begins_with("友"): note = "先到%s附近跟人打个招呼"%CityLife.MEET[int(rest)]
+	elif code.begins_with("约"): note = "再熟一点才好开口" if a.guest<0 else "先赴完眼前这个约"
+	elif code in ["上班","停靠","赴约","入学","上课","毕业","营","收","拜年"] or code.begins_with("考"): note = "离得还远，先走过去"
+	elif code in ["页装修","回家"]: note = "先租房或者买房"
+	elif code=="拨出": note = "先输入号码"
+	else: note = "现在还不行"
+	_say()
+
+func _say() -> void:
+	if note=="": return
+	screen.toast = note
+	screen.toast_t = 2.8
+	note = ""
+
+# ───────── 短信 ─────────
+func minutes() -> int: return world.day_night.date*1440+int(world.day_night.hour*60)
+
+## 收到一条短信。手机在兜里就震一下，举着就从顶上弹出来
+func receive(who: String, text: String) -> void:
+	if not world or not owned(): return
+	Book.post(d,who,text,minutes(),false,visible and page=="短信" and thread==who)
+	if not box().quiet:
+		Foley.play(world.player,Foley.CLICK,-14)
+		if visible: screen.banner = {who=who,text=text,t=0.0}
+	refresh()
+	if page=="短信" and thread==who: screen.bottom()
+
+func _read(who: String) -> void:
+	for q in box().msgs: if q.who==who: q.read = true
+	screen.banner = {}
+	thread = who
+	var i := CityLife.PEOPLE.find(who)
+	if i>=0: person = i
+	var to := "聊天" if i>=0 and a.contacts[i] else "短信"
+	if page==to:
+		refresh()
+		screen.bottom()
+	else: go(to)
+
+func news(n: int) -> Array:
+	var out: Array = d.get("phone",{}).get("msgs",[]).filter(func(q): return not q.read)
+	out.reverse()
+	return out.slice(0,n)
+
+## 跟朋友说一句，那头过一会儿回
+func _chat(mine: String, reply: String) -> void:
+	var who: String = CityLife.PEOPLE[person]
+	Book.post(d,who,mine,minutes(),true)
+	Book.post(d,who,reply,minutes(),false,true)
+	screen.typing = 1.3
+
+func arrived() -> void: refresh()
+
+static func _when(at: int) -> String:
+	var t := Time.get_date_dict_from_unix_time(floori(at/1440.0)*86400)
+	return "%d月%d日 %d:%02d"%[t.month,t.day,at%1440/60,at%60]
+
+# ───────── 状态栏、桌面上的字 ─────────
+func clock() -> String:
+	var m := int(world.day_night.hour*60)
+	return "%02d:%02d"%[m/60,m%60]
+
+func date_words() -> String:
+	var t := Time.get_date_dict_from_unix_time(world.day_night.date*86400)
+	return "%d月%d日 周%s"%[t.month,t.day,"日一二三四五六"[t.weekday]]
+
+func sky_words() -> String: return world.day_night.weather.get_slice("·",1).strip_edges()
+static func _sky(mode: int, dark: bool) -> String: return "月" if dark and mode in [0,2,5,7] else ["晴","沙","晴","雨","云","晴","雪","晴"][mode]
+func sky_icon() -> String: return _sky(world.day_night.weather_mode,world.day_night.sun_height<-3)
+func where_words() -> String: return "枕川" if world.in_city else "星兜沟"
+
+func signal_bars() -> int:
+	if world.in_city: return 1 if hud.transport.below else 4
+	return 2 if world.player.global_position.length()<900 else 1
+
+## 早上七点满电，用到夜里
+func charge() -> float:
+	var h: float = world.day_night.hour
+	return lerpf(0.55,1.0,h/7) if h<7 else lerpf(1.0,0.38,(h-7)/17)
+
+## 桌面上那张卡片：眼下最要紧的一件事 [标题, 小字, 点了去哪, 图标]
+func tip() -> Array:
+	var codes_: String = hud.freight.codes()
+	if a.route: return [a.route+"出车中","下一站 "+target(),"页出车","出车"]
+	if a.guest>=0: return ["和%s有约"%CityLife.PEOPLE[a.guest],"在%s等你"%a.date,"页朋友","朋友"]
+	if hud.freight.meal: return [hud.freight.meal.title,_rider(),"页点外卖","点外卖"]
+	if codes_: return ["有快递可取","枕星驿站  "+codes_,"页网购","网购"]
+	if a.wages>0: return ["工资还没领","¥%d 等你领取"%a.wages,"页求职","求职"]
+	if can_open("求职") and a.work=="": return ["找份工作","从广场店员开始，每班三小时","页求职","求职"]
+	return [sky_words(),"看看这几天的天气","页天气","天气"]
+
+func _rider() -> String: return "骑手已经到了" if hud.freight.meal.stage!="路上" else "骑手离你 %d 米"%hud.freight.scooter.left()
+
+func title() -> String:
+	match page:
+		"聊天": return CityLife.PEOPLE[person]
+		"短信": return thread
+		"照片": return "%d / %d"%[shown+1,photos.size()]
+	return SHORT.get(page,page)
+
+func foot() -> float: return 0.0
+func live() -> bool: return page in ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","网购","点外卖","天气","地图"]
+
+# ───────── 每个应用里有什么 ─────────
+func say_row(words: String, tone := "454a54") -> void: rows.append({k="字",text=hud.touch.words(words) if hud.touch else words,tone=tone})
+func head(words: String) -> void: rows.append({k="头",text=words})
+func add(label: String, code: String, ok := true, more := {}) -> void:
+	rows.append({k="行",text=label,code=code,ok=ok}.merged(more))
+	if code: codes[code] = ok
+func button(label: String, code: String, ok := true, tone := Screen.BLUE) -> void:
+	rows.append({k="钮",text=label,code=code,ok=ok,tone=tone})
+	codes[code] = ok
+func goods(label: String, sub: String, price: int, code: String, ok: bool, icon: String, do := "购买") -> void:
+	rows.append({k="货",text=label,sub=hud.touch.words(sub) if hud.touch else sub,price=price,code=code,ok=ok,icon=icon,do=do})
+	codes[code] = ok
+func nav(place: String) -> void:
+	add(place,"去"+place,true,{icon="定位",right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(place)))})
 
 func refresh() -> void:
-	actions.clear()
-	for b in buttons: b.hide()
-	avatar.visible = page == "相册"
-	var foot := world.player.riding == null
-	var housed := city.housed()
-	var indoors := world.in_city and world.house.at_home(world.player.global_position)
+	if not world or not screen: return
+	rows = []
+	codes = {}
 	match page:
-		"":
-			info = "枕川   ·   在「%s」里回家、上学" % ("人生" if hud.life_story.active() else "更多") if hud.touch else "枕川   ·   G 往返星兜沟    /    J 回家    /    U 上学"
-			if a.guest >= 0: info += "\n与%s相约在%s" % [CityLife.PEOPLE[a.guest],a.date]
-			elif a.route: info += "\n%s出车中    下一站  %s" % [a.route,target()]
-			else: info += "\n从广场店员开始，或到星华广场认识小满。"
-			for app in APPS: add(app,"页"+app,(foot or app in ["出车","地图","钱包"]) and hud.life_story.allows(app))
-		"求职":
-			info = "当前  ·  %s      完成 %d 班      待领 ¥%d\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得补给。" % [a.work if a.work else "待业",a.shifts,a.wages]
-			for job in Profile.JOBS:
-				add("应聘"+job+"  ¥"+str(pay(job)),"聘"+job,a.work != job)
-				nav(Profile.JOBS[job])
-			if a.work:
-				add("到岗  ·  "+Profile.JOBS[a.work],"上班",city.near(Profile.JOBS[a.work]))
-			add("领取工资","工资",a.wages>0)
-			nav("枕川物流园")
-			info += "  物流园能分拣、开车送货，当场结钱。"
-			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
-		"出车":
-			info = "车队停在星华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 望山路     公交  医院 → 广场 → 万民会堂"
-			if a.route:
-				info = "%s  ·  第 %d 站     %s    /    已完成 %d 趟\n请驾驶指定车辆，在站点 65 米内停稳。" % [a.route,a.stage+1,target(),a.fares]
-				nav(a.route)
-				nav(target())
-				add("停靠  ·  "+target(),"停靠",world.player.riding == city.cars[a.route] and city.near(target(),65))
-				add("取消本趟","取消")
-			else:
-				for kind in Profile.RIDES:
-					add(kind+"出车  +¥"+str(fare(kind)),"接"+kind,d.job=="")
-					nav(kind)
-				if d.job: info = "送完或放弃手里的外卖后可出车。"
-		"住房与车辆":
-			info = "城市的家  ·  13 层    /    "+("已购" if a.owned else "剩余 %.1f 小时"%a.lease if housed else "借住中")
-			info += "\n签约后可装修、直达家门。租期结束家具自动寄存。"
-			add("续租 72 小时  ¥90" if housed else "租房 72 小时  ¥90","租",not a.owned)
-			add("买下公寓  ¥1800","买",not a.owned)
-			add("私家跑车  ¥680","车",not a.car)
-			if a.car: nav("私家车")
-			nav("城市的家")
-			add("直达 13 层","回家",housed)
-			add("布置房间","页装修",housed)
-		"装修":
-			info = "在 13 层室内购买，家具摆在脚下。走到新位置可移动选中家具。"
-			if not housed or not indoors:
-				add("前往住房与车辆","页住房与车辆")
-			else:
-				for thing in Profile.GOODS: add(thing+"  ¥"+str(Profile.GOODS[thing]),"购"+thing,a.items.size()<40)
-				if a.items:
-					selected = clampi(selected,0,a.items.size()-1)
-					info += "\n已选 %d / %d   %s   ·   %s" % [selected+1,a.items.size(),a.items[selected][0],["赤陶","青绿","麦黄","雾蓝"][a.items[selected][3]]]
-					add("选下一件","下件")
-					add("移到脚下","移")
-					add("转 90°","转")
-					add("换色","色")
-					add("回售  ·  半价","卖")
+		"求职": _jobs()
+		"出车": _drive()
+		"住房与车辆": _house()
+		"装修": _decor()
 		"朋友":
-			info = "到附近打招呼，加好友后可发消息。好感 3 可约饭，5 可出游。"
+			say_row("走到附近打个招呼，加上好友就能发消息。好感 3 可以约饭，5 可以出游。")
 			for i in 3:
-				add("%s    ·    %s" % [CityLife.PEOPLE[i],"好感 "+str(a.contacts[i]) if a.contacts[i] else "认识一下"],"友"+str(i),a.contacts[i]>0 or city.near(CityLife.MEET[i]))
-				nav(CityLife.MEET[i])
+				var who: String = CityLife.PEOPLE[i]
+				add(who,"友"+str(i),a.contacts[i]>0 or city.near(CityLife.MEET[i]),{face=who,sub=(a.chat[i] if a.chat[i] else "常在"+CityLife.MEET[i]),right="好感 %d"%a.contacts[i] if a.contacts[i] else "认识一下"})
 			if a.guest>=0:
-				info += "\n"+CityLife.PEOPLE[a.guest]+" 等你去"+a.date
+				head("%s等你去%s"%[CityLife.PEOPLE[a.guest],a.date])
 				nav(a.date)
-				add("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.near(a.date))
-				add("取消邀约","爽约")
+				button("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.near(a.date))
+				button("取消邀约","爽约",true,Screen.RED)
+			head("去哪儿找他们")
+			for i in 3: nav(CityLife.MEET[i])
 		"聊天":
-			info = CityLife.PEOPLE[person]+"     好感 %d\n"%a.contacts[person]+a.chat[person]
+			var who: String = CityLife.PEOPLE[person]
+			if not box().msgs.any(func(q): return q.who==who) and a.chat[person]: Book.post(d,who,a.chat[person],minutes(),false,true)
+			_talk_rows(who)
+			head("说点什么     好感 %d"%a.contacts[person])
 			add("最近在忙什么？","聊近况")
 			add("周末去哪儿？","聊周末")
 			add("约饭  ·  望山路","约望山路",a.contacts[person]>=3 and a.guest<0)
 			add("出游  ·  河畔营地","约河畔营地",a.contacts[person]>=5 and a.guest<0)
-			add("查看约定","页朋友")
-		"学业":
-			info = "星河大学南校区   /   城市研修班      到北门附近办理入学与上课。"
-			nav("星河大学北门")
-			var school := city.near("星河大学北门",85)
-			if a.course<0: add("报名入学","入学",school)
-			elif a.exam==2: info += "\n已毕业  ·  城市研修证书    工资每班 +¥60"
-			elif a.course<3:
-				info += "\n已修 %d / 3     每节课 1 小时"%a.course
-				add("上课  ·  "+LESSONS[a.course].split("  ")[0],"上课",school)
-			elif a.exam==0:
-				info += "\n期末考试  ·  哪一站能换乘地铁 1、2 号线？"
-				for ans in ["望山路","星华广场","万民会堂"]: add(ans,"考"+ans,school)
-			else: add("领取毕业证","毕业",school)
+			if a.guest>=0: add("查看约定","页朋友")
+		"信息":
+			var seen := []
+			var msgs: Array = box().msgs.duplicate()
+			msgs.reverse()
+			for q in msgs:
+				if q.who in seen: continue
+				seen.append(q.who)
+				add(q.who,"信"+q.who,true,{face=q.who,sub=("我：" if q.me else "")+q.text,right=_when(q.at).get_slice(" ",1),dot=Book.unread(d,q.who)})
+			if not seen: say_row("还没有短信。快递到站、骑手到楼下、朋友回话，都会发到这里。")
+		"短信": _talk_rows(thread)
+		"学业": _school()
 		"休闲":
 			city.update_market()
-			info = "河畔营地的钓位按 E 抛竿，鱼漂下沉再按 E 提竿。\n望山路夜市 18:00 至次日 04:00，对准摊位吃烤串、卖鱼。  鱼篓  %d 尾"%a.fish
+			say_row("河畔营地的钓位按 E 抛竿，鱼漂下沉再按 E 提竿。\n望山路夜市 18:00 到次日 04:00，对准摊位吃烤串、卖鱼。")
+			add("鱼篓","",true,{plain=true,right="%d 尾"%a.fish})
 			nav("河畔营地")
 			nav("望山路")
-			add("露营休息 4 小时","营",city.near("河畔营地"))
-			add("收帐篷","收",a.camp and city.near("河畔营地"))
-		"网购":
-			var book := Parcels.of(d)
-			info = "随下一趟货车从物流园送到枕星驿站，凭取件码自己去架上拿。"
-			var codes: String = hud.freight.codes()
-			var road: int = book.parcels.filter(func(q): return q.state=="路上").size()
-			info += "\n"+("取件码  "+codes if codes else "没有待取的快递")+("      路上 %d 件"%road if road else "")
-			for item in Parcels.GOODS: add("%s  ¥%d"%[item,Parcels.GOODS[item][0]],"订"+item,world.in_city and book.parcels.size()<Parcels.MOST)
-			nav("枕星驿站")
-			nav("枕川物流园")
+			button("露营休息 4 小时","营",city.near("河畔营地"),Screen.GREEN)
+			if a.camp: button("收帐篷","收",city.near("河畔营地"))
+		"网购": _shop()
 		"点外卖":
-			info = "骑手从店里骑过来，停在路边走到你跟前，对准他按 E 接过来。配送费 ¥%d。"%Parcels.FEE
-			if hud.freight.meal: info += "\n%s  ·  骑手%s"%[hud.freight.meal.title,"已经到了" if hud.freight.meal.stage!="路上" else "离你 %d 米"%hud.freight.scooter.left()]
-			for food in Parcels.MEALS: add("%s  ¥%d"%[food,Parcels.MEALS[food][2]+Parcels.FEE],"点"+food,world.in_city and foot and hud.freight.meal.is_empty())
+			if hud.freight.meal: say_row("%s\n%s"%[hud.freight.meal.title,_rider()],"c06a00")
+			else: say_row("骑手从店里骑过来，停在路边走到你跟前，对准他按 E 接过来。价钱含配送费 ¥%d。"%Parcels.FEE)
+			for food in Parcels.MEALS:
+				goods(food,{"x01":"便利店","x02":"超市","x03":"饭店"}.get(Parcels.MEALS[food][1],"附近")+"  ·  饱腹一份",Parcels.MEALS[food][2]+Parcels.FEE,"点"+food,world.in_city and world.player.riding==null and hud.freight.meal.is_empty(),"点外卖","下单")
+			if not world.in_city: say_row("只送城里。","b8322a")
 		"过年":
-			info = "每 7 个生活日可过一次年。城里备年货，回星兜沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
-			add("置办年货  ¥50","年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168))
-			add("回星兜沟","返乡",world.in_city and a.festival==1)
+			say_row("每 7 个生活日可以过一次年。城里备好年货，回星兜沟东院吃团圆饭。\n"+["还没备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival])
+			goods("年货一份","糖、瓜子、对联、灯笼",50,"年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168),"过年","置办")
+			button("回星兜沟","返乡",world.in_city and a.festival==1)
 			nav("东院大门")
-			add("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24))
-		"地图":
-			info = "常用目的地    /    拍照保存在本机游戏数据目录"
-			for dest in ["星华广场","望山路","星河大学北门","河畔营地","城市的家","东院大门"]: nav(dest)
-			add("拍照","拍")
-			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
-		"紧急电话":
-			info = "出了急事打这里，接通以后照实回答，按数字键。\n撞车、车坏在路上、红绿灯坏了打 122。没有急事别乱打。"
-			for q in [["110","报警"],["119","火警"],["120","急救"],["122","交通事故"]]: add("%s  ·  %s"%q,"拨"+q[0])
-		"相册": info = "最近一次拍摄"
+			button("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24),Screen.RED)
+		"电话":
+			rows.append({k="键"})
+			codes["拨出"] = dialed!=""
+			head("紧急电话　没有急事别乱打")
+			for num in HELP: add("%s  ·  %s"%[num,HELP[num]],"拨"+num,true,{icon="电话"})
+		"相册":
+			if photos: rows.append({k="图",list=photos})
+			else: say_row("还没有照片。点桌面底下的「相机」去拍一张。")
+			button("打开相机","页相机")
+		"照片":
+			rows.append({k="照"})
+			button("设为壁纸","做壁纸")
+			if shown>0: add("上一张","上一张")
+			if shown<photos.size()-1: add("下一张","下一张")
+		"天气": _weather()
+		"设置":
+			head("壁纸")
+			rows.append({k="纸"})
+			add("从相册里选","页相册",true,{icon="相册"})
+			head("提醒")
+			add("勿扰","勿扰",true,{on=box().quiet,sub="来短信不响、不弹"})
+			head("关于手机")
+			add("机主","",true,{plain=true,right=hud.life_story.s.get("name","我") if hud.life_story.active() else "旅人"})
+			add("用了几天","",true,{plain=true,right="第 %d 天"%(1+floori(a.hours/24))})
+			add("照片","",true,{plain=true,right="%d 张"%photos.size()})
 		"钱包":
-			info = "手机支付  ·  最近五笔手机交易"
-			for row in a.ledger: add(row,"",false)
-			add("扫码买便当  ¥12","便当",d.food<9 and world.player.riding==null)
-			add("扫码买水  ¥3","水",d.water<9 and world.player.riding==null)
-	buttons[10].show()
-	buttons[10].text = "返回首页" if page else "拍照"
-	buttons[11].show()
-	buttons[11].text = "收起手机"
-	buttons[12].visible = page != "紧急电话"
-	buttons[12].text = "紧急电话"
-	var home := page == ""
-	layout()
-	for i in range(15):
-		if i in [10,11,12]: continue
-		buttons[i].alignment = HORIZONTAL_ALIGNMENT_LEFT if home else HORIZONTAL_ALIGNMENT_CENTER
-		_indent(buttons[i],74 if home else 18)
-	queue_redraw()
-	seals.queue_redraw()
+			rows.append({k="卡"})
+			var foot := world.player.riding==null
+			goods("便当","随身背着，按 1 就能吃  ·  有 %d 份"%d.food,12,"便当",d.food<9 and foot,"点外卖","扫码")
+			goods("瓶装水","按 2 就能喝  ·  有 %d 瓶"%d.water,3,"水",d.water<9 and foot,"水","扫码")
+			head("最近五笔")
+			for row: String in a.ledger:
+				var cut := row.rfind("    ")
+				add(row.left(cut),"",true,{plain=true,right=row.substr(cut).strip_edges(),shade=Screen.GREEN if row.contains("+¥") else Screen.INK})
+			if not a.ledger: say_row("还没有交易")
+	if note: _say()
+	screen.fresh()
+
+func _talk_rows(who: String) -> void:
+	var last := -9999
+	for q in box().msgs:
+		if q.who!=who: continue
+		if q.at-last>60: rows.append({k="时",text=_when(q.at)})
+		last = q.at
+		rows.append({k="泡",who=who,text=q.text,me=q.me})
+	if rows: rows[-1].newest = true
+
+func _jobs() -> void:
+	say_row("当前  %s　　完成 %d 班\n每班 3 小时，毕业后每班多领 ¥60。到岗前记得吃饱喝足。"%[a.work if a.work else "待业",a.shifts])
+	if a.work:
+		button("到岗  ·  "+Profile.JOBS[a.work],"上班",city.near(Profile.JOBS[a.work]),Screen.GREEN)
+		nav(Profile.JOBS[a.work])
+	button("领取工资  ¥%d"%a.wages,"工资",a.wages>0)
+	head("招聘")
+	for job in Profile.JOBS: add(job,"聘"+job,a.work!=job,{icon="求职",sub=Profile.JOBS[job],right="在职" if a.work==job else "¥%d / 班"%pay(job)})
+	head("零工，当场结钱")
+	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
+	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
+
+func _drive() -> void:
+	if a.route:
+		say_row("%s  ·  第 %d 站  %s\n开着指定的车，在站点 65 米内停稳。已完成 %d 趟。"%[a.route,a.stage+1,target(),a.fares])
+		button("停靠  ·  "+target(),"停靠",world.player.riding==city.cars[a.route] and city.near(target(),65),Screen.GREEN)
+		head("导航")
+		nav(target())
+		nav(a.route)
+		button("取消本趟","取消",true,Screen.RED)
+		return
+	say_row("车停在星华广场，靠近按 E 上车。停稳了再掏出手机办上下客。")
+	for kind in Profile.RIDES: add(kind+"出车","接"+kind,d.job=="",{icon="出车",sub=" → ".join(Profile.RIDES[kind]),right="+¥%d"%fare(kind)})
+	head("找车")
+	for kind in Profile.RIDES: nav(kind)
+	if d.job: say_row("送完或放弃手里的外卖后可以出车。","b8322a")
+
+func _house() -> void:
+	var housed := city.housed()
+	say_row("城市的家  ·  13 层\n"+("已经买下，长住" if a.owned else "租期还剩 %.1f 小时"%a.lease if housed else "眼下借住着。签约后可以装修、直达家门。"))
+	goods("续租 72 小时" if housed else "租房 72 小时","到期后家具自动寄存",90,"租",not a.owned,"住房与车辆","签约")
+	goods("买下公寓","一次付清，长住",1800,"买",not a.owned,"住房与车辆","买下")
+	goods("私家跑车","停在星华广场",680,"车",not a.car,"私家车","买下")
+	head("我的")
+	if a.car: nav("私家车")
+	nav("城市的家")
+	add("直达 13 层","回家",housed,{icon="住房与车辆"})
+	add("布置房间","页装修",housed,{icon="装修"})
+	codes["页装修"] = housed
+
+func _decor() -> void:
+	var indoors: bool = world.in_city and world.house.at_home(world.player.global_position)
+	if not city.housed() or not indoors:
+		say_row("到 13 层家里再买，家具送到就摆在脚下。")
+		add("去看房","页住房与车辆",true,{icon="住房与车辆"})
+		return
+	if a.items:
+		selected = clampi(selected,0,a.items.size()-1)
+		var item: Array = a.items[selected]
+		head("选中  %d / %d   %s  ·  %s"%[selected+1,a.items.size(),item[0],["赤陶","青绿","麦黄","雾蓝"][item[3]]])
+		add("选下一件","下件")
+		add("移到脚下","移")
+		add("转 90°","转")
+		add("换个颜色","色")
+		add("回售","卖",true,{right="+¥%d"%floori(Profile.GOODS[item[0]]*.5)})
+	head("家具，买了就摆在脚下")
+	for thing in Profile.GOODS: goods(thing,"当场送到",Profile.GOODS[thing],"购"+thing,a.items.size()<40,"家具")
+
+func _school() -> void:
+	say_row("星河大学南校区  ·  城市研修班\n在北门附近办理入学、上课、考试。")
+	nav("星河大学北门")
+	var here := city.near("星河大学北门",85)
+	if a.course<0: button("报名入学","入学",here)
+	elif a.exam==2: say_row("已毕业  ·  城市研修证书\n工资每班 +¥60","1f8a45")
+	elif a.course<3:
+		add("已修课程","",true,{plain=true,right="%d / 3"%a.course})
+		button("上课  ·  "+LESSONS[a.course].split("  ")[0],"上课",here)
+	elif a.exam==0:
+		head("期末考试  ·  哪一站能换乘地铁 1、2 号线？")
+		for ans in ["望山路","星华广场","万民会堂"]: add(ans,"考"+ans,here)
+	else: button("领取毕业证","毕业",here,Screen.GREEN)
+
+func _shop() -> void:
+	var stock := Parcels.of(d)
+	say_row("随下一趟货车从物流园送到枕星驿站，凭取件码自己去架上拿。")
+	if stock.parcels:
+		head("我的快递")
+		for q in stock.parcels: add(q.item,"",true,{plain=true,icon="快递",sub={"路上":"在路上","到站":"已到枕星驿站","取走":"已取出，还没拆"}[q.state],right=q.code if q.state=="到站" else "",shade=Screen.RED})
+		nav("枕星驿站")
+	head("今日好货")
+	for item in Parcels.GOODS: goods(item,Parcels.GOODS[item][2],Parcels.GOODS[item][0],"订"+item,world.in_city and stock.parcels.size()<Parcels.MOST,"网购")
+	if not world.in_city: say_row("进了城才能下单。","b8322a")
+
+func _weather() -> void:
+	rows.append({k="天"})
+	var day := world.day_night
+	const NAMES := ["有风","沙尘","晴","雷雨","雨后","落叶","降雪","晴雪"]
+	var soon := []
+	for i in 6:
+		var at := day.hour+i*2
+		var h := fposmod(at,24)
+		var mode := Climate.forecast(day.date+floori(at/24),h,day.preview)
+		soon.append(["现在" if i==0 else "%d 时"%int(h),_sky(mode,h<6 or h>=20),NAMES[mode]])
+	rows.append({k="钟点",list=soon})
+	head("往后几天")
+	for i in range(1,6):
+		var t := Time.get_date_dict_from_unix_time((day.date+i)*86400)
+		var modes := []
+		for h in range(7,21): 
+			var mode := Climate.forecast(day.date+i,h)
+			if not mode in modes: modes.append(mode)
+		add("周%s  %d月%d日"%["日一二三四五六"[t.weekday],t.month,t.day],"",true,{plain=true,right=" 转 ".join(modes.slice(0,2).map(func(m): return NAMES[m]))})
+
+## 地图底下那张卡片：[标题, 小字, 按钮]
+func map_card() -> Array:
+	var atlas := city.atlas
+	var map = screen.map
+	if map.pick.is_finite(): return [map.picked,"离你 "+atlas.distance_text(map.here.distance_to(map.pick)),[["取消","不选",Color("8a919e")],["导航","导这",Screen.BLUE]]]
+	if atlas.target.is_finite(): return ["去 "+atlas.destination,"还有 %s  ·  %s"%[atlas.distance_text(atlas.remaining),"沿路走" if not atlas.path.is_empty() else "直线"],[["结束","停导",Screen.RED],["看全程","全程",Screen.BLUE]]]
+	return ["你在"+where_words(),"点图上的地方就能导航",[["星华广场","去星华广场",Screen.BLUE],["望山路","去望山路",Screen.BLUE]]]
+
+func _navigate(at: Vector2, place: String) -> void:
+	city.atlas.update_map(1,true)
+	city.atlas.navigate(at,place)
+	if city.atlas._warning: note = city.atlas._warning
+
+## 导航到一个地方。手机举着就翻到地图，把路线亮出来
+func route(place: String) -> void:
+	_navigate(city.point(place),place)
+	_show_route()
+
+func _show_route() -> void:
+	if not visible: return
+	if page!="地图": go("地图")
+	else: refresh()
+	screen.map.pick = Vector2.INF
+	screen.map.tick()
+	screen.map.overview()
 
 func pay(job: String) -> int:
 	return (135 if job=="广场店员" else 165)+(60 if a.exam==2 else 0)
@@ -321,43 +783,14 @@ func money(amount: int, what: String) -> bool:
 	if a.ledger.size()>5: a.ledger.pop_back()
 	return true
 
-func route(title: String) -> void:
-	close()
-	city.atlas.update_map(1,true)
-	city.atlas.navigate(city.point(title),title)
-
-func press(i: int) -> void:
-	if not visible or buttons[i].disabled or not buttons[i].visible: return
-	note = ""
-	if i==11:
-		close()
-		return
-	if i==10:
-		if page:
-			page = ""
-			refresh()
-		else: photo()
-		return
-	if i==12:
-		page = "紧急电话"
-		refresh()
-		return
-	var code: String = actions[i if i<10 else i-3]
-	if code.begins_with("页"): page = code.substr(1)
-	elif code.begins_with("去"):
-		route(code.substr(1))
-		return
-	else: execute(code)
-	if visible: refresh()
-
 func execute(code: String) -> void:
 	var value := code.substr(1)
 	var life := world.player.life
 	var hours := 0.0
 	match code.left(1):
 		"拨":
-			close()
 			hud.emergency.talk.dial(value)
+			close()
 		"聘":
 			a.work = value
 			note = "已录用，到"+Profile.JOBS[value]+"打卡上班"
@@ -377,15 +810,17 @@ func execute(code: String) -> void:
 			if not a.contacts[person]:
 				a.contacts[person] = 1
 				a.chat[person] = "你好呀，常联系！"
-			page = "聊天"
+				_chat("你好，加个好友吧","你好呀，常联系！")
+			_read(CityLife.PEOPLE[person])
 		"聊":
 			a.contacts[person] = mini(100,a.contacts[person]+1)
 			a.chat[person] = (["刚下班，想去望山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去揽月河吧，记得带帐篷。"])[person]
+			_chat("最近在忙什么？" if value=="近况" else "周末去哪儿？",a.chat[person])
 			hours = .15
 		"约":
 			a.guest = person
 			a.date = value
-			page = "朋友"
+			_chat("去望山路吃点？" if value=="望山路" else "去河畔营地转转？","好呀，那就在%s见，我先过去等你。"%value)
 			city.sync()
 		"考":
 			a.exam = int(value=="星华广场")
@@ -404,9 +839,9 @@ func execute(code: String) -> void:
 					money(a.wages,"工资到账")
 					a.wages = 0
 				"外卖":
-					close()
 					hud.daily._locate()
 					hud.daily._route(d.job if d.job else hud.daily.nearest,d.job != "")
+					_show_route()
 				"停靠":
 					a.stage += 1
 					if a.stage == Profile.RIDES[a.route].size():
@@ -489,12 +924,6 @@ func execute(code: String) -> void:
 					money(88,"压岁钱")
 					hours = 2
 					note = "一家人围桌吃饺子。新年快乐！收到压岁钱 ¥88"
-				"拍": photo()
-				"相册":
-					var img := Image.load_from_file("user://最近.jpg")
-					if img:
-						avatar.texture = ImageTexture.create_from_image(img)
-						page = "相册"
 				"便当":
 					if money(-12,"便当"): d.food += 1
 				"水":
@@ -515,14 +944,80 @@ func end_trip() -> void:
 	city.sync()
 	city.atlas.clear()
 
+# ───────── 相机、相册 ─────────
+func _album() -> void:
+	photos.clear()
+	for f in DirAccess.get_files_at("user://"): if f.begins_with("星河_") and f.ends_with(".jpg"): photos.append("user://"+f)
+	photos.sort()
+	photos.reverse()
+	photos = photos.slice(0,60)
+
+func _paper() -> void:
+	screen.wall = null
+	if box().wall<0 and FileAccess.file_exists("user://壁纸.jpg"):
+		var img := Image.load_from_file("user://壁纸.jpg")
+		if img: screen.wall = ImageTexture.create_from_image(img)
+	screen.fresh()
+
+## 小图一帧只读一张，免得翻相册时卡住
+func thumb(path: String) -> Texture2D:
+	if _thumbs.has(path): return _thumbs[path]
+	_want = true
+	if _loaded==Engine.get_process_frames(): return null
+	_loaded = Engine.get_process_frames()
+	var img := Image.load_from_file(path)
+	if not img:
+		_thumbs[path] = null
+		return null
+	var k := 220.0/minf(img.get_width(),img.get_height())
+	img.resize(roundi(img.get_width()*k),roundi(img.get_height()*k),Image.INTERPOLATE_BILINEAR)
+	_thumbs[path] = ImageTexture.create_from_image(img)
+	return _thumbs[path]
+
+func _show(i: int) -> void:
+	if not photos: return
+	shown = clampi(i,0,photos.size()-1)
+	var img := Image.load_from_file(photos[shown])
+	big = ImageTexture.create_from_image(img) if img else null
+
+func _zoom(by: int) -> void:
+	zoom = ZOOMS[clampi(ZOOMS.find(zoom)+by,0,ZOOMS.size()-1)]
+	screen.fresh()
+
+## 按快门：照着取景框里看见的，另拍一张清楚的。举着手机时拍的是取景框，别的时候拍正前方
 func photo() -> void:
-	close()
+	if _shooting: return
+	screen.flash = 1.0
+	Foley.play(world.player,Foley.SNIP,-12)
 	if DisplayServer.get_name()=="headless": return
-	hud.hide()
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	hud.show()
+	_shooting = true
+	var view := get_viewport_rect().size
+	var cam := world.player.cam
+	var frame := _frame() if page=="相机" else PackedVector2Array([Vector2(view.x/2,0),Vector2.ZERO,Vector2(view.x/2,view.y)])
+	var mid := (frame[0]+frame[2])/2
+	var t := tan(deg_to_rad(cam.fov)/2)
+	var shot := SubViewport.new()
+	shot.size = Vector2i(960,1280)
+	shot.msaa_3d = Viewport.MSAA_4X
+	shot.world_3d = cam.get_world_3d()
+	shot.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var eye := Camera3D.new()
+	eye.fov = rad_to_deg(atan(t*(frame[2].y-frame[0].y)/view.y/zoom))*2
+	eye.far = cam.far
+	eye.cull_mask = cam.cull_mask&~Body.LAYER
+	eye.attributes = cam.attributes
+	shot.add_child(eye)
+	add_child(shot)
+	eye.global_transform = cam.global_transform*Transform3D(Basis.from_euler(Vector3(-atan((mid.y/view.y*2-1)*t),-atan((mid.x*2-view.x)/view.y*t),0)),Vector3.ZERO)
+	eye.current = true
+	for i in 2: await RenderingServer.frame_post_draw
+	var img := shot.get_texture().get_image()
+	shot.queue_free()
+	_shooting = false
 	var path := "user://星河_%d.jpg"%int(Time.get_unix_time_from_system()*1000)
 	if img and img.save_jpg(path,.93)==OK and DirAccess.copy_absolute(path,"user://最近.jpg")==OK:
-		hud.say("已拍照  ·  手机地图页可查看最近一张")
-	else: hud.say("照片保存失败")
+		photos.push_front(path)
+		screen.fresh()
+	else:
+		note = "照片没存上，看看磁盘还有没有地方"
+		_say()

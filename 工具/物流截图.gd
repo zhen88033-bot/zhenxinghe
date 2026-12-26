@@ -161,7 +161,6 @@ func play(title: String, cam: Camera3D) -> void:
 		ui.atlas.hide()
 		return
 	ui.phone.open()
-	if title!="首页": ui.phone.press(ui.phone._slot(10 if title=="网购页" else 11))
+	if title!="首页": ui.phone.tap("页网购" if title=="网购页" else "页点外卖")
 	await shot(title)
-	ui.phone.press(10)
 	ui.phone.close()
