@@ -70,7 +70,9 @@ func _roll(b: Dictionary) -> void:   # k：0 各放各的，1 全放下，-1 全
 		var drop: float = lerpf(b.base[i], b.full if b.k > 0 else 0.0, absf(b.k))
 		b.mm.set_instance_transform(i, b.face * Transform3D(Basis.from_scale(Vector3(b.w, maxf(drop, .02), 1)), Vector3(b.xs[i], 0, 0)))
 
-func pull(side: int) -> void: blinds[side].to = -1.0 if blinds[side].to > 0 else 1.0
+func pull(side: int) -> void:
+	Foley.play(_player(), Foley.CLOTH)
+	blinds[side].to = -1.0 if blinds[side].to > 0 else 1.0
 func pull_words(side: int) -> String: return "收起卷帘" if blinds.size() > side and blinds[side].to > 0 else "放下卷帘"
 
 ## 挂钟的两根针，朝 -Z
@@ -86,6 +88,7 @@ func add_clock(parent: Node3D, at: Vector3, r: float, shift: float, storey: int)
 	hands.append([pair[0], pair[1], shift, storey])
 
 func switch() -> void:
+	Foley.play(_player(), Foley.CLICK)
 	manual = 0 if _any_on() else 1
 	for z in zones: z.last = -99.0
 
@@ -104,6 +107,7 @@ func _process(dt: float) -> void:
 		var near := here.any(func(q): return absf(q.x - x) < .5 and absf(q.z - tower.gate_z) < 1.35 and q.y > -.8 and q.y < 2.0)
 		var to := 1.0 if near else 0.0
 		if _pass[i] == to: continue
+		if near and _pass[i] == 0: Foley.play(self, Foley.SCAN, -14.0, 1.1, Vector3(x, 1, tower.gate_z))
 		_pass[i] = move_toward(_pass[i], to, dt * 3.4)
 		for k in 2:
 			var g: Array = gates[i * 2 + k]
@@ -133,7 +137,9 @@ func _process(dt: float) -> void:
 			shows.set_instance_custom_data(i, Color(q.kind, q.seed, _lit[i], q.size.x / q.size.y))
 	brew = maxf(0, brew - dt)
 	if steam: steam.visible = brew > 0
-	if paper and paper.visible: paper.position.x = paper.get_meta("x") + .3 * smoothstep(0, .75, fposmod(_clock / 3.2, 1.0))
+	if paper and paper.visible:
+		if fposmod(_clock, 3.2) < dt: Foley.play(paper, Foley.PRINTER, -13.0)
+		paper.position.x = paper.get_meta("x") + .3 * smoothstep(0, .75, fposmod(_clock / 3.2, 1.0))
 	if seat: _sitting(dt)
 
 func _look(here: Array) -> void:

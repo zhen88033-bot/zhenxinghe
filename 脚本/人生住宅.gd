@@ -1227,6 +1227,15 @@ func _fit_controls() -> void:
 	var stream := water.build("流水")
 	var valve := Switch.new()
 	valve.add_child(stream)
+	var flow := AudioStreamPlayer3D.new()
+	flow.stream = preload("res://资源/拟音/tap.wav")
+	flow.bus = "Actions"
+	flow.volume_db = -11
+	flow.unit_size = 2
+	flow.max_distance = 10
+	valve.add_child(flow)
+	stream.visibility_changed.connect(func():
+		flow.playing = stream.is_visible_in_tree())
 	valve.setup(self,"水龙头",Transform3D(Basis.IDENTITY,decor.bath+Vector3(.37,.93,-.25)),Vector3(0,.04,.075),Vector3(.18,.22,.23),func(t):
 		stream.visible = t>.01
 		stream.scale.y = maxf(.001,t*.88))

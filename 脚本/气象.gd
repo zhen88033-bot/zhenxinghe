@@ -12,6 +12,7 @@ var sheltered := false
 var probe := 0.0
 var storm_wait := 3.0
 var rumble := -1.0
+var bell_wait := 3.0
 var horn_wait := 9.0
 var train_wait := 27.0
 var vendor_wait := 15.0
@@ -165,6 +166,16 @@ func _sounds(dt: float, air: bool) -> void:
 		rumble = -1
 		storm_wait = 3
 	if not air or not world.in_city: return
+	bell_wait -= dt
+	if bell_wait <= 0:
+		bell_wait = 1.0
+		for rider in world.get_node("街上").riders:
+			if not rider.visible or rider.speed < 1.5 or rider.limbs[0].get_meta("motor"): continue
+			var ahead: Vector3 = last - rider.global_position
+			if ahead.length_squared() < 100 and ahead.dot(-rider.global_basis.z) > 1.5:
+				Foley.play(rider, Foley.BELL, -5.0, 1.0, Vector3.UP, &"Street")
+				bell_wait = 18.0
+				break
 	train_wait -= dt
 	if train_wait<=0:
 		train_wait = rng.randf_range(65,125)

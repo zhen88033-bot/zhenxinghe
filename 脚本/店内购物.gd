@@ -228,6 +228,7 @@ func take(id: String,item: String,at: Vector3) -> String:
 	if index<0: return "已售罄"
 	store_id = id
 	picked.append([item,index])
+	Foley.play(p, Foley.BAG, -12.0)
 	p.life.held[item] = p.life.held.get(item,0)+1
 	stock(item,id)
 	stop_scan()
@@ -237,6 +238,7 @@ func put_back(item: String) -> String:
 	for i in range(picked.size()-1,-1,-1):
 		if picked[i][0]!=item: continue
 		picked.remove_at(i)
+		Foley.play(p, Foley.BAG, -14.0, 1.18)
 		p.life.held[item]-=1
 		if p.life.held[item]==0: p.life.held.erase(item)
 		stock(item,store_id)
@@ -267,6 +269,7 @@ func checkout(id: String) -> String:
 	d.water+=water
 	d.medicine+=order.get("买药",0)
 	if order.has("洗漱包"): p.life.change(4,35*order["洗漱包"])
+	Foley.play(p, Foley.COIN)
 	var paid := total()
 	clear_order()
 	return "已付款 ¥%d · 现金 ¥%d"%[paid,d.cash]
@@ -342,6 +345,7 @@ func dine() -> String:
 			r.due=true
 			p.life.held.erase("点菜")
 		plates[seat].hide()
+		Foley.play(p, Foley.PLATE)
 		p.life.change(1,65)
 		p.life.change(2,35)
 		p.life.change(3,25)
@@ -354,6 +358,7 @@ func dine() -> String:
 		if d.cash<cost: return "现金不足，餐费已记账"
 		d.cash-=cost
 		E.income(r,cost)
+		Foley.play(p, Foley.COIN)
 		r.due=false
 		stand()
 		return "已结清餐费 ¥%d"%cost
@@ -377,7 +382,9 @@ func serve(worker: Dictionary,dt: float) -> void:
 		if not walk(worker,worker.base,dt): return
 		actor.pose(0,-.4,0,false,false)
 		actor.reach(0,Vector3(-.12,1.03,-.52))
-		pan.show()
+		if not pan.visible:
+			pan.show()
+			Foley.play(pan, Foley.WOK, -7.0)
 		food_time-=dt
 		if food_time<=0:
 			pan.hide()
@@ -395,6 +402,7 @@ func serve(worker: Dictionary,dt: float) -> void:
 		worker.dish.hide()
 		plates[seat].show()
 		meal="上桌"
+		Foley.play(plates[seat], Foley.PLATE)
 		p.notice.emit("菜上齐啦，慢用")
 
 func dispense(worker: Dictionary,dt: float) -> void:
@@ -448,6 +456,7 @@ func scan(worker: Dictionary,dt: float) -> void:
 	actor.reach(1,Vector3(-minf(x,0),1.14+y,-.53))
 	if timer>0: return
 	piece.position=counter_slot(scanned,true)
+	Foley.play(piece, Foley.SCAN, -11.0)
 	scanned+=1
 	timer=.72
 	screens[store_id].text = "%d / %d"%[scanned,picked.size()]

@@ -21,6 +21,7 @@ func prompt() -> String:
 
 func use() -> void:
 	is_open = not is_open
+	Foley.play(self, Foley.CLOTH, -11.0, 1.0 if is_open else .91, _shape.position)
 	set_process(true)
 
 func restore_open(v: bool) -> void:

@@ -596,6 +596,12 @@ func press(button:int) -> void:
 			return
 		step+=1
 		active.rotation.z=.08*[-1,1,0][button]
+		match playing:
+			"折纸飞机": Foley.play(active, Foley.PAPER)
+			"书法": Foley.play(active, Foley.PENCIL, -14.0)
+			"掌机", "科技制作", "编程": Foley.play(active, Foley.CLICK, -12.0)
+			"棋类": Foley.play(active, Foley.BLOCKS)
+		if playing == "绘画" and button == 2: Foley.play(active, Foley.PENCIL, -12.0)
 		if playing=="广播体操":
 			day.ring()
 			gesture(["伸展","扩胸","踢腿"][button])
@@ -658,8 +664,11 @@ func tick(dt:float) -> void:
 		ball.global_position+=velocity*dt
 		velocity.y-=dt*(3 if playing=="折纸飞机" else 9.8)
 		if playing!="折纸飞机" and ball.global_position.distance_to(active.get_node("目标").global_position)<.58:
+			if playing == "篮球": Foley.play(active.get_node("目标"), Foley.NET, -7.0)
 			finish()
 		elif ball.global_position.y<activity_origin.y:
+			if playing in ["篮球", "足球"]:
+				Foley.play(yard, Foley.BALL, -8.0, 1.0 if playing=="篮球" else .81, yard.to_local(ball.global_position))
 			ball.queue_free()
 			ball=null
 			if playing=="折纸飞机": finish()

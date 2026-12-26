@@ -5,12 +5,13 @@ extends RefCounted
 ## 每条进出路口的路叫一臂：axis 指向路口外，横向坐标朝外看时右手为正，lo、hi 是两侧路沿。
 ## 沿 axis 从中心往外依次是：start 路沿转角收尾、斑马线、stop 停止线。
 const Network := preload("res://脚本/路网.gd")
-const LINK := 28.0     # 两个节点隔多近算同一个路口
+const LINK := 34.0     # 两个节点隔多近算同一个路口。辅路离主路路口有三十米出头
 const WALK := 4.4      # 人行道宽，和 街边造型.gd 的步道一致
 const CROSS_FROM := 1.0
 const CROSS_TO := 5.0
 const STOP := 6.6      # 停止线离转角收尾多远
 const END := 7.2       # 路口铺面到哪里为止
+const STUB := 25.0     # 比这还短的死胡同整条埋在横向大路底下，不算一臂
 enum {LEFT, AHEAD, RIGHT}
 
 class Road:
@@ -52,6 +53,7 @@ class Junction:
 	var hand_at := 0.0    # 什么时候换的
 	var hand_for := 22.0  # 打算放多久
 	var post := Vector2.INF   # 站在哪儿指挥，算过就记着
+	var stubs := PackedInt32Array()  # 短死胡同的边，上面不铺步道也不走人车
 
 var flow: Node3D
 var net: Network
@@ -124,7 +126,7 @@ func at_node(id: int) -> Junction:
 			var end := net.edges[chain[-1]^1]
 			if _length(chain)>LINK or _exits(end).size()<3: continue
 			if not nodes.has(end):
-				if of_node.has(end) or net.points[end].distance_to(net.points[id])>45: continue
+				if of_node.has(end) or net.points[end].distance_to(net.points[id])>75: continue
 				nodes.append(end)
 			for q in chain: inner[q>>1] = true
 		k += 1
@@ -168,6 +170,8 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 			break
 		a.right = -a.axis.orthogonal()
 		j.arms.append(a)
+	_merge_side_roads(j)
+	_drop_stubs(j)
 	if j.arms.size()<3: return null
 	j.arms.sort_custom(func(a,b): return a.axis.angle()<b.axis.angle())
 	for a in j.arms:
@@ -185,7 +189,60 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 	for a in j.arms: a.group = 0 if absf(a.axis.dot(main.axis))>0.707 else 1
 	j.shift = float(nodes[0]%40)
 	for a in j.arms: _register(j,a)
+	for e in j.stubs:
+		for map in [limits,foot_limits,curb_limits]:
+			_cut(map,e,INF,-1)
+			_cut(map,e^1,INF,-1)
 	return j
+
+## 大路旁边平行的辅路也算同一臂。分成两臂的话，两条路中间会生成一个转角，
+## 人行道砖面就横到路口中间去了。合并后不足三臂的（主辅路之间的出入口）保持原样。
+func _merge_side_roads(j: Junction) -> void:
+	var arms := j.arms.duplicate()
+	var k := 0
+	while k<arms.size():
+		var a: Arm = arms[k]
+		var span := edges_at(j,a,25)
+		var joined := false
+		for i in range(arms.size()-1,k,-1):
+			var b: Arm = arms[i]
+			if a.axis.dot(b.axis)<0.95: continue
+			var other := edges_at(j,b,25)
+			# b 的横向位置是按它自己的朝向量的，两臂几乎平行，换到 a 上直接用
+			var side := (b.at(j.center,25,(other.x+other.y)/2)-j.center).dot(a.right)
+			var half := (other.y-other.x)/2
+			if maxf(side-half-span.y,span.x-side-half)>24: continue
+			var roads: Array[Road] = a.roads.duplicate()
+			roads.append_array(b.roads)
+			var merged := Arm.new()
+			merged.axis = (a.axis*a.roads.size()+b.axis*b.roads.size()).normalized()
+			merged.right = -merged.axis.orthogonal()
+			merged.roads = roads
+			arms[k] = merged
+			arms.remove_at(i)
+			joined = true
+			break
+		if not joined: k += 1
+	if arms.size()>=3: j.arms.assign(arms)
+
+## 地图里有些路只剩路口里的一小截（走到头没有下文）。当成一臂会在它两侧各生成一个转角，
+## 两块梯形砖面就摆到了大路中间。
+func _drop_stubs(j: Junction) -> void:
+	for i in range(j.arms.size()-1,-1,-1):
+		if j.arms.size()<=3: return
+		var a := j.arms[i]
+		var buried := func(r: Road) -> bool:
+			var end := net.edges[r.chain[-1]^1]
+			if _exits(end).size()>1 or _length(r.chain)>=STUB: return false
+			# 末端露到大路外面的是看得见的真路，留着
+			var p := net.points[end]-j.center
+			return j.arms.any(func(b: Arm) -> bool:
+				if b==a: return false
+				var span := edges_at(j,b,25)
+				return p.dot(b.right)>span.x-WALK and p.dot(b.right)<span.y+WALK)
+		if not a.roads.all(buried): continue
+		for r in a.roads: j.stubs.append_array(r.chain)
+		j.arms.remove_at(i)
 
 static func _along(points: PackedVector2Array, far: float) -> Vector2:
 	for i in points.size()-1:
@@ -274,6 +331,16 @@ func _register(j: Junction, a: Arm) -> void:
 				var e := r.chain[i]
 				if i<=line[3]: _cut(q[2],e^1,0.0,line[2]-line[1] if i==line[3] else -1.0)
 				if i<=exit[3]: _cut(q[2],e,exit[1] if i==exit[3] else INF,INF)
+		# 同一臂里两条路之间的步道（隔离带）让到斑马线外面，不压住斑马线。
+		for side: int in [-1,1]:
+			var mine := _side(j,a,r,a.leave)
+			if not a.roads.any(func(o: Road) -> bool: return (_side(j,a,o,a.leave)-mine)*side>0.5): continue
+			var exit := _locate(j,a,r,a.leave)
+			for i in r.chain.size():
+				var e := r.chain[i]
+				# 朝外那条边的步道在右手边（side 为正的一侧），朝里那条在另一侧
+				if side>0 and i<=exit[3]: _cut(curb_limits,e,exit[1] if i==exit[3] else INF,INF)
+				if side<0 and i<=exit[3]: _cut(curb_limits,e^1,0.0,exit[2]-exit[1] if i==exit[3] else -1.0)
 	for id in j.nodes:
 		for e in _exits(id):
 			if a.roads.any(func(r: Road) -> bool: return r.chain.has(e)): continue

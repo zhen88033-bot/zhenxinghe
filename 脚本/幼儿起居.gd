@@ -91,6 +91,7 @@ func setup(g) -> void:
 	_process(0)
 
 func dress(i: int) -> void:
+	Foley.play(life.player, Foley.CLOTH)
 	life.player._avatar.wear_coat(Color(PALETTE[i+2]))
 	clothes[i].collision_layer = 0
 	clothes[1-i].collision_layer = 2
@@ -99,11 +100,13 @@ func dress(i: int) -> void:
 	say("穿好了，去门边收拾书包吧。")
 
 func wash() -> void:
+	Foley.play(life.player, Foley.WATER)
 	life.player.life.change(4,45)
 	say("刷好牙，洗干净脸啦。")
 
 func pack(i: int) -> void:
 	packed |= 1<<i
+	Foley.play(life.player, Foley.BAG)
 	books[i].hide()
 	wake_items[i].collision_layer = 0
 	bag.scale.y = .57 if packed!=3 else .62
@@ -171,16 +174,19 @@ func push() -> void:
 	t.tween_property(train,"position:x",.45 if train.position.x<0 else -.75,.85)
 
 func storytime() -> void:
+	Foley.play(life.player, Foley.PAPER)
 	say(kg.carer()+"："+["小兔在沙堆里捡到一颗星星。","它和朋友搭了一座高高的积木塔。","它们站在塔顶，把星星送回了天空。"][page])
 	page = (page+1)%3
 
 func cartoon() -> void:
 	watched = not watched
+	Foley.play(life.player, Foley.CLICK)
 	bunny.visible = watched
 
 func eat() -> void:
 	if ate: return
 	ate = true
+	Foley.play(life.player, Foley.PLATE)
 	life.player.life.change(1,55)
 	life.player.life.change(2,55)
 	say(kg.carer()+"：今天幼儿园有什么好玩的呀？")
