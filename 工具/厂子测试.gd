@@ -466,6 +466,7 @@ func _供货() -> void:
 	var E = load("res://脚本/店铺经营.gd")
 	var log = ui.freight
 	log.auto = false
+	var was: bool = p.life.data.enabled
 	p.life.data.enabled = true
 	p.life.data.shops = E.create(DayNight.day_of(2026,10,14)*24+14)   # 开局抽到的日子可能比这天晚，账不会倒着走
 	p.life.data.shops.stores.x01.stock = {"零食":20,"饮料":20,"洗漱包":20}
@@ -552,7 +553,7 @@ func _供货() -> void:
 	bad.stores.x01.made = {"饮料":[["多",1]]}
 	check(not E.valid(bad) and E.valid(E.create(100)),"坏账不认，老账认")
 	log.auto = true
-	p.life.data.enabled = false
+	p.life.data.enabled = was
 
 func _各厂() -> void:
 	for title in unit.Table.PLANTS:
