@@ -28,6 +28,7 @@ var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
 var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120、122
+var freight := preload("res://脚本/物流.gd").new()  ## 物流：货车、快递、外卖
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开
@@ -55,6 +56,7 @@ func _ready() -> void:
 		add_child(transport)
 		transport.setup(travel,atlas,traffic)
 		emergency.setup(travel,self)
+		freight.setup(travel,self,shops)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
@@ -70,6 +72,7 @@ func _ready() -> void:
 	else:
 		emergency.talk.free()
 		emergency.free()
+		freight.free()
 		phone.free()
 		daily.free()
 		atlas.free()

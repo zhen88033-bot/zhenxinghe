@@ -180,7 +180,7 @@ func prompt(action: String) -> String:
 	var reason := unavailable(action)
 	if reason!="": return reason
 	if services.has(action) and Economy.SHOPS[services[action]].goods.has(action):
-		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · 清晨 5 点补货"
+		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · "+("补货在路上" if player.life.data.shops.stores[services[action]].has("way") else "等物流园送货")
 	var d := player.life.data
 	match action:
 		"服药": return "服药 ×%d" % d.medicine
