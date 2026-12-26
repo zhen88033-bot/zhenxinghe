@@ -57,6 +57,8 @@ func _ready() -> void:
 		transport.setup(travel,atlas,traffic)
 		emergency.setup(travel,self)
 		freight.setup(travel,self,shops)
+		var farm := get_node_or_null("../农场")
+		if farm: farm.setup(travel,self)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)

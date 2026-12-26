@@ -384,6 +384,7 @@ func _terrain() -> void:
 			var batch: Array = batches.get_or_add(width,[])
 			batch.append(screen(a))
 			batch.append(screen(network.points[network.edges[i*2+1]]))
+	for q in network.lanes: draw_line(screen(q[0]),screen(q[1]),Color("b09e7c"),maxi(1,roundi(q[2]*zoom)),true)
 	for width in batches:
 		draw_multiline(PackedVector2Array(batches[width]),Color("b09e7c"),width,true)
 
