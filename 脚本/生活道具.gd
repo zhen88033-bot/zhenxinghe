@@ -78,6 +78,24 @@ func _make(title: String) -> Node3D:
 			_piece(n,Vector3.ZERO,Vector3(.29,.17,.036),"217f76")
 			for side in [-1,1]:
 				_piece(n,Vector3(side*.112,0,0),Vector3(.013,.173,.039),"f6f5df")
+		# 给小娃娃洗澡、喂饭
+		"水盆":
+			_piece(n,Vector3.ZERO,Vector3(.27,.09,.27),"e9e2cf",true)
+			_piece(n,Vector3(0,.04,0),Vector3(.285,.014,.285),"5b8fb0",true)
+			_piece(n,Vector3(0,.044,0),Vector3(.25,.008,.25),"9fd0dc",true)
+		"水瓢":
+			_piece(n,Vector3.ZERO,Vector3(.1,.055,.1),"e0a24a",true)
+			_piece(n,Vector3(0,.026,0),Vector3(.088,.006,.088),"9fd0dc",true)
+			_piece(n,Vector3(0,.012,.1),Vector3(.022,.016,.11),"e0a24a")
+		"水线":
+			_piece(n,Vector3(0,.5,0),Vector3(.010,1,.010),"b4dfe8",true)
+			_piece(n,Vector3(.005,.5,.003),Vector3(.005,1,.005),"d9f0f4",true)
+		"澡巾":
+			_piece(n,Vector3.ZERO,Vector3(.085,.026,.07),"f2cf6a",true)
+			_piece(n,Vector3(0,-.014,0),Vector3(.087,.007,.072),"7fb38a",true)
+		"小勺":   # 勺头朝 -Z，饭盛在上头
+			_piece(n,Vector3(0,0,.07),Vector3(.011,.008,.12),"f0a64a")
+			_piece(n,Vector3(0,-.002,-.012),Vector3(.034,.01,.05),"f6c67c",true)
 		"水花":
 			for i in 10:
 				_piece(n,Vector3(sin(i*4.1)*.14,-.025*i,cos(i*2.7)*.06),Vector3(.012,.029,.012),"80e6eb",true)

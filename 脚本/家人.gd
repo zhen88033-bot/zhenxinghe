@@ -205,6 +205,10 @@ func _beside_you(p: Person) -> Vector3:
 	var you := home.to_local(life.player.global_position)
 	if not life.at_home() or you.y > 1.5 or nurse.held: return home.spots["沙发%d" % _slot(p)].at
 	if nurse.in_crib(): return home.spots["摇篮"].at
+	if nurse.seat():   # 你在澡盆、餐椅里，另一位正伺候着，站旁边看
+		var seat = nurse.seat()
+		var out: Vector3 = seat.side - seat.prop.position
+		return home.floor_near(seat.side + out.cross(Vector3.UP).normalized() * .9)
 	var side := (p.at - you).slide(Vector3.UP)
 	side = side.normalized() if side.length() > .1 else Vector3.BACK
 	return home.floor_near(you + side * 1.0)
