@@ -34,6 +34,7 @@ var tool := Tool.new()
 var trike: CharacterBody3D
 var bins: Array[Bin] = []
 var pushing: Bin           # 正推着的桶
+var slots: Array[Node3D] = []   # 地上的黄格子，头一个孩子是「绿桶放这儿」的牌子
 var mates := []            # [Walker, 资料, 状态, …]，见 Mate
 var twist := ""            # 眼下这件活的变数
 var _twist := {}
@@ -70,7 +71,8 @@ class Mate:
 class Bin extends StaticBody3D:
 	var unit
 	var full := true: set = set_full
-	var spot := Vector3.ZERO       # 原来放哪儿，院子坐标
+	var spot := Vector3.ZERO       # 归哪个格子，院子坐标
+	var slot := 0                  # 那个格子排第几
 	var state := "地"              # 地、手、倒
 	var t := 0.0
 	var tilt := 0.0
@@ -82,9 +84,12 @@ class Bin extends StaticBody3D:
 	func home() -> bool: return state=="地" and Vector2(position.x-spot.x,position.z-spot.z).length()<0.05
 	func busy() -> bool: return state=="倒"
 	func prompt() -> String:
-		if state=="手": return "把桶放回格子里" if near_home() else "放下桶"
+		if state=="手":
+			if near_home(): return "把桶放回格子里"
+			return "放下桶" if full else "放下桶　黄格子在%s"%unit.toward(unit.free_slot(self).spot)
 		return "推着%s走"%("满桶" if full else "空桶")
-	func near_home() -> bool: return Vector2(position.x-spot.x,position.z-spot.z).length()<1.3
+	func gap(at: Vector3) -> float: return Vector2(position.x-at.x,position.z-at.z).length()
+	func near_home() -> bool: return gap(unit.free_slot(self).spot)<1.3
 	func use() -> void:
 		if state=="地": unit.grab(self)
 		elif state=="手": unit.release()
@@ -299,12 +304,13 @@ func _street_bins() -> void:
 	s.box(-0.24,0.95,0.12,-0.02,1.16,0.16,Shaper.PLAIN,Color("b98f5f"))
 	var rubbish := s.mesh()
 	s = Shaper.quick()   # 地上画的格子
-	for q in [[-0.5,-0.55,0.5,-0.49],[-0.5,0.49,0.5,0.55],[-0.5,-0.55,-0.44,0.55],[0.44,-0.55,0.5,0.55]]: s.box(q[0],0,q[1],q[2],0.008,q[3],Shaper.PLAIN,Color("e9b93a"))
+	for q in [[-0.55,-0.6,0.55,-0.5],[-0.55,0.5,0.55,0.6],[-0.55,-0.6,-0.45,0.6],[0.45,-0.6,0.55,0.6]]: s.box(q[0],0,q[1],q[2],0.008,q[3],Shaper.PLAIN,Color("e9b93a"))
 	var square := s.mesh()
 	for at: Vector3 in BINS:
 		var b := Bin.new()
 		b.unit = self
 		b.spot = at
+		b.slot = bins.size()
 		b.name = "绿桶"
 		b.collision_layer = 3
 		b.collision_mask = 0
@@ -327,9 +333,54 @@ func _street_bins() -> void:
 		bins.append(b)
 		var mark := MeshInstance3D.new()
 		mark.mesh = square
-		mark.position = at-Vector3.UP*0.03
+		mark.position = at
 		mark.visibility_range_end = 50
 		add_child(mark)
+		mark.add_child(_slot_sign())
+		slots.append(mark)
+
+## 格子空着时立在后头的牌子：四面都写字，从人行道两头、马路上都认得出来
+func _slot_sign() -> Node3D:
+	var n := Node3D.new()
+	var s := Shaper.quick()
+	s.lathe(Vector3(0,0,-0.85),[[0.17,0],[0.17,0.05],[0.03,0.07],[0,0.07]],16,Shaper.PAINT,DARK)
+	s.tube(Vector3(0,0.05,-0.85),Vector3(0,1.5,-0.85),0.022,0.022,10,Shaper.METAL,STEEL,true)
+	s.box(-0.3,1.5,-1.15,0.3,2.05,-0.55,Shaper.PLAIN,Color("f2c51f"))
+	for y: float in [1.47,2.05]: s.box(-0.32,y,-1.17,0.32,y+0.03,-0.53,Shaper.PLAIN,GREEN)
+	for k in 4: s.box(-0.38,0,-0.4+k*0.23,0.38,0.008,-0.3+k*0.23,Shaper.PLAIN,Color("e9b93a"))   # 空格子里的黄杠
+	n.add_child(s.build("牌子"))
+	for k in 4:
+		var yaw := k*PI/2
+		var l := _word("绿桶\n放这儿",Vector3(sin(yaw)*0.33,1.79,-0.85+cos(yaw)*0.33),0.17,Color("241d12"),yaw,n)
+		l.outline_size = 8   # 描粗些，远处也认得出
+		l.outline_modulate = l.modulate
+	n.hide()
+	return n
+
+## 黄线贴着步道的砖面画。砖面比踩着的碰撞面高，每段又错开一点，得照脚下那段步道的模型来
+func _lay(q: Node3D) -> void:
+	var top := -INF
+	for root: Node3D in litter.streets().active.values():
+		for part in [["步道",0.21,4.4,0.063],["门前",4.4,6.5,0.05]]:   # 从哪铺到哪、面有多高，见 街边造型.gd
+			var walk := root.get_node_or_null(part[0]) as Node3D
+			if not walk: continue
+			var v := walk.to_local(q.global_position)
+			if v.x<0 or v.x>1 or v.z<part[1] or v.z>part[2]: continue
+			v.y = part[3]
+			top = maxf(top,to_local(walk.to_global(v)).y)
+	if top>-INF: q.position.y = top+0.004
+
+## 推着的桶能放哪格：空着的里头挑最近的，几只桶一个样，不认死哪只归哪格
+func free_slot(b: Bin) -> Bin:
+	var best := b
+	for q in bins: if not q.home() and b.gap(q.spot)<b.gap(best.spot): best = q
+	return best
+
+## 从人站的地方看，院子坐标 at 在哪边、多远
+func toward(at: Vector3) -> String:
+	var v := to_global(at)-player.global_position
+	var side: String = ["东","东南","南","西南","西","西北","北","东北"][posmod(roundi(Vector2(v.x,v.z).angle()/(PI/4)),8)]
+	return "%s边 %d 米"%[side,maxi(1,roundi(Vector2(v.x,v.z).length()))]
 
 func grab(b: Bin) -> void:
 	if pushing or player.riding: return
@@ -350,6 +401,12 @@ func release() -> void:
 	b.state = "地"
 	b.collision_layer = 3
 	if b.near_home():
+		var other := free_slot(b)   # 放进了别的空格，就跟那只桶换格子
+		var mine_ := [b.spot,b.slot]
+		b.spot = other.spot
+		b.slot = other.slot
+		other.spot = mine_[0]
+		other.slot = mine_[1]
 		b.position = b.spot
 		b.rotation = Vector3.ZERO
 	else: b.position.y = _floor(b.position)
@@ -369,6 +426,7 @@ func _tick_bins(dt: float) -> void:
 			b.global_rotation = Vector3(0,player.facing()+PI,0)
 			b.tilt = move_toward(b.tilt,0.32,dt*2)
 	for b in bins:
+		slots[b.slot].get_child(0).visible = not b.home()
 		if b.state=="地": b.tilt = move_toward(b.tilt,0,dt*3)
 		if b.state!="倒":
 			b.skin.transform = Transform3D(Basis(Vector3.RIGHT,-b.tilt),Vector3(0,0.03*b.tilt,0))
@@ -388,10 +446,11 @@ func _tick_bins(dt: float) -> void:
 			b.collision_layer = 3
 			b.rotation = Vector3(0,b.rotation.y,0)
 			b.position.y = _floor(b.position)
+			if post.piece is Work.Bins: post.boss_says(post.piece.step(),7)
 
 # ───────── 车尾的家伙 ─────────
 func _rack_words() -> String:
-	if pushing: return "把桶挂上车尾，举起来倒" if pushing.full else "这桶已经空了，推回原处"
+	if pushing: return "把桶挂上车尾，举起来倒" if pushing.full else "这桶已经空了，推回黄格子，在%s"%toward(free_slot(pushing).spot)
 	if tool.carried: return "把这一锹倒进车斗"
 	if not post.duty and not post.trying:   # 试工完了、半路不干了，手里的家伙还得能放回来
 		return "车后头插着扫帚和铁锹" if tool.kind=="" else "把%s放回车上"%tool.kind
@@ -866,6 +925,7 @@ func _refresh(here: Vector3) -> void:
 	_recall.collision_layer = 2 if astray() and post.duty else 0
 	if trike.position.distance_to(BAY.origin)<25 and player.riding!=trike: trike.service()
 	for t in trike.hung: trike.hung[t].visible = tool.kind!=t
+	for q in slots: if here.distance_to(q.position)<80: _lay(q)
 	var half_day: int = world.day_night.date*2+int(h>=12)
 	if _shift!=half_day:
 		_shift = half_day

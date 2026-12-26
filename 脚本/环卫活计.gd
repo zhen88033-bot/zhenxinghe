@@ -87,7 +87,12 @@ class Bins extends Piece:
 	func step() -> String:
 		var n := todo.filter(func(b): return b.full).size()
 		if n>0: return "还有 %d 只桶满着：车开到跟前，把桶推到车尾挂上倒"%n
-		return "桶倒空了，推回原来的格子里放好"
+		for b in todo:
+			if b.home() or b.busy(): continue
+			var to: String = unit.toward(unit.free_slot(b).spot)
+			if unit.pushing==b: return "空桶推回人行道上的黄格子，立着「绿桶放这儿」牌子的就是，在你%s"%to
+			return "还有只空桶搁在外头，在你%s，推回立着「绿桶放这儿」牌子的黄格子"%unit.toward(b.position)
+		return "桶倒空了，推回立着「绿桶放这儿」牌子的黄格子"
 	func tick(_dt: float) -> void:
 		if todo.all(func(b): return not b.full and b.home() and not b.busy()): finish()
 	func clear() -> void:

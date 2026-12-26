@@ -1,7 +1,7 @@
 extends SceneTree
 ## 环卫工一整套：看红纸、谈、试工、换工服、扫街、倒桶、倒车、结账，加上半路走开、骑车走远、读档、老存档。真按键、真走过去。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/环卫测试.gd [-- 只跑哪几段]
-## 段名：看 同事 应聘 扫街 倒桶 倒车 走开 换岗 钱包 乱扔 起风 雪天 撒盐 存档 导航。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
+## 段名：看 同事 应聘 扫街 倒桶 放桶 倒车 走开 换岗 钱包 乱扔 起风 雪天 撒盐 存档 导航。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
 const Book := preload("res://脚本/行业账.gd")
 const Work := preload("res://脚本/环卫活计.gd")
 const Life := preload("res://脚本/生存.gd")
@@ -189,7 +189,7 @@ func run() -> void:
 	p.global_position = at(Vector3(0,1.0,8))
 	await frames(90)
 	var only := OS.get_cmdline_user_args()
-	for title in ["看","同事","应聘","扫街","倒桶","倒车","走开","换岗","钱包","乱扔","起风","雪天","撒盐","存档","导航"]:
+	for title in ["看","同事","应聘","扫街","倒桶","放桶","倒车","走开","换岗","钱包","乱扔","起风","雪天","撒盐","存档","导航"]:
 		if only.size() and not title in only: continue
 		print("── ",title)
 		await start()
@@ -298,6 +298,55 @@ func _倒桶() -> void:
 	if not post.piece is Work.Bins: return
 	await _bins(post.piece)
 	check(post.row().done==1 and post.row().owed>0,"三只桶都倒了，账上 ¥%d"%post.row().owed)
+
+func _放桶() -> void:
+	clock_in()
+	await until(func(): return post.piece!=null,6)
+	var job = post.piece
+	if not job is Work.Bins:
+		check(false,"没派倒桶")
+		return
+	var signs := func() -> Array: return unit.slots.map(func(q): return q.get_child(0).is_visible_in_tree())
+	check(signs.call()==[false,false,false],"桶都在格子里，不立牌子")
+	for q in unit.slots:
+		var top := -INF   # 看得见的砖面，不是碰撞面
+		for root_ in unit.litter.streets().active.values():
+			for m in root_.get_children():
+				if not m.name in ["步道","门前"]: continue
+				var into: Transform3D = m.global_transform.affine_inverse()
+				var hit: Dictionary = m.mesh.generate_triangle_mesh().intersect_segment(into*(q.global_position+Vector3.UP),into*(q.global_position+Vector3.DOWN))
+				if hit: top = maxf(top,unit.to_local(m.global_transform*hit.position).y)
+		check(q.position.y>top and q.position.y<top+0.03,"黄格子画在砖面上（线 %.3f 砖面 %.3f）"%[q.position.y,top])
+	var a = unit.bins[0]
+	var b = unit.bins[1]
+	for q in [a,b]:   # 两只都推出去搁在路边
+		p.global_position = at(q.spot+Vector3(0,0.2,1.2))
+		await frames(4)
+		unit.grab(q)
+		p.global_position = at(Vector3(2.0 if q==a else 5.0,0.2,14))
+		await frames(6)
+		unit.release()
+	for q in unit.bins: q.full = false
+	await frames(4)
+	check(signs.call()==[true,true,false],"空着的两格立起牌子")
+	check(job.step().contains("还有只空桶"),"班长："+job.step())
+	# 头一只放进第二只的格子也算数
+	var spots := [a.spot,b.spot]
+	unit.grab(a)
+	p.global_position = at(Vector3(2,0.2,14))
+	await frames(4)
+	check(a.prompt().contains("米"),"推着空桶："+a.prompt())
+	check(job.step().contains("绿桶放这儿"),"班长："+job.step())
+	for q in [[a,spots[1]],[b,spots[0]]]:
+		if unit.pushing!=q[0]: unit.grab(q[0])
+		p.global_position = at(q[1]+Vector3(0,0.2,1.2))
+		p.look_to(unit.global_rotation.y,0)
+		await frames(6)
+		check(q[0].prompt()=="把桶放回格子里","到格子跟前："+q[0].prompt())
+		unit.release()
+		check(q[0].home() and q[0].position.distance_to(q[1])<0.05,"哪个空格都能放")
+	await frames(10)
+	check(not on(job) and post.row().done==1 and signs.call()==[false,false,false],"都放好了，活算完，牌子收了")
 
 func _倒车() -> void:
 	clock_in()
