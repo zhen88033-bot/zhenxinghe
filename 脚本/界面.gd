@@ -61,6 +61,7 @@ func _ready() -> void:
 		add_child(asks)
 		for u in travel.city.units: u.link(travel,self)
 		freight.setup(travel,self,shops)
+		travel.city.coal.link(travel,self)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
@@ -153,6 +154,8 @@ func _help(sec: float) -> void:
 	var keys: Dictionary
 	if player.riding is SkyFalcon:
 		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
+	elif player.riding and player.riding.name=="装载机":
+		keys = {"W S":"前后", "A D":"转向", "Q":"举斗", "C":"落斗", "按住 R":"翻斗", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding:
 		keys = {"W":"加速", "S":"刹车或倒车", "A D":"转向", "空格":"急刹", "V":"视角", "L":"车灯", "E":"下车"}
 	elif travel and transport.fleet.seated():

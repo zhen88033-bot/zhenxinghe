@@ -23,6 +23,7 @@ var radio := "对讲机里"    # 不在跟前时怎么喊你
 var shift := Vector2(4.0,20.0)      # 管事的几点到几点在
 var chief_yaw := 0.0       # 没人理他时朝哪边坐
 var gate := Vector3.ZERO   # 门口，导航指到这儿
+var doorway := 4.5         # 门口那段路边留多宽，一半
 var chief := Errands.Walker.new()
 var _look := -1.0          # 抬头要一会儿
 var _paying := 0.0
