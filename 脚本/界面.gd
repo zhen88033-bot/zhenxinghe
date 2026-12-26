@@ -171,9 +171,10 @@ func _help(sec: float) -> void:
 		elif up == "走": keys = {"W":"迈步", "A D":"歪了就往另一边扳", "S":"坐下", "按住空格":"哭"}
 		if life_story.household and life_story.household.nurse.trip.car.aboard: keys = {"按住 S":"靠边下车", "按住空格":"哭", "不动":"睡一觉"}
 		var chair = life_story.household.nurse.seat() if life_story.household else null
+		if chair == null and life_story.household and life_story.household.nurse.trip.pram and (life_story.household.nurse.trip.pram.on or life_story.household.nurse.trip.pram.pushing): chair = life_story.household.nurse.trip.pram
 		if chair: keys = chair.help()
 		if life_story.years() >= 8.0 / 12 and not player.full and not chair: keys["空格两下"] = "叫人"
-		if player.full: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
+		if player.full and not player.pushing: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
 		elif hands and not keys.has("E"): keys["E"] = "抓"
 		keys.merge({"鼠标":"看", "V":"视角", "Tab":"人生", "F1":"指南", "Esc":"设置"})
 		$按键.set_items(keys)

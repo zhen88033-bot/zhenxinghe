@@ -1048,7 +1048,7 @@ static func valid(s: Variant) -> bool:
 	for key in ["food_love", "food_hate"]:
 		if s.has(key) and not (s[key] is String and s[key].length() in range(1, 7)): return false
 	if not s.get("spoon", 0) is int or s.get("spoon", 0) < 0 or s.get("spoon", 0) > 99: return false
-	for key in ["splash", "fled", "bathed", "self_fed", "flipped", "ate", "neighbour", "nap_toy", "cookie", "slippers", "hid", "two_words", "scrawled"]:
+	for key in ["pram", "pushed", "splash", "fled", "bathed", "self_fed", "flipped", "ate", "neighbour", "nap_toy", "cookie", "slippers", "hid", "two_words", "scrawled"]:
 		if s.has(key) and not s[key] is bool: return false
 	# 初中的班级生活也是后加的
 	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,

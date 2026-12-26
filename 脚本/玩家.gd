@@ -34,6 +34,7 @@ var can_drive := true  ## 人生模式里不满 18 岁不能开车
 var _avatar := preload("res://脚本/旅人.gd").new()
 const Baby := preload("res://脚本/小宝宝.gd")
 var baby: Baby
+var pushing := false         # 小的时候两手举着推婴儿车
 var crawling := false
 var lying := false   ## 还不会爬，只能躺着转头
 var held := false    ## 被大人抱着，位置由 抱娃.gd 管；坐公交时也是，由 公交.gd 管
@@ -514,6 +515,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 					baby.arms[i].rotation = Vector3(1.35 if posture == "扶" else .5,0,(i*2-1)*(.15 if posture == "扶" else 1.1))
 			elif crawling: baby.crawl(_bob*3,weight)
 			else: baby.walk(_bob*2,weight)
+			if pushing: for i in 2: baby.arms[i].rotation = Vector3(1.95,0,(i*2-1)*.08)
 		return
 	if _avatar.visible:
 		if shop_seated:
