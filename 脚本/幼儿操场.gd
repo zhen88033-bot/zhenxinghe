@@ -133,7 +133,7 @@ func tick(dt: float) -> void:
 			imitate -= dt
 			var avatar = life.player._avatar
 			if life.player.third_person and life.player.velocity.length()<.2:
-				kg.pose_mode(avatar,MOVES[copied%3],2-imitate,life.player.cam.rotation.y,0)
+				kg.pose_mode(avatar,MOVES[copied%3],2-imitate,life.player.facing(),0)
 			elif not life.player.third_person:
 				life.player.cam.position.y += .05*absf(sin(imitate*4))
 		for a in [kg.teacher]+kg.kids.map(func(k): return k[0]):

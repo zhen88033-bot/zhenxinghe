@@ -123,7 +123,7 @@ func finish() -> void:
 	actor.transform = Transform3D.IDENTITY
 	actor.hide()
 	p.locked = false
-	p.look_to(p._yaw,p._pitch)
+	p._look()
 	p._follow(.1)
 	if result: p.notice.emit(result)
 
@@ -198,7 +198,7 @@ func _render(t: float) -> void:
 	var wave := sin(t*TAU*3)
 	light.light_energy = .032 if first else .38
 	actor.reset_pose(first)
-	actor.transform = Transform3D(Basis(Vector3.UP,p._yaw),Vector3.ZERO)
+	actor.transform = Transform3D(Basis(Vector3.UP,p.facing()),Vector3.ZERO)
 	shade.modulate.a = 0
 	var angle := -.38
 	match action:

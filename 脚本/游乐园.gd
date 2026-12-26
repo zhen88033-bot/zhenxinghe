@@ -616,6 +616,7 @@ func _carry(dt: float) -> void:
 	var look := base*Basis(Vector3.UP,_rel.x)*Basis(Vector3.RIGHT,_rel.y)
 	var e := look.get_euler()
 	player._yaw = e.y
+	player.body_yaw = e.y   # 身子由座位摆，镜头不用回正
 	player._pitch = e.x
 	player.tilt = e.z
 	var at := _eye()

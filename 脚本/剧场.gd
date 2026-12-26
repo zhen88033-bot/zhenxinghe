@@ -578,7 +578,7 @@ func _set_down() -> void:
 		p.transform = Transform3D(Basis.IDENTITY,MARKS[m])
 		return
 	var at := to_local(player.global_position+tool.ahead()*0.8)
-	p.transform = Transform3D(Basis(Vector3.UP,player._yaw-global_rotation.y+PI),Vector3(at.x,_floor(at),at.z))
+	p.transform = Transform3D(Basis(Vector3.UP,player.facing()-global_rotation.y+PI),Vector3(at.x,_floor(at),at.z))
 
 func tapes(on: bool) -> void:
 	for n in _tape: n.visible = on

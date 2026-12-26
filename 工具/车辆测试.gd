@@ -20,6 +20,28 @@ func bend(v: DriveVehicle) -> float:
 	var to := Vector3(54, 0, 56) - at
 	return clampf(-angle_difference(v.global_rotation.y, atan2(-to.z, to.x)) * 4, -1, 1)
 
+## 第三人称骑三轮车：屁股在座上，脚在踏板上，打着方向手也不脱把
+func seated(p: Player, trike: Trike) -> void:
+	var held := trike.steer
+	for turn: float in [0.0,0.55,-0.55]:
+		trike.steer = turn
+		trike._turn_wheels()
+		p._straddle(trike.saddle())
+		p._avatar.suit.follow()
+		var spot := trike.saddle()
+		var into: Transform3D = trike._frame.global_transform.affine_inverse()*p._avatar.global_transform
+		check((into*Vector3(0,0.83,0)).distance_to(spot[0]) < 0.12, "人坐在车座上")
+		for i in 2:
+			var foot: Transform3D = p._avatar.legs[i].transform*p._avatar.knees[i].transform*p._avatar.boots[i].transform
+			check((into*foot.origin).distance_to(spot[1][i]) < 0.02, "脚踩着踏板")
+			var bones: Skeleton3D = p._avatar.suit.bones
+			var wrist: Vector3 = (bones.global_transform*bones.get_bone_global_pose(bones.find_bone("J_Bip_"+["L_","R_"][i]+"Hand"))).origin
+			var gap := wrist.distance_to(trike._frame.global_transform*spot[2][i])
+			print("车把 %.2f 手 %d 离把套 %.3f" % [turn,i,gap])
+			check(gap < 0.10, "手握着车把")
+	trike.steer = held
+	trike._turn_wheels()
+
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/.godot/test/"):
 		quit(2)
@@ -221,7 +243,8 @@ func run() -> void:
 		p._unhandled_input(click)
 		p.third_person = true
 		for i in 60: p._ride_move(0,0,false,1.0/60)
-		check(p._avatar.visible == (v.has_method("perch") and not v.perch().is_empty()) and p._boom > 0, "第三人称跟车")
+		check(p._avatar.visible == (v is Trike or v.has_method("perch") and not v.perch().is_empty()) and p._boom > 0, "第三人称跟车")
+		if v is Trike: seated(p,v)
 		p.third_person = false
 		check(absf(angle_difference(p.cam.rotation.y, v.yaw())) < 0.01, "中键视角回正")
 		check(v.speed > 0 and v.speed < expected, "松油门滑行")

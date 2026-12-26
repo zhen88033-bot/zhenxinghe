@@ -232,7 +232,7 @@ func tick(dt: float) -> void:
 	if player.third_person and (seated or hand_time>0) and not player.locked:
 		var a = player._avatar
 		if seated:
-			a.sit(player.cam.rotation.y,.05,1 if hand_time>0 else -1)
+			a.sit(player.facing(),.05,1 if hand_time>0 else -1)
 			a.position.y = .06-.83*a.scale.y
 		elif hand_time>0: a.reach(1,Vector3(.3,1.92,-.1))
 	if dream_time>0:

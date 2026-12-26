@@ -153,7 +153,9 @@ func muzzle() -> Transform3D:
 	var b := p.cam.global_basis
 	if not p.third_person or p._boom<0.65:
 		return Transform3D(b*Basis(Vector3.UP,0.02),p.cam.global_position+b*Vector3(0.27,-0.3,-0.62))
-	var at := p.global_position+Basis(Vector3.UP,p._yaw)*Vector3(0.12,1.08,-0.42)
+	var at := p.global_position+Basis(Vector3.UP,p.facing())*Vector3(0.12,1.08,-0.42)
+	# 只是环顾、身子没转过来，枪口还朝身前
+	if absf(angle_difference(p.facing(),p._yaw))>0.6: return Transform3D(Basis.from_euler(Vector3(clampf(p._pitch,-0.6,0.6),p.facing(),0)),at)
 	var to := p.cam.global_position-b.z*(p._boom+22.0)
 	return Transform3D(Basis.looking_at((to-at).normalized(),Vector3.UP if absf(b.z.y)<0.95 else b.y),at)
 
@@ -166,6 +168,7 @@ func tick(dt: float, may: bool) -> void:
 	if kind!="":
 		var press := pressing()
 		if not press: _ready_to = true
+		elif not mate: station.player._acting = 0.4   # 往哪儿喷，身子就转向哪儿
 		var full: bool = truck==null or truck.water>0
 		spraying = may and press and _ready_to and (full if kind=="水带" else powder>0)
 		if spraying:

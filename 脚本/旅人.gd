@@ -297,7 +297,9 @@ func bend(angle: float) -> void:
 
 func reset_pose(first: bool) -> void:
 	body.visible = not first
-	if suit: suit.tucked = false
+	if suit:
+		suit.tucked = false
+		suit.grips = []
 	# 第一人称只显示手和袖子，避免镜头钻进底模。
 	if first and not hands[0].mesh:
 		for i in 2:
@@ -400,6 +402,40 @@ func at_wheel(drop: float) -> void:
 		legs[i].rotation.x = PI/2+.16
 		knees[i].rotation.x = -PI/2-.16+fall
 		boots[i].rotation.x = -fall*.5
+
+## 跨坐在车座上：feet 是两只脚踝的落点，grips 是两只手握住的地方，都是自己的坐标，左边在前
+func astride(feet: Array, grips: Array) -> void:
+	reset_pose(false)
+	rotation = Vector3.ZERO
+	_fold(true)
+	# 肩膀跟着车把转；打得急，外侧的把套远了，再往前探一点，手才不脱把
+	var across: Vector3 = grips[1]-grips[0]
+	var twist := atan2(-across.z,across.x)
+	var lean := .14
+	for n in 8:
+		body.basis = Basis(Vector3.RIGHT,-lean)*Basis(Vector3.UP,twist)
+		body.position = HIP-body.basis*HIP
+		var most := 0.0
+		for i in 2: most = maxf(most,(body.transform*Vector3((i*2-1)*shoulder,1.28,0)).distance_to(grips[i]))
+		lean = clampf(lean+(most-.39)*1.2,.14,.85)
+	head.rotation = Vector3(lean*.7,-twist*.7,0)
+	var calf := HIP.y-Gait.ANKLE-Gait.THIGH
+	for i in 2:
+		var way: Vector3 = feet[i]-legs[i].position
+		var far := clampf(way.length(),.1,Gait.THIGH+calf-.002)
+		var down := way.normalized()
+		var out := Vector3((i*2-1)*.45,.3,-1).slide(down).normalized()   # 膝盖朝前，稍稍往外分开，让出油箱
+		var open := acos(clampf((Gait.THIGH*Gait.THIGH+far*far-calf*calf)/(2*Gait.THIGH*far),-1,1))
+		var thigh := down*cos(open)+out*sin(open)
+		var side := down.cross(out).normalized()
+		if side.x < 0: side = -side
+		legs[i].basis = Basis(side,-thigh,side.cross(-thigh))
+		var shin := (down*far-thigh*Gait.THIGH).normalized()
+		var lower := Basis(side,-shin,side.cross(-shin))
+		knees[i].basis = legs[i].basis.transposed()*lower
+		boots[i].basis = lower.transposed()
+		reach(i,grips[i])
+	suit.grips = grips
 
 func parcel(at: Vector3) -> void:
 	props.put("包裹",at)

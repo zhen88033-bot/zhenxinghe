@@ -240,7 +240,7 @@ func _holding() -> void:
 		_shown = kind
 		_hand.mesh = thing(kind)
 	if p.third_person:
-		_hand.global_transform = Transform3D(Basis(Vector3.UP,p._yaw),p._avatar.hands[1].global_position+Vector3.DOWN*(0.36 if kind in ["书包","挎包"] else 0.08))
+		_hand.global_transform = Transform3D(Basis(Vector3.UP,p.facing()),p._avatar.hands[1].global_position+Vector3.DOWN*(0.36 if kind in ["书包","挎包"] else 0.08))
 	else:
 		var low := Vector3(0.36,-0.56,-0.95) if kind in ["书包","挎包"] else Vector3(0.17,-0.17,-0.42)
 		_hand.global_transform = p.cam.global_transform*Transform3D(Basis.from_euler(Vector3(0.75,0.25,0)),low)

@@ -3,11 +3,13 @@ extends Node
 ## 饭店例外，吃下去时出库，未结餐费随账本保存。店员和等待进度均为临时状态。
 const E := preload("res://脚本/店铺经营.gd")
 const Layout := preload("res://脚本/卖场造型.gd")
+const Plants := preload("res://脚本/厂子表.gd")
 var layout := Layout.new()
 var street: Node3D
 var p: Player
 var staff := {}
 var slots := {}
+var cards := {}            # 货架上写着哪家厂、哪天产的那张牌
 var screens := {}
 var tables := {}
 var plates := {}
@@ -80,10 +82,39 @@ func stock(item: String,id: String) -> void:
 	var hidden := {}
 	for pair in picked:
 		if pair[0]==item: hidden[pair[1]]=true
+	var ours := E.count(E.made(record(id),item))
 	for i in slots[item].size():
+		if cards.has(item): slots[item][i].mesh = layout.look(item,i<ours)   # 新来的摆在最上头
 		var show_item := count>0 and not hidden.has(i)
 		slots[item][i].visible = show_item
 		if show_item: count-=1
+	if cards.has(item):
+		cards[item].visible = ours>0
+		if ours: cards[item].get_child(-1).text = "%s　%s产"%[Plants.brand(item)[1],day(E.made(record(id),item)[0][1])]
+
+static func day(date: int) -> String:
+	var d := Time.get_date_dict_from_unix_time(date*86400)
+	return "%d月%d日"%[d.month,d.day]
+
+## 架上第 i 件是哪天产的；不是厂里来的给 -1
+func born(id: String,item: String,i: int) -> int:
+	if not cards.has(item): return -1
+	for b in E.made(record(id),item):
+		i -= b[0]
+		if i<0: return b[1]
+	return -1
+
+func nearest(item: String,at: Vector3) -> int:
+	var best := INF
+	var index := -1
+	for i in slots[item].size():
+		var piece: Node3D = slots[item][i]
+		if not piece.visible: continue
+		var distance := at.distance_squared_to(piece.position+Vector3.UP*.1)
+		if distance<best:
+			best = distance
+			index = i
+	return index
 
 func reset() -> void:
 	stand()
@@ -121,7 +152,7 @@ func draw_order() -> void:
 		if tray.get_parent()!=room(store_id): tray.reparent(room(store_id),false)
 		tray.position = Vector3(0,1.08,-2.67)
 	for i in picked.size():
-		var piece := layout.pack(picked[i][0])
+		var piece := layout.pack(picked[i][0],picked[i][2]>=0)
 		piece.set_meta("item",true)
 		if on_desk:
 			tray.add_child(piece)
@@ -154,7 +185,8 @@ func hint(node: Node) -> String:
 		return name_tag+" · 聊天 / 问路"
 	if slots.has(a):
 		if a=="买药": return "药品 ¥8 · 请向药师说明症状"
-		return "%s ¥%d · 拿一件　余 %d" % [a.trim_prefix("选"),E.PRICE[a],record(id).stock[a]-p.life.held.get(a,0)]
+		var made := born(id,a,nearest(a,node.to_local(p.ray.get_collision_point()))) if cards.has(a) else -1
+		return "%s ¥%d · 拿一件　余 %d" % [a.trim_prefix("选") if made<0 else "%s（%s产）"%[Plants.brand(a)[0],day(made)],E.PRICE[a],record(id).stock[a]-p.life.held.get(a,0)]
 	if a.begins_with("退") and a!="退货": return "放回"+a.substr(1).trim_prefix("选")
 	if a=="退货": return "退回"+picked.back()[0].trim_prefix("选") if picked else "退货盘"
 	if a in ["收银","扫码台","收银屏"]:
@@ -216,23 +248,16 @@ func interact(node: Node) -> String:
 func take(id: String,item: String,at: Vector3) -> String:
 	if store_id!="" and store_id!=id: return "请先处理上家店的商品"
 	if picked.size()>=12: return "篮子满了，先结账吧"
-	var best := INF
-	var index := -1
-	for i in slots[item].size():
-		var piece: Node3D = slots[item][i]
-		if not piece.visible: continue
-		var distance := at.distance_squared_to(piece.position+Vector3.UP*.1)
-		if distance<best:
-			best = distance
-			index = i
+	var index := nearest(item,at)
 	if index<0: return "已售罄"
 	store_id = id
-	picked.append([item,index])
+	var made := born(id,item,index)
+	picked.append([item,index,made])
 	Foley.play(p, Foley.BAG, -12.0)
 	p.life.held[item] = p.life.held.get(item,0)+1
 	stock(item,id)
 	stop_scan()
-	return "已取%s · 共%d件 ¥%d，货架上沿可放回"%[item.trim_prefix("选"),picked.size(),total()]
+	return "已取%s · 共%d件 ¥%d，货架上沿可放回"%[item.trim_prefix("选") if made<0 else Plants.brand(item)[0],picked.size(),total()]
 
 func put_back(item: String) -> String:
 	for i in range(picked.size()-1,-1,-1):
@@ -265,6 +290,7 @@ func checkout(id: String) -> String:
 	if d.food+food>9 or d.water+water>9 or d.medicine+order.get("买药",0)>9: return "背包容量不足，红盘可退货"
 	var reason := E.purchase(d.shops,id,street.clock.date,floori(street.clock.hour),order,d)
 	if reason!="": return reason+"，右边红盘可退货"
+	for pair in picked: if pair[2]>=0: E.sell_made(record(id),pair[0],1,pair[2])
 	d.food+=food
 	d.water+=water
 	d.medicine+=order.get("买药",0)

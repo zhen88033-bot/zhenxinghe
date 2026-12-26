@@ -3,6 +3,8 @@ const E := preload("res://脚本/店铺经营.gd")
 const Rooms := preload("res://脚本/店铺内景.gd")
 const Looks := preload("res://脚本/父母造型.gd")
 const Person := preload("res://脚本/旅人.gd")
+const Hall := preload("res://脚本/厂房内景.gd")
+const Plants := preload("res://脚本/厂子表.gd")
 const COLORS := {"零食":"ed9130","饮料":"ce4942","洗漱包":"32ab92","选便当":"be5238","选矿泉水":"3089c9","买药":"389879"}
 const INK := "233846"
 const WOOD := "bb7951"
@@ -31,7 +33,27 @@ func point(shop: Node,root: Node3D,id: String,action: String,pos: Vector3,size: 
 	node.add_child(shape)
 	return node
 
-func pack(item: String) -> MeshInstance3D:
+func pack(item: String,ours := false) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = look(item,ours)
+	piece.visibility_range_end = 32
+	return piece
+
+## ours：厂里发来的那种。奶瓶就是线上灌的那只，月饼装了盒
+func look(item: String,ours := false) -> Mesh:
+	if ours and item=="饮料": return Hall.piece("奶")
+	if ours:
+		if not meshes.has("月饼"):
+			var s := Shaper.new()
+			s.box(-.105,0,-.055,.105,.225,.055,Shaper.PAINT,Color("a8322a"))
+			s.box(-.106,.19,-.056,.106,.206,.056,Shaper.METAL,Color("e8b84a"))
+			s.box(-.106,.018,-.056,.106,.03,.056,Shaper.METAL,Color("e8b84a"))
+			s.tube(Vector3(0,.11,.055),Vector3(0,.11,.058),.074,.074,24,Shaper.PLAIN,Color(IVORY),true)
+			s.push(Transform3D(Basis(Vector3.RIGHT,PI/2)*.62,Vector3(0,.11,.056)))
+			Hall._piece(s,"月饼",0)
+			s.pop()
+			meshes["月饼"] = s.mesh()
+		return meshes["月饼"]
 	if not meshes.has(item):
 		var s := Shaper.new()
 		var c := Color(COLORS[item])
@@ -64,10 +86,7 @@ func pack(item: String) -> MeshInstance3D:
 				s.tube(Vector3(0,.122,.06),Vector3(0,.122,.066),.055,.055,14,Shaper.PLAIN,white,true)
 				s.tube(Vector3(0,.122,.066),Vector3(0,.122,.07),.034,.034,7,Shaper.PLAIN,Color("bc5933"),true)
 		meshes[item] = s.mesh()
-	var piece := MeshInstance3D.new()
-	piece.mesh = meshes[item]
-	piece.visibility_range_end = 32
-	return piece
+	return meshes[item]
 
 func banner(root: Node3D,pos: Vector3,width: float,text: String,tint: String) -> Label3D:
 	b.box(root,pos,Vector3(width,.44,.06),tint)
@@ -94,6 +113,14 @@ func shelf(shop: Node,room: Node3D,id: String,item: String,x: float,z: float) ->
 			rack.add_child(piece)
 			piece.position = Vector3((j-(columns-1)*.5)*.249,y,.095)
 			shop.slots[item].append(piece)
+	if id=="x01" and Plants.brand(item):   # 厂里的货到了，架上挂一张牌
+		var card := b.box(rack,Vector3(0,.546,.287),Vector3(1.24,.1,.012),IVORY)
+		var words := b.sign_text(card,Vector3(0,0,.012),"",.00118)
+		words.modulate = Color(INK)
+		words.outline_modulate = Color(INK)
+		words.outline_size = 5
+		card.hide()
+		shop.cards[item] = card
 	var back := point(shop,room,id,"退"+item,Vector3(x,1.93,z+.31),Vector3(width,.21,.08))
 	b.box(back,Vector3.ZERO,Vector3(width,.2,.06),INK)
 	b.sign_text(back,Vector3(0,0,.04),"放回一件",.0021)
