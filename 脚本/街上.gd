@@ -13,6 +13,7 @@ const Fall := preload("res://脚本/跌倒.gd")
 const STROLL := 1.75          # 行人走在路灯（离路沿 1 米）和行道树（2.6 米）中间
 const SOLID_RANGE := 70.0      # 这么近的街车才开碰撞
 var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停在路上时街车和行人都看得见
+var _hull_cells: Array[Vector2i] = []
 var parked := 0                # 这一帧用了几个替身
 var _boxes := {}               # 同款车共用一个碰撞盒
 var neighborhood := preload("res://脚本/街坊.gd").new()
@@ -697,14 +698,9 @@ func _shake(a: Actor, dt: float) -> void:
 
 # 停在路上或正开着的自驾车放进车流的格子里，街车照样跟车、让车、变道。
 func _hulls(center: Vector3) -> void:
-	# 车流隔步重建索引，自驾车每步更新，先撤掉上一批替身。
-	_near_cars.clear()
-	for i in parked:
-		var h := hulls[i]
-		var key := _cell(h.position)
-		if _cells.has(key):
-			_cells[key].erase(h)
-			if _cells[key].is_empty(): _cells.erase(key)
+	# 九宫格里存的是替身引用，同格内移动只更新姿态和速度。
+	if _cells.is_empty(): _hull_cells.clear()  # 事故撤场也会清空车流索引
+	var changed := false
 	parked = 0
 	var origin := world.origin()
 	for v: DriveVehicle in get_tree().get_nodes_in_group("自驾车"):
@@ -725,7 +721,18 @@ func _hulls(center: Vector3) -> void:
 		h.speed = maxf(0,v.speed)
 		h.position = p
 		h.rotation.y = v.global_rotation.y-PI/2
-		_cells.get_or_add(_cell(p),[]).append(h)
+		if parked > _hull_cells.size() or _hull_cells[parked-1] != _cell(p): changed = true
+	if not changed and parked == _hull_cells.size(): return
+	_near_cars.clear()
+	for i in _hull_cells.size():
+		var key := _hull_cells[i]
+		_cells[key].erase(hulls[i])
+		if _cells[key].is_empty(): _cells.erase(key)
+	_hull_cells.clear()
+	for i in parked:
+		var key := _cell(hulls[i].position)
+		_hull_cells.append(key)
+		_cells.get_or_add(key,[]).append(hulls[i])
 
 # 人行道上停着车，从它旁边挤过去要偏开多少。
 func _detour(a: Actor) -> float:
@@ -1029,6 +1036,7 @@ func _index() -> void:
 	_near_cars.clear()
 	_near_walkers.clear()
 	_cells.clear()
+	_hull_cells.clear()
 	_crowds.clear()
 	for p in people:
 		if p.visible: _crowds.get_or_add(_cell(p.position),[]).append(p)
@@ -1546,7 +1554,7 @@ func _physics_process(dt: float) -> void:
 			a.stun = maxf(0,a.stun-dt)
 			a.hail = maxf(0,a.hail-dt)
 			if a.lead: continue
-			if initial or center.distance_to(Vector2(a.position.x,a.position.z)) > (175 if a.foot else 275):
+			if initial or center.distance_squared_to(Vector2(a.position.x,a.position.z)) > (175*175 if a.foot else 275*275):
 				_drop(a)
 			else: _advance(a,dt,player)
 			if a.jolt>0: _shake(a,dt)
