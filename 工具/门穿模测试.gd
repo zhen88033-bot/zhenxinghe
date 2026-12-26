@@ -1,10 +1,12 @@
 extends SceneTree
 ## Godot --headless --script res://工具/门穿模测试.gd            全部
 ## 后面加 -- 0/4 只查第 1 份（共 4 份），可以同时开几份一起跑
+## 门框、门槛和墙洞有没有共面，也在这里查。
 ## 逐扇量村里和自家院子的门：从关到开的几个角度，门扇有没有扎进墙、门柱，有没有和别的面叠在一起闪。
 
 const NEAR := 0.002      # 两个面离得比这还近就会闪
 const AREA := 0.0004     # 叠着的面积，平方米
+const FRAME_AREA := 0.002 # 门框上叠着不到 20 平方厘米的边角不算
 const DEEP := 0.003      # 扎进去多深才算
 const STEPS := [0.0, 0.25, 0.5, 0.75, 1.0]
 var failures := 0
@@ -44,6 +46,7 @@ func run() -> void:
 	for i in doors.size():
 		if i % part[1] != part[0]: continue
 		_door(world, doors[i], meshes)
+		_frame(world, doors[i], meshes)
 		count += 1
 		var m: Mesh = doors[i].get_node("门扇").mesh
 		if not seen.has(m):
@@ -112,6 +115,51 @@ func _door(world: Node, d: Door, meshes: Array) -> void:
 	d._t = 1.0 if d.is_open else 0.0
 	d._apply()
 
+# 门洞一圈：门框、门槛、墙洞朝同一边、颜色或材质不同的两个面贴在一起，又露在外头，就会闪
+func _frame(world: Node, d: Door, meshes: Array) -> void:
+	var box := (d.get_node("门扇") as MeshInstance3D).get_aabb()
+	var inv := ((d.get_parent() as Node3D).global_transform * Transform3D(Basis(Vector3.UP, d._base), d._home)).affine_inverse()
+	var zone := AABB(Vector3(box.position.x - 0.1, box.position.y - 0.05, -0.25), Vector3(box.size.x + 0.2, box.size.y + 0.2, 0.5))
+	var f := PackedVector3Array()
+	var near := PackedVector3Array()   # 再大一圈，用来看露没露在外头
+	var tint := []
+	for m: MeshInstance3D in meshes:
+		if _of(m): continue
+		var x := inv * m.global_transform
+		if not (x * m.get_aabb()).intersects(zone.grow(0.6)): continue
+		for k in m.mesh.get_surface_count():
+			var q := m.mesh.surface_get_arrays(k)
+			var vs: PackedVector3Array = x * (q[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+			var ix: PackedInt32Array = q[Mesh.ARRAY_INDEX] if q[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			for i in range(0, ix.size(), 3):
+				var bb := AABB(vs[ix[i]], Vector3.ZERO).expand(vs[ix[i + 1]]).expand(vs[ix[i + 2]]).grow(0.001)
+				if not bb.intersects(zone.grow(0.6)): continue
+				near.append_array([vs[ix[i]], vs[ix[i + 1]], vs[ix[i + 2]]])
+				if not bb.intersects(zone): continue
+				f.append_array([vs[ix[i]], vs[ix[i + 1]], vs[ix[i + 2]]])
+				tint.append([m.mesh.surface_get_material(k), q[Mesh.ARRAY_COLOR][ix[i]] if q[Mesh.ARRAY_COLOR] != null else Color.WHITE])
+	var sums := {}
+	for i in range(0, f.size(), 3):
+		var n := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).normalized()
+		var ta := AABB(f[i], Vector3.ZERO).expand(f[i + 1]).expand(f[i + 2]).grow(NEAR / 2)
+		for j in range(i + 3, f.size(), 3):
+			var a: Array = tint[i / 3]
+			var b: Array = tint[j / 3]
+			if a[0] == b[0] and a[1].is_equal_approx(b[1]): continue
+			var tb := AABB(f[j], Vector3.ZERO).expand(f[j + 1]).expand(f[j + 2]).grow(0.0001)
+			if not ta.intersects(tb): continue
+			if (f[j + 1] - f[j]).cross(f[j + 2] - f[j]).normalized().dot(n) < 0.9999 or absf((f[j] - f[i]).dot(n)) > NEAR / 2: continue
+			var part := ta.intersection(tb).intersection(zone)
+			if part.size == Vector3.ZERO: continue
+			if n.y > 0.9 and part.position.y < 0.05: continue   # 贴地的底面，看不见
+			var s := _overlap(f, i, f, j, n)
+			var at := part.get_center() + Vector3(0.0013, 0.0007, 0.0011)
+			if s < 0.0001 or _buried(near, at, -n): continue   # Godot 正面是顺时针，-n 才朝外
+			var key := "朝 %s 在 %s" % [(-n).snappedf(0.01), part.get_center().snappedf(0.01)]
+			sums[key] = sums.get(key, 0.0) + s
+	for key in sums:
+		if sums[key] > FRAME_AREA: bad("门框叠面 %s %s %.1f 平方厘米" % [world.get_path_to(d), key, sums[key] * 1e4])
+
 func _flat(p: PackedVector3Array, i: int, n: Vector3) -> PackedVector2Array:
 	var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
 	var v := n.cross(u)
@@ -152,6 +200,20 @@ func _self(m: Mesh) -> void:
 				total += s
 				where = at
 	if total > AREA: bad("门扇自己叠面 %s %.1f 平方厘米，在 %s" % [m.resource_path.get_file(), total * 1e4, where.snappedf(0.001)])
+
+# 从面上往外看：紧跟前就被挡住，或者先碰到的是别的东西的里面（说明埋在它里头），都算看不见
+func _buried(f: PackedVector3Array, p: Vector3, n: Vector3) -> bool:
+	var best := INF
+	var inside := false
+	for i in range(0, f.size(), 3):
+		var back := (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).dot(n) > 0
+		# 对面正好有个面贴上来，两样东西挨着，中间没缝
+		if back and Geometry3D.segment_intersects_triangle(p - n * NEAR, p + n * NEAR, f[i], f[i + 1], f[i + 2]) != null: return true
+		var h = Geometry3D.segment_intersects_triangle(p + n * NEAR, p + n * 3.0, f[i], f[i + 1], f[i + 2])
+		if h == null or p.distance_to(h) >= best: continue
+		best = p.distance_to(h)
+		inside = not back
+	return inside or best < 0.01
 
 func _open(f: PackedVector3Array, p: Vector3, n: Vector3) -> bool:
 	for i in range(0, f.size(), 3):
