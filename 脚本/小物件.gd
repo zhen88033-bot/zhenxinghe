@@ -9,6 +9,8 @@ const KINDS := {
 	"皮球":[Vector3(.13, .13, .13), "太大了，只啃到一层皮"],
 	"木勺":[Vector3(.05, .035, .19), "木头味，有一点点甜"],
 	"积木":[Vector3(.07, .07, .07), "硬邦邦的，正好磨牙"],
+	"小鸭子":[Vector3(.07, .08, .095), "软软的胶皮，一咬就“吱”地叫"],
+	"小勺":[Vector3(.03, .016, .14), "凉凉的，硌着牙床"],
 	"旧照片":[Vector3(.11, .02, .08), "纸味，软了一个角"],
 	"玻璃弹珠":[Vector3(.036, .036, .036), "滑溜溜的"],
 	"旧胸牌":[Vector3(.08, .02, .055), "塑料味"],
@@ -34,7 +36,7 @@ const KINDS := {
 	"拖鞋":[Vector3(.19, .07, .24), "一股鞋味儿"]}
 const PILE := 1 << 20     ## 积木占的物理层：别的东西扔过来能砸倒，不绊人
 const SHADES := [Color("5a8fc0"), Color("d6564a"), Color("6fa860"), Color("e8b23a"), Color("8a6fb0"), Color("e08a4a")]   ## 积木各刷一个颜色
-const PLAYTHINGS := ["布老虎", "摇铃", "皮球", "木勺", "积木"]
+const PLAYTHINGS := ["布老虎", "摇铃", "皮球", "木勺", "积木", "小鸭子"]
 
 var title := ""
 var hand                  # 小手.gd
@@ -144,6 +146,18 @@ static func _model(what: String, tint := 0) -> ArrayMesh:
 			s.tube(Vector3(0, .004, -.03), Vector3(0, .004, .095), .007, .006, 10, Shaper.WOOD, Color("c99a62"), true)
 			s.ell(Vector3(0, 0, -.058), Vector3(.024, .012, .036), 16, 8, Shaper.WOOD, Color("c99a62"))
 			s.ell(Vector3(0, .009, -.058), Vector3(.017, .005, .027), 14, 6, Shaper.WOOD, Color("8d6236"))
+		"小鸭子":
+			var yellow := Color("f6c62f")
+			s.ell(Vector3(0, -.012, .006), Vector3(.034, .027, .043), 22, 12, Shaper.GLOSS, yellow)
+			s.ell(Vector3(0, .003, .044), Vector3(.013, .013, .012), 12, 8, Shaper.GLOSS, yellow)
+			s.ell(Vector3(0, .026, -.016), Vector3(.023, .022, .023), 20, 12, Shaper.GLOSS, yellow)
+			s.ell(Vector3(0, .021, -.040), Vector3(.012, .0045, .011), 14, 6, Shaper.GLOSS, Color("e8702a"))
+			for d in [-1, 1]:
+				s.ell(Vector3(.0125 * d, .032, -.0345), Vector3(.0042, .005, .003), 10, 6, Shaper.PLAIN, Color("26211f"))
+				s.ell(Vector3(.032 * d, -.006, .012), Vector3(.006, .013, .024), 14, 8, Shaper.GLOSS, yellow.darkened(.1))
+		"小勺":
+			s.box(-.0045, -.003, -.028, .0045, .003, .07, Shaper.GLOSS, Color("f0a64a"))
+			s.ell(Vector3(0, -.001, -.047), Vector3(.0165, .006, .024), 16, 6, Shaper.GLOSS, Color("f6c67c"))
 		"积木":
 			s.box(-.035, -.035, -.035, .035, .035, .035, Shaper.PAINT, SHADES[tint])
 			for n in [[0, 1, .036], [1, 0, .036]]:
