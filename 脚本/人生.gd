@@ -795,7 +795,7 @@ func _lines() -> Array[String]:
 				for k in Story.SUBJECTS: subs.append("%s %d" % [k, maxi(0, int(r.subs.get(k, 0)))])
 				lines.insert(1, "  ".join(subs) + "　全班第 %d 名" % r.rank)
 		"回顾":
-			lines = ["", Story.epitaph(s, s.last + 1), ""]
+			lines = ["", Story.epitaph(s, s.last + 1), Story.keepsake(s, s.last + 1)]
 			for m in s.memories.slice(-10): lines.append("%s　%s" % [Story.date_text(m[0]).substr(0, 5), m[1]])
 		_:
 			var gone := []
