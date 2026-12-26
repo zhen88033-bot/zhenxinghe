@@ -130,8 +130,8 @@ func _make(e: int) -> Patch:
 	q.e = e
 	q.length = flow._start(e).distance_to(flow._start(e^1))
 	q.edge = flow.net.widths[e>>1]*0.5
-	var span: Vector2 = flow.cross.curb_limits.get(e,Vector2(0,INF))
-	q.span = Vector2(maxf(0,span.x)+0.4,minf(span.y,q.length)-0.4)
+	var span: Vector2 = flow.cross.curb(e,q.length)
+	q.span = span+Vector2(0.4,-0.4)
 	q.day = world.day_night.date
 	_rng.seed = hash([e,q.day,floori(world.day_night.hour/6)])
 	if q.span.y-q.span.x<2: return q

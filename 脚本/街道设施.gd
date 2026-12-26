@@ -130,8 +130,7 @@ func tree_pit(p: Vector3) -> Array:
 		var d := a.direction_to(b)
 		if absf(-(q-a).dot(d.orthogonal())-net.widths[i]/2-2.6)>0.3: continue
 		var along := (q-a).dot(d)
-		var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
-		if along<maxf(0,span.x)+0.7 or along>minf(a.distance_to(b),span.y)-0.7: continue
+		if not cross.curbs(e,a.distance_to(b)).any(func(s: Vector2) -> bool: return along>=s.x+0.7 and along<=s.y-0.7): continue
 		return [flow.levels[i][e%2]+i%3*0.002,-d.angle()]
 	return []
 
@@ -207,10 +206,11 @@ func _build_junction(j: Junctions.Junction) -> void:
 	root.add_child(paint)
 	for k in n:
 		for i in [2,6,10]:
+			if j.corners[k].holes[i]: continue
 			var p: Vector2 = j.corners[k].inner[i].lerp(j.corners[k].outer[i],0.1)-j.center
 			_prop(root,"石墩",Vector3(p.x,0.05,p.y))
 	for a in j.arms:
-		if a.painted:
+		if a.zebra:
 			for side: int in [-1,1]: _walk_light(root,j,a,side)
 		if a.roads.any(func(r: Junctions.Road) -> bool: return r.coming_in): _gantry(root,j,a)
 
@@ -277,6 +277,7 @@ func _corner(s: Shaper, j: Junctions.Junction, k: int) -> void:
 		# 收边和盲道凸条，尺寸和 街边造型.gd 里直的步道一致
 		for z: float in [0.25,1.52,2.16,4.18]: bands.append([z,z+0.085,0.063,Shaper.KERB,Color("666865")])
 		for n in 4: bands.append([1.69+n*0.1,1.73+n*0.1,0.078,Shaper.BLIND,Color("ffcf61")])
+		if j.corners[k].holes[i] and j.corners[k].holes[i+1]: continue
 		for band in bands:
 			var p := [at.call(i,band[0],band[2]),at.call(i+1,band[0],band[2]),at.call(i+1,band[1],band[2]),at.call(i,band[1],band[2])]
 			var map := uv
@@ -299,10 +300,10 @@ func _paint(s: Shaper, j: Junctions.Junction, a: Junctions.Arm) -> void:
 	var room := edge.y-edge.x-0.9
 	var count := floori((room+0.5)/0.95)
 	var first := (edge.x+edge.y)/2-(count*0.95-0.5)/2
-	for i in count:
+	for i in count if a.zebra else 0:
 		s.box(a.start+Junctions.CROSS_FROM,0.0,first+i*0.95,a.start+Junctions.CROSS_TO,0.033,first+i*0.95+0.45,Shaper.PLAIN,Models.WHITE)
 	# 斑马线口：路沿放平成坡，铺提示盲道。
-	for side: float in [-1,1]:
+	for side: float in [-1,1] if a.zebra else []:
 		var z := edge.y if side>0 else edge.x
 		# 朝马路多出 8 毫米、比路沿石（最高 0.079）高 7 毫米，免得和它同一个面
 		var ramp := [minf(z-side*0.008,z+side*0.24),maxf(z-side*0.008,z+side*0.24)]
@@ -369,6 +370,7 @@ func _gantry(root: Node3D, j: Junctions.Junction, a: Junctions.Arm) -> void:
 		var best := INF
 		for q in j.corners:
 			for i in 13:
+				if q.holes[i]: continue
 				var at: Vector2 = q.inner[i].lerp(q.outer[i],0.16)-j.center
 				if at.dot(a.axis)>0: continue
 				var off := absf(at.dot(a.right)-lane)
@@ -404,13 +406,17 @@ func _build(e: int, near: Array[int]) -> void:
 	root.rotation.y = -d.angle()
 	add_child(root)
 	active[e] = root
-	var span: Vector2 = cross.curb_limits.get(e,Vector2(0,INF))
+	var edge := w/2
+	var span := cross.curb(e,length)
+	# 对面直着穿过路口的路，步道断成两截；东西只摆在长的那截上
+	for s in cross.curbs(e,length):
+		if s==span or s.y-s.x<0.05: continue
+		for key in ["步道","门前"]: _put(root,key,Vector3(s.x,0,edge)).scale.x = s.y-s.x
 	var lo := span.x
-	var hi := minf(span.y,length)
+	var hi := span.y
 	var start := lo>0
 	var end := hi<length
 	if hi-lo<2: return
-	var edge := w/2
 	var walk := _put(root,"步道",Vector3(lo,0,edge))
 	walk.scale.x = hi-lo
 	_put(root,"门前",Vector3(lo,0,edge)).scale.x = hi-lo

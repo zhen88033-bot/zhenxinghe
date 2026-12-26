@@ -661,7 +661,7 @@ func _regain(a: Actor) -> Vector3:
 	a.spot -= a.regain_way
 	a.regain = 0
 	if a.turn.is_empty():
-		var q: Dictionary = cross.entries.get(a.edge,{})
+		var q := cross.entry(a.edge,a.along)
 		var end: float = q.along-a.half-0.4 if not q.is_empty() else _lengths[a.edge>>1]-1
 		var d := _direction(a.edge)
 		a.regain = clampf((a.position-a.spot).dot(Vector3(d.x,0,d.y)),0,maxf(0,end-a.along))
@@ -1229,7 +1229,7 @@ func _may_enter(a: Actor, q: Dictionary, left: float) -> bool:
 		for o in _around(Vector3(j.center.x,0,j.center.y)):
 			if o==a or not o.turn.is_empty() or o.speed<1.5 or not cross.entries.has(o.edge): continue
 			var other: Dictionary = cross.entries[o.edge]
-			if other.j==j and other.arm!=q.arm and other.arm.axis.dot(-q.arm.axis)>0.7 and other.along-o.along<26: return false
+			if other.j==j and other.arm!=q.arm and other.arm.axis.dot(-q.arm.axis)>0.7 and other.along-o.along<26 and other.along>o.along-3: return false
 	return true
 
 # 我要走的线和它剩下的线，会不会挨到一起。
@@ -1291,7 +1291,7 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 	if a.hail>0: target = 0.0   # 有人招手，停下等着
 	a.cooldown -= dt
 	var held := false
-	var q: Dictionary = cross.entries.get(a.edge,{})
+	var q := cross.entry(a.edge,a.along)
 	if not q.is_empty():
 		var left: float = q.along-a.along-a.half-0.3
 		if left<50 and left>-0.6:
@@ -1450,7 +1450,7 @@ func _stroll(a: Actor, dt: float, player: Vector3) -> void:
 	var retreat := a.bail and a.along>a.clear and a.clear<INF
 	a.along += step*(-1.0 if retreat else 0.3 if a.bail else 1.0)
 	if a.bail and not retreat: a.clear = INF
-	var q: Dictionary = cross.foot_entries.get(a.edge,{})
+	var q := cross.entry(a.edge,a.along,true)
 	if not q.is_empty() and a.along>=q.along:
 		if not _plan_walk(a,q): _drop(a)
 		return
@@ -1491,6 +1491,7 @@ func _plan_walk(a: Actor, q: Dictionary) -> bool:
 			var out := cross.walk_out(j,to,s)
 			if out.is_empty(): continue
 			var path := cross.stroll(j,arm,side,to,s,a.neighbor.person_seed%27*0.1-1.3)
+			if path.is_empty(): continue
 			var streets_over := path.filter(func(v: Array) -> bool: return v[1]!=null).size()
 			if streets_over>2: continue
 			var value := (0.0 if to==arm else -to.axis.dot(arm.axis))-0.22*streets_over+rng.randf()*1.5

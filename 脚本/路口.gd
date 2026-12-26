@@ -11,6 +11,7 @@ const CROSS_FROM := 1.0
 const CROSS_TO := 5.0
 const STOP := 6.6      # 停止线离转角收尾多远
 const END := 7.2       # 路口铺面到哪里为止
+const FILLET := 14.0   # 转角的弧线最多从离拐角多远处开始
 const STUB := 25.0     # 比这还短的死胡同整条埋在横向大路底下，不算一臂
 enum {LEFT, AHEAD, RIGHT}
 
@@ -21,6 +22,7 @@ class Road:
 	var half := 6.0
 	var going_out := false
 	var coming_in := false
+	var through := false  # 对面那幅直着穿过路口的路，在路口里没有节点，points[0] 在路口另一头
 	var reach := 0.0
 
 class Arm:
@@ -35,6 +37,7 @@ class Arm:
 	var leave := 0.0
 	var group := 0
 	var painted := true   # 两个路口挨得太近时，放不下斑马线
+	var zebra := true     # 有没有斑马线：painted，而且两头都有步道可落脚
 	var walkers := []     # 正走在这条斑马线上的人
 	func at(c: Vector2, out: float, side: float) -> Vector2: return c+axis*out+right*side
 
@@ -44,6 +47,7 @@ class Junction:
 	var arms: Array[Arm] = []
 	var nodes := PackedInt32Array()
 	var corners := []     # 第 k 个在 arms[k] 的 hi 侧和 arms[k+1] 的 lo 侧之间
+	var wide := false     # 并进了对面那幅路，公交线网.res 里没记它的灯
 	var big := false      # 有左转专用相位
 	var shift := 0.0
 	var inside := {}      # 正在路口里走的车
@@ -63,6 +67,7 @@ var entries := {}      # 驶入的有向边 -> {j, arm, road, along}
 var foot_entries := {} # 走向路口的有向边 -> {j, arm, road, along}
 var limits := {}       # 有向边 -> 能走车的一段 Vector2(起, 止)，整条在路口里的是空段
 var foot_limits := {}
+var holes := {}        # 整条穿过路口的有向边 -> [[哪张表, 中间空出来的一段 Vector2(从, 到)], …]
 var curb_limits := {}  # 有向边 -> 直的人行道从哪儿到哪儿，再往里就是转角
 var _curves := {}
 
@@ -119,6 +124,7 @@ func at_node(id: int) -> Junction:
 		return null
 	var nodes := PackedInt32Array([id])
 	var inner := {}
+	var merged := false
 	var k := 0
 	while k<nodes.size():
 		for e in _exits(nodes[k]):
@@ -130,11 +136,118 @@ func at_node(id: int) -> Junction:
 				nodes.append(end)
 			for q in chain: inner[q>>1] = true
 		k += 1
-	var j := _shape(nodes,inner)
+		if k<nodes.size(): continue
+		# 对面那幅路上斜对着的丁字口也算同一个路口，不然两边的斑马线、转角互相压着
+		for twin in _twins(nodes):
+			if not nodes.has(twin) and not of_node.has(twin) and net.points[twin].distance_to(net.points[id])<=75:
+				nodes.append(twin)
+				merged = true
+	var j := _shape(nodes,inner,merged)
 	for n in nodes: of_node[n] = j
 	return j
 
-func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
+## 侧路常常只接到双幅路靠近的那一幅，对面那幅直着过去，和路口没有节点相连。
+## 找出这样贴着路口过去的路，返回顺着行车方向的有向边。隔离带宽得站得下人的不算
+func _passing(nodes: PackedInt32Array) -> PackedInt32Array:
+	var r := PackedInt32Array()
+	for id in nodes:
+		var p := net.points[id]
+		if not Array(_exits(id)).any(func(e: int) -> bool: return _one_way(e>>1)): continue
+		var around := _near(p,70)
+		for out in _exits(id):
+			if not _one_way(out>>1) or not flow._allowed(out,false): continue
+			var d := _heading(out)
+			# 这一幅自己要直着穿过节点
+			if not Array(_exits(id)).any(func(e: int) -> bool: return e!=out and _one_way(e>>1) and flow._allowed(e^1,false) and _heading(e).dot(d)<-0.85): continue
+			# 得是真有侧路从右手边接进来；左手边也有路的是十字，分岔的匝道两样都不是
+			var sides := Array(_exits(id)).filter(func(e: int) -> bool: return absf(_heading(e).dot(d))<0.8 and not _dead(_follow(e,STUB)))
+			if sides.is_empty() or sides.any(func(e: int) -> bool: return _heading(e).dot(d.orthogonal())>0): continue
+			var best := INF
+			var pick := -1
+			for i in around:
+				var e := 2*i
+				if maxf(flow.levels[i].x,flow.levels[i].y)>=0.2 or not _one_way(i) or flow._direction(e).dot(d)>-0.9: continue
+				if net.edges[e] in nodes or net.edges[e^1] in nodes: continue
+				var c := Geometry2D.get_closest_point_to_segment(p,flow._start(e),flow._start(e^1))-p
+				# 靠右行车，对向的在左手边
+				var side := c.dot(d.orthogonal())
+				# 大路在这儿拐弯时，最近的点落在两段的接头上，不正对着
+				if absf(c.dot(d))>5 or side<=0 or c.length()>=best: continue
+				if side-(net.widths[i]+net.widths[out>>1])*0.5>WALK+0.6: continue
+				best = c.length()
+				pick = e
+			if pick>=0 and not r.has(pick): r.append(pick)
+	return r
+
+## p 周围 far 米内的地面车行道
+func _near(p: Vector2, far: float, y := 0.0) -> PackedInt32Array:
+	var r := PackedInt32Array()
+	# 一条边最长 60 米，记在起点那一格里
+	var lo := Vector2i(((p-Vector2.ONE*(far+60))/Network.TILE).floor())
+	var hi := Vector2i(((p+Vector2.ONE*(far+60))/Network.TILE).floor())
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			for i: int in net.tiles.get(Vector2i(x,z),[]):
+				if not _drivable(i) or net.points[net.edges[2*i]].distance_squared_to(p)>(far+60)*(far+60): continue
+				if minf(flow.levels[i].x,flow.levels[i].y)>=y+0.6: continue
+				r.append(i)
+	return r
+
+## 从 e 出发大体往哪儿去。开头常有一两米的碎段，方向不作数
+func _heading(e: int) -> Vector2:
+	var chain := _follow(e,24)
+	var points := PackedVector2Array([flow._start(e)])
+	for q in chain: points.append(flow._start(q^1))
+	return points[0].direction_to(_along(points,24))
+
+## 走到头没有下文的短路
+func _dead(chain: PackedInt32Array) -> bool:
+	return _length(chain)<STUB and _exits(net.edges[chain[-1]^1]).size()<=1
+
+func _one_way(i: int) -> bool: return flow.kinds[i]&8!=0
+
+func _twins(nodes: PackedInt32Array) -> PackedInt32Array:
+	var r := PackedInt32Array()
+	for pass_by in _passing(nodes):
+		for e: int in [pass_by,pass_by^1]:
+			var chain := _follow(e,LINK+60)
+			var d: Vector2 = flow._direction(e)
+			var far := INF
+			for id in nodes: far = minf(far,_length(chain)-(net.points[id]-flow._start(e)).dot(d))
+			var end := net.edges[chain[-1]^1]
+			if far<=LINK and _exits(end).size()>=3 and not r.has(end): r.append(end)
+	return r
+
+## 把对面直着过去的那幅路接到两头的臂上，路口就有整条大路那么宽
+func _join_passing(j: Junction) -> PackedInt32Array:
+	var joined := PackedInt32Array()
+	for pass_by in _passing(j.nodes):
+		var ends := []
+		for e: int in [pass_by,pass_by^1]:
+			var d: Vector2 = flow._direction(e)
+			var fit: Arm = null
+			for a in j.arms:
+				if a.roads.size()==1 and _one_way(a.roads[0].chain[0]>>1) and a.axis.dot(d)>0.9 and (not fit or a.axis.dot(d)>fit.axis.dot(d)): fit = a
+			if fit and fit.roads[0].going_out!=flow._allowed(e,false): ends.append(fit)
+		if ends.size()<2: continue
+		for k in 2:
+			var e: int = [pass_by,pass_by^1][k]
+			var r := Road.new()
+			r.through = true
+			r.chain = _follow(e,75+maxf(0,(j.center-flow._start(e)).dot(flow._direction(e))))
+			r.points.append(flow._start(e))
+			for q in r.chain: r.points.append(flow._start(q^1))
+			r.half = net.widths[e>>1]*0.5
+			r.going_out = flow._allowed(e,false)
+			r.coming_in = flow._allowed(e^1,false)
+			var a: Arm = ends[k]
+			a.roads.append(r)
+			a.axis = (a.axis+flow._direction(e)).normalized()
+			a.right = -a.axis.orthogonal()
+		joined.append(pass_by)
+	return joined
+
+func _shape(nodes: PackedInt32Array, inner: Dictionary, merged := false) -> Junction:
 	var j := Junction.new()
 	j.nodes = nodes
 	for n in nodes: j.center += net.points[n]/nodes.size()
@@ -142,6 +255,10 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 	for n in nodes:
 		for e in _exits(n):
 			if inner.has(e>>1): continue
+			# 斜对着的两条侧路各有一小截伸到对面那幅底下，留着会和对面的侧路并成一臂
+			if merged and _dead(_follow(e,STUB)):
+				j.stubs.append_array(_follow(e,STUB))
+				continue
 			j.y = maxf(j.y,flow.levels[e>>1][e%2])
 			var r := Road.new()
 			r.chain = _follow(e,75)
@@ -173,6 +290,8 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 	_merge_side_roads(j)
 	_drop_stubs(j)
 	if j.arms.size()<3: return null
+	var joined := _join_passing(j)
+	j.wide = merged or not joined.is_empty()
 	j.arms.sort_custom(func(a,b): return a.axis.angle()<b.axis.angle())
 	for a in j.arms:
 		a.lo = INF
@@ -189,6 +308,7 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 	for a in j.arms: a.group = 0 if absf(a.axis.dot(main.axis))>0.707 else 1
 	j.shift = float(nodes[0]%40)
 	for a in j.arms: _register(j,a)
+	for e in joined: _pierce(j,e)
 	for e in j.stubs:
 		for map in [limits,foot_limits,curb_limits]:
 			_cut(map,e,INF,-1)
@@ -293,7 +413,29 @@ func _corners(j: Junction) -> void:
 		a.leave = a.start+CROSS_TO+0.4 if a.painted else reach*0.42
 		if not a.painted: a.cross = a.start
 	for k in n:
-		j.corners.append({inner=_bend(j,k,0),outer=_bend(j,k,WALK),walk=_bend(j,k,2.1)})
+		j.corners.append({inner=_bend(j,k,0),outer=_bend(j,k,WALK),walk=_bend(j,k,2.1),holes=PackedByteArray(),open=false})
+	_clip_corners(j)
+
+## 匝道分岔、辅路贴着的地方，转角的步道会伸到别的车行道上。记下哪几段不能铺；大半都不能铺的，
+## 就不是路边，斑马线也不往那儿画
+func _clip_corners(j: Junction) -> void:
+	var around := _near(j.center,90,j.y)
+	for k in j.corners.size():
+		var q: Dictionary = j.corners[k]
+		var count := 0
+		for i in 13:
+			var p: Vector2 = q.inner[i].lerp(q.outer[i],0.5)
+			var hit := false
+			for r in around:
+				if j.stubs.has(2*r) or j.stubs.has(2*r+1): continue
+				var c := Geometry2D.get_closest_point_to_segment(p,flow._start(2*r),flow._start(2*r+1))
+				if c.distance_to(p)<net.widths[r]*0.5-0.5:
+					hit = true
+					break
+			q.holes.append(int(hit))
+			count += int(hit)
+		q.open = count>=8
+	for k in j.arms.size(): j.arms[k].zebra = j.arms[k].painted and not j.corners[k].open and not j.corners[k-1].open
 
 ## 转角的一条弧线，off 是离路沿多远
 func _bend(j: Junction, k: int, off: float) -> PackedVector2Array:
@@ -304,10 +446,15 @@ func _bend(j: Junction, k: int, off: float) -> PackedVector2Array:
 	var m := _meet(a,b,off)
 	var mid := (from+to)/2
 	if m!=Vector2.INF and m.x<=a.start+0.1 and m.y<=b.start+0.1: mid = a.at(j.center,m.x,a.hi+off)
+	# 离真正的拐角很远时（斜对着的两条侧路），先顺着路沿直走，到跟前再拐
+	var enter := mid+mid.direction_to(from)*minf(mid.distance_to(from),FILLET) if j.wide else from
+	var leave := mid+mid.direction_to(to)*minf(mid.distance_to(to),FILLET) if j.wide else to
 	var pts := PackedVector2Array()
 	for i in 13:
 		var t := i/12.0
-		pts.append(from.lerp(mid,t).lerp(mid.lerp(to,t),t))
+		pts.append(enter.lerp(mid,t).lerp(mid.lerp(leave,t),t))
+	pts[0] = from
+	pts[12] = to
 	return pts
 
 ## 朝外 out 米落在哪条边上：[朝外的有向边, 从里往外数多少米]
@@ -328,6 +475,7 @@ func _register(j: Junction, a: Arm) -> void:
 			var exit := _locate(j,a,r,q[4])
 			if q[3]: q[1][line[0]^1] = {j=j,arm=a,road=r,along=line[2]-line[1]}
 			for i in r.chain.size():
+				if i==0 and r.through: continue   # 两头的臂共用这条边，见 _pierce
 				var e := r.chain[i]
 				if i<=line[3]: _cut(q[2],e^1,0.0,line[2]-line[1] if i==line[3] else -1.0)
 				if i<=exit[3]: _cut(q[2],e,exit[1] if i==exit[3] else INF,INF)
@@ -337,6 +485,7 @@ func _register(j: Junction, a: Arm) -> void:
 			if not a.roads.any(func(o: Road) -> bool: return (_side(j,a,o,a.leave)-mine)*side>0.5): continue
 			var exit := _locate(j,a,r,a.leave)
 			for i in r.chain.size():
+				if i==0 and r.through: continue
 				var e := r.chain[i]
 				# 朝外那条边的步道在右手边（side 为正的一侧），朝里那条在另一侧
 				if side>0 and i<=exit[3]: _cut(curb_limits,e,exit[1] if i==exit[3] else INF,INF)
@@ -350,6 +499,45 @@ func _register(j: Junction, a: Arm) -> void:
 					for map in [limits,foot_limits,curb_limits]:
 						_cut(map,q,INF,-1)
 						_cut(map,q^1,INF,-1)
+
+## 穿过路口的那条边两头都在路口外面时，中间空出一段；只有一头在外面的照常截短
+func _pierce(j: Junction, e: int) -> void:
+	var length := _length([e])
+	for q in [[limits,"stop","leave"],[foot_limits,"cross","cross"],[curb_limits,"start","start"]]:
+		var from := -1.0
+		var to := INF
+		for a in j.arms:
+			for r in a.roads:
+				if not r.through or (r.chain[0]>>1)!=(e>>1): continue
+				var at := _locate(j,a,r,a.get(q[2] if r.chain[0]==e else q[1]))
+				if at[3]>0: continue
+				if r.chain[0]==e: to = at[1]
+				else: from = length-at[1]
+		if from<0 or to==INF:
+			_cut(q[0],e,to if from<0 else 0.0,INF if from<0 and to<INF else from)
+			_cut(q[0],e^1,length-from if to==INF and from>=0 else 0.0,length-to if from<0 and to<INF else INF if from>=0 else -1.0)
+		else:
+			holes.get_or_add(e,[]).append([q[0],Vector2(from,to)])
+			holes.get_or_add(e^1,[]).append([q[0],Vector2(length-to,length-from)])
+
+## 这条边上直的人行道，一段一段的
+func curbs(e: int, length: float) -> Array[Vector2]:
+	var v: Vector2 = curb_limits.get(e,Vector2(0,INF))
+	var r: Array[Vector2] = [Vector2(maxf(0,v.x),minf(length,v.y))]
+	for h in holes.get(e,[]):
+		if not is_same(h[0],curb_limits): continue
+		var next: Array[Vector2] = []
+		for s in r:
+			if h[1].y<=s.x or h[1].x>=s.y: next.append(s)
+			else: next.append_array([Vector2(s.x,h[1].x),Vector2(h[1].y,s.y)])
+		r = next
+	return r.filter(func(s: Vector2) -> bool: return s.y>s.x)
+
+## 里头最长的一段，一段都没有就是空的
+func curb(e: int, length: float) -> Vector2:
+	var best := Vector2(0,-1)
+	for s in curbs(e,length): if s.y-s.x>best.y-best.x: best = s
+	return best
 
 func _cut(map: Dictionary, e: int, from: float, to: float) -> void:
 	var v: Vector2 = map.get(e,Vector2(0,INF))
@@ -367,7 +555,14 @@ func ahead(e: int) -> Junction:
 func usable(e: int, along: float, foot: bool) -> bool:
 	learn(e>>1)
 	var v: Vector2 = (foot_limits if foot else limits).get(e,Vector2(0,INF))
+	for h in holes.get(e,[]):
+		if is_same(h[0],foot_limits if foot else limits) and along>h[1].x-(0.5 if foot else 3.0) and along<h[1].y: return false
 	return along>=v.x and along<=v.y-(0.5 if foot else 3.0)
+
+## 沿 e 走到 along，前面要停的那个口。穿过路口的边上，过了口就不算了
+func entry(e: int, along: float, foot := false) -> Dictionary:
+	var q: Dictionary = (foot_entries if foot else entries).get(e,{})
+	return {} if not q.is_empty() and q.road.through and along>q.along+3 else q
 
 # ───────── 相位 ─────────
 ## 大路口一圈 80 秒：直行 24 绿 3 黄，再左转 8 绿 2 黄，然后换另一条路。小路口一圈 48 秒。
@@ -478,7 +673,7 @@ func moves(j: Junction, from: Arm, lane: int, n: int) -> Array:
 
 ## 从停止线到对面出口的行车线，side 都是相对各自路中线、按行驶方向右手为正
 func curve(j: Junction, from: Arm, road: Road, side: float, to: Arm, exit: Road, exit_side: float) -> Dictionary:
-	var key := [road.chain[0],roundi(side*20),exit.chain[0],roundi(exit_side*20)]
+	var key := [j.nodes[0],road.chain[0],roundi(side*20),exit.chain[0],roundi(exit_side*20)]
 	if _curves.has(key): return _curves[key]
 	var a := from.at(j.center,from.stop,_side(j,from,road,from.stop)-side)
 	var b := to.at(j.center,to.leave,_side(j,to,exit,to.leave)+exit_side)
@@ -541,6 +736,7 @@ func stroll(j: Junction, from: Arm, side: int, to: Arm, to_side: int, jitter: fl
 		steps = n-steps
 	var path := []
 	var corner := a
+	if j.corners[a].open or j.corners[b].open: return []
 	# 站在哪一臂的斑马线口；同一个转角上从一臂的口绕到另一臂的口。
 	var here := from
 	for i in steps:
@@ -551,6 +747,7 @@ func stroll(j: Junction, from: Arm, side: int, to: Arm, to_side: int, jitter: fl
 		path.append([_landing(j,over,-s,jitter),over])
 		here = over
 		corner = posmod(corner+dir,n)
+		if j.corners[corner].open: return []
 	_round(j,corner,here,to,path)
 	path.append([_landing(j,to,to_side,0.0),null])
 	return path
@@ -581,7 +778,7 @@ func crosswalk(e: int) -> Dictionary:
 	if not entries.has(e): return {}
 	var q: Dictionary = entries[e]
 	var a: Arm = q.arm
-	if not a.painted: return {}
+	if not a.zebra: return {}
 	return {j=q.j,arm=a,center=a.at(q.j.center,a.cross,(a.lo+a.hi)/2),across=a.right,half=(a.hi-a.lo)/2}
 
 ## p 离最近的路口铺面还有多远，够 far 就不细算

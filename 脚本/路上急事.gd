@@ -81,6 +81,7 @@ func _find_lane(kind: String) -> Dictionary:
 				for e: int in [2*i,2*i+1]:
 					if not flow.streets.active.has(e) or not flow._allowed(e,false): continue
 					var lanes: Array = flow._lanes(e)
+					if flow.cross.holes.has(e): continue   # 中间横着个路口，不在这儿出事
 					if lanes[0]<2 or maxf(flow.levels[i].x,flow.levels[i].y)>0.15: continue
 					var length: float = flow._lengths[i]
 					var a: Vector2 = flow._start(e)

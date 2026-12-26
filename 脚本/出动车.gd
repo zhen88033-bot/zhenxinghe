@@ -116,7 +116,9 @@ func send(what: String, to: Vector2, first := []) -> bool:
 func _past_rail(q: Array) -> Array:
 	var e: int = q[0]
 	if flow.net.widths[e>>1]<10: return q
-	var from: float = flow.cross.curb_limits.get(e,Vector2(0,INF)).x
+	var from := 0.0
+	for s: Vector2 in flow.cross.curbs(e,_length(e)):
+		if s.x<=q[1]+8: from = s.x
 	if from>0: from += 9
 	var clear: float = from+12+HALVES[num]+3
 	if q[1]>=clear or q[1]<from-8 or clear>_length(e)-7 or not flow.cross.usable(e,clear,false): return q

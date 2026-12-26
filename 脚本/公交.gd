@@ -423,12 +423,21 @@ func _solidify(b: Bus) -> void:
 	_hang(b)
 
 # ───────── 开车 ─────────
+## 线路里记的停车位置，和路口现在的停止线是不是同一处。并进了对面那幅路的路口，停止线会往外挪
+func _agrees(line, k: int, q: Dictionary) -> bool:
+	if not q.j.wide: return true
+	var at: float = line.spans[k].x
+	var piece: int = line.starts.bsearch(at)
+	for i in range(maxi(0,piece-2),mini(line.edges.size(),piece+2)):
+		if line.edges[i]==line.lights[k*3] and absf(line.starts[i]+q.along-at)<4: return true
+	return false
+
 func _plan(b: Bus) -> Dictionary:
 	var e: int = b.line.lights[b.light*3]
 	var out: int = b.line.lights[b.light*3+1]
 	flow.cross.learn(e>>1)
 	var q: Dictionary = flow.cross.entries.get(e,{})
-	if q.is_empty(): return {}
+	if q.is_empty() or not _agrees(b.line,b.light,q): return {}
 	var span: Vector2 = b.line.spans[b.light]
 	var pts := PackedVector2Array()
 	var far := PackedFloat32Array()
@@ -488,6 +497,11 @@ func _drive(b: Bus, dt: float, at: Vector3) -> void:
 			if b.s>=span.y:
 				_leave_junction(b)
 				b.light += 1
+	var line_left := _bare_light(b)
+	if line_left<room and b.stuck<40:
+		held = true
+		room = maxf(0,line_left)
+		target = minf(target,sqrt(6*room))
 	# 广场中段那条斑马线有自己的灯，返回的是按 2.1 米半车长算的距离
 	var zebra: float = flow.neighborhood.stop_distance(a)-(HALF-2.1)-2.5
 	if zebra<room:
@@ -515,8 +529,27 @@ func _drive(b: Bus, dt: float, at: Vector3) -> void:
 		if b==aboard: _open_up(b)
 		else: _retire(b)
 
+# 对面那幅路并进来的路口，线路里没记它的灯，照路口自己的停止线停。返回离停止线多远，不用停是 INF
+func _bare_light(b: Bus) -> float:
+	var a := b.a
+	if not a.turn.is_empty() or a.edge<0: return INF
+	flow.cross.learn(a.edge>>1)
+	var q: Dictionary = flow.cross.entry(a.edge,a.along)
+	if q.is_empty() or not q.j.wide: return INF
+	if b.light<b.line.spans.size() and b.line.lights[b.light*3]==a.edge and _agrees(b.line,b.light,q): return INF
+	var left: float = q.along-a.along-HALF-0.3
+	if left>55 or left<-0.6: return INF
+	var state: Array = flow.cross.light(q.j,q.arm.group)
+	if state[0]==2 or state[0]==1 and left>a.speed*a.speed/9: return left
+	var side: float = (Vector2(a.position.x,a.position.z)-q.j.center).dot(q.arm.right)
+	if left<a.speed*0.7+3 and flow.cross.busy(q.arm,q.j,side,a.wide+1.8): return left
+	return INF
+
 # 前面九十米内的灯不让走
 func _red_ahead(b: Bus) -> bool:
+	if b.a.edge>=0:
+		var bare: Dictionary = flow.cross.entry(b.a.edge,b.a.along)
+		if not bare.is_empty() and bare.j.wide and flow.cross.light(bare.j,bare.arm.group)[0]!=0: return true
 	if b.light>=b.line.spans.size() or b.line.spans[b.light].x-b.s>90: return false
 	var q: Dictionary = flow.cross.entries.get(b.line.lights[b.light*3],{})
 	return not q.is_empty() and flow.cross.light(q.j,q.arm.group,b.line.lights[b.light*3+2]==Junctions.LEFT)[0]!=0
