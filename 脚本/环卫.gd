@@ -416,7 +416,7 @@ func _rack() -> void:
 		post.say("班里的家伙，应聘上了才好动")
 		return
 	match tool.kind:
-		"": tool.take("扫帚")
+		"": if not hands_full(): tool.take("扫帚")
 		"扫帚": tool.take("铁锹")
 		"铁锹": tool.take("盐桶" if world.day_night.weather_mode==6 else "")
 		_: tool.take("")

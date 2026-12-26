@@ -265,6 +265,7 @@ func _pouring(dt: float) -> void:
 	if side==0.0: side = -1.0
 	var u := clampf(_pour/2.4,0,1)
 	_can.position = Vector3(c.x+side*0.62,0.95+0.03*sin(_pour*6),c.z+lerpf(-1.4,1.4,u))
+	if _pour >= .2 and _pour - dt < .2: Foley.play(_can, Foley.WATER, -10.0, .9)
 	_can.rotation = Vector3(-0.75*smoothstep(0,0.12,u)*smoothstep(1,0.9,u),side*PI/2,0)
 	if _pour>2.4:
 		_pour = -1.0

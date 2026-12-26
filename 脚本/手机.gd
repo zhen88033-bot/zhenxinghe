@@ -8,7 +8,8 @@ const INK := Color("23201c")
 const MUTED := Color("5c5347")
 const RED := Color("b8322a")
 const BLUE := Color("1f3e7a")
-const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包"]
+const APPS := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","地图","钱包","网购","点外卖"]
+const Parcels := preload("res://脚本/物流账.gd")
 const LESSONS := ["地理课  ·  揽月河流经枕川","交通课  ·  星华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
 var city := CityLife.new()
 var world: Travel
@@ -40,12 +41,12 @@ func setup(map: Control) -> void:
 	theme = THEME
 	bold.base_font = FONT
 	bold.variation_embolden = 0.9
-	for i in 13:
+	for i in 15:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.add_theme_font_size_override("font_size",20)
 		b.size = Vector2(305,64)
-		if i >= 11: b.add_theme_color_override("font_color",RED)
+		if i in [11,12]: b.add_theme_color_override("font_color",RED)
 		_indent(b,18)
 		add_child(b)
 		buttons.append(b)
@@ -65,7 +66,10 @@ func setup(map: Control) -> void:
 func layout() -> void:
 	origin = (size-Vector2(690,756))*.5
 	for i in buttons.size():
-		if i<10: buttons[i].position = origin+Vector2(32+(i%2)*321,192+floori(i/2.0)*78)
+		var k := i if i<10 else i-3
+		if i<10 or i>12:   # 首页十二个应用排六行，挤紧一点
+			buttons[i].size.y = 62 if page=="" else 64
+			buttons[i].position = origin+Vector2(32+(k%2)*321,(184 if page=="" else 192)+floori(k/2.0)*(68 if page=="" else 78))
 		else:   # 底下一排：返回、紧急电话、收起
 			buttons[i].size.x = 198
 			buttons[i].position = origin+Vector2(32+[0,428,214][i-10],656)
@@ -125,7 +129,7 @@ func _draw() -> void:
 func _seals() -> void:
 	if page != "": return
 	for i in APPS.size():
-		var b := buttons[i]
+		var b := buttons[_slot(i)]
 		if not b.visible: continue
 		var box := Rect2(b.position+Vector2(14,(b.size.y-4-44)/2),Vector2(44,44))
 		var fade := 1.0 if not b.disabled else 0.45
@@ -134,12 +138,15 @@ func _seals() -> void:
 		else:
 			seals.draw_rect(box,PAPER)
 			seals.draw_rect(box.grow(-1.5),Color(RED,fade),false,3)
-		var name: String = APPS[i]
+		var name: String = APPS[i].trim_prefix("点")
 		for j in 2:
 			seals.draw_string(bold,box.position+Vector2(0,20+j*19),name[j],HORIZONTAL_ALIGNMENT_CENTER,44,17,Color(PAPER if white else RED,fade))
 
+## 第几个应用、第几行用哪个按钮：10 到 12 是底下那排
+static func _slot(i: int) -> int: return i if i<10 else i+3
+
 func add(label: String, code: String, ok := true) -> void:
-	var b := buttons[actions.size()]
+	var b := buttons[_slot(actions.size())]
 	b.text = label
 	b.visible = true
 	b.disabled = not ok
@@ -163,11 +170,14 @@ func refresh() -> void:
 			else: info += "\n广场便民店门口贴着招工红纸，或到星华广场认识小满。"
 			for app in APPS: add(app,"页"+app,(foot or app in ["出车","地图","钱包"]) and hud.life_story.allows(app))
 		"求职":
-			info = "下面几处门口贴着招工红纸，进门找管事的当面谈。底薪加计件，当天结现钱。"
+			info = "红纸贴在下面几处门口，进门找管事的当面谈。物流园能临时分拣、送货。"
+			var mine := []
 			for u in world.city.units:
 				var r: Dictionary = u.post.row()
-				if r.on or r.owed: info += "\n%s　%s，干过 %d 件%s"%[u.name,"在岗" if u.post.duty else "已录用" if r.on else "不干了",r.count,"，有 ¥%d 没领"%r.owed if r.owed else ""]
-			for u in world.city.units: nav(u.name)
+				if r.on or r.owed: mine.append(u.post.job+("（¥%d 没领）"%r.owed if r.owed else ""))
+				nav(u.name)
+			if mine: info += "\n你在干　"+"、".join(mine)
+			nav("枕川物流园")
 			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
 		"出车":
 			info = "车队停在星华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 望山路     公交  医院 → 广场 → 万民会堂"
@@ -243,6 +253,19 @@ func refresh() -> void:
 			nav("望山路")
 			add("露营休息 4 小时","营",city.near("河畔营地"))
 			add("收帐篷","收",a.camp and city.near("河畔营地"))
+		"网购":
+			var book := Parcels.of(d)
+			info = "随下一趟货车从物流园送到枕星驿站，凭取件码自己去架上拿。"
+			var codes: String = hud.freight.codes()
+			var road: int = book.parcels.filter(func(q): return q.state=="路上").size()
+			info += "\n"+("取件码  "+codes if codes else "没有待取的快递")+("      路上 %d 件"%road if road else "")
+			for item in Parcels.GOODS: add("%s  ¥%d"%[item,Parcels.GOODS[item][0]],"订"+item,world.in_city and book.parcels.size()<Parcels.MOST)
+			nav("枕星驿站")
+			nav("枕川物流园")
+		"点外卖":
+			info = "骑手从店里骑过来，停在路边走到你跟前，对准他按 E 接过来。配送费 ¥%d。"%Parcels.FEE
+			if hud.freight.meal: info += "\n%s  ·  骑手%s"%[hud.freight.meal.title,"已经到了" if hud.freight.meal.stage!="路上" else "离你 %d 米"%hud.freight.scooter.left()]
+			for food in Parcels.MEALS: add("%s  ¥%d"%[food,Parcels.MEALS[food][2]+Parcels.FEE],"点"+food,world.in_city and foot and hud.freight.meal.is_empty())
 		"过年":
 			info = "每 7 个生活日可过一次年。城里备年货，回星兜沟东院吃团圆饭。\n"+["准备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival]
 			add("置办年货  ¥50","年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168))
@@ -255,8 +278,8 @@ func refresh() -> void:
 			add("拍照","拍")
 			add("查看最近一张","相册",FileAccess.file_exists("user://最近.jpg"))
 		"紧急电话":
-			info = "出了急事打这里，接通以后照实回答，按 1、2、3。\n车从派出所、消防站、附属医院开过来。没有急事别乱打。"
-			for q in [["110","报警"],["119","火警"],["120","急救"]]: add("%s  ·  %s"%q,"拨"+q[0])
+			info = "出了急事打这里，接通以后照实回答，按数字键。\n撞车、车坏在路上、红绿灯坏了打 122。没有急事别乱打。"
+			for q in [["110","报警"],["119","火警"],["120","急救"],["122","交通事故"]]: add("%s  ·  %s"%q,"拨"+q[0])
 		"相册": info = "最近一次拍摄"
 		"钱包":
 			info = "手机支付  ·  最近五笔手机交易"
@@ -270,7 +293,9 @@ func refresh() -> void:
 	buttons[12].visible = page != "紧急电话"
 	buttons[12].text = "紧急电话"
 	var home := page == ""
-	for i in 10:
+	layout()
+	for i in range(15):
+		if i in [10,11,12]: continue
 		buttons[i].alignment = HORIZONTAL_ALIGNMENT_LEFT if home else HORIZONTAL_ALIGNMENT_CENTER
 		_indent(buttons[i],74 if home else 18)
 	queue_redraw()
@@ -313,7 +338,7 @@ func press(i: int) -> void:
 		page = "紧急电话"
 		refresh()
 		return
-	var code: String = actions[i]
+	var code: String = actions[i if i<10 else i-3]
 	if code.begins_with("页"): page = code.substr(1)
 	elif code.begins_with("去"):
 		route(code.substr(1))
@@ -333,6 +358,8 @@ func execute(code: String) -> void:
 			a.route = value
 			a.stage = 0
 			route(target() if world.player.riding == city.cars[value] else value)
+		"订": note = hud.freight.buy(value)
+		"点": note = hud.freight.order(value)
 		"购":
 			if money(-Profile.GOODS[value],value):
 				a.items.append([value,floor_point(),0,0])

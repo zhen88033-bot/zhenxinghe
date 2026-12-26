@@ -34,6 +34,7 @@ var can_drive := true  ## 人生模式里不满 18 岁不能开车
 var _avatar := preload("res://脚本/旅人.gd").new()
 const Baby := preload("res://脚本/小宝宝.gd")
 var baby: Baby
+var pushing := false         # 小的时候两手举着推婴儿车
 var crawling := false
 var lying := false   ## 还不会爬，只能躺着转头
 var held := false    ## 被大人抱着，位置由 抱娃.gd 管；坐公交时也是，由 公交.gd 管
@@ -358,6 +359,7 @@ func _physics_process(dt: float) -> void:
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var b := cam.basis
+	var landing := false
 	if flying:
 		var w := (-b.z * f + b.x * s + Vector3.UP * up).limit_length()
 		velocity = velocity.lerp(w * fly_speed * (boost if run else 1.0), 1 - exp(-dt * 4.5 * preferences.get("fly_response", 100) / 100.0))
@@ -373,14 +375,18 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
 		# 离原点一万多米时坐标只精确到一毫米上下，间隙还是一毫米就会粘在楼梯的坡面上，跟着放宽一点
 		safe_margin = clampf(maxf(absf(global_position.x),absf(global_position.z))*4e-7,0.001,0.008)
+		var fall_speed := -velocity.y
 		if not _step_up(dt): move_and_slide()
+		landing = is_on_floor() and fall_speed > 3.2
+		if landing:
+			Foley.play(self, Foley.LAND, clampf(fall_speed - 16.0, -13.0, -6.0))
 	global_position = bounded(global_position)
 	var sp := Vector2(velocity.x, velocity.z).length()
 	var bob := 0.0
 	if is_on_floor() and not flying and sp > 0.4:
 		var old := _bob
 		_bob += dt * sp * lerpf(3.85,2.35,smoothstep(walk_speed,run_speed,sp))
-		if floori(old / PI) != floori(_bob / PI):
+		if not landing and floori(old / PI) != floori(_bob / PI):
 			steps.pitch_scale = randf_range(0.85, 1.15)
 			steps.play()
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)
@@ -514,6 +520,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 					baby.arms[i].rotation = Vector3(1.35 if posture == "扶" else .5,0,(i*2-1)*(.15 if posture == "扶" else 1.1))
 			elif crawling: baby.crawl(_bob*3,weight)
 			else: baby.walk(_bob*2,weight)
+			if pushing: for i in 2: baby.arms[i].rotation = Vector3(1.95,0,(i*2-1)*.08)
 		return
 	if _avatar.visible:
 		if shop_seated:

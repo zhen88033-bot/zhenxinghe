@@ -92,7 +92,7 @@ class Deliver extends Piece:
 		return Geometry3D.get_closest_point_to_segment(unit.player.global_position,a,b)
 	func step() -> String: return "%s在长椅上等着呢，举着手那个"%WHO[who][1] if carrying else brief
 	func pick() -> void:
-		if unit.tool.thing: return
+		if unit.hands_full(): return
 		carrying = true
 		unit._bag_spot.collision_layer = 0
 		unit.tool.hold = Vector3(0.34,-0.98,0.42)

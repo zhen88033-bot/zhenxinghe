@@ -27,8 +27,9 @@ var transport := preload("res://脚本/出行.gd").new()
 var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
-var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120
+var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120、122
 var asks := preload("res://脚本/问答.gd").new()  ## 跟人当面谈事，按 1、2、3 回话
+var freight := preload("res://脚本/物流.gd").new()  ## 物流：货车、快递、外卖
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开
@@ -59,6 +60,7 @@ func _ready() -> void:
 		asks.setup(self)
 		add_child(asks)
 		for u in travel.city.units: u.link(travel,self)
+		freight.setup(travel,self,shops)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
@@ -75,6 +77,7 @@ func _ready() -> void:
 		emergency.talk.free()
 		emergency.free()
 		asks.free()
+		freight.free()
 		phone.free()
 		daily.free()
 		atlas.free()
@@ -177,8 +180,11 @@ func _help(sec: float) -> void:
 		if up == "扶": keys = {"A D":"扶着横着挪", "E":"松手", "S":"坐下", "按住空格":"哭"}
 		elif up == "走": keys = {"W":"迈步", "A D":"歪了就往另一边扳", "S":"坐下", "按住空格":"哭"}
 		if life_story.household and life_story.household.nurse.trip.car.aboard: keys = {"按住 S":"靠边下车", "按住空格":"哭", "不动":"睡一觉"}
-		if life_story.years() >= 8.0 / 12 and not player.full: keys["空格两下"] = "叫人"
-		if player.full: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
+		var chair = life_story.household.nurse.seat() if life_story.household else null
+		if chair == null and life_story.household and life_story.household.nurse.trip.pram and (life_story.household.nurse.trip.pram.on or life_story.household.nurse.trip.pram.pushing): chair = life_story.household.nurse.trip.pram
+		if chair: keys = chair.help()
+		if life_story.years() >= 8.0 / 12 and not player.full and not chair: keys["空格两下"] = "叫人"
+		if player.full and not player.pushing: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
 		elif hands and not keys.has("E"): keys["E"] = "抓"
 		keys.merge({"鼠标":"看", "V":"视角", "Tab":"人生", "F1":"指南", "Esc":"设置"})
 		$按键.set_items(keys)

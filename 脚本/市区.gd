@@ -24,6 +24,8 @@ var schools: Node3D   # 全市的实验小学，见 新小学.gd
 var sanitation: Node3D   # 派出所北边的环卫班，见 环卫.gd
 var units: Array[Node3D] = []   # 能去上班的几处，见 单位.gd
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
+var depot: Node3D   # 星华大街南段的物流园，见 物流园.gd
+var post: Node3D   # 广场西北角的快递驿站，见 快递站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var juniors := preload("res://脚本/片区初中.gd").new()   # 各片补的初中
 var seniors := preload("res://脚本/片区高中.gd").new()   # 各片补的高中

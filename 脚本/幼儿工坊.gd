@@ -111,6 +111,7 @@ func select(i: int) -> void:
 func build(index: int) -> void:
 	var cell = stacks[index][0]
 	var tower: Array = stacks[index][1]
+	var old_height := tower.size()
 	if brick == 5:
 		if not tower.is_empty(): tower.pop_back().queue_free()
 	elif tower.size()<4:
@@ -118,6 +119,7 @@ func build(index: int) -> void:
 		pos.y = .1+tower.size()*.17
 		tower.append(piece(base,pos,brick))
 		reward("手艺",.03)
+	if tower.size() != old_height: Foley.play(cell, Foley.BLOCKS, -8.0, .94 + tower.size() * .05)
 	cell.get_child(0).shape.size.y = .04+tower.size()*.17
 	cell.get_child(0).position.y = cell.get_child(0).shape.size.y*.5
 
@@ -132,7 +134,9 @@ func draw_point() -> void:
 	stroke(Vector2i((hit.x/1.32+.5)*239,(1-hit.y/.88)*159))
 
 func stroke(to: Vector2i) -> void:
-	if previous.x<0: previous = to
+	if previous.x<0:
+		Foley.play(sheet, Foley.PENCIL, -14.0)
+		previous = to
 	var steps := maxi(1,ceili(previous.distance_to(to)))
 	for j in range(1,steps+1):
 		var pt := Vector2i(Vector2(previous).lerp(Vector2(to),float(j)/steps))
@@ -167,6 +171,7 @@ func flip() -> void:
 	album_index = (album_index+1)%pages.size()
 	var img := Image.new()
 	if img.load_png_from_buffer(Marshalls.base64_to_raw(pages[album_index])) == OK:
+		Foley.play(book, Foley.PAPER)
 		book.material_override.albedo_texture = ImageTexture.create_from_image(img)
 		caption.text = "我的收藏册   %d / %d" % [album_index+1,pages.size()]
 

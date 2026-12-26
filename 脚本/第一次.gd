@@ -9,7 +9,7 @@ const LET_GO := 11.3 / 12    ## 几岁敢松手
 const TALL := .62            ## 站着时眼睛多高
 const TOPPLE := .55          ## 歪到这儿就摔了
 const STEPS := 4             ## 连着走稳几步算会走
-const CALLS := {"布老虎":"虎虎", "皮球":"球球", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车", "蜡笔":"笔笔", "饼干":"饼饼", "拖鞋":"鞋鞋"}
+const CALLS := {"布老虎":"虎虎", "皮球":"球球", "小鸭子":"鸭鸭", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车", "蜡笔":"笔笔", "饼干":"饼饼", "拖鞋":"鞋鞋"}
 ## 抓周摆的：东西 -> [添一点哪样天赋, 大人怎么说]
 const RING := {
 	"书本":["语文", "抓着书了！将来是个念书的"],
@@ -84,7 +84,9 @@ func aim() -> Node3D:
 	var toy: Node3D = hands.nearest()
 	if toy: return toy
 	if nurse.trip.aim(): return nurse.trip.aim()
+	if nurse.trip.pram and nurse.trip.pram.aim(): return nurse.trip.pram.aim()
 	if nurse.toddle.aim(): return nurse.toddle.aim()
+	for q in nurse.seats: if q.aim(): return q.aim()
 	return _grip if offer() else null
 
 # ───────── 每一帧 ─────────
@@ -433,7 +435,7 @@ func _drowse(dt: float) -> void:
 	var awake: bool = hands._spin.length() > .04 or [KEY_W, KEY_A, KEY_S, KEY_D, KEY_E, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT].any(func(k): return player._key(k) > 0)
 	if player.baby != null and cosy and tired and not awake and not life._busy and minf(minf(n[1], n[2]), n[4]) > nurse.LOW: _still += dt
 	else: _still = maxf(0, _still - dt * 8)
-	if _still > 2.5: nurse._say("眼皮越来越沉……%s" % ("睡一觉，睁眼就快到家了。想看窗外就动一动" if riding else "睡着了，醒来就又长大一截。不想睡就动一动" if _night() else "动一动就能醒着"), 40, 5)
+	if _still > 2.5: nurse._say("眼皮越来越沉……%s" % ("小车一颠一颠的，睡一会儿。还想看就动一动" if riding and nurse.trip.pram and nurse.trip.pram.on else "睡一觉，睁眼就快到家了。想看窗外就动一动" if riding else "睡着了，醒来就又长大一截。不想睡就动一动" if _night() else "动一动就能醒着"), 40, 5)
 	lids = smoothstep(4.0, 10.0, _still)
 	_draw_lids()
 	if _still > 11.0: _sleep()

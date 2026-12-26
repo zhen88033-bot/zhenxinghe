@@ -399,7 +399,7 @@ func _draw_box(b: Box) -> void:
 		b.skin.add_child(mi)
 
 func lift(b: Box) -> void:
-	if tool.thing: return
+	if hands_full(): return
 	b.collision_layer = 0
 	tool.hold = Vector3(0,-0.68,0.62)
 	tool.turn = 0

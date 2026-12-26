@@ -17,6 +17,14 @@ var _halves := {}   # 楼的位置 -> 半宽半深。能进去的楼打开以后
 var _roads := []
 var _seen := 0
 var _job: Job
+# 只保留最近离开的两片视野。缓存网格和空地，不保留场景节点。
+const CACHE_LIMIT := 2 * (2 * RADIUS + 1) ** 2
+var _recent := {}
+var _inputs := {}
+var _region := Rect2()
+var _shift := Vector2.ZERO
+var _near_sheets := []
+var _near_roads := []
 
 ## 正在铺的那一块
 class Job:
@@ -62,6 +70,8 @@ func clear() -> void:
 	for key in live:
 		if live[key]: live[key].queue_free()
 	live.clear()
+	_recent.clear()
+	_inputs.clear()
 	pending.clear()
 	center = Vector2i.MAX
 	_job = null
@@ -69,10 +79,17 @@ func clear() -> void:
 func _move(k: Vector2i) -> void:
 	center = k
 	pending.clear()
-	if _job and _ring(_job.key) > RADIUS: _job = null
+	if _job and _ring(_job.key) > RADIUS:
+		_inputs.erase(_job.key)
+		_job = null
 	for key: Vector2i in live.keys():
 		if _ring(key) > RADIUS:
-			if live[key]: live[key].queue_free()
+			var tile: MultiMeshInstance3D = live[key]
+			if _inputs.has(key):
+				if _recent.size() >= CACHE_LIMIT: _recent.erase(_recent.keys()[0])
+				_recent[key] = [_inputs[key], tile.multimesh if tile else null]
+				_inputs.erase(key)
+			if tile: tile.queue_free()
 			live.erase(key)
 		else: _thin(key)
 	for x in range(-RADIUS, RADIUS + 1):
@@ -122,7 +139,16 @@ func _houses(mid: Vector2) -> Array:
 func _start(key: Vector2i) -> Job:
 	var origin := Vector2(key) * SIZE
 	var area := Rect2(origin, Vector2.ONE * SIZE)
-	var sheets := _sheets.filter(func(s): return s[2].intersects(area))
+	# 邻近小块共用静态候选集，不必每八米遍历全城网格。
+	var at := travel.wild.position - city.position
+	var shift := Vector2(at.x, at.z)
+	if not _region.encloses(area) or _shift != shift:
+		_region = area.grow(SIZE * 12)
+		_shift = shift
+		_near_sheets = _sheets.filter(func(s): return s[2].intersects(_region))
+		var bounds := Rect2(_region.position - shift, _region.size)
+		_near_roads = _roads.filter(func(q): return q.bounds.intersects(bounds))
+	var sheets := _near_sheets.filter(func(s): return s[2].intersects(area))
 	if sheets.is_empty():
 		live[key] = null
 		return null
@@ -131,9 +157,18 @@ func _start(key: Vector2i) -> Job:
 	job.sheets = sheets
 	job.rng.seed = hash(key)
 	job.houses = _houses(area.get_center())
-	var at := travel.wild.position - city.position  # 马路那几层是按旷野的原点记的
-	job.shift = Vector2(at.x, at.z)
-	job.roads = _roads.filter(func(q): return q.bounds.intersects(Rect2(origin - job.shift, area.size)))
+	job.shift = shift
+	# 清地由 clear() 统一失效。楼的碰撞和道路坐标另行核对。
+	_inputs[key] = [job.houses, job.shift]
+	if _recent.has(key):
+		var saved: Array = _recent[key]
+		_recent.erase(key)
+		if saved[0] == _inputs[key]:
+			live[key] = _attach(key, saved[1]) if saved[1] else null
+			_thin(key)
+			return null
+	var road_area := Rect2(origin - job.shift, area.size)
+	job.roads = _near_roads.filter(func(q): return q.bounds.intersects(road_area))
 	job.sites = city.cleared.filter(func(q): return Vector2(q[0].origin.x, q[0].origin.z).distance_to(origin) < q[1].length() + 20)
 	return job
 
@@ -184,9 +219,12 @@ func _plant(job: Job) -> MultiMeshInstance3D:
 		c.a = float(i) / list.size()
 		mm.set_instance_transform(i, list[i][0])
 		mm.set_instance_custom_data(i, c)
+	return _attach(job.key, mm)
+
+func _attach(key: Vector2i, mm: MultiMesh) -> MultiMeshInstance3D:
 	var tile := MultiMeshInstance3D.new()
 	tile.multimesh = mm
-	tile.position = Vector3(job.key.x * SIZE, 0, job.key.y * SIZE)
+	tile.position = Vector3(key.x * SIZE, 0, key.y * SIZE)
 	tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tile)
 	return tile

@@ -269,6 +269,7 @@ func pay(cost: int) -> bool:
 		say("钱不够，还差 ¥%d" % (cost-d.cash))
 		return false
 	d.cash -= cost
+	Foley.play(player, Foley.COIN, -11.0)
 	return true
 
 func feel(i: int,n: float) -> void: if player.life.data.enabled: player.life.change(i,n)
@@ -367,6 +368,7 @@ func _work(s: Dictionary,dt: float) -> void:
 				order.step = "吃"
 				c.dish.reparent(s.root,false)
 				order.dish = c.dish
+				Foley.play(order.dish, Foley.PLATE, -12.0)
 				order.dish.transform = Transform3D(Basis.IDENTITY,_plate(s,q))
 				if seat and seat.shop==s and seat.i==job.i: say("%s：%s，趁热。" % [c.name,order.row[0]] if s.b.layout!=21 else "%s：小心烫，先闻闻香。" % c.name)
 			elif c.dish: c.dish.queue_free()
@@ -380,7 +382,7 @@ func _work(s: Dictionary,dt: float) -> void:
 			var snip := absf(sin(job.t*9))*0.03
 			p.reach(0,Vector3(-0.12,1.3+0.03*sin(job.t*1.7),-0.42))
 			p.reach(1,Vector3(0.12+snip,1.34+0.05*sin(job.t*1.3),-0.4))
-			if fmod(job.t,0.42)<dt and job.t>1: _ring(2600,0.03,p.global_position+Vector3.UP*1.3,0.25)
+			if fmod(job.t,0.42)<dt and job.t>1: Foley.play(p, Foley.SNIP, -13.0, 1.0 + snip * 3, Vector3.UP * 1.3)
 			if not seat or seat.shop!=s or seat.i!=job.i:
 				say("%s：哎，还没剪完呢！" % c.name)
 				c.job = {}
@@ -500,7 +502,7 @@ func _seat_use(s: Dictionary,i: int) -> void:
 			o.left -= 1
 			for k in 3: feel([1,2,5][k],row[k+2]/4.0)
 			o.dish.scale = Vector3.ONE*(0.76+0.06*o.left)
-			_ring(420,0.05,o.dish.global_position,0.12)
+			Foley.play(player, Foley.SIP if kind == 21 else Foley.PLATE, -13.0)
 			if o.left==0:
 				o.dish.queue_free()
 				s.orders.erase(i)
@@ -562,6 +564,7 @@ func _shelf_words(s: Dictionary,row: Array) -> String:
 	return "放回"+row[0] if carry.shop==s and carry.good==row and not carry.paid else ""
 
 func _shelf_use(s: Dictionary,row: Array) -> void:
+	Foley.play(player, Foley.PAPER if row[7]=="书" else Foley.BAG, -12.0)
 	if carry: return _clear_hand()
 	if seat: stand()
 	carry = {shop=s,good=row,paid=false}
@@ -824,7 +827,7 @@ func _cats(s: Dictionary) -> void:
 				if fed: _clear_hand()
 				if one.happy<=0: feel(5,8 if fed else 3)
 				one.happy = 9.0 if fed else 4.0
-				_ring(95,0.9,cat.global_position,0.35)
+				Foley.play(cat, Foley.CAT, -10.0, 1.09 if fed else .95)
 				say("它叼住小鱼干，尾巴竖得老高" if fed else "它眯起眼，呼噜呼噜的"))
 
 func _purr(cat: Dictionary,dt: float) -> void:
@@ -838,6 +841,7 @@ func _reading(s: Dictionary) -> void:
 	var lines := ["第一章写的是草原上的一场大雪。","主人公坐了三天绿皮火车。","有人在书页边上用铅笔写了“好”。","翻到一张夹着的旧车票。"]
 	var n := [0]
 	_spot(s,s.root,at(s,false,0.4,0.95,0.2),Vector3(0.6,0.9,1.4),func(): return "抽一本站着翻翻",func():
+		Foley.play(player, Foley.PAPER)
 		say(lines[n[0]%4])
 		if n[0]<4: feel(5,2)
 		n[0] += 1)
@@ -893,7 +897,7 @@ func _copier(s: Dictionary) -> void:
 			var out := at(s,false,x-0.62,0.79+0.004*(sheets[0]%12),0.42)
 			var paper := _box(s.root,at(s,false,x-0.3,0.80,0.42),Vector3(0.29,0.003,0.2),Color("fbfaf4"))
 			sheets[0] += 1
-			_ring(180,0.6,paper.global_position,0.2)
+			Foley.play(paper, Foley.PRINTER)
 			create_tween().tween_property(paper,"position",out,0.9))
 
 func _draw(s: Dictionary,i: int) -> void:
@@ -903,6 +907,7 @@ func _draw(s: Dictionary,i: int) -> void:
 	if n==0: _box(s.root,base+Vector3(0,0.008,0),Vector3(0.26,0.004,0.34),Color("fbfaf4"))
 	if n>=14: return say("本子画满了")
 	s.ink[i] = n+1
+	Foley.play(player, Foley.PENCIL, -13.0)
 	var stroke := _box(s.root,base+Vector3(cos(n*2.4)*0.03*sqrt(n),0.012,sin(n*2.4)*0.035*sqrt(n)),Vector3(0.05+n%3*0.02,0.002,0.007),Art.PACK[n%10].darkened(0.1))
 	stroke.rotation.y = n*1.3
 	if n<6: feel(5,1)

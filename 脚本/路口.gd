@@ -5,12 +5,13 @@ extends RefCounted
 ## 每条进出路口的路叫一臂：axis 指向路口外，横向坐标朝外看时右手为正，lo、hi 是两侧路沿。
 ## 沿 axis 从中心往外依次是：start 路沿转角收尾、斑马线、stop 停止线。
 const Network := preload("res://脚本/路网.gd")
-const LINK := 28.0     # 两个节点隔多近算同一个路口
+const LINK := 34.0     # 两个节点隔多近算同一个路口。辅路离主路路口有三十米出头
 const WALK := 4.4      # 人行道宽，和 街边造型.gd 的步道一致
 const CROSS_FROM := 1.0
 const CROSS_TO := 5.0
 const STOP := 6.6      # 停止线离转角收尾多远
 const END := 7.2       # 路口铺面到哪里为止
+const STUB := 25.0     # 比这还短的死胡同整条埋在横向大路底下，不算一臂
 enum {LEFT, AHEAD, RIGHT}
 
 class Road:
@@ -46,6 +47,13 @@ class Junction:
 	var big := false      # 有左转专用相位
 	var shift := 0.0
 	var inside := {}      # 正在路口里走的车
+	var fault := false    # 红绿灯坏了，只闪黄灯
+	var hand := -1        # 灯坏时有人站在当中指挥，正放行哪一组；没人是 -1
+	var hand_was := -1
+	var hand_at := 0.0    # 什么时候换的
+	var hand_for := 22.0  # 打算放多久
+	var post := Vector2.INF   # 站在哪儿指挥，算过就记着
+	var stubs := PackedInt32Array()  # 短死胡同的边，上面不铺步道也不走人车
 
 var flow: Node3D
 var net: Network
@@ -118,7 +126,7 @@ func at_node(id: int) -> Junction:
 			var end := net.edges[chain[-1]^1]
 			if _length(chain)>LINK or _exits(end).size()<3: continue
 			if not nodes.has(end):
-				if of_node.has(end) or net.points[end].distance_to(net.points[id])>45: continue
+				if of_node.has(end) or net.points[end].distance_to(net.points[id])>75: continue
 				nodes.append(end)
 			for q in chain: inner[q>>1] = true
 		k += 1
@@ -162,6 +170,8 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 			break
 		a.right = -a.axis.orthogonal()
 		j.arms.append(a)
+	_merge_side_roads(j)
+	_drop_stubs(j)
 	if j.arms.size()<3: return null
 	j.arms.sort_custom(func(a,b): return a.axis.angle()<b.axis.angle())
 	for a in j.arms:
@@ -179,7 +189,60 @@ func _shape(nodes: PackedInt32Array, inner: Dictionary) -> Junction:
 	for a in j.arms: a.group = 0 if absf(a.axis.dot(main.axis))>0.707 else 1
 	j.shift = float(nodes[0]%40)
 	for a in j.arms: _register(j,a)
+	for e in j.stubs:
+		for map in [limits,foot_limits,curb_limits]:
+			_cut(map,e,INF,-1)
+			_cut(map,e^1,INF,-1)
 	return j
+
+## 大路旁边平行的辅路也算同一臂。分成两臂的话，两条路中间会生成一个转角，
+## 人行道砖面就横到路口中间去了。合并后不足三臂的（主辅路之间的出入口）保持原样。
+func _merge_side_roads(j: Junction) -> void:
+	var arms := j.arms.duplicate()
+	var k := 0
+	while k<arms.size():
+		var a: Arm = arms[k]
+		var span := edges_at(j,a,25)
+		var joined := false
+		for i in range(arms.size()-1,k,-1):
+			var b: Arm = arms[i]
+			if a.axis.dot(b.axis)<0.95: continue
+			var other := edges_at(j,b,25)
+			# b 的横向位置是按它自己的朝向量的，两臂几乎平行，换到 a 上直接用
+			var side := (b.at(j.center,25,(other.x+other.y)/2)-j.center).dot(a.right)
+			var half := (other.y-other.x)/2
+			if maxf(side-half-span.y,span.x-side-half)>24: continue
+			var roads: Array[Road] = a.roads.duplicate()
+			roads.append_array(b.roads)
+			var merged := Arm.new()
+			merged.axis = (a.axis*a.roads.size()+b.axis*b.roads.size()).normalized()
+			merged.right = -merged.axis.orthogonal()
+			merged.roads = roads
+			arms[k] = merged
+			arms.remove_at(i)
+			joined = true
+			break
+		if not joined: k += 1
+	if arms.size()>=3: j.arms.assign(arms)
+
+## 地图里有些路只剩路口里的一小截（走到头没有下文）。当成一臂会在它两侧各生成一个转角，
+## 两块梯形砖面就摆到了大路中间。
+func _drop_stubs(j: Junction) -> void:
+	for i in range(j.arms.size()-1,-1,-1):
+		if j.arms.size()<=3: return
+		var a := j.arms[i]
+		var buried := func(r: Road) -> bool:
+			var end := net.edges[r.chain[-1]^1]
+			if _exits(end).size()>1 or _length(r.chain)>=STUB: return false
+			# 末端露到大路外面的是看得见的真路，留着
+			var p := net.points[end]-j.center
+			return j.arms.any(func(b: Arm) -> bool:
+				if b==a: return false
+				var span := edges_at(j,b,25)
+				return p.dot(b.right)>span.x-WALK and p.dot(b.right)<span.y+WALK)
+		if not a.roads.all(buried): continue
+		for r in a.roads: j.stubs.append_array(r.chain)
+		j.arms.remove_at(i)
 
 static func _along(points: PackedVector2Array, far: float) -> Vector2:
 	for i in points.size()-1:
@@ -268,6 +331,16 @@ func _register(j: Junction, a: Arm) -> void:
 				var e := r.chain[i]
 				if i<=line[3]: _cut(q[2],e^1,0.0,line[2]-line[1] if i==line[3] else -1.0)
 				if i<=exit[3]: _cut(q[2],e,exit[1] if i==exit[3] else INF,INF)
+		# 同一臂里两条路之间的步道（隔离带）让到斑马线外面，不压住斑马线。
+		for side: int in [-1,1]:
+			var mine := _side(j,a,r,a.leave)
+			if not a.roads.any(func(o: Road) -> bool: return (_side(j,a,o,a.leave)-mine)*side>0.5): continue
+			var exit := _locate(j,a,r,a.leave)
+			for i in r.chain.size():
+				var e := r.chain[i]
+				# 朝外那条边的步道在右手边（side 为正的一侧），朝里那条在另一侧
+				if side>0 and i<=exit[3]: _cut(curb_limits,e,exit[1] if i==exit[3] else INF,INF)
+				if side<0 and i<=exit[3]: _cut(curb_limits,e^1,0.0,exit[2]-exit[1] if i==exit[3] else -1.0)
 	for id in j.nodes:
 		for e in _exits(id):
 			if a.roads.any(func(r: Road) -> bool: return r.chain.has(e)): continue
@@ -305,6 +378,7 @@ func _clock(j: Junction, group: int) -> float:
 
 ## [0 绿 1 黄 2 红, 还剩几秒]
 func light(j: Junction, group: int, left := false) -> Array:
+	if j.fault: return _by_hand(j,group)
 	var t := _clock(j,group)
 	var from := 28.0 if left and j.big else 0.0
 	var green := (8.0 if left else 24.0) if j.big else 21.0
@@ -312,6 +386,58 @@ func light(j: Junction, group: int, left := false) -> Array:
 	if t>=from and t<from+green: return [0,from+green-t]
 	if t>=from+green and t<from+green+amber: return [1,from+green+amber-t]
 	return [2,fposmod(from-t,cycle(j))]
+
+# 灯坏了：没人管时各方向轮着蹭过去几辆，走得很慢；有人指挥就听他的，换边时先收住前一拨
+func _by_hand(j: Junction, group: int) -> Array:
+	if j.hand<0:
+		var t := fposmod(elapsed+j.shift-group*14.0,28.0)
+		return [0,6.0-t] if t<6 else [2,28.0-t]
+	var since := maxf(0,elapsed-j.hand_at)
+	if group!=j.hand: return [1,2.5-since] if group==j.hand_was and since<2.5 else [2,maxf(1,j.hand_for-since)]
+	return [0,maxf(1,j.hand_for-since)] if since>=4 or j.hand_was<0 else [2,4-since]
+
+## 站在路口当中的人放行 group 那一组
+func conduct(j: Junction, group: int, seconds := 22.0) -> void:
+	if j.hand==group: return
+	j.hand_was = j.hand
+	j.hand = group
+	j.hand_at = elapsed
+	j.hand_for = seconds
+
+## 路口当中哪儿能站人：离每条行车线都有两米的地方里，挑最靠中间的。站不下是 INF
+func stand(j: Junction) -> Vector2:
+	if j.post!=Vector2.INF or j.has_meta("站不下"): return j.post
+	var lines := []
+	for a in j.arms:
+		for r in a.roads:
+			if not r.coming_in: continue
+			var e: int = _locate(j,a,r,a.stop)[0]^1
+			var n: int = flow._lanes(e)[0]
+			for lane in n:
+				var all := choices(j,a,5.5)
+				for kind in moves(j,a,lane,n):
+					for way: Array in all.get(kind,[]):
+						var out: int = _locate(j,way[0],way[1],way[0].leave)[0]
+						var m: int = flow._lanes(out)[0]
+						for to in ([0] if kind==LEFT else [m-1] if kind==RIGHT else range(m)):
+							lines.append(curve(j,a,r,flow._lane_side(e,lane),way[0],way[1],flow._lane_side(out,to)).points)
+	var best := INF
+	for x in range(-8,9):
+		for z in range(-8,9):
+			var p := j.center+Vector2(x,z)
+			if p.distance_to(j.center)>=best: continue
+			var free := true
+			for pts: PackedVector2Array in lines:
+				for i in pts.size()-1:
+					if Geometry2D.get_closest_point_to_segment(p,pts[i],pts[i+1]).distance_to(p)<2.0:
+						free = false
+						break
+				if not free: break
+			if free:
+				best = p.distance_to(j.center)
+				j.post = p
+	if best==INF: j.set_meta("站不下",true)
+	return j.post
 
 ## 行人灯：和横穿这条斑马线的车相反，跟着另一条路的直行绿灯。返回 [0 走 2 停, 还剩几秒]
 func walk_light(j: Junction, a: Arm) -> Array:

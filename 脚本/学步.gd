@@ -240,7 +240,7 @@ func veiled() -> bool: return is_instance_valid(drape) and drape.behind
 func tucked() -> bool: return veiled() or hands.hidden_under()
 
 ## 手里没攥东西时，准星下面写什么（小手.gd 问）
-func full() -> String: return "放下小凳子" if carrying else ""
+func full() -> String: return "放下小凳子" if carrying else ("撒手" if nurse.trip.pram and nurse.trip.pram.pushing else "")
 
 ## 小娃娃够得着的：在怀里也够得到饼干罐
 func aim() -> Node3D:

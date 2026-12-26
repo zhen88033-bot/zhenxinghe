@@ -546,7 +546,7 @@ func strike() -> void:
 	sets.clear()
 
 func lift(p: Prop) -> void:
-	if tool.thing: return
+	if hands_full(): return
 	if not post.duty and not post.trying:
 		post.say("台上的东西别乱动")
 		return

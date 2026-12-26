@@ -7,7 +7,10 @@ const Firehouse := preload("res://脚本/消防站.gd")
 const Sanitation := preload("res://脚本/环卫.gd")
 const Shop := preload("res://脚本/便民店.gd")
 const Theatre := preload("res://脚本/剧场.gd")
+const Depot := preload("res://脚本/物流园.gd")
+const Post := preload("res://脚本/快递站.gd")
 const DEST := {
+	"枕川物流园": Vector2(-376.5,416.2), "枕星驿站": Vector2(-176.1,69.2),
 	"星河乐园": Vector2(-56,-3), "星华派出所": Vector2(163,381), "星华消防救援站": Vector2(270,76), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
 	"海阔广场": Vector2(110,675), "百族商场": Vector2(-110,870),
 	"望山西路地下通道": Vector2(-160,927), "大昙寺广场": Vector2(-1150,2518),
@@ -123,6 +126,13 @@ static func place_square(city: City) -> void:
 	city.firehouse = Firehouse.new()
 	city.firehouse.transform = Firehouse.SITE
 	city.add_child(city.firehouse)
+	city.places = Depot.carve(city.places)
+	city.depot = Depot.new()
+	city.depot.transform = Depot.SITE
+	city.add_child(city.depot)
+	city.post = Post.new()
+	city.post.transform = Post.SITE
+	city.add_child(city.post)
 	city.get_node("地名/星华广场").position = target.origin+Vector3.UP*20
 
 func _square() -> void:
@@ -137,6 +147,15 @@ func _square() -> void:
 	city.park.build()
 	city.clear_site(Firehouse.SITE*Transform3D(Basis.IDENTITY,Vector3(1,0,-10)),Vector2(27,30))
 	city.firehouse.build()
+	city.clear_site(Depot.lot(),Depot.HALF+Vector2(1,1))
+	city.clear_site(Post.lot(),Vector2(Post.W+1.5,Post.D/2+2.5))
+	var lane := PackedVector2Array()   # 物流园大门口不留树和灯
+	for q: Vector2 in [Vector2(-9,0),Vector2(9,0),Vector2(9,9),Vector2(-9,9)]:
+		var v := Depot.SITE*Vector3(q.x,0,q.y)
+		lane.append(Vector2(v.x,v.z))
+	city.clear_props(lane)
+	city.depot.build()
+	city.post.build()
 	city.schools.build(city)
 
 func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:

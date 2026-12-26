@@ -222,6 +222,15 @@ func run() -> void:
 		if h in flow.hulls and h.position.is_equal_approx(parked_at): proxy = h
 	check(proxy!=null,"找到停放车辆的替身")
 	if proxy:
+		var nearby: Array = flow._around(parked_at)
+		flow._hulls(parked_at)
+		check(is_same(nearby,flow._around(parked_at)),"停在原格复用附近车辆")
+		flow._cells.clear()
+		flow._near_cars.clear()
+		flow._hulls(parked_at)
+		check(flow._around(parked_at).count(proxy)==1,"事故撤场清索引后恢复替身")
+		flow._index()
+		flow._hulls(parked_at)
 		car.global_position += Vector3.RIGHT*80
 		flow._hulls(parked_at)
 		check(not flow._around(parked_at).has(proxy) and flow._around(parked_at+Vector3.RIGHT*80).count(proxy)==1,"跨格后旧位置不留替身")

@@ -194,6 +194,12 @@ func _pose(w: Errands.Walker) -> void:
 	w.actor.position = w.at
 	w.actor.pose(w.yaw,0,w.phase,false,false,false,false,false,Vector3(0,0,-w.speed))
 
+## 手里已经有东西（店里的箱子、快递、搬家的家当）就腾不出手，免得两样抢着拿
+func hands_full() -> bool:
+	if not is_instance_valid(player.spare): return false
+	post.say("先把手里的东西放下")
+	return true
+
 # ───────── 按住 E ─────────
 func pressing() -> bool:
 	if player._key(KEY_E)>0: return true

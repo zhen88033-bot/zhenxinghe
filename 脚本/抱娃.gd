@@ -22,6 +22,8 @@ const Trip := preload("res://脚本/出门.gd")
 const Toddle := preload("res://脚本/学步.gd")
 const Aunt := preload("res://脚本/对门.gd")
 const Sight := preload("res://脚本/新生儿视野.gd")
+const Bath := preload("res://脚本/洗澡.gd")
+const Meal := preload("res://脚本/辅食.gd")
 const BUSY := ["做饭","洗漱","打电话"]   ## 忙着这些，一时顾不上门口
 
 var life                # 人生.gd
@@ -61,6 +63,9 @@ var trip := Trip.new()
 var toddle := Toddle.new()
 var aunt := Aunt.new()       # 对门的邻居
 var sight := Sight.new()
+var bath := Bath.new()
+var meal := Meal.new()
+var seats := [bath, meal]    # 坐得进去的：澡盆、餐椅
 var caught := 0              # 被追回来几回
 var unseen := 0.0            # 多久没人看见你了
 var _last := Vector3.ZERO    # 上回看见你在哪
@@ -105,8 +110,16 @@ func setup(owner_life, household, room: Node3D) -> void:
 	aunt.setup(self)
 	add_child(sight)
 	sight.setup(life)
+	for q in seats:
+		add_child(q)
+		q.setup(self)
 
 func owns(p) -> bool: return p == who
+
+## 你正坐在澡盆、餐椅里；没坐就是空的
+func seat():
+	for q in seats: if q.on: return q
+	return null
 
 func _exit_tree() -> void:
 	if held and is_instance_valid(player): player.held = false
@@ -126,6 +139,7 @@ func reset(place := true) -> void:
 	_away = 0.0
 	_rest = 1.0
 	_clock = life.now()
+	if seat(): seat().leave_to(seat().side)
 	if held:
 		held = false
 		player.held = false
@@ -146,17 +160,18 @@ func ask(i: int) -> void:
 func tick(dt: float) -> void:
 	if player.locked and trip.stage == "产房": return trip.bedside(dt)
 	if player.locked or player.riding:
-		if who != null or held: reset(false)
+		if who != null or held or seat(): reset(false)
 		return
 	if life.years() >= 3:
 		if aunt.step: aunt.stop()
-		if who != null or held: reset()
+		if who != null or held or seat(): reset()
 		return
 	_body()
 	_time += dt
 	hands.tick(dt)
 	first.tick(dt)
 	toddle.tick(dt)
+	for q in seats: q.tick(dt)
 	_listen(dt)
 	_track(dt)
 	_fetch_rest -= dt
@@ -180,7 +195,7 @@ func tick(dt: float) -> void:
 		elif _rest <= 0 and _worst() < LOW:
 			var p = _nearest(INF)
 			if p != null: _come(p)
-		elif _rest <= 0: _mind(dt)
+		elif _rest <= 0 and seat() == null: _mind(dt)
 	elif not house.present(who): reset()
 	if who != null: _drive(dt)
 	if _item: _item.global_position = who.actor.hands[1].global_position
@@ -235,7 +250,7 @@ func _babble() -> void:
 	_cooed = true
 	var twice := _time - _tap < .7
 	_tap = -9.0 if twice else _time
-	if trip.babble(): return
+	if trip.babble() or meal.babble(): return
 	if twice and first.speak(): return
 	if hands.grasp:
 		hands.taste()
@@ -335,6 +350,7 @@ func _free() -> void:
 
 func _beside(p) -> Vector3:
 	if in_crib(): return home.spots["摇篮"].at
+	if seat(): return seat().side
 	var you := _you()
 	var side: Vector3 = (p.at - you).slide(Vector3.UP)
 	side = side.normalized() if side.length() > .1 else Vector3.BACK
@@ -477,12 +493,14 @@ func _drive(dt: float) -> void:
 			_carry(p, dt)
 		"放": _lower(p, dt)
 		_:
-			if not toddle.step(p, what, dt): trip.step(p, what, dt)
+			if not (toddle.step(p, what, dt) or bath.step(p, what, dt) or meal.step(p, what, dt)): trip.step(p, what, dt)
 	if who == null: return
+	if trip.pram: trip.pram.follow(p, dt)
 	if _item and steps and steps[0][0] not in ["捡", "递", "拿"]: a.reach(1, Vector3(.22, 1.04, -.32))
 	if held and steps and steps[0][0] not in ["抱", "放", "乘"] and not trip.elsewhere:
 		_cradle(p)
 		player.carried(a.to_global(ARMS), 0.0 if leaning else angle_difference(facing, p.yaw), dt)
+	if held and trip.pram: trip.pram.carry(dt)
 	_props(p)
 
 ## 会跑了，追你的人也得跑快些
@@ -507,7 +525,7 @@ func _face(p, at: Vector3, dt: float) -> void:
 # 一手托着屁股，一手护着背
 func _cradle(p) -> void:
 	p.actor.reach(0, ARMS + Vector3(-.03, -.27, .03))
-	if _item == null and steps[0][0] != "捡": p.actor.reach(1, ARMS + Vector3(.12, -.17, .02))
+	if _item == null and steps[0][0] not in ["捡", "放水", "擦", "盛饭"]: p.actor.reach(1, ARMS + Vector3(.12, -.17, .02))
 	p.actor.head.rotation = Vector3(-.3, .3, 0)
 
 # 弯腰伸手：k 是弯下去几成，at 是手要够到的地方（世界坐标）
@@ -536,10 +554,11 @@ func _lift(p, dt: float) -> void:
 			t = 0.0
 			_goal = Vector3.INF
 			return
+		_low = hands.hidden_under() and seat() == null
+		if seat(): seat().leave()
 		held = true
 		player.held = true
 		_from = player.eye()
-		_low = hands.hidden_under()
 		_hint("探身", "看着想去的地方按 W，%s就抱你过去；按住 S 打挺就能下来" % NAMES[p.who])
 		life.hud._help(8)
 	var up := smoothstep(.45, 1, u)
@@ -573,6 +592,7 @@ func _spot_for(place: String) -> Vector3:
 	var out := trip.spot_for(place)
 	if out.is_finite(): return out
 	if place == "摇篮": return home.crib.global_position
+	for q in seats: if q.title == place and is_instance_valid(q.prop): return q.eye_at() - Vector3.UP * player._cam_y
 	var p = who
 	if p.at.z > home.plan.d: return home.to_global(p.at + Vector3.UP * .05)
 	var ahead := Vector3(-sin(p.yaw), 0, -cos(p.yaw))
@@ -598,6 +618,7 @@ func _lower(p, dt: float) -> void:
 			player.held = false
 			player.lie_yaw = home.crib.global_rotation.y if steps[0][1] == "摇篮" else player._yaw
 			life.hud._help(6)
+			for q in seats: if q.title == steps[0][1] and is_instance_valid(q.prop): q.sit()
 		return
 	_stoop(p, 1 - smoothstep(.6, 1, u), _to)
 	if u < 1: return
@@ -637,6 +658,9 @@ func _try(guess: String) -> void:
 	_tried.append(guess)
 	match guess:
 		"饿":
+			if meal.instead_of_milk():
+				_say("%s：是不是饿了？走，给你弄%s吃" % [me, meal.pick()], 0, 3)
+				return _then(meal.to_table())
 			_say("%s：是不是饿了？给你冲奶" % me, 0, 3)
 			_then([["到", home.spots["灶台"].at], ["冲奶"], ["到", home.spots["沙发%d" % (p.who % 2)].at], ["坐"], ["喂"]])
 		"尿":
@@ -1072,7 +1096,7 @@ func _put_item(at: Vector3) -> void:
 
 ## 你把手里的东西举给他看：旧物有来历，玩具逗你一句
 func shown(p, toy) -> void:
-	if toddle.gift(p, toy): return
+	if meal.gift(toy) or toddle.gift(p, toy): return
 	if who == null: house.attend(p.who, 3.5)
 	if toy.told: return _tell(p, toy)
 	player.life.change(5, 2)

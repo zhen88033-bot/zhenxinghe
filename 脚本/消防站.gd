@@ -733,8 +733,7 @@ func _sliding(dt: float) -> void:
 		player.velocity = Vector3.DOWN
 		player.hint.emit("")
 		if not let:
-			player.steps.pitch_scale = 0.7
-			player.steps.play()
+			Foley.play(player, Foley.LAND, -8.0)
 
 # ───────── 每一步 ─────────
 func _physics_process(dt: float) -> void:
