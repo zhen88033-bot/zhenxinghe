@@ -545,7 +545,10 @@ func _cut(map: Dictionary, e: int, from: float, to: float) -> void:
 
 ## 提前算好这条路两头的路口，之后才能查 entries 和 limits
 func learn(i: int) -> void:
-	for e in [2*i,2*i+1]: at_node(net.edges[e])
+	var a := net.edges[2*i]
+	var b := net.edges[2*i+1]
+	if not of_node.has(a): at_node(a)
+	if not of_node.has(b): at_node(b)
 
 ## e 走到头会进哪个路口。中间隔着没有分岔的节点也算
 func ahead(e: int) -> Junction:

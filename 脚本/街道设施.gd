@@ -58,6 +58,27 @@ func _tick() -> void:
 				h.seconds = seconds
 				h.timer.text = "%02d" % seconds
 
+# 每走 12 米刷新设施。多留 60 米的候选路段，跨路网大格时重新按原顺序收集。
+const ROAD_RADIUS := 300.0
+const RESERVE := 60.0
+var _road_center := Vector2.INF
+var _road_tile := Vector2i.MAX
+var _roads := PackedInt32Array()
+
+func road_candidates(center: Vector2) -> PackedInt32Array:
+	var tile := Vector2i((center/Network.TILE).floor())
+	if tile!=_road_tile or _road_center.distance_squared_to(center)>=RESERVE*RESERVE:
+		_road_tile = tile
+		_road_center = center
+		_roads.clear()
+		for x in range(-1,2):
+			for z in range(-1,2):
+				for i: int in net.tiles.get(tile+Vector2i(x,z),[]):
+					var a := net.points[net.edges[2*i]]
+					if a.distance_squared_to(center)<=(ROAD_RADIUS+RESERVE)*(ROAD_RADIUS+RESERVE):
+						_roads.append(i)
+	return _roads
+
 func update(center: Vector2, dt: float) -> void:
 	if not flow.world.in_city or flow.world.player.global_position.y > 110:
 		if not active.is_empty(): _prune({})
@@ -69,24 +90,21 @@ func update(center: Vector2, dt: float) -> void:
 		if floori(cross.elapsed)!=second: _tick()
 		return
 	last = center
-	var tile := Vector2i((center/Network.TILE).floor())
 	var wanted := {}
 	var near: Array[int] = []
-	for x in range(-1,2):
-		for z in range(-1,2):
-			for i: int in net.tiles.get(tile+Vector2i(x,z),[]):
-				var e := 2*i
-				var a: Vector2 = flow._start(e)
-				if a.distance_squared_to(center)>300*300: continue
-				near.append(e)
-				cross.learn(i)
-				if (flow.kinds[i]&7) not in [2,3,4] or net.widths[i]<5.5: continue
-				var levels: Vector2 = flow.levels[i]
-				if levels.x>0.15 or levels.y>0.15: continue
-				var b: Vector2 = flow._start(e+1)
-				if a.distance_to(b)<5 or center.distance_to((a+b)*0.5)>178: continue
-				wanted[e] = true
-				if not (flow.kinds[i]&8): wanted[e+1] = true
+	for i: int in road_candidates(center):
+		var e := 2*i
+		var a := net.points[net.edges[e]]
+		if a.distance_squared_to(center)>ROAD_RADIUS*ROAD_RADIUS: continue
+		near.append(e)
+		cross.learn(i)
+		if (flow.kinds[i]&7) not in [2,3,4] or net.widths[i]<5.5: continue
+		var levels: Vector2 = flow.levels[i]
+		if levels.x>0.15 or levels.y>0.15: continue
+		var b := net.points[net.edges[e+1]]
+		if a.distance_to(b)<5 or center.distance_to((a+b)*0.5)>178: continue
+		wanted[e] = true
+		if not (flow.kinds[i]&8): wanted[e+1] = true
 	var plazas := {}
 	for q: Dictionary in cross.entries.values():
 		if q.j.center.distance_to(center)<190: plazas[q.j] = true

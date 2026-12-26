@@ -1014,11 +1014,8 @@ func _crowd(urban: bool) -> Vector2i:
 
 func _populate(center: Vector2, initial: bool) -> void:
 	var near: Array[int] = []
-	var tile := Vector2i((center/Network.TILE).floor())
-	for x in range(-1,2):
-		for z in range(-1,2):
-			for i in net.tiles.get(tile+Vector2i(x,z),[]):
-				if center.distance_squared_to(_start(2*i)) < 300*300: near.append(i)
+	for i: int in streets.road_candidates(center):
+		if center.distance_squared_to(_start(2*i)) < 300*300: near.append(i)
 	for i in near: cross.learn(i)
 	var late := world.day_night.hour < 5 or world.day_night.hour >= 23
 	var crowd := _crowd(world.in_city)
