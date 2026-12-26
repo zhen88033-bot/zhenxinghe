@@ -19,6 +19,7 @@ var hud
 var post := Post.new()
 # 下面几样各单位在 _init 里写好
 var boss := ""
+var trade := ""            # 手机求职页归在哪一类，空的直接列出来
 var radio := "对讲机里"    # 不在跟前时怎么喊你
 var shift := Vector2(4.0,20.0)      # 管事的几点到几点在
 var chief_yaw := 0.0       # 没人理他时朝哪边坐

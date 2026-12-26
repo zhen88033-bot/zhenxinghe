@@ -669,12 +669,19 @@ func _talk_rows(who: String) -> void:
 func _jobs() -> void:
 	say_row("红纸贴在下面几处门口，进门找管事的当面谈。干一件算一件，当面领现钱。")
 	head("招工的地方")
-	for u in world.city.units:
-		var r: Dictionary = u.post.row()
-		add(u.name,"去"+u.name,true,{icon="求职",sub=u.post.job+("  ·  在职" if r.on else "")+("  ·  ¥%d 没领"%r.owed if r.owed else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(u.name)))})
+	_units("")
 	head("零工，当场结钱")
 	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
+	head("工厂，早七点到晚十一点")
+	_units("工厂")
+
+## 归在 trade 那一类的单位，见 单位.gd
+func _units(trade: String) -> void:
+	for u in world.city.units:
+		if u.trade!=trade: continue
+		var r: Dictionary = u.post.row()
+		add(u.name,"去"+u.name,true,{icon="求职",sub=u.post.job+("  ·  在职" if r.on else "")+("  ·  ¥%d 没领"%r.owed if r.owed else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(u.name)))})
 
 func _drive() -> void:
 	if a.route:

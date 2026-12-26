@@ -4,6 +4,15 @@ extends RefCounted
 const JOBS := {
 	"环卫工": {"trade":"N1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"环卫工", "from":4.5, "to":19.0},
 	"广场店员": {"trade":"F3", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"便利店店员", "from":7.0, "to":22.0, "bonus":true},
+	"乳品工": {"trade":"C1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间白衣", "from":7.0, "to":23.0},
+	"食品工": {"trade":"C2", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间白衣", "from":7.0, "to":23.0},
+	"缝纫工": {"trade":"C3", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":23.0},
+	"木工": {"trade":"C4", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":23.0},
+	"制坯工": {"trade":"C5", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间安全帽", "from":7.0, "to":23.0},
+	"车工": {"trade":"C6", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"车间安全帽", "from":7.0, "to":23.0},
+	"印刷工": {"trade":"C7", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":23.0},
+	"包装工": {"trade":"C8", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间白衣", "from":7.0, "to":23.0},
+	"装配工": {"trade":"C9", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"防静电服", "from":7.0, "to":23.0},
 	"石料场工": {"trade":"B1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"石料场工", "from":7.0, "to":18.0},
 	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
 const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
