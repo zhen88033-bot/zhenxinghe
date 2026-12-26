@@ -9,7 +9,7 @@ const LET_GO := 11.3 / 12    ## 几岁敢松手
 const TALL := .62            ## 站着时眼睛多高
 const TOPPLE := .55          ## 歪到这儿就摔了
 const STEPS := 4             ## 连着走稳几步算会走
-const CALLS := {"布老虎":"虎虎", "皮球":"球球", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车", "蜡笔":"笔笔", "饼干":"饼饼", "拖鞋":"鞋鞋"}
+const CALLS := {"布老虎":"虎虎", "皮球":"球球", "小鸭子":"鸭鸭", "摇铃":"铃铃", "木勺":"勺勺", "积木":"木木", "小汽车":"车车", "蜡笔":"笔笔", "饼干":"饼饼", "拖鞋":"鞋鞋"}
 ## 抓周摆的：东西 -> [添一点哪样天赋, 大人怎么说]
 const RING := {
 	"书本":["语文", "抓着书了！将来是个念书的"],
@@ -85,6 +85,7 @@ func aim() -> Node3D:
 	if toy: return toy
 	if nurse.trip.aim(): return nurse.trip.aim()
 	if nurse.toddle.aim(): return nurse.toddle.aim()
+	for q in nurse.seats: if q.aim(): return q.aim()
 	return _grip if offer() else null
 
 # ───────── 每一帧 ─────────

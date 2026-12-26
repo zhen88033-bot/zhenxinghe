@@ -951,6 +951,15 @@ static func epitaph(s: Dictionary, day: int) -> String:
 	if bits.is_empty(): bits.append("在月城走过了 %d 年" % a)
 	return "%s（%s — %s），%s。" % [s.name, date_text(s.born), date_text(day), "，".join(bits)]
 
+## 一生回顾里，小时候攥着不放的那样东西
+static func keepsake(s: Dictionary, day: int) -> String:
+	if not s.has("comfort"): return ""
+	var a := age(s, day)
+	var worn: String = {"布老虎":"一只耳朵补过两回", "摇铃":"摇起来只剩闷闷的一声", "皮球":"早就没气了，瘪成一块", "木勺":"勺边上全是小牙印", "积木":"漆掉光了，四个角磨得溜圆", "小鸭子":"颜色晒得发白，捏一下还会叫"}.get(s.comfort, "旧得看不出颜色了")
+	if a < 6: return "%s一直搂在怀里，谁也没舍得拿走。" % s.comfort
+	if a < 18: return "%s还摆在床头，%s。" % [s.comfort, worn]
+	return "收拾屋子的人在抽屉最里头翻出一个%s，%s。" % [s.comfort, worn]
+
 static func valid(s: Variant) -> bool:
 	if not s is Dictionary: return false
 	var types := {"v":TYPE_INT,"seed":TYPE_INT,"name":TYPE_STRING,"sex":TYPE_STRING,"born":TYPE_INT,"last":TYPE_INT,
@@ -1031,7 +1040,15 @@ static func valid(s: Variant) -> bool:
 		if not boxes.get(key) is Array or boxes[key].size() > 4: return false
 	if boxes.get("st", "") == "装" and not boxes["in"].all(func(k): return k is String and k.length() < 9): return false
 	if boxes.get("st", "") == "拆" and not boxes.left.all(func(k): return k is int and k >= 0 and k < 4): return false
-	for key in ["neighbour", "nap_toy", "cookie", "slippers", "hid", "two_words", "scrawled"]:
+	# 洗澡、辅食
+	var food = s.get("food", {})
+	if not food is Dictionary or food.size() > 12: return false
+	for k in food:
+		if not k is String or k.length() > 6 or not food[k] is int or absi(food[k]) > 99: return false
+	for key in ["food_love", "food_hate"]:
+		if s.has(key) and not (s[key] is String and s[key].length() in range(1, 7)): return false
+	if not s.get("spoon", 0) is int or s.get("spoon", 0) < 0 or s.get("spoon", 0) > 99: return false
+	for key in ["splash", "fled", "bathed", "self_fed", "flipped", "ate", "neighbour", "nap_toy", "cookie", "slippers", "hid", "two_words", "scrawled"]:
 		if s.has(key) and not s[key] is bool: return false
 	# 初中的班级生活也是后加的
 	var extra := {"head":TYPE_INT,"seat":TYPE_INT,"post":TYPE_STRING,"rebel":TYPE_FLOAT,"hw":TYPE_ARRAY,"hw_day":TYPE_INT,
