@@ -68,6 +68,7 @@ func lay() -> void:
 	angle = 0.0
 	lift = 0.0
 	nurse.first.lay()
+	for q in nurse.seats: q.lay()
 	nurse.toddle.lay()
 	life.keep.lay()
 	if not life.active(): return
@@ -215,6 +216,7 @@ func _viewer():
 func taste() -> void:
 	if grasp == null: return
 	if grasp.title == "饼干": return nurse.toddle.eat(grasp)
+	if grasp.title == "小勺": return nurse.meal.self_feed()
 	_mouth = 2.6
 	nurse._say("你把%s塞进嘴里：%s" % [grasp.title, Toy.KINDS[grasp.title][1]], 0, 3)
 	if grasp.small(): nurse.spit_out(grasp)
