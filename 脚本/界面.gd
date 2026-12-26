@@ -27,7 +27,9 @@ var transport := preload("res://脚本/出行.gd").new()
 var metro := preload("res://脚本/地铁.gd").new()
 var daily := preload("res://脚本/生活面板.gd").new()
 var phone := preload("res://脚本/手机.gd").new()
-var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120
+var emergency := preload("res://脚本/街头急事.gd").new()  ## 街上的急事和 110、119、120、122
+var asks := preload("res://脚本/问答.gd").new()  ## 跟人当面谈事，按 1、2、3 回话
+var freight := preload("res://脚本/物流.gd").new()  ## 物流：货车、快递、外卖
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
 var life_story: Control  ## 人生模式，Tab 打开
@@ -55,6 +57,13 @@ func _ready() -> void:
 		add_child(transport)
 		transport.setup(travel,atlas,traffic)
 		emergency.setup(travel,self)
+		asks.setup(self)
+		add_child(asks)
+		for u in travel.city.units: u.link(travel,self)
+		freight.setup(travel,self,shops)
+		travel.city.coal.link(travel,self)
+		var farm := get_node_or_null("../农场")
+		if farm: farm.setup(travel,self)
 		atlas.arrived.connect(say)
 		atlas.closed.connect(toggle_map)
 		move_child(atlas, -1)
@@ -70,6 +79,8 @@ func _ready() -> void:
 	else:
 		emergency.talk.free()
 		emergency.free()
+		asks.free()
+		freight.free()
 		phone.free()
 		daily.free()
 		atlas.free()
@@ -143,8 +154,13 @@ func _help(sec: float) -> void:
 		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向"}.merged({"人生":"近况、出门"} if life_story and life_story.active() else {"地图":"寻枕"}))
 		return
 	var keys: Dictionary
+	if travel and phone.visible:
+		$按键.set_items(phone.help())
+		return
 	if player.riding is SkyFalcon:
 		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
+	elif player.riding and player.riding.name=="装载机":
+		keys = {"W S":"前后", "A D":"转向", "Q":"举斗", "C":"落斗", "按住 R":"翻斗", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding:
 		keys = {"W":"加速", "S":"刹车或倒车", "A D":"转向", "空格":"急刹", "V":"视角", "L":"车灯", "E":"下车"}
 	elif travel and transport.fleet.seated():
@@ -155,6 +171,8 @@ func _help(sec: float) -> void:
 		keys = {"W":"往上爬", "S":"往下爬", "E":"松手", "V":"视角"}
 	elif travel and travel.city.firehouse and travel.city.firehouse.gun.kind:
 		keys = {"WASD":"走动", "按住 E":"喷", "V":"视角"}
+	elif travel and travel.city.sanitation.tool.kind:
+		keys = {"WASD":"走动", {"扫帚":"按住 E","铁锹":"E","盐桶":"按住 E"}[travel.city.sanitation.tool.kind]:{"扫帚":"扫","铁锹":"铲","盐桶":"撒盐"}[travel.city.sanitation.tool.kind], "V":"视角"}
 	elif player.flying:
 		keys = {"WASD":"飞行", "空格":"上升", "C":"下降", "滚轮":"调速", "Shift":"加速", "F":"落下"}
 	else:
@@ -170,8 +188,11 @@ func _help(sec: float) -> void:
 		if up == "扶": keys = {"A D":"扶着横着挪", "E":"松手", "S":"坐下", "按住空格":"哭"}
 		elif up == "走": keys = {"W":"迈步", "A D":"歪了就往另一边扳", "S":"坐下", "按住空格":"哭"}
 		if life_story.household and life_story.household.nurse.trip.car.aboard: keys = {"按住 S":"靠边下车", "按住空格":"哭", "不动":"睡一觉"}
-		if life_story.years() >= 8.0 / 12 and not player.full: keys["空格两下"] = "叫人"
-		if player.full: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
+		var chair = life_story.household.nurse.seat() if life_story.household else null
+		if chair == null and life_story.household and life_story.household.nurse.trip.pram and (life_story.household.nurse.trip.pram.on or life_story.household.nurse.trip.pram.pushing): chair = life_story.household.nurse.trip.pram
+		if chair: keys = chair.help()
+		if life_story.years() >= 8.0 / 12 and not player.full and not chair: keys["空格两下"] = "叫人"
+		if player.full and not player.pushing: keys.merge({"E":"松手，按住一甩就扔", "点空格":"塞嘴里"}, true)
 		elif hands and not keys.has("E"): keys["E"] = "抓"
 		keys.merge({"鼠标":"看", "V":"视角", "Tab":"人生", "F1":"指南", "Esc":"设置"})
 		$按键.set_items(keys)
@@ -228,7 +249,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool, guide := false) -> void:
-	if travel and phone.visible: phone.hide()
+	if travel and phone.visible: phone.stow()
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
 	_confirm_load = false
@@ -236,11 +257,12 @@ func _pause(v: bool, guide := false) -> void:
 	_feedback.hide()
 	get_tree().paused = v
 	if v: settings.open_menu(guide)
-	if travel and (metro.phase == metro.Phase.CHOOSE or transport.riding):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		return
-	# 自动测试时不锁鼠标，免得影响正在用电脑的人
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if v or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
+	aim(v)
+
+## 鼠标归谁：有菜单时放开，走路时锁着转头。自动测试时不锁，免得影响正在用电脑的人
+func aim(menu := false) -> void:
+	if travel and (metro.phase == metro.Phase.CHOOSE or transport.riding): menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
@@ -249,7 +271,7 @@ func _notification(what: int) -> void:
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if settings.panel.visible: settings.close_menu()
-		elif travel and phone.visible: phone.close()
+		elif travel and phone.visible: phone.key(KEY_ESCAPE)
 		elif life_story and life_story.opened:
 			if life_story.page != "回顾": life_story.close()
 		elif travel and daily.opened: _pause(false)
@@ -357,9 +379,13 @@ func open_daily() -> void:
 	daily.show_menu(true)
 
 func _input(e: InputEvent) -> void:
-	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and emergency.key(e.physical_keycode):
+	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and (emergency.key(e.physical_keycode) or asks.key(e.physical_keycode)):
 		get_viewport().set_input_as_handled()
 		return
+	if travel and phone.visible and not get_tree().paused and e is InputEventKey and e.pressed and not e.echo:
+		if phone.key(e.physical_keycode):
+			get_viewport().set_input_as_handled()
+			return
 	if life_story and life_story.handle(e):
 		get_viewport().set_input_as_handled()
 		return
@@ -379,10 +405,6 @@ func _input(e: InputEvent) -> void:
 			return
 		if e.physical_keycode == KEY_O and not get_tree().paused and not daily.showtime.action:
 			transport.open()
-			get_viewport().set_input_as_handled()
-			return
-		if phone.visible:
-			if e.physical_keycode in [KEY_Y, KEY_ESCAPE]: phone.close()
 			get_viewport().set_input_as_handled()
 			return
 		if e.physical_keycode == KEY_Y and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:

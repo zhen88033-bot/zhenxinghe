@@ -519,6 +519,10 @@ func _change() -> void:
 	if travel.city.station.cases.duty:
 		_say("身上还穿着警服，先回派出所换下来")
 		return
+	var other: Node3D = travel.city.at_work()
+	if other:
+		_say("身上还穿着%s的工服，先回去换下来"%other.name)
+		return
 	duty = true
 	saved = 0
 	next = 25.0
@@ -766,8 +770,7 @@ func _sliding(dt: float) -> void:
 		player.velocity = Vector3.DOWN
 		player.hint.emit("")
 		if not let:
-			player.steps.pitch_scale = 0.7
-			player.steps.play()
+			Foley.play(player, Foley.LAND, -8.0)
 
 # ───────── 每一步 ─────────
 func _physics_process(dt: float) -> void:

@@ -205,6 +205,10 @@ func _beside_you(p: Person) -> Vector3:
 	var you := home.to_local(life.player.global_position)
 	if not life.at_home() or you.y > 1.5 or nurse.held: return home.spots["沙发%d" % _slot(p)].at
 	if nurse.in_crib(): return home.spots["摇篮"].at
+	if nurse.seat():   # 你在澡盆、餐椅里，另一位正伺候着，站旁边看
+		var seat = nurse.seat()
+		var out: Vector3 = seat.side - seat.prop.position
+		return home.floor_near(seat.side + out.cross(Vector3.UP).normalized() * .9)
 	var side := (p.at - you).slide(Vector3.UP)
 	side = side.normalized() if side.length() > .1 else Vector3.BACK
 	return home.floor_near(you + side * 1.0)
@@ -375,6 +379,15 @@ func _live(p: Person, dt: float) -> void:
 		return
 	p.ease = minf(1, p.ease + dt * 1.2)
 	p.beat += dt
+	# 人到跟前并开始做事才出声，错开一家人同时动筷的时刻。
+	if p.stay <= 0 and p.ease >= 1.0 and fposmod(p.beat - 1.0 - p.who * .63, 10.0 + p.who) < dt:
+		match p.act:
+			"吃饭": Foley.play(p.actor, Foley.PLATE, -16.0)
+			"做饭": Foley.play(p.actor, Foley.WOK, -13.0)
+			"浇花", "洗碗", "洗漱": Foley.play(p.actor, Foley.WATER, -15.0)
+			"看书": Foley.play(p.actor, Foley.PAPER, -14.0)
+			"扫地": Foley.play(p.actor, Foley.SWEEP, -15.0)
+			"收拾东西": Foley.play(p.actor, Foley.CLOTH, -16.0)
 	if p.act == "扫地" and p.stay <= 0 and fposmod(p.beat, 9.0) < dt:
 		for q in home.route(p.at, _sweep_point(int(p.beat / 9.0) + p.who)): p.steps.append(["走", q])
 	elif p.act in ["陪你","叫你起床","陪你写作业"] and life.at_home() and not nurse.held:

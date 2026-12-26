@@ -1,0 +1,17 @@
+extends RefCounted
+## 各行各业的岗位，只有数据。编号跟 行业体系设计.md 第 4 节一致；做到哪个行业才在这儿加哪一行。
+## grade 工种档：力气活 1.0，熟练工 1.3，要证的 1.6，专业技术 2.0。base 来上一班就有的底薪，full 做几件算足工。
+const JOBS := {
+	"环卫工": {"trade":"N1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"环卫工", "from":4.5, "to":19.0},
+	"广场店员": {"trade":"F3", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"便利店店员", "from":7.0, "to":22.0, "bonus":true},
+	"石料场工": {"trade":"B1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"石料场工", "from":7.0, "to":18.0},
+	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
+const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
+const PER_MINUTE := 20.0   # 一件活预计要几分钟（现实时间），一分钟给多少
+const BASE_HOURS := 3.0    # 底薪攒满要上几个钟头（游戏里的）
+
+## 干得越多手越熟，工钱跟着涨：头一天九成，一百二十件以后加到一倍四
+static func craft(count: int) -> float: return lerpf(0.9,1.4,clampf(count/120.0,0,1))
+
+static func pay(job: String, minutes: float, count: int) -> int:
+	return roundi(PER_MINUTE*minutes*JOBS[job].grade*craft(count))

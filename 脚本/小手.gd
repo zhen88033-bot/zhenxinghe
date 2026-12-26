@@ -68,6 +68,7 @@ func lay() -> void:
 	angle = 0.0
 	lift = 0.0
 	nurse.first.lay()
+	for q in nurse.seats: q.lay()
 	nurse.toddle.lay()
 	life.keep.lay()
 	if not life.active(): return
@@ -191,6 +192,7 @@ func _let_go() -> void:
 		return
 	var toy := grasp
 	if _spin.length() < 1.6 and nurse.trip.pal and nurse.trip.pal.take(toy): return
+	if _spin.length() < 1.6 and nurse.trip.pram and nurse.trip.pram.take(toy): return
 	if _spin.length() < 1.6 and nurse.toddle.stack(toy): return
 	drop()
 	if _spin.length() > 1.6:
@@ -215,6 +217,7 @@ func _viewer():
 func taste() -> void:
 	if grasp == null: return
 	if grasp.title == "饼干": return nurse.toddle.eat(grasp)
+	if grasp.title == "小勺": return nurse.meal.self_feed()
 	_mouth = 2.6
 	nurse._say("你把%s塞进嘴里：%s" % [grasp.title, Toy.KINDS[grasp.title][1]], 0, 3)
 	if grasp.small(): nurse.spit_out(grasp)
@@ -242,6 +245,7 @@ func tick(dt: float) -> void:
 		elif to != null and nurse.toddle.awaits(to, grasp): player.full = "递给%s" % nurse.NAMES[to.who]
 		elif to == null and nurse.toddle.perch() != null: player.full = "搭上去"
 		if to == null and nurse.trip.pal and nurse.trip.pal.wants(grasp): player.full = nurse.trip.pal.wants(grasp)
+		if to == null and nurse.trip.pram and nurse.trip.pram.wants(grasp): player.full = nurse.trip.pram.wants(grasp)
 	else: player.full = nurse.toddle.full()
 	_down = down
 	_stretch = move_toward(_stretch, 1.0 if down and grasp == null and life.years() >= GRASP else 0.0, dt * 4)

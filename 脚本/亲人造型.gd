@@ -123,7 +123,7 @@ func garment() -> void:
 					for x in ([.112, .135, .158, .180, .194] if k == 0 else [.150 + k * .016, .158 + k * .016]):
 						var y := ridge(x) + (.013 if k == 0 else .0155)
 						epaulet.append(PackedVector3Array([Vector3(side * x, y - .006, -.030), Vector3(side * x, y, -.024), Vector3(side * x, y, .024), Vector3(side * x, y - .006, .030)]))
-					sheet(epaulet, look.trim if k == 0 else GOLD if look.job == "警察" else STEEL, CLOTH if k == 0 else GLOSS)
+					sheet(epaulet, look.trim if k == 0 else GOLD if look.job in ["警察","交警"] else STEEL, CLOTH if k == 0 else GLOSS)
 			tag(.1, 1.245, .05, .015, .014, STEEL, GLOSS)
 			tag(-.1, 1.245, .055, .014, .014, look.trim)
 		"夹克", "工装", "皮夹克":

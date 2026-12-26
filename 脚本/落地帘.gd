@@ -78,7 +78,9 @@ static func find(room: Node3D, who: Player) -> Array:
 
 func tick(dt: float) -> void:
 	var you := to_local(player.global_position)
+	var was_behind := behind
 	behind = absf(you.x) < WIDE / 2 - .06 and you.z > -.05 and you.z < DEEP and absf(you.y) < .5 and not player.held
+	if behind != was_behind: Foley.play(self, Foley.CLOTH, -14.0, 1.18)
 	var moved := _last.distance_to(you) / maxf(dt, .001) if behind else 0.0
 	_last = you
 	stir = move_toward(stir, 1.0 if moved > .12 else 0.0, dt * (6.0 if moved > .12 else .7))

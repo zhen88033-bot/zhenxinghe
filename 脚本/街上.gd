@@ -1,5 +1,6 @@
 extends Node3D
 ## 以村庄坐标模拟，整组平移跟随远行的浮动原点。
+signal crashed(a: Actor, force: float)   ## 玩家的车撞上了街车，force 是对着撞的速度，米/秒
 const Neighbor := preload("res://脚本/沿街居民.gd")
 var looks := []
 var last_hour := -1.0
@@ -12,6 +13,9 @@ const Fall := preload("res://脚本/跌倒.gd")
 const STROLL := 1.75          # 行人走在路灯（离路沿 1 米）和行道树（2.6 米）中间
 const SOLID_RANGE := 70.0      # 这么近的街车才开碰撞
 var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停在路上时街车和行人都看得见
+var _hull_cells: Array[Vector2i] = []
+var _hulls_indexed := false
+var _sidewalk_cars := {}  # 每格可能挡住人行道的自驾车，保持原来的避让顺序
 var parked := 0                # 这一帧用了几个替身
 var _boxes := {}               # 同款车共用一个碰撞盒
 var neighborhood := preload("res://脚本/街坊.gd").new()
@@ -27,6 +31,8 @@ var people: Array[Actor] = []
 var cars: Array[Actor] = []
 var guests: Array[Actor] = []  # 别处开着的车（上学路.gd 的通学车），街车照样避让
 var riders: Array[Actor] = []  # 骑自行车、电动车的，走最右边的自行车道
+var marshals: Array[Actor] = []  # 站在车道上的交警和司机的替身，街车看见了会停，由 路上急事.gd 摆
+var louds: Array[Actor] = []   # 正拉着警笛的车，前头的车要让道
 var cross := Junctions.new()
 var _cells := {}   # 每帧把看得见的车按 24 米一格分好，免得两两相比
 var timer := 0.0
@@ -35,8 +41,9 @@ var rng := RandomNumberGenerator.new()
 var builder := preload("res://脚本/地铁车厢.gd").new()
 
 func _exit_tree() -> void:
-	for h in hulls: h.free()
+	for h in hulls+marshals: h.free()
 	hulls.clear()
+	marshals.clear()
 	builder.free()
 
 func rush() -> bool:
@@ -159,6 +166,10 @@ class Actor extends MeshInstance3D:
 	var fall: Fall
 	var ground := 0.0     # 倒下时脚底的高度
 	var spot := Vector3.ZERO   # 骑手扶车回到哪
+	var held_up := false  # 出了事故、抛了锚，停在路上不走，由 路上急事.gd 管
+	var loud := false     # 拉着警笛
+	var skirt := false    # 正从事故车旁边绕，慢慢斜着并出去
+	var shy := 0.0        # 给警笛让路，往边上靠了几成
 	var slid := Vector3.ZERO
 	var regain := 0.0
 	var regain_way := Vector3.ZERO
@@ -233,7 +244,7 @@ class Shell extends StaticBody3D:
 class CarShell extends Shell:
 	var actor: Actor
 	var flow
-	func prompt() -> String: return "招手让%s停一下" % flow.called(actor) if actor.speed>0.4 or not actor.turn.is_empty() else "跟司机借这辆%s开" % flow.called(actor)
+	func prompt() -> String: return "" if actor.held_up else "招手让%s停一下" % flow.called(actor) if actor.speed>0.4 or not actor.turn.is_empty() else "跟司机借这辆%s开" % flow.called(actor)
 	func use() -> void: flow.ask(actor)
 
 func setup_network(network: Network) -> void:
@@ -452,6 +463,7 @@ func called(a: Actor) -> String:
 ## 对着街车按 E：开着的先招手叫停，停住的就跟司机借来开
 func ask(a: Actor) -> void:
 	var p := world.player
+	if a.held_up: return
 	if not p.can_drive:
 		p.notice.emit("还没到能开车的年纪，可以按 O 坐车")
 		return
@@ -581,12 +593,16 @@ func _bumped(v: Vector3, normal: Vector3, a: Actor) -> float:
 		var ahead := -a.basis.z.normalized()
 		var hit := maxf(0,-(v-ahead*a.speed).dot(normal))
 		if hit<Fall.SOFT or a.jolt>0.6: return 0.0
+		if a.held_up:
+			a.jolt = 0.6
+			return 0.0
 		a.speed = clampf(v.dot(ahead)*0.5,0,5)
 		a.stun = 3.0
 		a.waited = 0
 		a.jolt = 1.0
 		a.jolt_way = Vector2(v.dot(ahead),v.dot(a.basis.x.normalized())).normalized()*minf(hit/8,1)
 		world.notice.emit("撞上前面的车了！")
+		crashed.emit(a,hit)
 		return 0.0
 	if v.length()<Fall.SOFT: return 0.0
 	a.position.y += a.drop
@@ -684,14 +700,9 @@ func _shake(a: Actor, dt: float) -> void:
 
 # 停在路上或正开着的自驾车放进车流的格子里，街车照样跟车、让车、变道。
 func _hulls(center: Vector3) -> void:
-	# 车流隔步重建索引，自驾车每步更新，先撤掉上一批替身。
-	_near_cars.clear()
-	for i in parked:
-		var h := hulls[i]
-		var key := _cell(h.position)
-		if _cells.has(key):
-			_cells[key].erase(h)
-			if _cells[key].is_empty(): _cells.erase(key)
+	# 九宫格里存的是替身引用，同格内移动只更新姿态和速度。
+	if _cells.is_empty(): _hulls_indexed = false  # 事故撤场也会清空车流索引
+	var changed := false
 	parked = 0
 	var origin := world.origin()
 	for v: DriveVehicle in get_tree().get_nodes_in_group("自驾车"):
@@ -705,21 +716,42 @@ func _hulls(center: Vector3) -> void:
 			hulls.append(fresh)
 		var h := hulls[parked]
 		parked += 1
+		h.loud = "siren" in v and v.siren
 		var box: Vector3 = v._shape.shape.size
 		h.half = box.x/2
 		h.wide = box.z/2
 		h.speed = maxf(0,v.speed)
 		h.position = p
 		h.rotation.y = v.global_rotation.y-PI/2
-		_cells.get_or_add(_cell(p),[]).append(h)
+		if parked > _hull_cells.size() or _hull_cells[parked-1] != StreetIndex.cell(p): changed = true
+	changed = changed or parked != _hull_cells.size()
+	if not changed and _hulls_indexed: return
+	if changed: _sidewalk_cars.clear()
+	_near_cars.clear()
+	for i in (_hull_cells.size() if _hulls_indexed else 0):
+		var key := _hull_cells[i]
+		_cells[key].erase(hulls[i])
+		if _cells[key].is_empty(): _cells.erase(key)
+	_hull_cells.clear()
+	_hulls_indexed = true
+	for i in parked:
+		var key := StreetIndex.cell(hulls[i].position)
+		_hull_cells.append(key)
+		_cells.get_or_add(key,[]).append(hulls[i])
+		if not changed: continue
+		# _detour 只看 12 米内，一格 24 米，连同相邻八格就够了。
+		for x in range(key.x-1,key.x+2):
+			for z in range(key.y-1,key.y+2):
+				_sidewalk_cars.get_or_add(Vector2i(x,z),[]).append(hulls[i])
 
 # 人行道上停着车，从它旁边挤过去要偏开多少。
 func _detour(a: Actor) -> float:
 	var d := _direction(a.edge)
 	var r := -d.orthogonal()
 	var line := _start(a.edge)+d*a.along+r*_foot_shift(a.edge)
-	for i in parked:
-		var h := hulls[i]
+	var nearby = _sidewalk_cars.get(StreetIndex.cell(Vector3(line.x,0,line.y)))
+	if not nearby: return 0.0
+	for h: Actor in nearby:
 		if absf(h.position.y-a.position.y)>2: continue
 		var v := Vector2(h.position.x,h.position.z)-line
 		if v.length_squared()>144: continue
@@ -840,13 +872,17 @@ func _place(a: Actor, distance: float) -> void:
 	var e := a.edge
 	var d := _direction(e)
 	var r := -d.orthogonal()
-	var lane := r*_foot_shift(e)+r*(a.dodge-(0.25 if a.paired else 0.0)) if a.foot else r*_side(a,e)
+	var lane := r*_foot_shift(e)+r*(a.dodge-(0.25 if a.paired else 0.0)) if a.foot else r*(_side(a,e)+0.8*a.shy)
 	var drift := 0.16
 	if a.foot: drift = 0.95 if a.bail else 0.9 if a.astray else (0.32 if a.dodge==0 else 0.6)
 	if a.bail and a.clear<INF: drift = 0.0
+	if a.skirt:
+		if a.offset.distance_squared_to(lane)<0.04 or a.speed>7: a.skirt = false
+		else: drift = 0.6
 	a.offset = lane if distance==0 and a.offset==Vector2.ZERO else a.offset.move_toward(lane,distance*drift)
 	if a.astray and a.offset.distance_squared_to(lane)<0.01: a.astray = false
 	var cut := Vector2.ZERO
+	if a.skirt: cut = (lane-a.offset).normalized()*0.4
 	if a.bail: cut = -d*2.0 if a.clear<INF else (lane-a.offset).normalized()*3.0
 	if a.bail and a.offset.distance_squared_to(lane)<0.04: a.bail = false
 	var p := _start(e)+d*a.along+a.offset
@@ -881,7 +917,7 @@ func _cruise(a: Actor) -> float:
 
 func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: bool, cap: int) -> void:
 	for i in range(cap,pool.size()):
-		if pool[i].lead and pool[i].lead.visible: continue
+		if pool[i].held_up or pool[i].lead and pool[i].lead.visible: continue
 		if not pool[i].turn.is_empty(): continue
 		var p := pool[i].position
 		if center.distance_to(Vector2(p.x,p.z)) > 65: pool[i].hide()
@@ -918,6 +954,8 @@ func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: 
 					break
 			for k in parked:
 				if a.position.distance_to(hulls[k].position)<a.half+hulls[k].half+2: clear = false
+			for g in guests:
+				if a.position.distance_to(g.position)<a.half+g.half+3: clear = false
 			if clear:
 				a.speed = _cruise(a)
 				a.show()
@@ -1002,22 +1040,51 @@ var _crowds := {}  # 行人也分格
 var _near_cars := {}
 var _near_walkers := {}
 
-static func _cell(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x/24),floori(p.z/24))
+# 同格内移动不用重建九宫格。按原顺序核对对象和格子，换人、出入画面和跨格都会刷新。
+class StreetIndex:
+	static func cell(p: Vector3) -> Vector2i:
+		return Vector2i(floori(p.x/24),floori(p.z/24))
+
+	var members: Array[Actor] = []
+	var keys: Array[Vector2i] = []
+
+	func refresh(pools: Array, cells: Dictionary, cache: Dictionary, always: Array = []) -> bool:
+		var count := 0
+		var changed := cells.is_empty() and not members.is_empty()
+		for pool: Array in pools:
+			var include_all := is_same(pool,always)
+			for a: Actor in pool:
+				if not include_all and not a.visible: continue
+				var key := cell(a.position)
+				if count == members.size():
+					members.append(a)
+					keys.append(key)
+					changed = true
+				elif members[count] != a or keys[count] != key:
+					members[count] = a
+					keys[count] = key
+					changed = true
+				count += 1
+		if count != members.size():
+			members.resize(count)
+			keys.resize(count)
+			changed = true
+		if not changed: return false
+		cells.clear()
+		cache.clear()
+		for i in count: cells.get_or_add(keys[i],[]).append(members[i])
+		return true
+
+var _walk_index := StreetIndex.new()
+var _vehicle_index := StreetIndex.new()
 
 func _index() -> void:
-	_near_cars.clear()
-	_near_walkers.clear()
-	_cells.clear()
-	_crowds.clear()
-	for p in people:
-		if p.visible: _crowds.get_or_add(_cell(p.position),[]).append(p)
-	for pool in [cars,riders,guests,buses.actors]:
-		for a: Actor in pool:
-			if a.visible: _cells.get_or_add(_cell(a.position),[]).append(a)
+	_walk_index.refresh([people,marshals],_crowds,_near_walkers,marshals)
+	if _vehicle_index.refresh([cars,riders,guests,buses.actors],_cells,_near_cars):
+		_hulls_indexed = false
 
 func _around(p: Vector3, cells := _cells) -> Array:
-	var k := _cell(p)
+	var k := StreetIndex.cell(p)
 	var cache := _near_walkers if is_same(cells,_crowds) else _near_cars
 	if cache.has(k): return cache[k]
 	var r := []
@@ -1049,6 +1116,10 @@ func _look(a: Actor, others: Array, player: Vector3) -> Vector2:
 		var s := sqrt(maxf(0,1-c*c))
 		if absf(v.dot(x))>a.wide+other.wide*c+other.half*s+0.25: continue
 		var room := front-a.half-other.half*c-other.wide*s
+		# 事故车、三角牌后头多留几米，好拐得出去；已经在往旁边并的，照实际距离算
+		if other.held_up and a.edge>=0 and not a.held_up:
+			if absf(_side(a,a.edge)-a.offset.dot(right(a.edge)))<0.6: room -= 6.5
+			elif room<14: a.skirt = true
 		r.x = minf(r.x,room-0.8)
 		r.y = minf(r.y,_brake(room,other.speed*maxf(0,-heading)))
 	for walker: Actor in _around(at,_crowds):
@@ -1153,8 +1224,8 @@ func _may_enter(a: Actor, q: Dictionary, left: float) -> bool:
 		if o==a or not o.turn.is_empty() or o.speed>2.5: continue
 		var v := Vector2(o.position.x,o.position.z)-p
 		if absf(v.cross(d))<a.wide+o.wide and v.dot(d)>-3 and v.dot(d)-o.half<bound*(a.half*2+1.8): return false
-	# 小路口没有左转相位：让对面直行的先走，等久了再插过去。
-	if a.plan.kind==Junctions.LEFT and not j.big and a.waited<9:
+	# 小路口没有左转相位：让对面直行的先走，等久了再插过去。灯坏了靠人指挥时，大路口也一样。
+	if a.plan.kind==Junctions.LEFT and (not j.big or j.fault) and a.waited<9:
 		for o in _around(Vector3(j.center.x,0,j.center.y)):
 			if o==a or not o.turn.is_empty() or o.speed<1.5 or not cross.entries.has(o.edge): continue
 			var other: Dictionary = cross.entries[o.edge]
@@ -1196,6 +1267,10 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 		if a.stun>0: _halt(a,a.position-a.basis.z)  # 同伴倒了
 		else: _stroll(a,dt,player)
 		return
+	if a.held_up:   # 出事的车归 路上急事.gd 管，不看灯、不挑路，免得在路口跟前让人收走
+		a.speed = 0
+		_shine(a)
+		return
 	if a.speed==0 and a.waited>0.5:
 		a.nap -= dt
 		if a.nap>0:
@@ -1228,7 +1303,11 @@ func _advance(a: Actor, dt: float, player: Vector3) -> void:
 				held = true
 				look = Vector2(minf(look.x,maxf(0,left)),minf(look.y,sqrt(8*maxf(0,left))))
 			elif a.plan.kind!=Junctions.AHEAD: look.y = minf(look.y,sqrt(30+8*maxf(0,left)))
-	if look.y<target*0.6 and not held and a.cooldown<=0 and a.hail<=0: _overtake(a,q,others)
+			if q.j.fault and q.j.hand<0: look.y = minf(look.y,sqrt(16+6*maxf(0,left)))   # 灯坏了又没人指挥，慢慢蹭过去
+	var give := _give_way(a,q,others) if louds else INF
+	a.shy = move_toward(a.shy,1.0 if give<INF and give>0 else 0.0,dt*1.5)
+	target = minf(target,absf(give))
+	if give==INF and look.y<target*0.6 and not held and a.cooldown<=0 and a.hail<=0 and not a.held_up: _overtake(a,q,others)
 	target = minf(target,look.y)
 	a.speed = move_toward(a.speed,target,dt*((5 if a.hail>0 and look.y>a.speed else 12) if target < a.speed else 2.6))
 	var step := minf(a.speed*dt,maxf(0,look.x))
@@ -1276,7 +1355,22 @@ func _shine(a: Actor) -> void:
 	a.lamps = lit
 	a.set_instance_shader_parameter("signal",float(lit))
 
-func _overtake(a: Actor, q: Dictionary, others: Array) -> void:
+# 后头来了拉警笛的车，它走最右边那条机动车道。返回最多开多快，负的是不往边上靠，INF 是不用让。
+func _give_way(a: Actor, q: Dictionary, others: Array) -> float:
+	var ahead := -a.basis.z.normalized()
+	for l in louds:
+		var v := l.position-a.position
+		var back := -v.dot(ahead)
+		if back<3 or back>48 or absf(v.y)>2.5 or absf(v.dot(a.basis.x))>7 or l.basis.z.dot(a.basis.z)<0.7: continue
+		if a.kind=="rider": return 2.5
+		var n: int = _lanes(a.edge)[0]
+		if n>1 and a.lane==n-1:
+			_overtake(a,q,others,true)
+			return -30.0     # 还没并过去就接着往前开，别堵在它前头
+		return 3.0 if n==1 else -4.5   # 旁边道上的压住车速，别挤进去
+	return INF
+
+func _overtake(a: Actor, q: Dictionary, others: Array, inward := false) -> void:
 	if not q.is_empty() and q.along-a.along<28: return
 	var here := _side(a,a.edge)
 	var tries := []
@@ -1284,7 +1378,7 @@ func _overtake(a: Actor, q: Dictionary, others: Array) -> void:
 		tries = [[a.lane,-a.slot if a.slot!=0 else 0.45]]
 	else:
 		var n: int = _lanes(a.edge)[0]
-		for k in [a.lane-1,a.lane+1]:
+		for k in [a.lane-1] if inward else [a.lane-1,a.lane+1]:
 			if k>=0 and k<n: tries.append([k,a.slot])
 	for t: Array in tries:
 		var old := [a.lane,a.slot]
@@ -1476,6 +1570,9 @@ func _physics_process(dt: float) -> void:
 	_facing = -cam.global_basis.z if cam else Vector3.ZERO
 	if not Pace.thrifty or Engine.get_physics_frames()%3==0: _index()
 	_hulls(player)
+	louds.clear()
+	for g in guests: if g.loud and g.visible: louds.append(g)
+	for i in parked: if hulls[i].loud: louds.append(hulls[i])
 	buses.tick(dt,center)
 	_reclaim(dt)
 	var full := dt
@@ -1495,7 +1592,7 @@ func _physics_process(dt: float) -> void:
 			a.stun = maxf(0,a.stun-dt)
 			a.hail = maxf(0,a.hail-dt)
 			if a.lead: continue
-			if initial or center.distance_to(Vector2(a.position.x,a.position.z)) > (175 if a.foot else 275):
+			if initial or center.distance_squared_to(Vector2(a.position.x,a.position.z)) > (175*175 if a.foot else 275*275):
 				_drop(a)
 			else: _advance(a,dt,player)
 			if a.jolt>0: _shake(a,dt)

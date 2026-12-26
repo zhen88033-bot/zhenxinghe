@@ -1,0 +1,43 @@
+extends RefCounted
+## 存档里 life.data.trade 那一页：在哪家干、干了几件、还欠着多少工钱。花名册和招工空缺都是推出来的，不在这儿。
+##   on 录用了没有　tries 试工砸了几回　tried 哪天砸的　count 一共干过几件　last 上回哪天来的
+##   owed 没领的工钱　day、base 哪天、当天的底薪记了多少　done 当天干了几件　called 哪天打电话催过
+const FRESH := {"on":false,"tries":0,"tried":-1,"count":0,"last":-1,"owed":0,"day":-1,"base":0,"done":0,"called":-1}
+
+static func valid(d: Variant) -> bool:
+	if not d is Dictionary: return false
+	var work: Variant = d.get("work",{})
+	if not work is Dictionary or work.size()>200: return false
+	for unit in work:
+		var row: Variant = work[unit]
+		if not unit is String or not row is Dictionary: return false
+		for key in FRESH:
+			var v: Variant = row.get(key,FRESH[key])
+			if typeof(v)!=typeof(FRESH[key]): return false
+			if v is int and (v<-1 or v>1000000000): return false
+	return true
+
+## 某家单位那一行。读档会换掉整个 data，所以每次现取。
+## 只是看一眼就别传 keep：没去过的人拿到一张空白的，不往存档里写
+static func row(life, unit: String, keep := false) -> Dictionary:
+	if not keep: return FRESH.merged(life.data.get("trade",{}).get("work",{}).get(unit,{}),true)
+	var work: Dictionary = life.data.get_or_add("trade",{}).get_or_add("work",{})
+	var r: Dictionary = work.get_or_add(unit,FRESH.duplicate())
+	r.merge(FRESH)
+	return r
+
+## 老存档里手机打卡的那份工接过来：在哪儿干、没领的工钱、上过几班（一班算三件）
+const OLD := {"广场店员":"星华广场便民店","剧场助理":"万民会堂剧场"}
+static func adopt(data: Dictionary) -> void:
+	var c: Dictionary = data.city
+	var owed: int = clampi(c.wages,0,1000000) if c.get("wages") is int else 0
+	var times: int = clampi(c.shifts,0,300000)*3 if c.get("shifts") is int else 0
+	var unit: String = OLD.get(c.get("work"),"") if c.get("work") is String else ""
+	for key in ["work","wages","shifts"]: c.erase(key)
+	if unit=="":
+		data.cash += owed
+		return
+	var r: Dictionary = data.get_or_add("trade",{}).get_or_add("work",{}).get_or_add(unit,FRESH.duplicate())
+	r.on = true
+	r.owed += owed
+	r.count += times

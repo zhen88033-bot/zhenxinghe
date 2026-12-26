@@ -198,6 +198,7 @@ func wiggle() -> void:
 func eat(i: int) -> void:
 	if kg._ate: return
 	kg._eat()
+	Foley.play(life.player, Foley.PLATE)
 	for row in foods:
 		row[0].hide()
 		row[1].collision_layer = 0
@@ -206,6 +207,7 @@ func eat(i: int) -> void:
 func share(i: int) -> void:
 	if shared: return
 	shared = true
+	Foley.play(life.player, Foley.BAG)
 	var p: Vector3 = kg.kids[i][0].position
 	var food := box(self,p+Vector3.UP*.68,Vector3(.2,.12,.18),"f29749",true)
 	var t := create_tween()

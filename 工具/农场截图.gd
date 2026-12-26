@@ -1,0 +1,199 @@
+extends SceneTree
+## 农场的固定机位截图。要开窗口渲染，不能加 --headless：
+##   DREAM_TEST=1 APPDATA=.godot/test/… godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/农场截图.gd -- [机位名 …]
+## 图存到 .godot/农场/。[哪片, 机位, 看哪, 几点, 季节]，坐标是那片自己的；片名空着就是整个农场的
+const VIEWS := {
+	"路口": ["",Vector3(-214,2.6,5),Vector3(-180,3.2,0),10.0,1],
+	"俯瞰": ["",Vector3(-120,58,75),Vector3(-30,0,-12),10.0,1],
+	"俯瞰东": ["",Vector3(130,50,80),Vector3(40,0,0),10.0,1],
+	"场部": ["场部",Vector3(6,3.0,13),Vector3(-2,1.2,0),10.0,1],
+	"菜地": ["菜地",Vector3(9,3.4,15),Vector3(-3,0.3,2),10.0,1],
+	"水泵": ["菜地",Vector3(-7.6,1.7,-7.8),Vector3(-10.6,0.6,-10.6),10.0,1],
+	"大棚外": ["大棚",Vector3(16,5,18),Vector3(-2,1.5,0),8.0,1],
+	"大棚里": ["大棚",Vector3(11.5,1.8,2.6),Vector3(0,1.0,-0.5),10.0,1],
+	"牧场": ["牧场",Vector3(17,5,6),Vector3(-3,1.4,-14),10.0,1],
+	"奶厅": ["牧场",Vector3(5,1.8,-7.6),Vector3(-2,1.0,-11),10.0,1],
+	"运动场": ["牧场",Vector3(12,3,-17),Vector3(-3,0.8,-30),10.0,1],
+	"口子近看": ["",Vector3(-206,1.7,1),Vector3(-190,3.4,0),10.0,1],
+	"奶牛近看": ["牧场",Vector3(3,1.7,-22),Vector3(-1,0.9,-27),10.0,1],
+	"产房": ["牧场",Vector3(-13,2.2,-6),Vector3(-16,0.8,-12),10.0,1],
+	"羊圈": ["羊圈",Vector3(11,4.0,12),Vector3(-2,0.6,-2),10.0,1],
+	"鸡舍": ["羊圈",Vector3(-12.5,2.0,4),Vector3(-16.5,0.8,-2),10.0,1],
+	"苗圃": ["苗圃",Vector3(24,4,14),Vector3(0,1,-2),10.0,0],
+	"鱼塘": ["鱼塘",Vector3(27,7,-22),Vector3(-4,0,2),10.0,1],
+	"鱼塘架": ["鱼塘",Vector3(-7,1.9,-9.2),Vector3(-8.5,0.8,-15),10.0,1],
+	"冬天鱼塘": ["鱼塘",Vector3(-23,4,14),Vector3(2,0,-2),10.0,3],
+	"冬天苗圃": ["苗圃",Vector3(-24,2.6,2),Vector3(-6,1.2,-9),10.0,3],
+	"夜里场部": ["场部",Vector3(6,3.0,13),Vector3(-2,1.2,0),19.4,1],
+}
+var f
+var p: Player
+var travel: Travel
+var ui
+var cam := Camera3D.new()
+var args := []
+
+func _initialize() -> void:
+	OS.set_environment("DREAM_TEST","1")
+	run.call_deferred()
+
+func shot(title: String, n := 20) -> void:
+	for i in n: await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_jpg("res://.godot/农场/"+title+".jpg",0.9)
+
+func frames(n: int) -> void:
+	for i in n: await physics_frame
+
+func aim(at: Vector3) -> void:
+	var v := (at-p.eye()).normalized()
+	p.look_to(atan2(-v.x,-v.z),asin(v.y))
+
+func want(title: String) -> bool: return args.is_empty() or title in args
+
+func season(q: int) -> void:
+	if travel.day_night.quarter()==q and f.season()==q: return
+	travel.day_night.set_season(q)
+	f.book().last = f.now()
+	await frames(4)
+
+func come(a) -> void:
+	for i in 600:
+		if a.people.all(func(q): return q.actor!=null): return
+		await physics_frame
+
+func run() -> void:
+	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
+		print("请把 APPDATA 指向 .godot/test/ 再跑")
+		quit(2)
+		return
+	args = OS.get_cmdline_user_args()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/农场/"))
+	change_scene_to_file("res://场景/主场景.tscn")
+	await scene_changed
+	await frames(3)
+	ui = current_scene.get_node("界面")
+	travel = ui.travel
+	p = travel.player
+	f = current_scene.get_node("农场")
+	ui.day_night.running = false
+	p.life.data.enabled = true
+	p.life.data.cash = 500
+	await season(1)
+	_fill()
+	ui.hide()
+	current_scene.add_child(cam)
+	cam.far = 9000
+	cam.current = true
+	p.set_physics_process(false)
+	for title: String in VIEWS:
+		if not want(title): continue
+		var v: Array = VIEWS[title]
+		var n: Node3D = f.areas[v[0]] if v[0] else f
+		await season(v[4])
+		travel.day_night.hour = v[3]
+		var at := n.to_global(Vector3(v[1].x,0.2,v[1].z))
+		p.global_position = at
+		cam.look_at_from_position(n.to_global(v[1]),n.to_global(v[2]))
+		if v[0]: await come(n)
+		await shot(title,45)
+	p.set_physics_process(true)
+	p.cam.current = true
+	ui.show()
+	await play()
+	quit()
+
+## 地里种上东西，各阶段都有；地头摆几筐货
+func _fill() -> void:
+	for key in ["地","棚"]:
+		var plot: Array = f.book().plots[key]
+		plot[0] = f.day.date+9
+		var a: PackedFloat32Array = plot[1]
+		var n: Vector2i = f.Book.SIZE[key]
+		for i in n.x*n.y:
+			var x := i%n.x
+			if x>=n.x-2 and key=="地" and i/n.x>4: continue
+			a[i*4] = 1
+			if x==n.x-1: continue
+			a[i*4+1] = 1+x%f.Book.CROPS.size()
+			a[i*4+2] = minf(1,0.25+(i/n.x)*0.14)
+			a[i*4+3] = 8.0 if x<5 else 0.0
+		plot[1] = a
+	var b: Array = f.book().baskets
+	b.append(f.basket("番茄",10,"地",f.areas["场部"].position+Vector3(3.5,0.03,5.4)))
+	b.append(f.basket("大白菜",3,"地",f.areas["场部"].position+Vector3(4.4,0.03,5.2)))
+	for a in f.areas.values(): a.refresh()
+	f.sync()
+
+func hold(n: Node3D, v: Vector3, at: Vector3, title: String, sec: float, third := false) -> void:
+	p.velocity = Vector3.ZERO
+	p.global_position = n.to_global(v)
+	p.third_person = third
+	await frames(12)
+	aim(at)
+	await frames(4)
+	p.touch_keys[KEY_E] = 1.0
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_E
+	key.pressed = true
+	root.push_input(key,true)
+	await frames(int(sec*60))
+	await shot(title,1)
+	p.touch_keys.erase(KEY_E)
+	await frames(2)
+
+func fix(n: Node3D, v: Vector3, at: Vector3, title: String, third := false) -> void:
+	p.velocity = Vector3.ZERO
+	p.global_position = n.to_global(v)
+	p.third_person = third
+	await frames(12)
+	aim(at)
+	await shot(title,30)
+
+func play() -> void:
+	travel.day_night.hour = 10.0
+	await season(1)
+	var a
+	if want("翻地") or want("翻地三人称"):
+		a = f.areas["菜地"]
+		f.take_tool("锄头")
+		var patch = a.patch
+		var i: int = patch.n.x*6-2
+		var m: Vector3 = patch.middle(i)
+		await hold(patch,Vector3(m.x,0.1,m.z+1.1),patch.to_global(m+Vector3.UP*0.1),"翻地",0.75)
+		await hold(patch,Vector3(m.x,0.1,m.z+1.1),patch.to_global(m+Vector3.UP*0.1),"翻地三人称",0.85,true)
+		f.clear()
+	if want("抱筐"):
+		a = f.areas["场部"]
+		p.global_position = a.to_global(Vector3(3.5,0.1,7))
+		f.lift(f.book().baskets[0])
+		await fix(a,Vector3(3.5,0.1,3.8),a.to_global(Vector3(3.4,0.8,1.6)),"抱筐")
+		await fix(a,Vector3(5.5,0.1,7),a.to_global(Vector3(1,1.0,0)),"抱筐三人称",true)
+		f.put_down()
+	if want("放牛"):
+		a = f.areas["牧场"]
+		f.today()["gate"] = true
+		p.global_position = a.to_global(Vector3(-2,0.1,-24))
+		await come(a)
+		await fix(a,Vector3(-1,0.1,-27),a.to_global(Vector3(0,0.9,-20)),"放牛")
+	if want("放羊"):
+		a = f.areas["羊圈"]
+		for i in a.flock.size(): a.flock[i].at = Vector2(-6+i*1.5,14+(i%3)*1.6)
+		p.global_position = a.to_global(Vector3(-2,0.1,20))
+		await fix(a,Vector3(-2,0.1,22),a.to_global(Vector3(0,0.8,8)),"放羊",true)
+	if want("拉网"):
+		a = f.areas["鱼塘"]
+		p.global_position = a.to_global(Vector3(-17.5,1.0,10.8))
+		await come(a)
+		await frames(10)
+		a._grab()
+		p.look_to(-PI/2,0)
+		p.touch_keys[KEY_W] = 1.0
+		await frames(420)
+		p.touch_keys.clear()
+		await fix(a,a.mine(),a.to_global(Vector3(a._pull-3,0.4,-4)),"拉网")
+		await fix(a,a.mine(),a.to_global(Vector3(a._pull-3,0.4,-4)),"拉网三人称",true)
+	if want("地图"):
+		p.third_person = false
+		p.global_position = f.to_global(Vector3(-60,0.1,0))
+		ui.atlas.set_expanded(true)
+		await shot("地图",40)

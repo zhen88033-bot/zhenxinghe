@@ -180,7 +180,7 @@ func prompt(action: String) -> String:
 	var reason := unavailable(action)
 	if reason!="": return reason
 	if services.has(action) and Economy.SHOPS[services[action]].goods.has(action):
-		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · 清晨 5 点补货"
+		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · "+("补货在路上" if player.life.data.shops.stores[services[action]].has("way") else "等物流园送货")
 	var d := player.life.data
 	match action:
 		"服药": return "服药 ×%d" % d.medicine
@@ -314,6 +314,18 @@ func transact(action: String,take_away := false) -> String:
 			arrive(rooms["火车站"])
 		_: return "暂无服务"
 	d.cash -= cost
+	match action:
+		"上网", "游戏": Foley.play(player, Foley.KEYS)
+		"淋浴": Foley.play(player, Foley.WATER)
+		"加油": Foley.play(player, Foley.PUMP)
+		"喷漆": Foley.play(player, Foley.SPRAY)
+		"修车", "改装": Foley.play(player, Foley.WRENCH)
+		"补给", "购物": Foley.play(player, Foley.BAG)
+		"存钱", "取钱":
+			if cost != 0: Foley.play(player, Foley.COIN)
+		"买票", "开房": Foley.play(player, Foley.PAPER)
+		"服药": Foley.play(player, Foley.SIP)
+		"美食街": Foley.play(player, Foley.PLATE)
 	if cost>0 and id!="" and action!="存钱": Economy.income(d.shops.stores[id],cost)
 	if hours > 0: daily.world.day_night.advance_time(hours)
 	daily.sleeping = false

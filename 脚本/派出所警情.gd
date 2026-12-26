@@ -88,6 +88,10 @@ func change() -> void:
 	if fire and fire.duty:
 		say("身上还穿着战斗服，先回消防站换下来")
 		return
+	var other: Node3D = station.travel.city.at_work()
+	if other:
+		say("身上还穿着%s的工服，先回去换下来"%other.name)
+		return
 	duty = true
 	solved = 0
 	next = 25.0

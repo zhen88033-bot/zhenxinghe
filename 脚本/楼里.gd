@@ -541,6 +541,7 @@ func _lay_street() -> void:
 		if q.is_empty(): continue
 		boxes.append_array([q.at.x, q.at.y, q.size.x / 2, q.size.z / 2, (q.form as Transform3D).basis.get_euler().y, 0.0, 10.0])
 	if city.station: boxes.append_array(city.station.footprint())
+	for u in city.units: if u.has_method("footprint"): boxes.append_array(u.footprint())
 	var roads := []
 	var net = world.get_node("街上").net
 	var off := Folk.flat(world._city_at)

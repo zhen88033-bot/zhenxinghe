@@ -67,14 +67,14 @@ func _init() -> void:
 
 # ───────── 给别处用的 ─────────
 ## 小区地块里划给派出所的那一块不再停车，地图上也让出来。要赶在 小区.gd 记下这些地方之前
-static func carve(places: Array) -> void:
+static func carve(places: Array, site := SITE, half := HALF) -> void:
 	var lot := PackedVector2Array()
 	for c: Vector2 in [Vector2(-1,1.4),Vector2(1,1.4),Vector2(1,-1),Vector2(-1,-1)]:
-		var v := SITE*Vector3(c.x*HALF.x,0,c.y*HALF.y)
+		var v := site*Vector3(c.x*half.x,0,c.y*half.y)
 		lot.append(Vector2(v.x,v.z))
-	var back := SITE.affine_inverse()
+	var back := site.affine_inverse()
 	for p: Dictionary in places:
-		if Vector2(p.x-SITE.origin.x,p.z-SITE.origin.z).length()>260 or p.poly.is_empty(): continue
+		if Vector2(p.x-site.origin.x,p.z-site.origin.z).length()>260 or p.poly.is_empty(): continue
 		var rest := Geometry2D.clip_polygons(PackedVector2Array(p.poly),lot)
 		if rest.is_empty(): continue
 		rest.sort_custom(func(a: PackedVector2Array,b: PackedVector2Array) -> bool: return _area(a)>_area(b))
@@ -83,7 +83,7 @@ static func carve(places: Array) -> void:
 		var kept := PackedFloat32Array()
 		for i in range(0,p.park.size(),2):
 			var q := back*Vector3(p.park[i],0,p.park[i+1])
-			if absf(q.x)>HALF.x+8 or absf(q.z)>HALF.y+8: kept.append_array([p.park[i],p.park[i+1]])
+			if absf(q.x)>half.x+8 or absf(q.z)>half.y+8: kept.append_array([p.park[i],p.park[i+1]])
 		p.park = kept
 
 static func _area(p: PackedVector2Array) -> float:

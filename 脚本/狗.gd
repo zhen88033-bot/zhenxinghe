@@ -8,6 +8,9 @@ var _t := 0.0
 var _yaw := 0.0
 var _pitch := 0.0
 
+var _greeted := false
+var _cooldown := 0.0
+
 func _process(dt: float) -> void:
 	_t += dt
 	$身.scale.y = 1 + 0.01 * sin(_t * 2.3 + phase)
@@ -16,6 +19,12 @@ func _process(dt: float) -> void:
 	var e := to_local(cam.global_position)
 	var d := Vector2(e.x, e.z).length()
 	var near := d < notice_distance
+	_cooldown -= dt
+	if not near: _greeted = false
+	if not _greeted and d < wag_distance and _cooldown <= 0:
+		_greeted = true
+		_cooldown = 22.0
+		Foley.animal(self, Foley.DOG)
 	var yaw := atan2(-e.z, e.x) if near else 0.3 * sin(_t * 0.3)
 	if absf(yaw) > 1.75: yaw = signf(yaw) * 1.3
 	var pitch := clampf(atan2(e.y - 0.75, d), -0.3, 1.0) if near else 0.0

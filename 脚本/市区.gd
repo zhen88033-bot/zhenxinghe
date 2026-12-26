@@ -21,7 +21,12 @@ var _at := Vector2i.MAX
 var park: Node3D   # 广场北面的游乐园，见 游乐园.gd
 var station: Node3D   # 望山路东边的派出所，见 派出所.gd
 var schools: Node3D   # 全市的实验小学，见 新小学.gd
+var sanitation: Node3D   # 派出所北边的环卫班，见 环卫.gd
+var coal: Node3D   # 西边铁路旁的电厂煤场，见 煤场.gd
+var units: Array[Node3D] = []   # 能去上班的几处，见 单位.gd
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
+var depot: Node3D   # 星华大街南段的物流园，见 物流园.gd
+var post: Node3D   # 广场西北角的快递驿站，见 快递站.gd
 var estates := preload("res://脚本/小区.gd").new()
 var juniors := preload("res://脚本/片区初中.gd").new()   # 各片补的初中
 var seniors := preload("res://脚本/片区高中.gd").new()   # 各片补的高中
@@ -98,6 +103,11 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 				var taken := removed.has(Vector2i((Vector2(o.x,o.z) * 100).round())) if building else in_site(cleared[-1], o)
 				if taken:
 					Tiles.put(mm,i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+
+## 玩家正在哪儿上班，没上班是空的
+func at_work() -> Node3D:
+	for u in units: if u.post.duty: return u
+	return null
 
 ## 把 p 处的楼整栋挪 by 那么远：实例和碰撞一起走。那里没有楼就什么也不做
 func shift_building(p: Vector3, by: Vector3) -> void:

@@ -100,7 +100,8 @@ func run() -> void:
 	var cars: Dictionary = town_save.get("trikes", {})
 	check(cars.has_all(["旷野/东院外皮卡", "市区/广场皮卡"]), "两辆皮卡都已保存")
 	check(cars.has_all(["旷野/东院外跑车", "市区/广场跑车"]), "两辆跑车都已保存")
-	check(cars.keys().filter(func(k): return "三轮车" in k).size() == 9, "保留九辆三轮车")
+	check(cars.keys().filter(func(k): return "三轮车" in k and not "环卫" in k).size() == 10, "保留十辆三轮车")
+	check(cars.has("市区/望山路环卫班/环卫三轮车"), "环卫班的三轮车也存了")
 	Engine.time_scale = 12
 	await travel.go(false)
 	Engine.time_scale = 1

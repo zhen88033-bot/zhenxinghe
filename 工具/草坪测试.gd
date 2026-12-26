@@ -51,6 +51,17 @@ func run() -> void:
 				if t.city.outside(Vector3(o.x,1,o.z)).distance_to(Vector3(o.x,1,o.z)) > 0.55: bad[0] += 1
 				if turf.lawn(Vector2(o.x,o.z)).is_empty(): bad[1] += 1
 				if t.city.cleared.any(func(s): return t.city.in_site(s,o)): bad[2] += 1
+		var initial: Vector2i = turf.center
+		var saved := {}
+		for key in turf.live:
+			if turf.live[key]: saved[key] = turf.live[key].multimesh
+		for k in [initial+Vector2i(8,0),initial]:
+			turf._move(k)
+			while turf.pending.size():
+				turf._job = turf._start(turf.pending.pop_back())
+				if turf._job: turf._sow(Time.get_ticks_usec()+10000000)
+		for key in saved: check(turf.live[key] and turf.live[key].multimesh==saved[key],"折返复用草坪 "+title)
+		check(turf._recent.size()<=98 and turf._inputs.size()<=49,"缓存越界")
 		total += count
 		check(worst < 8000,"铺草卡顿 "+title)
 		print(title," ",q," 丛数 ",count," 楼里 ",bad[0]," 不是草坪 ",bad[1]," 清出来的地 ",bad[2]," 最慢一帧 ",worst/1000.0," ms")

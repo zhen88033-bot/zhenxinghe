@@ -79,6 +79,7 @@ func openings(a: Vector2, d: Vector2, length: float, edge: float) -> Array[Vecto
 				if p.has("bx"): _opening(r,Vector2(p.bx,p.bz)-a,d,length,edge,5.0)
 	if city.park: for gate: Vector2 in city.park.doors(): _opening(r,gate-a,d,length,edge,11.0)
 	if city.station: _opening(r,city.station.door()-a,d,length,edge,5.5)
+	for u in city.units: _opening(r,u.door()-a,d,length,edge,u.doorway)
 	# 写字楼的大堂门口也要空出来
 	for t in Folk.around(city,a+d*length/2,length/2+20,"towers"):
 		var bays := Folk.lobby(t.low.size)
