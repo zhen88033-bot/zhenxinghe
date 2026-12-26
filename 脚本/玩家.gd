@@ -359,6 +359,7 @@ func _physics_process(dt: float) -> void:
 
 func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	var b := cam.basis
+	var landing := false
 	if flying:
 		var w := (-b.z * f + b.x * s + Vector3.UP * up).limit_length()
 		velocity = velocity.lerp(w * fly_speed * (boost if run else 1.0), 1 - exp(-dt * 4.5 * preferences.get("fly_response", 100) / 100.0))
@@ -374,14 +375,18 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 		velocity.y = maxf(velocity.y - 11.0 * dt, -26)
 		# 离原点一万多米时坐标只精确到一毫米上下，间隙还是一毫米就会粘在楼梯的坡面上，跟着放宽一点
 		safe_margin = clampf(maxf(absf(global_position.x),absf(global_position.z))*4e-7,0.001,0.008)
+		var fall_speed := -velocity.y
 		if not _step_up(dt): move_and_slide()
+		landing = is_on_floor() and fall_speed > 3.2
+		if landing:
+			Foley.play(self, Foley.LAND, clampf(fall_speed - 16.0, -13.0, -6.0))
 	global_position = bounded(global_position)
 	var sp := Vector2(velocity.x, velocity.z).length()
 	var bob := 0.0
 	if is_on_floor() and not flying and sp > 0.4:
 		var old := _bob
 		_bob += dt * sp * lerpf(3.85,2.35,smoothstep(walk_speed,run_speed,sp))
-		if floori(old / PI) != floori(_bob / PI):
+		if not landing and floori(old / PI) != floori(_bob / PI):
 			steps.pitch_scale = randf_range(0.85, 1.15)
 			steps.play()
 		bob = sin(_bob * 2) * 0.016 * minf(1, sp / 2.5)

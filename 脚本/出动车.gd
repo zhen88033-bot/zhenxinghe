@@ -1,11 +1,12 @@
 extends "res://脚本/上学路.gd"
-## 打了 110、119、120 以后开来的车：从派出所、消防站、附属医院沿马路过来，靠边停下，办完事再开走。
+## 打了 110、119、120、122 以后开来的车：从派出所、消防站、附属医院沿马路过来，靠边停下，办完事再开走。
 ## 怎么选路、靠边、跟车、让人都跟 上学路.gd 一样，只是拉着警笛，红灯前看一眼就过。什么时候叫车、车上下来的人干什么由 街头急事.gd 管。
 const Ambulance := preload("res://脚本/救护车.gd")
 const Police := preload("res://脚本/警车.gd")
 const Engine_ := preload("res://脚本/消防车.gd")
 const FAR := 420.0         ## 离得远的从这么远的地方开过来，不叫人干等
-const BASES := {"110":"派出所","119":"消防站","120":"附属医院"}
+const BASES := {"110":"派出所","119":"消防站","120":"附属医院","122":"派出所"}
+const HALVES := {"110":2.32,"119":4.1,"120":Ambulance.HALF,"122":2.32}
 
 ## 上学路.gd 认的是人生模式，这里只借它几样东西
 class Host:
@@ -19,6 +20,7 @@ var car: Node3D            ## 警车、消防车、救护车的车身，挂在 r
 var arrived := false       ## 这一趟开到了
 var _goal := []            ## 停在哪条路边：[有向边, 第几米]
 var _last_yaw := 0.0
+var _short := 0.0         ## 离停车的地方只差几米，被挡住多久了
 var seat := Vector3.INF    ## 人坐在车里哪儿，眼睛的位置（ride 里的坐标）
 
 func prepare(travel, hud) -> void:
@@ -42,14 +44,14 @@ func _refresh_spot() -> void:
 ## 站点在哪（村庄坐标，平面）
 func base(what: String) -> Vector2:
 	var city = life.world.city
-	var n: Node3D = {"110":city.station,"119":city.firehouse,"120":life.world.hospital}[what]
+	var n: Node3D = {"110":city.station,"122":city.station,"119":city.firehouse,"120":life.world.hospital}[what]
 	return _flat(_where(n))
 
-## 派车去 to 附近的路边。车开不到就是假
-func send(what: String, to: Vector2) -> bool:
+## 派车去 to 附近的路边。车开不到就是假。first 是最好停在哪：[[有向边, 第几米]]
+func send(what: String, to: Vector2, first := []) -> bool:
 	_drop()
 	num = what
-	var ends := kerbs(to,3).map(_past_rail)
+	var ends := first+kerbs(to,3).map(_past_rail)
 	var r := {}
 	# 站点门口那条街通不过来，就从事发地附近的路上来：正在外头巡逻的、刚送完人的
 	for end in ends:
@@ -70,24 +72,25 @@ func send(what: String, to: Vector2) -> bool:
 	by = "开车"
 	ride = Street.Actor.new()
 	ride.edge = -1
-	ride.name = "出动的"+{"110":"警车","119":"消防车","120":"救护车"}[num]
+	ride.name = "出动的"+{"110":"警车","119":"消防车","120":"救护车","122":"交警车"}[num]
 	ride.kind = "car"
-	ride.half = {"110":2.32,"119":4.1,"120":Ambulance.HALF}[num]
-	ride.wide = {"110":.93,"119":1.22,"120":Ambulance.WIDE}[num]
+	ride.half = HALVES[num]
+	ride.wide = {"110":.93,"119":1.22,"120":Ambulance.WIDE,"122":.93}[num]
 	flow.add_child(ride)
 	flow.guests.append(ride)
 	if num=="120":
 		car = Ambulance.new()
 		ride.add_child(car)
 	else:
-		car = Police.make() if num=="110" else Engine_.make()
+		car = Engine_.make() if num=="119" else Police.make()
+		if num=="122": for l: Label3D in car.find_children("*","Label3D",true,false): if l.text=="警 察": l.text = "交 警"
 		car.collision_layer = 0
 		car.collision_mask = 0
 		ride.add_child(car)
 		car.rotation.y = PI/2
 		car.remove_from_group("自驾车")
 		car.set_physics_process(false)
-		if num=="110": car.get_node("车架/车身").set_instance_shader_parameter("crew",1.0)
+		if num!="119": car.get_node("车架/车身").set_instance_shader_parameter("crew",1.0)
 	at = maxf(r.stop,r.goal-FAR)
 	state = "走"
 	arrived = false
@@ -100,7 +103,7 @@ func send(what: String, to: Vector2) -> bool:
 	var body := StaticBody3D.new()
 	_body = CollisionShape3D.new()
 	_body.shape = BoxShape3D.new()
-	_body.shape.size = Vector3(ride.wide*2,{"110":1.4,"119":2.8,"120":2.4}[num],ride.half*2)
+	_body.shape.size = Vector3(ride.wide*2,{"110":1.4,"119":2.8,"120":2.4,"122":1.4}[num],ride.half*2)
 	_body.position.y = _body.shape.size.y/2+.15
 	_body.disabled = true
 	body.add_child(_body)
@@ -115,7 +118,7 @@ func _past_rail(q: Array) -> Array:
 	if flow.net.widths[e>>1]<10: return q
 	var from: float = flow.cross.curb_limits.get(e,Vector2(0,INF)).x
 	if from>0: from += 9
-	var clear: float = from+12+{"110":2.3,"119":4.1,"120":Ambulance.HALF}[num]+3
+	var clear: float = from+12+HALVES[num]+3
 	if q[1]>=clear or q[1]<from-8 or clear>_length(e)-7 or not flow.cross.usable(e,clear,false): return q
 	return [e,clear]
 
@@ -182,9 +185,12 @@ func _step(r: Dictionary, dt: float) -> void:
 	if num=="120": car.roll(go)
 	else:
 		for w in car.wheels: w.rotation.z = fposmod(w.rotation.z-go/car.radius,TAU)
-		if num=="110": car._turn_wheels()
+		if num!="119": car._turn_wheels()
 	_pose(ride.half)
-	if room<=.25:
+	# 就差几米，前头停着车过不去，就停在这儿下人
+	_short = _short+dt if room<7 and ride.speed<.3 and not _halt else 0.0
+	if room<=.25 or _short>4:
+		_short = 0
 		ride.speed = 0
 		state = "等"
 		_reached()
@@ -197,6 +203,7 @@ func _physics_process(dt: float) -> void:
 	var shift: Vector3 = -life.world.origin()
 	if flow.position!=shift: flow.position = shift
 	_drive(dt)
+	ride.loud = car.siren
 	_refresh_spot()
 	if aboard: _carry(dt)
 

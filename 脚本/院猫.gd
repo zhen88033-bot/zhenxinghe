@@ -88,6 +88,7 @@ func _step(dt: float) -> void:
 					state = State.SNIFF if rng.randf() < 0.55 else State.WATCH
 					timer = rng.randf_range(2, 5)
 					if state == State.WATCH:
+						Foley.animal(self, Foley.CAT, 1.08 if ginger else .96)
 						glance = rng.randf_range(.92, 1.28) * (-1 if rng.randf() < .5 else 1)
 						timer = rng.randf_range(4, 6)
 

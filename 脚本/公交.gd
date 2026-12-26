@@ -247,7 +247,7 @@ func _spawn(center: Vector2, initial: bool) -> void:
 		if not ok: continue
 		var b := _launch(q[1],q[2],q[3])
 		for car in flow.cars+flow.riders:
-			if car.visible and car.position.distance_to(b.a.position)<car.half+HALF+2: flow._drop(car)
+			if car.visible and not car.held_up and car.position.distance_to(b.a.position)<car.half+HALF+2: flow._drop(car)
 
 func _launch(id: int, k: int, s: float) -> Bus:
 	var b: Bus = _spare.pop_back() if not _spare.is_empty() else _build()
@@ -624,7 +624,7 @@ func _look(b: Bus, at: Vector3) -> void:
 	# 被一辆不动的车堵久了，让它离场，免得整条线堵死
 	var blocker = who_stops[0]
 	# 只清街上的车流，玩家停的车、爸妈接送的车不能动
-	if b.stuck>22 and blocker and blocker.speed<0.2 and (blocker in flow.cars or blocker in flow.riders):
+	if b.stuck>22 and blocker and not blocker.held_up and blocker.speed<0.2 and (blocker in flow.cars or blocker in flow.riders):
 		# 人正看着就再等等，别在眼前凭空消失
 		var v: Vector3 = blocker.position-at
 		if b.stuck<60 and v.length()<70 and v.normalized().dot(-player.cam.global_basis.z)>0.5: return

@@ -21,7 +21,7 @@ func _initialize() -> void:
 	check(not E.opened(E.SHOPS.g02,monday,12) and E.opened(E.SHOPS.x06,monday,0),"休息日与通宵")
 	var reserved := E.create(tick+6)
 	reserved.stores.x01.stock["饮料"]=1
-	E.advance(reserved,tick+22,-1,Callable(),{"饮料":1})
+	E.advance(reserved,tick+13,-1,Callable(),{"饮料":1})
 	check(reserved.stores.x01.stock["饮料"]==1,"后台客流不能卖掉手中最后一瓶")
 	reserved.stores.x01.incident=true
 	reserved.stores.x03.due=true
@@ -38,8 +38,22 @@ func _initialize() -> void:
 	check(E.purchase(book,"x01",monday,12,{"饮料":35},payer)=="" and payer.cash==195 and book.stores.x01.cash==5105,"买空")
 	before = book.duplicate(true)
 	check(E.purchase(book,"x01",monday,12,{"饮料":1},payer)!="" and book==before,"缺货不扣款")
+	E.advance(book,tick+14)
+	check(book.stores.x01.way["饮料"]==35 and book.stores.x01.stock["饮料"]==0,"卖空了，下午补一次，货还在路上")
+	check(E.valid(bytes_to_var(var_to_bytes(book))),"在途的货能存档")
+	var early := book.duplicate(true)
+	E.receive(early,"x01")
+	check(early.stores.x01.stock["饮料"]==35 and early.stores.x01.supply>=35 and not early.stores.x01.has("way"),"货车送到就上架")
+	var mine := book.duplicate(true)
+	mine.stores.x01.mine = true
+	E.advance(mine,tick+18)
+	check(mine.stores.x01.has("way"),"玩家领走的单子不会自己送到")
+	E.advance(book,tick+18)
+	check(not book.stores.x01.has("way") and book.stores.x01.stock["饮料"]>25 and book.stores.x01.supply>=35,"没人看见时到点送到")
 	E.advance(book,tick+29)
-	check(book.stores.x01.stock["饮料"]==35 and book.stores.x01.supply>=35,"补货")
+	check(book.stores.x01.has("way"),"清早 5 点按空缺下单")
+	E.advance(book,tick+33)
+	check(not book.stores.x01.has("way"),"早上那趟 9 点前到齐")
 	var one := E.create(tick-1)
 	var daily := one.duplicate(true)
 	E.advance(one,tick+720-1)

@@ -7,6 +7,7 @@ var ui
 var p: Player
 var e
 var travel: Travel
+var sections := ["手机","晕倒","着火","打架"]
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST","1")
@@ -61,7 +62,7 @@ func run() -> void:
 	for i in 90: await physics_frame
 	await until(func(): return e._sewn(),60)
 	var only := OS.get_cmdline_user_args()
-	for title in ["手机","晕倒","着火","打架"]:
+	for title in sections:
 		if only.size() and not title in only: continue
 		await call("_"+title)
 	quit()

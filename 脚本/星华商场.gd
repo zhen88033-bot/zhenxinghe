@@ -250,7 +250,7 @@ func _refill() -> void:   # 架上露出来的 = 存货减去拿在手里的
 func _take_words() -> String:
 	var shut: String = street.unavailable("购物")
 	if shut: return shut
-	return "卖空了 · 清晨 5 点补货" if _left()<=0 else "拿一件 ¥%d · 手里 %d 件" % [street.PRICE["购物"],bag]
+	return "卖空了 · 等物流园送货" if _left()<=0 else "拿一件 ¥%d · 手里 %d 件" % [street.PRICE["购物"],bag]
 
 func _take() -> void:
 	if player.locked or street.unavailable("购物") or _left()<=0: return

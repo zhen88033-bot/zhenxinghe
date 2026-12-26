@@ -47,10 +47,12 @@ func setup(travel: Travel) -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
 	p.life.collapsed.connect(_collapse)
-	for key in ["拨号","水声","轻响","布料","吞咽","落地","呼吸","滋啦","嗖","扑通"]:
+	cues = {"水声":Foley.WATER, "碗筷":Foley.PLATE, "布料":Foley.CLOTH, "吞咽":Foley.SIP,
+		"落地":Foley.LAND, "滋啦":Foley.WOK, "扑通":Foley.SPLASH, "包装":Foley.BAG,
+		"轻响":Foley.CLICK, "柜门":Foley.WOOD}
+	for key in ["拨号","呼吸","嗖"]:
 		cues[key] = _sample(key)
 
-# 短音效只生成一次，走主音频总线。
 func _sample(key: String) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
 	wav.mix_rate = 22050
@@ -58,7 +60,7 @@ func _sample(key: String) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 71
 	var data := PackedByteArray()
-	var count := int(wav.mix_rate * float({"拨号":.39,"水声":.73,"轻响":.13,"布料":.46,"吞咽":.31,"落地":.36,"呼吸":.8,"滋啦":.9,"嗖":.32,"扑通":.28}[key]))
+	var count := int(wav.mix_rate * float({"拨号":.39,"呼吸":.8,"嗖":.32}[key]))
 	data.resize(count*2)
 	var low := 0.0
 	for i in count:
@@ -69,15 +71,8 @@ func _sample(key: String) -> AudioStreamWAV:
 		var v := 0.0
 		match key:
 			"拨号": v = sin(TAU*t*(660 if u<.5 else 880))*pow(sin(u*TAU),2)*.4
-			"水声": v = low+noise*.19+sin(TAU*t*1210+sin(t*63)*19)*.09
-			"轻响": v = (sin(TAU*830*t)+noise)*exp(-9*u)*3
-			"布料": v = low+noise*.09
-			"吞咽": v = sin(TAU*t*(220-80*u)+sin(u*TAU)*8)*.36+low
-			"落地": v = (low+sin(TAU*t*75)) * exp(-6*u)*2
 			"呼吸": v = low*.85
-			"滋啦": v = (noise-low)*.5*(1+.6*sin(TAU*t*7))
 			"嗖": v = (noise-low)*.55*sin(PI*u)
-			"扑通": v = sin(TAU*t*(180-120*u))*exp(-7*u)*.9+low*exp(-4*u)
 		data.encode_s16(i*2,clampi(int(v*sin(PI*u)*24000),-32767,32767))
 	wav.data = data
 	return wav
@@ -160,6 +155,7 @@ func _physics_process(dt: float) -> void:
 func _fishing() -> void:
 	if hooked == 0 and not warned and seconds >= bite:
 		warned = true
+		Foley.play(actor, Foley.SPLASH, -7.0, 1.27, bait)
 		p.notice.emit("鱼漂下沉！快提竿！")
 	if hooked == 0 and seconds > bite+BITE_WINDOW:
 		hooked = -1
@@ -180,15 +176,15 @@ func reel() -> bool:
 
 func _audio(t: float) -> void:
 	var beats: Array = {
-		"吃饭":[[.18,"轻响"],[.39,"吞咽"],[.55,"轻响"],[.74,"吞咽"]],
-		"喝水":[[.12,"轻响"],[.42,"吞咽"],[.61,"吞咽"]],
-		"洗漱":[[.1,"水声"],[.34,"水声"],[.62,"布料"]],
+		"吃饭":[[.18,"碗筷"],[.39,"吞咽"],[.55,"碗筷"],[.74,"吞咽"]],
+		"喝水":[[.12,"碗筷"],[.42,"吞咽"],[.61,"吞咽"]],
+		"洗漱":[[.1,"水声"],[.62,"布料"]],
 		"睡觉":[[.15,"布料"],[.33,"布料"],[.46,"呼吸"],[.7,"布料"]],
 		"休息":[[.2,"呼吸"],[.6,"呼吸"]],"电话":[[.19,"拨号"],[.78,"轻响"]],
-		"取件":[[.33,"布料"],[.65,"轻响"]],"交付":[[.26,"布料"],[.64,"轻响"]],
+		"取件":[[.12,"柜门"],[.73,"包装"]],"交付":[[.1,"包装"],[.51,"柜门"]],
 		"倒地":[[.1,"呼吸"],[.36,"落地"],[.65,"呼吸"]],
-		"做饭":[[.08,"轻响"],[.16,"滋啦"],[.34,"滋啦"],[.52,"轻响"],[.74,"吞咽"]],
-		"钓鱼":[[.03,"布料"],[.08,"嗖"],[.14,"扑通"],[.86,"水声"]]}[action]
+		"做饭":[[.06,"碗筷"],[.16,"滋啦"],[.54,"碗筷"],[.74,"吞咽"]],
+		"钓鱼":[[.03,"布料"],[.08,"嗖"],[.14,"扑通"],[.86,"扑通"]]}[action]
 	if next_cue < beats.size() and t >= beats[next_cue][0]:
 		sound.stream = cues[beats[next_cue][1]]
 		sound.volume_db = -10

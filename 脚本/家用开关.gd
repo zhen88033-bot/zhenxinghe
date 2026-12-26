@@ -5,6 +5,7 @@ var title: String
 var opened := false
 var fraction := 0.0
 var apply: Callable
+var handle: Vector3
 
 func setup(home, key: String, pose: Transform3D, at: Vector3, size: Vector3, update: Callable) -> void:
 	house = home
@@ -18,6 +19,7 @@ func setup(home, key: String, pose: Transform3D, at: Vector3, size: Vector3, upd
 	shape.shape = BoxShape3D.new()
 	shape.shape.size = size
 	shape.position = at
+	handle = at
 	add_child(shape)
 	house.add_child(self)
 	house.controls[key] = self
@@ -32,6 +34,11 @@ func prompt() -> String:
 func use() -> void:
 	if house.age < 3: return
 	house.change(title, not opened)
+	match title:
+		"灯", "电视", "水龙头": Foley.play(self, Foley.CLICK, -12.0)
+		"窗帘": Foley.play(self, Foley.CLOTH, -11.0, 1.0, handle)
+		"抽屉": Foley.play(self, Foley.WOOD, -9.0, 1.45)
+		_: Foley.play(self, Foley.DOOR, -12.0, 1.24)
 
 func set_open(value: bool, instant := false) -> void:
 	opened = value

@@ -50,8 +50,7 @@ func tick(dt: float) -> void:
 	var old := h
 	h = clampf(h+way*dt*(1.5 if way>0 else 2.0),0,rise)
 	if floori(old/0.6)!=floori(h/0.6):
-		p.steps.pitch_scale = randf_range(1.2,1.4)
-		p.steps.play()
+		Foley.play(p, Foley.LADDER, -10.0, 1.06 if floori(h/.6)%2 else .97)
 	if h>=rise and way>0 and landing.is_finite(): return let_go(landing)
 	if h<=0 and way<0: return let_go(foot+Vector3.UP*0.03)
 	p.carried(_at()+Vector3.UP*p._cam_y,0,dt)

@@ -3,6 +3,7 @@ extends Node3D
 ##   晕倒：有人倒在人行道上。拍拍他，打 120，照接线员说的按压胸口；救护车来了搭把手推担架，能跟车去医院。
 ##   着火：垃圾桶、纸箱烧起来了。打 119；消防车上能拿灭火器一起扑。
 ##   打架：两个人吵着吵着动了手。打 110；民警来了把看见的告诉他们。
+##   剐蹭、抛锚、灯坏，还有自己开车追了尾：打 122，都在 路上急事.gd。
 ## 没有这些事也能打：自己不舒服叫救护车、东西丢了报警。什么事都没有就把人叫来，会挨说，第三回起罚款。
 ## 不打电话也行，过一阵有路人替他打。电话本身在 报警电话.gd，车在 出动车.gd。
 const Spot := preload("res://脚本/人生互动.gd")
@@ -13,10 +14,15 @@ const Car := preload("res://脚本/出动车.gd")
 const Ambulance := preload("res://脚本/救护车.gd")
 const Care := preload("res://脚本/诊疗.gd")
 const Story := preload("res://脚本/人生档案.gd")
-const OWNER := {"晕倒":"120","着火":"119","打架":"110"}
-const SEEN := {"晕倒":"前面有人倒在地上，过去看看","着火":"前面冒烟了，像是着火","打架":"前面有两个人打起来了"}
-const NAMES := {"110":"民警","119":"消防员","120":"医生"}
-const LOOKS := {"110甲":[0,"警察",1,38,43],"110乙":[1,"警察",3,31,41],"119甲":[0,"消防员",3,30,51],"119乙":[0,"消防员",1,27,57],"120甲":[0,"医生",3,41,61],"120乙":[1,"护士",0,29,63],
+const Road := preload("res://脚本/路上急事.gd")
+const Post := preload("res://脚本/交警岗.gd")
+const OWNER := {"晕倒":"120","着火":"119","打架":"110","剐蹭":"122","抛锚":"122","灯坏":"122","追尾":"122"}
+const COMING := {"110":"民警","119":"消防车","120":"救护车","122":"交警"}
+const SEEN := {"晕倒":"前面有人倒在地上，过去看看","着火":"前面冒烟了，像是着火","打架":"前面有两个人打起来了",
+	"剐蹭":"前面两辆车撞上了，堵了一条道","抛锚":"前面有辆车坏在路当中，车头直冒白气","灯坏":"这个路口的红绿灯坏了，只闪黄灯，车都在一点点往前蹭","追尾":""}
+const NAMES := {"110":"民警","119":"消防员","120":"医生","122":"交警"}
+const LOOKS := {"110甲":[0,"警察",1,38,43],"110乙":[1,"警察",3,31,41],"119甲":[0,"消防员",3,30,51],"119乙":[0,"消防员",1,27,57],"120甲":[0,"医生",3,41,61],"120乙":[1,"护士",0,29,63],"122甲":[0,"交警",1,36,45],"122乙":[1,"交警",3,29,47],"岗":[0,"交警",3,33,49],
+	"货员":[0,"物流员",1,33,81],"骑手":[0,"外卖骑手",1,26,82],
 	"病人":[0,"会计",2,57,71],"甲":[0,"程序员",1,29,72],"乙":[0,"开五金店的",3,46,73]}
 const FINE := 100
 const BYSTANDER := 150.0      # 没人打电话，多久由路人打
@@ -49,6 +55,17 @@ class Event:
 	var dip := 0.0
 	var tried := 0
 	var clock := 0.0
+	# 下面几样只有路上的事用，见 路上急事.gd
+	var cars := []           # 停在路上的街车，[0] 是前头那辆
+	var lane := {}           # e 有向边、along 第几米、side 离路中线多远
+	var board := "箱里"      # 三角牌：箱里、手里、摆好、收了
+	var heard := {}          # 问过哪位司机
+	var j                    # 坏了灯的路口
+	var props: Array[Node] = []
+	var pushing := false
+	var aside := 0.0         # 坏车往路边推了几成
+	var passed := {}         # 你放过去的车
+	var paid := false
 
 ## 派出来的一队：一辆车两个人
 class Team:
@@ -82,6 +99,8 @@ var teams := {}
 var cars := {}
 var talk := preload("res://脚本/报警电话.gd").new()
 var pranks := 0
+var road := Road.new()
+var post := Post.new()
 var next := 60.0
 var _knelt := 0.0             # 跪下去几成
 var auto := not OS.has_environment("DREAM_TEST")   ## 测试里不自己冒事
@@ -103,6 +122,9 @@ func setup(travel: Travel, ui) -> void:
 		c.prepare(world,hud)
 	hud.add_child(talk)
 	talk.setup(self)
+	road.setup(self)
+	add_child(post)
+	post.setup(self)
 	player.life.restored.connect(reset)
 
 func say(words: String, sec := 4.5) -> void: hud.say(words,sec)
@@ -115,6 +137,7 @@ func reset() -> void:
 	talk.hang("")
 	for num in teams.keys(): _dismiss(num)
 	_clear_event()
+	post.reset()
 	next = 60.0
 
 # ───────── 衣裳 ─────────
@@ -252,9 +275,16 @@ func _find_place(kind: String) -> Array:
 			return [at,yaw]
 	return []
 
+## 路边的事和路上的事挑的地方不一样，一类放不下就换另一类
+func _crop_up() -> bool:
+	var kinds := [["晕倒","着火","打架"].pick_random(),["剐蹭","抛锚","灯坏"].pick_random()]
+	kinds.shuffle()
+	return happen(kinds[0]) or happen(kinds[1])
+
 ## 让街上出一件事。place 不给就在附近找地方。出不来返回假
 func happen(kind: String, place := []) -> bool:
 	_clear_event()
+	if kind in Road.KINDS: return road.start(kind)
 	if place.is_empty(): place = _find_place(kind)
 	if place.is_empty(): return false
 	var v := Event.new()
@@ -286,6 +316,7 @@ func happen(kind: String, place := []) -> bool:
 func _clear_event() -> void:
 	if not event: return
 	for w: Walker in event.folk.values(): w.actor.queue_free()
+	road.clear(event)
 	if event.fire:
 		world.city.firehouse.others.erase(event.fire)
 		event.fire.queue_free()
@@ -347,7 +378,7 @@ func proper(num: String) -> String:
 	var v := nearby()
 	return OWNER[v.kind] if v else num
 
-func road() -> String:
+func where_words() -> String:
 	var spot: String = hud._sample_zone
 	if spot=="": spot = "枕川市区" if world.in_city else "星兜沟"
 	return spot
@@ -355,13 +386,13 @@ func road() -> String:
 ## 派一队过去。返回 [派没派, 接线员怎么说]
 func report(num: String, what: String) -> Array:
 	if teams.has(num):
-		if teams[num].stage!="收队": return [true,"%s已经在路上了，请原地等一等"%{"110":"民警","119":"消防车","120":"救护车"}[num]]
+		if teams[num].stage!="收队": return [true,"%s已经在路上了，请原地等一等"%COMING[num]]
 		_dismiss(num)
 	var v := nearby()
 	if v and OWNER[v.kind]!=num: v = null
 	var at := v.at if v else here()
 	if not world.in_city: return [false,"您在城外，最近的队在枕川，隔着五十多公里赶不过来。先找身边的人帮忙，进了城再打"]
-	if not cars[num].send(num,flat(at)): return [false,"您那儿车开不进去，请走到大马路边再打过来"]
+	if not cars[num].send(num,flat(at),road.beside(v)): return [false,"您那儿车开不进去，请走到大马路边再打过来"]
 	var m := Team.new()
 	m.num = num
 	m.what = what
@@ -370,7 +401,7 @@ func report(num: String, what: String) -> Array:
 	m.at = at
 	teams[num] = m
 	if v: v.called = true
-	return [true,"%s出发了，大约 %d 秒到，请保持电话畅通"%[{"110":"民警","119":"消防车","120":"救护车"}[num],ceili(m.car.left()/13.0/5)*5+5]]
+	return [true,"%s出发了，大约 %d 秒到，请保持电话畅通"%[COMING[num],ceili(m.car.left()/13.0/5)*5+5]]
 
 func _dismiss(num: String) -> void:
 	var m: Team = teams.get(num)
@@ -405,8 +436,10 @@ func _spot_on(m: Team, at: Vector3, size: Vector3, words: Callable, act: Callabl
 	m.spots.append(s)
 
 func _lead_words(m: Team) -> String:
+	if m.num=="122" and m.stage!="找人": return road.lead_words(m)
 	if m.told or m.stage not in ["问","找人"]: return ""
 	match m.num:
+		"122": return "跟交警说说情况"
 		"110": return "跟民警说说你看见的" if m.event else "跟民警说说情况"
 		"119": return "跟消防员说说情况"
 	return "跟医生说说哪儿不舒服"
@@ -464,6 +497,7 @@ func _tick_team(m: Team, dt: float) -> void:
 		"扑火": _hose_down(m,v,lead,mate,dt)
 		"问": _question(m,v,lead,mate,dt)
 		"带走": _take_away(m,v,lead,mate,dt)
+		"勘查","推车","指挥": road.work(m,v,lead,mate,dt)
 		"找人": _seek(m,lead,mate,dt,me)
 		"上车":
 			var home := true
@@ -490,6 +524,7 @@ func _tick_team(m: Team, dt: float) -> void:
 		if not w.actor.visible or w.has_meta("车上"): continue
 		_show(w)
 		if m.stage=="看病" and w.speed==0 and w==lead: _kneel(w)
+		if m.num=="122": road.gesture(m,w,w==lead)
 		w.spot.collision_layer = 2 if w==lead and _lead_words(m)!="" else 0
 
 func _go(m: Team, stage: String) -> void:
@@ -510,7 +545,7 @@ func _seek(m: Team, lead: Walker, mate: Walker, dt: float, me: Vector3) -> void:
 		_face(lead,me,dt)
 		if not lead.has_meta("问过"):
 			lead.set_meta("问过",true)
-			say({"110":"民警：是你报的警？说说怎么回事","119":"消防员：是你打的 119？哪儿着火了？","120":"医生：是你叫的救护车？哪儿不舒服？"}[m.num])
+			say({"110":"民警：是你报的警？说说怎么回事","119":"消防员：是你打的 119？哪儿着火了？","120":"医生：是你叫的救护车？哪儿不舒服？","122":"交警：是你打的 122？哪儿出事故了？"}[m.num])
 	if far(mate.at,lead.at)>1.6: _walk(mate,lead.at,2.8,dt)
 	else: _face(mate,me,dt)
 
@@ -522,8 +557,12 @@ func _tell(m: Team) -> void:
 		m.told = true
 		say("民警：情况清楚了，谢谢你作证")
 		return
+	if m.num=="122" and m.stage!="找人":
+		road.tell(m)
+		return
 	if m.stage!="找人": return
 	m.told = true
+	if m.num=="122" and road.rescue(m): return
 	match [m.num,m.what]:
 		["110","丢了"]:
 			say("民警：记下了，找着了通知你。也去派出所失物招领看看，那儿每天都有人送东西来",6)
@@ -540,7 +579,7 @@ func _tell(m: Team) -> void:
 		say("%s：没事了就好，谢谢你打电话"%NAMES[m.num])
 		_go(m,"上车")
 		return
-	_prank(m,{"110":"民警：这儿什么事也没有","119":"消防员：哪儿都没着火","120":"医生：血压心跳都正常，也没有别的病人"}[m.num])
+	_prank(m,{"110":"民警：这儿什么事也没有","119":"消防员：哪儿都没着火","120":"医生：血压心跳都正常，也没有别的病人","122":"交警：路上好好的，没有事故"}[m.num])
 
 # 白跑一趟
 func _prank(m: Team, words: String) -> void:
@@ -797,6 +836,9 @@ func _lay(line: MultiMeshInstance3D, a: Vector3, b: Vector3) -> void:
 		line.multimesh.set_instance_transform(i,Transform3D(Basis(Quaternion(Vector3.UP,d.normalized()) if d.normalized().y>-0.999 else Quaternion(Vector3.RIGHT,PI)).scaled_local(Vector3(1,d.length()+0.03,1)),(last+p)/2))
 		last = p
 
+# ───────── 122 ─────────
+func _reach_122(m: Team, v: Event, lead: Walker, mate: Walker, dt: float) -> void: road.reach(m,v,lead,mate,dt)
+
 # ───────── 110 ─────────
 func _reach_110(m: Team, v: Event, lead: Walker, mate: Walker, dt: float) -> void:
 	var out := Vector3(lead.at.x-v.at.x,0,lead.at.z-v.at.z)
@@ -851,7 +893,7 @@ func _tick_event(dt: float) -> void:
 	var gap := far(v.at,here())
 	if not v.seen and gap<45:
 		v.seen = true
-		say(SEEN[v.kind],5)
+		if SEEN[v.kind]: say(SEEN[v.kind],5)
 	match v.kind:
 		"晕倒":
 			if v.folk.has("病人"):
@@ -863,6 +905,8 @@ func _tick_event(dt: float) -> void:
 			v.fire.tick(dt)
 			if v.fire.out: v.over = true
 		"打架": _brawl(v,dt)
+		_: road.tick(v,dt)
+	if event!=v: return
 	if not v.called and not v.over and v.age>BYSTANDER and gap<AWAY and talk.num=="":
 		v.called = true
 		var num: String = OWNER[v.kind]
@@ -928,14 +972,17 @@ func _physics_process(dt: float) -> void:
 	if event: _tick_event(dt)
 	elif auto and _sewn() and _may():
 		next -= dt
-		if next<=0: next = randf_range(150,280) if happen(["晕倒","着火","打架"].pick_random()) else 6.0
+		if next<=0: next = randf_range(150,280) if _crop_up() else 6.0
 	for num in teams.keys(): _tick_team(teams[num],dt)
+	post.tick(dt)
+	road.stand_in()
 	_press_pose(dt)
+	road.hold()
 	talk.hold()
 
 ## 界面.gd 先问这里。返回真就是收下了
 func key(code: int) -> bool:
-	if talk.key(code): return true
+	if talk.key(code) or road.key(code): return true
 	if code==KEY_E:
 		var m := _aboard()
 		if m:

@@ -25,6 +25,7 @@ const DARK := Color("33393d")
 const WARM := Color("ffd98c")
 const GREEN := Color("5a7640")
 const BEDS := ["c9252b","e8b923","c04fa6","d9482b"]
+const Post := preload("res://脚本/快递站.gd")
 const SHOPS := ["月城奶茶","草原酸奶","莜面小馆","潮玩手办","云朵书店","焙子工坊","银饰铺","甜品站","文创小店","花间集","球鞋仓","唱片铺"]
 
 var travel: Travel
@@ -521,6 +522,10 @@ func _halls() -> void:
 func _green() -> void:
 	var s := Shaper.new()
 	var gaps := holes().map(func(r: Rect2) -> Rect2: return r.grow(0.9))
+	var post := PackedVector2Array()   # 西北角让给快递驿站：草坪、镶边和树都绕开
+	for q in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
+		var v: Vector3 = transform.affine_inverse()*(Post.SITE*(q*Vector3(Post.W+0.35,0,6.0)+Vector3(0,0,-2.4)))
+		post.append(Vector2(v.x,v.z))
 	var lawns := [[Vector2(-104,-50),Vector2(-62,-46),Vector2(-62,38),Vector2(-104,38)],[Vector2(-83,44),Vector2(-62,44),Vector2(-62,69),Vector2(-83,69)],
 		[Vector2(57,-44),Vector2(97,-42),Vector2(97,14),Vector2(55,14)],[Vector2(55,20),Vector2(97,20),Vector2(96,73),Vector2(55,73)],
 		[Vector2(-84,-124),Vector2(-40,-121),Vector2(-40,-92),Vector2(-84,-92)],[Vector2(-56,-88),Vector2(-34,-88),Vector2(-34,-69),Vector2(-56,-69)],
@@ -528,7 +533,9 @@ func _green() -> void:
 		[Vector2(60,-108),Vector2(68,-108),Vector2(68,-100),Vector2(60,-100)],[Vector2(73,-108),Vector2(81,-108),Vector2(81,-100),Vector2(73,-100)],[Vector2(88,-98),Vector2(96,-98),Vector2(96,-90),Vector2(88,-90)]]
 	for q in lawns:
 		var poly := PackedVector2Array(q)
-		for part: PackedVector2Array in cut(poly,gaps):
+		var parts := []
+		for part: PackedVector2Array in cut(poly,gaps): parts.append_array(Geometry2D.clip_polygons(part,post))
+		for part: PackedVector2Array in parts:
 			for i in Geometry2D.triangulate_polygon(part): s.v(Vector3(part[i].x,TOP+0.05,part[i].y),Vector3.UP,GREEN,Shaper.LAWN)
 		for i in 4:  # 石头镶边，遇到坡道口断开
 			var a := poly[i]
@@ -537,7 +544,7 @@ func _green() -> void:
 			for k in n:
 				var p := a.lerp(b,float(k)/n)
 				var r := a.lerp(b,float(k+1)/n)
-				if gaps.any(func(g: Rect2) -> bool: return g.has_point((p+r)/2)): continue
+				if gaps.any(func(g: Rect2) -> bool: return g.has_point((p+r)/2)) or Geometry2D.is_point_in_polygon((p+r)/2,post): continue
 				s.at((p.x+r.x)/2,TOP,(p.y+r.y)/2,-(r-p).angle())
 				s.box(-p.distance_to(r)/2,0,-0.1,p.distance_to(r)/2,0.12,0.1,Shaper.KERB,CREAM)
 				s.pop()
@@ -573,7 +580,9 @@ func _green() -> void:
 	var placed: Array[Vector2] = []
 	var grow := func(p: Vector2) -> void:
 		placed.append(p)
-		Trees.plant(self,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(0.6,0.9)),Vector3(p.x,TOP,p.y)),1200)
+		var place := Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(0.6,0.9)),Vector3(p.x,TOP,p.y))
+		if Geometry2D.offset_polygon(post,2.2).any(func(q: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p,q)): return
+		Trees.plant(self,place,1200)
 	for i in 16: if absf(-80+i*8.6-AX)>9: grow.call(Vector2(-80+i*8.6,-126.5+(i*8.6)*0.079))
 	for q in lawns:
 		var poly := PackedVector2Array(q)
