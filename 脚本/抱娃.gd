@@ -495,10 +495,12 @@ func _drive(dt: float) -> void:
 		_:
 			if not (toddle.step(p, what, dt) or bath.step(p, what, dt) or meal.step(p, what, dt)): trip.step(p, what, dt)
 	if who == null: return
+	if trip.pram: trip.pram.follow(p, dt)
 	if _item and steps and steps[0][0] not in ["捡", "递", "拿"]: a.reach(1, Vector3(.22, 1.04, -.32))
 	if held and steps and steps[0][0] not in ["抱", "放", "乘"] and not trip.elsewhere:
 		_cradle(p)
 		player.carried(a.to_global(ARMS), 0.0 if leaning else angle_difference(facing, p.yaw), dt)
+	if held and trip.pram: trip.pram.carry(dt)
 	_props(p)
 
 ## 会跑了，追你的人也得跑快些

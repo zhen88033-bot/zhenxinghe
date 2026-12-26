@@ -9,6 +9,7 @@ const Way := preload("res://脚本/探路.gd")
 const Neighbour := preload("res://脚本/邻居.gd")
 const Shop := preload("res://脚本/小铺.gd")
 const Pal := preload("res://脚本/玩伴.gd")
+const Pram := preload("res://脚本/婴儿车.gd")
 const YOUNG := .16          ## 满俩月才抱下楼
 const RANGE := 170.0        ## 遛弯离单元门最远
 const BESIDE := [Vector3(-22.15, .08, -5.78), Vector3(-19.85, .08, -5.78)]   ## 产床两边（医院坐标）
@@ -37,6 +38,7 @@ var mate = null              # 跟着一块儿走的那位
 var shop: Shop
 var neighbours: Array[Neighbour] = []
 var pal: Pal = null          # 楼下的小伙伴
+var pram: Pram = null        # 停在单元门外的婴儿车
 var elsewhere := false       # 你这会儿不在自家大人怀里（邻居抱着）
 var gripped := false
 var _time := 0.0             # 产房里过了多久，手指轻晃用
@@ -291,6 +293,13 @@ func _around(dt: float) -> void:
 		pal.setup(self, neighbours[0])
 		home.add_child(pal)
 	if pal: pal.tick(dt, out and close)
+	if pram == null and close and life.years() >= YOUNG and life.years() < 3:
+		pram = Pram.new()
+		pram.setup(self)
+		home.add_child(pram)
+	if pram:
+		if _near > 3.4 and not pram.placed and pram._tried < 4 and neighbours.size() == 2: pram.place()
+		pram.tick(dt, close)
 	if shop: shop.tick(dt, close and h > 7.5 and h < 19.5 and house.people.any(func(p): return _opening(p) or at_work(p)), func(q): return way.fits(city.to_local(q)))
 
 ## 没出门的时候：没人管的娃娃得有人来接；下午天好，看你的人会抱你下楼
@@ -341,6 +350,7 @@ func stop() -> void:
 	stage = ""
 	player.glide = Vector3.ZERO
 	elsewhere = false
+	if pram: pram.go_home()
 	if _lap: _lap.arms = false
 	_lap = null
 	minding = false
@@ -485,6 +495,19 @@ func _pick_side(q, lead: Vector3) -> void:
 
 # ───────── 大人的每一步 ─────────
 func step(p, what: Array, dt: float) -> void:
+	if pram:
+		# 上楼前把车推回车位；进铺子前先抱出来，车搁在门口，出来接着坐
+		if what[0] == "上楼" and what.size() < 2 and (pram.on or pram.away()):
+			_path.clear()
+			_seeking = false
+			nurse.steps = ([] if pram.on else [["走", "婴儿车"], ["坐婴儿车"]]) + [["走", "车位"], ["停婴儿车"]] + nurse.steps
+			nurse.t = 0.0
+			return
+		if what[0] == "进铺" and pram.on:
+			nurse.steps.push_front(["抱出来"])
+			nurse.t = 0.0
+			return
+		if pram.step(p, what, dt): return
 	match what[0]:
 		"话":
 			nurse._say(what[1], 0, 3.5)
@@ -519,6 +542,12 @@ func kick() -> bool:
 	var p = nurse.who
 	var me: String = nurse.NAMES[p.who]
 	var now: String = nurse.steps[0][0]
+	if pram and now in ["坐婴儿车", "抱出来", "停婴儿车"]: return true
+	if pram and pram.on:
+		nurse._say("%s：不坐啦？来，抱抱" % me, 0, 3)
+		nurse.steps.push_front(["抱出来"])
+		nurse.t = 0.0
+		return true
 	if _lap:
 		_back_from(p, "%s把你递回%s怀里" % [_lap.title, me])
 		return true
@@ -587,9 +616,11 @@ func _target(key: String) -> Vector3:
 		"车": return city.to_local(car.beside())
 		"产床": return ward(Vector3(-20.1, .08, -4.7))
 		"楼下": return _gate()
-		"铺子": return city.to_local(shop.to_global(Shop.DOORWAY))
+		"铺子": return city.to_local(shop.to_global(Shop.DOORWAY + Vector3(0, 0, .9 if pram and pram.on else 0.0)))
+		"婴儿车": return pram.behind()
+		"车位": return pram.behind(true)
 	var n: Neighbour = neighbours[int(key)]
-	return city.to_local(n.to_global(Vector3(0, 0, -1.15)))
+	return city.to_local(n.to_global(Vector3(0, 0, -2.1 if pram and pram.on else -1.15)))
 
 func _floor_under(p) -> float:
 	var g: Vector3 = home.to_global(p.at)
@@ -804,6 +835,7 @@ func _stairs(p, what: Array, dt: float, down: bool) -> void:
 	p.out = down
 	if down:
 		stage = "遛弯"
+		_plans = ["邻居", "铺子"]
 		_out = 0.0
 		_idle = 0.0
 	else: _arrive()
@@ -840,10 +872,10 @@ func set_out() -> void:
 	nurse._then(stroll())
 
 func _wander(p, dt: float) -> void:
-	if nurse.t <= dt and _plans.is_empty() and _out < 3: _plans = ["邻居", "铺子"]
 	_keep_down(p, dt)
 	if _lean(p, dt): return
 	_look_around(p, dt)
+	if pram and pram.visible and not pram.on and nurse.t > 1.5: nurse._say("婴儿车停在门边上。看着它按 E，坐进去推着走", 900, 5)
 	var me: String = nurse.NAMES[p.who]
 	var why := ""
 	if nurse.crying and nurse.t > 1.0 and nurse._cried > 0 or nurse.crying and nurse.loud > .5: why = "%s：不逛了不逛了，咱们回家" % me
@@ -901,7 +933,7 @@ func _visit(p, n: Neighbour, dt: float) -> void:
 		nurse.leaning = true
 		var dir := Vector3(s, 0, -f).rotated(Vector3.UP, player._yaw).normalized()
 		toward = dir.dot((n.global_position - home.to_global(p.at)).slide(Vector3.UP).normalized())
-	var asks: bool = a >= SHY.x and a < SHY.y and t > 3.5
+	var asks: bool = a >= SHY.x and a < SHY.y and t > 3.5 and not (pram and pram.on)
 	n.offer = move_toward(n.offer, 1.0 if asks else 0.0, dt * 1.4)
 	if asks: nurse._say("%s伸出手：来，让%s抱抱" % [n.title, n.title.substr(1)], 30, 4)
 	if asks and nurse.crying:
@@ -1021,7 +1053,9 @@ func _enter(p, what: Array, dt: float, leaving: bool) -> void:
 		what.append(list)
 	if what[1].is_empty():
 		minding = not leaving
-		if leaving: _idle = 0.0
+		if leaving:
+			_idle = 0.0
+			if pram and pram.away(): nurse.steps = [[], ["走", "婴儿车"], ["坐婴儿车"]] + nurse.steps.slice(1)
 		return nurse._next()
 	var to: Vector3 = home.to_local(shop.to_global(what[1][0]))
 	if house._walk(p, to, dt): what[1].pop_front()
@@ -1052,10 +1086,12 @@ func babble() -> bool: return pal != null and pal.babble() or shop != null and i
 
 # ───────── 眼皮合上 ─────────
 func drowsy() -> bool:
+	if pram and pram.on: return pram.cosy()
 	if stage != "回家" or not nurse.held or nurse.steps.is_empty(): return false
 	return nurse.steps[0][0] == "乘" and car.state == "走" or nurse.steps[0][0] == "走" and nurse.steps[0][1] == "楼下" and _path.size() and not _strayed
 
 func nap() -> void:
+	if pram and pram.on: return pram.nap()
 	if nurse.steps[0][0] == "乘":
 		car.skip()
 		return
