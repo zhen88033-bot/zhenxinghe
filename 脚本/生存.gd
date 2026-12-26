@@ -44,6 +44,7 @@ static func valid(d: Variant) -> bool:
 		if not n is float or not is_finite(n) or n < 0 or n > 100: return false
 	for key in ["cash","food","water","orders"]:
 		if not d.get(key) is int or d[key] < 0 or d[key] > 1000000000: return false
+	if not d.get("purse",0) is int or d.get("purse",0) < 0 or d.get("purse",0) > 1000000000: return false
 	for key in ["bank","medicine","housing","ticket"]:
 		var cap := 2 if key in ["housing","ticket"] else 9 if key == "medicine" else 1000000000
 		if not d.get(key,0) is int or d.get(key,0) < 0 or d.get(key,0) > cap: return false
@@ -70,6 +71,28 @@ func restore(saved: Dictionary) -> void:
 	data.merge(saved.get("life",{}).duplicate(true),true)
 	preload("res://脚本/行业账.gd").adopt(data)
 	restored.emit()
+
+## 无限钱：打开时手头的钱一直补到 ENDLESS，真正的余额记在 purse 里跟着存档走，关掉就换回来。
+## 开着时花钱不动真余额，挣的、领的照样记进去。小学的零花钱同样处理
+const ENDLESS := 900000000
+
+func endless(on: bool) -> void:
+	_endless(data,"cash",on)
+	var pupil: Variant = data.get("story",{}).get("pupil")
+	if pupil is Dictionary: _endless(pupil,"money",on)
+
+static func _endless(d: Dictionary, key: String, on: bool) -> void:
+	if on:
+		if not d.has("purse"): d.purse = d[key]
+		elif d[key] > ENDLESS: d.purse = mini(d.purse+d[key]-ENDLESS,ENDLESS)
+		d[key] = ENDLESS
+	elif d.has("purse"):
+		d[key] = d.purse
+		d.erase("purse")
+
+## 界面上怎么写这笔钱：刚花掉一点、还没补满的也算无限
+static func yuan(amount: int) -> String:
+	return "无限" if amount > ENDLESS/2 else str(amount)
 
 func vehicle(model: String) -> Dictionary:
 	if not data.fleet.has(model):

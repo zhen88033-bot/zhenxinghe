@@ -761,7 +761,7 @@ func _draw() -> void:
 	var st := stage()
 	var date := Time.get_date_dict_from_unix_time(day.date * 86400)
 	_line(36, 50, "%s  星期%s  %s" % [Story.date_text(day.date), WEEK[date.weekday], "上学日" if Story.school_day(day.date) else "休息"], 18, Look.MUTED)
-	_line(600, 50, "¥ %d" % player.life.data.cash, 26, Look.INK, _bold)
+	_line(600, 50, "¥ " + Survival.yuan(player.life.data.cash), 26, Look.INK, _bold)
 	var title := "%s　%d 岁%s" % [s.name, int(a), (" %d 个月" % int(fmod(a, 1.0) * 12)) if a < 6 else ""]
 	_line(36, 100, title, 32, Look.INK, _bold)
 	var where := Story.school_of(st)

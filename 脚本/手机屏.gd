@@ -348,7 +348,7 @@ func _app(on: Control) -> void:
 	on.draw_polyline(PackedVector2Array([Vector2(26,57),Vector2(17,66),Vector2(26,75)]),BLUE if _held!="返回" else MUTED,2.6,true)
 	_add_hit(on,Rect2(0,44,60,48),"返回")
 	words(on,60,73,phone.title(),19,INK,true,W-120,HORIZONTAL_ALIGNMENT_CENTER)
-	if page!="钱包" and page in phone.PAID: words(on,W-96,72,"¥%d"%phone.d.cash,14,MUTED,false,80,HORIZONTAL_ALIGNMENT_RIGHT)
+	if page!="钱包" and page in phone.PAID: words(on,W-96,72,"¥"+preload("res://脚本/生存.gd").yuan(phone.d.cash),14,MUTED,false,80,HORIZONTAL_ALIGNMENT_RIGHT)
 	on.draw_line(Vector2(0,TOP-0.5),Vector2(W,TOP-0.5),LINE,1)
 
 func _list(on: Control) -> void:
@@ -456,7 +456,7 @@ func _row(on: Control, r: Dictionary, y: float, i: int) -> float:
 				Icons.fill(on,Rect2(12,y,W-24,128),20,Color("3a4a6b"),Color("161c2a"))
 				on.draw_arc(Vector2(W-40,y+20),74,0,TAU,48,Color(1,1,1,0.05),26,true)
 				words(on,32,y+34,"星河银行",14,Color(1,1,1,0.8))
-				words(on,32,y+78,"¥ %d"%phone.d.cash,36,Color.WHITE,true)
+				words(on,32,y+78,"¥ "+preload("res://脚本/生存.gd").yuan(phone.d.cash),36,Color.WHITE,true)
 				words(on,32,y+108,"可用余额",12,Color(1,1,1,0.6))
 			return 140.0
 		"图":
