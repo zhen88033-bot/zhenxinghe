@@ -31,6 +31,7 @@
 [ext_resource type="PackedScene" path="res://场景/城市的家.tscn" id="20_chengjia"]
 
 [ext_resource type="Script" path="res://脚本/附中.gd" id="imnu"]
+[ext_resource type="Script" path="res://脚本/农场.gd" id="farm"]
 
 [sub_resource type="BoxShape3D" id="ImnuZone"]
 size = Vector3(320, 120, 248)
@@ -89,6 +90,9 @@ transform = Transform3D(0.9955291, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.995
 
 [node name="点缀" parent="." instance=ExtResource("10_dianz")]
 
+[node name="农场" type="Node3D" parent="."]
+script = ExtResource("farm")
+
 [node name="玩家" parent="." unique_id=216848740 instance=ExtResource("6_gd8ud")]
 transform = Transform3D(0.9955291, 0, -0.09445582, 0, 1, 0, 0.09445582, 0, 0.9955291, 49.2615, 0.05, 7.07906)
 
@@ -141,7 +145,7 @@ day_night = NodePath("../昼夜")
 dream = NodePath("../枕河")
 city = NodePath("../市区")
 wild = NodePath("../旷野")
-village = [NodePath("../村子"), NodePath("../东院"), NodePath("../西院"), NodePath("../点缀"), NodePath("../星河枕")]
+village = [NodePath("../村子"), NodePath("../东院"), NodePath("../西院"), NodePath("../点缀"), NodePath("../星河枕"), NodePath("../农场")]
 crickets = NodePath("../虫鸣")
 house = NodePath("../市区/城市的家")
 

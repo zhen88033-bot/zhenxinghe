@@ -520,10 +520,10 @@ func _存档() -> void:
 
 func _导航() -> void:
 	ui.phone.open()
-	ui.phone.press(0)
-	var n: int = ui.phone.actions.find("去"+unit.NAME)
-	check(n>=0,"手机「求职」页有环卫班这一条")
-	if n>=0: ui.phone.press(n)
+	ui.phone.go("求职")
+	var listed: bool = ui.phone.codes.has("去"+unit.NAME)
+	check(listed,"手机「求职」页有环卫班这一条")
+	if listed: ui.phone.tap("去"+unit.NAME)
 	var door: Vector2 = ui.atlas._city+unit.door()
 	check(ui.atlas.destination==unit.NAME and ui.atlas.target.distance_to(door)<6,"导航指到院门口")
 	check(not post.row().on and not post.duty,"手机上不能应聘，得去当面谈")

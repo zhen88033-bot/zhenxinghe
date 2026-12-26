@@ -260,20 +260,19 @@ func parcels() -> void:
 	var cash: int = p.life.data.cash
 	ui.phone.open()
 	await process_frame
-	for app in 12:
-		check(ui.phone.buttons[ui.phone._slot(app)].visible,"首页第 %d 个应用在" % (app+1))
-	ui.phone.press(ui.phone._slot(10))
+	for app in ui.phone.GRID: check(ui.phone.can_open(app),"桌面上的「%s」能点开" % app)
+	ui.phone.tap("页网购")
 	check(ui.phone.page=="网购","打开网购")
-	var i: int = ui.phone.actions.find("订牛肉干")
-	ui.phone.press(ui.phone._slot(i))
+	ui.phone.tap("订牛肉干")
 	check(p.life.data.cash==cash-22,"付了钱")
 	check(f.book.parcels.size()==1,"下了单")
-	ui.phone.press(10)
-	check(ui.phone.page=="","返回首页")
+	ui.phone.tap("返回")
+	check(ui.phone.page=="","返回桌面")
 	ui.phone.close()
 	await frames(3)
 	f.arrive()
 	var q: Dictionary = f.book.parcels[0]
+	check(ui.phone.news(1).size()==1 and q.code in ui.phone.news(1)[0].text,"手机收到取件码短信")
 	var post = f.post
 	await put(post,Vector3(0,Post.TOP+0.05,2.0))
 	check(await walk(post,Vector2(0,-3)),"从门口走进驿站")

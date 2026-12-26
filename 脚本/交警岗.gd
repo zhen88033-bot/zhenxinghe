@@ -196,6 +196,7 @@ func _fled() -> void:
 	state = "回去"
 	var sum := _fine(FINES[fault]*2)
 	h.say("你没停车。手机收到罚单：%s，不服从指挥"%{"红灯":"闯红灯","超速":"超速"}[fault]+("，罚款 ¥%d"%sum if sum else ""),6)
+	h.hud.phone.receive("枕川交警","您驾驶的车辆%s，并且不服从指挥%s。请遵守交通规则。"%[{"红灯":"闯红灯","超速":"超速"}[fault],"，罚款 ¥%d"%sum if sum else ""])
 
 func _lecture() -> void:
 	strikes += 1

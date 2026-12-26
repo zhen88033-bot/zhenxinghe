@@ -63,11 +63,9 @@ func _make(title: String) -> Node3D:
 				_piece(n,Vector3(-.055,0,side*.011),Vector3(.255,.009,.009),"d4a66b").rotation.y = side*-.05
 			_piece(n,Vector3(-.17,0,0),Vector3(.04,.036,.038),"f1ac54",true)
 		"手机":
-			_piece(n,Vector3.ZERO,Vector3(.085,.166,.015),"1b2231")
-			_piece(n,Vector3(0,0,.009),Vector3(.075,.145,.004),"276181")
-			_piece(n,Vector3(0,.029,.012),Vector3(.041,.004,.041),"80e6eb",true).rotation.x = PI/2
-			for side in [-1,1]:
-				_piece(n,Vector3(.022*side,-.05,.012),Vector3(.015,.004,.015),"6bce85" if side>0 else "e95c44",true).rotation.x = PI/2
+			var real: Node3D = preload("res://脚本/手机机身.gd").other()
+			real.scale = Vector3.ONE*1.08
+			n.add_child(real)
 		"包裹":
 			_piece(n,Vector3.ZERO,Vector3(.44,.29,.3),"bf8852")
 			_piece(n,Vector3.ZERO,Vector3(.065,.293,.303),"e8bb77")
