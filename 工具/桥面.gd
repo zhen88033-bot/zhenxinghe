@@ -9,6 +9,9 @@ const NEAR := 6.0     # 多远取一点
 const JOIN := 2.6     # 高差在这以内算接在一起；再高就是上下两层
 const WHOLE := 4.8    # 同一段重叠里最多差这么多，还能整段接平
 const APART := 3.5    # 上下两层至少隔这么高，底下才过得去人和车
+const CROSS := 0.9    # 两座桥交叉、互不相连，数据里高差过了这个数就是一座跨一座，不能压到一个平面上
+const OVER := 4.6     # 桥跨桥至少隔这么高：扣掉桥板厚度，底下还得过得去公交车
+const CLIMB := 0.045  # 上头那座抬起来以后，按这个坡度往两边缓下去
 const DEEP := 0.25    # 叠进来的宽度占到自己路宽的几成，才算真的叠着
 const ROUND := 7.0    # 坡度转折处前后抹多长
 const STEEP := 0.18    # 最陡，约十度
@@ -18,16 +21,101 @@ const GRADE := 0.035  # 接平以后按这个坡度回到原来的高度
 const SEAM := 0.9     # 首尾相接的两条路，接头高差在这以内才算连着
 const RAMP := 0.07    # 对齐接头时按这个坡度缓回去
 
+# 底图里缺的几截匝道。at 是要接着画下去的那条路的最后一个点，对不上就说明底图换过了，不补
+# bare 是只铺沥青不画线、垫在别的路底下，免得出口的边线斜压在主桥的车道上
+# 星华广场北边那座环形立交：右环下来的车并进主桥右侧的联络道，主桥上的车也从联络道拐进左环，底图里这一段是断的
+const TAIL := {road=1305,at=Vector2(499.2,-5084.3),p=[[470.0,-5082.0,6.5],[417.1,-5075.5,6.5]]}
+const HEAD := {road=1223,y=6.5}
+const EXIT := {c=1,w=8.0,o=1,bare=true,p=[[544.4,-5075.5,6.5],[508.0,-5077.6,6.5],[470.0,-5082.0,6.5]]}
+const LOOP := 200.0   # 一路净拐过这么多度的匝道算环道
+const BEND := 5.0     # 环道每隔这么远一个点，看着才是圆的
+
 var roads: Array      # 和数据里的 roads 一样，p 是 [[x, z, 离地], …]
 var nodes := {}       # 路口点 -> {经过它的路: true}
 var under := {}       # 路 -> {头顶那座桥: {路口点: true}}，整条辅路都从桥下过，不许接上去
+var spans := {}       # 路 -> {另一条路: [[交叉的地方, 1 是它在上头 -1 是我在上头, 原来差多高], …]}，桥跨桥的地方
+var rounds := {}      # 描圆了的路，桥墩要按整条路匀着立
 var cells := {}       # 小格 -> [[路, 起点, 终点, 起点高, 终点高, 半宽], …]
 
 func _init(list: Array) -> void:
-	roads = list
+	roads = list.duplicate()
+	_mend()
+	_round()
 	for i in roads.size():
 		_index(i)
 		for q in roads[i].p: nodes.get_or_add(_node(Vector2(q[0],q[1])),{})[i] = true
+
+func _spot(q: Array) -> Vector2: return Vector2(q[0],q[1])
+
+func _mend() -> void:
+	if roads.size()<=TAIL.road or _spot(roads[TAIL.road].p[-1]).distance_to(TAIL.at)>0.5: return
+	var ring: Dictionary = roads[TAIL.road].duplicate(true)
+	ring.p[-1][2] = TAIL.p[0][2]
+	ring.p.append_array(TAIL.p.duplicate(true))
+	roads[TAIL.road] = ring
+	var lane: Dictionary = roads[HEAD.road].duplicate(true)
+	lane.p[0][2] = HEAD.y
+	roads[HEAD.road] = lane
+	roads.append(EXIT.duplicate(true))
+
+# 环道在底图里只有十几个折点，看着是多边形：沿原来的点描成圆弧。首尾接着环道的那几条匝道一起描，接头才不打折
+func _round() -> void:
+	var tips := {}  # 路头 -> [[路, 是不是末尾], …]
+	var rings := []
+	for i in roads.size():
+		var p: Array = roads[i].p
+		if not _high(i) or not roads[i].o or roads[i].c!=1: continue
+		for end in 2: tips.get_or_add(_node(_spot(p[-1 if end else 0])),[]).append([i,end])
+		var turn := 0.0
+		for j in range(1,p.size()-1): turn += (_spot(p[j])-_spot(p[j-1])).angle_to(_spot(p[j+1])-_spot(p[j]))
+		if absf(turn)>=deg_to_rad(LOOP) and _long(i)<600.0: rings.append(i)
+	for i: int in rings:
+		rounds[i] = true
+		for end in 2:
+			for q: Array in tips[_node(_spot(roads[i].p[-1 if end else 0]))]:
+				if q[1]!=end: rounds[q[0]] = true
+	var done := {}
+	for i: int in rounds:
+		var p: Array = roads[i].p
+		# 首尾往外借一个点，两条路在接头处朝同一个方向
+		var ends := []
+		for end in 2:
+			var tip := _spot(p[-1 if end else 0])
+			var lead := tip*2.0-_spot(p[-2 if end else 1])
+			for q: Array in tips[_node(tip)]:
+				if q[1]!=end: lead = _spot(roads[q[0]].p[1 if end else -2])
+			ends.append(lead)
+		var out := [p[0]]
+		for j in p.size()-1:
+			var a := _spot(p[j])
+			var b := _spot(p[j+1])
+			var before: Vector2 = _spot(p[j-1]) if j>0 else ends[0]
+			var after: Vector2 = _spot(p[j+2]) if j<p.size()-2 else ends[1]
+			var l := a.distance_to(b)
+			var u := _heading(before,a,b)*l
+			var v := _heading(a,b,after)*l
+			var n := maxi(1,ceili(l/BEND))
+			for k in range(1,n):
+				var t := float(k)/n
+				var c := a.bezier_interpolate(a+u/3.0,b-v/3.0,b,t)
+				out.append([c.x,c.y,lerpf(p[j][2],p[j+1][2],t)])
+			out.append(p[j+1])
+		done[i] = out
+	for i: int in done:
+		var r: Dictionary = roads[i].duplicate()
+		r.p = done[i]
+		roads[i] = r
+
+# 过 a、b、c 三点的圆在 b 处朝哪边走：离得近的那一段说了算
+func _heading(a: Vector2, b: Vector2, c: Vector2) -> Vector2:
+	var u := b-a
+	var v := c-b
+	return (u.normalized()*v.length()+v.normalized()*u.length()).normalized()
+
+func _long(i: int) -> float:
+	var l := 0.0
+	for j in roads[i].p.size()-1: l += _spot(roads[i].p[j]).distance_to(_spot(roads[i].p[j+1]))
+	return l
 
 func _node(p: Vector2) -> Vector2i: return Vector2i((p*5.0).round())
 
@@ -90,16 +178,26 @@ func level() -> int:
 	# 等级高的、长的是主桥，匝道迁就主桥
 	var worth := {}
 	for i: int in order:
-		var l := 0.0
-		for j in roads[i].p.size()-1: l += Vector2(roads[i].p[j][0],roads[i].p[j][1]).distance_to(Vector2(roads[i].p[j+1][0],roads[i].p[j+1][1]))
-		worth[i] = l-roads[i].c*100000.0
+		worth[i] = _long(i)-roads[i].c*100000.0
 	order.sort_custom(func(a: int,b: int) -> bool: return a<b if worth[a]==worth[b] else worth[a]>worth[b])
+	# 桥跨桥时抬上头那座，不把底下那座往坑里压：上头的排到底下的后面去
+	_across(order)
+	for again in 3:
+		for i: int in spans:
+			var last := -1
+			for o: int in spans[i]:
+				if spans[i][o].any(func(q: Array) -> bool: return q[1]<0.0): last = maxi(last,order.find(o))
+			var now := order.find(i)
+			if last<now: continue
+			order.insert(last+1,i)
+			order.remove_at(now)
 	var rank := {}  # 地面上的路不动，排在最前
 	for k in order.size(): rank[order[k]] = k+1
 	var changed := {}
 	var was := _seams()
 	roads = roads.duplicate()
 	_beneath(order,rank)
+	for i: int in _hoist(): changed[i] = true
 	for again in 5:
 		for i: int in order:
 			if _fit(i,rank): changed[i] = true
@@ -182,7 +280,7 @@ func _held(i: int, n: Vector2i, rank: Dictionary) -> bool:
 		if nodes[n].has(o) or rank.get(o,0)>=rank.get(i,0): continue
 		if roads[o].w/2.0+roads[i].w/2.0-found[o][0]<roads[i].w*DEEP: continue
 		var gap := absf(found[o][1]-y)
-		if gap>2.9 and gap<4.3: return true
+		if gap>2.9 and gap<(OVER+0.8 if _span(i,o,Vector2(n)/5.0)!=0.0 else 4.3): return true
 	return false
 
 # 把第 i 条路在接头 n 处抬高 up，往两边缓回原来的高度。两头不是这个接头的不动
@@ -231,6 +329,87 @@ func _beneath(order: Array, rank: Dictionary) -> void:
 				var here: Dictionary = under.get_or_add(u[0],{}).get_or_add(u[1],{})
 				for m: Vector2i in u[2]: here[m] = true
 				todo.append(x)
+
+# 桥跨桥：中线真的交叉、交叉的地方没有路口、数据里又分得出高低的，记下谁在上头。
+# 只看铺面重叠分不出来：高差一两米的会被当成并线接平，两层桥就焊成了一个十字路口
+func _across(order: Array) -> void:
+	for i: int in order:
+		for j in roads[i].p.size()-1:
+			var a := _spot(roads[i].p[j])
+			var b := _spot(roads[i].p[j+1])
+			var seen := {}
+			for k in ceili(a.distance_to(b)/15.0)+1:
+				for s: Array in cells.get(Vector2i((a.lerp(b,minf(1.0,k*15.0/maxf(0.01,a.distance_to(b))))/CELL).floor()),[]):
+					if s[0]==i or seen.has(s): continue
+					seen[s] = true
+					var hit = Geometry2D.segment_intersects_segment(a,b,s[1],s[2])
+					if hit==null: continue
+					var mine := lerpf(roads[i].p[j][2],roads[i].p[j+1][2],a.distance_to(hit)/a.distance_to(b))
+					var its := lerpf(s[3],s[4],s[1].distance_to(hit)/s[1].distance_to(s[2]))
+					if absf(its-mine)<CROSS or minf(mine,its)<APART: continue
+					if nodes.get(_node(hit),{}).has(i) and nodes[_node(hit)].has(s[0]): continue
+					spans.get_or_add(i,{}).get_or_add(s[0],[]).append([hit,signf(its-mine),absf(its-mine)])
+
+# 把上头那座抬到够高。一条路常常只有百来米，光在自己身上起落会陡成滑梯，所以坡顺着接头传给前后连着的匝道
+func _hoist() -> Array:
+	var walks := {}   # 路 -> _walk()
+	var here := {}    # 路口点 -> [[路, 第几点], …]
+	var lift := {}    # 路 -> [每点抬多高, …]
+	for i in roads.size():
+		if not _high(i): continue
+		walks[i] = _walk(roads[i])
+		for k in walks[i].size():
+			if walks[i][k][3]: here.get_or_add(_node(walks[i][k][0]),[]).append([i,k])
+	for i: int in spans:
+		for o: int in spans[i]:
+			for q: Array in spans[i][o]:
+				if q[1]>0.0: continue
+				var up: float = OVER-q[2]
+				if up<=0.0: continue
+				var flat: float = roads[o].w/2.0+4.0
+				var far := flat+up/CLIMB
+				var start := 0
+				for k in walks[i].size():
+					if walks[i][k][0].distance_to(q[0])<walks[i][start][0].distance_to(q[0]): start = k
+				# 从交叉的地方沿着路往外走，走到 far 为止
+				var best := {}
+				var todo := [[i,start,walks[i][start][0].distance_to(q[0])]]
+				while not todo.is_empty():
+					var now: Array = todo.pop_back()
+					var id := Vector2i(now[0],now[1])
+					if now[2]>=far or best.get(id,INF)<=now[2]: continue
+					best[id] = now[2]
+					var at: Array = walks[now[0]]
+					for k: int in [now[1]-1,now[1]+1]:
+						if k>=0 and k<at.size(): todo.append([now[0],k,now[2]+absf(at[k][2]-at[now[1]][2])])
+					if not at[now[1]][3]: continue
+					for n: Array in here[_node(at[now[1]][0])]:
+						if n[0]!=o and absf(walks[n[0]][n[1]][1]-at[now[1]][1])<=SEAM: todo.append([n[0],n[1],now[2]])
+				for id: Vector2i in best:
+					if not lift.has(id.x):
+						lift[id.x] = []
+						lift[id.x].resize(walks[id.x].size())
+						lift[id.x].fill(0.0)
+					# 快落到地面的地方不抬，匝道脚才还在地上
+					var more := up*(1.0-smoothstep(flat,far,best[id]))*clampf(walks[id.x][id.y][1]/4.0,0.0,1.0)
+					lift[id.x][id.y] = maxf(lift[id.x][id.y],more)
+	for i: int in lift:
+		var p := []
+		for k in walks[i].size():
+			var q: Array = walks[i][k]
+			p.append([q[0].x,q[0].y,q[1]+lift[i][k],q[3],q[2]])
+		_forget(i)
+		var copy: Dictionary = roads[i].duplicate()
+		copy.p = _thin(p)
+		roads[i] = copy
+		_index(i)
+	return lift.keys()
+
+# 第 i 条路在 p 这儿是不是和 o 一上一下：1 是 o 在上头，-1 是 i 在上头，0 不是
+func _span(i: int, o: int, p: Vector2) -> float:
+	for q: Array in spans.get(i,{}).get(o,[]):
+		if p.distance_to(q[0])<(roads[i].w+roads[o].w)/2.0+NEAR: return q[1]
+	return 0.0
 
 # 沿路每隔 NEAR 取一点：[位置, 高, 走了多远, 是不是原来的点]
 func _walk(r: Dictionary) -> Array:
@@ -359,13 +538,21 @@ func _fit(i: int, rank: Dictionary, rise := false) -> bool:
 		var below: bool = under.get(i,{}).has(o) and q.ks.any(func(k: int) -> bool: return at[k][3] and under[i][o].has(_node(at[k][0])))
 		var apart := below or _apart(q)
 		var side := 1.0 if below else signf(q.widest)
+		var room := APART
+		var span := 0.0
+		for k: int in q.ks:
+			if span==0.0: span = _span(i,o,at[k][0])
+		if span!=0.0:
+			apart = true
+			side = span
+			room = OVER
 		if q.least>JOIN and not apart: continue
 		if rise and (apart or q.widest<=0.0): continue
 		for k: int in q.ks:
 			var up: float = q.lap[k]
 			if apart:
-				if up*side>=APART: continue
-				up -= APART*side
+				if up*side>=room: continue
+				up -= room*side
 			elif q.most>WHOLE and absf(up)>JOIN: continue
 			var o_rank: int = rank.get(o,0)
 			if not picked.has(k) or o_rank<picked[k][0] or (o_rank==picked[k][0] and absf(up)<absf(picked[k][1])): picked[k] = [o_rank,up]

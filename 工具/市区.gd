@@ -714,7 +714,7 @@ func _fill(s: Sheet, q: PackedVector2Array, y: float, c: Color) -> void:
 	for i in range(0, t.size(), 3): s.tri(o + t[i], o + t[i + 1], o + t[i + 2])
 
 # 一条带子：路、河。pts 是 [位置, 离地高度]；glow 是一点上有多像城里，决定路灯亮不亮
-func _ribbon(s: Sheet, pts: Array, w: float, lift: float, one: bool, glow: Callable, o: Vector2, before = null, after = null) -> void:
+func _ribbon(s: Sheet, pts: Array, w: float, lift: float, one: bool, glow: Callable, o: Vector2, before = null, after = null, bare := false) -> void:
 	var along := 0.0
 	var prev := -1
 	for i in pts.size():
@@ -730,7 +730,7 @@ func _ribbon(s: Sheet, pts: Array, w: float, lift: float, one: bool, glow: Calla
 		var col := Color(glow.call(p), 0, 0)
 		for k: float in [-1.0, 1.0]:
 			var q := p + n * k
-			s.add(v3(q - o, maxf(height(q), height(p)) + lift + pts[i][1]), Vector3.UP, col, Vector2(k * w / 2, along), Vector2(w / 2, 1 if one else 0))
+			s.add(v3(q - o, maxf(height(q), height(p)) + lift + pts[i][1]), Vector3.UP, col, Vector2(k * w / 2, along), Vector2(-1, 0) if bare else Vector2(w / 2, 1 if one else 0))
 		if prev >= 0:
 			s.tri(prev, prev + 1, id)
 			s.tri(prev + 1, id + 1, id)
@@ -773,10 +773,12 @@ func _roads() -> void:
 		var r: Dictionary = joints.roads[id]
 		var hilly := height(Vector2(r.p[0][0], r.p[0][1])) > 0 or height(Vector2(r.p[-1][0], r.p[-1][1])) > 0
 		var lift: float = 0.13 - r.c * 0.018 + rng.randf() * 0.012
+		var bare: bool = r.get("bare", false)
+		if bare: lift -= 0.03
 		var fast: bool = r.c == 0
 		for q in _split(_dense(r.p, 50 if hilly else 400), BIG):
 			var s: Sheet = sheets.get_or_add(q[0], Sheet.new())
-			_ribbon(s, q[1], r.w, lift, r.o > 0, func(p: Vector2) -> float: return 0.0 if fast else smoothstep(0.12, 0.4, built(p)), Vector2.ZERO, q[2], q[3])
+			_ribbon(s, q[1], r.w, lift, r.o > 0, func(p: Vector2) -> float: return 0.0 if fast else smoothstep(0.12, 0.4, built(p)), Vector2.ZERO, q[2], q[3], bare)
 			_bridge(s, decks.get_or_add(q[0], Sheet.new()), q[1], r.w, lift, id, q[2], q[3])
 	for k: Vector2i in sheets: _show(city, "路", "路%d_%d" % [k.x, k.y], sheets[k].mesh(mat))
 	for k: Vector2i in decks:
@@ -833,6 +835,7 @@ func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int, 
 		var v: Vector2 = (next - pts[i][0]).normalized() if next != null else Vector2.ZERO
 		var m := (u + v).normalized() if (u + v).length() > 0.01 else Vector2.RIGHT
 		ns.append(Vector2(-m.y, m.x) / maxf(0.5, absf(m.dot(v if v != Vector2.ZERO else u))))
+	var along := 14.0  # 离上一个桥墩多远
 	for i in pts.size() - 1:
 		var ya: float = pts[i][1]
 		var yb: float = pts[i + 1][1]
@@ -900,10 +903,18 @@ func _bridge(s: Sheet, deck: Sheet, pts: Array, w: float, lift: float, me: int, 
 				_skirt(s, deck, v3(tip[0] - tip[1], tip[3]), v3(tip[0] + tip[1], tip[3]), joints.brim(tip[0] - tip[1], tip[0] + tip[1], tip[4], tip[2], me))
 		s.quad(v3(a - ra, la), v3(a + ra, la), v3(b + rb, lb), v3(b - rb, lb), Vector3.DOWN, side)
 		for q: Vector3 in [v3(a - ra, ya), v3(a + ra, ya), v3(b + rb, yb), v3(a - ra, ya), v3(b + rb, yb), v3(b - rb, yb)]: deck.p.append(q)
-		for q in int(l / 32 + rng.randf()):
+		var piers := []
+		if joints.rounds.has(me):  # 环道切得碎，一小段一小段地碰运气会忽密忽稀，按走过的路匀着立
+			if along + l >= 28.0:
+				piers.append((28.0 - along) / 32)
+				along -= 28.0
+			along += l
+		else:
+			for q in int(l / 32 + rng.randf()): piers.append(q + 0.5)
+		for q: float in piers:
 			var wide := minf(w * 0.5, 7)
 			for shift: float in [0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0]:  # 正好落在底下的路上就前后挪一挪，挪不开就不立
-				var t := ((q + 0.5) * 32 + shift) / l
+				var t := (q * 32 + shift) / l
 				if t < 0 or t >= 1: continue
 				var p := a.lerp(b, t)
 				var top := lerpf(ya, yb, t) - 1.2
