@@ -329,7 +329,7 @@ func transact(action: String,take_away := false) -> String:
 	if cost>0 and id!="" and action!="存钱": Economy.income(d.shops.stores[id],cost)
 	if hours > 0: daily.world.day_night.advance_time(hours)
 	daily.sleeping = false
-	return message+"　现金 ¥%d" % d.cash
+	return message+"　现金 ¥"+preload("res://脚本/生存.gd").yuan(d.cash)
 
 func arrive(stop: Node3D) -> void:
 	if player.flying: player.set_flying(false)

@@ -319,7 +319,7 @@ func buy(name:String,at_home:=false) -> void:
 	gesture("购物")
 	p.money-=GOODS[name]
 	collect(name)
-	life.hud.say("收好%s，还剩 %d 元。"%[name,p.money])
+	life.hud.say("收好%s，还剩 %s 元。"%[name,preload("res://脚本/生存.gd").yuan(p.money)])
 
 func use(name:String) -> void:
 	if life.stage()!="小学" or life.player.locked: return
@@ -493,7 +493,7 @@ func key(code:int) -> bool:
 			if p.money>=amount and p.get("savings",0)+amount>=0:
 				p.money-=amount
 				p.savings=p.get("savings",0)+amount
-			life.hud.say("口袋 %d 元　存钱盒 %d 元"%[p.money,p.get("savings",0)])
+			life.hud.say("口袋 %s 元　存钱盒 %d 元"%[preload("res://脚本/生存.gd").yuan(p.money),p.get("savings",0)])
 		return true
 	for m in life.classroom.mates:
 		if target==m[3]:

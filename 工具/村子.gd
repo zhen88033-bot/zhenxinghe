@@ -745,7 +745,9 @@ func _gatehouse(s: Shaper, rng: RandomNumberGenerator, wall: Array, lived: bool)
 		s.decal(Vector3(0, 2.46, 0.29), 1.5, 0.26, Shaper.AT.couplet_top)
 	if lived:
 		for k: int in [-1, 1]: s.decal(Vector3(k * 1.62, 1.35, 0.262), 0.22, 1.45, Shaper.AT.couplet_r if k > 0 else Shaper.AT.couplet_l)
-	s.solid_box(-1.42, -0.2, -0.5, 1.42, 0.03, 0.9, Shaper.CONCRETE, Shaper.C.conc, {ny = null})
+	# 门槛面比院里的砖路（0.03）高一点，砖路铺到门口时不会贴在同一个面上闪；踩的高度不变
+	s.box(-1.42, -0.2, -0.5, 1.42, 0.036, 0.9, Shaper.CONCRETE, Shaper.C.conc, {ny = null})
+	s.col(-1.42, -0.2, -0.5, 1.42, 0.03, 0.9)
 
 # 门扇扫过的地方，院里的地最高高出门槛多少；地势高的那家门要跟着抬
 func _gate_lift(gt: Transform3D) -> float:

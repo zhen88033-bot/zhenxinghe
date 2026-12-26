@@ -298,7 +298,7 @@ func checkout(id: String) -> String:
 	Foley.play(p, Foley.COIN)
 	var paid := total()
 	clear_order()
-	return "已付款 ¥%d · 现金 ¥%d"%[paid,d.cash]
+	return "已付款 ¥%d · 现金 ¥%s"%[paid,preload("res://脚本/生存.gd").yuan(d.cash)]
 
 func pharmacy() -> String:
 	if store_id!="" or queue!="": return "请先到收银台结账"

@@ -103,7 +103,7 @@ func family(who:String) -> void:
 		p.money+=20
 		words+=" 春节红包收好！"
 	reward("早餐聊天" if life.day.hour<10 else ("晚餐聊天" if life.day.hour>=17 else "午间聊天"))
-	life.hud.say(who+"："+words+"  零花钱 %d 元"%p.money,5)
+	life.hud.say(who+"："+words+"  零花钱 %s 元"%preload("res://脚本/生存.gd").yuan(p.money),5)
 
 func today() -> Dictionary:
 	var s: Dictionary = life.s
@@ -172,7 +172,7 @@ func lines() -> Array[String]:
 		if permitted(right): rights.append(right)
 	return [life.classroom.class_title()+" · "+THEMES[grade()-1]+"　"+life.day.clock(),
 		" / ".join(names),"08:00 上课　09:30 操场做操　11:20 午休　14:40 户外　16:30 放学",
-		"零花钱 %d 元　家人信任 %d　%s"%[p.money,p.trust," ".join(rights)],
+		"零花钱 %s 元　家人信任 %d　%s"%[preload("res://脚本/生存.gd").yuan(p.money),p.trust," ".join(rights)],
 		"收藏："+"、".join(p.items.keys()),"对准物件按 E，课间找同学聊天。校门西侧有小卖铺。"]
 
 func menu() -> void:

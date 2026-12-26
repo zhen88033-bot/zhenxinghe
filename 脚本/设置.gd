@@ -167,6 +167,7 @@ const PAGES := {
 		"snow": ["雪花密度", 100, 0, 150, 5, "%"],
 	},
 	"生活": {
+		"rich": ["无限钱（关掉后恢复原来的余额）", false],
 		"needs_hud": ["生存状态栏", true],
 		"hunger": ["饱腹消耗", 100, 0, 200, 5, "%"],
 		"thirst": ["水分消耗", 100, 0, 200, 5, "%"],
@@ -594,6 +595,7 @@ func _exit_tree() -> void:
 	if not _save.is_stopped(): _flush()
 
 func _process(dt: float) -> void:
+	if player: player.life.endless(v.rich)
 	_elapsed += dt
 	if _elapsed >= 0.5:
 		_elapsed = 0

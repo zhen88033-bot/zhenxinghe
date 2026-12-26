@@ -983,6 +983,7 @@ static func valid(s: Variant) -> bool:
 	if s.has("pupil"):
 		var p=s.pupil
 		if not p is Dictionary or not p.get("money") is int or p.money<0 or not p.get("trust") is int or p.trust<0 or p.trust>100: return false
+		if not p.get("purse",0) is int or p.get("purse",0)<0: return false
 		if not p.get("savings",0) is int or p.get("savings",0)<0: return false
 		if not p.get("week") is int or not p.get("spring") is int or not p.get("clubs") is Array or not p.get("records") is Array: return false
 		if not p.get("items") is Dictionary or p.items.size()>32 or p.clubs.size()>6 or p.records.size()>24: return false

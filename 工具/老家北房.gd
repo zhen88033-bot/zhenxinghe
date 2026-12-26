@@ -83,7 +83,9 @@ func _shell() -> void:
 		s.wall_z(-13.85,-8.15,x,0.3,0,3.2,[],S.BRICK,S.C.brick,{"px" if x==0 else "nx":[S.PLASTER,WHITE]})
 	s.wall_z(-13.85,-8.15,12.45,0.18,0.18,2.85,[],S.PLASTER,WHITE)
 	var holes := [[0.6,4.04,0.94,2.57],[4.83,5.91,0.94,2.57],[6,7,0.18,2.3],[7.09,8.08,0.94,2.57],[8.84,12.04,0.94,2.57],[12.85,13.85,0.18,2.3],[14.05,17.46,0.94,2.57]]
-	s.wall_x(-0.15,18.15,-8,0.3,0,3.2,holes,S.PLASTER,WHITE,{pz=[S.FACADE,Color("d8c9ae")]})
+	# 墙洞比门框外沿小一厘米、比窗台面低一厘米：洞壁藏进框里，不和框贴在同一个面上闪。
+	var cuts := holes.map(func(q): return [q[0]-0.05,q[1]+0.05,0.12,2.35] if q[2]<0.5 else [q[0],q[1],0.93,q[3]])
+	s.wall_x(-0.15,18.15,-8,0.3,0,3.2,cuts,S.PLASTER,WHITE,{pz=[S.FACADE,Color("d8c9ae")]})
 	for i in [0,1,3,4,6]:
 		var curtain := TEAL if i==0 else Color("d7ae86") if i==4 else Color.TRANSPARENT
 		var panes := 3 if i in [0,4,6] else 1
@@ -93,8 +95,11 @@ func _shell() -> void:
 		s.window_s(holes[i][0],holes[i][1],0.94,2.57,-8,FRAME,panes,curtain,overhang)
 	for x in [6.0,12.85]:
 		for a in [x-0.06,x+1]:
-			s.box(a,0.18,-8.12,a+0.06,2.36,-7.84,S.METAL,FRAME)
-		s.box(x,2.3,-8.12,x+1,2.36,-7.84,S.METAL,FRAME)
+			s.solid_box(a,0.1,-8.12,a+0.06,2.36,-7.84,S.METAL,FRAME)
+		s.solid_box(x,2.3,-8.12,x+1,2.36,-7.84,S.METAL,FRAME)
+		# 过门石：盖住墙根和屋里地砖的接缝，比地砖高出一点，门扇底下还留着缝。
+		s.box(x-0.05,0.1,-8.16,x+1.05,0.188,-7.835,S.CONCRETE,Color("b9b4a8"))
+		s.col(x-0.05,0,-8.15,x+1.05,0.18,-7.85)
 		s.decal(Vector3(x+0.5,2.61,-7.841),0.92,0.21,S.AT.couplet_top)
 	for x in [4.44,8.46,12.43]:
 		s.decal(Vector3(x,1.74,-7.841),0.23,1.73,S.AT.couplet_r if x>6 else S.AT.couplet_l)
@@ -626,7 +631,7 @@ func _facade() -> void:
 			var y := 0.16+i*0.116
 			s.box(a,y,-7.834,b,y+0.006,-7.829,S.CONCRETE,FRAME)
 		s.box(a,0.83,-7.846,b,0.877,-7.796,S.CERAMIC,FRAME)
-		s.box(a,0.15,-7.845,b,0.24,-7.81,S.CONCRETE,Color("706759"))
+		s.box(a-0.003,0.15,-7.845,b+0.003,0.24,-7.81,S.CONCRETE,Color("706759"))
 	for x in [1.02,5.48,8.02,11.68,16.81]:
 		s.box(x,0.49,-7.831,x+0.14,0.59,-7.811,S.METAL,IRON)
 		for j in 3:
