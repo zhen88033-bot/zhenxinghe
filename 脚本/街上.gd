@@ -14,6 +14,8 @@ const STROLL := 1.75          # 行人走在路灯（离路沿 1 米）和行道
 const SOLID_RANGE := 70.0      # 这么近的街车才开碰撞
 var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停在路上时街车和行人都看得见
 var _hull_cells: Array[Vector2i] = []
+var _hulls_indexed := false
+var _sidewalk_cars := {}  # 每格可能挡住人行道的自驾车，保持原来的避让顺序
 var parked := 0                # 这一帧用了几个替身
 var _boxes := {}               # 同款车共用一个碰撞盒
 var neighborhood := preload("res://脚本/街坊.gd").new()
@@ -699,7 +701,7 @@ func _shake(a: Actor, dt: float) -> void:
 # 停在路上或正开着的自驾车放进车流的格子里，街车照样跟车、让车、变道。
 func _hulls(center: Vector3) -> void:
 	# 九宫格里存的是替身引用，同格内移动只更新姿态和速度。
-	if _cells.is_empty(): _hull_cells.clear()  # 事故撤场也会清空车流索引
+	if _cells.is_empty(): _hulls_indexed = false  # 事故撤场也会清空车流索引
 	var changed := false
 	parked = 0
 	var origin := world.origin()
@@ -721,26 +723,35 @@ func _hulls(center: Vector3) -> void:
 		h.speed = maxf(0,v.speed)
 		h.position = p
 		h.rotation.y = v.global_rotation.y-PI/2
-		if parked > _hull_cells.size() or _hull_cells[parked-1] != _cell(p): changed = true
-	if not changed and parked == _hull_cells.size(): return
+		if parked > _hull_cells.size() or _hull_cells[parked-1] != StreetIndex.cell(p): changed = true
+	changed = changed or parked != _hull_cells.size()
+	if not changed and _hulls_indexed: return
+	if changed: _sidewalk_cars.clear()
 	_near_cars.clear()
-	for i in _hull_cells.size():
+	for i in (_hull_cells.size() if _hulls_indexed else 0):
 		var key := _hull_cells[i]
 		_cells[key].erase(hulls[i])
 		if _cells[key].is_empty(): _cells.erase(key)
 	_hull_cells.clear()
+	_hulls_indexed = true
 	for i in parked:
-		var key := _cell(hulls[i].position)
+		var key := StreetIndex.cell(hulls[i].position)
 		_hull_cells.append(key)
 		_cells.get_or_add(key,[]).append(hulls[i])
+		if not changed: continue
+		# _detour 只看 12 米内，一格 24 米，连同相邻八格就够了。
+		for x in range(key.x-1,key.x+2):
+			for z in range(key.y-1,key.y+2):
+				_sidewalk_cars.get_or_add(Vector2i(x,z),[]).append(hulls[i])
 
 # 人行道上停着车，从它旁边挤过去要偏开多少。
 func _detour(a: Actor) -> float:
 	var d := _direction(a.edge)
 	var r := -d.orthogonal()
 	var line := _start(a.edge)+d*a.along+r*_foot_shift(a.edge)
-	for i in parked:
-		var h := hulls[i]
+	var nearby = _sidewalk_cars.get(StreetIndex.cell(Vector3(line.x,0,line.y)))
+	if not nearby: return 0.0
+	for h: Actor in nearby:
 		if absf(h.position.y-a.position.y)>2: continue
 		var v := Vector2(h.position.x,h.position.z)-line
 		if v.length_squared()>144: continue
@@ -1029,24 +1040,51 @@ var _crowds := {}  # 行人也分格
 var _near_cars := {}
 var _near_walkers := {}
 
-static func _cell(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x/24),floori(p.z/24))
+# 同格内移动不用重建九宫格。按原顺序核对对象和格子，换人、出入画面和跨格都会刷新。
+class StreetIndex:
+	static func cell(p: Vector3) -> Vector2i:
+		return Vector2i(floori(p.x/24),floori(p.z/24))
+
+	var members: Array[Actor] = []
+	var keys: Array[Vector2i] = []
+
+	func refresh(pools: Array, cells: Dictionary, cache: Dictionary, always: Array = []) -> bool:
+		var count := 0
+		var changed := cells.is_empty() and not members.is_empty()
+		for pool: Array in pools:
+			var include_all := is_same(pool,always)
+			for a: Actor in pool:
+				if not include_all and not a.visible: continue
+				var key := cell(a.position)
+				if count == members.size():
+					members.append(a)
+					keys.append(key)
+					changed = true
+				elif members[count] != a or keys[count] != key:
+					members[count] = a
+					keys[count] = key
+					changed = true
+				count += 1
+		if count != members.size():
+			members.resize(count)
+			keys.resize(count)
+			changed = true
+		if not changed: return false
+		cells.clear()
+		cache.clear()
+		for i in count: cells.get_or_add(keys[i],[]).append(members[i])
+		return true
+
+var _walk_index := StreetIndex.new()
+var _vehicle_index := StreetIndex.new()
 
 func _index() -> void:
-	_near_cars.clear()
-	_near_walkers.clear()
-	_cells.clear()
-	_hull_cells.clear()
-	_crowds.clear()
-	for p in people:
-		if p.visible: _crowds.get_or_add(_cell(p.position),[]).append(p)
-	for p in marshals: _crowds.get_or_add(_cell(p.position),[]).append(p)
-	for pool in [cars,riders,guests,buses.actors]:
-		for a: Actor in pool:
-			if a.visible: _cells.get_or_add(_cell(a.position),[]).append(a)
+	_walk_index.refresh([people,marshals],_crowds,_near_walkers,marshals)
+	if _vehicle_index.refresh([cars,riders,guests,buses.actors],_cells,_near_cars):
+		_hulls_indexed = false
 
 func _around(p: Vector3, cells := _cells) -> Array:
-	var k := _cell(p)
+	var k := StreetIndex.cell(p)
 	var cache := _near_walkers if is_same(cells,_crowds) else _near_cars
 	if cache.has(k): return cache[k]
 	var r := []

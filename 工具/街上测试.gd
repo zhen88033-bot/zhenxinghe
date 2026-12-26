@@ -81,6 +81,17 @@ func intersections(flow) -> void:
 	if q.is_empty(): return
 	var e: int = car.edge
 	var outside: Vector3 = car.position+Vector3.UP*100
+	flow._index()
+	var at: Vector3 = car.position
+	var nearby: Array = flow._around(at)
+	flow._index()
+	check(is_same(nearby,flow._around(at)),"人车没换格时复用附近车辆")
+	car.position.x += 80
+	flow._index()
+	check(not flow._around(at).has(car) and flow._around(car.position).count(car)==1,"街车跨格更新附近车辆")
+	car.position = at
+	flow._index()
+	check(flow._around(at).count(car)==1,"街车返回原格不重复")
 	flow.cross.set_green(q.j,1-q.arm.group)
 	check(flow.signal_phase(e)==2,"另一条路放行时这边是红灯")
 	check(flow.stop_distance(car.position,-car.basis.z,5)<10,"乘车视角同向红灯")
