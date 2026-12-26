@@ -8,6 +8,7 @@ extends Node3D
 ## 没人看见（离城、睡觉、快进）时不真的开车，到点算送到，账在 店铺经营.gd 和 物流账.gd。
 const Book := preload("res://脚本/物流账.gd")
 const E := preload("res://脚本/店铺经营.gd")
+const Plants := preload("res://脚本/厂子表.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Truck := preload("res://脚本/货运车.gd")
 const Finder := preload("res://脚本/探路.gd")
@@ -240,10 +241,13 @@ func _tick_run(dt: float) -> void:
 ## 一家店的货送到了
 func deliver(id: String) -> void:
 	if player.life.data.shops.is_empty() or not shop(id).has("way"): return
+	var had := {}
+	for item in E.SHOPS[id].goods: had[item] = E.count(E.made(shop(id),item))
 	var n := E.receive(player.life.data.shops,id)
+	var from: Array = E.SHOPS[id].goods.keys().filter(func(i): return E.count(E.made(shop(id),i))>had[i]).map(func(i): return "%s %d 件"%[Plants.brand(i)[0],E.count(E.made(shop(id),i))-had[i]])
 	street.update_stock(id)
 	if street.shopping.staff.has(id): for item in E.SHOPS[id].goods: street.shopping.stock(item,id)
-	if crew.far(at_(street,door(id)),here())<45: say("%s到货了，%d 件上架" % [title(id),n],3)
+	if crew.far(at_(street,door(id)),here())<45: say("%s到货了，%d 件上架%s" % [title(id),n,"，里头有"+"、".join(from) if from else ""],5 if from else 3)
 
 ## 货车到了驿站：路上的快递都算到站
 func arrive() -> void:
