@@ -11,6 +11,9 @@ const Plant := preload("res://脚本/厂子.gd")
 const Crafts := preload("res://脚本/手作坊.gd")
 const Depot := preload("res://脚本/物流园.gd")
 const Post := preload("res://脚本/快递站.gd")
+const Quarry := preload("res://脚本/石料场.gd")
+const Coal := preload("res://脚本/煤场.gd")
+const Pit := preload("res://脚本/矿坑地形.gd")
 const DEST := {
 	"枕川物流园": Vector2(-376.5,416.2), "枕星驿站": Vector2(-176.1,69.2),
 	"星河乐园": Vector2(-56,-3), "星华派出所": Vector2(163,381), "星华消防救援站": Vector2(270,76), "振远广场": Vector2(15,306), "维月里购物中心": Vector2(152,476),
@@ -60,7 +63,11 @@ func build(parent: City) -> void:
 	city.station.build()
 	city.clear_site(city.sanitation.transform,Sanitation.HALF+Vector2(1,3))
 	city.clear_site(Theatre.SITE,Theatre.HALF+Vector2(1.5,2))
+	city.clear_site(Transform3D(Basis.IDENTITY,Pit.SITE+Vector3(0,0,10)),Vector2(100,76))
 	for u in city.units: u.build()
+	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
+	city.clear_site(Coal.SITE*Transform3D(Basis.IDENTITY,Vector3(0,0,-64)),Vector2(57,5))   # 铁路边的矮墙，抓斗吊的轨道要过
+	city.coal.build()
 	_old_town()
 	_east()
 	_station(false)
@@ -120,10 +127,13 @@ static func place_square(city: City) -> void:
 		city.places.append({k="商场",n=title,x=at.origin.x,z=at.origin.z,yaw=0.0,poly=PackedVector2Array(),gx=at.origin.x,gz=at.origin.z,gyaw=at.basis.get_euler().y,w=q[1],h=h,plot=true})
 	city.station = Police.new()
 	city.add_child(city.station)
+	city.places = Coal.carve(city.places)
+	city.coal = Coal.new()
+	city.add_child(city.coal)
 	city.sanitation = Sanitation.new()
 	var shop := Shop.new()
 	shop.transform = target*Shop.SITE
-	city.units = [city.sanitation,shop,Theatre.new()] as Array[Node3D]
+	city.units = [city.sanitation,shop,Theatre.new(),Quarry.new()] as Array[Node3D]
 	city.units.append_array(Plant.settle(city.places))
 	city.crafts = Crafts.new()
 	city.add_child(city.crafts)
@@ -537,11 +547,19 @@ func _mountain() -> void:
 		if k.x>0 and k.x<20 and k.y>0 and k.y<=10:
 			normals[i] = Vector3(heights[k+Vector2i.LEFT]-heights[k+Vector2i.RIGHT],500,heights[k+Vector2i.UP]-heights[k+Vector2i.DOWN]).normalized()
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	var dug := Pit.carve(arrays,heights)   # 东南山脚的石料场
+	arrays = dug[0]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	mesh.surface_set_material(0,tile.mesh.surface_get_material(0))
 	tile.mesh = mesh
-	city.get_node("碰撞/起伏-1_-2").shape = mesh.create_trimesh_shape()
+	var solid := mesh.create_trimesh_shape()
+	solid.set_faces(solid.get_faces()+dug[2])
+	city.get_node("碰撞/起伏-1_-2").shape = solid
+	var pit := MeshInstance3D.new()
+	pit.name = "石料场坑壁"
+	pit.mesh = dug[1]
+	city.add_child(pit)
 	_begin("苍岚山", -2500,-9000)
 	# 折返步道按地形三角形插值。短段互相搭接，路面略高于山坡。
 	var path := [Vector2(0,1500),Vector2(-110,1340),Vector2(55,1210),Vector2(128,1050),Vector2(-35,930),Vector2(-76,780),Vector2(95,560),Vector2(43,408),Vector2(-64,240),Vector2(0,0)]

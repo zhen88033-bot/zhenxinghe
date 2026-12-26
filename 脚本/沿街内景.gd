@@ -31,6 +31,22 @@ var pending := []
 var stamp := -1
 var revision := 0
 var selected := {}
+var burning := {}   # 着火的店：谁报的（急事、值班）-> 店的 key。一直开着整间，门敞着，见 街头急事.gd、消防站.gd
+
+## 哪家店着火了，INF 是没有
+func ignite(who: String, key: Vector3) -> void:
+	if key==Vector3.INF: burning.erase(who)
+	else: burning[who] = key
+	last = Vector3.INF
+
+## 商场里的铺子 key 是数组，不会着火
+func alight(b: Dictionary) -> bool: return b.key is Vector3 and burning.values().any(func(k: Vector3) -> bool: return k.distance_to(b.key)<0.5)
+
+## 店里着火时，火、门口在哪，市区坐标，+Z 朝街。有中岛的店烧在进门的空地上，没有的往里一点
+static func blaze(face: Transform3D,door: float,kind: int) -> Dictionary:
+	var deep := -1.75 if preload("res://脚本/店铺添置.gd").ISLE.has(kind) else -2.8
+	return {fire=face*Transform3D(Basis.IDENTITY,Vector3(0,0.11,deep)),top=face*Vector3(door,2.2,0.35),door=face*Vector3(door,0,1.6),
+		stands=[face*Vector3(door-0.5,0,1.3),face*Vector3(door+0.5,0,1.7)]}
 
 func warm() -> void:
 	mall.stock = art
@@ -309,7 +325,7 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 			var d := delta.length()
 			var occupied: bool = inside(b,p) and (active.has(b.key) and b.near or not home and not in_front(b,p))
 			if fast and not active.has(b.key): continue
-			if not occupied and (fast or p.y>5 or not business(b.seed_id,b.index,hour)): continue
+			if not occupied and (fast or p.y>5 or not alight(b) and not business(b.seed_id,b.index,hour)): continue
 			if not occupied and delta.dot(b.face.basis.z)>0.5: continue
 			if d>45 and not active.has(b.key): continue
 			b.close = occupied or d<25 or (d<29 and active.has(b.key) and b.near)
@@ -318,7 +334,10 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 			if active.has(b.key): held = 6.0 if active[b.key].near else 4.0
 			b.rank = -100.0 if occupied else d-6*look.dot(delta.normalized())-held
 			b.span = d-held
-			b.turn = -100.0 if occupied else d-(1.5 if active.has(b.key) else 0.0)
+			if alight(b) and not occupied:   # 着火的那家先开，远看也是整间
+				b.close = true
+				b.rank = -90.0
+			b.turn = -100.0 if occupied or alight(b) else d-(1.5 if active.has(b.key) else 0.0)
 			list.append(b)
 	# 同一栋楼两面的店进深会叠在一起（楼角、前后两排），同时只开离人近的那家。看朝哪边不算数，免得转个头就换
 	list.sort_custom(func(a,b): return a.turn<b.turn)
@@ -359,6 +378,9 @@ func swing(b: Dictionary,p: Vector3,dt: float) -> void:
 	if absf(q.x)<1.3 and absf(q.z)<1.7 and absf(q.y)<1.5:
 		if b.swing==0.0: b.push = 1.0 if q.z>0 else -1.0   # 在外头就往里推，在里头就往外推
 		want = b.push
+	if alight(b):   # 里头着火，门一直敞着
+		b.push = 1.0
+		want = 1.0
 	if b.swing==want: return
 	b.swing = move_toward(lerpf(b.swing,want,1-exp(-dt*7)),want,dt*0.12)
 	for i in 2:

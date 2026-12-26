@@ -1,0 +1,131 @@
+extends "res://脚本/农活.gd"
+## 露地菜地：能包下来自己种。渠里的水是机井抽上来的，抽几回水泵要罢工，得自己去机井房拆开换皮带。
+const Patch := preload("res://脚本/田.gd")
+const WELL := preload("res://物件/机井房.tscn")
+const WEAR := 4            ## 浇几回，水泵坏一回
+const HOME := Vector3(-13.6,0,-13.2)
+
+var patch := Patch.new()
+var _nuts: Array[MeshInstance3D] = []
+var _belt: MeshInstance3D
+var _wheel: MeshInstance3D
+var _box: StaticBody3D
+var _run := 0.0
+
+func build() -> void:
+	reach = 20
+	patch.name = "露地"
+	add_child(patch)
+	patch.position = Vector3(-6,0,2)
+	patch.setup(self,"地",false)
+	patch.water = _draw_water
+	var well := WELL.instantiate()
+	add_child(well)
+	well.position = HOME+Vector3(0,0,0)
+	well.rotation.y = PI/2
+	# 门外的抽水机：底座、电机、皮带轮、护罩上四颗螺母
+	var s := Shaper.new(931)
+	s.at(-10.4,0,-10.6)
+	s.solid_box(-0.8,0,-0.45,0.8,0.22,0.45,Shaper.CONCRETE,Art.CONC)
+	s.tube(Vector3(-0.62,0.52,0),Vector3(-0.05,0.52,0),0.22,0.22,16,Shaper.PAINT,Color("3a6a8a"),true)
+	for i in 9: s.box(-0.58+i*0.06,0.3,-0.235,-0.56+i*0.06,0.74,0.235,Shaper.PAINT,Color("345f7c"))
+	s.ell(Vector3(0.5,0.52,0),Vector3(0.26,0.3,0.26),14,10,Shaper.PAINT,Color("4a7a58"))
+	s.tube(Vector3(0.5,0.75,0),Vector3(0.5,1.25,0),0.09,0.09,12,Shaper.METAL,Art.IRON,true)
+	s.path([Vector3(0.5,1.2,0),Vector3(0.9,1.3,0.1),Vector3(2.4,0.7,1.9),Vector3(3.3,0.42,10.9)],0.08,10,Shaper.METAL,Art.IRON)
+	s.col(-0.8,0.2,-0.3,0.8,0.8,0.3)
+	s.pop()
+	# 靠机井的主渠，从井口接到地北头
+	put(s,"抽水机",120)
+	_wheel = Art.show(Art.kept("皮带轮",func(w: Shaper) -> void:
+		w.tube(Vector3(0,0,-0.03),Vector3(0,0,0.03),0.17,0.17,18,Shaper.METAL,Art.IRON,true)
+		w.box(-0.012,0.03,0.031,0.012,0.15,0.036,Shaper.PLAIN,Color("c8a030"))),40)
+	add_child(_wheel)
+	_wheel.position = Vector3(-10.4-0.05,0.52,-10.6+0.36)
+	_belt = Art.show(Art.kept("皮带",func(w: Shaper) -> void:
+		var ring := []
+		for i in 21: ring.append(Vector3(cos(i*TAU/20)*0.36,sin(i*TAU/20)*0.17,0))
+		w.path(ring,0.016,6,Shaper.PLAIN,Color("1c1c1e"))),30)
+	add_child(_belt)
+	_belt.position = Vector3(-10.2,0.52,-10.6+0.42)
+	for i in 4:
+		var nut := Art.show(Art.kept("螺母",func(w: Shaper) -> void: w.tube(Vector3.ZERO,Vector3(0,0,0.03),0.028,0.028,6,Shaper.METAL,Color("c9a24a"),true)),20)
+		add_child(nut)
+		nut.position = Vector3(-10.2+(-0.42 if i%2 else 0.42),0.42+0.24*(i/2),-10.6+0.47)
+		_nuts.append(nut)
+	_box = spot(Vector3(-10.2,0.25,-10.6+0.45),Vector3(1.1,0.65,0.3),_pump_words,_pump_use)
+	var t := Shaper.new(932)
+	Art.rack(t,-12.2,-8.4,PI/2,["扳手"])
+	put(t,"扳手架",60)
+	spot(Vector3(-12.1,0,-8.4),Vector3(0.6,1.4,1.5),func() -> String: return "拿扳手" if farm.empty() else "把扳手挂回去" if farm.holds("扳手") else "",func() -> void:
+		if farm.empty(): farm.take_tool("扳手")
+		else: farm.clear())
+	# 地头一摞空筐
+	for i in 3:
+		var m := Art.show(Art.basket("",0))
+		m.position = Vector3(6.6,0.02+i*0.1,3.0)
+		add_child(m)
+	spot(Vector3(6.6,0,3.0),Vector3(0.7,0.6,0.7),func() -> String: return "拿个空筐" if farm.empty() else "把空筐摞回去" if farm.hand.has("q") and farm.hand.q.n==0 else "",func() -> void:
+		if farm.empty(): farm.new_basket()
+		else: farm.lose(farm.hand.q))
+	refresh()
+
+func refresh() -> void:
+	patch.refresh()
+	_show_pump()
+
+func leave() -> void: patch.shut()
+func pass_time(h: float) -> void:
+	var plot: Array = book().plots["地"]
+	var rain: bool = farm.day.weather_mode in [3,4]
+	plot[1] = Book.grow(plot[1],h,[1.0,1.15,0.85,0.0][maxi(0,farm.season())],rain)
+	if farm.awake: patch.refresh()
+
+func tick(dt: float) -> void:
+	patch.tick(dt)
+	if patch.front>=0 or _run>0:
+		_run = maxf(0,_run-dt)
+		_wheel.rotation.z -= dt*14
+
+# ───────── 水泵 ─────────
+## pump：[浇了几回, 修到第几步]。步子：0 好的，1–4 坏了、拧下来几颗，5 旧皮带摘了等着装新的
+func broken() -> bool: return book().pump[1]>0
+
+func _draw_water() -> String:
+	var p: Array = book().pump
+	if farm.frozen(): return "渠里结着冰，露地这会儿也不用浇"
+	if p[1]>0: return "渠是干的，水泵不转　去西北角机井房看看"
+	p[0] += 1
+	if p[0]>WEAR:
+		p[1] = 1
+		_show_pump()
+		return "刚出了一股水，水泵“嘣”地一声停了　多半是皮带断了，去西北角机井房看看"
+	return ""
+
+func _pump_words() -> String:
+	var step: int = book().pump[1]
+	if step==0: return "水泵转得好好的" if patch.front>=0 else ""
+	if step==5: return farm.bar("套上新皮带") if farm.holding(_box) else "按住　套上新皮带"
+	if not farm.holds("扳手"): return "皮带断了　要拿扳手拆护罩"
+	return farm.bar("拧螺母") if farm.holding(_box) else "按住　拧第 %d 颗螺母"%step
+
+func _pump_use() -> void:
+	var p: Array = book().pump
+	if p[1]==5:
+		farm.hold(_box,2.2,func() -> void:
+			book().pump = [0,0]
+			_run = 6
+			_show_pump()
+			Foley.play(self,Foley.PUMP,-6.0,1.0,_box.position)
+			farm.owe("老田","修好水泵",1.4,1.3),func(_k: int) -> void: Foley.play(self,Foley.CLOTH,-10.0,0.8,_box.position))
+	elif p[1]>0 and farm.holds("扳手"):
+		farm.hold(_box,1.3,func() -> void:
+			p[1] += 1
+			_show_pump()
+			if p[1]==5: farm.say("护罩开了，断皮带掉出来了　新的就搁在底座上，套上去"),func(_k: int) -> void: Foley.play(self,Foley.WRENCH,-8.0,1.0,_box.position),0.65)
+
+func _show_pump() -> void:
+	var step: int = book().pump[1]
+	for i in 4: _nuts[i].visible = step==0 or i>=step-1
+	_belt.visible = step!=5 
+	_belt.rotation.z = 0.0 if step==0 else 0.35
+	_belt.scale.y = 1.0 if step==0 else 0.4

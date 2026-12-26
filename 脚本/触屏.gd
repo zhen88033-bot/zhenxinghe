@@ -71,6 +71,7 @@ func _use() -> String:
 	if _aboard(): return "下车"
 	if hud.travel and hud.travel.city.park and hud.travel.city.park.toss.holding(): return "扔圈"
 	if hud.travel and hud.travel.city.firehouse and hud.travel.city.firehouse.gun.kind and player.full: return "喷"
+	if hud.travel and player.full and hud.travel.city.units.any(func(u): return "gun" in u and u.gun.kind!=""): return "喷"
 	if hud.travel and hud.travel.city.sanitation.tool.kind and player.target==hud.travel.city.sanitation.tool: return {"扫帚":"扫","铁锹":"铲","盐桶":"撒"}[hud.travel.city.sanitation.tool.kind]
 	return "互动"
 
@@ -174,7 +175,7 @@ func _process(_dt: float) -> void:
 	var edge := _margins()
 	var next := [player.riding,player.flying,hud.metro.visible,hud.travel.in_city,hud.dream.state,more,size,hud.daily.showtime.action,player.life.data.enabled,
 		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.commute._standing,
-		life != null,age < 1,age < 3,age < 12]
+		life != null,age < 1,age < 3,age < 12,hud.phone.visible]
 	if state == next: return
 	if _acting(): _reset()
 	elif not state.is_empty() and state[9] != next[9]:  # 坐下、起身时松开所有手指，免得摇杆一直推着
@@ -182,7 +183,7 @@ func _process(_dt: float) -> void:
 		next[5] = more
 	state = next
 	# 提示条平时让开顶上那排按钮；坐着时顶上只剩“设置”，挪回去，别盖住本子和黑板
-	var top := -20.0 if _seat() != "" else 88.0
+	var top := -20.0 if _seat() != "" or hud.phone.visible else 88.0
 	hud.get_node("地名").offset_top = top
 	hud.get_node("地名").offset_bottom = top+40
 	buttons.clear()
@@ -199,6 +200,10 @@ func _process(_dt: float) -> void:
 	if _seat() != "":
 		_row(tops,edge.x)
 		_seated(extras,edge.x,right,bottom)
+		queue_redraw()
+		return
+	if hud.phone.visible:   # 手机举在当中：左手摇杆照样走，右边划着转头
+		_add(KEY_Y,"收起",right,bottom,124)
 		queue_redraw()
 		return
 	_add(KEY_E,_use(),right-150,bottom,124)
@@ -239,6 +244,10 @@ func _process(_dt: float) -> void:
 				if player.riding.name=="叉车":   # 见 叉车.gd
 					_add(KEY_Q,"举叉",right,bottom-144)
 					_add(KEY_C,"落叉",right,bottom-262)
+				elif player.riding.name=="装载机":   # 铲斗三个键，见 装载机.gd
+					_add(KEY_Q,"举斗",right,bottom-144)
+					_add(KEY_C,"落斗",right,bottom-262)
+					_add(KEY_R,"翻斗",right-150,bottom-262)
 				elif not air: _add(KEY_L,"车灯",right,bottom-144)
 			elif player.can_fly or player.flying:
 				_add(KEY_F,"落地" if air else "飞行",right-150,bottom-144)
@@ -352,6 +361,8 @@ func _sync() -> void:
 	for code in [KEY_SPACE,KEY_C,KEY_E]:
 		if code in held: keys[code] = 1.0
 	if player.riding and player.riding.name=="叉车" and KEY_Q in held: keys[KEY_Q] = 1.0
+	if player.riding and player.riding.name=="装载机":
+		for code in [KEY_Q,KEY_R]: if code in held: keys[code] = 1.0
 	hud.day_night.touch_turn = float(KEY_X in held)-float(KEY_Z in held)
 	queue_redraw()
 

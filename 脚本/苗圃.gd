@@ -1,0 +1,201 @@
+extends "res://脚本/农活.gd"
+## 林带和苗圃：挖坑、放苗、扶直、填土、浇水，树就留在那儿，一天天往高里长。冬天不栽树，给老杨树刷白。
+const STEP := 3.6
+const WORDS := ["按住　挖树坑","把树苗放进坑里","扶直","按住　填土踩实","浇定根水",""]
+const BARE := 8              ## 等着刷白的老树
+const ADULT := 12.0          ## 栽下多少天长成
+
+var boss: Person
+var pits := []               # [节点, 按得着的地方, 现在摆的样子]
+var _white := []             # [白灰那截, 按得着的地方]
+
+func build() -> void:
+	reach = 34
+	var s := Shaper.new(971)
+	s.box(-21,0,-14.5,21,0.02,-6,Shaper.SOIL,Color("8a7454"),{ny=null})
+	# 苗床：一畦一畦的小杨树
+	for r in 4:
+		var z := 2.0+r*2.6
+		s.box(-14,0,z-0.6,14,0.14,z+0.6,Shaper.SOIL,Color("6d5239"),{ny=null})
+	var trees := Shaper.new(972)
+	for r in 4: for i in 22: Art._sapling(trees,Vector3(-13.4+i*1.27,0.12,2.0+r*2.6+trees.rnd(-0.1,0.1)),trees.rnd(0.9,1.5))
+	put(trees,"树苗床",70)
+	# 起好的苗，根上裹着土球
+	for i in 6:
+		s.at(17.5+0.5*(i%3),0,-3.2+0.6*(i/3),i*1.1)
+		Art._load(s,"树苗")
+		s.pop()
+	Art.rack(s,-19.5,-3.6,PI/2,["铁锹","铁锹","刷子"])
+	# 水窖和桶、灰桶
+	s.solid_box(20.0,0,2.0,22.4,0.7,4.4,Shaper.CONCRETE,Art.CONC)
+	s.box(20.2,0.7,2.2,22.2,0.705,4.2,Shaper.GLOSS,Color("45606a"))
+	for i in 2:
+		s.at(19.4,0,2.6+i*0.6)
+		Art._load(s,"桶")
+		s.pop()
+	s.at(-19.4,0,-1.4)
+	Art._load(s,"灰桶")
+	s.pop()
+	# 看苗的小棚
+	for x: float in [-19.0,-15.6]: for z: float in [1.0,3.6]: s.solid_box(x-0.06,0,z-0.06,x+0.06,2.3,z+0.06,Shaper.WOOD,Art.WOOD)
+	s.solid_box(-19.3,2.3,0.7,-15.3,2.38,3.9,Shaper.STRAW,Art.STRAW)
+	s.solid_box(-18.6,0,2.6,-16.4,0.45,3.0,Shaper.WOOD,Art.WOOD)
+	put(s,"苗圃")
+	spot(Vector3(18,0,-2.9),Vector3(1.6,1.6,1.2),func() -> String: return "抱一棵带土球的杨树苗" if farm.empty() else "把树苗放回去" if farm.holds("树苗") else "",func() -> void:
+		if farm.empty(): farm.take_load("树苗")
+		else: farm.clear())
+	spot(Vector3(-19.4,0,-4.1),Vector3(0.7,1.4,0.9),func() -> String: return "拿铁锹" if farm.empty() else "把%s靠回架上"%farm.hand.title if farm.hand.kind in ["铁锹","锄头","刷子"] else "",func() -> void:
+		if farm.empty(): farm.take_tool("铁锹")
+		else: farm.clear())
+	spot(Vector3(-19.4,0,-3.1),Vector3(0.7,1.4,0.7),func() -> String: return "拿刷子，蘸石灰水" if farm.empty() else "",func() -> void: farm.take_tool("刷子"))
+	spot(Vector3(20.6,0,3.0),Vector3(2.8,1.0,2.0),func() -> String: return "打一桶水" if farm.empty() else "把桶放下" if farm.holds("桶") else "",func() -> void:
+		if farm.empty():
+			if farm.take_load("桶","一桶水"): Foley.play(self,Foley.WATER,-8.0,1.0,Vector3(20.6,0.5,3))
+		else: farm.clear())
+	for i in Book.PITS:
+		var at := _pit(i)
+		var n := Node3D.new()
+		add_child(n)
+		n.position = at
+		var h := spot(at,Vector3(1.0,1.0,1.0),_pit_words.bind(i),_pit_use.bind(i))
+		pits.append([n,h,-1])
+	# 靠东一排老杨树
+	for i in BARE:
+		var at := Vector3(24.5+(i%2)*2.6,0,-12+i*3.4)
+		var tree: Node3D = load("res://物件/杨树%d.tscn"%(1+i%3)).instantiate()
+		add_child(tree)
+		tree.position = at
+		tree.rotation.y = i*1.7
+		var coat := Art.show(Art.kept("刷白",func(w: Shaper) -> void: w.tube(Vector3(0,0,0),Vector3(0,1.15,0),0.215,0.185,14,Shaper.PLASTER,Color("eceae0"))),70)
+		add_child(coat)
+		coat.position = at
+		_white.append([coat,null])
+		_white[i][1] = spot(at,Vector3(0.75,1.6,0.75),_white_words.bind(i),_white_use.bind(i))
+	refresh()
+
+func _pit(i: int) -> Vector3: return Vector3(-19+(i%11)*STEP,0.02,-12.6+4.2*(i/11))
+
+func staff() -> void:
+	boss = person("林师傅",false,"开修车铺的",55,Vector3(-16.6,0.02,-1.2),0,func() -> String: return boss_words("林师傅"),func() -> void:
+		if settle(boss): return
+		if farm.frozen(): farm.say("林师傅：天冷不栽树。东头那排老杨树该刷白了，刷子蘸上石灰水，刷到一人高，防冻防虫",6)
+		elif book().trees.all(func(t): return t[0]>=5): farm.say("林师傅：林带栽满了，过几天你再来看，准比你高",5)
+		else: farm.say("林师傅：桩子标好的地方，先拿锹挖坑，再抱苗放进去，扶直了填土，最后浇一桶水",6))
+
+func pass_time(_h: float) -> void:
+	for i in pits.size(): if book().trees[i][0]>=5: _show(i)
+
+# ───────── 栽树 ─────────
+func _pit_words(i: int) -> String:
+	var t: Array = book().trees[i]
+	if t[0]>=5:
+		var d := floori((farm.now()-t[1])/24.0)
+		return "你栽的杨树　%s"%("今天刚栽下" if d<1 else "栽下 %d 天了"%d) if farm.empty() else ""
+	if farm.frozen(): return "地冻住了，开春再栽"
+	match t[0]:
+		0,3:
+			if not farm.holds("铁锹"): return "树坑桩　拿铁锹来挖" if t[0]==0 else "扶正了　拿铁锹填土"
+			return farm.bar(["挖坑","","","填土"][t[0]]) if farm.holding(pits[i][1]) else WORDS[t[0]]
+		1: return WORDS[1] if farm.holds("树苗") else "坑挖好了　去东头抱棵树苗"
+		2: return "扶直　看准不歪的时候按"
+		4: return WORDS[4] if farm.holds("桶") else "土填好了　去打桶水来浇"
+	return ""
+
+func _lean(i: int) -> float: return 0.34*sin(farm.clock*1.9+i)
+
+func _pit_use(i: int) -> void:
+	var t: Array = book().trees[i]
+	if t[0]>=5 or farm.frozen(): return
+	var h: StaticBody3D = pits[i][1]
+	var dig := func(_k: int) -> void: Foley.play(player,Foley.DIG,-9.0,0.87)
+	match t[0]:
+		0:
+			if farm.holds("铁锹"): farm.hold(h,2.6,_step.bind(i),dig,0.65)
+		1:
+			if not farm.holds("树苗"): return
+			farm.clear()
+			_step(i)
+		2:
+			if not farm.empty(): return farm.say("腾出两只手来扶")
+			t[2] = clampf(_lean(i),-1,1)
+			if absf(t[2])>0.1: return farm.say("林师傅：歪着呢，站正了再撒手" if boss.present() else "还歪着，再扶一把")
+			_step(i)
+		3:
+			if farm.holds("铁锹"): farm.hold(h,2.0,_step.bind(i),dig,0.65)
+		4:
+			if not farm.holds("桶"): return
+			farm.clear()
+			Foley.play(player,Foley.SPLASH,-7.0)
+			t[1] = maxf(0,farm.now())
+			_step(i)
+			farm.owe("林师傅","栽活一棵杨树",1.5)
+
+func _step(i: int) -> void:
+	book().trees[i][0] += 1
+	_show(i)
+
+func tick(_dt: float) -> void:
+	for i in pits.size():
+		var p: Array = pits[i]
+		if p[2]==2: p[0].get_node("苗").rotation.z = _lean(i)
+
+func refresh() -> void:
+	for i in pits.size(): _show(i)
+	var got: Array = today().get("刷",[])
+	for i in _white.size():
+		_white[i][0].visible = i in got
+		_white[i][1].collision_layer = 2 if farm.frozen() else 0
+
+func _show(i: int) -> void:
+	var t: Array = book().trees[i]
+	var p: Array = pits[i]
+	var n: Node3D = p[0]
+	var big := clampf((farm.now()-t[1])/24.0/ADULT,0,1) if t[0]>=5 else 0.0
+	if p[2]==t[0] and t[0]<5: return
+	if p[2]==t[0] and n.has_node("树"):
+		n.get_node("树").scale = Vector3.ONE*lerpf(0.2,0.8,big)
+		return
+	p[2] = t[0]
+	for c in n.get_children():
+		n.remove_child(c)
+		c.queue_free()
+	var st: int = t[0]
+	n.add_child(Art.show(Art.kept(["树坑",mini(st,4)],func(s: Shaper) -> void:
+		if st==0:
+			s.box(-0.03,0,-0.03,0.03,0.5,0.03,Shaper.WOOD,Color("b08a5c"))
+			s.box(-0.031,0.38,-0.031,0.031,0.5,0.031,Shaper.PLAIN,Color("c8322a"))
+			return
+		if st<4:   # 坑口一圈翻出来的土，里头是黑的
+			s.tube(Vector3(0,0.0,0),Vector3(0,0.012,0),0.36,0.36,16,Shaper.SOIL,Color("33261a"),true)
+			for k in 16: s.ell(Vector3(cos(k*0.393)*0.46,0.03,sin(k*0.393)*0.46),Vector3(0.12,0.1,0.12),7,5,Shaper.SOIL,s.vary(Color("6e543a"),0.12),0.02)
+			s.ell(Vector3(0.75,0.06,0.2),Vector3(0.28,0.2,0.24),10,6,Shaper.SOIL,Color("6e543a"),0.03)
+		else:
+			s.ell(Vector3.ZERO,Vector3(0.48,0.1,0.48),14,6,Shaper.SOIL,Color("5d452f" if st>=5 else "6e543a"),0.02)),70))
+	if st in [2,3,4]:
+		var m := Art.show(Art.load_mesh("树苗"),90)
+		m.name = "苗"
+		m.position.y = -0.16
+		n.add_child(m)
+	elif st>=5:
+		var tree := Art.show(load("res://资源/网格/物件_杨树%d.res"%(1+i%4)),160)
+		tree.name = "树"
+		tree.scale = Vector3.ONE*lerpf(0.2,0.8,big)
+		tree.rotation.y = i*2.4
+		n.add_child(tree)
+
+# ───────── 刷白 ─────────
+func _white_words(i: int) -> String:
+	if _white[i][0].visible and not farm.holding(_white[i][1]): return "刷过了"
+	if not farm.holds("刷子"): return "老杨树　该刷白了，拿刷子来"
+	return farm.bar("刷白") if farm.holding(_white[i][1]) else "按住　刷白树干"
+
+func _white_use(i: int) -> void:
+	if _white[i][0].visible or not farm.holds("刷子"): return
+	var coat: Node3D = _white[i][0]
+	farm.hold(_white[i][1],3.2,func() -> void:
+		coat.scale.y = 1
+		coat.show()
+		var t := today()
+		if not t.has("刷"): t["刷"] = []
+		t["刷"].append(i)
+		farm.owe("林师傅","刷白一棵树",0.55),func(_k: int) -> void: Foley.play(player,Foley.SWEEP,-12.0,1.5),0.55)

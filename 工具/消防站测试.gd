@@ -1,6 +1,7 @@
 extends SceneTree
 ## 星华消防救援站：走进站里、上楼滑杆、换衣服、练油盆、开车出警、接水带灭火、半道走开、存档、未成年，都用真的按键走一遍。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/消防站测试.gd [-- 只跑哪几段]
+## 楼里 这一段要开窗口跑（无界面模式读不到批量楼房），把 --headless 换成 --windowed --resolution 320x180 --disable-vsync
 const Saves := preload("res://脚本/存档.gd")
 const Station := preload("res://脚本/消防站.gd")
 const TOP := Station.TOP
@@ -121,7 +122,7 @@ func run() -> void:
 	p.life.data.cash = 100
 	await put(Vector3(11.2,TOP+0.1,8))
 	var parts := OS.get_cmdline_user_args()
-	for part in ["走动","油盆","训练","出警","队友","救人","救猫","走开","存档","年纪"]:
+	for part in ["走动","油盆","训练","出警","队友","楼里","救人","救猫","走开","存档","年纪"]:
 		if parts.is_empty() or part in parts:
 			print("── ",part)
 			await call(part)
@@ -236,7 +237,7 @@ func arrive(spot: Vector3, back: Vector3) -> void:
 func 队友() -> void:
 	if not st.duty: st._change()
 	st.next = 0
-	st.alarm(3)
+	st.alarm(0)
 	var f = st.fire
 	await arrive(f.position,Vector3(10,0.05,5))
 	check(st.mate.where=="走位","到了火场自己下车 %s"%st.mate.where)
@@ -360,7 +361,7 @@ func 出警() -> void:
 	check(await use("换上战斗服") and st.duty and p._avatar.duty=="消防员","换上战斗服")
 	st.next = 0.1
 	await frames(20)
-	check(st.fire!=null and ui.atlas.target.is_finite(),"警情来了，地图指路：%s"%st.label)
+	check((st.fire!=null or st.rescue.scene()!=null) and ui.atlas.target.is_finite(),"警情来了，地图指路：%s"%st.label)
 	st.alarm(0)
 	await frames(90)
 	check(st._shutters[1][2]>0.9,"警铃一响卷帘门卷起来")
@@ -410,9 +411,52 @@ func 出警() -> void:
 	await until(func(): return st.truck.water>=100,12)
 	check(st.truck.water>=100,"回站加满水")
 
+## 三处在楼里的警情：楼是真的、门开着，站在门口浇得灭，队友也站得进去
+func 楼里() -> void:
+	if DisplayServer.get_name()=="headless":
+		print("    楼里：无界面模式读不到楼，跳过")
+		return
+	var city = travel.city
+	if not st.duty: st._change()
+	for i in Station.SITES.size():
+		if Station.SITES[i].size()<5: continue
+		st.alarm(i)
+		var f = st.fire
+		var q: Dictionary = st.place
+		check(not q.is_empty() and st.label==Station.SITES[i][0],"%s：楼找得着"%st.label)
+		if q.is_empty(): continue
+		check(ui.atlas.target.is_finite(),"地图指到门口")
+		var out: Vector3 = (q.door-q.top)*Vector3(1,0,1)
+		p.velocity = Vector3.ZERO
+		p.global_position = st.to_global(q.door+out.normalized()*3+Vector3.UP*0.3)
+		await frames(150)
+		var kind: String = Station.SITES[i][4]
+		match kind:
+			"店铺":
+				var hit: Array = city._details.interiors.active.values().filter(func(b): return city._details.interiors.alight(b))
+				check(hit.size()==1 and hit[0].title==st.label and hit[0].near and absf(hit[0].door)<0.01 and hit[0].swing>0.9,"店名对得上，门在正中、敞着")
+				check(hit.size()==1 and hit[0].face.origin.distance_to(Station.SITES[i][1])<0.05,"门面坐标对得上")
+			"居民楼": check(not city.tenants.house.is_empty() and city.tenants.house.block.get_node("单元门").is_open,"单元打开了，门敞着")
+			"写字楼": check(city.tenants.tower!=null and city.tenants.tower._open>0.9 and city.tenants.tower.title==st.label,"大堂打开了，楼名对得上")
+		await arrive(q.door,out.normalized()*(20 if kind=="居民楼" else 8)+Vector3(0,0.1,0))
+		check(await until(func(): return st.mate.spraying(),50),"队友端起第二支水枪")
+		check(st.mate.position.distance_to(q.stands[1])<0.8,"队友站到位，差 %.1f 米"%st.mate.position.distance_to(q.stands[1]))
+		p.global_position = st.to_global(q.stands[0]+Vector3.UP*0.2)
+		await frames(20)
+		st._hose(st.truck)
+		check(await fight(f,50),"站在门口浇灭了")
+		await frames(30)
+		check(st.mate.where=="等着","队友收枪")
+		st.gun.drop()
+		st.truck.park(st.truck.initial_transform)
+		st.mate.home()
+	st._clear_fire()
+	check(city._details.interiors.burning.is_empty() and city.tenants.burning.is_empty(),"收了警，楼不再当着火的算")
+
 func 走开() -> void:
 	if not st.duty: st._change()
 	for i in Station.SITES.size():
+		if Station.SITES[i].size()>4: continue
 		st.alarm(i)
 		p.global_position = st.fire.to_global(Vector3(5,0.2,5))
 		await frames(40)
@@ -431,7 +475,7 @@ func 走开() -> void:
 
 func 存档() -> void:
 	st._change()
-	st.alarm(1)
+	st.alarm(0)
 	st.gun.take("灭火器")
 	st.truck.park(Transform3D(Basis(Vector3.UP,-PI/2),Vector3(-7,TOP,6)))
 	await put(Vector3(5,TOP+0.1,6))

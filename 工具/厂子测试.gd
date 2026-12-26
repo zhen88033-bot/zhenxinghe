@@ -534,11 +534,8 @@ func _存档() -> void:
 
 func _手机() -> void:
 	ui.phone.open()
-	ui.phone.page = "工厂"
-	ui.phone.refresh()
-	check(ui.phone.actions.size()>=9,"工厂页列出九家（%d 行）"%ui.phone.actions.size())
-	check(ui.phone.actions.all(func(a): return a.begins_with("去") and ui.atlas.places.has(a.substr(1)) or not a.begins_with("去")),"都导航得到")
 	ui.phone.page = "求职"
 	ui.phone.refresh()
-	check("页工厂" in ui.phone.actions,"求职页能点进工厂页")
+	await frames(3)
+	for title in unit.Table.PLANTS: check(ui.phone.rows.any(func(r): return r.get("code","")=="去"+title) and ui.atlas.places.has(title),"求职页列着%s，导航得到"%title)
 	ui.phone.close()

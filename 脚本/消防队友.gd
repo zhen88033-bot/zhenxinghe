@@ -9,6 +9,7 @@ var where := "站里"      # 站里、车上、走位、干活、等着
 var gun := Gun.new()
 var post := Vector3.ZERO   # 站在哪儿喷
 var _aim := Vector3.ZERO
+var _via := []             # 火在楼里：走到站的地方之前、出来之前，先过门口
 var _time := 0.0
 var _think := 0.0
 
@@ -76,6 +77,8 @@ func _pick(fire: Node3D) -> Vector3:
 		least = far
 	return best
 
+func _indoor(job: Node3D) -> bool: return job==station.fire and not station.place.is_empty()
+
 func tick(dt: float) -> void:
 	if where=="站里" and not station.duty: return
 	var truck: Node3D = station.truck
@@ -87,20 +90,24 @@ func tick(dt: float) -> void:
 		elif where in ["走位","干活","等着"]: home()   # 你自己开走了，他跟别的车回站
 	elif where=="车上":
 		if truck.position.distance_to(station.HOME)<14 and absf(truck.speed)<0.3: return home()
-		if job and absf(truck.speed)<0.3 and job.global_position.distance_to(truck.global_position)<34:
+		if job and absf(truck.speed)<0.3 and job.global_position.distance_to(truck.global_position)<(50 if _indoor(job) else 34):   # 楼在小区里，车停得远些
 			_alight(job.position)
-			post = _pick(job) if job==station.fire else _beside(job)
+			_via = [station.place.door] if _indoor(job) else []
+			post = station.place.stands[1] if _indoor(job) else _pick(job) if job==station.fire else _beside(job)
 			station._say("驾驶员：我接第二支水枪压着，你找火根打" if job==station.fire else "驾驶员：我来扶梯子")
 	elif out() and (station._astray()==false or position.distance_to(truck.position)>120): return home()
 	if where=="车上": actor.sit(-PI/2)
 	elif where=="走位":
 		_time += dt
 		if not job: where = "等着"
-		elif go(post,2.4,dt) or _time>25: where = "干活"
+		elif _via:
+			if go(_via[0],2.6,dt,0.7) or _time>30: _via.clear()
+		elif go(post,2.4,dt) or _time>(38 if _indoor(job) else 25): where = "干活"
 	elif where=="干活":
 		if not job:
 			_drop()
 			where = "等着"
+			_via = [station.place.door] if station.place else []
 		elif job==station.fire: _fight(job,dt)
 		else:
 			post = _beside(job)
@@ -109,7 +116,9 @@ func tick(dt: float) -> void:
 				if station.rescue.leaning() and not station.rescue.arms: for i in 2: actor.reach(i,Vector3((i*2-1)*0.2,1.35,-0.45))
 	elif where=="等着":
 		var by := station.to_local(truck.to_global(Vector3(0.4,0,2.3)))
-		if go(by,1.7,dt,0.6): stand(face(station.to_local(p.global_position)))
+		if _via:
+			if go(_via[0],1.7,dt,0.7): _via.clear()
+		elif go(by,1.7,dt,0.6): stand(face(station.to_local(p.global_position)))
 	if gun.kind or gun.flying(): gun.tick(dt,true)
 
 func _beside(tree: Node3D) -> Vector3:

@@ -269,6 +269,7 @@ func seated(dt: float) -> void:
 
 func _eat(much: float) -> void:
 	bites += 1
+	Foley.play(player,Foley.SIP,-17.0,1.35)
 	player.life.change(1, 9 * much)
 	player.life.change(2, 4 * much)
 	player.life.change(5, 1.5)

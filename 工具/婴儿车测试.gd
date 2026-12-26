@@ -82,6 +82,7 @@ func pushed_along() -> void:
 	check(p.target != null and p.target.prompt() == "拨一下风车", "看着风车能拨")
 	if p.target: p.target.use()
 	check(pram._spin > 20, "风车转起来")
+	check(pram.has_meta("foley_vane"), "拨风车从车上出声")
 	p.look_to(pram.global_rotation.y, 1.1)
 	await step_frames(4)
 	check(p.target != null and p.target.prompt() == "推开遮阳篷", "抬头能推开篷")

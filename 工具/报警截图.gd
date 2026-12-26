@@ -70,12 +70,12 @@ func run() -> void:
 func _手机() -> void:
 	ui.phone.open()
 	await shot("手机首页",12)
-	ui.phone.press(12)
+	ui.phone.tap("页电话")
 	await shot("紧急电话",6)
 	ui.phone.close()
 
 func _event(kind: String) -> float:
-	p.global_position = travel.city.get_node("进城的地方").global_position+Vector3(-130,1,-225)
+	p.global_position = travel.city.get_node("进城的地方").global_position+(Vector3(-207,1,-100) if kind=="着火" else Vector3(-130,1,-225))   # 着火要挨着店铺、楼房
 	for i in 40: await physics_frame
 	print(kind," ",e.happen(kind))
 	return e.event.yaw
@@ -125,7 +125,9 @@ func _晕倒() -> void:
 
 func _着火() -> void:
 	var yaw: float = await _event("着火")
-	await look(out(yaw,Vector3(1,0,7)),e.event.at+Vector3.UP)
+	var place: Dictionary = e.event.place
+	var side := Basis(Vector3.UP,yaw)
+	await look(place.door+side*Vector3(1,0,5),place.top+Vector3.DOWN*0.8)
 	await call_for("119",[0,0])
 	await shot("着火_通话",20)
 	e.talk._answer(0)
@@ -135,9 +137,7 @@ func _着火() -> void:
 	await shot("着火_来车")
 	await until(func(): return m.stage=="扑火",60)
 	for i in 30: await physics_frame
-	var a: Vector3 = (m.crew[0].at+m.crew[1].at)/2
-	var back: Vector3 = (a-e.event.at).normalized()
-	await look(e.event.at.lerp(a,0.45)+back.rotated(Vector3.UP,-PI/2 if back.rotated(Vector3.UP,-PI/2).dot(m.car.ride.basis.z)<0 else PI/2)*6.5,e.event.at.lerp(a,0.4)+Vector3.UP*0.9)
+	await look(place.door+side*Vector3(2.6,0.3,3.5),(m.crew[0].at+e.event.at)/2+Vector3.UP)
 	await shot("着火_扑火",10)
 
 func _打架() -> void:

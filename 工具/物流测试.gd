@@ -105,9 +105,11 @@ func sorting() -> void:
 	var to: int = f.carry.held.get("to",0)
 	await put(d,Depot.bin_at((to+1)%4)+Vector3(0,0.05,1.7))
 	check(await use("笼车"),"放错的笼车")
+	check(not p.has_meta("foley_carton"),"放错笼车没有落箱声")
 	check(f.carry.held.get("kind","")=="分拣" and p.life.data.cash==cash,"放错了不给钱，件还在手里")
 	await put(d,Depot.bin_at(to)+Vector3(0,0.05,1.7))
 	check(await use("笼车"),"放进对的笼车")
+	check(p.has_meta("foley_carton"),"放对笼车才有落箱声")
 	check(f.carry.held.is_empty() and p.life.data.cash==cash+Depot.PAY,"放对了给钱")
 	var n: int = d.bins.reduce(func(a,b): return a+b[0],0)
 	await frames(60*30)
@@ -260,20 +262,19 @@ func parcels() -> void:
 	var cash: int = p.life.data.cash
 	ui.phone.open()
 	await process_frame
-	for app in 12:
-		check(ui.phone.buttons[ui.phone._slot(app)].visible,"首页第 %d 个应用在" % (app+1))
-	ui.phone.press(ui.phone._slot(10))
+	for app in ui.phone.GRID: check(ui.phone.can_open(app),"桌面上的「%s」能点开" % app)
+	ui.phone.tap("页网购")
 	check(ui.phone.page=="网购","打开网购")
-	var i: int = ui.phone.actions.find("订牛肉干")
-	ui.phone.press(ui.phone._slot(i))
+	ui.phone.tap("订牛肉干")
 	check(p.life.data.cash==cash-22,"付了钱")
 	check(f.book.parcels.size()==1,"下了单")
-	ui.phone.press(10)
-	check(ui.phone.page=="","返回首页")
+	ui.phone.tap("返回")
+	check(ui.phone.page=="","返回桌面")
 	ui.phone.close()
 	await frames(3)
 	f.arrive()
 	var q: Dictionary = f.book.parcels[0]
+	check(ui.phone.news(1).size()==1 and q.code in ui.phone.news(1)[0].text,"手机收到取件码短信")
 	var post = f.post
 	await put(post,Vector3(0,Post.TOP+0.05,2.0))
 	check(await walk(post,Vector2(0,-3)),"从门口走进驿站")
@@ -295,6 +296,7 @@ func parcels() -> void:
 	press()
 	await frames(3)
 	check(f.carry.held.is_empty() and p.life.data.food==food+1 and f.book.parcels.is_empty(),"按 E 拆开")
+	check(p.has_meta("foley_tape"),"拆开时撕胶带")
 
 func takeaway() -> void:
 	await put(f.post,Vector3(-9,0.4,3.2))

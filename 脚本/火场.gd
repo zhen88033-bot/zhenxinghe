@@ -3,6 +3,8 @@ extends Node3D
 ## 原点在地面。消防站.gd 摆它、每步叫 tick，水枪.gd 的水珠叫 splash。
 const Models := preload("res://脚本/街景造型.gd")
 const Sound := preload("res://脚本/东院生气.gd")
+const Bikes := preload("res://脚本/两轮车.gd")
+const Office := preload("res://脚本/写字楼陈设.gd")
 const FLAME := preload("res://着色器/火焰.gdshader")
 const DARK := Color("33393d")
 const REACH := 1.7       # 火能窜多远
@@ -13,6 +15,10 @@ const KINDS := {
 	"纸箱": [[-1.1,0.9,0,1.3],[0,1.4,-0.1,1.5],[1.1,0.8,0.1,1.3],[-0.6,0.5,0.8,1.0],[0.6,0.5,0.8,1.0],[1.9,0.25,0.5,0.9],[-1.9,0.25,0.4,0.9]],
 	"轿车": [[0,0.95,-1.7,1.6],[0.5,0.95,-1.1,1.3],[-0.5,0.95,-1.1,1.3],[0,1.4,-0.2,1.4],[0,1.4,0.7,1.3],[0.8,0.3,-1.5,1.0],[-0.8,0.3,-1.5,1.0],[0,1.0,1.8,1.2]],
 	"小吃摊": [[-1.0,1.0,0.5,1.2],[0,1.0,0.5,1.4],[1.0,1.0,0.5,1.2],[-0.8,2.45,0,1.4],[0.8,2.45,0,1.4],[0,2.45,0,1.5],[1.4,0.3,1.0,0.9]],
+	# 下面三样在屋里烧，火苗矮些，不顶到天花板
+	"货堆": [[-0.32,0.45,0.05,0.9],[0.3,0.5,0.05,1.0],[0,0.85,-0.05,1.05],[0.12,0.25,0.4,0.8],[-0.2,0.25,-0.35,0.8]],
+	"电动车": [[0,0.5,0.15,1.0],[0,0.55,-0.35,0.9],[0,0.35,0.55,0.9],[0.05,0.15,-0.05,0.9],[0,0.8,0.1,0.9]],
+	"沙发": [[-0.55,0.45,0,1.1],[0,0.45,0,1.2],[0.55,0.45,0,1.1],[-0.3,0.7,-0.25,1.1],[0.35,0.7,-0.25,1.1],[0,0.15,0.45,0.8]],
 	"油盆": [[-0.7,0.35,0,1.3],[0.7,0.35,0,1.3],[0,0.35,-0.6,1.3],[0,0.35,0.6,1.3],[0,0.35,0,1.6]]}
 
 class Cell:
@@ -29,11 +35,13 @@ var burnt := 0.0         # 烧黑了几成
 var age := 0.0
 var _smoke: CPUParticles3D
 var _steam: CPUParticles3D
+var _vent: CPUParticles3D   # 屋里着火时从门口冒出去的烟
 var _light: OmniLight3D
 var _crackle: AudioStreamPlayer3D
 var _shown: Array[MeshInstance3D] = []
 var _char: StandardMaterial3D
 var _hiss := 0.0
+var _bright := 5.0
 
 static var _quad: QuadMesh
 static var _dot: Texture2D
@@ -155,6 +163,28 @@ static func _burning() -> AudioStreamWAV:
 	_fire_sound = Sound._pack(out_,rate,true)
 	return _fire_sound
 
+## 在屋里烧：烟升到天花板就散，再从门头上滚出去。door 是门口上沿，out 是往外的方向，都是火场自己的坐标
+func enclose(door: Vector3, out_: Vector3) -> void:
+	_smoke.lifetime = 1.3
+	_smoke.initial_velocity_min = 0.6
+	_smoke.initial_velocity_max = 1.0
+	_smoke.gravity = Vector3.ZERO
+	_smoke.emission_sphere_radius = 0.35
+	_smoke.scale_amount_max = 0.6
+	_smoke.scale_amount_min = 0.4
+	_smoke.position.y = 1.2
+	_smoke.color_ramp.set_color(1,Color(0.05,0.048,0.046,0.7))
+	_light.omni_range = 7
+	_light.position.y = 1.5
+	_bright = 3.0
+	_vent = puff(Color(0.035,0.033,0.032,0.85),110,4.5,1.0,1.6)      # 白天亮，烟要浓才看得见
+	_vent.color_ramp.add_point(0.55,Color(0.06,0.058,0.056,0.6))
+	_vent.position = door
+	_vent.direction = (out_+Vector3.UP*1.3).normalized()
+	_vent.emission_sphere_radius = 0.3
+	_vent.preprocess = 3.0
+	add_child(_vent)
+
 ## 点着：先从头几个火头烧起来
 func ignite(n := 3) -> void:
 	out = false
@@ -202,7 +232,10 @@ func _show() -> void:
 		if c.node.visible: c.node.set_instance_shader_parameter("heat",c.heat*c.size)
 	_smoke.emitting = sum>0.02
 	_smoke.color = Color(1,1,1,clampf(sum*1.8,0.2,1))
-	_light.light_energy = sum*5.0*(0.85+0.15*sin(age*17)*sin(age*7.3))
+	if _vent:
+		_vent.emitting = _smoke.emitting
+		_vent.color = _smoke.color
+	_light.light_energy = sum*_bright*(0.85+0.15*sin(age*17)*sin(age*7.3))
 	_crackle.volume_db = lerpf(-26,-4,minf(1,sum*1.5))
 	_char.albedo_color.a = burnt*0.78
 
@@ -251,6 +284,34 @@ func _垃圾桶() -> void:
 		s.pop()
 	for i in 9: s.ell(Vector3(s.rnd(-2,2),0.12,s.rnd(0.35,0.75)),Vector3(0.2,0.14,0.17),8,5,Shaper.CLOTH,s.vary(Color("4c4a46"),0.3),0.2)
 	_put(s)
+
+func _货堆() -> void:
+	var s := Shaper.quick(6)
+	for q in [[-0.3,0,0,0.27],[0.29,0,0.03,0.28],[0,0.47,-0.03,0.25],[0.1,0,0.42,0.17]]:
+		var r: float = q[3]
+		s.at(q[0],q[1],q[2],s.rnd(-0.12,0.12))
+		s.solid_box(-r,0,-r*0.8,r,r*1.7,r*0.8,Shaper.PAINT,s.vary(Color("b98f5c"),0.12))
+		s.box(-r-0.002,r*1.2,-0.03,r+0.002,r*1.705,0.03,Shaper.PAINT,Color("d9c08a"))
+		s.pop()
+	_put(s)
+
+# 楼道窄，不加碰撞，免得把人堵在里头出不来
+func _电动车() -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Bikes.machine("踏板")
+	mi.set_instance_shader_parameter("coat",Color("b23a34"))
+	add_child(mi)
+	_shown.append(mi)
+
+# 套在大堂原来那张沙发外头，略大一圈，烧黑了看得见
+func _沙发() -> void:
+	var s := Shaper.new(8)
+	s.push(Transform3D(Basis.from_scale(Vector3.ONE*1.02),Vector3.ZERO))
+	Office.sofa(s,1.7,Color("5b6a70"))
+	s.pop()
+	var mi := Office.build(s,"沙发")
+	add_child(mi)
+	for g in [mi]+mi.find_children("*","MeshInstance3D",true,false): if g is MeshInstance3D: _shown.append(g)
 
 func _纸箱() -> void:
 	var s := Shaper.quick(5)
