@@ -183,6 +183,13 @@ func tick(dt: float, trading: bool, clear: Callable) -> void:
 			var near: bool = life.player.eye().distance_to(global_position) < 9
 			if near and _t > .8 and _t - dt <= .8: life.hud.say("街坊：%s" % trade[1], 3)
 			if near and _t > 4 and _t - dt <= 4: life.hud.say("柜台后头：%s" % trade[2], 3)
+			if near and _t > 5 and _t - dt <= 5:
+				match job:
+					"开小饭馆的", "开早点摊的": Foley.play(_who, Foley.PLATE, -12.0)
+					"开修车铺的": Foley.play(_who, Foley.WRENCH, -12.0)
+					"开服装店的": Foley.play(_who, Foley.CLOTH, -13.0)
+					"开理发店的": Foley.play(_who, Foley.SNIP, -12.0)
+					_: Foley.play(_who, Foley.BAG, -13.0)
 			if _t < 9: return
 			_t = 0.0
 			customer = null

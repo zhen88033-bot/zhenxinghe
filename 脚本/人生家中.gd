@@ -102,6 +102,7 @@ func _cook() -> void:
 	var body = life.player.life
 	if life.years() < 10:
 		var names := "、".join(food.keys().slice(0, 3))
+		Foley.play(life.player, Foley.BAG)
 		food.clear()
 		body.change(5, 8)
 		return life.hud.say("你踮着脚把%s放到灶台上，家里人说回头就做给你吃" % names, 4)
@@ -222,6 +223,7 @@ func _open_book() -> void:
 		stand()
 		return
 	_course = hw[0]
+	Foley.play(pad, Foley.PAPER)
 	books[hw.size() - 1].visible = false
 	if life.stage() == "小学":
 		question = preload("res://脚本/小学课程.gd").question(_course,life.schoolday.grade(),life.day.date,1)
@@ -242,6 +244,7 @@ func _show_page() -> void:
 func _write(i: int) -> void:
 	if question.is_empty() or _write_t >= 0: return
 	question.pick = i
+	Foley.play(pad, Foley.PENCIL, -12.0)
 	_write_t = 0.0
 
 func _process(dt: float) -> void:

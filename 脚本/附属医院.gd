@@ -929,6 +929,7 @@ func _drink() -> void:
 	if not d.enabled and not life.active(): return life.hud.say("按 I 开启生存玩法后可以买水")
 	if d.cash<3: return life.hud.say("现金不足，一瓶水 ¥3")
 	d.cash -= 3
+	Foley.play(life.player, Foley.SIP)
 	life.player.life.change(2,18)
 	life.hud.say("咕咚咕咚，凉丝丝的")
 
@@ -952,6 +953,11 @@ func _use(action: String) -> void:
 	var before := Care.next(d.get("visit",{}))
 	var words := Care.visit(d,life.years() if life.active() else 18.0,action,life.day.date)
 	if before == action and before != Care.next(d.get("visit",{})):
+		match action:
+			"挂号": Foley.play(life.player, Foley.PRINTER)
+			"药房": Foley.play(life.player, Foley.BAG)
+			"服药": Foley.play(life.player, Foley.SIP)
+			_: Foley.play(life.player, Foley.PAPER)
 		life.day.advance_time({"手术室":2.0,"复苏室":1.0}.get(action,.15))
 		if life.active(): life._apply_age()
 	life.hud.say(words,6)

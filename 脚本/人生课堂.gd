@@ -768,6 +768,9 @@ func _set_mode(m: String) -> void:
 	if standing:
 		_tell("还在罚站呢")
 		return
+	if mode != m:
+		if m in ["记笔记", "画画"]: Foley.play(life.player, Foley.PENCIL, -12.0)
+		elif m == "课外书": Foley.play(life.player, Foley.PAPER)
 	mode = m
 	_camera()
 
@@ -802,6 +805,7 @@ func _note() -> void:
 	note.position = from
 	note.show()
 	_note_busy = true
+	Foley.play(note, Foley.PAPER, -11.0)
 	var tw := create_tween()
 	tw.tween_method(_note_at.bind(from, to), 0.0, 1.0, 1.0)
 	tw.tween_callback(_note_done.bind(target, love, caught))
@@ -1244,6 +1248,7 @@ func _answer(i: int) -> void:
 		return
 	if question.get("exam", false):
 		# 考场上不说对错，落笔就算
+		Foley.play(life.player, Foley.PENCIL, -12.0)
 		if i == question.answer: exam_right += 1
 		exam_q += 1
 		question = {}

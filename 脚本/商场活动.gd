@@ -562,7 +562,7 @@ func _claw_key(q: Dictionary,key: String,way: Vector2,button: Node3D) -> void:
 	var home: float = (q.t*Vector3(0,0.772,0)).y
 	button.position.y = home-0.012
 	button.create_tween().tween_property(button,"position:y",home,0.15)
-	_ring(620 if key!="抓" else 380,0.05,button.position,0.2)
+	Foley.play(button, Foley.CLICK, -9.0, .84 if key=="抓" else 1.04)
 	if q.step=="":
 		if not folk.pay(3): return
 		q.step = "玩"
@@ -685,27 +685,27 @@ func _fly(o: Dictionary,dt: float) -> void:
 	if c.z<-0.19 and a.z>=-0.19 and c.y>2.2 and c.y<3.65 and absf(c.x)<0.9:   # 打板
 		o.v.z = absf(o.v.z)*0.45
 		n.position.z = (q.t*Vector3(0,0,-0.18)).z
-		_ring(170,0.12,n.position,0.35,0.3)
+		Foley.play(root, Foley.BALL, -8.0, 1.16, n.position)
 	if not o.done and a.y>=2.55 and c.y<2.55:
 		var r := Vector2(c.x,c.z).length()
 		if r<0.17:
 			o.done = true
 			o.v = Vector3(o.v.x*0.15,o.v.y*0.55,o.v.z*0.15)
-			_ring(1568,0.35,n.position,0.35)
+			Foley.play(root, Foley.NET, -6.0, 1.0, n.position)
 			if q.time>=0:
 				q.run += 1
 				q.score += 3 if q.run>=3 else 2
 		elif r<0.36:   # 砸筐
 			var away := Vector3(c.x,0,c.z).normalized()
 			o.v = q.t.basis*(away*1.3)+Vector3.UP*absf(o.v.y)*0.45
-			_ring(240,0.16,n.position,0.35,0.25)
+			Foley.play(root, Foley.HIT, -8.0, 1.4, n.position)
 			o.done = true
 			q.run = 0
 	var ground: float = 0.95+q.t.origin.y if c.z<2.9 and absf(c.x)<1 else q.t.origin.y+0.12
 	if n.position.y<ground:
 		n.position.y = ground
 		o.v = Vector3(o.v.x*0.6,absf(o.v.y)*0.55,o.v.z*0.6)
-		if absf(o.v.y)>1: _ring(130,0.10,n.position,0.25,0.2)
+		if absf(o.v.y)>1: Foley.play(root, Foley.BALL, minf(-7.0, -17.0 + absf(o.v.y)*2), 1.0, n.position)
 		if not o.done: q.run = 0
 		o.done = true
 	if o.t>2.6:
@@ -791,8 +791,9 @@ func _whack() -> void:
 		hit.want = 0.0
 		hit.up *= 0.4
 		moles.score += 1
+		Foley.play(root, Foley.HIT, -8.0, 1.1, at)
 		_ring(520+moles.score*22,0.14,at,0.35)
-	else: _ring(140,0.09,at,0.3,0.4)
+	else: Foley.play(root, Foley.HIT, -10.0, .82, at)
 
 func _mole(p: Vector3,dt: float) -> void:
 	if moles.time>=0:
@@ -902,7 +903,7 @@ func _nibble() -> void:
 	held.bites -= 1
 	folk.feel(1,2)
 	folk.feel(5,1)
-	_ring(900,0.05,seat.at+Vector3.UP,0.15,0.9)
+	Foley.play(player, Foley.BAG, -15.0, 1.47)
 	if held.bites<=0:
 		say("桶底只剩几粒没爆开的")
 		_drop()

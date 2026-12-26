@@ -210,7 +210,7 @@ func _bin_use(s: Dictionary,bin: Dictionary) -> void:
 	bag.items.append({good=bin.good,bin=bin,j=j,liang=q.liang,fresh=q.fresh})
 	bag.read = 0.0   # 又添了一件，秤上重新跳
 	_fill()
-	folk._ring(240,0.09,s.node.global_position+Vector3.UP,0.15)
+	Foley.play(player, Foley.BAG, -12.0)
 
 # ───────── 袋子和秤 ─────────
 func _fill() -> void:
@@ -278,7 +278,7 @@ func _scale_use(s: Dictionary) -> void:
 	bag.on = not bag.on
 	bag.read = 0.0
 	_hold()
-	folk._ring(150 if bag.on else 210,0.12,s.node.to_global(Bazaar.SCALE),0.25)
+	Foley.play(s.node, Foley.BAG, -10.0, .88 if bag.on else 1.12, Bazaar.SCALE)
 
 func _weigh(dt: float) -> void:
 	for s in stalls:
@@ -292,7 +292,7 @@ func _weigh(dt: float) -> void:
 			if bag.read>=1.1:
 				words += "\n¥ %d" % total()
 				if was<1.1:
-					folk._ring(1500,0.12,s.node.to_global(Bazaar.SCALE),0.3)
+					Foley.play(s.node, Foley.SCAN, -11.0, .87, Bazaar.SCALE)
 					say("%s：%s，一共 %d 块，零头给你抹了。" % [s.clerk.name,_heft(weight()),total()])
 		if s.screen.text!=words: s.screen.text = words
 		s.lit = words!="0.0 斤"
@@ -338,7 +338,9 @@ func _clerk_use(s: Dictionary) -> void:
 	if not mine(s):
 		s.chat += 1
 		return say("%s：%s" % [s.clerk.name,HELLO[s.kind] if s.chat%2 else LIFE[s.kind]])
-	if not bag.on: return _refund("%s：行，不要就搁这儿。" % s.clerk.name)
+	if not bag.on:
+		Foley.play(player, Foley.BAG, -13.0)
+		return _refund("%s：行，不要就搁这儿。" % s.clerk.name)
 	if bag.read<1.1: return
 	var cost := total()
 	if not folk.pay(cost): return
@@ -358,7 +360,6 @@ func _clerk_use(s: Dictionary) -> void:
 	for q in bag.items: names[q.good[0]] = true
 	_drop()
 	s.busy = 1.6
-	folk._ring(1900,0.25,s.node.to_global(Bazaar.SCALE),0.25)
 	say("%s：收您 %d 块，慢走。%s　%s收进包里了" % [s.clerk.name,cost,extra,"、".join(names.keys())])
 
 static func _store(shelf: Dictionary,title: String,liang: int,fresh: float) -> void:
