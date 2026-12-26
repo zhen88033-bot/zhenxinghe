@@ -575,6 +575,9 @@ func _follow(dt: float, bob := 0.0) -> void:
 
 # 第三人称看得见自己：上车时走到门边钻进去，坐好后手扶着方向盘
 func _sit_in() -> void:
+	if riding.has_method("saddle") and not baby:
+		_straddle(riding.saddle())
+		return
 	var spot: Array = riding.perch() if riding.has_method("perch") else []
 	if spot.is_empty() or baby: return
 	_avatar.visible = true
@@ -601,6 +604,15 @@ func _sit_in() -> void:
 	for i in 2:
 		var a := (i * 2 - 1) * 1.25 + riding.steer * 2.0
 		_avatar.reach(i, into * (Vector3(-0.02, cos(a), sin(a)) * 0.165 + Vector3(0, -0.01, 0)))
+
+# 骑在敞着的车上：坐在车座上，脚踩踏板，手握车把
+func _straddle(spot: Array) -> void:
+	_avatar.visible = true
+	var size: float = _avatar.scale.y
+	var place := Transform3D(Basis(Vector3.UP, -PI / 2) * Basis.from_scale(Vector3.ONE * size), spot[0] - Vector3.UP * 0.76 * size)
+	var into := place.affine_inverse()
+	_avatar.astride(spot[1].map(func(q: Vector3) -> Vector3: return into * q), spot[2].map(func(q: Vector3) -> Vector3: return into * q))
+	_avatar.global_transform = riding._frame.global_transform * place
 
 func _lay() -> void:
 	var size: float = baby.scale.x
