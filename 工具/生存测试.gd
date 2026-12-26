@@ -96,7 +96,9 @@ func run() -> void:
 	day.advance_time(30)
 	check(life.data.cash == 0 and life.can_run(),"无负债急救")
 	life.restore({})
-	check(life.data == Life.INITIAL,"旧存档")
+	var blank := Life.INITIAL.duplicate(true)
+	blank.phone = preload("res://脚本/手机账.gd").fresh()   # 读档时手机会建一份空的短信记录
+	check(life.data == blank,"旧存档")
 	life.data.needs[0] = NAN
 	check(not Life.valid(life.data),"拒绝异常数值")
 	life.restore({})
