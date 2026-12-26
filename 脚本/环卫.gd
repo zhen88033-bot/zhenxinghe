@@ -366,7 +366,7 @@ func _tick_bins(dt: float) -> void:
 		else:
 			var at := to_local(player.global_position+tool.ahead()*0.78)
 			b.position = Vector3(at.x,lerpf(b.position.y,_floor(at),0.3),at.z)
-			b.global_rotation = Vector3(0,player._yaw+PI,0)
+			b.global_rotation = Vector3(0,player.facing()+PI,0)
 			b.tilt = move_toward(b.tilt,0.32,dt*2)
 	for b in bins:
 		if b.state=="地": b.tilt = move_toward(b.tilt,0,dt*3)

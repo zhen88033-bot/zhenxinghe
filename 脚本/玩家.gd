@@ -87,6 +87,8 @@ func carried(at: Vector3, turn: float, dt: float) -> void:
 	_drop = 0.0
 	_slip = Vector3.ZERO
 	_yaw += turn
+	body_yaw += turn
+	_turn_body(dt, steering())
 	glide *= exp(-dt * 4.0)
 	global_position = at + glide - Vector3.UP * _cam_y
 	_look(dt)
@@ -101,6 +103,9 @@ var target: Node3D  ## 准星对着的东西。带 prompt() 和 use() 的就能�
 var locked := false: set = set_locked  ## 躺下、入梦时不听使唤，镜头由 枕河.gd 管
 var _yaw := 0.0
 var _pitch := 0.0
+var body_yaw := 0.0   ## 第三人称时身子朝哪边：环顾时不跟着视角转，见 _turn_body()
+var _acting := 0.0    # 刚对着东西按过键，身子还要朝它转多久
+var _centering := false  # 按了中键，镜头这就回到身后
 var _bob := 0.0
 var _cam_y := 0.0
 var shop_seated := false
@@ -139,7 +144,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		_mouse_look(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT and preferences.get("mouse_use", true) and target: target.use()
-		elif riding and e.button_index == MOUSE_BUTTON_MIDDLE: _center_view()
+		elif e.button_index == MOUSE_BUTTON_MIDDLE and (riding or third_person):
+			if riding: _center_view()
+			else: _centering = true
 		elif flying and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var up: bool = (e.button_index == MOUSE_BUTTON_WHEEL_UP) != preferences.get("wheel_reverse", false)
 			var step := 1.4 if fly_speed > (70.0 if up else 100.0) else 1.15  # 慢的时候细调，快的时候大步调
@@ -171,8 +178,9 @@ func look_delta(delta: Vector2) -> Vector2:
 
 func _mouse_look(delta: Vector2) -> void:
 	if delta.is_zero_approx(): return
-	if riding and _outside():
+	if _outside():
 		_free_look_left = preferences.get("delay", 1.2)
+		_centering = false
 		_swing = Vector2.ZERO
 	var turn := look_delta(delta)
 	_yaw -= turn.x
@@ -313,12 +321,44 @@ func eye() -> Vector3:
 
 func look_to(yaw: float, pitch: float) -> void:
 	_yaw = yaw
+	body_yaw = yaw
+	_acting = 0.0
 	_pitch = pitch
 	_look()
 
+## 身子朝哪边，手里拿的、推的东西都照这个摆。第一人称、镜头贴在脑后时就是视线的方向
+func facing() -> float:
+	return body_yaw if third_person and (_boom > 0.65 or locked) else _yaw
+
+# 骑车开车、第一人称、躺着时没有单独的身子朝向
+func _one_yaw() -> bool: return not third_person or riding != null or lying
+
+## 第三人称：站着环顾时身子不动，迈步或动手时才朝视线转过去；停手一会儿镜头自己回到身后
+func _turn_body(dt: float, moving: bool) -> void:
+	if _one_yaw():
+		body_yaw = _yaw
+		_acting = 0.0
+		_centering = false
+		return
+	var press: bool = _key(KEY_E) > 0 or preferences.get("mouse_use", true) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if press and (target or full): _acting = 0.4
+	else: _acting = maxf(0.0, _acting - dt)
+	if moving or _acting > 0.0:
+		body_yaw = lerp_angle(body_yaw, _yaw, 1.0 - exp(-dt * 12))
+		_centering = false
+		return
+	# 正瞄着能按的东西时不回正，免得还没按就转走了；手里的活儿不算
+	if target and target != spare: _free_look_left = preferences.get("delay", 1.2)
+	else: _free_look_left = maxf(0.0, _free_look_left - dt)
+	if _centering or preferences.get("recenter", true) and _free_look_left == 0.0:
+		var off := angle_difference(_yaw, body_yaw)
+		_yaw += off * (1.0 - exp(-dt * 4.5 * preferences.get("center_rate", 100) / 100.0))
+		if absf(off) < 0.005: _centering = false
+
 func _look(dt := 0.0) -> void:
+	if _one_yaw(): body_yaw = _yaw
 	cam.rotation = Vector3(_pitch, _yaw, tilt)
-	# 鼠标输入可能落在两个物理帧之间，转向时同步更新镜位和角色朝向。
+	# 鼠标输入可能落在两个物理帧之间，转向时同步更新镜位。
 	# 只有物理帧推进镜头回弹，避免鼠标事件频率影响跟随速度。
 	if not locked and (_outside() or dt > 0.0):
 		_follow(dt)
@@ -393,6 +433,8 @@ func step_move(f: float, s: float, up: float, run: bool, dt: float) -> void:
 	_drop = lerpf(_drop, 0, 1 - exp(-dt * 14))
 	if _walk: _step_climb(dt, sp > 0.8)
 	else: _slip *= exp(-dt * 7)
+	_turn_body(dt, f != 0 or s != 0 or steady and steering())
+	cam.rotation = Vector3(_pitch, _yaw, tilt)
 	_follow(dt, bob)
 	_find_target()
 
@@ -500,7 +542,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 		_avatar.hide()
 		if baby.visible:
 			baby.only_arm(false)
-			baby.rotation = Vector3(0,_yaw,0)
+			baby.rotation = Vector3(0,body_yaw,0)
 			baby.position = Vector3.ZERO
 			baby.pose(Time.get_ticks_msec()*.001)
 			if held:
@@ -525,11 +567,11 @@ func _follow(dt: float, bob := 0.0) -> void:
 	if _avatar.visible:
 		if shop_seated:
 			_avatar.position = Vector3.DOWN*0.36
-			_avatar.sit(_yaw)
+			_avatar.sit(body_yaw)
 			return
 		_avatar.position = Vector3(_slip.x,0,_slip.z) if _walk else Vector3.ZERO   # 刚从车门里迈出来
-		var motion := Basis(Vector3.UP,-_yaw)*Vector3(velocity.x,0,velocity.z)
-		_avatar.pose(_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
+		var motion := Basis(Vector3.UP,-body_yaw)*Vector3(velocity.x,0,velocity.z)
+		_avatar.pose(body_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
 
 # 第三人称看得见自己：上车时走到门边钻进去，坐好后手扶着方向盘
 func _sit_in() -> void:

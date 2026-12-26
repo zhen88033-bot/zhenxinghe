@@ -147,7 +147,7 @@ func reset(place := true) -> void:
 		var you := _you()
 		# 存档时在怀里，读回来就悬在半空：放到地上
 		if you.y > .15 and not in_crib() and you.y < 1.8: player.global_position = home.to_global(home.floor_near(you) + Vector3.UP * .03)
-	player.lie_yaw = player._yaw
+	player.lie_yaw = player.facing()
 
 ## 按 E 伸手要抱
 func ask(i: int) -> void:
@@ -616,7 +616,7 @@ func _lower(p, dt: float) -> void:
 		if u >= .55:
 			held = false
 			player.held = false
-			player.lie_yaw = home.crib.global_rotation.y if steps[0][1] == "摇篮" else player._yaw
+			player.lie_yaw = home.crib.global_rotation.y if steps[0][1] == "摇篮" else player.facing()
 			life.hud._help(6)
 			for q in seats: if q.title == steps[0][1] and is_instance_valid(q.prop): q.sit()
 		return

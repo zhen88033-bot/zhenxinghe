@@ -911,6 +911,7 @@ func _carry(dt: float, turn := 0.0) -> void:
 		player.global_position = g*rel
 		if turn!=0:
 			player._yaw += turn
+			player.body_yaw += turn
 			player._look()
 	if seat>=0 and not player.baby: player._avatar.hide()
 	_moved = world.where()

@@ -620,12 +620,12 @@ func put_down() -> void:
 	player.remove_collision_exception_with(stool)
 
 func _drag() -> void:
-	var ahead := Vector3(-sin(player._yaw), 0, -cos(player._yaw))
+	var ahead := Vector3(-sin(player.facing()), 0, -cos(player.facing()))
 	var want: Vector3 = player.global_position + ahead * .46
 	want.y = home.global_position.y + .05
 	stool.global_position.y = want.y
 	stool.move_and_collide(want - stool.global_position)
-	stool.global_rotation.y = lerp_angle(stool.global_rotation.y, player._yaw, .2)
+	stool.global_rotation.y = lerp_angle(stool.global_rotation.y, player.facing(), .2)
 	var lag: Vector3 = (stool.global_position - want).slide(Vector3.UP)
 	if lag.length() > .6: return put_down()   # 卡在门框外头了，撒手
 	if lag.length() > .02: player.move_and_collide(lag)   # 凳子顶着墙，人也过不去
