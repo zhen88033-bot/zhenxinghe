@@ -6,6 +6,9 @@ const FRESH := {"on":false,"tries":0,"tried":-1,"count":0,"last":-1,"owed":0,"da
 
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary: return false
+	var crafts: Variant = d.get("crafts",{})   # 手作坊里自己留下的
+	if not crafts is Dictionary or crafts.size()>20: return false
+	for title in crafts: if not title is String or not (crafts[title] is int or crafts[title] is float) or crafts[title]<0 or crafts[title]>999: return false
 	var work: Variant = d.get("work",{})
 	if not work is Dictionary or work.size()>200: return false
 	for unit in work:

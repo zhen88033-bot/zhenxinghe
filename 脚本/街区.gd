@@ -7,6 +7,8 @@ const Firehouse := preload("res://脚本/消防站.gd")
 const Sanitation := preload("res://脚本/环卫.gd")
 const Shop := preload("res://脚本/便民店.gd")
 const Theatre := preload("res://脚本/剧场.gd")
+const Plant := preload("res://脚本/厂子.gd")
+const Crafts := preload("res://脚本/手作坊.gd")
 const Depot := preload("res://脚本/物流园.gd")
 const Post := preload("res://脚本/快递站.gd")
 const DEST := {
@@ -122,6 +124,9 @@ static func place_square(city: City) -> void:
 	var shop := Shop.new()
 	shop.transform = target*Shop.SITE
 	city.units = [city.sanitation,shop,Theatre.new()] as Array[Node3D]
+	city.units.append_array(Plant.settle(city.places))
+	city.crafts = Crafts.new()
+	city.add_child(city.crafts)
 	for u in city.units: city.add_child(u)
 	city.firehouse = Firehouse.new()
 	city.firehouse.transform = Firehouse.SITE
@@ -388,6 +393,7 @@ func _old_town() -> void:
 	for side in [-1,1]:
 		s.at(0,0,side*13,PI if side>0 else 0.0)
 		for i in range(-8,9):
+			if side<0 and i*11==int(Crafts.STALL.x): continue   # 这间能走进去，见 手作坊.gd
 			s.at(i*11,0,0)
 			var h := 4.3 if i%3 else 6.3
 			s.solid_box(-5.45,0,-6,5.45,h,5,Shaper.BRICK,Color("86827a"))
@@ -409,6 +415,7 @@ func _old_town() -> void:
 	_sign("月下老街",0,5,0.8,1)
 	s.pop()
 	_finish()
+	city.crafts.build()
 
 func _east() -> void:
 	_clear(5570,-1540,258,106,0.26)

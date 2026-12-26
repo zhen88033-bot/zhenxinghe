@@ -1,0 +1,575 @@
+extends "res://脚本/单位.gd"
+## 制造业的一家厂。哪家做什么在 厂子表.gd，房子和机器怎么画在 厂房内景.gd，活在 厂子活计.gd，应聘到领钱在 岗位.gd。
+## 外壳开场就在；里头的线、人和灯走近了才搭（先在别的线程画好、裁好衣服），走远了收掉。
+## 办公室、参观廊谁都能进；车间要换了工服（或者正在试工）才过得了风淋门。
+const Table := preload("res://脚本/厂子表.gd")
+const Hall := preload("res://脚本/厂房内景.gd")
+const Work := preload("res://脚本/厂子活计.gd")
+const Carry := preload("res://脚本/手上动作/搬.gd")
+const Machine := preload("res://脚本/手上动作/机台.gd")
+const Lift := preload("res://脚本/叉车.gd")
+const Freight := preload("res://脚本/货运车.gd")
+const F := Hall.F
+const OPEN := Vector2(7,23)
+const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
+const ASK := Table.ASK
+const DOOR := Vector3(-2,F,-26)
+const PARK := Transform3D(Basis.IDENTITY,Vector3(-3.4,F,-42.5))
+const TRUCK := Transform3D(Basis(Vector3.UP,-PI/2),Vector3(25.8,F,-42))
+const WAY_OUT := [Vector3(26.5,F,-42),Vector3(32,F,-40),Vector3(34,F,-34),Vector3(34,F,-14),Vector3(28,F,-9),Vector3(3,F,-9),Vector3(-0.8,F,-6),Vector3(-0.8,F,2)]
+const POSTS := [[Vector3(-16.4,F,-29.7),0.0],[Vector3(3.1,F,-29.7),0.0],[Vector3(-17,F,-45.9),0.0],[Vector3(-7,F,-45.9),0.0]]
+const STREET := [Vector3(-3,F,7.5),Vector3(-10,F,9),Vector3(-75,F,9)]   # 门前的小街
+const FULL := 8            # 一板几箱
+var PITCH := ""
+var info := {}
+var tool := Carry.new()
+var machine: Machine       # 玩家用的那台，在当中
+var fork: CharacterBody3D
+var truck                  # 货运车.gd：装满了真开上路
+var ready_ := false        # 里头搭好了
+var running := true        # 流水线转不转
+var outage := false
+var level := 0.5           # 主机表针，0 到 1
+var stuck := -1            # 哪个嘴堵了
+var stack := 0             # 正在码的那板有几箱
+var bays := [false,false,false]
+var shipped := 0           # 今天拉走几车
+var pallet: Node3D
+var workers := []          # [人, 位置, 朝向, 名字]
+var nozzle_spots: Array[StaticBody3D] = []
+var _inner: Node3D
+var _job := -1
+var _drawn := {}
+var _parked: Node3D
+var _on_road := 0.0
+var _leaving := -1.0
+var _trip: Array = []       # 自己开走时还剩哪几个点
+var _slow := 0.0
+var _said := 0
+var _last := ""
+var _belt := 0.0
+var _goods: MultiMeshInstance3D
+var _gate_body: StaticBody3D
+var _leaves: Array[Node3D] = []
+var _bay_boards := []
+var _needle: Node3D
+var _bulb: MeshInstance3D
+var _drip: MeshInstance3D
+var _board: Label3D
+var _inside: Array[Light3D] = []
+var _shutter: Node3D
+var _hum := AudioStreamPlayer3D.new()
+
+func _init(title: String) -> void:
+	name = title
+	trade = "工厂"
+	info = Table.PLANTS[title]
+	boss = info.boss[0]
+	radio = "喇叭里"
+	shift = OPEN
+	PITCH = info.pitch
+	gate = Vector3(0,0,2)
+
+## 占哪块地：赶在地图、小区记下这些地方之前，把地块的名字换成厂名，大门和门卫照旧由 小区.gd 搭
+static func settle(places: Array) -> Array[Node3D]:
+	var r: Array[Node3D] = []
+	for title in Table.PLANTS:
+		var p := Table.at(places,title)
+		if p.is_empty():
+			push_warning("找不到%s的地块"%title)
+			continue
+		p.n = title
+		var u: Node3D = load("res://脚本/厂子.gd").new(title)
+		u.transform = Transform3D(Basis(Vector3.UP,p.gyaw),Vector3(p.gx,0,p.gz))
+		r.append(u)
+	return r
+
+func lot() -> Transform3D: return transform*Transform3D(Basis.IDENTITY,Vector3(7,0,-29))
+
+# ───────── 开场就有的 ─────────
+func build() -> void:
+	process_physics_priority = 5
+	get_parent().clear_site(lot(),Vector2(34,28.5))
+	var s := Shaper.quick()
+	Hall.shell(s,info.tint)
+	_done(s,"厂房")
+	var words := Parts.letters(info.sign,1.5,Color("fff6df"),700)
+	words.position = Vector3(8,Hall.H+0.42,-19.46)
+	add_child(words)
+	_word("办公室",Vector3(12.65,2.75,-19.86),0.26,DARK)
+	_word("车间入口　参观请走左手边",Vector3(-2,2.8,-19.86),0.24,DARK)
+	_red_paper(Transform3D(Basis.IDENTITY,Vector3(10.9,1.6,-19.86)),"招 "+info.job,"早七点到晚十一点\n底薪 45　一件 20 来块\n满十八　管教　当天结\n进办公室找"+boss)
+	Spot.make(self,Vector3(10.9,1.1,-19.85),Vector3(1.2,1.1,0.16),"",func() -> void: post.say("红纸上写着：招%s。%s"%[info.job,PITCH],6)).words = func() -> String: return "看看招工的红纸" if post.hiring() else "墙上留着红纸的浆糊印"
+	var l := _lamp(Vector3(-2,2.8,-18.6),9,1.6)
+	l.distance_fade_begin = 90
+	_lamp(Vector3(11.5,3.6,-18.4),9,1.6)
+	_parked = StaticBody3D.new()
+	var m := MeshInstance3D.new()
+	Freight.paint(m)
+	m.set_instance_shader_parameter("crew",0.0)
+	_parked.add_child(m)
+	var cs := CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(2.1,2.4,5.9)
+	cs.position.y = 1.35
+	_parked.add_child(cs)
+	add_child(_parked)
+	_parked.transform = TRUCK
+	# 没车的时候装车口放下帘子
+	s = Shaper.quick()
+	for k in 11: s.box(21.9,F+k*0.3,Hall.DOCK.x,21.96,F+k*0.3+0.28,Hall.DOCK.y,Shaper.METAL,Color("a9adb0"))
+	_shutter = s.build("卷帘")
+	add_child(_shutter)
+	var block := StaticBody3D.new()   # 车尾顶着门，人钻不过去
+	cs = CollisionShape3D.new()
+	cs.shape = BoxShape3D.new()
+	cs.shape.size = Vector3(0.2,3.3,4)
+	cs.position = Vector3(22,1.7,-42)
+	block.add_child(cs)
+	add_child(block)
+	add_child(tool)
+	tool.build()
+	_place_name(Vector2(33,28))
+	get_node(String(name)).position = Vector3(7,4.5,-29)
+	if world: _changed()
+
+func link(travel: Travel, owner_hud) -> void:
+	player = travel.player
+	tool.player = player
+	link_post(info.job,travel,owner_hud)
+
+# ───────── 走近了才搭 ─────────
+func _begin() -> void:
+	if _drawn.is_empty():
+		_drawn = {rooms=Shaper.quick(),line=Shaper.quick(),folk=[]}
+		var uni: String = post.info().uniform
+		_drawn.folk.append(Looks.look(int(info.boss[1]),uni,1,0,info.boss[2],info.boss[3]))
+		for i in POSTS.size(): _drawn.folk.append(Looks.look(i%2,uni,1,i,24+(i*11+info.boss[3])%31,info.boss[3]+i+1))
+	var d := _drawn
+	_job = WorkerThreadPool.add_task(func() -> void:
+		Hall.rooms(d.rooms,info.tint)
+		Hall.line(d.line,info)
+		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
+
+func _arrive() -> void:
+	WorkerThreadPool.wait_for_task_completion(_job)
+	_job = -1
+	_inner = Node3D.new()
+	_inner.name = "里头"
+	add_child(_inner)
+	_inner.add_child(_drawn.rooms.build("隔间"))
+	_inner.add_child(_drawn.line.build("流水线"))
+	_people()
+	_marks()
+	_moving()
+	_drawn = {}
+	ready_ = true
+	_refresh()
+
+## 马上搭好，测试、截图用
+func finish_now() -> void:
+	if ready_: return
+	if _job<0: _begin()
+	_arrive()
+
+func _fold() -> void:
+	ready_ = false
+	if _cash.get_parent(): _cash.get_parent().remove_child(_cash)
+	tool.free_hands()
+	if fork and fork.rider: fork.release()
+	workers.clear()
+	nozzle_spots.clear()
+	_leaves.clear()
+	_bay_boards.clear()
+	_inside.clear()
+	chief.actor = null
+	_inner.remove_child(_hum)
+	_inner.queue_free()
+	_inner = null
+	machine = null
+	fork = null
+
+func _exit_tree() -> void:
+	if _job>=0: WorkerThreadPool.wait_for_task_completion(_job)
+	_job = -1
+	if not _hum.is_inside_tree(): _hum.queue_free()
+
+func _dress(i: int) -> Node3D:
+	var a := Actor.new()
+	a.gear = false
+	a.look = _drawn.folk[i]
+	a.long_hair = a.look.woman
+	a.prepared = _drawn.cut[i]
+	_inner.add_child(a)
+	a.scale = Vector3.ONE*a.look.height
+	return a
+
+func _people() -> void:
+	_chief(_dress(0),Vector3(17,F,-24.45),PI)
+	for i in POSTS.size():
+		var a := _dress(i+1)
+		var q: Array = POSTS[i]
+		workers.append([a,q[0],q[1]])
+		Spot.make(a,Vector3.ZERO,Vector3(0.7,1.8,0.7),"跟工友说话",func() -> void:
+			_said += 1
+			post.say("工友："+info.chat[(_said+i)%info.chat.size()],4.5))
+
+func _marks() -> void:
+	var tint: Color = info.tint
+	_word(info.slogan,Vector3(-7,3.25,-49.8),0.85,tint,0,_inner).visibility_range_end = 60
+	_word("库　房",Vector3(8.13,4.7,-42.5),0.5,tint,PI/2,_inner)
+	_word("库房往里",Vector3(7.87,4.7,-42.5),0.5,tint,-PI/2,_inner)
+	_word("更衣室",Vector3(0.9,2.7,-23.4),0.22,DARK,-PI/2,_inner)
+	_word("参观廊",Vector3(-4.9,2.7,-23.5),0.22,DARK,PI/2,_inner)
+	_word("换好工服　洗手　再进车间",Vector3(-2,2.75,-25.88),0.2,DARK,0,_inner)
+	_word("次品",Vector3(-3,F+0.35,Hall.LINE+1.21),0.2,WHITE,0,_inner)
+	_word("一垛一格　码齐",Vector3(15,4.4,-49.7),0.4,DARK,0,_inner)
+	_board = _word("",Vector3(12.9,1.98,-25.85),0.17,DARK,0,_inner)
+	var locker := Spot.make(_inner,Vector3(4.4,F,-25.6),Vector3(6,1.9,0.6),"",post.locker)
+	locker.words = post.locker_words
+	var box := Spot.make(_inner,Vector3(7.75,F+1.05,-36.05),Vector3(0.4,0.9,0.8),"",func() -> void:
+		if outage:
+			power(true)
+			post.say("闸推上去了，灯一排排亮起来"))
+	box.words = func() -> String: return "把跳了的闸推上去" if outage else "电闸箱"
+
+func _moving() -> void:
+	# 风淋门
+	_gate_body = Spot.make(_inner,DOOR+Vector3(0,0,0),Vector3(2.4,2.35,0.16),"",func() -> void: post.say(_door_words()))
+	_gate_body.words = _door_words
+	for side: float in [-1,1]:
+		var s := Shaper.quick()
+		s.glass(Vector3(-0.6,0,0),Vector3(0.6,0,0),Vector3(0.6,2.34,0),Vector3(-0.6,2.34,0),Vector3.BACK)
+		for q in [[-0.6,0,0.6,0.06],[-0.6,2.28,0.6,2.34],[-0.6,0,-0.55,2.34],[0.55,0,0.6,2.34],[-0.6,1.0,0.6,1.05]]: s.box(q[0],q[1],-0.03,q[2],q[3],0.03,Shaper.CHROME,STEEL)
+		var leaf := s.build("风淋门")
+		_inner.add_child(leaf)
+		leaf.position = DOOR+Vector3(side*0.6,0,0)
+		_leaves.append(leaf)
+	# 皮带上一直在走的货
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Hall.piece(info.make)
+	mm.instance_count = 16
+	_goods = MultiMeshInstance3D.new()
+	_goods.multimesh = mm
+	_goods.visibility_range_end = 70
+	_inner.add_child(_goods)
+	# 主机的表、灯、四个嘴
+	var p: Vector3 = Hall.PANEL
+	var dial := Shaper.quick()
+	dial.tube(Vector3(0,0,0),Vector3(0,0,0.02),0.24,0.24,28,Shaper.PLAIN,Color("f7f7f2"),true)
+	for k in 9:
+		var a := lerpf(-2.0,2.0,k/8.0)
+		var c := Color("2e9a55") if k in [3,4,5] else Color("d23a2c") if k in [0,1,7,8] else Color("d9a52e")
+		dial.push(Transform3D(Basis(Vector3.BACK,-a),Vector3.ZERO))
+		dial.box(-0.03,0.16,0.02,0.03,0.215,0.024,Shaper.PLAIN,c)
+		dial.pop()
+	var face := dial.build("表盘")
+	_inner.add_child(face)
+	face.position = p+Vector3(0,1.55,-0.1)
+	_needle = Node3D.new()
+	var hand := MeshInstance3D.new()
+	var s2 := Shaper.quick()
+	s2.box(-0.01,-0.03,0.026,0.01,0.17,0.03,Shaper.PLAIN,Color("1c1d1f"))
+	hand.mesh = s2.mesh()
+	_needle.add_child(hand)
+	face.add_child(_needle)
+	_bulb = _ball(p+Vector3(0,2.0,-0.15),0.09)
+	if info.has("gauge"): _word(info.gauge[0],p+Vector3(0,1.17,-0.09),0.11,DARK,0,_inner)
+	var stop_ := Spot.make(_inner,p+Vector3(0,0.75,0),Vector3(0.7,0.5,0.4),"",func() -> void:
+		if post.piece is Work.Gauge: post.piece.button())
+	stop_.words = func() -> String:
+		if post.piece is Work.Gauge: return post.piece.button_words()
+		return "主机的控制台"
+	s2 = Shaper.quick()
+	s2.tube(Vector3(-0.12,0.95,0),Vector3(-0.12,1.0,0),0.07,0.07,16,Shaper.GLOSS,Color("d2261c"),true)
+	s2.tube(Vector3(0.12,0.95,0),Vector3(0.12,0.99,0),0.05,0.05,16,Shaper.GLOSS,Color("2e9a55"),true)
+	var knobs := s2.build("按钮")
+	knobs.position = p
+	_inner.add_child(knobs)
+	for i in 4:
+		s2 = Shaper.quick()
+		s2.lathe(Vector3.ZERO,[[0.02,0],[0.06,0.1],[0.06,0.3],[0.09,0.32],[0.09,0.42],[0,0.42]],14,Shaper.CHROME,Color("cfd5d7"))
+		var n := s2.build("嘴")
+		_inner.add_child(n)
+		n.position = Vector3(Hall.NOZZLES[i],F+1.5,Hall.LINE)
+		var sp := Spot.make(_inner,Vector3(Hall.NOZZLES[i],F+1.3,Hall.LINE+0.1),Vector3(0.5,0.75,0.6),"",Callable())
+		sp.action = func() -> void:
+			if post.piece is Work.Gauge: post.piece.nozzle(i)
+		sp.words = func() -> String: return post.piece.nozzle_words(i) if post.piece is Work.Gauge else "主机的%s"%(info.gauge[1] if info.has("gauge") else "机头")
+		nozzle_spots.append(sp)
+	_drip = _ball(Vector3.ZERO,0.05)
+	_drip.hide()
+	# 当中那台机台归玩家，两边的工友在用
+	for i in 3:
+		var x: float = Hall.BENCHES[i]
+		var b := MeshInstance3D.new()
+		b.mesh = Hall.blank(info.make)
+		b.position = Vector3(x,F+0.95,Hall.BENCH_Z+0.05)
+		b.name = "料%d"%i
+		_inner.add_child(b)
+		if i==1:
+			machine = Machine.new()
+			machine.position = Vector3(x,F,Hall.BENCH_Z+0.05)
+			_inner.add_child(machine)
+			machine.setup(self,info.get("bench",["机台","料","到线","过了"]),Hall.tool(info.make))
+		else:
+			var t := MeshInstance3D.new()
+			t.mesh = Hall.tool(info.make)
+			t.position = Vector3(x,F+0.93,Hall.BENCH_Z+0.05)
+			t.name = "刀%d"%i
+			_inner.add_child(t)
+	# 栈板、库位、叉车
+	pallet = _new_pallet()
+	for i in 3:
+		var full := _new_pallet()
+		full.position = Hall.BAYS[i]
+		_fill(full,FULL)
+		full.visible = bays[i]
+		_bay_boards.append(full)
+		_word("%d 号位"%(i+1),Hall.BAYS[i]+Vector3(1.4,0.02,0),0.4,Color("e9b93a"),-PI/2,_inner).rotation.x = -PI/2
+	_fill(pallet,stack)
+	fork = Lift.make(info.tint.lightened(0.1))
+	fork.transform = PARK
+	_inner.add_child(fork)
+	fork.initial_transform = PARK
+	fork.allowed = func() -> String:
+		if not post.duty: return "叉车是厂里的，上着班才能开"
+		return "" if post.piece is Work.Drive else "%s：派到你再开叉车"%boss
+	for q in [Vector3(-16,5.6,-31),Vector3(-4,5.6,-31),Vector3(-16,5.6,-44),Vector3(-3,5.6,-44),Vector3(15,5.6,-39)]: _light(q,15,2.0)
+	for q in [Vector3(-13,2.9,-23),Vector3(-2,2.9,-23),Vector3(5.5,2.9,-23),Vector3(16,2.9,-22.4)]: _light(q,7,1.1)
+	_hum.stream = load("res://资源/声音/engine.wav")
+	_hum.volume_db = -26
+	_hum.pitch_scale = 0.6
+	_hum.max_distance = 45
+	_hum.position = Vector3(-12,2,Hall.LINE)
+	_inner.add_child(_hum)
+
+func _light(at: Vector3, reach: float, power_: float) -> void:
+	var l := OmniLight3D.new()
+	l.position = at
+	l.omni_range = reach
+	l.light_energy = power_
+	l.light_color = Color("fff6e8")
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 70
+	l.distance_fade_length = 20
+	_inner.add_child(l)
+	_inside.append(l)
+
+func _ball(at: Vector3, r: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := SphereMesh.new()
+	b.radius = r
+	b.height = r*2
+	b.radial_segments = 16
+	b.rings = 8
+	var m := StandardMaterial3D.new()
+	m.emission_enabled = true
+	b.material = m
+	mi.mesh = b
+	mi.position = at
+	_inner.add_child(mi)
+	return mi
+
+static func _tone(mi: MeshInstance3D, c: Color, glow: float) -> void:
+	var m: StandardMaterial3D = mi.mesh.material
+	m.albedo_color = c
+	m.emission = c
+	m.emission_energy_multiplier = glow
+
+func _new_pallet() -> Node3D:
+	var n := Node3D.new()
+	var base := MeshInstance3D.new()
+	base.mesh = Hall.pallet()
+	n.add_child(base)
+	for i in FULL:
+		var c := MeshInstance3D.new()
+		c.mesh = Hall.carton(info.tint)
+		c.position = Vector3(-0.27+(i%2)*0.54,0.14+(i/4)*0.3,-0.2+(i/2%2)*0.4)
+		c.hide()
+		n.add_child(c)
+	_inner.add_child(n)
+	n.position = Hall.PALLET
+	return n
+
+func _fill(p: Node3D, n: int) -> void:
+	for i in FULL: p.get_child(i+1).visible = i<n
+
+# ───────── 门、电 ─────────
+func open_now() -> bool: return world.day_night.hour>=OPEN.x and world.day_night.hour<OPEN.y
+func inside(p: Vector3) -> bool: return absf(p.x)<22 and p.z<-26 and p.z>-50 and p.y<Hall.H
+func may_enter() -> bool: return post.duty or post.trying or inside(to_local(player.global_position))
+
+func _door_words() -> String:
+	if not open_now(): return "车间下班了，早上七点开"
+	return "没换工服进不了车间。想看看就走左手边参观廊"
+
+func power(on: bool) -> void:
+	outage = not on
+	running = on
+	for l in _inside: l.visible = on and open_now()
+
+# ───────── 派活 ─────────
+func geared(on: bool) -> void:
+	if on or not ready_: return
+	tool.free_hands()
+	if fork.rider: fork.release()
+
+func _make(kind: String) -> Work.Task:
+	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank}[kind].new()
+	p.unit = self
+	p.kind = kind
+	return p
+
+func trial() -> Work.Task:
+	return _make(info.work[0]) if ready_ else null
+
+func next_piece() -> Work.Task:
+	if not ready_: return null
+	if not is_instance_valid(player.spare) or player.spare==tool:
+		var pool: Array = info.work.filter(func(k): return k!=_last and (not k in ["叉车","接罐"] or post.row().count>=Table.LEARN))
+		if stack>=FULL and "叉车" in pool: _last = "叉车"   # 码满了先拉走
+		else: _last = pool[post.row().count%pool.size()]
+		return _make(_last)
+	return null
+
+func boss_near() -> bool: return ready_ and is_instance_valid(chief.actor) and super()
+
+func _idle(a: Node3D, t: float) -> void:   # 翻生产单
+	a.head.rotation.x = -0.35
+	a.reach(0,Vector3(-0.14,0.98,-0.4))
+	a.reach(1,Vector3(0.12+0.05*sin(t*1.7),1.0,-0.42))
+
+# ───────── 库位和装车 ─────────
+func next_bay() -> int:
+	for i in 3: if not bays[i]: return i
+	return -1
+
+func store(i: int) -> void:
+	bays[i] = true
+	_bay_boards[i].show()
+	stack = 0
+	pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+	_fill(pallet,0)
+	if next_bay()<0: _leaving = 6.0
+
+## 三板齐了：装车，真的开上马路
+func _depart() -> void:
+	if not is_instance_valid(truck):
+		truck = Freight.new()
+		world.add_child(truck)
+		truck.prepare(world,hud)
+	var at := func(v: Vector3) -> Vector3: return transform*v+world._city_at
+	var from: Vector3 = at.call(gate)
+	for k in 6:
+		var to := Vector2(from.x,from.z)+Vector2.from_angle(k*TAU/6+0.3)*650
+		if not truck.dispatch("货车",Vector2(from.x,from.z),to,WAY_OUT.map(at)): continue
+		# 有的厂门口那条小街不在车流的路网里，路线会一步跳到老远的大路上，那样不能要
+		if truck._routes["去"].pts[WAY_OUT.size()].distance_to(from)<45:
+			_parked.hide()
+			_parked.get_child(1).disabled = true
+			_on_road = 0.01
+		else: truck._drop()
+		break
+	if _on_road<=0:   # 自己沿门前的小街开走
+		_trip = WAY_OUT+STREET
+		_on_road = 0.01
+	bays = [false,false,false]
+	for b in _bay_boards: b.hide()
+	shipped += 1
+	post.say("装车口：三板齐了，发车！　%s的货车开出了大门"%name)
+
+func _tick_truck(dt: float) -> void:
+	if _leaving>0:
+		_leaving -= dt
+		if _leaving<=0: _depart()
+	if _on_road>0:
+		_on_road += dt
+		if _trip: _drive_off(dt)
+		elif truck.arrived or _on_road>240:
+			truck._drop()
+			_trip = []
+			_on_road = 0
+			_parked.transform = TRUCK
+			_parked.show()
+			_parked.get_child(1).disabled = false
+
+func _drive_off(dt: float) -> void:
+	var me := to_local(player.global_position)
+	var ahead: Vector3 = _parked.transform.basis*Vector3.FORWARD
+	var gap := me-_parked.position
+	var side := gap.dot(ahead)
+	if side>0 and side<8 and (gap-ahead*side).length()<2 and absf(gap.y)<3: return   # 前头站着人，等他让开
+	var to: Vector3 = _trip[0]
+	var d := to-_parked.position
+	_parked.position = _parked.position.move_toward(to,5.0*dt)
+	if d.length()>0.3: _parked.rotation.y = lerp_angle(_parked.rotation.y,atan2(-d.x,-d.z),1-exp(-dt*3))
+	if d.length()<0.4: _trip.pop_front()
+	if _trip.is_empty():   # 拐过街角看不见了，过一会儿再回来
+		_parked.hide()
+		_parked.get_child(1).disabled = true
+		_on_road = 180.0
+
+# ───────── 每一步 ─────────
+func _physics_process(dt: float) -> void:
+	if not world: return
+	var here := to_local(player.global_position)
+	var far := Vector2(here.x,here.z+35).length() if world.in_city else INF
+	_slow -= dt
+	if _slow<=0:
+		_slow = 0.5
+		post.remind()
+		if ready_: _refresh()
+	if not ready_:
+		if _job>=0:
+			if WorkerThreadPool.is_task_completed(_job): _arrive()
+		elif far<AWAKE: _begin()
+		return
+	if far>AWAKE*1.35 and not post.duty and not post.piece and _leaving<=0:
+		_fold()
+		return
+	_tick_truck(dt)
+	if far>60 and post.piece is Work.Coat: post.piece.put_back()   # 一下子去了别处，岗位.gd 这时不叫 tick 了
+	if far>AWAKE: return
+	_tick_chief(dt)
+	var ok := may_enter() and (open_now() or inside(here))
+	_gate_body.collision_layer = 0 if ok else 3
+	var gap := 0.62 if ok and here.distance_to(DOOR)<3.2 else 0.0
+	for i in 2: _leaves[i].position.x = move_toward(_leaves[i].position.x,DOOR.x+(i*2-1)*(0.6+gap*1.75),dt*2.6)
+	if running and open_now():
+		_belt = fposmod(_belt+dt*0.55,0.9)
+		for i in 16:
+			var x := -10.3+i*0.9+_belt
+			_goods.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*1.35),Vector3(x,F+Hall.TOP,Hall.LINE)))
+	_goods.visible = not post.piece is Work.Sort
+	_needle.rotation.z = -lerpf(-2.0,2.0,clampf(level+0.012*sin(Time.get_ticks_msec()*0.006),0,1))
+	_drip.visible = stuck>=0
+	if stuck>=0: _drip.position = Vector3(Hall.NOZZLES[stuck],F+1.48-0.5*fposmod(Time.get_ticks_msec()*0.0014,1.0),Hall.LINE)
+	machine.run(dt)
+	var t := Time.get_ticks_msec()*0.001
+	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
+	for i in workers.size(): _tick_worker(workers[i],i,t)
+
+func _tick_worker(w: Array, i: int, t: float) -> void:
+	var a: Node3D = w[0]
+	if not a.visible or a.global_position.distance_to(player.global_position)>60: return
+	a.position = w[1]
+	a.pose(w[2],0,0,false,false)
+	if outage: return
+	a.head.rotation.x = -0.3
+	var k := sin(t*(1.6+i*0.23)+i*1.7)
+	a.reach(0,Vector3(-0.2+0.08*k,1.02+0.06*absf(k),-0.42))
+	a.reach(1,Vector3(0.2+0.08*k,1.02+0.06*(1-absf(k)),-0.42))
+
+func _refresh() -> void:
+	var on := open_now()
+	for w in workers:
+		w[0].visible = on
+		w[0].get_child(-1).collision_layer = 2 if on else 0
+	for l in _inside: l.visible = on and not outage
+	_shutter.visible = _on_road>0
+	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)
+	_board.text = "今天\n入库　%d 板\n发车　%d 趟\n%s"%[bays.count(true),shipped,info.slogan]
+	if on and running and not outage and not _hum.playing: _hum.play()
+	elif _hum.playing and not (on and running and not outage): _hum.stop()

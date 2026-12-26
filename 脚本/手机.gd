@@ -175,10 +175,14 @@ func refresh() -> void:
 			for u in world.city.units:
 				var r: Dictionary = u.post.row()
 				if r.on or r.owed: mine.append(u.post.job+("（¥%d 没领）"%r.owed if r.owed else ""))
-				nav(u.name)
+				if u.trade=="": nav(u.name)
 			if mine: info += "\n你在干　"+"、".join(mine)
+			add("工厂  ·  城里的厂子招工","页工厂")
 			nav("枕川物流园")
 			add("送外卖  ·  导航去"+(d.job if d.job else "最近的外卖柜"),"外卖")
+		"工厂":
+			info = "九家厂子，早七点到晚十一点有人。红纸贴在办公室门口，进门当面谈。"
+			for u in world.city.units: if u.trade=="工厂": nav(u.name)
 		"出车":
 			info = "车队停在星华广场，靠近按 E 上车，停稳后按 Y 打开手机办理上下客。\n出租  广场 → 望山路     公交  医院 → 广场 → 万民会堂"
 			if a.route:

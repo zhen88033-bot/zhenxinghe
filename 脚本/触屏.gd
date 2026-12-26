@@ -236,7 +236,10 @@ func _process(_dt: float) -> void:
 			if air: _add(KEY_C,"下降",right,bottom-144)
 			if player.riding:
 				_add(CENTER,"回正",right-150,bottom-144)
-				if not air: _add(KEY_L,"车灯",right,bottom-144)
+				if player.riding.name=="叉车":   # 见 叉车.gd
+					_add(KEY_Q,"举叉",right,bottom-144)
+					_add(KEY_C,"落叉",right,bottom-262)
+				elif not air: _add(KEY_L,"车灯",right,bottom-144)
 			elif player.can_fly or player.flying:
 				_add(KEY_F,"落地" if air else "飞行",right-150,bottom-144)
 				if air:
@@ -348,6 +351,7 @@ func _sync() -> void:
 	if axis.length() >= hud.settings.v.sprint / 100.0 - 0.00001: keys[KEY_SHIFT] = 1.0
 	for code in [KEY_SPACE,KEY_C,KEY_E]:
 		if code in held: keys[code] = 1.0
+	if player.riding and player.riding.name=="叉车" and KEY_Q in held: keys[KEY_Q] = 1.0
 	hud.day_night.touch_turn = float(KEY_X in held)-float(KEY_Z in held)
 	queue_redraw()
 
