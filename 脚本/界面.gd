@@ -210,8 +210,8 @@ func _help(sec: float) -> void:
 		elif not player.riding and not player.flying: keys["P"] = "寻枕"
 		keys["O"] = "救援停车" if player.riding else "出行"
 	if travel: keys["N"] = "地图"
-	if life_story and life_story.commute.aboard:
-		$按键.set_items(life_story.commute.help().merged({"N":"地图", "Tab":"人生", "Esc":"设置"}))
+	if life_story and life_story.bus.aboard:
+		$按键.set_items(life_story.bus.help().merged({"N":"地图", "Tab":"人生", "Esc":"设置"}))
 		return
 	if life_story and life_story.active():
 		for k in ["F","G","P"]: keys.erase(k)

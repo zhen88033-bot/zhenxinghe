@@ -52,6 +52,10 @@ var _sign_t := 0.0
 var _busy := false
 var schoolday := preload("res://脚本/人生小学.gd").new()
 var commute := preload("res://脚本/上学路.gd").new()  # 上学放学：步行、通学公交、爸妈开车
+var shuttle := preload("res://脚本/厂车.gd").new()  # 爸妈是工厂工人的，坐厂车上下班，能跟着去
+## 你这会儿坐着的那趟车，没坐就是上学那趟
+var bus: Node:
+	get: return shuttle if shuttle.aboard else commute
 var keep := preload("res://脚本/随身.gd").new()  # 小时候攥着不放的那样东西，搬家的纸箱
 var _bold := Look.bold()
 var _top := 440.0  # 按钮从面板里多高的地方开始，跟着这一页最多几行字走
@@ -106,6 +110,8 @@ func setup(ui: CanvasLayer) -> void:
 	home_scenes.setup(self)
 	add_child(commute)
 	commute.setup(self)
+	add_child(shuttle)
+	shuttle.setup(self)
 	add_child(keep)
 	keep.setup(self)
 	world.city.add_child(hospital)
@@ -219,6 +225,7 @@ func _restored() -> void:
 
 func _refresh_rooms() -> void:
 	commute.reset()
+	shuttle.reset()
 	if not active() or stage()!="小学" or not s.alive: schoolday.sites.clear()
 	for c in classrooms: c.refresh()
 	kinder.refresh()
@@ -598,7 +605,7 @@ func handle(e: InputEvent) -> bool:
 		return home_scenes.key(e.physical_keycode)
 	if classroom.seated:
 		return classroom.key(e.physical_keycode)
-	if commute.key(e.physical_keycode): return true
+	if commute.key(e.physical_keycode) or shuttle.key(e.physical_keycode): return true
 	if stage()=="小学" and schoolday.sites.key(e.physical_keycode): return true
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()

@@ -150,6 +150,9 @@ func _process(dt: float) -> void:
 		if not present(p):
 			_show(p, false)
 			continue
+		if life.shuttle.holds(p):   # 正在上下班的路上，归 厂车.gd
+			if not skipped or life.shuttle.aboard: continue
+			life.shuttle.skip()
 		var act := _wanted(p)
 		if skipped or not near:
 			if act != p.act or not p.steps.is_empty() or skipped and act in ["陪你","陪你写作业"]:
@@ -442,6 +445,7 @@ func _step(p: Person, dt: float) -> void:
 			_fade(p, 0.0)
 			_show(p, false)
 			p.steps.pop_front()
+			life.shuttle.depart(p)
 		"走":
 			if _walk(p, q[1], dt): p.steps.pop_front()
 		"门":
@@ -491,7 +495,7 @@ func _walk(p: Person, to: Vector3, dt: float) -> bool:
 	p.actor.pose(p.yaw, 0, p.phase, false, false, false, false, false, Vector3(0, 0, -pace))
 	# 街上走远了、刚走来：淡出淡入
 	var edge: float = block.gate.position.x + STREET - p.at.x
-	_fade(p, 1.0 - smoothstep(0, 1.6, edge) if p.at.z > block.deep and edge < 2.0 and not nurse.trip.outside(p) else 0.0)
+	_fade(p, 1.0 - smoothstep(0, 1.6, edge) if p.at.z > block.deep and edge < 2.0 and not nurse.trip.outside(p) and not life.shuttle.seamless(p) else 0.0)
 	if p.at != to: return false
 	p.wait = 0.0
 	return true
@@ -706,7 +710,7 @@ func line(who: int) -> String:
 		if q.who == who: p = q
 	if p == null: return ""
 	if not p.steps.is_empty() and p.act in Plan.OUT:
-		return "%s：%s" % [me, {"上班":"我上班去了，%s" % ("在家听话啊" if life.years() < 18 else "你也早点歇着"),"买菜":"我去趟菜市场，想吃什么？","应酬":"晚上有个饭局，别等我了","晨练":"我下楼活动活动","下楼遛弯":"我下楼转转，一会儿就回来"}[p.act]]
+		return "%s：%s" % [me, {"上班":"厂车在路边等着，想去厂里看看就跟我走" if life.shuttle.seamless(p) and life.years() >= 3 else "我上班去了，%s" % ("在家听话啊" if life.years() < 18 else "你也早点歇着"),"买菜":"我去趟菜市场，想吃什么？","应酬":"晚上有个饭局，别等我了","晨练":"我下楼活动活动","下楼遛弯":"我下楼转转，一会儿就回来"}[p.act]]
 	if not p.steps.is_empty() and p.out: return "%s：可算到家了，累坏我了" % me
 	var job: String = [life.s.fjob, life.s.mjob][who] if who < 2 else ""
 	match p.act:

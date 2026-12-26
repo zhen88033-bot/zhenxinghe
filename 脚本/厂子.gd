@@ -23,6 +23,9 @@ const STREET := [Vector3(-3,F,7.5),Vector3(-10,F,9),Vector3(-75,F,9)]   # 门前
 const FULL := 8            # 一板几箱
 var PITCH := ""
 var info := {}
+var kin := -1              # 线上哪个位子今天是玩家的爸妈在顶，见 厂车.gd
+var kin_at := Vector3.INF  # 他正往里走，走到风淋门跟前要开
+var guest := false         # 爸妈在这儿上班，能跟着进车间看看
 var tool := Carry.new()
 var machine: Machine       # 玩家用的那台，在当中
 var fork: CharacterBody3D
@@ -400,7 +403,7 @@ func _fill(p: Node3D, n: int) -> void:
 # ───────── 门、电 ─────────
 func open_now() -> bool: return world.day_night.hour>=OPEN.x and world.day_night.hour<OPEN.y
 func inside(p: Vector3) -> bool: return absf(p.x)<22 and p.z<-26 and p.z>-50 and p.y<Hall.H
-func may_enter() -> bool: return post.duty or post.trying or inside(to_local(player.global_position))
+func may_enter() -> bool: return guest or post.duty or post.trying or inside(to_local(player.global_position))
 
 func _door_words() -> String:
 	if not open_now(): return "车间下班了，早上七点开"
@@ -541,7 +544,7 @@ func _physics_process(dt: float) -> void:
 	_tick_chief(dt)
 	var ok := may_enter() and (open_now() or inside(here))
 	_gate_body.collision_layer = 0 if ok else 3
-	var gap := 0.62 if ok and here.distance_to(DOOR)<3.2 else 0.0
+	var gap := 0.62 if ok and here.distance_to(DOOR)<3.2 or kin_at.distance_to(DOOR)<2.6 else 0.0
 	for i in 2: _leaves[i].position.x = move_toward(_leaves[i].position.x,DOOR.x+(i*2-1)*(0.6+gap*1.75),dt*2.6)
 	if running and open_now():
 		_belt = fposmod(_belt+dt*0.55,0.9)
@@ -570,9 +573,10 @@ func _tick_worker(w: Array, i: int, t: float) -> void:
 
 func _refresh() -> void:
 	var on := open_now()
-	for w in workers:
-		w[0].visible = on
-		w[0].get_child(-1).collision_layer = 2 if on else 0
+	for i in workers.size():
+		var w: Array = workers[i]
+		w[0].visible = on and i!=kin
+		w[0].get_child(-1).collision_layer = 2 if w[0].visible else 0
 	for l in _inside: l.visible = on and not outage
 	_shutter.visible = _on_road>0
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)

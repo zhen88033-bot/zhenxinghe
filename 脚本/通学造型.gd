@@ -16,11 +16,11 @@ const DARK := Color("1b2229")
 const STEEL := Color("c9ced2")
 const WHEELS := [-1.75, 2.55]
 const R := 0.42
-static var _bus: ArrayMesh
-static var _leaf: ArrayMesh
+static var _bus := {}    # 车身颜色 -> 模型
+static var _leaf := {}
 
-static func bus() -> ArrayMesh:
-	if _bus: return _bus
+static func bus(coat := PAINT, trim := TRIM) -> ArrayMesh:
+	if _bus.has(coat): return _bus[coat]
 	var s := Shaper.new(311)
 	var h := HALF
 	var w := WIDE
@@ -41,15 +41,15 @@ static func bus() -> ArrayMesh:
 		cuts.sort_custom(func(p, q): return p.x < q.x)
 		var from := -h
 		for c: Vector2 in cuts + [Vector2(h, h)]:
-			s.box(a, .32, from, b, .98, c.x, Shaper.PAINT, PAINT)
+			s.box(a, .32, from, b, .98, c.x, Shaper.PAINT, coat)
 			from = c.y
 		from = -h
 		for c: Vector2 in ([DOOR] if side > 0 else []) + [Vector2(h, h)]:
-			s.box(a, .98, from, b, 1.36, c.x, Shaper.PAINT, PAINT)
-			s.box(a - .004, 1.1, from, b + .004, 1.2, c.x, Shaper.PAINT, TRIM)
-			s.box(a, 2.32, from, b, ROOF, c.x, Shaper.PAINT, PAINT)
+			s.box(a, .98, from, b, 1.36, c.x, Shaper.PAINT, coat)
+			s.box(a - .004, 1.1, from, b + .004, 1.2, c.x, Shaper.PAINT, trim)
+			s.box(a, 2.32, from, b, ROOF, c.x, Shaper.PAINT, coat)
 			from = c.y
-		if side > 0: s.box(a, 2.45, DOOR.x, b, ROOF, DOOR.y, Shaper.PAINT, PAINT)
+		if side > 0: s.box(a, 2.45, DOOR.x, b, ROOF, DOOR.y, Shaper.PAINT, coat)
 		var posts := [-h + .04, DOOR.x, DOOR.y, -1.3, 0.0, 1.3, 2.6, h - .04]
 		for z: float in posts: s.box(a, 1.36, z - .04, b, 2.32, z + .04, Shaper.PAINT, DARK)
 		for i in posts.size() - 1:
@@ -69,10 +69,10 @@ static func bus() -> ArrayMesh:
 		s.box(side * .92 - .17, .7, -h - .02, side * .92 + .17, .88, -h, Shaper.CHROME, Color("fff3dc"))
 		s.box(side * 1.0 - .1, .8, h, side * 1.0 + .1, 1.2, h + .02, Shaper.PAINT, Color("b5202c"))
 	# 车头车尾
-	s.box(-w, .32, -h, w, 1.2, -h + .06, Shaper.PAINT, PAINT)
+	s.box(-w, .32, -h, w, 1.2, -h + .06, Shaper.PAINT, coat)
 	s.box(-w, 2.3, -h, w, ROOF, -h + .06, Shaper.PAINT, DARK)
-	s.box(-w, .32, h - .06, w, 1.4, h, Shaper.PAINT, PAINT)
-	s.box(-w, 2.25, h - .06, w, ROOF, h, Shaper.PAINT, PAINT)
+	s.box(-w, .32, h - .06, w, 1.4, h, Shaper.PAINT, coat)
+	s.box(-w, 2.25, h - .06, w, ROOF, h, Shaper.PAINT, coat)
 	s.box(-w, .3, -h - .05, w, .5, -h + .02, Shaper.PAINT, DARK)
 	s.box(-w, .3, h - .02, w, .5, h + .05, Shaper.PAINT, DARK)
 	for n: float in [-1, 1]:
@@ -90,9 +90,9 @@ static func bus() -> ArrayMesh:
 	s.path(rim, .015, 6, Shaper.PAINT, DARK)
 	s.box(-.19, -.02, -.01, .19, .02, .01, Shaper.PAINT, DARK)
 	s.pop()
-	s.box(-1.1, FLOOR, -2.62, -.3, 1.6, -2.58, Shaper.PAINT, TRIM)
+	s.box(-1.1, FLOOR, -2.62, -.3, 1.6, -2.58, Shaper.PAINT, trim)
 	s.box(.18, FLOOR, -3.62, .4, 1.25, -3.4, Shaper.PAINT, Color("c8a23a"))
-	s.box(.75, FLOOR, -2.56, 1.14, 1.35, -2.52, Shaper.PAINT, TRIM)
+	s.box(.75, FLOOR, -2.56, 1.14, 1.35, -2.52, Shaper.PAINT, trim)
 	# 座椅：过道两边各一排双人座
 	for z: float in ROWS:
 		for side: float in [-1, 1]:
@@ -108,7 +108,7 @@ static func bus() -> ArrayMesh:
 		for side: float in [-1, 1]: s.tube(Vector3(side * .3, FLOOR, z), Vector3(side * .3, ROOF, z), .018, .018, 8, Shaper.CHROME, Color("e8c23a"))
 	for side: float in [-1, 1]:
 		s.tube(Vector3(side * .3, 2.3, -2.3), Vector3(side * .3, 2.3, h - .4), .016, .016, 8, Shaper.CHROME, STEEL)
-		for i in 8: s.path([Vector3(side * .3, 2.3, -2 + i * .7), Vector3(side * .3, 2.05, -2 + i * .7), Vector3(side * .3 - .05, 1.98, -2 + i * .7), Vector3(side * .3 + .05, 1.98, -2 + i * .7), Vector3(side * .3, 2.05, -2 + i * .7)], .009, 4, Shaper.PAINT, TRIM)
+		for i in 8: s.path([Vector3(side * .3, 2.3, -2 + i * .7), Vector3(side * .3, 2.05, -2 + i * .7), Vector3(side * .3 - .05, 1.98, -2 + i * .7), Vector3(side * .3 + .05, 1.98, -2 + i * .7), Vector3(side * .3, 2.05, -2 + i * .7)], .009, 4, Shaper.PAINT, trim)
 		s.box(side * .75 - .06, ROOF - .02, -2.2, side * .75 + .06, ROOF, h - .4, Shaper.PAINT, Color("fbfaf2"))
 	# 车轮
 	for z: float in WHEELS:
@@ -120,18 +120,18 @@ static func bus() -> ArrayMesh:
 			for i in 8:
 				var u := Vector3(0, sin(TAU * i / 8), cos(TAU * i / 8)) * R * .36
 				s.tube(c + u + n * .01, c + u + n * .022, .022, .02, 6, Shaper.PLAIN, DARK, true)
-	_bus = s.mesh()
-	return _bus
+	_bus[coat] = s.mesh()
+	return _bus[coat]
 
 ## 往后滑开的门扇，原点在关着时门洞前下角
-static func leaf() -> ArrayMesh:
-	if _leaf: return _leaf
+static func leaf(coat := PAINT) -> ArrayMesh:
+	if _leaf.has(coat): return _leaf[coat]
 	var s := Shaper.new(312)
 	var l := DOOR.y - DOOR.x
-	s.box(0, 0, 0, .04, .5, l, Shaper.PAINT, PAINT)
+	s.box(0, 0, 0, .04, .5, l, Shaper.PAINT, coat)
 	s.box(0, 1.88, 0, .04, 1.97, l, Shaper.PAINT, DARK)
 	for z: float in [0.0, l / 2 - .02, l - .05]: s.box(0, .5, z, .04, 1.88, z + .05, Shaper.PAINT, DARK)
 	for n: float in [-1, 1]: s.glass(Vector3(.02, .5, 0), Vector3(.02, .5, l), Vector3(.02, 1.88, l), Vector3(.02, 1.88, 0), Vector3(n, 0, 0))
 	s.tube(Vector3(.06, .7, .1), Vector3(.06, 1.3, .1), .014, .014, 8, Shaper.CHROME, STEEL, true)
-	_leaf = s.mesh()
-	return _leaf
+	_leaf[coat] = s.mesh()
+	return _leaf[coat]

@@ -59,7 +59,7 @@ func _seat() -> String:
 
 func _aboard() -> bool:
 	var life = _life()
-	return life != null and life.commute.aboard
+	return life != null and life.bus.aboard
 
 ## 提示里的键盘说法换成眼下的按钮名
 func words(s: String) -> String:
@@ -174,7 +174,7 @@ func _process(_dt: float) -> void:
 	var age: float = life.years() if life else 99.0
 	var edge := _margins()
 	var next := [player.riding,player.flying,hud.metro.visible,hud.travel.in_city,hud.dream.state,more,size,hud.daily.showtime.action,player.life.data.enabled,
-		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.commute._standing,
+		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.bus._standing,
 		life != null,age < 1,age < 3,age < 12,hud.phone.visible]
 	if state == next: return
 	if _acting(): _reset()
@@ -232,7 +232,7 @@ func _process(_dt: float) -> void:
 		var air: bool = player.flying or player.riding is SkyFalcon
 		if _aboard():
 			_add(KEY_ENTER,"眯会儿",right,bottom,124)
-			if life.commute.by == "公交" and life.commute._standing: _add(KEY_C,"坐下",right-150,bottom-144)
+			if life.bus.by == "公交" and life.bus._standing: _add(KEY_C,"坐下",right-150,bottom-144)
 		else:
 			_add(KEY_SPACE,_space(),right,bottom,124)
 			if hud.transport.fleet.seated(): _add(KEY_ENTER,"眯会儿",right-294,bottom-128)
