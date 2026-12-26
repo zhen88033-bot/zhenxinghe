@@ -461,14 +461,14 @@ func _plot_names() -> void:
 		caption(at-Vector2(p.n.length()*7,0),p.n,MUTED,14)
 
 ## 医院、派出所、消防站：[名字, 地图坐标, 哪一类, 主角常去的]。常去的排前头，名字先占位置
-const HELP := {"医院":RED,"派出所":MINT,"消防站":Color("d2601a")}
+const HELP := {"医院":RED,"派出所":MINT,"消防站":Color("d2601a"),"物流":Color("2f6fb0")}
 var _marks := []
 var _shown := []    # 这一帧画出来的 [屏幕坐标, 半径, 类, 名字，空的就不写]
 var _beside := []   # 跟医院同名的地铁站，写成「附属医院站」：[屏幕坐标, 名字]
 var _points := {}   # 图上能点的名字各指哪儿
 func _find_marks() -> void:
 	const Dest := preload("res://脚本/街区.gd").DEST
-	for q in [["星华派出所","派出所"],["星华消防救援站","消防站"]]: _marks.append([q[0],_city+Dest[q[0]],q[1],true])
+	for q in [["星华派出所","派出所"],["星华消防救援站","消防站"],["枕川物流园","物流"],["枕星驿站","物流"]]: _marks.append([q[0],_city+Dest[q[0]],q[1],q[1]!="物流"])
 	for p: Dictionary in travel.city.places:
 		if p.k!="医院" or p.n=="": continue
 		var q := [p.n,_city+(Vector2(p.gx,p.gz) if p.has("gx") else Vector2(p.x,p.z)),"医院",p.n=="附属医院"]
@@ -493,7 +493,7 @@ func _place_marks(pad: float) -> void:
 		var title: String = q[0]
 		var icon := Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2)
 		var box := icon.merge(Rect2(at-Vector2(0,13),Vector2(radius+title.length()*16+6,26)))
-		var named: bool = q[3] or zoom>=0.3
+		var named: bool = q[3] or zoom>=(1.2 if q[2]=="物流" and title!="枕川物流园" else 0.3)   # 驿站挨着星华广场，放大了才写名字
 		if not expanded: named = named and preferences.get("map_labels", true)
 		if named and _labels.values().any(func(other): return other.intersects(box)): named = false
 		_labels[title] = box if named else icon
@@ -543,6 +543,12 @@ func _badge(at: Vector2, r: float, kind: String) -> void:
 			_shape(at,r,[.08,-.8, .5,-.2, .58,.2, .38,.58, 0,.72, -.38,.58, -.58,.2, -.42,-.22, -.2,.02],Color.WHITE)
 			_shape(at,r,[.02,-.05, .26,.3, .16,.52, 0,.58, -.18,.52, -.26,.28],tone)
 
+		"物流":   # 一只箱子
+			draw_circle(at,r,tone,true,-1,true)
+			_shape(at,r,[-.55,-.3, 0,-.6, .55,-.3, .55,.35, 0,.65, -.55,.35],Color.WHITE)
+			draw_polyline(PackedVector2Array([at+Vector2(-.55,-.3)*r,at,at+Vector2(.55,-.3)*r]),tone,1.5,true)
+			draw_line(at,at+Vector2(0,.65)*r,tone,1.5,true)
+
 func _shape(at: Vector2, r: float, numbers: Array, tone: Color) -> void:
 	var points := PackedVector2Array()
 	for i in range(0,numbers.size(),2): points.append(at+Vector2(numbers[i],numbers[i+1])*r)
@@ -555,8 +561,8 @@ func _draw_marks() -> void:
 
 func _legend(pad: float) -> void:
 	var at := Vector2(22,size.y-pad-42)
-	draw_rect(Rect2(at,Vector2(278,32)),SLIP)
-	draw_rect(Rect2(at,Vector2(278,32)),INK,false,1)
+	draw_rect(Rect2(at,Vector2(348,32)),SLIP)
+	draw_rect(Rect2(at,Vector2(348,32)),INK,false,1)
 	var x := 18.0
 	for kind: String in HELP:
 		_badge(at+Vector2(x,16),9,kind)

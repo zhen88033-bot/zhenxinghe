@@ -18,6 +18,38 @@ const SHOPS := {
 	"g02":{title="汽修店",kind="维修",shift=[8,13,19],off=[1],rent=185,wage=90,goods={},fee=8}
 }
 
+## 店里 5 点按空缺下单，14 点给剩不到一半的再补一次。货由物流园的货车送，送到才上架、才付货款，见 物流.gd。
+## r.way 是在路上的货：{商品: 件数}。没人看见的时候（离城、睡觉、快进）到点算送到；r.mine 是玩家领走的单子，等到第二天清早。
+const ORDER := [5,14]
+const ARRIVE := [9,18]
+
+## 按空缺下单，返回下没下
+static func order_goods(book: Dictionary,id: String,least := 1.0) -> bool:
+	var r: Dictionary = book.stores[id]
+	if r.has("way"): return false
+	var way := {}
+	for item in SHOPS[id].goods:
+		var room: int = SHOPS[id].goods[item][1]
+		if r.stock[item]<room and r.stock[item]<=room*least: way[item] = room-r.stock[item]
+	if way.is_empty(): return false
+	r.way = way
+	return true
+
+## 货送到了：上架、付货款。返回上了几件
+static func receive(book: Dictionary,id: String) -> int:
+	var r: Dictionary = book.stores[id]
+	var n := 0
+	for item in r.get("way",{}):
+		var line: Array = SHOPS[id].goods[item]
+		var qty := mini(r.way[item],line[1]-r.stock[item])
+		r.stock[item] += qty
+		r.supply += qty*line[0]
+		r.cash -= qty*line[0]
+		n += qty
+	r.erase("way")
+	r.erase("mine")
+	return n
+
 static func weekday(date: int) -> int:
 	return posmod(date+3,7)+1
 
@@ -56,6 +88,9 @@ static func valid(book: Variant) -> bool:
 		if not r.get("incident",false) is bool or not r.get("due",false) is bool: return false
 		for key in ["cash","score","sales","supply","rent","wages"]:
 			if not r.get(key) is int or r[key] < (-1000000000 if key=="cash" else 0) or r[key]>1000000000: return false
+		if not r.get("mine",false) is bool or not r.get("way",{}) is Dictionary: return false
+		for item in r.get("way",{}):
+			if not SHOPS[id].goods.has(item) or not r.way[item] is int or r.way[item]<=0 or r.way[item]>SHOPS[id].goods[item][1]: return false
 		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size(): return false
 		for item in SHOPS[id].goods:
 			if not r.stock.get(item) is int or r.stock[item]<0 or r.stock[item]>SHOPS[id].goods[item][1]: return false
@@ -102,13 +137,9 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 			var pay: int = spec.wage*(spec.shift.size()-1)
 			r.wages += pay
 			r.cash -= pay
-	if h==5:
-		for item in spec.goods:
-			var line: Array = spec.goods[item]
-			var cost: int = (line[1]-r.stock[item])*line[0]
-			r.stock[item] = line[1]
-			r.supply += cost
-			r.cash -= cost
+	if h==5 and r.has("mine"): receive(book,id)
+	if h in ORDER: order_goods(book,id,1.0 if h==5 else 0.5)
+	if h in ARRIVE and not r.has("mine"): receive(book,id)
 	if not opened(spec,date,h): return 0
 	rng.seed = hash([id,date,h])
 	var visitors := demand(spec.kind,h,weekday(date)>=6,weather,rng)
