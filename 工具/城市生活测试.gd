@@ -16,16 +16,16 @@ func check(value: bool, label: String) -> void:
 		fails += 1
 
 func tap(code: String) -> void:
-	var i: int = phone.actions.find(code)
-	if i<0 or phone.buttons[i].disabled:
-		check(false,"不可点击 "+code+" "+str(phone.actions))
+	if not phone.codes.has(code) or not phone.can(code):
+		check(false,"不可点击 "+code+" "+str(phone.codes))
 		return
-	phone.press(i)
+	phone.tap(code)
 
 func app(title: String) -> void:
 	if not phone.visible: phone.open()
-	if phone.page: phone.press(10)
-	tap("页"+title)
+	phone.main_page()
+	check(phone.can_open(title),"能打开"+title)
+	phone.tap("页"+title)
 
 func arrive(title: String) -> void:
 	var pt: Vector2 = phone.city.point(title)-ui.atlas._city
@@ -48,18 +48,18 @@ func run() -> void:
 	key.physical_keycode = KEY_Y
 	key.pressed = true
 	ui._input(key)
-	check(phone.visible and paused,"手机入口")
+	check(phone.visible and not paused,"手机入口，世界不停")
 	await process_frame
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://.godot/手机.png")
-		phone.photo()
-		await RenderingServer.frame_post_draw
-		await process_frame
+		app("相机")
+		phone.tap("快门")
+		for i in 20: await process_frame
 		check(FileAccess.file_exists("user://最近.jpg"),"拍照写入")
-		app("地图")
-		tap("相册")
-		check(phone.avatar.texture!=null,"相册")
+		app("相册")
+		phone.tap("图0")
+		check(phone.big!=null,"相册")
 	var a: Dictionary = phone.a
 	app("住房与车辆")
 	tap("租")
@@ -77,8 +77,10 @@ func run() -> void:
 	for i in 4: tap("聊周末")
 	tap("约望山路")
 	arrive("望山路")
+	app("朋友")
 	tap("赴约")
 	check(a.contacts[0]==15 and a.guest==-1,"约饭")
+	app("朋友")
 	tap("友0")
 	tap("约河畔营地")
 	phone.close()
@@ -144,6 +146,7 @@ func run() -> void:
 	await process_frame
 	check(not phone.city.leased and phone.city.decor.get_child_count()==0,"到期寄存")
 	phone.d.cash = 3000
+	await process_frame
 	app("住房与车辆")
 	tap("租")
 	check(phone.city.leased and phone.city.decor.get_child_count()==1,"续租")
@@ -168,13 +171,13 @@ func run() -> void:
 	for kind in ["出租","公交"]:
 		var car: DriveVehicle = phone.city.cars[kind]
 		car.mount(p,false)
-		phone.open()
+		app("出车")
 		tap("接"+kind)
 		for station in phone.Profile.RIDES[kind]:
 			var pt: Vector2 = phone.city.point(station)-ui.atlas._city
 			car.position = Vector3(pt.x,.1,pt.y)
 			arrive(station)
-			phone.open()
+			app("出车")
 			tap("停靠")
 		phone.close()
 		car.release()

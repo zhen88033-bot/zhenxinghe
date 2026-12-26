@@ -2,7 +2,6 @@ extends Control
 ## 打 110、119、120、122：拨通以后接线员一句句问，按数字键回答。不停钟、不锁人，边走边说，按 Y 挂断。
 ## 说清楚了，街头急事.gd 就派车过来。
 const Look := preload("res://脚本/界面样式.gd")
-const Props := preload("res://脚本/生活道具.gd")
 const Sound := preload("res://脚本/东院生气.gd")
 const TITLE := {"110":"110 报警台","119":"119 火警台","120":"120 急救中心","122":"122 交通事故报警"}
 const HELLO := {"110":"您好，110，请讲。出什么事了？","119":"119 火警，请讲。什么情况？","120":"120 急救中心，请讲。谁不舒服？","122":"122 交警，请讲。路上出什么事了？"}
@@ -30,8 +29,6 @@ var t := 0.0
 var total := 0.0
 var _asked := 0
 var _tone := AudioStreamPlayer.new()
-var _hand := Node3D.new()
-var _props := Props.new()
 static var _ring: AudioStreamWAV
 
 func setup(owner_help) -> void:
@@ -48,9 +45,6 @@ func setup(owner_help) -> void:
 	_tone.stream = _ring
 	_tone.volume_db = -24
 	add_child(_tone)
-	help.add_child(_hand)
-	_hand.add_child(_props)
-	_hand.hide()
 
 func dial(number: String) -> void:
 	if num!="": return
@@ -71,7 +65,6 @@ func hang(words := "") -> void:
 	step = ""
 	options = []
 	_tone.stop()
-	_hand.hide()
 	hide()
 	if words: help.say(words,3)
 
@@ -152,19 +145,12 @@ func _process(dt: float) -> void:
 					return
 	queue_redraw()
 
-## 手机拿在手里：第一人称在右下角，第三人称贴着耳朵。街头急事.gd 在人动完以后叫
+## 第三人称时手机贴着耳朵，街头急事.gd 在人动完以后叫；第一人称拿在手里的那台归 手机.gd 管
 func hold() -> void:
 	var p: Player = help.player
-	_hand.visible = num!="" and not p.riding and not p.held
-	if not _hand.visible: return
-	if p.third_person:
-		_hand.hide()
-		if p._avatar.visible:
-			p._avatar.reach(1,Vector3(.17,1.5,-.05))
-			p._avatar.props.put("手机",Vector3(.165,1.55,-.05),Vector3(0,PI/2,0))
-		return
-	_props.put("手机",Vector3.ZERO)
-	_hand.global_transform = p.cam.global_transform*Transform3D(Basis.from_euler(Vector3(-.35,-.3,-.08)),Vector3(.33,-.17,-.5))
+	if num=="" or p.riding or p.held or not p.third_person or not p._avatar.visible: return
+	p._avatar.reach(1,Vector3(.17,1.5,-.05))
+	p._avatar.props.put("手机",Vector3(.165,1.55,-.05),Vector3(0,PI/2,0))
 
 func _wrap(words: String, width: float, px: int) -> PackedStringArray:
 	var r := PackedStringArray()

@@ -70,7 +70,7 @@ func run() -> void:
 func _手机() -> void:
 	ui.phone.open()
 	await shot("手机首页",12)
-	ui.phone.press(12)
+	ui.phone.tap("页电话")
 	await shot("紧急电话",6)
 	ui.phone.close()
 

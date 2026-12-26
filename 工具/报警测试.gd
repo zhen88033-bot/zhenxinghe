@@ -52,10 +52,11 @@ func phone(num: String) -> void:
 		if p.is_on_floor(): break
 		await physics_frame
 	await tap(KEY_Y)
-	check(ui.phone.visible and paused,"按 Y 打开手机")
-	ui.phone.buttons[12].pressed.emit()
-	check(ui.phone.page=="紧急电话","点紧急电话")
-	ui.phone.buttons[["110","119","120","122"].find(num)].pressed.emit()
+	check(ui.phone.visible and not paused,"按 Y 掏出手机，世界不停")
+	ui.phone.tap("页电话")
+	check(ui.phone.page=="电话","点开电话")
+	for ch in num: ui.phone.tap("键"+ch)
+	ui.phone.tap("拨出")
 	check(e.talk.num==num and not paused and not ui.phone.visible,"拨 %s，手机收起、不停钟"%num)
 	check(await until(func(): return e.talk.asking(),6),"接线员接了："+e.talk.line)
 

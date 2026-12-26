@@ -27,7 +27,7 @@ func start(kind: String, at := Vector3(-130,1,-225)) -> Variant:
 
 func _电话() -> void:
 	ui.phone.open()
-	ui.phone.press(12)
+	ui.phone.tap("页电话")
 	await shot("122_手机",8)
 	ui.phone.close()
 
