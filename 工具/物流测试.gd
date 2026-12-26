@@ -85,6 +85,7 @@ func run() -> void:
 	for part in [["分拣",sorting],["送货",hauling],["货车",trucking],["快递",parcels],["外卖",takeaway],["派件",errands],["存档",saves]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
+		f.street.sync()   # 前一段会拨钟：先把店里的账补到现在，免得刚下的单被当成早到了
 		await part[1].call()
 	print("物流测试失败数 ",failed)
 	quit(1 if failed else 0)
@@ -254,6 +255,8 @@ func trucking() -> void:
 	check(f.bot.is_empty(),"无人车回驿站")
 
 func parcels() -> void:
+	f.book.parcels.clear()   # 前一段买的、老家寄来的先清掉
+	f.refresh()
 	var cash: int = p.life.data.cash
 	ui.phone.open()
 	await process_frame
@@ -316,6 +319,8 @@ func takeaway() -> void:
 	check(await until(func(): return f.meal.is_empty(),150),"骑手骑车走了")
 
 func errands() -> void:
+	f.book.parcels.clear()   # 有快递没取，站长只告诉你在哪，不派活
+	f.refresh()
 	await put(f.post,Post.KEEPER+Vector3(-0.2,0.05,3.0))
 	check(await use("派件"),"跟站长领派件")
 	if f.errand.is_empty(): return
@@ -346,6 +351,8 @@ func errands() -> void:
 	check(f.errand.is_empty() and p.life.data.cash==cash+pay,"交了件拿到派件费")
 
 func saves() -> void:
+	f.book.parcels.clear()   # 前一段买的、老家寄来的先清掉
+	f.refresh()
 	f.buy("家庭药箱")
 	f.arrive()
 	f.book.parcels[0].state = "取走"
@@ -358,6 +365,12 @@ func saves() -> void:
 	await frames(5)
 	check(f.book.parcels.size()==1 and f.book.parcels[0].state=="到站","读档：抱着没拆的回到架上")
 	check(f.shop("x01").has("way"),"读档：在路上的货还在路上")
+	# 账停在清早、钟已经过了 9 点的存档：补算时货到了，要在架上，不能没了
+	var late: Dictionary = shot.duplicate(true)
+	late.shops.last = travel.day_night.date*24+6
+	p.life.restore({life=late})
+	f.street.sync()
+	check(not f.shop("x01").has("way") and f.shop("x01").stock["零食"]>0 and f.shop("x01").supply>shot.shops.stores["x01"].supply,"读档：补算过了到货的点，货在架上")
 	var bad := shot.duplicate(true)
 	bad.logistics.parcels[0].state = "飞了"
 	check(not Book.valid(bad.logistics),"乱写的账不认")
