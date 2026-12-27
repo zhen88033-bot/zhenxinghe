@@ -2,6 +2,12 @@ extends RefCounted
 ## 各行各业的岗位，只有数据。编号跟 行业体系设计.md 第 4 节一致；做到哪个行业才在这儿加哪一行。
 ## grade 工种档：力气活 1.0，熟练工 1.3，要证的 1.6，专业技术 2.0。base 来上一班就有的底薪，full 做几件算足工。
 const JOBS := {
+	"保险查勘员": {"trade":"J2","grade":1.3,"base":45,"full":4,"age":18,"uniform":"商务外勤","from":8.0,"to":19.0},
+	"房屋中介员": {"trade":"K1","grade":1.3,"base":45,"full":4,"age":18,"uniform":"商务外勤","from":8.0,"to":19.0},
+	"售楼接待员": {"trade":"K3","grade":1.3,"base":45,"full":4,"age":18,"uniform":"商务外勤","from":8.0,"to":19.0},
+	"旅游导游": {"trade":"L3","grade":1.3,"base":45,"full":4,"age":18,"uniform":"商务外勤","from":8.0,"to":19.0},
+	"公共保安": {"trade":"L5","grade":1.0,"base":45,"full":4,"age":18,"uniform":"公共保安","from":8.0,"to":19.0},
+	"共享单车维护员": {"trade":"L6","grade":1.0,"base":45,"full":4,"age":18,"uniform":"单车维护","from":8.0,"to":19.0},
 	"工地小工": {"trade":"E1","grade":1.0,"base":45,"full":6,"age":18,"uniform":"车间安全帽","from":7.0,"to":18.0},
 	"道路工": {"trade":"E2","grade":1.0,"base":45,"full":4,"age":18,"uniform":"车间安全帽","from":7.0,"to":18.0},
 	"装修工": {"trade":"E3","grade":1.3,"base":45,"full":4,"age":18,"uniform":"车间蓝衣","from":7.0,"to":18.0},

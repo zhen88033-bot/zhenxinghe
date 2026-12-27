@@ -673,6 +673,8 @@ func _jobs() -> void:
 	say_row("红纸贴在下面几处门口，进门找管事的当面谈。干一件算一件，当面领现钱。")
 	head("招工的地方")
 	_units("")
+	head("商务外勤与公共服务")
+	_units("商务外勤")
 	head("交通运输、仓储和邮政")
 	_units("运输")
 	for where_ in ["枕川站","枕川东站","素塔机场","星华停车楼"]:
@@ -1044,11 +1046,14 @@ func photo() -> void:
 	eye.current = true
 	for i in 2: await RenderingServer.frame_post_draw
 	var img := shot.get_texture().get_image()
+	var evidence_pose := eye.global_transform
 	shot.queue_free()
 	_shooting = false
 	var path := "user://星河_%d.jpg"%int(Time.get_unix_time_from_system()*1000)
 	if img and img.save_jpg(path,.93)==OK and DirAccess.copy_absolute(path,"user://最近.jpg")==OK:
 		photos.push_front(path)
+		for u in world.city.units:
+			if u.has_method("record_photo") and u.record_photo(evidence_pose): break
 		screen.fresh()
 	else:
 		note = "照片没存上，看看磁盘还有没有地方"

@@ -133,6 +133,7 @@ func setup(panel,metro) -> void:
 		daily.atlas.places[title] = daily.atlas.flat(to_global(entrance))
 	for u in city.units:
 		if u.has_method("storefront"): u.storefront(self)
+	preload("res://脚本/银行车辆观察.gd").install(self)
 	builder.row(self,Vector3(-120,0,-14),101)
 	builder.forecourt(rooms["加油站"])
 	east = metro.gates["枕川东站"]
