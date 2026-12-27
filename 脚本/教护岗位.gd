@@ -55,7 +55,7 @@ static func install(life: Control) -> void:
 	h.care = true
 	h.name = HOSPITAL
 	h.entrance = life.hospital.entry
-	life.hospital.rooms[3].add_child(h)
+	life.hospital.hall.add_child(h)
 	h.position = Vector3(-3,.08,0) # 原诊室家什以医院坐标摆；3号体检室中心 x=-3
 	h._install(life)
 
@@ -111,7 +111,7 @@ func _furnish() -> void:
 	s.pop()
 	_done(s,"值班坐凳")
 	_chief(_person(true,"护理助理" if care else "教学助理",41,20261227),a,PI)
-	var sign_at := Vector3(-1.72,1.6,-1.14) if care else Vector3(-.5,1.6,.16)
+	var sign_at := Vector3(-1.72,1.6,-.86) if care else Vector3(-.5,1.6,.16)
 	_red_paper(Transform3D(Basis.from_scale(Vector3(.74,.74,.74)),sign_at),"招"+post.job,"每天底薪45另计件\n试工找%s"%boss)
 	# 牌挂在壁上，室内朝 +Z 看得到。
 	_word(boss, a+Vector3(0,1.53,0),.12,Color("d4b962"))
