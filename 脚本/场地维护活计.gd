@@ -35,9 +35,11 @@ func tick(dt: float) -> void:
 	if not u.held or not u.holding(u.points[index]):
 		if progress>0:
 			progress = 0.0
+			u.stop_effect()
 			u.board.text = step()
 		return
 	progress += dt
+	u.effect(index,progress/DURATION)
 	u.board.text = "%s  %d%%"%[action,mini(100,int(progress/DURATION*100))]
 	if progress>=DURATION:
 		u.finish_work(index)

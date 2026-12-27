@@ -2,6 +2,7 @@ extends "res://脚本/单位.gd"
 ## 在住宅中心花园和月城公园各布置一个可步行进入的维护班。
 ## 工单要走到工具和损坏的实物前，按住 E 操作；灯、花、枝条当场变化。
 const Carry := preload("res://脚本/搬货.gd")
+const Art := preload("res://脚本/维护陈设.gd")
 const Work := preload("res://脚本/场地维护活计.gd")
 const PARK_AT := Vector2(-252,1373)
 const PARK := 2
@@ -34,6 +35,17 @@ var carried: String = ""
 var carry := Carry.new()
 var filled := false
 var tap: StaticBody3D
+var canopy: OmniLight3D
+var canopy_lens: Node3D
+var tap_flow: MultiMeshInstance3D
+var tap_timer := 0.0
+var fx: Array[MultiMeshInstance3D] = []
+var trim_shoots: Array[Node3D] = []
+var seedlings: Array[Node3D] = []
+var wet_patch: Node3D
+var tool_display: Array[Node3D] = []
+var _effect_index := -1
+
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -85,30 +97,25 @@ func build() -> void:
 		limits.append(Vector2(v.x,v.z))
 	get_parent().clear_props(limits)
 	var s := Shaper.quick()
-	if kind==PROPERTY:
-		s.solid_box(-1.35,-0.07,-2.05,1.35,0.03,1.8,Shaper.CONCRETE,PAVEMENT)
-	else:
-		s.solid_box(-4.8,-0.08,-4.4,4.8,0.02,4.4,Shaper.CONCRETE,PAVEMENT)
-		for x: float in [-4.6,4.6]:
-			s.box(x-0.05,0.02,-4.3,x+0.05,0.14,4.3,Shaper.CONCRETE,Color("93846e"))
-	# 屋顶和背板、窄工作台。三面敞开，不挡园路和住宅主路。
-	s.solid_box(-1.33,0.04,-1.9,1.33,2.37,-1.76,Shaper.PAINT,Color("d1d1c1"))
-	s.solid_box(-1.43,2.37,-1.98,1.43,2.57,0.23,Shaper.METAL,COAT)
-	for x: float in [-1.27,1.27]:
-		s.solid_box(x-0.045,0,-0.03,x+0.045,2.37,0.06,Shaper.METAL,DARK)
-	s.solid_box(-0.53,0.05,-0.91,0.29,0.76,-0.45,Shaper.WOOD,WOOD)
-	s.box(-0.56,0.76,-0.96,0.32,0.81,-0.42,Shaper.BOARD,Color("e4d4b8"))
-	s.solid_box(0.75,0.04,-1.64,1.23,1.83,-0.65,Shaper.METAL,Color("829d9a"))
-	for y: float in [0.35,0.88,1.4]:
-		s.box(0.82,y,-0.644,1.16,y+0.03,-0.62,Shaper.PLAIN,DARK)
+	Art.paving(s,kind==PARK,1.35 if kind==PROPERTY else 4.8,2.05 if kind==PROPERTY else 4.4)
+	Art.booth(s,kind==PARK)
+	if kind==PARK: Art.garden_detail(s)
 	_done(s,"维护班房")
-	_word(String(name),Vector3(0,2.47,0.245),0.18,WHITE)
-	_word("更衣柜",Vector3(0.99,1.42,-0.61),0.09,WHITE)
+	_word(String(name),Vector3(0,2.477,0.283),0.165,WHITE)
+	_word("更衣柜",Vector3(0.99,1.42,-0.60),0.085,DARK)
+	_word("居民 · 设施 · 报修" if kind==PROPERTY else "苗圃 · 灌溉 · 巡养",Vector3(0,1.91,-1.72),0.105,DARK)
+	canopy = _lamp(Vector3(0,2.27,-0.78),4.1,0.72)
+	canopy.light_color = Color("fff0d3")
+	var lens := Shaper.quick()
+	Parts.lit(lens,-0.54,2.30,-0.847,0.54,2.326,-0.744,Color("fff1d1"),1.4)
+	canopy_lens = _done(lens,"值班灯带")
+	canopy.visible = false
+	canopy_lens.hide()
 	_chief(_person(kind==PARK,"保安队长" if kind==PROPERTY else "保洁员",48,911+kind),Vector3(-0.13,0.03,-1.29),PI)
 	_red_paper(Transform3D(Basis.from_scale(Vector3.ONE*0.62),Vector3(-0.87,1.65,-1.72)), "招 "+JOBS[kind],"07:00 — 19:00\n年满十八 · 试工\n当天结账")
 	locker = Spot.make(self,Vector3(0.99,0.03,-0.59),Vector3(0.48,1.78,0.12),"",post.locker)
 	locker.words = post.locker_words
-	board = _word("找师傅试工",Vector3(0,2.14,0.09),0.1,DARK)
+	board = _word("找师傅试工",Vector3(0,2.18,0.229),0.085,DARK)
 	board.outline_size = 6
 	kit = Node3D.new()
 	add_child(kit)
@@ -118,6 +125,17 @@ func build() -> void:
 	kit_spot.words = func() -> String: return "工具架 · "+("取"+post.piece.tool if post.piece and not held else "放回工具" if held else "先找师傅试工")
 	if kind==PROPERTY: _property()
 	else: _park()
+	# 工具架上有真实的待领器具，领取后对应工具从架上移到手里。
+	for i in 3:
+		var m := MeshInstance3D.new()
+		kit.add_child(m)
+		m.name = "待领工具%d"%i
+		m.mesh = _tool_mesh(i)
+		m.position = Vector3(0,0.64,0)
+		m.scale = Vector3.ONE*0.8
+		m.hide()
+		tool_display.append(m)
+
 
 func _support(parent: Node3D) -> void:
 	var s := Shaper.quick()
@@ -147,17 +165,25 @@ func _model(s: Shaper,parent: Node3D,title: String) -> Node3D:
 func _property() -> void:
 	# 照明设施、电控门按钮与物业告示板都沿着班房旁的走道，可从两边靠拢。
 	var s: Shaper
-	var n := _spot(0,Vector3(1.08,0.03,1.3),Vector3(0.34,1.7,0.35),"公共照明")
+	var n := _spot(0,Vector3(1.08,0.03,1.3),Vector3(0.38,1.9,0.38),"公共照明")
 	s = Shaper.quick()
-	s.tube(Vector3.ZERO,Vector3(0,1.66,0),0.045,0.045,10,Shaper.METAL,DARK,true)
-	s.box(-0.16,1.62,-0.12,0.16,1.84,0.12,Shaper.METAL,DARK)
-	s.box(-0.12,0.05,-0.14,0.12,0.15,0.14,Shaper.CONCRETE,PAVEMENT)
+	s.lathe(Vector3.ZERO,[[0.15,0.0],[0.15,0.09],[0.11,0.14],[0.075,0.22],[0.047,0.28],[0.047,1.53],[0.085,1.58]],12,Shaper.SATIN_STEEL,Color("61716e"))
+	s.box(-0.17,1.57,-0.145,0.17,1.62,0.145,Shaper.METAL,DARK)
+	s.box(-0.19,1.81,-0.165,0.19,1.86,0.165,Shaper.PAINT,DARK)
+	for x: float in [-0.15,0.15]:
+		for z: float in [-0.13,0.13]:
+			s.box(x-0.014,1.62,z-0.014,x+0.014,1.81,z+0.014,Shaper.SATIN_STEEL,STEEL)
+	s.box(-0.17,0.0,-0.17,0.17,0.065,0.17,Shaper.CONCRETE,PAVEMENT)
+	for x: float in [-0.12,0.12]:
+		for z: float in [-0.12,0.12]:
+			s.tube(Vector3(x,0.065,z),Vector3(x,0.085,z),0.012,0.012,6,Shaper.SATIN_STEEL,STEEL,true)
 	_model(s,n,"灯杆")
 	s = Shaper.quick()
-	s.box(-0.13,1.62,-0.14,0.13,1.76,0.14,Shaper.PLAIN,Color("767b78"))
+	s.box(-0.137,1.63,-0.13,0.137,1.805,0.13,Shaper.FROST,Color("737b77"))
+	s.path([Vector3(-0.09,1.79,0.131),Vector3(-0.03,1.73,0.131),Vector3(0.005,1.735,0.131),Vector3(0.073,1.649,0.131)],0.003,5,Shaper.PLAIN,DARK)
 	active_parts.append(_model(s,n,"坏灯罩"))
 	s = Shaper.quick()
-	s.box(-0.13,1.62,-0.14,0.13,1.76,0.14,Shaper.GLOW,Color("fff1be"))
+	Parts.lit(s,-0.137,1.63,-0.13,0.137,1.805,0.13,Color("fff2c9"),2.45)
 	repaired_parts.append(_model(s,n,"新灯罩"))
 	var l := OmniLight3D.new()
 	n.add_child(l)
@@ -165,22 +191,35 @@ func _property() -> void:
 	l.omni_range = 6.0
 	l.light_color = Color("fff0ba")
 	l.light_energy = 1.6
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 32
+	l.distance_fade_length = 10
 	lights.append(l)
 	n = _spot(1,Vector3(-1.08,0.03,1.35),Vector3(0.42,1.34,0.4),"门禁呼叫")
 	s = Shaper.quick()
 	s.solid_box(-0.17,0,-0.12,0.17,0.95,0.12,Shaper.METAL,Color("9da5ae"))
 	s.solid_box(-0.21,0.95,-0.15,0.21,1.34,0.15,Shaper.METAL,DARK)
-	for i in 4: s.box(-0.12,1.22+i*0.018,0.15,0.12,1.23+i*0.018,0.162,Shaper.PLAIN,Color("667074"))
+	s.box(-0.20,0.97,0.15,0.20,1.34,0.161,Shaper.SATIN_STEEL,Color("b7bec1"))
+	s.box(-0.145,1.175,0.162,0.145,1.323,0.169,Shaper.GLOSS,DARK)
+	s.ell(Vector3(0.0,1.282,0.171),Vector3(0.031,0.031,0.014),10,6,Shaper.CHROME,STEEL)
+	for i in 5: s.box(-0.10,1.195+i*0.012,0.170,0.10,1.199+i*0.012,0.174,Shaper.PLAIN,DARK)
+	for x: float in [-0.155,0.155]:
+		s.ell(Vector3(x,0.991,0.168),Vector3(0.009,0.009,0.005),8,5,Shaper.SATIN_STEEL,DARK)
+	s.tube(Vector3(0,1.064,0.163),Vector3(0,1.064,0.178),0.077,0.077,14,Shaper.SATIN_STEEL,DARK,true)
 	_model(s,n,"门禁立柱")
 	for ok: bool in [false,true]:
 		s = Shaper.quick()
-		s.ell(Vector3(0,1.064,0.167),Vector3(0.065,0.065,0.023),10,6,Shaper.GLOW,COAT.lightened(0.5) if ok else Color("dd4838"))
+		var tint := Color("76e8a4") if ok else Color("f36552")
+		Parts.lit(s,-0.045,1.022,0.18,0.045,1.106,0.185,tint,1.4)
+		s.ell(Vector3(0,1.064,0.183),Vector3(0.06,0.06,0.014),12,8,Shaper.GLOSS,tint)
 		if ok: repaired_parts.append(_model(s,n,"正常按钮"))
 		else: active_parts.append(_model(s,n,"故障按钮"))
 	n = _spot(2,Vector3(-0.82,0.03,-1.2),Vector3(0.55,1.16,0.31),"巡查告示")
 	s = Shaper.quick()
 	s.solid_box(-0.26,0,-0.1,0.26,0.95,0.14,Shaper.WOOD,WOOD)
-	s.box(-0.28,0.86,-0.13,0.28,1.18,0.15,Shaper.PLAIN,Color("c8bb9a"))
+	s.box(-0.28,0.86,-0.13,0.28,1.18,0.15,Shaper.VENEER,Color("b4a184"))
+	for x: float in [-0.275,0.275]: s.box(x-0.025,0.855,0.15,x+0.025,1.185,0.175,Shaper.SATIN_STEEL,STEEL)
+	s.box(-0.28,1.16,0.15,0.28,1.185,0.175,Shaper.SATIN_STEEL,STEEL)
 	_model(s,n,"告示栏")
 	for ok: bool in [false,true]:
 		s = Shaper.quick()
@@ -193,10 +232,20 @@ func _property() -> void:
 func _park() -> void:
 	var s := Shaper.quick()
 	# 真实水龙头和小花床、修剪带；班房外面几步，没有封闭流程。
-	s.solid_box(-4.2,0.03,-3.65,-3.2,0.65,-2.65,Shaper.CONCRETE,Color("b6c3b9"))
-	s.box(-4.08,0.58,-3.53,-3.32,0.66,-2.77,Shaper.PLAIN,BLUE)
+	s.solid_box(-4.2,0.03,-3.65,-3.2,0.53,-2.65,Shaper.TERRAZZO,Color("b6c3b9"))
+	for x: float in [-4.2,-3.28]: s.box(x,0.53,-3.65,x+0.08,0.65,-2.65,Shaper.SATIN_STEEL,STEEL)
+	for z: float in [-3.65,-2.73]: s.box(-4.2,0.53,z,-3.2,0.65,z+0.08,Shaper.SATIN_STEEL,STEEL)
+	s.box(-4.11,0.545,-3.56,-3.29,0.557,-2.74,Shaper.CERAMIC,Color("738b86"))
+	s.tube(Vector3(-3.7,0.558,-3.15),Vector3(-3.7,0.561,-3.15),0.077,0.077,14,Shaper.SATIN_STEEL,DARK,true)
+	for i in 4: s.box(-3.75,0.562,-3.19+i*0.024,-3.65,0.565,-3.183+i*0.024,Shaper.PLAIN,STEEL)
+	s.box(-4.06,0.56,-3.48,-3.78,0.563,-2.81,Shaper.GLOSS,Color("577e82"))
 	s.path([Vector3(-3.7,0,-3.66),Vector3(-3.7,0.96,-3.66),Vector3(-3.7,0.96,-3.22),Vector3(-3.7,0.83,-3.22)],0.036,8,Shaper.CHROME,STEEL)
+	for j in 3:
+		s.at(-3.7,0.96,-3.66,j*TAU/3.0)
+		s.box(-0.071,0.002,-0.013,0.071,0.026,0.013,Shaper.PAINT,BLUE)
+		s.pop()
 	_done(s,"灌溉水池")
+	tap_flow = _particles(self,"接水水流",10,Color("82baca"),0.021)
 	tap = Spot.make(self,Vector3(-3.7,0.63,-3.3),Vector3(0.65,0.52,0.65),"水龙头 · 装水",_fill)
 	var n := _spot(0,Vector3(-3.2,0.03,0.4),Vector3(1.4,0.75,0.65),"补水花床")
 	_bed(n)
@@ -204,43 +253,61 @@ func _park() -> void:
 		s = Shaper.quick()
 		s.box(-0.68,0.31,-0.3,0.68,0.327,0.3,Shaper.SOIL,SOIL.darkened(0.34) if ok else SOIL.lightened(0.25))
 		for i in 8:
-			var p := Vector3(-0.58+float(i%4)*0.38,0.325,-0.16+float(i/4)*0.24)
-			s.tube(p,p+Vector3(0.05 if not ok else 0,0.19 if ok else 0.11,0),0.013,0.008,6,Shaper.PLAIN,COAT)
-			s.ell(p+Vector3(0.05,0.26 if ok else 0.14,0),Vector3(0.105,0.045,0.095) if ok else Vector3(0.065,0.03,0.06),10,6,Shaper.PLAIN,FLOWERS[i%3] if ok else Color("8b8255"))
+			var p := Vector3(-0.57+float(i%4)*0.38,0.325,-0.16+floorf(i/4.0)*0.28)
+			Art.flower(s,p,FLOWERS[i%3],ok,i)
+			s.ell(p+Vector3(0.1,0.005,0.06),Vector3(0.04,0.01,0.025),7,4,Shaper.SOIL,SOIL.lightened(0.13))
 		if ok: repaired_parts.append(_model(s,n,"湿土与鲜花"))
 		else: active_parts.append(_model(s,n,"干土和萎蔫花株"))
+	s = Shaper.quick()
+	s.ell(Vector3.ZERO,Vector3(0.59,0.005,0.26),22,5,Shaper.SOIL,SOIL.darkened(0.40))
+	wet_patch = _model(s,n,"水渗入土")
+	wet_patch.position.y = 0.331
+	wet_patch.hide()
 	n = _spot(1,Vector3(3.0,0.03,-2.4),Vector3(1.6,1.65,0.85),"修剪绿篱")
+	s = Shaper.quick()
+	s.box(-0.85,0.02,-0.49,0.85,0.14,0.49,Shaper.BRICK,Color("948375"))
+	s.box(-0.79,0.14,-0.4,0.79,0.16,0.4,Shaper.SOIL,SOIL)
+	_model(s,n,"绿篱基座")
 	for ok: bool in [false,true]:
 		s = Shaper.quick()
-		for i in 6:
-			var p := Vector3(-0.65+i*0.25,0.28,0)
-			s.tube(Vector3(p.x,0,0),Vector3(p.x,0.8,0),0.045,0.024,8,Shaper.WOOD,WOOD)
-			s.ell(p+Vector3.UP*0.53,Vector3(0.38,0.38,0.37),12,8,Shaper.PLAIN,COAT.lerp(Color("6f9c55"),float(i%3)*0.23))
-			if not ok:
-				s.path([p,p+Vector3(0.05,1.07+0.04*(i%3),0.16)],0.025,6,Shaper.WOOD,WOOD)
-				s.ell(p+Vector3(0.04,1.12+0.04*(i%3),0.16),Vector3(0.22,0.31,0.25),10,8,Shaper.PLAIN,Color("5b8c48"))
+		for i in 6: Art.bush(s,-0.63+i*0.25,i,false)
 		if ok: repaired_parts.append(_model(s,n,"齐平绿篱"))
-		else: active_parts.append(_model(s,n,"徒长绿篱"))
+		else: active_parts.append(_model(s,n,"待修剪绿篱"))
+	for i in 6:
+		s = Shaper.quick()
+		Art.bush(s,0.0,i,true)
+		var shoot := _model(s,n,"徒长枝%d"%i)
+		shoot.position.x = -0.63+i*0.25
+		trim_shoots.append(shoot)
 	n = _spot(2,Vector3(2.9,0.03,1.9),Vector3(1.4,0.76,0.65),"补栽花苗")
 	_bed(n)
 	for ok: bool in [false,true]:
 		s = Shaper.quick()
 		for i in 6:
-			var p := Vector3(-0.52+float(i%3)*0.52,0.33,-0.17+float(i/3)*0.29)
+			var p := Vector3(-0.52+float(i%3)*0.52,0.33,-0.17+floorf(i/3.0)*0.29)
 			if not ok and i%2==0:
-				s.ell(p,Vector3(0.12,0.015,0.10),8,5,Shaper.SOIL,SOIL.darkened(0.4))
+				s.ell(p,Vector3(0.105,0.013,0.09),12,5,Shaper.SOIL,SOIL.darkened(0.42))
+				var new_ := Shaper.quick()
+				Art.flower(new_,p,FLOWERS[i%3],true,i+2)
+				var seedling := _model(new_,n,"待补花苗%d"%i)
+				seedling.hide()
+				seedlings.append(seedling)
 			else:
-				s.tube(p,p+Vector3.UP*0.19,0.012,0.008,6,Shaper.PLAIN,COAT)
-				s.ell(p+Vector3.UP*0.21,Vector3(0.09,0.055,0.09),10,6,Shaper.PLAIN,FLOWERS[i%3])
-				for dir: float in [-1,1]:
-					s.leaf(p+Vector3.UP*0.09,Vector3(dir,0.4,0),0.15,0.07,COAT,0.02)
+				Art.flower(s,p,FLOWERS[i%3],true,i+2)
 		if ok: repaired_parts.append(_model(s,n,"补全的花苗"))
 		else: active_parts.append(_model(s,n,"缺株"))
+	for i in 3:
+		var color: Color = [Color("81bccd"),Color("73934d"),Color("90704c")][i]
+		fx.append(_particles(sites[i],"养护反馈%d"%i,14,color,0.019 if i==0 else 0.023))
 	for i in 3: _state(i,false)
 
 func _bed(n: Node3D) -> void:
 	var s := Shaper.quick()
-	s.solid_box(-0.77,0,-0.4,0.77,0.31,0.4,Shaper.BRICK,Color("9e866b"))
+	s.solid_box(-0.77,0,-0.4,0.77,0.31,0.4,Shaper.BRICK,Color("a48f76"))
+	for x: float in [-0.76,0.76]:
+		s.box(x-0.025,0.27,-0.40,x+0.025,0.335,0.40,Shaper.CONCRETE,Color("d0c0ab"))
+	for z: float in [-0.388,0.388]:
+		s.box(-0.77,0.27,z-0.025,0.77,0.335,z+0.025,Shaper.CONCRETE,Color("d0c0ab"))
 	s.box(-0.7,0.31,-0.33,0.7,0.32,0.33,Shaper.SOIL,SOIL)
 	_model(s,n,"石砌花床")
 
@@ -248,7 +315,77 @@ func _state(i: int,ok: bool) -> void:
 	completed[i] = ok
 	active_parts[i].visible = not ok
 	repaired_parts[i].visible = ok
-	if kind==PROPERTY and i==0: lights[0].visible = ok
+	if kind==PROPERTY and i==0:
+		lights[0].visible = ok
+		lights[0].light_energy = 1.6
+	if kind==PARK and i==1:
+		for m in trim_shoots: m.visible = not ok
+	if kind==PARK and i==2:
+		for m in seedlings: m.hide()
+
+# 固定小批量 MeshInstance，无粒子节点/材质每帧创建；只有正在工作时更新。
+func _particles(parent: Node3D,title: String,count: int,color: Color,r: float) -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.name = title
+	var mesh := SphereMesh.new()
+	mesh.radius = r
+	mesh.height = r*1.4
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.35
+	mesh.material = mat
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = count
+	node.multimesh = multi
+	parent.add_child(node)
+	node.hide()
+	return node
+
+func effect(i: int,progress: float) -> void:
+	var t := clampf(progress,0.0,1.0)
+	_effect_index = i
+	if kind==PROPERTY:
+		if i==0:
+			lights[0].visible = t>0.55 and (int(t*21)%3!=0)
+			active_parts[0].visible = not lights[0].visible
+			repaired_parts[0].visible = lights[0].visible
+			lights[0].light_energy = 0.65+t*0.95
+		elif i==1:
+			active_parts[1].visible = t<0.68 or int(t*26)%3==0
+			repaired_parts[1].visible = not active_parts[1].visible
+		return
+	var multi := fx[i].multimesh
+	fx[i].show()
+	for j in multi.instance_count:
+		var q := fposmod(t*4.1+j/float(multi.instance_count),1.0)
+		var x := -0.59+1.18*float(j%7)/6.0
+		var z := -0.15 if j<7 else 0.15
+		var at := Vector3(x,0.33+(1.0-q)*0.49,z+0.14*sin(q*PI))
+		if i==1: at = Vector3(-0.65+1.3*t+0.11*sin(j*2.4),1.15-q*q*0.97,0.14+q*0.31*cos(j*2.4))
+		if i==2: at = Vector3(-0.54+1.07*t+0.12*cos(j*2.4),0.33+sin(q*PI)*0.21,0.17*sin(j*2.4))
+		multi.set_instance_transform(j,Transform3D(Basis.IDENTITY,at))
+	if i==0:
+		wet_patch.show()
+		wet_patch.scale = Vector3(maxf(0.04,t),1,1)
+	elif i==1:
+		for j in trim_shoots.size(): trim_shoots[j].visible = j>=floori(t*trim_shoots.size())
+	else:
+		for j in seedlings.size(): seedlings[j].visible = j<ceili(t*seedlings.size())
+
+func stop_effect() -> void:
+	if _effect_index<0: return
+	_state(_effect_index,completed[_effect_index])
+	if kind==PARK:
+		for m in fx: m.hide()
+		wet_patch.hide()
+	_effect_index = -1
+
+func _show_tool(i := -1) -> void:
+	for j in tool_display.size(): tool_display[j].visible = j==i and not held
 
 func link(t: Travel,owner_hud) -> void:
 	link_post(JOBS[kind],t,owner_hud)
@@ -280,15 +417,20 @@ func _take() -> void:
 	held = true
 	filled = false
 	carried = post.piece.tool
-	carry._node.mesh = _tool_mesh(post.piece.index)
+	carry._node.mesh = tool_display[post.piece.index].mesh
+	_show_tool()
 	board.text = post.piece.step()
 	post.say("拿好"+carried+"，"+post.piece.step())
 
 func _put() -> void:
+	stop_effect()
 	if carry.held: carry.clear()
 	held = false
 	filled = false
 	carried = ""
+	tap_timer = 0.0
+	if tap_flow: tap_flow.hide()
+	_show_tool(post.piece.index if post.piece and not completed[post.piece.index] else -1)
 	if post.piece:
 		post.piece.progress = 0.0
 		board.text = post.piece.step()
@@ -299,6 +441,8 @@ func _fill() -> void:
 		return post.say("带上浇水工单的水壶，再来接水")
 	if filled: return post.say("壶已经装满")
 	filled = true
+	tap_timer = 0.8
+	if tap_flow: tap_flow.show()
 	board.text = post.piece.step()
 	post.say("接满了水，去干花床浇水")
 
@@ -345,6 +489,7 @@ func finish_work(i: int) -> void:
 
 func clear_work() -> void:
 	_put()
+	_show_tool()
 	if board: board.text = "等下一工单 · 工钱找师傅"
 
 func _physics_process(dt: float) -> void:
@@ -358,4 +503,27 @@ func _physics_process(dt: float) -> void:
 		if _awake:
 			post.remind()
 			if not boss_in() and post.trying: post._abandon()
-	if _awake: _tick_chief(dt)
+	if _effect_index>=0 and (not _awake or player.global_position.distance_to(sites[_effect_index].global_position)>4.0):
+		stop_effect()
+		if post.piece:
+			post.piece.progress = 0.0
+			board.text = post.piece.step()
+		_held = null
+	if _awake:
+		_tick_chief(dt)
+		var hour: float = world.day_night.hour
+		var evening := hour<7.3 or hour>17.6
+		canopy.visible = evening
+		canopy_lens.visible = evening
+		if tap_timer>0.0:
+			tap_timer = maxf(0.0,tap_timer-dt)
+			if tap_flow:
+				tap_flow.visible = tap_timer>0.0
+				for j in tap_flow.multimesh.instance_count:
+					var q := fposmod((0.8-tap_timer)*3.8+j/float(tap_flow.multimesh.instance_count),1.0)
+					tap_flow.multimesh.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3(-3.7+0.01*sin(j*2.4),0.83-q*0.275,-3.22+0.013*cos(j*2.4))))
+	else:
+		canopy.hide()
+		canopy_lens.hide()
+		tap_timer = 0.0
+		if tap_flow: tap_flow.hide()

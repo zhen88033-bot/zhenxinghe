@@ -76,6 +76,12 @@ func run() -> void:
 		var post = u.post
 		check(u.boss_in() and u._paper.visible,"白天可应聘")
 		check(u.points.size()==3 and u.sites.all(func(n): return n.is_inside_tree()),"三处真实物件")
+		check(not u.canopy.visible and not u.canopy_lens.visible,"白天班房灯带不耗灯光")
+		travel.day_night.hour = 18.2
+		await frames(3)
+		check(u.canopy.visible and u.canopy_lens.visible,"傍晚真实暖光与灯带自动亮")
+		travel.day_night.hour = 10.2
+		await frames(3)
 		p.can_drive = false
 		check(post._refuse()!="","未成年不能上岗")
 		p.can_drive = true
@@ -169,12 +175,13 @@ func work(u,i: int) -> void:
 	var task = u.post.piece
 	if not task: check(false,"工单存在"); return
 	var owed: int = u.post.row().owed
+	check(u.tool_display[i].visible,"领取前实体专用工具陈列")
 	task.use(i)
 	check(u._held==null,"无工具不能操作")
 	await place(u,Vector3(-0.55,0.24,1.1),u.kit_spot.position+u.kit.position+Vector3.UP*0.28)
 	if not photos: check(p.target==u.kit_spot,"可对准取工具 "+String(u.name))
 	u.kit_spot.use()
-	check(u.held and p.spare!=null,"实体工具在手")
+	check(u.held and p.spare!=null and not u.tool_display[i].visible,"实体工具从架上移到手里")
 	task.use((i+1)%3)
 	check(u._held==null,"错误设备拒绝")
 	if task.needs_water():
@@ -183,7 +190,7 @@ func work(u,i: int) -> void:
 		await place(u,Vector3(-3.7,0.25,-1.7),Vector3(-3.7,0.94,-3.3))
 		if not photos: check(p.target==u.tap,"可对准灌溉龙头")
 		u.tap.use()
-		check(u.filled,"接水")
+		check(u.filled and u.tap_flow.visible,"接水时有水流反馈")
 	var at: Vector3 = u.sites[i].position
 	var target = u.points[i].get_child(0)
 	await place(u,at+Vector3(0,0.25,1.15),at+target.position)
@@ -191,15 +198,29 @@ func work(u,i: int) -> void:
 	p.target = u.points[i]
 	p.touch_keys[KEY_E] = 1.0
 	u.points[i].use()
-	task.tick(0.6)
+	task.tick(1.9)
+	check(u._effect_index==i,"按住时产生实际维护反馈")
+	if u.kind==u.PARK:
+		check(u.fx[i].visible,"只有当前园艺工序有运动粒子")
+		match i:
+			0: check(u.wet_patch.visible and u.wet_patch.scale.x>0.3,"水逐渐浸润土壤")
+			1: check(u.trim_shoots.any(func(n): return not n.visible) and u.trim_shoots.any(func(n): return n.visible),"枝叶逐一修剪")
+			2: check(u.seedlings.any(func(n): return n.visible),"花苗逐一补栽")
+	elif i==0: check(u.lights[0].visible,"灯泡测试通电闪光")
 	p.touch_keys.erase(KEY_E)
 	task.tick(0.2)
 	check(task.progress==0.0 and u.post.row().owed==owed,"松手中断，不发钱")
+	check(u._effect_index==-1 and not u.completed[i],"中断时结束动态反馈并恢复未完成")
+	if u.kind==u.PARK:
+		check(not u.fx[i].visible and not u.wet_patch.visible,"中断后无残留水滴和土面")
+		if i==1: check(u.trim_shoots.all(func(n): return n.visible),"中断恢复徒长枝")
+		if i==2: check(u.seedlings.all(func(n): return not n.visible),"中断移除临时花苗")
+	elif i==0: check(not u.lights[0].visible,"中断不把灯提前修好")
 	p.touch_keys[KEY_E] = 1.0
 	u.points[i].use()
 	task.tick(4)
 	p.touch_keys.erase(KEY_E)
 	check(u.post.piece==null and u.completed[i] and u.repaired_parts[i].visible and not u.active_parts[i].visible,"实物维护完 "+String(u.name)+str(i))
 	if u.kind==u.PROPERTY and i==0: check(u.lights[0].visible,"灯具确实亮了")
-	check(u.post.row().owed>owed and not u.held and p.spare==null,"计件工资和工具清理")
+	check(u.post.row().owed>owed and not u.held and p.spare==null and u._effect_index==-1,"计件工资、工具与反馈清理")
 	if photos: await shot(u,"设备%d"%i)
