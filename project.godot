@@ -118,6 +118,10 @@ town_light={
 "type": "float",
 "value": 0.0
 }
+blackout={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 lamp_real={
 "type": "float",
 "value": 0.0

@@ -5,10 +5,12 @@ global uniform vec4 climate;
 #include "res://着色器/地面.gdshaderinc"
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 global uniform float lamp_night;
+global uniform vec4 blackout;  // 停电的一圈：x、z（市区坐标）、半径、黑了几成，见 供电所.gd
 global uniform float town_light;
 global uniform float lamp_real;  // 1 近处有真的路灯（脚本/街灯.gd），这里只画远处的
 varying float ground;
-void vertex(){ground=VERTEX.y;}
+varying vec2 town;
+void vertex(){ground=VERTEX.y;town=(MODEL_MATRIX*vec4(VERTEX,1.)).xz-detail_origin.xz;}
 void fragment(){
 	bool plate=UV2.x<0.;
 	float x=UV.x,l=UV.y,hw=plate?1e3:UV2.x,f=fwidth(x)+1e-4,fl=fwidth(l)+1e-4;
@@ -68,7 +70,7 @@ void fragment(){
 	float s=x>0.?0.:.5,z=(fract(l/40.+s)-.5)*40.;vec2 e=vec2((hw-1.5-abs(x))/7.5,z/14.);
 	float pool=mix(exp(-dot(e,e)),.42,clamp(fl*.06-.15,0.,1.));
 	if(plate)pool=.45;  // 路口铺面上没有灯杆，靠四周的灯一起照
-	EMISSION=(a+.012)*vec3(1.,.66,.36)*(.10+1.15*pool*(plate?1.:mix(1.,mix(.32,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real)))*COLOR.r*lamp_night;
+	EMISSION=(a+.012)*vec3(1.,.66,.36)*(.10+1.15*pool*(plate?1.:mix(1.,mix(.32,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real)))*COLOR.r*lamp_night*(1.-blackout.w*step(distance(town,blackout.xy),blackout.z));
 	AO=mix(1.,plate?.88:mix(.62,.88,smoothstep(0.,.55,verge)),town_light);  // 路牙根下照不到多少天光
 	float basin=.84*n.x+.16*m.y+.065*smoothstep(.45,.9,(plate?.3:abs(x)/hw));
 	float wet=climate.y*(.13+.87*smoothstep(.53,.61,basin));

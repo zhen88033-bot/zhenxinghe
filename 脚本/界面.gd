@@ -63,6 +63,7 @@ func _ready() -> void:
 		travel.city.crafts.link(travel,self)
 		freight.setup(travel,self,shops)
 		travel.city.coal.link(travel,self)
+		travel.city.works.link(travel,self)
 		var farm := get_node_or_null("../农场")
 		if farm: farm.setup(travel,self)
 		atlas.arrived.connect(say)
@@ -170,7 +171,7 @@ func _help(sec: float) -> void:
 		keys = {"E":"起身", "回车":"眯一会儿", "鼠标":"看"}
 	elif travel and travel.city.park and travel.city.park.ride:
 		keys = travel.city.park.help()
-	elif travel and travel.city.firehouse and travel.city.firehouse.climb.on:
+	elif travel and (travel.city.firehouse and travel.city.firehouse.climb.on or travel.city.works.climb.on or travel.city.units.any(func(u): return "climb" in u and u.climb.on)):
 		keys = {"W":"往上爬", "S":"往下爬", "E":"松手", "V":"视角"}
 	elif travel and travel.city.firehouse and travel.city.firehouse.gun.kind:
 		keys = {"WASD":"走动", "按住 E":"喷", "V":"视角"}

@@ -13,6 +13,10 @@ const Depot := preload("res://脚本/物流园.gd")
 const Post := preload("res://脚本/快递站.gd")
 const Quarry := preload("res://脚本/石料场.gd")
 const Coal := preload("res://脚本/煤场.gd")
+const Works := preload("res://脚本/公用园.gd")
+const Power := preload("res://脚本/热电厂.gd")
+const Grid := preload("res://脚本/供电所.gd")
+const Waterworks := preload("res://脚本/自来水厂.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const DEST := {
 	"枕川物流园": Vector2(-376.5,416.2), "枕星驿站": Vector2(-176.1,69.2),
@@ -64,7 +68,9 @@ func build(parent: City) -> void:
 	city.clear_site(city.sanitation.transform,Sanitation.HALF+Vector2(1,3))
 	city.clear_site(Theatre.SITE,Theatre.HALF+Vector2(1.5,2))
 	city.clear_site(Transform3D(Basis.IDENTITY,Pit.SITE+Vector3(0,0,10)),Vector2(100,76))
+	city.clear_site(Works.SITE,Vector2(118,150),Works.lot())
 	for u in city.units: u.build()
+	city.works.build()
 	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
 	city.clear_site(Coal.SITE*Transform3D(Basis.IDENTITY,Vector3(0,0,-64)),Vector2(57,5))   # 铁路边的矮墙，抓斗吊的轨道要过
 	city.coal.build()
@@ -135,6 +141,10 @@ static func place_square(city: City) -> void:
 	shop.transform = target*Shop.SITE
 	city.units = [city.sanitation,shop,Theatre.new(),Quarry.new()] as Array[Node3D]
 	city.units.append_array(Plant.settle(city.places))
+	Works.settle(city.places)
+	city.units.append_array([Power.new(),Grid.new(),Waterworks.new()])
+	city.works = Works.new()
+	city.add_child(city.works)
 	city.crafts = Crafts.new()
 	city.add_child(city.crafts)
 	for u in city.units: city.add_child(u)

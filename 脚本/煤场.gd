@@ -1,6 +1,6 @@
 extends "res://脚本/单位.gd"
 ## 枕钢热电厂的煤场：铁路边上那块地。运煤列车停在北头，抓斗吊一节一节卸空，推土机把煤推成垛，皮带送上锅炉房。
-## 只做到「看」：人在干活，上前能搭话，不招工。电厂里头（D1）还没做，锅炉房、烟囱、冷却塔只有外壳。
+## 只做到「看」：人在干活，上前能搭话，不招工。汽机房能进去上班，见 热电厂.gd；锅炉房、烟囱、冷却塔只有外壳。
 ## 坐标是场子自己的：+Z 朝大门和马路，铁路在 z -76，地块大约 x -55 到 50、z -61 到 55。
 const Tipper := preload("res://脚本/自卸车.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
@@ -125,10 +125,7 @@ func _plant() -> void:
 	s.box(a.x-0.3,34,a.y-0.3,b.x+0.3,34.8,b.y+0.3,Shaper.METAL,BLUE)
 	for k in 5: s.box(a.x+2+k*6,11,a.y-0.1,a.x+6+k*6,15,a.y-0.04,Shaper.PLAIN,Color("33434e"))
 	s.solid_box(a.x+4,34.8,a.y+5,a.x+14,40,a.y+15,Shaper.CORRUGATED,WALL)
-	# 汽机房
-	s.solid_box(14,0,34,48,14,48,Shaper.CORRUGATED,WALL)
-	s.box(13.9,11.5,33.9,48.1,12.6,48.1,Shaper.CORRUGATED,BLUE)
-	for k in 7: s.box(16+k*4.6,3,48.02,19+k*4.6,8,48.08,Shaper.PLAIN,Color("33434e"))
+	# 汽机房能走进去，在 热电厂.gd
 	# 烟道通到烟囱
 	s.box(4,9,16,16,12.5,20,Shaper.METAL,STEEL)
 	s.solid_box(9,0,17,10,9,19,Shaper.CONCRETE,WALL)

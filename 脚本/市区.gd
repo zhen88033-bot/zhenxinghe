@@ -24,7 +24,9 @@ var schools: Node3D   # 全市的实验小学，见 新小学.gd
 var sanitation: Node3D   # 派出所北边的环卫班，见 环卫.gd
 var crafts: Node3D   # 月下老街的手作坊，见 手作坊.gd
 var coal: Node3D   # 西边铁路旁的电厂煤场，见 煤场.gd
+var works: Node3D  # 城南的公用事业园，见 公用园.gd
 var units: Array[Node3D] = []   # 能去上班的几处，见 单位.gd
+var outage := Vector4.ZERO       # 哪一圈停着电：x、z（市区坐标）、半径、黑了几成。供电所.gd 管
 var firehouse: Node3D   # 丁香国际楼前的消防站，见 消防站.gd
 var depot: Node3D   # 星华大街南段的物流园，见 物流园.gd
 var post: Node3D   # 广场西北角的快递驿站，见 快递站.gd
@@ -104,6 +106,11 @@ func clear_site(at: Transform3D, half: Vector2, plots: Array = []) -> void:
 				var taken := removed.has(Vector2i((Vector2(o.x,o.z) * 100).round())) if building else in_site(cleared[-1], o)
 				if taken:
 					Tiles.put(mm,i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin + Vector3.DOWN * 50))
+
+## 停电、来电：楼房、街道、招牌的着色器照着它灭灯，真的路灯见 街灯.gd
+func set_outage(o: Vector4) -> void:
+	outage = o
+	RenderingServer.global_shader_parameter_set("blackout",o)
 
 ## 玩家正在哪儿上班，没上班是空的
 func at_work() -> Node3D:
