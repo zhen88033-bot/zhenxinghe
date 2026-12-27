@@ -1,4 +1,5 @@
 extends SceneTree
+const Icons := preload("res://脚本/地图图标.gd")
 var failed := false
 func _initialize():
 	OS.set_environment("DREAM_TEST","1")
@@ -29,6 +30,33 @@ func capture(label: String):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://.godot/"+label+".png")
 
+## 每处场所都有图标，每一类图标都不一样
+func icons(m, city):
+	var seen := {}
+	for kind: String in Icons.LIST:
+		var image := Image.new()
+		if image.load_svg_from_string(Icons.svg(kind),2.0)!=OK:
+			check(false,"图标加载失败 "+kind)
+			continue
+		var ink := {}
+		for x in range(8,40,2): for y in range(8,40,2): ink[image.get_pixel(x,y).to_html()] = true
+		if ink.size()<2: check(false,"图标是空的 "+kind)
+		seen[hash(image.get_data())] = kind
+	check(seen.size()==Icons.LIST.size(),"图标各不相同，共%d类"%seen.size())
+	var plain: Array = m.places.keys().filter(func(k): return not m.stops.has(k) and Icons.kind(k)=="地点")
+	check(plain.is_empty(),"每个地名都认得出是哪一类 "+str(plain))
+	var got := {}
+	for list in m.sites().values(): for q in list: got[q[1].round()] = q[2]
+	var lost := []
+	for p: Dictionary in city.places:
+		if p.has("quiet") or p.k=="医院": continue
+		var at := [Vector2(p.x,p.z)]
+		if p.has("gx"): at.append(Vector2(p.gx,p.gz))
+		if at.any(func(v): return got.has((m._city+v).round()) and got[(m._city+v).round()]!="地点"): continue
+		if not (m.places.has(p.n) and m.places[p.n].distance_to(m._city+at[-1])<700): lost.append(p.k+p.n)
+	check(lost.is_empty(),"市区地块全标上了 "+str(lost.slice(0,9)))
+	check(Icons.SHOPS.size()==preload("res://脚本/沿街陈设.gd").KINDS and Icons.SHOPS.all(func(k): return Icons.LIST.has(k)),"沿街小店每种都有图标")
+
 func run():
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -38,6 +66,18 @@ func run():
 	m.update_map(1,true)
 	check(m.visible and m.size == Vector2(248,248),"小地图")
 	await capture("mini")
+	hud.set_process(false)
+	var saved_origin: Vector2 = m.origin
+	var saved_zoom: float = m.zoom
+	m.origin = m.stops["望山路"]
+	m.zoom = 0.47
+	m.queue_redraw()
+	await process_frame
+	await process_frame
+	check(m._labels.has("望山路") and not m._labels.has("望山路夜市"),"小地图优先显示站名")
+	m.origin = saved_origin
+	m.zoom = saved_zoom
+	hud.set_process(true)
 	key(KEY_N)
 	await process_frame
 	check(paused and m.expanded and m.size == root.get_visible_rect().size,"打开地图")
@@ -56,6 +96,42 @@ func run():
 		check(m._shown.any(func(k): return k[0].distance_to(m.size/2)<1 and k[2]==q[1] and k[3]==q[0]),"地图标出"+q[0])
 		click(m.size/2)
 		check(m.destination==q[0] and m.target.distance_to(mark[1])<0.1,"点标记导航到"+q[0])
+	icons(m,hud.travel.city)
+	m.origin = m.stops["望山路"]
+	for scale in [0.47,0.7,1.3,2.2,4.0,12.0]:
+		m.zoom = scale
+		m.queue_redraw()
+		await process_frame
+		await process_frame
+		if not m._labels.has("望山路"):
+			for title in m._labels:
+				if m._labels[title].grow(80).has_point(m.size/2): print(title," ",m._labels[title]," ",m.size/2)
+		check(m._labels.has("望山路"),"望山路站名可见 %s"%scale)
+		if scale>=2.2:
+			check(m._labels.has("望山路夜市") and not m._labels["望山路"].intersects(m._labels["望山路夜市"]),"站名和夜市分开 %s"%scale)
+	click(m.size/2)
+	check(m.destination=="望山路" and m.target==m.origin,"站点可单独选择")
+	for q in [["大昙寺",0.8],["望山路夜市",4.0],["农场苗圃",3.0],["农场大田",4.0],["东院菜园",8.0],["东篱石子料场",8.0],["枕钢热电厂",8.0],["枕钢热电厂煤场",8.0],["城南供电所",4.0],["城南自来水厂",4.0],["枕川公用事业园",4.0],["城南换热站",6.0],["公用园家属院",6.0],["城南光伏场",6.0],["城南风机",6.0],["便民药房",3.0],["银行",3.0],["星华广场外卖柜",2.0]]:
+		m.origin = m.places[q[0]]
+		m.zoom = q[1]
+		m.queue_redraw()
+		await process_frame
+		await process_frame
+		click(m.size/2)
+		check(m.destination==q[0],"点图标导航到"+q[0])
+	# 重名的地方各点各的
+	var twins := {}
+	for list in m.sites().values(): for q in list: twins.get_or_add(q[0],[]).append(q[1])
+	var pair: Array = twins["北苑小学"]
+	check(pair.size()>1,"城里有重名的小学")
+	for at: Vector2 in pair:
+		m.origin = at
+		m.zoom = 0.36
+		m.queue_redraw()
+		await process_frame
+		await process_frame
+		click(m.size/2)
+		check(m.destination=="北苑小学" and m.target.distance_to(at)<0.1,"重名的也点得准")
 	m.zoom = 0.1
 	for title in ["星华广场","星河中学","市政府","河畔营地"]:
 		m.origin = m.stops.get(title,m.places[title])

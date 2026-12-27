@@ -63,6 +63,8 @@ func _ready() -> void:
 		travel.city.crafts.link(travel,self)
 		freight.setup(travel,self,shops)
 		travel.city.coal.link(travel,self)
+		travel.city.gravel.link(travel,self)
+		travel.city.works.link(travel,self)
 		var farm := get_node_or_null("../农场")
 		if farm: farm.setup(travel,self)
 		atlas.arrived.connect(say)
@@ -162,6 +164,8 @@ func _help(sec: float) -> void:
 		keys = {"空格":"爬升", "C":"下降", "W":"加速", "Shift+W":"加力", "S":"悬停", "A D":"转向", "E":"离机"}
 	elif player.riding and player.riding.name=="叉车":
 		keys = {"W S":"前后", "A D":"转向", "Q":"举叉", "C":"落叉", "空格":"急刹", "V":"视角", "E":"下车"}
+	elif player.riding and player.riding.name=="推土机":
+		keys = {"W S":"前后", "A D":"转向", "Q":"抬铲", "C":"落铲", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding and player.riding.name=="装载机":
 		keys = {"W S":"前后", "A D":"转向", "Q":"举斗", "C":"落斗", "按住 R":"翻斗", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding:
@@ -170,7 +174,7 @@ func _help(sec: float) -> void:
 		keys = {"E":"起身", "回车":"眯一会儿", "鼠标":"看"}
 	elif travel and travel.city.park and travel.city.park.ride:
 		keys = travel.city.park.help()
-	elif travel and travel.city.firehouse and travel.city.firehouse.climb.on:
+	elif travel and (travel.city.firehouse and travel.city.firehouse.climb.on or travel.city.works.climb.on or travel.city.units.any(func(u): return "climb" in u and u.climb.on)):
 		keys = {"W":"往上爬", "S":"往下爬", "E":"松手", "V":"视角"}
 	elif travel and travel.city.firehouse and travel.city.firehouse.gun.kind:
 		keys = {"WASD":"走动", "按住 E":"喷", "V":"视角"}

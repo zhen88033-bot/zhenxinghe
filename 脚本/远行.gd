@@ -30,6 +30,7 @@ const Home := preload("res://脚本/人生住宅.gd")
 var birth_home: Home
 var hospital: Node3D  # 附属医院，见 附属医院.gd
 var in_city := false
+var outside: Array[Node3D] = []   ## 城外招人的几处（农场），见 农场招工.gd；手机求职页跟城里的单位一起列
 var _city_at: Vector3       # 新华广场在村子坐标里的位置，就是主场景里“市区”摆的地方
 var _base := Vector3.ZERO   # 人在城里时，原点在市区坐标里的哪儿：新华广场或家楼下
 var _home: Vector3          # 按 G 回村落在哪

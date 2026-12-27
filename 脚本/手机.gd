@@ -522,7 +522,7 @@ func tip() -> Array:
 	if hud.freight.meal: return [hud.freight.meal.title,_rider(),"页点外卖","点外卖"]
 	if codes_: return ["有快递可取","枕星驿站  "+codes_,"页网购","网购"]
 	var hired := false
-	for u in world.city.units:
+	for u in world.city.units+world.outside:
 		var r: Dictionary = u.post.row()
 		if r.owed>0: return ["工钱还没领","%s  ¥%d，当面去领"%[u.name,r.owed],"页求职","求职"]
 		hired = hired or r.on
@@ -673,12 +673,15 @@ func _jobs() -> void:
 	head("零工，当场结钱")
 	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
+	head("水、电、热、气")
+	_units("水电")
+	add("公用事业园帮忙","去枕川公用事业园",true,{icon="求职",sub="测温、查灶、上风机，当场给钱"})
 	head("工厂，早七点到晚十一点")
 	_units("工厂")
 
 ## 归在 trade 那一类的单位，见 单位.gd
 func _units(trade: String) -> void:
-	for u in world.city.units:
+	for u in world.city.units+world.outside:
 		if u.trade!=trade: continue
 		var r: Dictionary = u.post.row()
 		add(u.name,"去"+u.name,true,{icon="求职",sub=u.post.job+("  ·  在职" if r.on else "")+("  ·  ¥%d 没领"%r.owed if r.owed else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(u.name)))})

@@ -14,6 +14,10 @@ func borrow(map) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	zoom = 0.7
 
+func sites() -> Dictionary: return atlas.sites()
+
+func _sharp() -> float: return 2.0   # 机身上的屏幕放得比图大，多画一倍
+
 func _input(_e: InputEvent) -> void: pass
 
 func _notification(what: int) -> void:
@@ -42,7 +46,7 @@ func tap(at: Vector2) -> void:
 	pick = origin+(at-size/2)/zoom
 	for key in _labels:
 		if _labels[key].grow(5).has_point(at) and _points.has(key):
-			picked = key
+			picked = key.strip_edges()
 			pick = _points[key]
 			break
 	queue_redraw()
@@ -72,14 +76,12 @@ func _draw() -> void:
 			for p in line:
 				draw_circle(p,4.5,Rail.COLORS[n],true,-1,true)
 				draw_circle(p,2.2,PAPER,true,-1,true)
-	_labels.clear()
-	_points.clear()
+	_wipe()
+	# 避开手机屏幕右上的三个按钮和底部导航卡片。
+	_reserve(Rect2(size.x-56,10,48,136))
+	_reserve(Rect2(0,size.y-156,size.x,156))
 	_place_marks(0)
-	_plot_names()
 	_draw_buses()
-	for key in _halts:
-		_points[key] = _halts[key]
-		_labels[key] = Rect2(screen(_halts[key])-Vector2(8,13),Vector2(key.length()*14+24,24))
 	if atlas.target.is_finite():
 		var line := PackedVector2Array([screen(here)])
 		for p in atlas.path: line.append(screen(p))
@@ -87,16 +89,16 @@ func _draw() -> void:
 		draw_polyline(line,SLIP,9,true)
 		draw_polyline(line,Color("2f7de0"),5,true)
 	_draw_marks()
-	_names(places.keys().filter(func(k): return not _minor.has(k)),0)
-	_far_hospitals(0)
-	_names(places.keys().filter(func(k): return _minor.has(k)),0)
+	_place_names(places.keys(),0)
 	for q in [[atlas.target,Color("e0463a")],[pick,Color("2f7de0")]]:
 		if not q[0].is_finite(): continue
 		var at := screen(q[0])
+		if not Rect2(Vector2.ZERO,size).grow(30).has_point(at): continue
 		draw_colored_polygon(PackedVector2Array([at,at+Vector2(-7,-14),at+Vector2(7,-14)]),q[1])
 		draw_circle(at+Vector2(0,-19),10,q[1],true,-1,true)
 		draw_circle(at+Vector2(0,-19),4,Color.WHITE,true,-1,true)
 	var me := screen(here)
+	if not Rect2(Vector2.ZERO,size).grow(18).has_point(me): return
 	draw_circle(me,17,Color(0.18,0.49,0.88,0.18),true,-1,true)
 	draw_colored_polygon(PackedVector2Array([me+Vector2(0,-17).rotated(yaw),me+Vector2(7,-7).rotated(yaw),me+Vector2(-7,-7).rotated(yaw)]),Color("2f7de0"))
 	draw_circle(me,8.5,Color.WHITE,true,-1,true)

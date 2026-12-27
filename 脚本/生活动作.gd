@@ -51,11 +51,14 @@ func place_lockers() -> void:
 		if host == world.city: at = Vector3(pt.x-panel.atlas._city.x,.08,pt.y-panel.atlas._city.y)
 		else: at = host.to_local(at)
 		lockers[title] = _locker(host,at+LOCKER_OFFSET[title],title)
+		panel.atlas.places[title+"外卖柜"] = pt+Vector2(LOCKER_OFFSET[title].x,LOCKER_OFFSET[title].z)
 
 ## 手机里的城市生活建好以后，再把钓位和夜市摊放上去。
 func attach_city(life_city: Node) -> void:
 	city = life_city
 	var camp: Vector3 = city.tent.position
+	panel.atlas.places["望山路夜市"] = panel.atlas._city+panel.atlas.flat(city.market.position)
+	panel.atlas._minor["望山路夜市"] = true   # 先放站名，放大到能分辨两个点时再显示夜市
 	var spot := _spot(world.city,"钓位","揽月河")
 	spot.position = camp+Vector3(-4.2,0,0)
 	spot.rotation.y = PI/2  # -Z 朝西，正对河面

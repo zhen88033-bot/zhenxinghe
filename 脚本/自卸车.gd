@@ -6,6 +6,7 @@ const BED := Rect2(-1.15,-1.5,2.3,5.4)     # 货厢内框，x 和 z
 const RIM := 2.55                          # 货厢沿多高
 const HALF := Vector2(1.27,4.15)
 const WHEEL := 0.5
+const HINGE := Vector3(0,1.0,3.7)          # 货厢绕着这儿翻
 const AXLES := [-2.9,1.55,2.85]
 const COATS := [Color("c8452f"),Color("2f6fa8"),Color("d9a02c"),Color("3f7d55")]
 
@@ -17,6 +18,9 @@ var goal := 0.0                            # 往前开到路线的第几米就�
 var road := Curve3D.new()
 var along := 0.0
 var held := false                          # 前头有人有车，等着
+var back := false                          # 倒着开
+var tilt := 0.0: set = set_tilt            # 货厢翻起来多少，0 到 1
+var _bed := Node3D.new()                   # 货厢，绕车尾的轴翻
 var _wheels: Array[Node3D] = []
 var _mound := MeshInstance3D.new()
 var _sound: AudioStreamPlayer3D
@@ -48,6 +52,15 @@ func _build(coat: Color, key: int) -> void:
 	mi.mesh = _models[key]
 	mi.visibility_range_end = 700
 	add_child(mi)
+	_bed.position = HINGE
+	add_child(_bed)
+	var box_key := "厢%d"%key
+	if not _models.has(box_key): _models[box_key] = _box(coat)
+	mi = MeshInstance3D.new()
+	mi.mesh = _models[box_key]
+	mi.position = -HINGE
+	mi.visibility_range_end = 700
+	_bed.add_child(mi)
 	if not _models.has("轮"): _models["轮"] = _wheel()
 	for z: float in AXLES:
 		for x: float in [-1.02,1.02]:
@@ -59,11 +72,11 @@ func _build(coat: Color, key: int) -> void:
 			_wheels.append(w)
 	if not _models.has("堆"): _models["堆"] = mound(Vector2(BED.size.x,BED.size.y)/2,1.0,[Color("a9a398"),Color("8f897e"),Color("bdb6a8")],5)
 	_mound.mesh = _models["堆"]
-	_mound.position = Vector3(0,1.15,BED.get_center().y)
-	add_child(_mound)
+	_mound.position = Vector3(0,1.15,BED.get_center().y)-HINGE
+	_bed.add_child(_mound)
 	for side: float in [-1,1]:
-		_word("限载 %d 吨"%roundi(limit),Vector3(side*1.285,1.62,-3.15),side*PI/2,0.26)
-		_word("枕川石料",Vector3(side*1.285,1.95,1.2),side*PI/2,0.5)
+		_word("限载 %d 吨"%roundi(limit),Vector3(side*1.285,1.62,-3.15),side*PI/2,0.26,self)
+		_word("枕川石料",Vector3(side*1.285,1.95,1.2)-HINGE,side*PI/2,0.5,_bed)
 	_sound = AudioStreamPlayer3D.new()
 	_sound.stream = load("res://资源/声音/engine.wav")
 	_sound.unit_size = 7
@@ -76,7 +89,7 @@ func _build(coat: Color, key: int) -> void:
 	add_child(_dust)
 	set_load(0)
 
-func _word(words: String, at: Vector3, yaw: float, h: float) -> void:
+func _word(words: String, at: Vector3, yaw: float, h: float, parent: Node3D) -> void:
 	var l := Label3D.new()
 	l.font = FONT
 	l.text = words
@@ -88,7 +101,7 @@ func _word(words: String, at: Vector3, yaw: float, h: float) -> void:
 	l.position = at
 	l.rotation.y = yaw
 	l.visibility_range_end = 70
-	add_child(l)
+	parent.add_child(l)
 
 static func _body(coat: Color) -> Mesh:
 	var s := Shaper.quick()
@@ -110,6 +123,14 @@ static func _body(coat: Color) -> Mesh:
 	s.box(-0.72,1.5,-3.1,-0.22,2.2,-2.8,Shaper.CLOTH,Color("46553f"))
 	s.ell(Vector3(-0.47,2.42,-2.98),Vector3(0.13,0.17,0.15),12,8,Shaper.PLAIN,Color("c99a77"))
 	s.ell(Vector3(-0.47,2.5,-2.96),Vector3(0.145,0.13,0.165),12,6,Shaper.PLAIN,Color("1d1a18"))
+	for z: float in [1.55,2.85]:
+		for x: float in [-1.22,0.8]: s.box(x,0.96,z-0.6,x+0.42,1.0,z+0.6,Shaper.PLAIN,dark)
+	for x: float in [-1.15,0.95]: s.box(x,0.8,3.98,x+0.2,0.94,4.02,Shaper.GLOSS,Color("c4231c"))
+	s.tube(Vector3(0,0.95,-1.2),Vector3(0,1.0,-1.2),0.16,0.16,12,Shaper.METAL,dark,true)
+	return s.mesh()
+
+static func _box(coat: Color) -> Mesh:
+	var s := Shaper.quick()
 	# 货厢：前板、两边带加强筋、后挡板
 	var steel := coat.darkened(0.12)
 	s.box(-1.25,1.0,-1.7,1.25,1.12,3.95,Shaper.METAL,steel)
@@ -121,9 +142,6 @@ static func _body(coat: Color) -> Mesh:
 			var z := -1.5+k*0.86
 			if z>0.0 and z<2.4: continue   # 当中空着写字
 			s.box(x-0.03 if x<0 else x+0.08,1.05,z,x if x<0 else x+0.11,RIM,z+0.1,Shaper.METAL,steel.darkened(0.15))
-	for z: float in [1.55,2.85]:
-		for x: float in [-1.22,0.8]: s.box(x,1.0,z-0.6,x+0.42,1.04,z+0.6,Shaper.PLAIN,dark)
-	for x: float in [-1.15,0.95]: s.box(x,0.8,3.98,x+0.2,0.94,4.02,Shaper.GLOSS,Color("c4231c"))
 	return s.mesh()
 
 static func _wheel() -> Mesh:
@@ -176,6 +194,13 @@ func set_load(v: float) -> void:
 	_mound.visible = load_t>0.2
 	_mound.scale = Vector3(1,clampf(load_t/18.0,0.05,2.1),1)
 
+func set_tilt(v: float) -> void:
+	tilt = clampf(v,0,1)
+	_bed.rotation.x = tilt*0.82
+
+## 货厢后沿在哪，世界坐标，料从这儿滑下去
+func tail() -> Vector3: return _bed.to_global(Vector3(0,0.15,0.35))
+
 ## 照这些点开，点是父节点的坐标。从头开始，开到 to 米停下
 func route(points: Array, to := INF) -> void:
 	road = Curve3D.new()
@@ -199,7 +224,7 @@ func _place() -> void:
 	var b := road.sample_baked(minf(length(),along+2.2),true)
 	var d := b-a
 	position = here
-	if d.length()>0.1: rotation.y = atan2(-d.x,-d.z)
+	if d.length()>0.1: rotation.y = atan2(-d.x,-d.z)+(PI if back else 0.0)
 
 ## 往前开一步。pace 是最快多少米每秒
 func roll(dt: float, pace: float) -> void:
@@ -210,7 +235,7 @@ func roll(dt: float, pace: float) -> void:
 	along = minf(goal,along+speed*dt)
 	if speed>0:
 		_place()
-		for w in _wheels: w.rotate_x(-speed*dt/WHEEL)
+		for w in _wheels: w.rotate_x((speed if back else -speed)*dt/WHEEL)
 
 func hum(on: bool, dry := 0.0) -> void:
 	if on!=_sound.playing: _sound.playing = on

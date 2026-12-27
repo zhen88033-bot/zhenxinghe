@@ -13,6 +13,7 @@ const VIEWS := {
 	"乳品盯机": ["水岸乳品厂",Vector3(-10.4,1.62,-28.1),Vector3(-11,1.3,-31),10.5,"盯机"],
 	"乳品挑": ["水岸乳品厂",Vector3(-4,1.62,-29.5),Vector3(-5.5,0.95,-31),10.5,"挑"],
 	"乳品接罐": ["水岸乳品厂",Vector3(29.5,2.2,-37),Vector3(24,1.2,-31),10.5,"接罐"],
+	"农场到货": ["水岸乳品厂",Vector3(29.5,2.2,-37),Vector3(24,1.2,-31),12.5,"接罐"],
 	"库房": ["水岸乳品厂",Vector3(-5.6,2.1,-39.2),Vector3(6,0.6,-43.6),10.5,"叉车"],
 	"夜里": ["水岸乳品厂",Vector3(-18,2.4,10),Vector3(4,3,-24),21.0,""],
 	"食品": ["光明食品厂",Vector3(5.5,3.2,-28),Vector3(-12,0.8,-38),10.5,""],
@@ -77,6 +78,9 @@ func run() -> void:
 				post.row(true).on = true
 				post.row(true).last = post.today()
 				if not post.duty: post.locker()
+				if title=="农场到货":
+					var farm: Dictionary = preload("res://脚本/农场账.gd").book(p.life)
+					farm.milk.runs = [[ui.day_night.date*24.0+12.0,348.0,1]]
 				var job = unit._make(v[4])
 				if "dark" in job: job.dark = false
 				post._start(job)

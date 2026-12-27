@@ -54,6 +54,11 @@ static func _tool(s: Shaper, kind: String) -> void:
 			s.tube(Vector3(0,-1.06,0),Vector3(0,-0.95,0),0.026,0.024,8,Shaper.METAL,IRON,true)
 			s.hexa([Vector3(-0.045,-1.05,-0.02),Vector3(0.045,-1.05,-0.02),Vector3(0.045,-1.0,-0.02),Vector3(-0.045,-1.0,-0.02),
 				Vector3(-0.1,-1.12,-0.25),Vector3(0.1,-1.12,-0.25),Vector3(0.1,-1.112,-0.25),Vector3(-0.1,-1.112,-0.25)],Shaper.METAL,IRON)
+		"点播器":   # 一根铁管，底下鸭嘴，上头横把，腰里挂个种子盒
+			_shaft(s,0.95,0.3,0.02)
+			s.box(-0.17,0.28,-0.02,0.17,0.32,0.02,Shaper.WOOD,WOOD)
+			s.box(-0.07,-0.45,0.02,0.07,-0.2,0.12,Shaper.PAINT,Color("c8442e"))
+			s.hexa([Vector3(-0.035,-0.9,-0.035),Vector3(0.035,-0.9,-0.035),Vector3(0.035,-0.9,0.035),Vector3(-0.035,-0.9,0.035),Vector3(-0.02,-1.12,-0.004),Vector3(0.02,-1.12,-0.004),Vector3(0.02,-1.12,0.004),Vector3(-0.02,-1.12,0.004)],Shaper.METAL,IRON)
 		"铁锹":
 			_shaft(s,0.8,0.42)
 			s.box(-0.06,0.4,-0.015,0.06,0.43,0.015,Shaper.WOOD,WOOD)

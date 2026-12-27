@@ -91,6 +91,12 @@ func run() -> void:
 	slide(Vector2(160,450),Vector2(40,0))
 	mouse(Vector2(160,450),false)
 	check(absf(p._yaw-yaw)>0.03,"按着空处拖能转头")
+	# 进城后仍能找到村里的岗位，园区各单位也要能从求职页导航。
+	await click("页求职")
+	for title in ["农场大棚","奶牛牧场","苍岚山石料场","枕钢热电厂","城南供电所","城南自来水厂","枕川公用事业园"]:
+		var matches: Array = phone.rows.filter(func(row): return row.get("code","")=="去"+title)
+		check(matches.size()==1 and matches[0].ok and ui.atlas.places.has(title),"求职页能导航到"+title)
+	await click("返回")
 	# 真点
 	await click("页网购")
 	check(phone.page=="网购","点图标打开网购")
@@ -115,6 +121,16 @@ func run() -> void:
 	check(ui.atlas.destination=="望山路" and phone.visible,"手机地图导航，路线跟大地图是同一条")
 	await click("停导")
 	check(not ui.atlas.target.is_finite(),"结束导航")
+	s.map.follow = false
+	s.map.origin = ui.atlas.stops["望山路"]
+	s.map.zoom = 4.0
+	s.map.tick()
+	await frames(3)
+	for title in ["望山路","望山路夜市"]:
+		var point: Vector2 = ui.atlas.stops.get(title,ui.atlas.places[title])
+		s.map.tap(s.map.screen(point))
+		check(s.map.picked==title and s.map.pick==point,"手机地图单独点选"+title)
+	phone.tap("不选")
 	mouse(spot(Vector2(120,330)),true)
 	mouse(spot(Vector2(120,330)),false)
 	check(phone.screen.map.pick.is_finite(),"点地图标个地方")

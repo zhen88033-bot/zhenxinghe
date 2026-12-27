@@ -1,7 +1,7 @@
 extends SceneTree
 ## 石料场一整套：地形、应聘、洒水、过磅、装车、放炮，加上走开、读档；还有枕钢热电厂的煤场和运煤列车。真按键、真开车。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/石料场测试.gd [-- 只跑哪几段]
-## 段名：地形 应聘 洒水 过磅 说情 站人 装车 大石头 放炮 自动 走开 存档 煤场 列车。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
+## 段名：地形 应聘 洒水 过磅 说情 站人 装车 大石头 放炮 自动 走开 存档 煤场 列车 存量 送石子 验车 推煤。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
 const Work := preload("res://脚本/石料场活计.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const Life := preload("res://脚本/生存.gd")
@@ -105,7 +105,7 @@ func run() -> void:
 	p.global_position = at(Vector3(6,0.4,48))
 	await frames(80)
 	print("开场 ",Time.get_ticks_msec()/1000," 秒")
-	var names := ["地形","应聘","洒水","过磅","说情","站人","装车","大石头","放炮","自动","走开","存档","煤场","列车"]
+	var names := ["地形","应聘","洒水","过磅","说情","站人","装车","大石头","放炮","自动","走开","存档","煤场","列车","存量","送石子","验车","推煤"]
 	var want := OS.get_cmdline_user_args()
 	for t: String in names:
 		if not want.is_empty() and not t in want: continue
@@ -212,9 +212,12 @@ func _洒水() -> void:
 
 func _weigh_all(pass_all := false) -> void:
 	var job = post.piece
+	var current: WeakRef = weakref(job)
 	for i in 8:
 		if not is_instance_valid(job): return
-		if not await until(func(): return not is_instance_valid(job) or job.waiting,60):
+		if not await until(func():
+			var active = current.get_ref()
+			return active==null or active.waiting,60):
 			check(false,"车没上秤 %s"%[unit.hauls.map(func(h): return [h.stage,h.body.position,h.body.held])])
 			return
 		if not is_instance_valid(job): return
@@ -547,3 +550,250 @@ func _存档() -> void:
 		wet += int(unit.next_piece() is Work.Spray)
 	check(wet==0 and unit.trial() is Work.Weigh,"下雨天不派洒水")
 	ui.day_night.weather_mode = 2
+
+const Bulk := preload("res://脚本/大宗货.gd")
+
+func _存量() -> void:
+	var day = ui.day_night
+	var c = travel.city.coal
+	for q in [1,3]:
+		day.set_season(q)
+		p.life.data.erase("trade")
+		Bulk.now(p.life,day)
+		var low := INF
+		var high := -INF
+		var dry := INF
+		var spent := 0
+		for i in 24*60:
+			day.hour += 1
+			if day.hour>=24:
+				day.hour -= 24
+				day.date += 1
+			var t0 := Time.get_ticks_usec()
+			var b: Dictionary = Bulk.now(p.life,day)
+			spent += Time.get_ticks_usec()-t0
+			if i<24*8: continue
+			low = minf(low,b.coal)
+			high = maxf(high,b.coal)
+			dry = minf(dry,b.stone)
+		print("    季 %d：煤 %.2f～%.2f 天，石子最少 %.0f 吨，六十天算了 %.1f 毫秒"%[q,low,high,dry,spent/1000.0])
+		check(spent<50000,"算得快")
+		check(low>0.6 and high<3.0 and dry>20,"两个月推下来不断货也不堆爆")
+	check(Life.valid(p.life.data),"存档合格")
+	day.date += 400   # 隔了一年多回来
+	var t := Time.get_ticks_usec()
+	Bulk.now(p.life,day)
+	check(Time.get_ticks_usec()-t<20000,"隔一年只补算几天")
+	var bad: Dictionary = p.life.data.duplicate(true)
+	bad.trade.bulk.coal = 99.0
+	check(not Life.valid(bad),"改坏的存量不收")
+	var schedule := Bulk.FRESH.duplicate(true)
+	schedule.hour = 22
+	schedule.way = [[24,21.5]]
+	check(Bulk.next_truck(schedule)==0,"跨夜先报玩家放行的车")
+	schedule.way.clear()
+	schedule.stone = Bulk.PIT
+	check(Bulk.next_truck(schedule)==12,"满仓跳过早上两趟车")
+	day.set_season(1)
+	p.global_position = c.to_global(Vector3(-3,0.5,30))
+	var tall := []
+	for v: float in [0.4,2.8]:
+		await frames(5)
+		p.life.data.trade.bulk = Bulk.FRESH.duplicate(true)
+		p.life.data.trade.bulk.coal = v
+		await frames(40)
+		tall.append(c._big[0].scale.y)
+	check(tall[1]>tall[0]*1.8 and "2.8" in c._gauge.text,"煤多垛就高（%s，牌子 %s）"%[tall,c._gauge.text])
+
+func _送石子() -> void:
+	var g = travel.city.gravel
+	ui.day_night.hour = 9.2
+	hire()
+	var job = unit._weigh(1)
+	job.twist = ""
+	await begin(job)
+	await until(func(): return job.waiting,60)
+	job.truck.body.load_t = job.truck.body.limit-0.5
+	var tons: float = job.truck.body.load_t
+	await use("按绿灯",unit.BUTTONS+Vector3(-0.7,0.2,-0.2))
+	var b: Dictionary = p.life.data.trade.bulk
+	check(b.way==[[b.hour+2,tons]],"放行的这车记在路上 %s"%[b.way])
+	Bulk.ship(p.life,ui.day_night,33.0,true)
+	check(b.caught==1 and b.way.size()==1,"超载的到不了")
+	check(Life.valid(p.life.data),"路上的车也存得下")
+	post.reset()
+	p.life.restore({"life":p.life.data.duplicate(true)})
+	check(p.life.data.trade.bulk.way==[[b.hour+2,tons]],"读档保留在途车和吨数")
+	p.global_position = g.to_global(Vector3(-8,0.4,-14))
+	p.velocity = Vector3.ZERO
+	await frames(60)
+	check(g.stage=="","还没到")
+	ui.day_night.hour = 10.1
+	await frames(40)
+	check("11 点" in g._board.text and "11 点" in g.line(0),"仓牌和小梁预告玩家放行的车")
+	var was: float = g._heap.scale.y
+	ui.day_night.hour = 11.05
+	await frames(40)
+	check(not g.mine and "场外等候" in g._board.text and g._heap.scale.y<=was,"前车没走，后车排队，石子没提前堆进仓")
+	check(await until(func(): return g.stage=="进" and g.mine,120),"常规车出门后，你过磅的那车开进来了")
+	check(g.line(0).contains("签的是你"),"小梁："+g.line(0))
+	check(await until(func(): return g.stage=="倒",60),"进了大门（%s）"%g.truck.position)
+	p.global_position = g.to_global(Vector3(-11,0.3,-7))
+	check(await until(func(): return g.truck.held and g.truck.speed==0,40),"人站在车后头，它停下来")
+	var stop: Vector3 = g.truck.position
+	await frames(60)
+	check(g.truck.position.distance_to(stop)<0.05 and absf(g.truck.to_local(p.global_position).z)>4,"没往人身上倒（%s）"%g.truck.position)
+	g.plant.kin_at = g.truck.position+Vector3(-5.0,0,0)   # 爸妈正好从车后头走过
+	p.global_position = g.to_global(Vector3(-8,0.4,-14))
+	await frames(60)
+	check(g.truck.position.distance_to(stop)<0.05,"也让着进厂上班的爸妈")
+	g.plant.kin_at = Vector3.INF
+	check(await until(func(): return g.stage=="卸",60),"倒到仓口（%s，朝 %.2f）"%[g.truck.position,g.truck.rotation.y])
+	check(await until(func(): return g._pour.emitting,10) and g.truck.tilt>0.3,"货厢翻起来往下倒")
+	check(await until(func(): return g.stage=="走",40) and g.truck.load_t<0.1,"倒空了")
+	check(g._heap.scale.y>was,"石子堆高了 %.2f → %.2f"%[was,g._heap.scale.y])
+	check(await until(func(): return g.truck==null,60),"开出大门")
+	await use("小梁",Vector3(-15.9,0.4,-4.6),g)
+	p.life.data.trade.bulk.stone = 90.0
+	ui.day_night.hour = 13.9
+	await frames(40)
+	ui.day_night.hour = 14.02
+	check(await until(func(): return g.stage=="进",3) and not g.mine,"平常的车到点也来")
+	p.global_position = at(Vector3(6,0.4,48))
+	await frames(10)
+	check(g.truck==null and g.stage=="","人走了，车收掉")
+
+func _验车() -> void:
+	var c = travel.city.coal
+	var h = c.help
+	ui.day_night.hour = 8.0
+	p.global_position = c.to_global(Vector3(6,0.5,-68))
+	await frames(60)
+	ui.day_night.hour = 9.1
+	await frames(20)
+	await use("跟小苗",c.to_local(c.people["小苗"].actor.global_position)+Vector3(0,0.3,1.8),c)
+	check(ui.asks.asking(),"小苗请你搭把手")
+	await tap(KEY_1)
+	check(h.checking and h.wheels.size()==8 and p.spare==h.hammer,"锤子在手里")
+	var cash: int = p.life.data.cash
+	for q in h.wheels:
+		var spot: Vector3 = c.to_local(q[0].global_position)
+		p.global_position = c.to_global(Vector3(spot.x,0.4,spot.z+1.3))
+		p.velocity = Vector3.ZERO
+		await frames(12)
+		aim(q[0].get_child(0).global_position)
+		await frames(3)
+		if p.target!=q[0]:
+			check(false,"对不准轮子（%s）"%(p.target.prompt() if p.target else "空"))
+			continue
+		await tap(KEY_E)
+		if q[1]: await tap(KEY_E)
+		check(q[2] and q[3]==q[1],"敲了一个，%s"%("发闷，画了叉" if q[1] else "清亮"))
+		if q==h.wheels[2]:
+			c.help.talk("小苗")
+			check(h.checking,"没敲完，小苗不收锤子")
+	await use("跟小苗",c.to_local(c.people["小苗"].actor.global_position)+Vector3(0,0.3,1.8),c)
+	check(not h.checking and p.life.data.cash==cash+15 and p.spare==null,"全对，给了 ¥15")
+	await frames(3)
+	check(not h.talk("小苗"),"一趟车只帮一回")
+	ui.day_night.hour = 17.1
+	await frames(10)
+	h.start_check()
+	for q in h.wheels: q[0].use()
+	h.talk("小苗")
+	check(not h.checking and p.life.data.cash==cash+21,"漏标只给 ¥6")
+	ui.day_night.date += 1
+	await frames(10)
+	h.start_check()
+	ui.day_night.hour = 9.1
+	await frames(10)
+	check(not h.checking and p.spare==null,"快进或调时换了车次，不能沿用上一趟的锤子")
+	h.start_check()
+	ui.day_night.hour = 11.75
+	await frames(10)
+	check(not h.checking and p.spare==null,"车要走了，锤子收回去")
+
+func blade(up: bool) -> void:
+	var d = travel.city.coal.help.dozer
+	p.touch_keys[KEY_Q if up else KEY_C] = 1.0
+	await until(func(): return d.lift>0.4 if up else d.lift<=0.01,5)
+	p.touch_keys.erase(KEY_Q)
+	p.touch_keys.erase(KEY_C)
+
+## 朝煤场里的某处开，铲前头到了就停
+func shove(to: Vector3, limit := 30.0) -> void:
+	var c = travel.city.coal
+	var d = c.help.dozer
+	for i in int(limit*60):
+		var v: Vector3 = d.to_local(c.to_global(to))
+		if v.x<3.3: break
+		p.touch_keys[KEY_W] = 1.0
+		p.touch_keys[KEY_D] = clampf(atan2(v.z,v.x)*3,0,1)
+		p.touch_keys[KEY_A] = clampf(-atan2(v.z,v.x)*3,0,1)
+		await physics_frame
+	for k in [KEY_W,KEY_A,KEY_D]: p.touch_keys.erase(k)
+	p.touch_keys[KEY_SPACE] = 1.0
+	await frames(20)
+	p.touch_keys.erase(KEY_SPACE)
+
+func _推煤() -> void:
+	var c = travel.city.coal
+	var h = c.help
+	ui.day_night.hour = 14.0
+	p.global_position = c.to_global(Vector3(-20,0.5,-10))
+	await frames(60)
+	check(h.talk("老段")==true and ui.asks.asking() or not h._near("老段"),"老段问你要不要试试")
+	h.start_push()
+	await frames(5)
+	check(not c._dozer.visible and h.lumps.size()==7,"换你开，散煤摊在西边")
+	var d = h.dozer
+	p.global_position = d.to_global(Vector3(0.2,0.3,2.6))
+	p.velocity = Vector3.ZERO
+	await frames(15)
+	aim(d.global_position+Vector3.UP*1.6)
+	await frames(3)
+	check(p.target==d,"对准推土机（%s）"%(p.target.prompt() if p.target else "空"))
+	await tap(KEY_E)
+	await frames(50)
+	check(p.riding==d,"坐上去了")
+	var cash: int = p.life.data.cash
+	for z: float in h.LANES:
+		d.park(Transform3D(Basis.IDENTITY,Vector3(-45.6,0.12,z)))   # 退回来这一下不考
+		await blade(false)
+		await shove(Vector3(-13,0,z))
+		check(d.load_t>3,"拱了 %.1f 吨到 %s"%[d.load_t,c.to_local(d.front_at())])
+		await blade(true)
+	check(h.piled>8,"推上垛 %.1f 吨"%h.piled)
+	d.park(Transform3D(Basis.IDENTITY,Vector3(-42.5,0.12,-17.4)))
+	await blade(false)
+	await shove(Vector3(-13,0,-22))
+	await blade(true)
+	check(h.scolded and not h.cooled,"冒烟的推进垛里，老段不答应")
+	# 分两铲运，先把其中半吨放进黄框。
+	var hot = h.lumps.filter(func(l): return l.hot and l.tons>0.5)[0]
+	hot.tons -= 0.5
+	d.park(Transform3D(Basis.IDENTITY,h.COOL+Vector3(-3,0.12,0)))
+	d.lift = 0.6
+	d.boulder = true
+	d.load_t = 0.5
+	h._moved(0,0.016)
+	check(not h.cooled and not h._done() and p.life.data.cash==cash,"只推半吨进黄框不能交差")
+	d.park(Transform3D(Basis.IDENTITY,Vector3(-42.5,0.12,-17.4)))
+	await blade(false)
+	await shove(Vector3(-33,0,-15))
+	await shove(h.COOL)
+	await blade(true)
+	check(h.cooled,"推进黄框凉着")
+	check(await until(func(): return h._over,3) and p.life.data.cash==cash+14,"干完了，给了 ¥%d"%(p.life.data.cash-cash))
+	await tap(KEY_E)
+	await frames(10)
+	check(p.riding==null,"下得来")
+	p.global_position = c.to_global(Vector3(-20,0.5,-4))
+	check(await until(func(): return not h.pushing,5) and c._dozer.visible,"老段接着开")
+	check(not h.talk("老段"),"一天一回")
+	p.life.data.trade.bulk.pushed = -1
+	h.start_push()
+	await frames(5)
+	p.life.restore({"life":p.life.data.duplicate(true)})
+	await frames(3)
+	check(not h.pushing and c._dozer.visible,"读档收干净")

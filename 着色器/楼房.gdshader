@@ -12,6 +12,7 @@ global uniform vec4 climate;
 #include "res://着色器/地面.gdshaderinc"  // 要里面的 gtile（砖缝倒角）和 gbump（坡度换法线）
 global uniform vec4 weather_sky;
 global uniform float lamp_night;
+global uniform vec4 blackout;  // 停电的一圈：x、z（市区坐标）、半径、黑了几成，见 供电所.gd
 global uniform float lamp_real;
 global uniform float town_light;
 global uniform float city_lights;  // 夜越深，亮着的窗越少
@@ -136,6 +137,7 @@ vec3 mirror(vec3 d,float seed){
 	vec3 town=day_horizon*(.24+.16*h21(vec2(floor(az),9.)));
 	return mix(town,sky,smoothstep(hgt-.012,hgt+.012,d.y));}
 void fragment(){
+	float lamp=lamp_night*(1.-blackout.w*step(distance(v_w.xz,blackout.xy),blackout.z));
 	int k=int(v_i.x+.5);float seed=v_i.z,H=v_s.y;vec3 a=v_c,em=vec3(0.);float gl=0.,dr=0.;
 	float wrough=.92,wspec=.2;vec2 slope=vec2(0.);  // 墙面自己的光滑程度、反光和坡度：釉面砖亮一点，石材居中，涂料最哑
 	bool side=abs(v_n.x)>abs(v_n.z);
@@ -148,7 +150,7 @@ void fragment(){
 	float far=clamp(max(fw.x,fw.y)*1.5-.55,0.,1.);
 	float near=clamp(1.-max(fw.x*cw,fw.y*fh)*6.,0.,1.);  // 一个像素不到 17 厘米时才画小零件
 	if(v_part==4){a=mix(vec3(.42,.44,.45),vec3(.10,.17,.30),step(.5,seed));a=dwear(a,v_w,v_wn,1.,dr);
-	}else if(v_part==7){a=vec3(.30,.31,.32);em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H+13.,y);
+	}else if(v_part==7){a=vec3(.30,.31,.32);em=vec3(1.,.04,.02)*6.*lamp*step(.5,fract(TIME*.55+seed))*step(H+13.,y);
 	}else if(abs(v_n.y)>.4){  // 屋顶：防水卷材一幅一幅，有补丁和积水印
 		if(k==3)a*=.78+.2*dstripe(v_p.x/.4,.5,fwidth(v_p.x)/.4);
 		else{a=k==4?v_c:mix(vec3(.17,.165,.155),v_c,.25);
@@ -159,7 +161,7 @@ void fragment(){
 	}else if(k==5||y>H*1.001){a*=v_part==1?1.:.9;  // 桥墩、楼顶的机房
 		a=dwear(a,v_w,v_wn,1.,dr);
 		if(k==1&&(v_part==3||v_part==8))a*=.62+.38*dstripe(y/.32,.35,fwidth(y)/.32);  // 设备层的百叶
-		if(v_part==0&&y>H*1.02&&H>88.&&k<2)em=vec3(1.,.04,.02)*6.*lamp_night*step(.5,fract(TIME*.55+seed))*step(H*1.04,y);  // 高楼顶上的红灯
+		if(v_part==0&&y>H*1.02&&H>88.&&k<2)em=vec3(1.,.04,.02)*6.*lamp*step(.5,fract(TIME*.55+seed))*step(H*1.04,y);  // 高楼顶上的红灯
 	}else{
 		float top=floor(H/fh+.01);
 		vec2 x0=vec2(.20,.28),x1=vec2(.80,.80);
@@ -224,7 +226,7 @@ void fragment(){
 			float mull=(1.-dstripe(u/1.6+.04,.08,fwidth(u)/1.6)*dstripe(y/1.3+.04,.08,fwidth(y)/1.3))*(1.-clamp(fwidth(u)*2.-.4,0.,1.));
 			// 中庭：玻璃后面是一层层的回廊
 			vec3 at=vec3(.045,.065,.080);
-			if(near>0.&&mid>.5){vec4 ro=room(vec2(u-W*.37,mod(y,fh)),view,vec3(W*.26,fh,11.),2,seed,fwidth(u));at=mix(at,ro.rgb*.42,near);em+=ro.rgb*near*(1.-mull)*(.10+.35*lamp_night)+vec3(1.,.9,.75)*ro.w*near*(1.-mull)*.5;}
+			if(near>0.&&mid>.5){vec4 ro=room(vec2(u-W*.37,mod(y,fh)),view,vec3(W*.26,fh,11.),2,seed,fwidth(u));at=mix(at,ro.rgb*.42,near);em+=ro.rgb*near*(1.-mull)*(.10+.35*lamp)+vec3(1.,.9,.75)*ro.w*near*(1.-mull)*.5;}
 			at=mix(at,mirror(refl,seed),.10+.75*fres);
 			wall=mix(wall,mix(at,vec3(.30,.31,.32),mull),mid);gl=max(gl,mid*(1.-mull));
 			// 中庭两边各分几格，一格广告、一格竖格栅轮着来
@@ -242,8 +244,8 @@ void fragment(){
 			wall=mix(wall,adc,ad);
 			float fin=in_x*in_y*step(.5,mod(pid,2.));
 			wall=mix(wall,vec3(.30,.19,.11)*(.45+.75*dstripe(u/.6,.5,fwidth(u)/.6)),fin);
-			em+=(adc*ad*1.4+vec3(1.,.8,.5)*mid*mix(.35,.05,near)+vec3(1.,.62,.30)*fin*.10*(1.-fract(y/fh)))*lamp_night*step(.25,city_lights);}
-		if(k==7&&id.y<.5){float band=bar(q.y,.82,.97,fw.y);wall=mix(wall,vec3(.10,.10,.11),band);em+=vec3(1.,.72,.38)*bar(q.y,.80,.83,fw.y)*2.*lamp_night;}
+			em+=(adc*ad*1.4+vec3(1.,.8,.5)*mid*mix(.35,.05,near)+vec3(1.,.62,.30)*fin*.10*(1.-fract(y/fh)))*lamp*step(.25,city_lights);}
+		if(k==7&&id.y<.5){float band=bar(q.y,.82,.97,fw.y);wall=mix(wall,vec3(.10,.10,.11),band);em+=vec3(1.,.72,.38)*bar(q.y,.80,.83,fw.y)*2.*lamp;}
 		float r=h21(id+vec2(face*37.+seed*911.,seed*531.));
 		// 玻璃：屋里暗，挂窗帘的人家各有各的颜色，斜着看映出天色
 		vec3 glass=(k==1?mix(vec3(.035,.060,.080),v_c*.35,.4):vec3(.030,.036,.042))*(.8+.4*mix(r,.5,far));
@@ -261,7 +263,7 @@ void fragment(){
 			if(near>0.&&win>0.&&!ret){bool shop=(k==2||k==7)&&id.y<.5;
 				ro=room(vec2(q.x*cw,q.y*fh),view,vec3(cw,shop?min(fh,3.4)+step(6.,cw)*1.2:fh,shop?6.:k==0?4.2:5.5),shop?2+int(mod(id.x+floor(seed*7.),3.)):(k==0?0:1),r,fwidth(u));
 				glass=mix(glass,ro.rgb*(shop?.5:.26),near);
-				if(shop){em+=(ro.rgb*.16+vec3(1.,.93,.82)*ro.w*.55)*near*n*(1.-lamp_night*.4);drape=0.;}
+				if(shop){em+=(ro.rgb*.16+vec3(1.,.93,.82)*ro.w*.55)*near*n*(1.-lamp*.4);drape=0.;}
 				inside=mix(vec3(.55),ro.rgb*(shop?1.15:1.9)+ro.w*.9,near);}
 			else if((k==2||k==7)&&id.y<.5)drape=0.;
 			glass=mix(glass,cc*(.8+.2*sin(wq*38.)*near),clamp(drape,0.,1.)*.86*(1.-far));inside=mix(inside,vec3(.75),clamp(drape,0.,1.));}  // 褶子只在近处画，远了会闪
@@ -291,7 +293,7 @@ void fragment(){
 		float on=mix(step(r,part),part*(r2*r2*1.5+.10),far);
 		float w=fract(r*37.7);vec3 tint=mix(w<.62?vec3(1.,.66,.34):vec3(.86,.90,1.),vec3(.95,.76,.60),far);
 		if(k==1)tint=mix(tint,vec3(.90,.92,1.),.5);
-		em+=tint*inside*on*win*(1.-fm)*(1.-ribs)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp_night;
+		em+=tint*inside*on*win*(1.-fm)*(1.-ribs)*(.30+.55*mix(fract(r*91.3),.5,far))*lamp;
 		if(k==2){  // 门头招牌
 			float s=bar(q.y,.70,.95,fw.y)*step(y,fh),c=h21(vec2(floor(u/W*nb),seed*77.+face));
 			vec3 sc=c<.2?vec3(.46,.045,.03):c<.34?vec3(.035,.10,.28):c<.48?vec3(.04,.19,.10):c<.6?vec3(.42,.20,.035):c<.72?vec3(.055,.05,.05):c<.86?vec3(.22,.115,.06):vec3(.05,.20,.24);
@@ -305,12 +307,12 @@ void fragment(){
 			em*=1.-shutter;
 			a=mix(a,sc,s);slope*=1.-max(s,shutter);wrough=mix(wrough,.6,s);  // 招牌、卷帘门上没有砖缝
 			float rim=bar(q.y,.72,.743,fw.y)+bar(q.y,.90,.925,fw.y);
-			em+=(sc+.04)*s*(1.9+rim*4.)*lamp_night*open;}
+			em+=(sc+.04)*s*(1.9+rim*4.)*lamp*open;}
 		if(k==1&&seed>.45){  // 高楼顶上的灯带
 			vec3 lc=seed<.65?vec3(1.,.62,.25):seed<.85?vec3(.35,.55,1.):vec3(1.,.25,.20);
-			em+=lc*1.6*bar(y,H-1.6,H-.7,fwidth(y))*lamp_night*step(.3,city_lights);}
+			em+=lc*1.6*bar(y,H-1.6,H-.7,fwidth(y))*lamp*step(.3,city_lights);}
 	}
-	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.66,.36)*mix(.30,mix(.07,.30,smoothstep(45.,80.,length(VERTEX))),lamp_real)*exp(-max(y,0.)/6.5)*lamp_night;  // 街灯映在墙脚
+	if(k!=3||v_i.w>.3)em+=a*vec3(1.,.66,.36)*mix(.30,mix(.07,.30,smoothstep(45.,80.,length(VERTEX))),lamp_real)*exp(-max(y,0.)/6.5)*lamp;  // 街灯映在墙脚
 	// 天光遮蔽：街面窄，越靠近地面看见的天越少；挑出来的底面、女儿墙根、窗洞上沿更暗。只压天光，不压日光
 	float ao=1.;
 	if(k!=5){

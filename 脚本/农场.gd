@@ -9,10 +9,12 @@ const NAME := "星兜沟农场"
 const AT := Vector3(300,0,-185.6)     ## 路口正好从大路边两棵杨树中间穿出去
 const GATE := Vector3(-198,0,0)       ## 农场路接大路的口
 const AREAS := [["场部","res://脚本/农场场部.gd",Vector3(-112,0,-17)],["菜地","res://脚本/菜地.gd",Vector3(-74,0,-20)],["大棚","res://脚本/大棚.gd",Vector3(-22,0,-19)],
-	["牧场","res://脚本/奶牛牧场.gd",Vector3(62,0,-12)],["苗圃","res://脚本/苗圃.gd",Vector3(-110,0,20)],["羊圈","res://脚本/羊圈.gd",Vector3(-34,0,22)],["鱼塘","res://脚本/鱼塘.gd",Vector3(74,0,34)]]
+	["牧场","res://脚本/奶牛牧场.gd",Vector3(62,0,-12)],["苗圃","res://脚本/苗圃.gd",Vector3(-110,0,20)],["羊圈","res://脚本/羊圈.gd",Vector3(-34,0,22)],["鱼塘","res://脚本/鱼塘.gd",Vector3(74,0,34)],
+	["大田","res://脚本/大田.gd",Vector3(-56,0,-52)],["菜园","res://脚本/菜园.gd",Vector3(-240,0,185)]]   # 菜园在村里东院，位置它自己摆
 const NEAR := 230.0
 ## 这几块地上的野草要拔掉，农场坐标
-const CLEAR := [Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-136,3,54,40),Rect2(-48,3,30,28),Rect2(46,14,56,42)]
+const CLEAR := [Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-136,3,54,40),Rect2(-48,3,30,28),Rect2(46,14,56,42),
+	Rect2(-93,-77,36,26),Rect2(-55,-81,72,22),Rect2(-90,-54,50,7),Rect2(-58,-50,4,48)]
 
 class Down extends Node3D:
 	var farm
@@ -34,7 +36,7 @@ var _down := Down.new()
 var _press := {}           # 正按住干的活：{spot, t, need, beat, k, each, done, still}
 var _swing := 0.0
 var _stale := false        # 刚读了档，还没照账摆
-var _shift := 0.0
+var jobs := {}             # 招人的两处：大棚、牧场 -> 农场招工.gd
 var _pay_who := ""
 var _step := 0.0
 
@@ -58,15 +60,18 @@ func setup(travel: Travel, owner_hud) -> void:
 		areas[q[0]] = a
 		a.build()
 		a.staff()
-	_scenery()
 	_weed()
 	_zone(NAME,Vector3(-20,0,-2),Vector3(260,10,110))
 	hud.atlas.network.lay(Vector2(AT.x+GATE.x,AT.z),Vector2(AT.x+138,AT.z),5.2)
 	hud.atlas.places[NAME] = Vector2(AT.x+GATE.x+12,AT.z)
-	for q in [["农场场部","场部"],["农场大棚","大棚"],["奶牛牧场","牧场"],["农场鱼塘","鱼塘"]]:
+	for q in [["农场场部","场部"],["农场大棚","大棚"],["奶牛牧场","牧场"],["农场鱼塘","鱼塘"],["农场菜地","菜地"],["农场苗圃","苗圃"],["农场大田","大田"],["东院菜园","菜园"],["农场羊圈","羊圈"]]:
 		var p: Vector3 = AT+areas[q[1]].position
 		hud.atlas.places[q[0]] = Vector2(p.x,p.z)
 	player.life.restored.connect(reset)
+	world.moved.connect(func(to_city: bool) -> void:    # 一进城农场就不在场景里了，工装得先脱
+		if not to_city: return
+		areas["牧场"].truck.leave()
+		for j in jobs.values(): j.post.gone())
 
 func _zone(title: String, at: Vector3, size: Vector3) -> void:
 	var a := Area3D.new()
@@ -107,44 +112,12 @@ func _ground() -> void:
 		m.rotation.y = -PI/2
 		for f in 2: Carry.text(m,q[2],Vector3(0,1.5,0.06 if f==0 else -0.02),0.2,Color("f4ecd8"),f*PI,45)
 
-## 远处看的大田：路北玉米、油葵，跟着季节高矮不同
-var _tall: MultiMeshInstance3D
-var _heads: MultiMeshInstance3D
 var _season := -1
-func _scenery() -> void:
-	_tall = _rows("玉米",Rect2(-92,-76,34,24),0.85,0.5)
-	_heads = _rows("向日葵",Rect2(-54,-80,70,20),1.05,0.7)
-	var s := Shaper.new(903)
-	for q in [Rect2(-93,-77,36,26),Rect2(-55,-81,72,22)]: s.box(q.position.x,0,q.position.y,q.end.x,0.03,q.end.y,Shaper.SOIL,Color("7a6246"),{ny=null})
-	add_child(s.build("大田"))
-
-func _rows(kind: String, area: Rect2, dx: float, dz: float) -> MultiMeshInstance3D:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(kind)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = load("res://资源/网格/物件_%s%d.res"%[kind,1])
-	var nx := int(area.size.x/dx)
-	var nz := int(area.size.y/dz)
-	mm.instance_count = nx*nz
-	for i in nx*nz:
-		var at := Vector3(area.position.x+(i%nx+0.5)*dx+rng.randf_range(-0.08,0.08),0,area.position.y+(i/nx+0.5)*dz+rng.randf_range(-0.06,0.06))
-		mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(0.88,1.1)),at))
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
-	n.visibility_range_end = 210
-	add_child(n)
-	return n
-
 func _dress_season() -> void:
 	var q := day.quarter()
 	if day.preview>=0: q = [0,0,1,1,1,2,3,3][day.preview]
 	if q==_season: return
 	_season = q
-	var tall: float = [0.22,0.75,1.0,0.0][q]
-	for n in [_tall,_heads]:
-		n.visible = tall>0
-		n.scale.y = maxf(tall,0.05)
 	for a in areas.values(): a.refresh()
 
 ## 冬天地冻着
@@ -182,6 +155,7 @@ func earn(sum: int) -> void:
 
 ## 干完一件，工钱记在谁账上
 func owe(who: String, title: String, minutes: float, grade := 1.0) -> int:
+	for j in jobs.values(): if j.boss==who and on(String(j.area.name)): return j.post.earned(title,minutes,grade)
 	var b := book()
 	var n: int = b.done.get(who,0)
 	var sum := Book.pay(minutes*(1.0 if player.can_drive else 0.5),grade,n)
@@ -193,37 +167,11 @@ func owe(who: String, title: String, minutes: float, grade := 1.0) -> int:
 	say("%s　¥%d 记上了，找%s领"%[title,sum,who])
 	return sum
 
-## 换上工装：段姨的大棚、乌兰的牧场
-func wear(who: String) -> void:
-	if duty==who:
-		take_off("工装挂回去了")
-		return
-	if not player.can_drive: return say("你还小，搭把手行，上班等满十八岁")
-	var h := day.hour
-	if h<5 or h>=20: return say("五点开工，晚上八点收工，这会儿没活")
-	if duty: take_off("")
-	duty = who
-	player._avatar.uniform("农工")
-	Foley.play(player,Foley.CLOTH)
-	say("工装穿好了，上岗了　活自己看着干，干完一件记一件的钱")
-
-func take_off(words: String) -> void:
-	if duty=="": return
-	duty = ""
-	player._avatar.uniform("")
-	if words: say(words)
-
-func _accrue(hours: float) -> void:
-	var t := today()
-	if not t.has("base"): t.base = 0
-	_shift += hours
-	var due := mini(Book.BASE,t.base+floori(_shift*Book.BASE/Book.BASE_HOURS))
-	if due>t.base:
-		var who: String = {"大棚":"段姨","牧场":"乌兰"}[duty]
-		var b := book()
-		b.owed[who] = b.owed.get(who,0)+due-t.base
-		_shift -= (due-t.base)*Book.BASE_HOURS/Book.BASE
-		t.base = due
+## 换上、脱下工装：段姨的大棚、乌兰的牧场。录用没录用、几点开工都归 农场招工.gd
+func wear(who: String) -> void: jobs[who].post.locker()
+func take_off(words := "") -> void: if duty: jobs[duty].post.leave(words)
+## 正给这片干活：换了工装，或者正在试工
+func on(who: String) -> bool: return duty==who or jobs[who].post.trying
 
 # ───────── 手 ─────────
 ## 手上没别处的东西，能在农场干活
@@ -270,6 +218,7 @@ func put_down() -> void:
 	if hand.is_empty(): return
 	var at := front()
 	var was := clear()
+	if was.has("back"): return was.back.call()   # 奶管这样连着东西的，自己回原处
 	if was.has("q"):
 		was.q.at = "地"
 		was.q.pos = at
@@ -450,9 +399,8 @@ func _crate_use(q: Dictionary) -> void: lift(q)
 func reset() -> void:
 	_press = {}
 	clear()
+	areas["牧场"].truck.reset()
 	for d in drops.duplicate(): _drop_gone(d)
-	take_off("")
-	_shift = 0
 	_stale = true
 
 ## 读档后下一步才照账摆，读档那一下不往存档里添东西
@@ -477,7 +425,7 @@ func _pass() -> void:
 	var hours: float = t-b.last
 	if hours<0.05: return
 	b.last = t
-	if duty: _accrue(hours)
+	for j in jobs.values(): j.post.passed(hours)
 	hours = minf(hours,24.0*12)
 	while hours>0:
 		var h := minf(hours,6.0)
@@ -496,7 +444,8 @@ func _physics_process(dt: float) -> void:
 	_pass()
 	var at := to_local(player.global_position)
 	var far := Vector2(at.x+20,at.z).length()
-	var on := far<NEAR and at.y<60 and world.dream.state==Dream.AWAKE
+	var home: Node3D = areas["菜园"]
+	var on: bool = (far<NEAR or at.distance_to(home.position)<home.reach+45) and at.y<60 and world.dream.state==Dream.AWAKE
 	if on!=awake:
 		awake = on
 		for a in areas.values(): if not on:
@@ -509,8 +458,8 @@ func _physics_process(dt: float) -> void:
 			if hand.has("q"): put_down()
 			else: clear()
 			say("%s放回去了"%was)
-	if duty and (far>NEAR or day.hour>=20.5 or player.flying): take_off("走远了，工装托人捎回去了" if far>NEAR else "收工了，工装挂回去了　工钱找管事的领")
 	areas["场部"].always(dt)
+	areas["牧场"].truck.pass_time()
 	if not on: return
 	_tick_press(dt)
 	for a in areas.values():

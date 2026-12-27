@@ -2,6 +2,7 @@ extends "res://脚本/农活.gd"
 ## 两座日光温室，坐北朝南。一号棚是段姨的番茄，换上工装来干：早晚卷放草帘，挑红的摘，端到案子上分大小。
 ## 二号棚空着往外包，冬天露地冻住了，就数这儿能种。
 const Patch := preload("res://脚本/田.gd")
+const Hire := preload("res://脚本/农场招工.gd")
 const HALF := 14.0
 const BACK := -21.0          ## 二号棚往北多远
 const ROWS := 9
@@ -11,6 +12,7 @@ const TABLE := Vector3(9.6,0,-0.6)
 
 var patch := Patch.new()
 var boss: Person
+var job := Hire.new()
 var mats := 1.0              # 草帘卷起来几成
 var _mats := []              # 每座棚：[八段草帘, 卷着的那一卷]
 var _winch: StaticBody3D
@@ -28,6 +30,10 @@ static func arc(k: float) -> Vector2:
 
 func build() -> void:
 	reach = 34
+	job.setup(self,"农场大棚","大棚工","段姨",{"ask":["来干活的？棚里待过没有？","那你知道，棚里闷，活倒不重。","没事，都是手上的活。","先摘一箱试试？"],
+		"pitch":"摘番茄、分大小、早晚卷草帘。底薪四十五，干一件另算一件，当天结",
+		"trial":"东头拿个果箱，挑红透的摘几个，端到案子上分个大小我看看"})
+	farm.jobs["大棚"] = job
 	for i in 2: _shell(i*BACK,i)
 	_inside()
 	patch.name = "二号棚的地"
@@ -183,10 +189,10 @@ func _inside() -> void:
 		var c := Art.show(_crate_mesh(0),40)
 		add_child(c)
 		c.position = Vector3(10.6+0.62*(i%2),0.03+0.22*(i/2),1.5)
-	spot(Vector3(10.9,0,1.5),Vector3(1.3,0.8,0.7),func() -> String: return "" if farm.duty!="大棚" else "拿个果箱" if farm.empty() else "把空箱摞回去" if farm.holds("果箱") and farm.hand.n==0 else "",func() -> void:
+	spot(Vector3(10.9,0,1.5),Vector3(1.3,0.8,0.7),func() -> String: return "" if not farm.on("大棚") else "拿个果箱" if farm.empty() else "把空箱摞回去" if farm.holds("果箱") and farm.hand.n==0 else "",func() -> void:
 		if farm.empty(): farm.take({kind="果箱",title="果箱",mesh=_crate_mesh(0),two=true,n=0})
 		else: farm.clear())
-	spot(Vector3(-12.1,0.6,-3.2),Vector3(1.7,1.1,0.4),func() -> String: return "脱下工装，下班" if farm.duty=="大棚" else "换上工装，给段姨上岗",func() -> void: farm.wear("大棚"))
+	spot(Vector3(-12.1,0.6,-3.2),Vector3(1.7,1.1,0.4),func() -> String: return job.post.locker_words() if farm.duty=="大棚" or not job.post.hiring() else "段姨的工装　先跟她谈",func() -> void: farm.wear("大棚"))
 	for e in 2: spot(TABLE+Vector3(-0.75+1.5*e,0.8,0),Vector3(0.62,0.42,0.7),_bin_words.bind(e),_bin.bind(e))
 	spot(TABLE+Vector3(0,0.8,0),Vector3(0.7,0.4,0.8),func() -> String: return "把这箱倒上案子" if farm.holds("果箱") and farm.hand.n>0 and _sort.is_empty() else "",_pour)
 	sign_("大",TABLE+Vector3(-0.75,0.93,0.345),0.14,Color.WHITE,0,14)
@@ -201,15 +207,17 @@ static func _crate_mesh(n: int) -> Mesh:
 		for i in n: Art.item(s,"番茄",Vector3(-0.2+0.13*(i%4),0.065+0.06*(i/8),-0.1+0.17*(i/4%2)),i*1.3))
 
 func staff() -> void:
-	boss = person("段姨",true,"菜市场摊贩",46,Vector3(8.0,0.03,-2.1),PI,func() -> String: return boss_words("段姨"),func() -> void:
-		if settle(boss): return
-		if farm.duty!="大棚": farm.say("段姨：棚里缺人手。门边钩子上有工装，换上就算上岗，一天 ¥%d 底薪，干一件另算一件"%Book.BASE,6)
-		elif not _sort.is_empty(): farm.say("段姨：拿不准就比一比，拳头大的归大箱",4)
-		elif farm.holds("果箱"): farm.say("段姨：挑红透的摘，青的留着。摘满一箱端到案子上分大小",5)
-		elif _due()!="": farm.say("段姨：先去外头把草帘%s，西头那个绞盘"%_due(),5)
-		else: farm.say("段姨：东头有空果箱，拿一个去摘红的",5))
+	boss = person("段姨",true,"菜市场摊贩",46,Vector3(8.0,0.03,-2.1),PI,func() -> String: return job.words(),func() -> void:
+		if not settle(boss): job.post.meet())
 	boss.idle = func(q: Person, t: float) -> void:
 		for i in 2: q.actor.reach(i,Vector3((i*2-1)*0.12,1.15+0.08*sin(t*1.7+i*2),-0.42))
+	job.paper(Vector3(-HALF-0.21,1.5,-2.4),-PI/2,"招　工","大棚工　满十八岁\n底薪 45　计件另算\n进棚找段姨")
+
+func hint() -> String:
+	if not _sort.is_empty(): return "拿不准就比一比，拳头大的归大箱"
+	if farm.holds("果箱"): return "挑红透的摘，青的留着。摘满一箱端到案子上分大小"
+	if _due()!="": return "先去外头把草帘%s，西头那个绞盘"%_due()
+	return "东头有空果箱，拿一个去摘红的"
 
 func refresh() -> void:
 	patch.refresh()
@@ -257,11 +265,11 @@ func _due() -> String:
 
 func _winch_words() -> String:
 	if _due()=="": return "草帘早上七点到九点半卷，下午四点半到六点半放"
-	if farm.duty!="大棚": return "草帘该%s了　先去棚里换工装"%_due()
+	if not farm.on("大棚"): return "草帘该%s了　先去棚里换工装"%_due()
 	return farm.bar("摇绞盘") if farm.holding(_winch) else "按住　把草帘%s"%_due()
 
 func _winch_use() -> void:
-	if _due()=="" or farm.duty!="大棚": return
+	if _due()=="" or not farm.on("大棚"): return
 	var up := _due()=="卷起来"
 	var from := mats
 	farm.hold(_winch,5.0,func() -> void:
@@ -275,13 +283,13 @@ func _winch_use() -> void:
 
 # ───────── 摘、分 ─────────
 func _fruit_words(i: int) -> String:
-	if farm.duty!="大棚": return "段姨的番茄　换了工装才好动手"
+	if not farm.on("大棚"): return "段姨的番茄　换了工装才好动手"
 	if not _fruits[i][2]: return "还青着，留着吧"
 	if not farm.holds("果箱"): return "红透了　去拿个果箱来摘"
 	return "摘下来（%d/%d）"%[farm.hand.n,CRATE] if farm.hand.n<CRATE else "箱子满了，端到东头案子上"
 
 func _pick(i: int) -> void:
-	if farm.duty!="大棚" or not farm.holds("果箱") or farm.hand.n>=CRATE: return
+	if not farm.on("大棚") or not farm.holds("果箱") or farm.hand.n>=CRATE: return
 	if not _fruits[i][2]: return farm.say("段姨：哎，青的别摘，留着长",3)
 	var t := today()
 	if not t.has("摘"): t["摘"] = []

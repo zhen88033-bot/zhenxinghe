@@ -40,7 +40,7 @@ const SKILLED := 4                         # 干够几件才让上装载机
 const MATES := [["大奎",false,34,71,Vector3(-26,0,15.5),PI*0.9],["姚姐",true,41,72,Vector3(15.2,G,32.2),PI*0.5],["老郑",false,55,73,Vector3(-15.2,0,2.6),PI]]
 const CHAT := {
 	"大奎":["斗别举着跑，重心一高，拐弯就翻","铲石头得贴着地拱，光使蛮劲，后轮要翘起来的","装车先装前头，再装后头，车才走得稳","我媳妇说我睡觉都在扳操纵杆"],
-	"姚姐":["牌子上是净重，车皮我都扣过了","门上写多少就是多少，多一两也不让走","上个月拦下一个超五吨的，后来他还专门回来谢我","天冷了磅会飘，早上我得先拿砝码校一遍"],
+	"姚姐":["牌子上是净重，车皮我都扣过了","门上写多少就是多少，多一两也不让走","上个月拦下一个超五吨的，后来他还专门回来谢我","石子大多拉去东篱水泥厂，两个钟头到"],
 	"老郑":["放炮这行，胆大的干不长","响完得等烟散，还得数炮，少一声都不能进去","年轻时候一天放三回，如今两三天才一回","石头裂没裂，听声就知道"]}
 
 class Haul:
@@ -826,9 +826,10 @@ func _tick_hauls(dt: float) -> void:
 				h.stage = "卸"
 			"卸":
 				if t.there():
-					t.load_t -= dt*4
+					t.tilt = minf(1,t.tilt+dt*0.3)
+					if t.tilt>0.5: t.load_t -= dt*6
 					h.t += dt
-					if h.t>3 and to_local(player.global_position).distance_to(t.position)>22 or h.t>14: _drop(h)
+					if h.t>3 and to_local(player.global_position).distance_to(t.position)>22 or h.t>16: _drop(h)
 
 func _loader_moved(gas: float, dt: float) -> void:
 	var lip := to_local(loader.lip())

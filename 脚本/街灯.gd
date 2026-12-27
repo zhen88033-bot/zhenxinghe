@@ -38,6 +38,7 @@ func follow(details: RefCounted, p: Vector3, dt: float) -> void:
 	_wait = 0.1
 	var on := 1.0-smoothstep(DayNight.LAMP_LOW,DayNight.LAMP_HIGH,_day.sun_height)
 	var found := []
+	var o: Vector4 = get_parent().outage
 	if on>0 and details.center!=Vector2i.MAX:
 		var k := Vector2i((Vector2(p.x,p.z)/details.CELL).floor())
 		for x in range(k.x-2,k.x+3):
@@ -46,6 +47,7 @@ func follow(details: RefCounted, p: Vector3, dt: float) -> void:
 					if e[0]!="路灯" or not is_instance_valid(e[3]): continue
 					var at: Vector3 = e[1].orthonormalized()*HEAD
 					var d := at.distance_to(p)
+					if o.w>0.5 and Vector2(e[1].origin.x-o.x,e[1].origin.z-o.y).length()<o.z: continue   # 这一片停着电
 					if d<FAR: found.append([d,at])
 	found.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
 	var edge: float = minf(FAR,found[COUNT][0] if found.size()>COUNT else FAR)
