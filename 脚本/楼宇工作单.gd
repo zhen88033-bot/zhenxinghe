@@ -32,6 +32,14 @@ static func roles(firm: String) -> Array[String]:
 		if firm.ends_with(ROLES[r][1]): list.append(r)
 	return list
 
+## 已入职的楼宇岗位卸载后仍能从账本辨认楼址；导向楼下而不是楼层间的空中坐标。
+static func saved_place(title: String) -> Dictionary:
+	var parts := title.rsplit("·",true,3)
+	if parts.size()!=4 or not ROLES.has(parts[2]): return {}
+	var xy := parts[3].split("_")
+	if xy.size()!=2 or not xy[0].is_valid_int() or not xy[1].is_valid_int(): return {}
+	return {role=parts[2], center=Vector2(int(xy[0]),int(xy[1]))}
+
 func setup(job: String, serial: int, day: int) -> void:
 	role = job
 	title = ROLES[role][2]

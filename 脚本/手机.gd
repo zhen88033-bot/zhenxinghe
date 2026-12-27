@@ -529,8 +529,27 @@ func tip() -> Array:
 		var r: Dictionary = u.post.row()
 		if r.owed>0: return ["工钱还没领","%s  ¥%d，当面去领"%[u.name,r.owed],"页求职","求职"]
 		hired = hired or r.on
+	for rec in _office_records():
+		if rec.row.get("owed",0)>0: return ["工钱还没领","%s  ¥%d，当面去领"%[rec.title,rec.row.owed],"页求职","求职"]
+		hired = hired or rec.row.get("on",false)
 	if can_open("求职") and not hired: return ["找份工作","红纸贴在单位门口，进门当面谈","页求职","求职"]
 	return [sky_words(),"看看这几天的天气","页天气","天气"]
+
+# 楼层卸载只收起实体，不删除工资账和已知工作地点。
+func _office_records() -> Array:
+	var rows := []
+	var active := {}
+	for u in world.city.units: active[String(u.name)] = true
+	var saved: Dictionary = d.get("trade",{}).get("work",{})
+	for title_: String in saved:
+		if active.has(title_): continue
+		var at: Dictionary = preload("res://脚本/楼宇工作单.gd").saved_place(title_)
+		if at.is_empty(): continue
+		var r: Dictionary = saved[title_]
+		if not r.get("on",false) and r.get("owed",0)<=0: continue
+		if not city.atlas.places.has(title_): city.atlas.places[title_]=city.atlas._city+at.center
+		rows.append({title=title_, job=at.role, row=r})
+	return rows
 
 func _rider() -> String: return "骑手已经到了" if hud.freight.meal.stage!="路上" else "骑手离你 %d 米"%hud.freight.scooter.left()
 
@@ -686,8 +705,10 @@ func _jobs() -> void:
 	_units("水电")
 	add("公用事业园帮忙","去枕川公用事业园",true,{icon="求职",sub="测温、查灶、上风机，当场给钱"})
 	head("写字楼工作台")
-	say_row("走到写字楼，乘电梯到软件、会计、律所、人力、传媒或设计院楼层。已打开的楼层岗位列在下方。")
+	say_row("走到写字楼，乘电梯到软件、会计、律所、人力、传媒或设计院楼层。已打开的楼层和已录用的岗位列在下方。")
 	_units("楼宇岗位")
+	for rec in _office_records():
+		add(rec.title,"去"+rec.title,true,{icon="求职",sub=rec.job+("  ·  在职" if rec.row.get("on",false) else "")+("  ·  ¥%d 没领"%rec.row.owed if rec.row.get("owed",0)>0 else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(rec.title)))})
 	head("工厂，早七点到晚十一点")
 	_units("工厂")
 

@@ -197,9 +197,14 @@ func run() -> void:
 			tower.furnish(-1)
 			check(old.all(func(unit): return not world.city.units.has(unit)),"流式楼层卸载自动注销岗位")
 			check(world.city.at_work()==null,"离开楼层自动脱掉工服")
+			check(not Order.saved_place(String(old[0].name)).is_empty(),"楼层卸载后可从工资账恢复楼址")
+			if not light:
+				var records: Array = ui.phone._office_records()
+				check(records.any(func(rec): return rec.title==String(old[0].name)),"卸载后手机仍列在职楼址")
 		if visited.size()==Order.ROLES.size(): break
 	check(visited.size()==Order.ROLES.size(),"8 个不同岗位均有实体工作台")
 	check(Book.valid(p.life.data.trade),"工资账存档结构有效")
+	check(Order.saved_place("不是办公岗位").is_empty(),"不误识别其他岗位账")
 	tower.close_jobs()
 	tower.queue_free()
 	await frames(1)
