@@ -23,6 +23,10 @@ var challenge := 0
 var tested := false
 var delivered := false
 var replaced := false
+var source_seen := false  # 实际在主管台的原始凭证盘核对
+var recorded := false     # 检测通过后取得相应回执，完成留档
+var dispatch := ""
+var test_cases: Array[Vector2i] = []
 
 func needs_part() -> bool: return role in ["通信维护员", "机房技术员"]
 
@@ -50,16 +54,26 @@ func setup(job: String, serial: int, day: int) -> void:
 		"程序员":
 			# 小程序的三种真实函数。测试要求对三个样本都正确。
 			alternatives.assign(["a + b", "a - b", "a * b"])
-			var op: Array = ["合计", "剩余", "数量×单价"]
-			ticket = "修复函数：%s\n例：输入 7, 3，期望 %d" % [op[challenge], _code(challenge, 7, 3)]
+			# 不同工单用真实的三组确定性样例；玩家对照实际输入与预期值判断算子。
+			var a := 5+posmod(serial+day,7)
+			var b := 2+posmod(serial*2+day,4)
+			test_cases.assign([Vector2i(a,b),Vector2i(a+2,b+1),Vector2i(a+4,b)])
+			var lines: Array[String]=["原始验收样例（选合乎样例的函数）"]
+			for sample in test_cases: lines.append("输入 %d, %d → 期望 %d"%[sample.x,sample.y,_code(challenge,sample.x,sample.y)])
+			ticket="\n".join(lines)
 		"通信维护员":
 			alternatives.assign(["端口 A", "端口 B", "端口 C"])
-			ticket = "模拟工单：会议室网络断开\n交换机 %s 链路故障，换线后测通" % alternatives[challenge]
+			var room_names := ["前台","会议室","档案室"]
+			var lines: Array[String]=["现场链路记录·%s报修"%room_names[challenge]]
+			for i in 3: lines.append("%s · %s · %s"%[alternatives[i],room_names[i],"断链" if i==challenge else "连通"])
+			ticket="\n".join(lines)
 		"机房技术员":
 			alternatives.assign(["盘位 01", "盘位 02", "盘位 03"])
-			ticket = "模拟机柜：阵列告警\n%s 状态异常，请更换故障盘" % alternatives[challenge]
+			var lines: Array[String]=["模拟阵列 · 仅换异常盘位"]
+			for i in 3: lines.append("%s · %s"%[alternatives[i],"异常待更换" if i==challenge else "健康"])
+			ticket="\n".join(lines)
 		"审计助理":
-			var total := 70 + day % 5 * 10
+			var total := 70 + posmod(day+serial,9) * 10
 			alternatives.assign(["凭证 A", "凭证 B", "凭证 C"])
 			var rows: Array[String] = []
 			for i in 3:
@@ -68,20 +82,36 @@ func setup(job: String, serial: int, day: int) -> void:
 			ticket = "选账款与原始票据不相等的一份\n" + "\n".join(rows)
 		"律所助理":
 			alternatives.assign(["房屋卷", "劳动卷", "合同卷"])
-			ticket = "仅归档，不作裁判\n把新收到的%s材料归入对应案卷" % ["房屋", "劳动", "合同"][challenge]
+			ticket = "仅归档，不作裁判\n新来件摘要：%s\n登记对应门类后核对"%[
+				"住房租赁资料及房屋清单","用工名册及工资登记","供货约定及采购合同"
+			][challenge]
 		"招聘助理":
 			alternatives.assign(["仓库早班", "保洁白班", "商店晚班"])
 			ticket = "模拟求职登记：可上班时间 %s\n选择对应的岗位卡" % ["06:00-10:00", "09:00-17:00", "18:00-22:00"][challenge]
 		"会展设计助理":
 			alternatives.assign(["600×900", "900×600", "900×900"])
-			ticket = "灯箱成品宽高（毫米）：%s\n选相同尺寸的样张，核对后送印" % alternatives[challenge]
+			var sizes := ["30×45","45×30","45×45"]
+			ticket="客户订单：原稿宽×高 %s cm\n成品按 2 倍尺寸印制（毫米）\n比对样张后送印"%sizes[challenge]
 		"测绘助理":
 			# 虚拟设计图上的净高差，不提供现实测量操作指导。
-			var lower := 120 + day % 5 * 10
+			var lower := 120 + posmod(day+serial,7) * 10
 			var upper := lower + 20 + challenge * 10
 			alternatives.assign(["20 cm", "30 cm", "40 cm"])
 			ticket = "虚拟图纸复核：标高 %d cm 与 %d cm\n选择两点净高差，盖章交图" % [lower, upper]
+	dispatch = {
+		"程序员": "需求变更 · 从主管台读取原始验收样例",
+		"通信维护员": "办公区网络报修 · 核对现场链路记录",
+		"机房技术员": "阵列报警 · 到主管台核对盘位记录",
+		"审计助理": "报销账异常 · 调阅原始凭证",
+		"律所助理": "新案卷到达 · 核对来件分类",
+		"招聘助理": "新求职登记 · 核对申请人时间",
+		"会展设计助理": "灯箱稿待验收 · 调阅订单规格",
+		"测绘助理": "虚拟图纸复核 · 调阅两点原标高",
+	}[role]
 	brief = title + "：先读工作台左边的工单"
+
+func displayed_ticket() -> String:
+	return ticket if source_seen else dispatch
 
 func _code(op: int, a: int, b: int) -> int:
 	match op:
@@ -93,9 +123,11 @@ func _code(op: int, a: int, b: int) -> int:
 func step() -> String:
 	match stage:
 		0: return "先读取工单"
-		1: return "根据单据，操作正确的实物"
+		1: return "根据单据，操作正确的实物" if source_seen else "到主管台左盘，查原始记录"
 		2: return "先拿工作台备件更换" if needs_part() and not replaced else "到右边的检测台验证"
-		3: return "验证通过，按交付键"
+		3:
+			if recorded: return "已归档检测回执，按交付键"
+			return "把手持回执送到主管台右盘" if post.unit.holding_receipt() else "验证通过，取走打印出的回执"
 	return "工作单完成"
 
 func begin() -> void: post.unit.refresh_order()
@@ -106,11 +138,24 @@ func use(which: int) -> void:
 		if stage == 0: stage = 1
 		post.unit.refresh_order()
 		return
+	if which == 7:
+		if stage==0: return post.say(step())
+		source_seen = true
+		post.unit.refresh_order()
+		return
+	if which == 8:
+		if stage!=3 or not tested: return post.say("检测通过后才有可归档的回执。")
+		if not post.unit.holding_receipt(): return post.say("先在打印口取走纸质回执，再放进归档盘。")
+		recorded = true
+		post.unit.deposit_receipt()
+		post.unit.refresh_order()
+		return
 	if which in [1,2,3]:
-		if stage not in [1,2]: return post.say(step())
+		if stage not in [1,2] or not source_seen: return post.say(step())
 		option = which-1
 		replaced = false
 		tested = false
+		recorded = false
 		proof = "待检测：" + alternatives[option]
 		stage = 2
 		post.unit.refresh_order()
@@ -126,10 +171,10 @@ func use(which: int) -> void:
 		var valid := option == correct
 		if role == "程序员":
 			var passed := 0
-			for pair in [[7,3],[6,2],[9,4]]:
-				if _code(option,pair[0],pair[1]) == _code(correct,pair[0],pair[1]): passed += 1
-			valid = passed == 3
-			proof = "单元测试 %d / 3 通过" % passed
+			for pair in test_cases:
+				if _code(option,pair.x,pair.y)==_code(correct,pair.x,pair.y): passed+=1
+			valid=not test_cases.is_empty() and passed==test_cases.size()
+			proof="单元测试 %d / %d 通过"%[passed,test_cases.size()]
 		else:
 			proof = "检测通过 · " + alternatives[option] if valid else "核验失败 · 重新核对工单"
 		tested = valid
@@ -139,6 +184,7 @@ func use(which: int) -> void:
 		return
 	if which == 5:
 		if stage != 3 or not tested: return post.say("未通过验证，不能交付")
+		if not recorded: return post.say("先到主管台右盘留存检测回执。")
 		delivered = true
 		finish()
 

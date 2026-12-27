@@ -1,8 +1,8 @@
 extends SceneTree
 ## 真实主场景，按实际写字楼/楼层/同机位分别拍改前和改后；不锁鼠标，不覆盖存档。
 ## DREAM_TEST=1 XDG_DATA_HOME="$PWD/.godot/test/office-photo" godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/楼宇岗位截图.gd -- 改前
-## 本轮改前：另建 ef46d8d 的 detached worktree，原样复制此截图脚本进工具/ 再运行（不要改 main）。
-## 本轮改后：当前分支同命令末尾改后；两者都领同一工单，不开启上一轮隐藏岗位的开关。
+## 本轮改前：另建 04ba09b 的 detached worktree，原样复制此截图脚本进工具/ 再运行（不要改 main）。
+## 第三轮改后：当前分支同命令末尾改后；两者同一工单来源与检测结果，新增流程走实际实体，不开启第一轮隐藏岗位的开关。
 ## Windows 将 XDG_DATA_HOME 换成 APPDATA。输出 .godot/楼宇实拍。
 const Folk := preload("res://脚本/户籍.gd")
 const Order := preload("res://脚本/楼宇工作单.gd")
@@ -44,7 +44,7 @@ func run() -> void:
 	p.set_physics_process(false)
 	current_scene.add_child(camera)
 	camera.current = true
-	camera.fov=76
+	camera.fov=78
 	camera.far=9000
 	var targets := {}
 	var towers: Array = Folk.around(world.city,Vector2.ZERO,6000,"towers")
@@ -75,15 +75,41 @@ func run() -> void:
 				if targets.has(j.role): continue
 				var at: Vector3 = j.at
 				p.global_position=tower.to_global(at+Vector3(0,.06,1.1))
+				var unit: Node3D
 				for u in tower.office_jobs:
 					if u.role==j.role:
-						u.post._try()
-						if u.post.piece: u.buttons[0].use()
+						unit=u
 						break
-				camera.look_at_from_position(tower.to_global(at+Vector3(.25,1.65,2.1)),tower.to_global(at+Vector3(0,1.03,-.15)))
-				await frames(12)
+				if not unit: continue
+				unit.post._try()
+				var work = unit.post.piece
+				if not work: continue
+				unit.buttons[0].use()
+				# 复制到第二轮基准时没有新资料盘；当天同一岗位都打开原始记录。
+				var source = unit.get("reference_spot")
+				if source: source.use()
+				camera.look_at_from_position(tower.to_global(at+Vector3(-.18,1.75,2.38)),tower.to_global(at+Vector3(-.12,1.05,-.15)))
+				await frames(25)
 				for i in 5: await RenderingServer.frame_post_draw
 				var code := root.get_texture().get_image().save_png(out+j.role+".png")
+				if code!=OK: quit(3); return
+				unit.buttons[work.correct+1].use()
+				if work.needs_part(): unit.buttons[6].use()
+				unit.buttons[4].use()
+				if not work.tested: quit(4); return
+				camera.look_at_from_position(tower.to_global(at+Vector3(.65,1.48,1.48)),tower.to_global(at+Vector3(.35,.91,-.21)))
+				await frames(35)
+				for i in 5: await RenderingServer.frame_post_draw
+				code=root.get_texture().get_image().save_png(out+j.role+"-核验.png")
+				if code!=OK: quit(3); return
+				var archive = unit.get("archive_spot")
+				var receipt = unit.get("receipt_spot")
+				if receipt: receipt.use()
+				if archive: archive.use()
+				camera.look_at_from_position(tower.to_global(at+Vector3(-1.65,1.53,1.18)),tower.to_global(at+Vector3(-1.58,.88,-.33)))
+				await frames(16)
+				for i in 5: await RenderingServer.frame_post_draw
+				code=root.get_texture().get_image().save_png(out+j.role+"-归档.png")
 				if code!=OK: quit(3); return
 				targets[j.role]=true
 				print("实拍 ",j.role," ",tower.title," ",floor+2,"层")
