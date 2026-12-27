@@ -136,12 +136,29 @@ static func pressure(s: Shaper) -> void:
 	s.box(-.09,.127,-.058,.09,.130,.030,Shaper.SCREEN,Color("b4cdbb"))
 	for p in [-.053,.0,.053]: s.tube(Vector3(p,.118,.063),Vector3(p,.129,.063),.016,.016,14,Shaper.GLOSS,Color("789eaa") if p==0.0 else Color("c5d4d4"),true)
 	s.tube(Vector3(.113,.045,.060),Vector3(.138,.045,.060),.014,.014,10,Shaper.GLOSS,BLACK,true)
+# 收纳的袖带独立成模型，测量中切换到患者身旁的实体，不重复出现。
+static func rolled_cuff(s: Shaper) -> void:
 	s.path([Vector3(.138,.045,.060),Vector3(.152,.022,.103),Vector3(.053,.026,.139),Vector3(-.035,.05,.151)],.006,8,Shaper.GLOSS,BLACK)
-	# 卷好的织物袖带，内层、外层和缝口分开；不向玩家教授医疗处置。
 	for radius in [.049,.055]:
 		s.tube(Vector3(-.047,.062,.149),Vector3(.052,.062,.149),radius,radius,20,Shaper.CLOTH,Color("526e8c").lightened(.06 if radius>.05 else -.1),false)
 	s.box(-.036,.107,.12,.038,.114,.172,Shaper.CLOTH,Color("40576b"))
 	s.box(-.029,.114,.129,.03,.115,.159,Shaper.PLAIN,Color("a8bbc5"))
+
+# 只是游戏角色的外观附件，沿角色上臂模型变换，不代表真实操作指导。
+static func arm_cuff(s: Shaper) -> void:
+	for radius in [.077,.083]: s.tube(Vector3(0,-.067,0),Vector3(0,.067,0),radius,radius,24,Shaper.CLOTH,Color("526d8b"),false)
+	s.tube(Vector3(0,-.067,0),Vector3(0,-.057,0),.084,.084,24,Shaper.CLOTH,Color("3e536a"),false)
+	s.tube(Vector3(0,.057,0),Vector3(0,.067,0),.084,.084,24,Shaper.CLOTH,Color("3e536a"),false)
+	s.box(-.033,-.037,.081,.033,.042,.086,Shaper.CLOTH,Color("7295a5"))
+	s.box(-.026,-.030,.085,.026,.034,.087,Shaper.PLAIN,Color("d8e3e4"))
+	s.tube(Vector3(.078,.028,0),Vector3(.094,.028,0),.010,.010,12,Shaper.GLOSS,BLACK,true)
+
+static func hose(s: Shaper) -> void:
+	s.tube(Vector3(0,-.5,0),Vector3(0,.5,0),.005,.005,10,Shaper.GLOSS,BLACK,false)
+
+static func signal_dot(s: Shaper,c: Color) -> void:
+	Parts.lit(s,-.006,-.002,-.006,.006,.004,.006,c,1.2)
+
 
 static func clinic(s: Shaper) -> void:
 	# 墙面收纳板和备用记录卡；挂墙而非落地挤占狭窄过道。
@@ -163,3 +180,98 @@ static func stream(s: Shaper) -> void:
 	for i in 3:
 		var a:=Vector3((i-1)*.009,0,.004*i)
 		s.tube(a,a-Vector3.UP*.16,.0025,.003,6,Shaper.GLOSS,Color("a9d5e0"),false)
+
+## 真实教学用具只摆墙面和现成家具内，不向教室活动过道增加碰撞。
+static func school_life(s: Shaper,desks: Array[Vector3]) -> void:
+	for i in desks.size():
+		var p:=desks[i]
+		var tint:Color=[Color("526f9b"),Color("87966f"),Color("9a5968"),Color("5b8792")][i%4]
+		# 约 28×37cm 的小学生书包，放在原课桌斗下、椅背前的占地内。
+		s.at(p.x-.10,.065,p.z)
+		Shapes.soft_box(s,-.13,0,-.14,.13,.38,.14,.024,Shaper.CLOTH,tint)
+		Shapes.soft_box(s,-.143,.04,-.123,-.128,.26,.123,.007,Shaper.CLOTH,tint.darkened(.11))
+		s.tube(Vector3(-.132,.263,-.109),Vector3(-.132,.263,.109),.004,.004,7,Shaper.SATIN_STEEL,METAL)
+		for z: float in [-.060,.060]:
+			s.path([Vector3(.125,.06,z),Vector3(.137,.17,z),Vector3(.128,.34,z)],.012,6,Shaper.CLOTH,tint.darkened(.18))
+		s.path([Vector3(-.035,.38,-.035),Vector3(-.035,.425,-.035),Vector3(.035,.425,.035),Vector3(.035,.38,.035)],.009,6,Shaper.CLOTH,tint.darkened(.2))
+		s.box(-.144,.13,-.065,-.141,.18,.065,Shaper.CLOTH,tint.lightened(.14))
+		s.pop()
+	# 认识几何图形的小挂板与真正立体木制教具；贴墙不占讲台和门洞。
+	panel(s,Vector3(-4.83,2.05,-9.37),PI/2,1.04,.72,Color("e6eddf"))
+	s.at(-4.782,2.05,-9.37,PI/2)
+	s.box(-.43,-.22,.002,-.10,.08,.013,Shaper.WOOD,Color("c0aa67"))
+	s.path([Vector3(.02,-.22,.012),Vector3(.36,-.22,.012),Vector3(.36,.06,.012),Vector3(.02,-.22,.012)],.012,8,Shaper.PAINT,Color("8faa89"))
+	s.tube(Vector3(-.22,.175,.005),Vector3(-.22,.175,.019),.092,.092,24,Shaper.PAINT,Color("94becb"),true)
+	s.box(-.42,-.30,.010,.42,-.26,.033,Shaper.VENEER,Color("c6a776"))
+	for i in 16: s.box(-.40+i*.051,-.282,.033,-.398+i*.051,-.265,.035,Shaper.PLAIN,Color("805d44"))
+	s.pop()
+
+static func answer_card(s: Shaper,medical: bool) -> void:
+	var w:=.16 if medical else .10
+	var h:=.12 if medical else .085
+	Shapes.soft_box(s,-w,0,-h,w,.012,h,.004,Shaper.CLOTH if not medical else Shaper.PAINT,Color("7798a4") if medical else Color("bca579"))
+	s.box(-w+.008,.012,-h+.008,w-.008,.016,h-.008,Shaper.PLAIN,PAPER)
+	s.box(-w+.01,.016,-h+.01,w-.01,.017,-h+.03,Shaper.PLAIN,Color("8db1ad") if medical else Color("e4c98f"))
+	for y in 3: s.box(-w+.012,.016,-h+.045+y*.023,w-.012,.017,-h+.046+y*.023,Shaper.PLAIN,Color("d6ddcf"))
+
+static func page(s: Shaper) -> void:
+	# 纸页铰链在书脊，纸面真实围绕铰链旋转。
+	s.box(0,0,-.137,.105,.002,.137,Shaper.PLAIN,PAPER)
+	for i in 8: s.box(.011,.002,-.115+i*.028,.095,.003,-.114+i*.028,Shaper.PLAIN,Color("b6c7cd"))
+
+static func correction_stroke(s: Shaper) -> void:
+	s.path([Vector3(0,0,0),Vector3(.029,0,.019),Vector3(.098,0,-.044)],.0022,6,Shaper.PLAIN,Color("a9433f"))
+
+static func hygiene_corner(s: Shaper) -> void:
+	# 洗手盆旁现有挂镜下方的用品收纳带，留开原陪诊椅。
+	s.box(-2.87,1.59,-3.38,-2.67,1.625,-2.86,Shaper.SATIN_STEEL,METAL)
+	for z: float in [-3.32,-2.92]:
+		s.box(-2.90,1.53,z-.025,-2.87,1.65,z+.025,Shaper.SATIN_STEEL,METAL)
+	Shapes.soft_box(s,-2.835,1.625,-3.33,-2.68,1.775,-3.09,.012,Shaper.PAINT,Color("d7e6de"))
+	s.box(-2.68,1.65,-3.31,-2.675,1.715,-3.11,Shaper.PLAIN,Color("84a9a2"))
+	s.box(-2.675,1.663,-3.29,-2.672,1.702,-3.13,Shaper.PLAIN,PAPER)
+	Shapes.soft_box(s,-2.835,1.625,-3.06,-2.69,1.78,-2.89,.009,Shaper.PAINT,Color("ded6b8"))
+	for k in 3: s.box(-2.82,1.765+k*.004,-3.04,-2.70,1.767+k*.004,-2.91,Shaper.PLAIN,PAPER)
+	# 记录审核架在右墙竖向利用空间，原体检桌、过道、门洞不变。
+	panel(s,Vector3(2.80,1.28,-6.07),-PI/2,1.64,.37,Color("dce5e1"))
+	s.at(2.753,1.28,-6.07,-PI/2)
+	for x: float in [-.49,0,.49]:
+		Shapes.soft_box(s,x-.19,-.14,0,x+.19,.14,.025,.009,Shaper.GLOSS,Color("b3c6c3"))
+		s.box(x-.18,-.14,.025,x+.18,-.10,.045,Shaper.SATIN_STEEL,METAL)
+	s.pop()
+	panel(s,Vector3(2.80,2.11,-2.04),-PI/2,.92,.42,Color("dfeae3"))
+
+# 本地程序生成原始纸面贴图：细纤维、纸色和淡印刷线；两套纹理全场共享、有 Mipmap。
+# 不为每张小卡片重复分配图片，也不使用外部素材。
+static var _paper_textures := {}
+static var _paper_mats := {}
+static func paper_surface(parent: Node3D,at: Vector3,extent: Vector2,tilt: Vector3,ruled: bool) -> MeshInstance3D:
+	if not _paper_textures.has(ruled):
+		var image:=Image.create_empty(128,128,false,Image.FORMAT_RGBA8)
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=52017
+		for y in 128:
+			for x in 128:
+				var fiber:=rng.randf_range(-.025,.022)+.008*sin((x+y*.14)*1.5)
+				var c:=Color(.96+fiber,.94+fiber,.89+fiber)
+				if ruled and y>25 and (y%20==0 or y%20==1): c=c.lerp(Color("afc6c9"),.38 if y%20==0 else .15)
+				image.set_pixel(x,y,c)
+		image.generate_mipmaps()
+		_paper_textures[ruled]=ImageTexture.create_from_image(image)
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_texture=_paper_textures[ruled]
+		mat.roughness=.88
+		mat.metallic=0.0
+		mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_paper_mats[ruled]=mat
+	var mesh:=PlaneMesh.new()
+	mesh.size=extent
+	mesh.material=_paper_mats[ruled]
+	var part:=MeshInstance3D.new()
+	part.name="共享纸面贴图"
+	part.mesh=mesh
+	part.position=at
+	part.rotation=tilt
+	part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+	return part

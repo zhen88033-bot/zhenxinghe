@@ -30,6 +30,8 @@ func run() -> void:
 		check(u._active_room,"看得到实体："+String(u.name))
 		check(u.locker_spot.collision_layer==2,"能互动的更衣柜")
 		check(u.task_light and u.task_light.light_energy>0 and not u.task_light.shadow_enabled,"实体低成本工作灯")
+		check(u.cards.size()==3 and u.cards.all(func(card): return card.mesh!=null),"工作角新增三张实际模型卡片")
+		check(u.cards[0].get_node("共享纸面贴图").mesh.material.albedo_texture==u.cards[2].get_node("共享纸面贴图").mesh.material.albedo_texture,"真实纸纹贴图共享")
 		if u.care:
 			check(u.task_light.light_cull_mask==1<<13,"医院照明层正确")
 			check(u.record_summary and u.facts[0].get_parent()==u.objects["体温计"],"设备读数与实体记录板")
@@ -45,6 +47,8 @@ func run() -> void:
 		check(post._refuse()=="","成人可应聘")
 		for spot in u.pieces.values()+[u.locker_spot]:
 			check(can_reach(u,spot),"实体进入正常2.7米互动距离："+spot.prompt())
+		var paths:=preload("res://工具/教护通行.gd").spots_reachable(u,p)
+		check(paths.size()==u.pieces.size() and paths.all(func(ok): return ok),"从原教室双门/体检门可步行抵达所有实体站位（成年胶囊）")
 		var old:int=p.life.data.cash
 		post._try()
 		var piece=post.piece
@@ -72,8 +76,29 @@ func run() -> void:
 		post._start(task)
 		await do_piece(u,task)
 		check(post.row().done==1 and post.row().count==2,"上岗完成一件")
+		var reading=u.next_piece()
+		post._start(reading)
+		for _i in (5 if u.care else 4):
+			var pick:Node3D=u.pieces[reading.expected()]
+			pick.use()
+			p.target=pick
+			p.touch_keys[KEY_E]=1.0
+			reading.tick(2.3)
+			p.touch_keys.erase(KEY_E)
+		check(u.has_card(),"完整场景读档前有手持卡片")
+		post.reset() # restored 信号的同一回调；整城不执行实际切档。
+		check(p.spare==null and u.selected_card==-1 and not u.has_card() and post.piece==null and post.row().count==2,"持卡读档回调不留手持实体或多计工资")
+		post.locker()
+		check(post.duty,"持卡读档后仍可正常上岗")
 		var stop=u.next_piece()
 		post._start(stop)
+		for _i in (2 if u.care else 4):
+			var prior:Node3D=u.pieces[stop.expected()]
+			prior.use()
+			p.target=prior
+			p.touch_keys[KEY_E]=1.0
+			stop.tick(2.3)
+			p.touch_keys.erase(KEY_E)
 		u.pieces[stop.expected()].use()
 		p.target=u.pieces[stop.expected()]
 		p.touch_keys[KEY_E]=1.0
@@ -81,7 +106,7 @@ func run() -> void:
 		p.touch_keys.erase(KEY_E)
 		p.global_position=u.to_global(Vector3(0,0,26))
 		u._physics_process(.1)
-		check(not post.duty and post.piece==null and stop.over,"自由走远脱工服且收拾未完工作")
+		check(not post.duty and post.piece==null and stop.over and u.selected_card==-1 and not u.feedback_running and p.spare==null,"自由走远脱工服且归还手中卡片/袖带工作")
 		check(post.row().count==2,"离岗未完成不计件")
 		check(p._avatar.duty=="","自动脱工作服")
 		await put(u,near_at)
@@ -98,9 +123,12 @@ func run() -> void:
 	quit(failed)
 
 func do_piece(u,piece) -> void:
-	for i in 4:
+	for i in piece.step_count():
 		var code:int=piece.expected()
 		var target:Node3D=u.pieces[code]
+		if piece.choosing_card():
+			u.pieces[piece.card_base()+(piece.correct_card+1)%3].use()
+			check(piece.code==-1 and u.selected_card==-1,"错误卡片拒绝，仍可自由走动")
 		# 直接调用与 E 共用的实体 use，之后保持准星和触屏键模拟按住 E。
 		target.use()
 		p.target=target
@@ -108,10 +136,13 @@ func do_piece(u,piece) -> void:
 		var original:=target.transform
 		piece.tick(.3)
 		check(u.feedback_running and target.transform.is_equal_approx(original),"动态反馈不移动真实互动点")
+		if u.care and code==2: check(u.cuff_fx.visible and not u.cuff_roll.visible and u.cuff_tubes.all(func(t): return t.visible),"虚构测量时实际组件联动")
+		if piece.choosing_card(): check(not u.cards[piece.correct_card].transform.is_equal_approx(u.card_home[piece.correct_card]),"实体卡片实际移动")
 		piece.tick(2.3)
 		p.touch_keys.erase(KEY_E)
 		check(not u.feedback_running,"本步完成清除反馈")
-	check(piece.over and u.post.piece==null,"四处实体顺序任务完成")
+		if i==(4 if u.care else 3): check(u.selected_card==piece.correct_card and u.card_marks[piece.correct_card].visible and u.has_card() and p.spare==u.card_carry,"校验正确后真实拿着实体卡片")
+	check(piece.over and u.post.piece==null and u.selected_card==-1 and p.spare==null,"六步实体顺序任务完成并归还真实持物")
 	await frames(1)
 
 # 在室内挑几处真实未被静态碰撞占用的站位，同时检查准星射线不穿墙、不穿别的物件。
