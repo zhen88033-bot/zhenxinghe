@@ -314,12 +314,14 @@ func _deliver(stop: String) -> String:
 	var d := life.data
 	if d.job != stop: return ""
 	var pay := life.reward()
-	d.cash += pay
+	var booked: bool = city and city.crews.has("外卖骑手") and city.crews["外卖骑手"].credit(pay)
+	if not booked: d.cash += pay
 	d.orders += 1
 	life.change(5,10)
 	d.job = ""
 	d.bonus = 0.0
 	if panel.atlas.destination.begins_with("配送 · "): panel.atlas.clear()
+	if booked: return "送达%s，已记到班上，回去找领班结账" % stop
 	return "送达%s，收入 ¥%d" % [stop,pay]
 
 func _fish() -> String:

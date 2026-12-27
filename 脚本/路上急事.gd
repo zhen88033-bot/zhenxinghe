@@ -345,6 +345,8 @@ func _push(v, dt: float) -> void:
 	h.say("车靠到路边了，路让出来了")
 	if not v.called:
 		v.over = true
+		var rescue := h.world.city.get_node_or_null("星华停车楼搭手") as Node3D
+		if rescue and rescue.roadside(a): return
 		h.say("车靠到路边了。司机：太谢谢了！拖车我自己叫，你忙你的",6)
 
 func _aboard(v, who: String, a: Street.Actor) -> void:

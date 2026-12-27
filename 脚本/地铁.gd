@@ -4,6 +4,10 @@ const Car := preload("res://脚本/地铁站.gd")
 const Look := preload("res://脚本/界面样式.gd")
 const Settings := preload("res://脚本/设置.gd")
 enum Phase { STREET, CHOOSE, HALL, SCAN, PASS, LIFT, WAIT, BOARD, RUN, STOP, PLATFORM }
+var staff
+func work():
+	return staff.post.piece if staff and staff.active() else null
+
 var rail := Rail.new()
 var world: Travel
 var gates := {}
@@ -316,6 +320,7 @@ func board_car() -> void:
 	onboard = true
 
 func interact() -> void:
+	if work() and work().interact(): return
 	var p := car.camera.position
 	var middle := absf(p.x)<1.55
 	match phase:
@@ -413,6 +418,7 @@ func _process(dt: float) -> void:
 	var s := player._key(KEY_D)-player._key(KEY_A)+player._key(KEY_RIGHT)-player._key(KEY_LEFT)
 	var move := Basis(Vector3.UP,view.x)*Vector3(s,0,-f).limit_length()
 	walk(move*minf(dt,0.08)*(player.run_speed if player.running_input() else player.walk_speed))
+	if work(): work().place()
 	var step := dt
 	if phase in [Phase.RUN,Phase.WAIT,Phase.BOARD]: step *= rate
 	if phase == Phase.BOARD and not onboard: step = 0
@@ -539,6 +545,7 @@ func update_scene() -> void:
 		elif absf(p.x)>5.8: help = "沿站台回到中央车厢    距中心 %d 米"%roundi(absf(p.x))
 	if phase == Phase.STOP:
 		help = "WASD 走动" if needs_transfer() or index+1==legs.size() else "再停 %d 秒   回车继续"%ceili(left)
+	if work() and work().prompt()!="": help = work().prompt()
 	status.text = "%d 号线    往 %s    /    %s\n%s    ·    目的站 %s"%[leg.line+1,leg.toward,message,help,legs[-1].end]
 
 	_touch_help()
@@ -579,6 +586,7 @@ func refresh() -> void:
 			if absf(p.x)<1.55 and p.z<= -4.4:
 				words = "E 乘直梯回站厅"
 				if needs_transfer(): words += "    Q 换乘 %d 号线"%[legs[index+1].line+1]
+	if work() and work().prompt()!="": words = work().prompt()
 	status.text = station+"    /    "+floor_text+"\nWASD 走动    "+words
 	_touch_help()
 

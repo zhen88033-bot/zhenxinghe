@@ -333,4 +333,5 @@ func airport(parent: Node3D, at: Vector3) -> void:
 		box(port,Vector3(x,0.2,-130),Vector3(14,0.05,0.6),WHITE)
 	var plane := coach("飞机","")
 	port.add_child(plane)
+	plane.name = "待引导客机"
 	plane.position = Vector3(-66,2,-8)

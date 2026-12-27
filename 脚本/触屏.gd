@@ -241,6 +241,8 @@ func _process(_dt: float) -> void:
 			if air: _add(KEY_C,"下降",right,bottom-144)
 			if player.riding:
 				_add(CENTER,"回正",right-150,bottom-144)
+				if hud.phone.city.crews.values().any(func(u): return u.car==player.riding and u.active() and u.post.info().trade in ["G2","G3"]):
+					_add(KEY_COMMA,"到站",right,bottom-262)
 				if player.riding.name=="叉车":   # 见 叉车.gd
 					_add(KEY_Q,"举叉",right,bottom-144)
 					_add(KEY_C,"落叉",right,bottom-262)

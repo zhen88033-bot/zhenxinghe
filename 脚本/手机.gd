@@ -58,6 +58,7 @@ func setup(map: Control) -> void:
 	hud = get_parent()
 	add_child(city)
 	city.setup(map)
+	preload("res://脚本/运输班.gd").install(city,hud)
 	hud.daily.actions.attach_city(city)
 	hide()
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -670,6 +671,10 @@ func _jobs() -> void:
 	say_row("红纸贴在下面几处门口，进门找管事的当面谈。干一件算一件，当面领现钱。")
 	head("招工的地方")
 	_units("")
+	head("交通运输、仓储和邮政")
+	_units("运输")
+	for where_ in ["枕川站","枕川东站","素塔机场","星华停车楼"]:
+		add(where_+"搭手","去"+where_+"搭手",true,{icon="出车",sub="检票、托运行李" if where_.ends_with("站") else "机坪引导" if where_=="素塔机场" else "倒车、换胎、拖车"})
 	head("零工，当场结钱")
 	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
@@ -696,7 +701,7 @@ func _drive() -> void:
 		button("取消本趟","取消",true,Screen.RED)
 		return
 	say_row("车停在星华广场，靠近按 E 上车。停稳了再掏出手机办上下客。")
-	for kind in Profile.RIDES: add(kind+"出车","接"+kind,d.job=="",{icon="出车",sub=" → ".join(Profile.RIDES[kind]),right="+¥%d"%fare(kind)})
+	for kind in Profile.RIDES: add(kind+"出车","接"+kind,d.job=="" and not city.crews.values().any(func(u): return u.car and u.active()),{icon="出车",sub=" → ".join(Profile.RIDES[kind]),right="+¥%d"%fare(kind)})
 	head("找车")
 	for kind in Profile.RIDES: nav(kind)
 	if d.job: say_row("送完或放弃手里的外卖后可以出车。","b8322a")

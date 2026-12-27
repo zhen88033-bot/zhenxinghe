@@ -6,6 +6,9 @@ const MEET := ["星华广场","星河大学北门","河畔营地"]
 var world: Travel
 var atlas: Control
 var cars := {}
+var crews := {}
+var bus_doors := []
+var bus_sign: Label3D
 var decor := Node3D.new()
 var festival := Node3D.new()
 var tent := Node3D.new()
@@ -175,6 +178,17 @@ func _bus(car: DriveVehicle) -> void:
 		for i in 4:
 			_box(frame,Vector3(i-2.45,1.57,side*.56),Vector3(.12,.74,.52),"446598")
 	_sign(frame,"星河 01   ·   万民会堂",Vector3(3.12,2.72,0))
+	bus_sign = frame.get_child(-1)
+	for x: float in [2.55,0.1]:
+		for side: float in [-1,1]:
+			var leaf := Shaper.quick()
+			leaf.box(-.19,0,-.018,.19,2,.018,Shaper.CHROME,Color("2d4a5c"))
+			leaf.box(-.19,0,.019,.19,.9,.022,Shaper.PAINT,Color("207d81"))
+			leaf.box(-.012,.88,.02,.012,1.6,.045,Shaper.METAL,Color("c9ced2"))
+			var door := leaf.build("滑门")
+			frame.add_child(door)
+			door.position = Vector3(x+side*.2,.42,1.109)
+			bus_doors.append([door,door.position.x,side])
 	var trim := MeshInstance3D.new()
 	trim.name = "车饰"
 	trim.mesh = _bus_detail()
@@ -215,11 +229,6 @@ func _bus_detail() -> ArrayMesh:
 		K.panel(s,Vector3(-3.104,.68,d*.85),Vector3.LEFT,.2,.08,Color("ffa21c"),Shaper.GLOW,.5)
 	# 前门、中门：两扇玻璃门、门缝、踏步灯
 	for door: float in [2.55,.1]:
-		for k: float in [-.2,.2]:
-			K.panel(s,Vector3(door + k,1.4,1.079),Vector3.BACK,.38,2.0,Color("2d4a5c"),Shaper.CHROME,0.0)
-			K.seam(s,Vector3(door + k - .19,.42,1.079),Vector3(door + k - .19,2.42,1.079),Vector3.BACK)
-			K.box(s,Vector3(door + k,1.5,1.083),Vector3(.02,.03,.36),Shaper.PAINT,dark)
-			s.tube(Vector3(door + k + .16 * signf(-k),.9,1.085),Vector3(door + k + .16 * signf(-k),1.9,1.085),.012,.012,6,Shaper.CHROME,steel)
 		K.seam(s,Vector3(door + .39,.42,1.079),Vector3(door + .39,2.42,1.079),Vector3.BACK)
 		K.seam(s,Vector3(door - .41,2.42,1.079),Vector3(door + .39,2.42,1.079),Vector3.BACK)
 		K.panel(s,Vector3(door,.4,1.079),Vector3.BACK,.7,.03,Color("fff3d0"),Shaper.GLOW,.5)

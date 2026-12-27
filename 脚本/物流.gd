@@ -34,6 +34,7 @@ var run := {}                  ## 货车这一趟：{stage, t, ids, driver, cart
 var bot := {}                  ## 无人配送车：{stage, t, ids, path, at}
 var robot: Node3D
 var meal := {}                 ## 点的外卖：{title, stage, t, w}
+var crews := {}
 var job := {}                  ## 领的送货单：{left: {店: 几箱没送到}, pallet, aboard: []}
 var errand := {}               ## 领的派件：{to, pay}
 var _wait := 3.0
@@ -109,18 +110,21 @@ func may_work() -> String:
 	if not player.life.data.enabled: return "按 I 开启生存玩法"
 	return ""
 
-func earn(amount: int, words: String) -> void:
+func earn(amount: int, words: String) -> bool:
+	var job_name := "分拣员" if words=="分拣" else "快递员" if words=="派件" else "货车司机"
+	if crews.has(job_name) and crews[job_name].credit(amount): return true
 	player.life.data.cash += amount
 	player.life.change(5,2)
 	var rows: Array = player.life.data.city.ledger
 	rows.push_front("%s    +¥%d" % [words,amount])
 	if rows.size()>5: rows.pop_back()
+	return false
 
 func sorted(n: int) -> void:
 	book.sorted += 1
-	earn(Depot.PAY,"分拣")
+	var booked := earn(Depot.PAY,"分拣")
 	player.life.change(3,-0.6)
-	if n%5==1: say("放对了 +¥%d　今天分了 %d 件" % [Depot.PAY,n],2.5)
+	if not booked and n%5==1: say("放对了 +¥%d　今天分了 %d 件" % [Depot.PAY,n],2.5)
 
 # ───────── 货车 ─────────
 func _wanted() -> Array:
@@ -577,14 +581,14 @@ func _unload(id: String) -> void:
 	deliver(id)
 	book.sent += 1
 	job.paid += HAUL
-	earn(HAUL,"送货到"+title(id))
+	var booked := earn(HAUL,"送货到"+title(id))
 	if hud.atlas.destination==title(id): hud.atlas.clear()
 	if job.left:
 		var next: String = job.left.keys()[0]
 		hud.atlas.navigate(flat(at_(street,door(next))),title(next))
-		say("%s签收了 +¥%d。下一家：%s" % [title(id),HAUL,title(next)],5)
+		if not booked: say("%s签收了 +¥%d。下一家：%s" % [title(id),HAUL,title(next)],5)
 	else:
-		say("都送完了，这趟挣了 ¥%d。车开回物流园，还能再领一单" % job.paid,6)
+		if not booked: say("都送完了，这趟挣了 ¥%d。车开回物流园，还能再领一单" % job.paid,6)
 		job = {}
 		_clear_pallet()
 
@@ -623,10 +627,10 @@ func _errand_words(t: String) -> String:
 func _errand_done(t: String) -> void:
 	if errand.get("to","")!=t or carry.held.get("kind","")!="派件": return
 	carry.clear()
-	earn(errand.pay,"派件")
+	var booked := earn(errand.pay,"派件")
 	book.sent += 1
 	if hud.atlas.destination==t: hud.atlas.clear()
-	say("%s签收了，派件费 ¥%d。回驿站还能再领" % [t,errand.pay],4)
+	if not booked: say("%s签收了，派件费 ¥%d。回驿站还能再领" % [t,errand.pay],4)
 	errand = {}
 
 # ───────── 每一步 ─────────
