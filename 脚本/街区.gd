@@ -13,6 +13,7 @@ const Depot := preload("res://脚本/物流园.gd")
 const Post := preload("res://脚本/快递站.gd")
 const Quarry := preload("res://脚本/石料场.gd")
 const Coal := preload("res://脚本/煤场.gd")
+const Gravel := preload("res://脚本/石子料场.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const DEST := {
 	"枕川物流园": Vector2(-376.5,416.2), "枕星驿站": Vector2(-176.1,69.2),
@@ -68,6 +69,7 @@ func build(parent: City) -> void:
 	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
 	city.clear_site(Coal.SITE*Transform3D(Basis.IDENTITY,Vector3(0,0,-64)),Vector2(57,5))   # 铁路边的矮墙，抓斗吊的轨道要过
 	city.coal.build()
+	city.gravel.build()
 	_old_town()
 	_east()
 	_station(false)
@@ -138,6 +140,9 @@ static func place_square(city: City) -> void:
 	city.crafts = Crafts.new()
 	city.add_child(city.crafts)
 	for u in city.units: city.add_child(u)
+	city.gravel = Gravel.new()
+	city.gravel.settle(city.units)
+	city.add_child(city.gravel)
 	city.firehouse = Firehouse.new()
 	city.firehouse.transform = Firehouse.SITE
 	city.add_child(city.firehouse)

@@ -1,11 +1,14 @@
 extends "res://脚本/单位.gd"
 ## 枕钢热电厂的煤场：铁路边上那块地。运煤列车停在北头，抓斗吊一节一节卸空，推土机把煤推成垛，皮带送上锅炉房。
-## 只做到「看」：人在干活，上前能搭话，不招工。电厂里头（D1）还没做，锅炉房、烟囱、冷却塔只有外壳。
+## 做到「帮」：不招工，但能跟小苗拿锤子验车、跟老段换手推煤，见 煤场搭手.gd。煤垛多高照 大宗货.gd 的存量。电厂里头（D1）还没做，锅炉房、烟囱、冷却塔只有外壳。
 ## 坐标是场子自己的：+Z 朝大门和马路，铁路在 z -76，地块大约 x -55 到 50、z -61 到 55。
 const Tipper := preload("res://脚本/自卸车.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const Train := preload("res://脚本/运煤列车.gd")
 const Fire := preload("res://脚本/火场.gd")
+const Dozer := preload("res://脚本/推土机.gd")
+const Help := preload("res://脚本/煤场搭手.gd")
+const Bulk := preload("res://脚本/大宗货.gd")
 const NAME := "枕钢热电厂煤场"
 const TAKES := "苍穹物流园"                 # 占的是哪块地
 const SITE := Transform3D(Basis(Vector3.UP,0.530149+PI),Vector3(-5550,0,692))
@@ -49,6 +52,11 @@ var _steam: CPUParticles3D
 var _beacons: Array[MeshInstance3D] = []
 var _lumps := MultiMeshInstance3D.new()
 var _engine := AudioStreamPlayer3D.new()
+var help := Help.new()                    # 能搭把手的活
+var book := {}                             # 大宗货.gd 的账
+var _solid: CollisionShape3D
+var _big: Array                            # 大煤垛的网格和三层碰撞，跟着存量高矮
+var _gauge: Label3D
 var _slow := 0.0
 var _walk := 1.0
 var _tap := 0.0
@@ -79,6 +87,8 @@ func link(travel: Travel, owner_hud) -> void:
 	player = travel.player
 	hud = owner_hud
 	hud.atlas.places[NAME] = hud.atlas._city+door()
+	add_child(help)
+	help.setup(self)
 
 # ───────── 场地 ─────────
 func _ground() -> void:
@@ -105,6 +115,7 @@ func _ground() -> void:
 	_word("枕钢热电厂　煤场",Vector3(-3,5.2,55.43),0.7)
 	_word("煤场重地　严禁烟火",Vector3(-26,1.5,55.03),0.8)
 	_word("运煤车每天 1 点、9 点、17 点到",Vector3(27,1.5,55.03),0.5)
+	_gauge = _word("",Vector3(27,0.85,55.03),0.36)
 	for q in [Vector3(-3,5.4,50),Vector3(-20,7.5,-6),Vector3(28,7.5,-6),Vector3(0,7.5,-56)]:
 		var l := _lamp(q,34,7.0)
 		l.distance_fade_begin = 160
@@ -189,14 +200,17 @@ func _cloud(tint: Color, n: int, life: float, size: float, rise: float, at: Vect
 	return p
 
 # ───────── 煤垛 ─────────
-func _heap(half: Vector2, h: float, seed_: int, at: Vector3) -> void:
+func _heap(half: Vector2, h: float, seed_: int, at: Vector3) -> Array:
+	var r := []
 	var mi := MeshInstance3D.new()
 	mi.mesh = Tipper.mound(half,h,BLACK,seed_,30)
 	mi.position = at
 	mi.visibility_range_end = 1500
 	add_child(mi)
+	r.append(mi)
 	var body := StaticBody3D.new()
-	mi.add_child(body)
+	body.position = at
+	add_child(body)
 	for k in 3:
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -205,9 +219,21 @@ func _heap(half: Vector2, h: float, seed_: int, at: Vector3) -> void:
 		cs.shape = box
 		cs.position.y = h/3*(k+0.5)
 		body.add_child(cs)
+		r.append(cs)
+	return r
+
+const TALL := 8.5
+## 够烧几天，垛就多高
+func _raise() -> void:
+	var h := TALL*lerpf(0.35,1.15,book.coal/Bulk.FULL)
+	if absf(h-_big[0].scale.y*TALL)<0.02: return
+	_big[0].scale.y = h/TALL
+	for k in 3:
+		_big[k+1].shape.size.y = h/3
+		_big[k+1].position.y = h/3*(k+0.5)
 
 func _stockpile() -> void:
-	_heap(PILE_HALF,8.5,41,PILE)
+	_big = _heap(PILE_HALF,TALL,41,PILE)
 	_heap(Vector2(11,9),4.6,42,Vector3(-36,G,-38))
 	for x: float in [-26,26]: _heap(Vector2(20,3),1.4,43,Vector3(x,G,-57.5))   # 抓斗卸下来、还没推走的，当中留条走人的道
 
@@ -287,22 +313,10 @@ func _work(t: float, on: bool) -> void:
 
 # ───────── 推土机 ─────────
 func _bulldozer() -> void:
-	var s := Shaper.quick()   # 车头朝 +X
-	for z: float in [-1.25,0.75]:
-		s.box(-2.0,0.1,z,1.7,0.95,z+0.5,Shaper.PLAIN,Color("26282a"))
-		for k in 9: s.box(-1.95+k*0.42,0.06,z-0.03,-1.75+k*0.42,1.0,z+0.53,Shaper.METAL,Color("4a4d50"))
-	s.box(-1.8,0.7,-0.75,1.6,1.7,0.75,Shaper.CAR_PAINT,YELLOW)
-	s.box(-1.7,1.7,-0.75,0.1,1.8,0.75,Shaper.METAL,DARK)
-	for x: float in [-1.65,-0.0]:
-		for z: float in [-0.75,0.67]: s.box(x,1.8,z,x+0.08,3.1,z+0.08,Shaper.METAL,DARK)
-	s.box(-1.8,3.1,-0.9,0.25,3.2,0.9,Shaper.CAR_PAINT,YELLOW)
-	s.box(-1.4,1.8,-0.3,-0.9,2.1,0.3,Shaper.CLOTH,DARK)
-	s.tube(Vector3(0.9,1.7,0.4),Vector3(0.9,2.7,0.4),0.06,0.06,8,Shaper.METAL,DARK,true)
-	_dozer.add_child(s.build("推土机"))
-	s = Shaper.quick()
-	for k in 4: s.box(2.3+absf(k-1.5)*0.06,0.05+k*0.32,-1.75,2.42+absf(k-1.5)*0.06,0.38+k*0.32,1.75,Shaper.METAL,YELLOW)
-	for z: float in [-1.0,0.9]: s.box(-0.2,0.45,z,2.35,0.62,z+0.1,Shaper.METAL,YELLOW)
-	_blade.mesh = s.mesh()
+	var hull := MeshInstance3D.new()   # 车头朝 +X
+	hull.mesh = Dozer.hull()
+	_dozer.add_child(hull)
+	_blade.mesh = Dozer.plate()
 	_dozer.add_child(_blade)
 	var heap := MeshInstance3D.new()
 	heap.name = "推着的煤"
@@ -319,6 +333,7 @@ func _bulldozer() -> void:
 	box.size = Vector3(4.6,3,3.4)
 	cs.shape = box
 	cs.position = Vector3(0.2,1.6,0)
+	_solid = cs
 	body.add_child(cs)
 	_dozer.add_child(body)
 	_engine.stream = load("res://资源/声音/engine.wav")
@@ -331,6 +346,15 @@ func _bulldozer() -> void:
 
 var _gone := 0.0
 var _pushing := true
+## 换你开的时候，老段这台收起来
+func swap_dozer(yours: bool) -> void:
+	_dozer.visible = not yours
+	_solid.disabled = yours
+	_gone = 0.0
+	_pushing = true
+	if yours: _engine.stop()
+	elif _awake: _engine.play()
+
 ## 往前推一趟，抬起铲刀退回来。有人站在前后就停
 func _push(dt: float) -> void:
 	var here := _dozer.to_local(player.global_position)
@@ -385,6 +409,7 @@ func _crew() -> void:
 		var title: String = q[0]
 		var turn := [0]
 		var s := Spot.make(w.actor,Vector3(0,0.2,0),Vector3(0.9,1.6,0.9),"跟%s搭句话"%title,func() -> void:
+			if help.talk(title): return
 			hud.say(title+"："+_line(title,turn[0]),4.5)
 			turn[0] += 1)
 		w.actor.set_meta("spot",s)
@@ -403,7 +428,11 @@ func _line(title: String, n: int) -> String:
 			"卸": return "正卸第 %d 节，一共 %d 节，你站那儿看就行"%[train.at()+1,Train.WAGONS]
 			"走": return "空车回矿上去，下一趟还得几个钟头"
 			_: return "这会儿没车。一天三趟，一点、九点、十七点"
-	if n==0 and title=="燃料班长" and (world.day_night.quarter()==3): return "供着暖呢，这几天烧得快，来一趟车就见底一层"
+	if n==0 and title=="燃料班长":
+		var words := "早上量的，够烧 %.1f 天"%book.coal
+		if Bulk.snowy(book.hour): return words+"。下雪路滑，车皮也冻底，一趟只卸得下大半"
+		if world.day_night.quarter()==3: return words+"。供着暖呢，烧得快，垛比夏天矮一截"
+		return words+"。这阵子不供暖，慢慢往上堆"
 	return CHAT[title][n%4]
 
 func _tick_people(dt: float) -> void:
@@ -411,12 +440,12 @@ func _tick_people(dt: float) -> void:
 	for title: String in people:
 		var w: Errands.Walker = people[title]
 		var a: Node3D = w.actor
-		if title=="老段":
+		if title=="老段" and not help.pushing:
 			a.position = _dozer.position+Vector3(-1.05,2.1-0.79*a.scale.y,0)
 			a.sit(-PI/2)
 			for i in 2: a.reach(i,Vector3((i*2-1)*0.2,1.05,-0.42))
 			continue
-		if title=="小苗" and train.phase=="卸" and here.distance_to(w.at)>2.6:   # 沿着车走，走几步敲一下轮子
+		if title=="小苗" and train.phase=="卸" and not help.checking and here.distance_to(w.at)>2.6:   # 沿着车走，走几步敲一下轮子
 			_tap -= dt
 			if _tap>1.2:
 				if _go(w,Vector3(_walk*46,INSPECT.y,INSPECT.z),1.2,dt): _walk = -_walk
@@ -445,26 +474,32 @@ func _physics_process(dt: float) -> void:
 		_slow = 0.5
 		var h: float = world.day_night.hour
 		var dark := h<6.8 or h>18.5
+		book = Bulk.now(player.life,world.day_night)
+		_raise()
+		_gauge.text = "存煤够烧 %.1f 天"%book.coal
 		for l in _lamps: l.visible = dark
 		for b in _beacons: b.visible = dark
 		_smoke.emitting = world.in_city and far<3500
 		_steam.emitting = _smoke.emitting
-	if not world.in_city: return
-	if player.global_position.distance_to(train.cars[0].global_position)<2800 or far<2800: train.tick(world.day_night.hour,dt)
-	var near := far<AWAKE
+	if world.in_city and (player.global_position.distance_to(train.cars[0].global_position)<2800 or far<2800):
+		train.tick(world.day_night.hour,dt)
+	var near := world.in_city and far<AWAKE
 	if near!=_awake:
 		_awake = near
 		for t in people: people[t].actor.visible = near
 		if near: _engine.play()
-		else: _engine.stop()
+		else:
+			_engine.stop()
+			help.drop_all()
 	if not near: return
+	help.tick(dt)
 	var on: bool = train.at()>=0
 	var t := Time.get_ticks_msec()*0.001
 	if on:   # 吊到正在卸的那节头上
 		var goal := to_local(train.cars[train.at()+1].global_position).x
 		_crane.position.x = move_toward(_crane.position.x,goal,dt*1.2)
 	_work(t,on and absf(_crane.position.x-(to_local(train.cars[train.at()+1].global_position).x if on else 0.0))<1.5)
-	_push(dt)
+	if not help.pushing: _push(dt)
 	_tick_people(dt)
 	var d := TO-FROM
 	var tilt := Basis(Vector3.RIGHT,-atan2(d.y,d.z))

@@ -1,6 +1,7 @@
 extends RefCounted
 ## 石料场的四样活。场面都在 石料场.gd，这里管每件活怎么算完。
 const Piece := preload("res://脚本/活计.gd")
+const Bulk := preload("res://脚本/大宗货.gd")
 
 ## 洒水压尘：拿水枪把划出来的那片路面浇湿
 class Spray extends Piece:
@@ -112,12 +113,13 @@ class Weigh extends Piece:
 		unit.board("")
 		if good:
 			right += 1
-			post.say("%s，还差 %d 车"%["绿灯，放行" if pass_it else "红灯，这车回去卸点再来",many-right] if right<many else "都过完了",3)
+			post.say("%s，还差 %d 车"%["绿灯，放行，这车拉去东篱水泥厂" if pass_it else "红灯，这车回去卸点再来",many-right] if right<many else "都过完了",3)
 		else:
 			wrong += 1
 			minutes = maxf(0.45,minutes-0.3)   # 看错一车少算一车的钱
 			post.boss_says("超了还往外放？路要压坏的，这车不算" if pass_it else "没超你拦人家干啥，白跑一圈，这车不算")
 		truck.stage = "走" if pass_it else "退"
+		if pass_it: Bulk.ship(post.player.life,post.world.day_night,truck.body.load_t,over_limit())   # 这车石子真的送到东篱水泥厂去
 		truck = null
 		_t = 2.5
 

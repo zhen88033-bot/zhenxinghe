@@ -69,8 +69,10 @@ func _car(mesh: Mesh, long: float, tall: float) -> Node3D:
 static func _bogie(s: Shaper, z: float) -> void:
 	var dark := Color("2a2c2f")
 	for x: float in [-0.95,0.95]:
-		s.box(x-0.1,SKY+0.3,z-1.35,x+0.1,SKY+0.7,z+1.35,Shaper.METAL,dark)
-		for k: float in [-0.9,0.9]: s.tube(Vector3(x*0.76-0.06,SKY+0.42,z+k),Vector3(x*0.76+0.06,SKY+0.42,z+k),0.42,0.42,18,Shaper.METAL,Color("6b6f73"),true)
+		s.box(x-0.1,SKY+0.62,z-1.35,x+0.1,SKY+0.84,z+1.35,Shaper.METAL,dark)   # 侧架压在轮子上沿，轮面露着
+		for k: float in [-0.9,0.9]: s.tube(Vector3(x*0.76-0.06,SKY+0.42,z+k),Vector3(x*0.76+0.06,SKY+0.42,z+k),0.42,0.42,24,Shaper.METAL,Color("8b9094"),true)
+		for k: float in [-0.9,0.9]:
+			s.tube(Vector3(x*0.76-0.075,SKY+0.42,z+k),Vector3(x*0.76+0.075,SKY+0.42,z+k),0.15,0.15,16,Shaper.METAL,dark,true)
 
 ## 车头朝 -Z
 static func _engine() -> Mesh:

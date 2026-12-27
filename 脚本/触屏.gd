@@ -244,6 +244,9 @@ func _process(_dt: float) -> void:
 				if player.riding.name=="叉车":   # 见 叉车.gd
 					_add(KEY_Q,"举叉",right,bottom-144)
 					_add(KEY_C,"落叉",right,bottom-262)
+				elif player.riding.name=="推土机":
+					_add(KEY_Q,"抬铲",right,bottom-144)
+					_add(KEY_C,"落铲",right,bottom-262)
 				elif player.riding.name=="装载机":   # 铲斗三个键，见 装载机.gd
 					_add(KEY_Q,"举斗",right,bottom-144)
 					_add(KEY_C,"落斗",right,bottom-262)

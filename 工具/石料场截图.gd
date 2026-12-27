@@ -22,6 +22,8 @@ const VIEWS := {
 	"抓斗": ["煤",Vector3(4,1.8,-62),Vector3(-16,6,-72),10.0],
 	"推土机": ["煤",Vector3(-22,2.0,-14),Vector3(-26,1.4,-22),10.5],
 	"煤场夜里": ["煤",Vector3(-6,2.2,36),Vector3(10,8,-20),21.5],
+	"石子仓": ["东",Vector3(-7,2.4,-2.2),Vector3(-21,1.0,-7.5),10.5],
+	"煤多煤少": ["煤",Vector3(-6,3.2,6),Vector3(16,4,-30),10.5],
 	"电厂冒汽": ["煤",Vector3(-12,60,-190),Vector3(-12,62,0),10.5],
 	"电厂远看": ["煤",Vector3(-150,14,-260),Vector3(-6,42,0),17.0],
 }
@@ -68,7 +70,7 @@ func run() -> void:
 	for title in VIEWS:
 		if not args.is_empty() and not title in args: continue
 		var v: Array = VIEWS[title]
-		var home: Node3D = unit if v[0]=="石" else coal
+		var home: Node3D = {"石":unit,"煤":coal,"东":travel.city.gravel}[v[0]]
 		if home==null: continue
 		ui.day_night.hour = v[3]
 		p.set_flying(true)
@@ -81,7 +83,7 @@ func run() -> void:
 		aim(home.to_global(v[2]))
 		await frames(4)
 		await shot(title)
-	for title in ["洒水","过磅","装车","倒料","拉警戒","放炮","煤场搭话"]:
+	for title in ["洒水","过磅","装车","倒料","拉警戒","放炮","煤场搭话","卸石子","敲车轮","推煤","冒烟的煤"]:
 		if not args.is_empty() and not title in args: continue
 		p.set_flying(false)
 		ui.day_night.hour = 10.5
@@ -212,3 +214,71 @@ func _煤场搭话() -> void:
 	if coal==null: return
 	p.global_position = coal.to_global(coal.INSPECT+Vector3(0,0.3,2.6))
 	await frames(200)
+
+func _卸石子() -> void:
+	var g = travel.city.gravel
+	p.set_flying(false)
+	p.global_position = g.to_global(Vector3(-9.6,0.3,-12.0))
+	p.velocity = Vector3.ZERO
+	await frames(400)
+	g._seen = 1
+	g._arrive(27.4,true)
+	g.truck.global_position = g.to_global(g.BACK[-1])
+	g.truck.route(g.BACK)
+	g.truck.back = true
+	g.truck.along = g.truck.length()-0.5
+	g.stage = "倒"
+	for i in 900:
+		await physics_frame
+		if g.truck.tilt>0.72 and g._pour.emitting: break
+	aim(g.to_global(Vector3(-17.5,1.9,-6.6)))
+	await frames(10)
+	print("卸料时 ",Engine.get_frames_per_second()," 帧")
+	await shot("卸石子",4)
+
+func _敲车轮() -> void:
+	ui.day_night.hour = 9.3
+	p.global_position = coal.to_global(Vector3(6,0.5,-68))
+	await frames(300)
+	coal.help.start_check()
+	var q = coal.help.wheels.filter(func(w): return w[1])[0]
+	var at: Vector3 = coal.to_local(q[0].global_position)
+	p.global_position = coal.to_global(Vector3(at.x+1.0,0.4,at.z+1.7))
+	await frames(20)
+	aim(q[0].get_child(0).global_position)
+	await frames(5)
+	q[0].use()
+	await frames(9)
+	q[0].use()
+	await frames(8)
+	await shot("敲车轮",4)
+	coal.help.drop_check("")
+
+func _推煤() -> void:
+	p.global_position = coal.to_global(Vector3(-30,0.5,-10))
+	await frames(300)
+	coal.help.start_push()
+	var d = coal.help.dozer
+	d.mount(p)
+	await frames(70)
+	p.touch_keys[KEY_C] = 1.0
+	await frames(50)
+	p.touch_keys.clear()
+	p.touch_keys[KEY_W] = 1.0
+	await frames(400)
+	p.touch_keys.clear()
+	p.look_to(d.yaw()+0.25,-0.16)
+	await frames(6)
+	await shot("推煤",4)
+	d.release()
+	coal.help.end_push()
+
+func _冒烟的煤() -> void:
+	p.global_position = coal.to_global(Vector3(-24.5,0.5,-1.5))
+	await frames(100)
+	coal.help.start_push()
+	await frames(200)
+	aim(coal.to_global(Vector3(-33,0.8,-14)))
+	await frames(5)
+	await shot("冒烟的煤",4)
+	coal.help.end_push()
