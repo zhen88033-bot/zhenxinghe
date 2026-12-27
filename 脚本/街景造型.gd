@@ -33,9 +33,13 @@ static func pedestrian(parent: Node3D, parts: Dictionary, cutoff := 0.0) -> Arra
 	Crowd.bind_to(parent,parts,limbs,cutoff)
 	return limbs
 
+const STRIDE := .274
+static func walk_drop(phase: float, weight: float) -> float:
+	return Gait.drop_at(phase,STRIDE*weight,.846)
+
 static func walk_cycle(limbs: Array[MeshInstance3D], phase: float, weight: float) -> float:
-	var span := .274*weight
-	var drop := Gait.drop_at(phase,span,.846)
+	var span := STRIDE*weight
+	var drop := walk_drop(phase,weight)
 	for i in 2:
 		var leg := limbs[i*2+1]
 		var knee := leg.get_child(0) as Node3D

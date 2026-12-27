@@ -4,6 +4,7 @@ extends VisibleOnScreenNotifier3D
 const Actor := preload("res://脚本/旅人.gd")
 var actor: Actor
 var limbs: Array[MeshInstance3D]
+var prepare_pose: Callable  # 街上行人的步相一直走，骨架来取姿势时再解手脚关节
 var outfit: Dictionary
 var cycle: Node3D
 var helmet: MeshInstance3D   # 骑车的头盔，人装出来以后挂到头上
@@ -103,11 +104,11 @@ func _process(_dt: float) -> void:
 		if far>cutoff+5: _take_off()
 		if Pace.thrifty: _gap = 8
 		return
+	var fresh := not _worn()
 	if not actor: build()
-	elif not _worn(): _put_on()
+	elif fresh: _put_on()
 	if bare!=(far>(30.0 if bare else 34.0)): _line(bare)
-	act()
-	if Pace.thrifty and far>12: _gap = 2 if far<45 else 3   # 一帧短，远处隔着摆看不出来
+	act(fresh)
 
 func _line(on: bool) -> void:
 	bare = not on
@@ -127,31 +128,39 @@ func _line(on: bool) -> void:
 				_plain[paint].next_pass = null
 			m.set_surface_override_material(i,_plain[paint])
 
-## 照着关节摆好手脚，不管离镜头多远
-func act() -> void:
+## 定格取样、刚装回来的模型立即摆好。平常只在底模要读这些关节的帧同步，透明度照常跟。
+func act(force := true) -> void:
 	var transparency: float = get_parent().transparency if get_parent() is MeshInstance3D else 0.0
 	if fade != transparency:
 		fade = transparency
 		for m in meshes: m.transparency = fade
+	if not force and not actor.suit.pose_due(): return
+	if prepare_pose: prepare_pose.call()
+	var at := actor.position
 	if cycle:
-		actor.position.z = limbs[1].position.z
-		actor.bend(cycle.rotation.x)
-		if cycle.rotation.x < -.3: actor.head.rotation.x = -cycle.rotation.x*.7
-		actor.suit.grips = [grip*Vector3(-1,1,1)-actor.position,grip-actor.position]
+		at.z = limbs[1].position.z
+		if at != actor.position: actor.position = at
+		var lean := cycle.rotation.x
+		if actor.body.rotation.x != lean: actor.bend(lean)
+		if lean < -.3 and actor.head.rotation.x != -lean*.7: actor.head.rotation.x = -lean*.7
+		actor.suit.grips = [grip*Vector3(-1,1,1)-at,grip-at]
 	for i in 2:
 		var arm := limbs[i*2]
 		var elbow: Transform3D = arm.transform * arm.get_child(0).transform
-		actor.arms[i].position = (arm.position+elbow.origin)*.5-actor.position
-		actor.hands[i].position = elbow * Vector3(0,-.26,0)-actor.position
+		var upper := (arm.position+elbow.origin)*.5-at
 		if cycle:
 			# 骑行时肘部向下、向外弯，手掌贴车把。
-			actor.arms[i].position += Vector3((i*2-1)*.04,-.10,.04)
+			upper += Vector3((i*2-1)*.04,-.10,.04)
+		actor.arms[i].position = upper
 		if i == 0 and umbrella and umbrella.visible and not get_parent().fall:
 			actor.hands[i].position = Vector3(-.226,.96,-.32)
+		else: actor.hands[i].position = elbow * Vector3(0,-.26,0)-at
 		var leg := limbs[i*2+1]
-		actor.legs[i].transform = leg.transform
-		actor.legs[i].position -= actor.position
-		actor.knees[i].transform = leg.get_child(0).transform
-		actor.boots[i].transform = leg.get_child(0).get_child(0).transform
+		var thigh := leg.transform
+		thigh.origin -= at
+		actor.legs[i].transform = thigh
+		var knee := leg.get_child(0) as Node3D
+		actor.knees[i].transform = knee.transform
+		actor.boots[i].transform = knee.get_child(0).transform
 	var time := Time.get_ticks_msec()*.001 + int(outfit.seed)%113
 	actor.expression(smoothstep(0,.085,absf(fposmod(time,3.83)-.15)))

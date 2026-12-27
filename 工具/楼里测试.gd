@@ -209,6 +209,8 @@ func ride(lift: Lift, from: int, to: int, get_in: Callable) -> void:
 
 # ───────── 写字楼 ─────────
 func office() -> void:
+	# 住宅用例会把钟拨到晚上。单跑和连续跑都按正常上班时间验收。
+	day.hour = 10.5
 	var t: Dictionary = Folk.around(city, Vector2(508, 1025), 60, "towers")[0]
 	var g := Folk.lobby_step(t)
 	await put(Vector3(g.x, .2, g.y))

@@ -104,11 +104,16 @@ func _enter_tree() -> void:
 ## 近处每帧都跟，远了隔几帧，画面外的不跟
 const Pace := preload("res://脚本/稳帧.gd")
 var _gap := 1
+
+## 人群在骨架更新之前同步手脚。两边要用同一个错峰序号，否则隔帧时会错过新姿势。
+func pose_due() -> bool:
+	return _gap == 1 or _last.is_empty() or (Engine.get_process_frames()+_turn)%_gap == 0
+
 func _process(_dt: float) -> void:
 	# 藏起来以后 _seen 不会再报「在画面里」，所以重新露面不能等它，要先跟上再说
 	var back: bool = not visible and is_instance_valid(who) and who.body.visible
 	if _last and not back:
-		if (Engine.get_process_frames()+_turn)%_gap: return
+		if not pose_due(): return
 		_gap = 1
 		if not _seen.is_on_screen(): return
 		var cam := get_viewport().get_camera_3d()

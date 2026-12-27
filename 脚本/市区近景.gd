@@ -36,6 +36,8 @@ var meshes := {}
 var parts := Parts.new()
 var signs := Signs.new()
 var _lit := -1        # 上次看店招该亮该灭是几点（一小时分二十份）
+const LETTER_RANGE := 90.0  # 店名最远画到 62 米，提前留出镜头移动和招牌宽度
+var _letter_eye := Vector3.INF
 var center := Vector2i.MAX
 var _hidden := {}     # 小格 -> [[批量, 第几个, 原来的位置], …]
 var _queue: Array[Vector2i] = []
@@ -76,6 +78,8 @@ func reset() -> void:
 	cells.clear()
 	indexed.clear()
 	_queue.clear()
+	_cutting.clear()
+	_letter_eye = Vector3.INF
 	center = Vector2i.MAX
 	for q in opened.values(): _keep(q)
 
@@ -137,6 +141,24 @@ func _again(city: Node3D,q: Dictionary) -> void:
 		if live[c]: live[c].queue_free()
 		live[c] = _build(city,c)
 
+# 店铺和门照常搭，远处看不见的字只保留排版参数。随所在格回收，折返不重复创建。
+func _letters(eye: Vector3) -> void:
+	if _letter_eye.distance_squared_to(eye)<8*8: return
+	_letter_eye = eye
+	for root in live.values():
+		if not root or not root.has_meta("待写店名"): continue
+		var pending: Array = root.get_meta("待写店名")
+		var before := pending.size()
+		for i in range(before-1,-1,-1):
+			var q: Dictionary = pending[i]
+			if eye.distance_squared_to(q.at)>LETTER_RANGE*LETTER_RANGE: continue
+			var words: Array = signs.letter(root,q.board,q.title,q.look,q.w,q.tall)[2]
+			if q.blade!=null: words.append_array(signs.blade_text(root,q.blade,q.title,q.look))
+			root.get_meta("lettering").append([words,q.seed_id,q.index,false])
+			pending.remove_at(i)
+		if pending.size()!=before: _shade(root)
+		if pending.is_empty(): root.remove_meta("待写店名")
+
 ## 天黑以后，打了烊的店招牌上的字也跟着灭；底板的灯由 招牌.gdshader 按同一个钟点关
 func _switch() -> void:
 	var now := floori(interiors.hour*20)
@@ -172,10 +194,12 @@ func _trim(pos: Vector3) -> void:
 		return
 
 func update(city: Node3D, pos: Vector3) -> void:
+	var cam := city.get_viewport().get_camera_3d() if city.is_inside_tree() else null
+	_letters(city.to_local(cam.global_position) if cam else pos)
 	_switch()
 	var k := Vector2i(floori(pos.x/CELL),floori(pos.z/CELL))
 	if pos.y > 180: k = Vector2i.MAX
-	if not _cutting.is_empty():
+	if k == center and not _cutting.is_empty():
 		var next: MultiMeshInstance3D = _cutting.pop_back()
 		Tiles.split(next)
 		_choose(next,pos)
@@ -728,17 +752,24 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: in
 		var tall := fh*0.27
 		var board := face*Transform3D(Basis.IDENTITY,Vector3(x,fh*0.69,0.28))
 		_sign(groups,root,board*Transform3D(Basis.from_scale(Vector3(w/Signs.W,tall/Signs.H,1)),Vector3.ZERO),Signs.key(look,title),tint)
-		var spot := signs.letter(root,board,title,look,w,tall)
+		var here := root.position+board.origin
+		var later := root.has_meta("source") and _letter_eye.is_finite() and _letter_eye.distance_squared_to(here)>LETTER_RANGE*LETTER_RANGE
+		var spot := signs.letter(null if later else root,board,title,look,w,tall)
 		var words: Array = spot[2]
 		if spot[1]>0: _sign(groups,root,board*Transform3D(Basis.from_scale(Vector3.ONE*spot[1]),spot[0]),"图标·"+look.icon,tint)
+		var blade = null
 		if side==2 and i%2==seed_id%2:
 			var hook := face*Transform3D(Basis.IDENTITY,Vector3(x+w*0.5,fh*1.32,0))
 			var kind := Signs.blade(look)
 			_sign(groups,root,hook,"侧挂·"+kind,tint)
-			words.append_array(signs.blade_text(root,hook,title,look))
+			if later: blade = hook
+			else: words.append_array(signs.blade_text(root,hook,title,look))
 			if kind=="圆牌": for k: float in [-1,1]: _sign(groups,root,hook*Transform3D(Basis(Vector3.UP,k*PI/2),Vector3(k*0.055,0,0.54)),"图标·"+look.icon,tint)
 		if not root.has_meta("lettering"): root.set_meta("lettering",[])
-		root.get_meta("lettering").append([words,seed_id,index,false])
+		if later:
+			if not root.has_meta("待写店名"): root.set_meta("待写店名",[])
+			root.get_meta("待写店名").append({at=here,board=board,title=title,look=look,w=w,tall=tall,blade=blade,seed_id=seed_id,index=index})
+		else: root.get_meta("lettering").append([words,seed_id,index,false])
 		var front := _front(seed_id,side,i,dressed)
 		var door: float = Parts.DOORS[front]
 		if root.has_meta("source"):

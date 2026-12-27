@@ -100,6 +100,7 @@ func letter(root: Node3D,at: Transform3D,title: String,d: Dictionary,wide := W,t
 	var n := title.length()
 	var out := []
 	if d.style=="斗方":
+		if not root: return [Vector3.ZERO,0.0,out]
 		var step := _step(n,wide)
 		for i in n: _write(out,root,at,title[i],Vector3((i-(n-1)/2.0)*step,tall*0.5,d.z),d,minf(d.size*k,step*0.62),reach)
 		return [Vector3.ZERO,0.0,out]
@@ -111,6 +112,9 @@ func letter(root: Node3D,at: Transform3D,title: String,d: Dictionary,wide := W,t
 	var badge := 0.86*k if d.icon!="" else 0.0
 	var size := minf(d.size*k,(wide-d.side*2-badge)/span)
 	var left := -(size*span+badge)/2
+	# 远处先把图标跟底板一起挂好。走近后才创建实际能看见的立体字。
+	var result := [Vector3(left+0.38*k,tall*0.47,d.z-0.05),k if badge>0 else 0.0,out]
+	if not root: return result
 	var low := 0.44 if d.style!="条纹" else 0.5
 	_write(out,root,at,words,Vector3(left+badge+size*span/2,tall*low,d.z),d,size,reach)
 	if d.style!="素":
@@ -120,7 +124,7 @@ func letter(root: Node3D,at: Transform3D,title: String,d: Dictionary,wide := W,t
 			if d.style=="条纹": l.modulate = Color("ffffff")
 			out.append(l)
 			break
-	return [Vector3(left+0.38*k,tall*0.47,d.z-0.05),k if badge>0 else 0.0,out]
+	return result
 
 func _write(out: Array,root: Node3D,at: Transform3D,words: String,p: Vector3,d: Dictionary,size: float,reach: float) -> void:
 	# 立体字：面上一层，底下压一层深色当侧边

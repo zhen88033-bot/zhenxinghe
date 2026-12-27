@@ -63,6 +63,21 @@ func run() -> void:
 		view.build()
 		view.act()
 		verify(view.actor)
+		# 远处的手脚和骨架同一帧更新。刚装回来的、定格用的和近处的人不能等下一轮。
+		var suit = view.actor.suit
+		suit._gap = 4
+		suit._turn = posmod(1-Engine.get_process_frames(),4)
+		var old: Transform3D = view.actor.legs[0].transform
+		view.limbs[1].rotation.x += 0.25
+		view.act(false)
+		if view.actor.legs[0].transform != old: errors += 1
+		suit._turn = posmod(-Engine.get_process_frames(),4)
+		view.act(false)
+		if view.actor.legs[0].transform != view.limbs[1].transform: errors += 1
+		suit._gap = 1
+		view.limbs[1].rotation.x -= 0.25
+		view.act(false)
+		if view.actor.legs[0].transform != view.limbs[1].transform: errors += 1
 		var got: String = view.actor.suit._model.scene_file_path.get_file().get_basename()
 		if got != q[3]:
 			errors += 1

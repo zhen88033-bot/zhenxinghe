@@ -9,6 +9,7 @@ var cam: Camera3D
 
 func _initialize() -> void:
 	OS.set_environment("DREAM_TEST","1")
+	seed(120)
 	run.call_deferred()
 
 func run() -> void:
@@ -21,7 +22,13 @@ func run() -> void:
 	await physics_frame
 	var ui := current_scene.get_node("界面")
 	travel = ui.travel
+	travel.get_node("街上").rng.seed = 728
 	ui.day_night.running = false
+	ui.day_night.preview = 2
+	ui.settings.v.fps = false
+	ui.settings._update_stats()
+	# 先让村庄探针完成，移出场景时不会打断仍在拍摄的室内反射。
+	for i in 100: await RenderingServer.frame_post_draw
 	travel.arrange(true)
 	travel.player.set_physics_process(false)
 	travel.day_night.set_season(1)  # 每次开局季节是随机的，固定成夏天才好比

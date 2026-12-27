@@ -9,17 +9,42 @@ var _slot := PackedInt32Array()   # -> 是那块里的第几个
 var _cast := 1
 var _boxes: Array[AABB] = []  # 市区坐标，不随浮动原点移动
 var _shown: Array[Mesh] = []
+# 改已在用的 MultiMesh.mesh 会等渲染端同步。每块按需建不同精度的批次，切换时直接换引用。
+var _variants: Array[Dictionary] = []
+var _data: Array[PackedFloat32Array] = []  # 拆分时已有的实例数据，建下一档不必从显卡读回来
+var _moves := {}  # 之后开门、清理路口、藏树等改过的位置，按块和序号覆盖
+var _stride: int
 
 static func put(mm: MultiMesh, i: int, t: Transform3D) -> void:
 	mm.set_instance_transform(i,t)
 	if mm.has_meta("分块"): mm.get_meta("分块")._move(i,t)
 
 func _move(i: int, t: Transform3D) -> void:
-	var mm := tiles[_tile[i]].multimesh
-	mm.set_instance_transform(_slot[i],t)
-	if t.basis.x.length()>0.01 and not mm.custom_aabb.has_point(t.origin):
-		mm.custom_aabb = mm.custom_aabb.expand(t.origin).grow(20)
-		_boxes[_tile[i]] = tiles[_tile[i]].get_parent().transform*mm.custom_aabb
+	var k := _tile[i]
+	var slot := _slot[i]
+	_moves.get_or_add(k,{})[slot] = t
+	var box := tiles[k].multimesh.custom_aabb
+	var grow := t.basis.x.length()>0.01 and not box.has_point(t.origin)
+	if grow:
+		box = box.expand(t.origin).grow(20)
+		_boxes[k] = tiles[k].get_parent().transform*box
+	for mm: MultiMesh in _variants[k].values():
+		mm.set_instance_transform(slot,t)
+		if grow: mm.custom_aabb = box
+
+func _batch(k: int, source: MultiMesh, mesh: Mesh, box: AABB) -> MultiMesh:
+	var part := MultiMesh.new()
+	part.transform_format = source.transform_format
+	part.use_colors = source.use_colors
+	part.use_custom_data = source.use_custom_data
+	part.mesh = mesh
+	part.instance_count = _data[k].size()/_stride
+	part.buffer = _data[k]
+	part.custom_aabb = box
+	if _moves.has(k):
+		for slot: int in _moves[k]: part.set_instance_transform(slot,_moves[k][slot])
+	_variants[k][mesh] = part
+	return part
 
 static func split(mi: MultiMeshInstance3D) -> void:
 	var mm := mi.multimesh
@@ -29,6 +54,7 @@ static func split(mi: MultiMeshInstance3D) -> void:
 	if buffer.is_empty(): return
 	var one := new()
 	var stride := buffer.size()/n
+	one._stride = stride
 	one._tile.resize(n)
 	one._slot.resize(n)
 	var at := {}
@@ -55,16 +81,11 @@ static func split(mi: MultiMeshInstance3D) -> void:
 		low[k] = low[k].min(p-reach*Vector3(1,0,1))
 		high[k] = high[k].max(p+reach)
 	var tall := maxf(mm.mesh.get_aabb().end.y,1.0)
+	one._data = parts
 	for k in parts.size():
-		var part := MultiMesh.new()
-		part.transform_format = mm.transform_format
-		part.use_colors = mm.use_colors
-		part.use_custom_data = mm.use_custom_data
-		part.mesh = mm.mesh
-		part.instance_count = parts[k].size()/stride
-		part.buffer = parts[k]
+		one._variants.append({})
 		high[k].y = low[k].y+(high[k].y-low[k].y)*tall
-		part.custom_aabb = AABB(low[k],high[k]-low[k]).grow(margin)
+		var part := one._batch(k,mm,mm.mesh,AABB(low[k],high[k]-low[k]).grow(margin))
 		var tile := MultiMeshInstance3D.new()
 		tile.name = "块%d" % k
 		tile.multimesh = part
@@ -102,6 +123,10 @@ func _dress(p: Vector3, steps: Array, far: Mesh) -> void:
 			if box.grow(q[0]).has_point(p):
 				mesh = q[1]
 				break
-		if _shown[i]!=mesh:
-			tiles[i].multimesh.mesh = mesh
-			_shown[i] = mesh
+		if _shown[i]==mesh: continue
+		var part: MultiMesh = _variants[i].get(mesh)
+		if not part:
+			var current := tiles[i].multimesh
+			part = _batch(i,current,mesh,current.custom_aabb)
+		tiles[i].multimesh = part
+		_shown[i] = mesh

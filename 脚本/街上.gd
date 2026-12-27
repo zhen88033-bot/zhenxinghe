@@ -11,6 +11,7 @@ const Junctions := preload("res://脚本/路口.gd")
 const Riding := preload("res://脚本/骑行造型.gd")
 const Fall := preload("res://脚本/跌倒.gd")
 const STROLL := 1.75          # 行人走在路灯（离路沿 1 米）和行道树（2.6 米）中间
+const LOCAL_RANGE := 145.0   # 新出门的街邻离玩家最多多远
 const SOLID_RANGE := 70.0      # 这么近的街车才开碰撞
 var hulls: Array[Actor] = []   # 玩家能开的车在车流里的替身，停在路上时街车和行人都看得见
 var _hull_cells: Array[Vector2i] = []
@@ -192,6 +193,7 @@ class Actor extends MeshInstance3D:
 	var pace := 1.0
 	var phase := 0.0
 	var drop := 0.0
+	var stride := -1.0  # 等待底模读取的步幅，负值表示没有新动作
 	var offset := Vector2.ZERO
 	var limbs: Array[MeshInstance3D] = []
 	var view: Node3D      # 人群底模，照着手脚画出来的人
@@ -221,12 +223,21 @@ class Actor extends MeshInstance3D:
 	func walk(distance: float) -> void:
 		phase += distance*4.8
 		if unseen():
-			# 上一次 walk 结束时腿已补回高度。
+			stride = -1
 			drop = 0
 			return
-		drop = Models.walk_cycle(limbs,phase,minf(speed,1))
+		# 碰撞、结伴和跌倒每步都需要身高。腿和胳膊只在骨架读取时算一次。
+		stride = minf(speed,1)
+		drop = Models.walk_drop(phase,stride)
 		position.y -= drop
-		for i in [1,3]: limbs[i].position.y += drop
+
+	func pose_walk() -> void:
+		if stride<0 or fall: return
+		var dip := Models.walk_cycle(limbs,phase,stride)
+		stride = -1
+		for i in [1,3]: limbs[i].position.y += dip
+		if rest>0 or lead and lead.rest>0: limbs[2].rotation.x = 1.25
+		if umbrella.visible: limbs[0].rotation.x = .52
 
 	func stand() -> void:
 		if not fall: return
@@ -353,6 +364,8 @@ func _walkers() -> void:
 		walker.half = 0.3
 		walker.visibility_range_end = 120
 		walker.limbs = Models.pedestrian(walker,looks[0][0],120)
+		walker.view = walker.get_node("人群底模")
+		walker.view.prepare_pose = walker.pose_walk
 		walker.umbrella = MeshInstance3D.new()
 		walker.umbrella.visibility_range_end = 120
 		walker.add_child(walker.umbrella)
@@ -363,6 +376,7 @@ func _walkers() -> void:
 
 func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
 	a.stand()
+	a.stride = -1
 	a.stun = 0
 	a.astray = false
 	a.bail = false
@@ -409,9 +423,11 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 		if not _allowed(e,true): continue
 		var length := _lengths[e>>1]
 		if length<4: continue
+		# 先看整段路。两侧人行道离中线至多半个路宽加 STROLL，够不到的路不用逐户查作息。
+		var reach := LOCAL_RANGE+net.widths[road]*0.5+STROLL+0.05
+		var closest := Geometry2D.get_closest_point_to_segment(center,_start(e),_start(e+1))
+		if closest.distance_squared_to(center)>reach*reach: continue
 		for slot in 16:
-			var id := "街邻%d_%d" % [road,slot]
-			if present.has(id): continue
 			var person_seed := absi(hash(road*16+slot))
 			var action := Neighbor.outing(person_seed,day.hour,school,weekend)
 			if action.is_empty(): continue
@@ -422,7 +438,9 @@ func _locals(near: Array[int], center: Vector2, initial: bool, cap: int) -> void
 			if not _walkable(edge,along): continue
 			var pos := _start(edge)+_direction(edge)*along+_lane(edge,true)
 			var dist := pos.distance_to(center)
-			if dist<(10 if initial or jumped else 65) or dist>145: continue
+			if dist<(10 if initial or jumped else 65) or dist>LOCAL_RANGE: continue
+			var id := "街邻%d_%d" % [road,slot]
+			if present.has(id): continue
 			choices.append([dist,id,person_seed,action,edge,along,pos])
 	choices.sort_custom(func(a,b): return a[0]<b[0])
 	for choice in choices:
@@ -607,6 +625,7 @@ func _bumped(v: Vector3, normal: Vector3, a: Actor) -> float:
 	if v.length()<Fall.SOFT: return 0.0
 	a.position.y += a.drop
 	a.drop = 0
+	a.stride = -1
 	a.ground = a.position.y
 	a.spot = a.position
 	a.regain = 0
@@ -888,8 +907,9 @@ func _place(a: Actor, distance: float) -> void:
 	var p := _start(e)+d*a.along+a.offset
 	var y := levels[e>>1]
 	var length := _lengths[e>>1]
-	a.position = Vector3(p.x,lerpf(y[e%2],y[1-e%2],a.along/length),p.y)
-	if a.foot and (streets.active.has(e) or streets.active.has(e^1)): a.position.y += 0.055
+	var at := Vector3(p.x,lerpf(y[e%2],y[1-e%2],a.along/length),p.y)
+	if a.foot and (streets.active.has(e) or streets.active.has(e^1)): at.y += 0.055
+	if a.position!=at: a.position = at
 	_steer(a,d+cut,distance*(6.0 if a.bail else 1.0))
 	_roll(a,distance)
 
@@ -1001,7 +1021,6 @@ func _follow(a: Actor, step: float) -> void:
 			a.position.y = y
 			step += extra
 	a.walk(step)
-	a.limbs[2].rotation.x = l.limbs[2].rotation.x if l.rest > 0 else a.limbs[2].rotation.x
 
 # 按钟点估人车多少：早晚高峰最多，午饭和傍晚街上人多，深夜减半。
 func _crowd(urban: bool) -> Vector2i:
@@ -1126,8 +1145,12 @@ func _look(a: Actor, others: Array, player: Vector3) -> Vector2:
 		if front<=0: continue
 		var room := front-a.half-0.3
 		r = Vector2(minf(r.x,room-0.8),minf(r.y,_brake(room,0)))
+	var delta := player-at
+	var front := delta.dot(d)
+	if front<=0 or absf(delta.y)>2.5: return r
 	var driving := world.player.riding != null
-	var room := _gap(a,player,a.wide+(1.5 if driving else 0.6))-a.half-(2.4 if driving else 0.4)
+	if absf(delta.dot(x))>a.wide+(1.5 if driving else 0.6): return r
+	var room := front-a.half-(2.4 if driving else 0.4)
 	return Vector2(minf(r.x,room-0.8),minf(r.y,_brake(room,0)))
 
 # 弯道上顺着行车线往前看，不看车头正前方。
@@ -1472,7 +1495,6 @@ func _stroll(a: Actor, dt: float, player: Vector3) -> void:
 		else: a.along -= length
 		if rng.randf() < 0.07: a.rest = rng.randf_range(2.5,7)
 	_place(a,step)
-	if a.rest > 0: a.limbs[2].rotation.x = 1.25
 
 # 到了路口：挑一个去处，沿转角和斑马线走过去。
 func _plan_walk(a: Actor, q: Dictionary) -> bool:
