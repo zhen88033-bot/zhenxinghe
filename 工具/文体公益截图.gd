@@ -1,6 +1,14 @@
 extends SceneTree
-## DREAM_TEST=1 godot --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/文体公益截图.gd
+## 两版共用此脚本（复制进改前 worktree 工具目录即可），固定同机位、时间、分辨率与试工状态。
+## DREAM_TEST=1 godot --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/文体公益截图.gd -- 前 /绝对路径/对比目录
+## 后一版将“前”改为“后”，输出文件名按版标注。同一目录可交给 文体公益对比.py 合成。
 func _initialize() -> void: run.call_deferred()
+func capture(path: String,cam: Camera3D,n: Node3D,eye: Vector3,target: Vector3,world) -> void:
+	world.player.global_position = n.to_global(eye)
+	world._surround(true)
+	cam.look_at_from_position(n.to_global(eye),n.to_global(target))
+	for i in 45: await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(path)
 
 func run() -> void:
 	if not OS.has_environment("DREAM_TEST") or DisplayServer.get_name()=="headless":
@@ -8,6 +16,10 @@ func run() -> void:
 		return
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	seed(7)
+	var args := OS.get_cmdline_user_args()
+	var tag: String = args[0] if args.size()>0 else "后"
+	var folder: String = args[1] if args.size()>1 else ProjectSettings.globalize_path("res://.godot/文体公益实拍")
+	DirAccess.make_dir_recursive_absolute(folder)
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
 	for i in 8: await physics_frame
@@ -26,19 +38,27 @@ func run() -> void:
 	ui.hide()
 	var park = w.city.get_node("星河乐园场务站")
 	var vol = w.city.get_node("星华广场志愿服务站")
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/文体公益实拍"))
-	for view in [[park,Vector3(7.5,2.15,7),Vector3(0,1.15,-.1),"R5_海盗船场务"],[vol,Vector3(5.7,2.25,7),Vector3(0,1.3,0),"S8_志愿服务"]]:
-		var n = view[0]
-		w.player.global_position = n.to_global(view[1])
-		w._surround(true)
-		n.post._try()
-		if n==park:
-			n.post.piece.use(0)
-		else:
-			n.post.piece.use(0)
-			n.post.piece.use(1)
-		cam.look_at_from_position(n.to_global(view[1]),n.to_global(view[2]))
-		for i in 35: await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://.godot/文体公益实拍/"+view[3]+".png")
-		n.post.reset()
+	# 都在同一开放世界实景里，玩家位置跟随相机以激活完整场景。
+	w.player.global_position = park.to_global(Vector3(7.8,2.4,7.6))
+	w._surround(true)
+	park.post._try()
+	park.post.piece.use(0)
+	for i in 150: await physics_frame
+	await capture(folder.path_join(tag+"_R5_乐园站整体.png"),cam,park,Vector3(7.8,2.4,7.6),Vector3(.1,1.35,0),w)
+	await capture(folder.path_join(tag+"_R5_身高与教学座.png"),cam,park,Vector3(7.1,1.8,3.75),Vector3(4.15,1.08,-.05),w)
+	await capture(folder.path_join(tag+"_R5_控制台.png"),cam,park,Vector3(-5.8,1.75,2.2),Vector3(-3.67,1.07,-.3),w)
+	w.day_night.hour = 18.3
+	await capture(folder.path_join(tag+"_R5_傍晚站灯.png"),cam,park,Vector3(7.8,2.4,7.6),Vector3(.1,1.35,0),w)
+	park.post.reset()
+	w.day_night.hour = 10
+	w.player.global_position = vol.to_global(Vector3(6.5,2.5,7.6))
+	w._surround(true)
+	vol.post._try()
+	vol.post.piece.use(0)
+	await capture(folder.path_join(tag+"_S8_志愿服务站.png"),cam,vol,Vector3(6.5,2.5,7.6),Vector3(.1,1.2,0),w)
+	await capture(folder.path_join(tag+"_S8_导览台.png"),cam,vol,Vector3(1.9,1.95,1.8),Vector3(1.12,.96,-.07),w)
+	vol.post.piece.use(1)
+	var at: Vector3 = vol.marker.position
+	await capture(folder.path_join(tag+"_S8_双面路牌.png"),cam,vol,at+Vector3(1,1.7,2.1),at+Vector3(0,1.25,0),w)
+	vol.post.reset()
 	quit()
