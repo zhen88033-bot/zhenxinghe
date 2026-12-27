@@ -114,16 +114,19 @@ static func iron(parent: Node3D) -> MeshInstance3D:
 		s.path([Vector3(0,.038,-.09),Vector3(.018,.02,-.125),Vector3(.08,.01,-.14)],.005,8,Shaper.PLAIN,INK)
 		for i in 3: box(s,Vector3(-.03+.03*i,.007,-.044),Vector3(.006,.003,.009),Shaper.PLAIN,INK)
 	)
-static func garment(parent: Node3D,dirty: bool) -> MeshInstance3D:
-	return part(parent,Vector3.ZERO,"待洗衣物" if dirty else "干净衣物",func(s):
-		# 布料脊线、袖口和领口，留出不同起伏而非三个方块。
+static func garment(parent: Node3D,dirty: bool,variant := 0) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,("待洗衣物" if dirty else "干净衣物")+str(variant),func(s):
+		# 布料脊线、袖口、领口及缝边，同一工单的清洗前后保持款式和颜色。
+		var cloth: Color=[Color("c5bbb2"),Color("8ca8a8"),Color("ac9aaa")][variant%3]
 		for i in 7:
 			var a := -.15+i*.044
-			s.ell(Vector3(a,.027,.012),Vector3(.049,.027 if i%2 else .018,.14),12,5,Shaper.CLOTH,Color("c5bbb2").lightened(.04*sin(i*1.2)))
+			s.ell(Vector3(a,.027,.012),Vector3(.049,.027 if i%2 else .018,.14),12,5,Shaper.CLOTH,cloth.lightened(.04*sin(i*1.2)))
+			if variant%3==1: s.path([Vector3(a,.051,-.1),Vector3(a,.057,.01),Vector3(a,.048,.12)],.0025,5,Shaper.CLOTH,cloth.lightened(.22))
 		for k in [-1,1]:
-			s.ell(Vector3(k*.13,.045,.085),Vector3(.065,.022,.09),12,6,Shaper.CLOTH,Color("b6aca3"))
-			box(s,Vector3(k*.15,.065,.12),Vector3(.098,.009,.018),Shaper.CLOTH,Color("9d948c"))
+			s.ell(Vector3(k*.13,.045,.085),Vector3(.065,.022,.09),12,6,Shaper.CLOTH,cloth.darkened(.06))
+			box(s,Vector3(k*.15,.065,.12),Vector3(.098,.009,.018),Shaper.CLOTH,cloth.darkened(.16))
 		s.path([Vector3(-.05,.056,-.1),Vector3(0,.067,-.075),Vector3(.05,.055,-.1)],.007,8,Shaper.CLOTH,CREAM)
+		s.path([Vector3(-.13,.035,-.12),Vector3(-.12,.055,.02),Vector3(-.13,.045,.13)],.0026,5,Shaper.CLOTH,cloth.darkened(.12))
 		for i in 3: s.tube(Vector3(0,.053,-.05+.06*i),Vector3(0,.061,-.05+.06*i),.006,.006,8,Shaper.GLOSS,INK,true)
 		if dirty:
 			for i in 8:
@@ -166,14 +169,6 @@ static func screen(parent: Node3D,at: Vector3,broken := false) -> MeshInstance3D
 		)
 	return mi
 
-static func screen_tray(parent: Node3D,i: int) -> MeshInstance3D:
-	return part(parent,Vector3.ZERO,"屏幕备件"+str(i),func(s):
-		dish(s,Color("68767e"))
-		box(s,Vector3(0,.028,0),Vector3(.15,.02,.28),Shaper.GLOSS,Color("344353"))
-		box(s,Vector3(0,.041,0),Vector3(.136,.004,.247),Shaper.GLOSS,[Color("31566f"),Color("644653"),Color("365d4d")][i])
-		box(s,Vector3((i-1)*.04,.037,-.151),Vector3(.031,.008,.046),Shaper.SATIN_STEEL,GOLD)
-		for j in 5: box(s,Vector3((i-1)*.04+(j-2)*.004,.043,-.168),Vector3(.002,.003,.015),Shaper.SATIN_STEEL,ALU)
-	)
 static func jack_base(parent: Node3D) -> MeshInstance3D:
 	return part(parent,Vector3.ZERO,"液压卧式千斤顶",func(s):
 		box(s,Vector3(0,.065,0),Vector3(.58,.085,.29),Shaper.GLOSS,RED)
@@ -304,4 +299,204 @@ static func fixture(u) -> Node3D:
 	l.distance_fade_length=5.0
 	n.add_child(l)
 	l.position = desk+Vector3(0,1.45,.3) if kind!=3 else Vector3(-.8,2.8,1.3)
+	return n
+
+# 第三轮：实体反馈的独立小部件。工作物件与静态陈设同一套缓存，不靠大量灯或粒子。
+static func cape(parent: Node3D) -> MeshInstance3D:
+	# 围布顺着坐着的顾客肩头、躯干和大腿垂下来。正前方为局部 -Z。
+	return part(parent,Vector3.ZERO,"披肩理发围布",func(s):
+		var rings := []
+		for row in [[1.38,.09,.085,-.01],[1.27,.24,.16,-.05],[1.07,.29,.245,-.12],[.92,.32,.33,-.23],[.74,.29,.36,-.25]]:
+			var ring := []
+			for i in 25:
+				var a := i*TAU/24
+				ring.append(Vector3(cos(a)*row[1],row[0]+.024*sin(a*5),sin(a)*row[2]+row[3]))
+			rings.append(ring)
+		for j in rings.size()-1:
+			for i in 24:
+				var a: Vector3 = rings[j][i]
+				var b: Vector3 = rings[j+1][i]
+				var c: Vector3 = rings[j+1][i+1]
+				var d: Vector3 = rings[j][i+1]
+				var normal := (b-a).cross(d-a).normalized()
+				s.quad(a,b,c,d,normal,Shaper.CLOTH,Color("d5d5d0").darkened(.10 if i%3==1 else 0.0))
+		s.path(rings[0],.008,8,Shaper.CLOTH,Color("969a94"))
+		s.path(rings[-1],.007,8,Shaper.CLOTH,Color("8f9391"))
+	)
+static func tufts(parent: Node3D,group: int) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"落发"+str(group),func(s):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 819+group
+		for i in 10:
+			var o := Vector3(rng.randf_range(-.27,.27),.008,rng.randf_range(-.22,.22))
+			var l := rng.randf_range(.026,.066)
+			var v := Vector3(cos(i*2.1),.18,sin(i*2.1))*l
+			s.path([o,o+v*.55+Vector3.UP*.005,o+v],.0017,5,Shaper.CLOTH,Color("3e352e").lightened(i*.014))
+	)
+static func order_clip(parent: Node3D,at: Vector3,kind: int) -> MeshInstance3D:
+	return part(parent,at,"工单夹"+str(kind),func(s):
+		box(s,Vector3(0,.008,0),Vector3(.16,.016,.23),Shaper.WOOD,WOOD.darkened(.22))
+		box(s,Vector3(0,.019,.003),Vector3(.144,.006,.205),Shaper.PLAIN,CREAM)
+		box(s,Vector3(0,.025,-.085),Vector3(.08,.026,.032),Shaper.SATIN_STEEL,STEEL)
+		for i in 5: box(s,Vector3(0,.023,-.045+i*.028),Vector3(.11,.002,.003),Shaper.PLAIN,Color("a9a9a2"))
+		for i in 3:
+			box(s,Vector3(-.054,.023,-.012+i*.027),Vector3(.014,.002,.014),Shaper.PLAIN,Color("e6e6dd"))
+			box(s,Vector3(-.054,.025,-.012+i*.027),Vector3(.009,.003,.006),Shaper.PLAIN,Color("5a6e66"))
+	)
+static func garment_tag(parent: Node3D,i: int) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"衣物纸标"+str(i%4),func(s):
+		box(s,Vector3.ZERO,Vector3(.048,.005,.073),Shaper.PLAIN,[CREAM,Color("a6c0b0"),Color("dfca95"),Color("c5b4a1")][i%4])
+		for j in 8: box(s,Vector3((j-3.5)*.004,.004,.012),Vector3(.002 if j%3 else .003,.001,.022),Shaper.PLAIN,INK)
+		s.path([Vector3(0,0,-.035),Vector3(0,.014,-.048),Vector3(.021,.012,-.052)],.0019,5,Shaper.CLOTH,Color("a0a49c"))
+	)
+static func folded_wrap(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"洗后封带和凭条",func(s):
+		box(s,Vector3(0,.031,0),Vector3(.066,.014,.32),Shaper.PLAIN,CREAM)
+		for z in [-.160,.160]: box(s,Vector3(0,.008,z),Vector3(.066,.04,.010),Shaper.PLAIN,CREAM)
+		box(s,Vector3(.047,.032,.021),Vector3(.080,.007,.105),Shaper.PLAIN,Color("e1e9de"))
+		for i in 5: box(s,Vector3(.047,.037,-.010+i*.015),Vector3(.052,.001,.003),Shaper.PLAIN,Color("95a49b"))
+	)
+static func bubbles(parent: Node3D) -> MeshInstance3D:
+	var m := part(parent,Vector3.ZERO,"滚筒洗涤气泡",func(s):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 512
+		for i in 23:
+			var a := rng.randf()*TAU
+			var r := sqrt(rng.randf())*.205
+			var c := Vector3(cos(a)*r,sin(a)*r,.014)
+			var radius := rng.randf_range(.006,.016)
+			var ring := []
+			for j in 11:
+				var t := j*TAU/10
+				ring.append(c+Vector3(radius*cos(t),radius*sin(t),0))
+			s.path(ring,.0012,4,Shaper.PLAIN,Color("bcddeb"))
+	)
+	var mt := material(Color(.79,.92,.96,.58),.2,.0,.08).duplicate() as StandardMaterial3D
+	mt.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material_override=mt
+	return m
+static func wash_knob(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"洗涤程序旋钮",func(s):
+		s.tube(Vector3.ZERO,Vector3(0,0,.024),.044,.041,24,Shaper.GLOSS,CREAM,true)
+		s.tube(Vector3(0,0,.024),Vector3(0,0,.028),.026,.026,18,Shaper.SATIN_STEEL,STEEL,true)
+		box(s,Vector3(0,.024,.030),Vector3(.007,.019,.004),Shaper.PLAIN,SAGE)
+	)
+static func screen_spare(parent: Node3D,i: int) -> MeshInstance3D:
+	# 实际可以拿走的屏件，备件盒、标签保留原位。
+	return part(parent,Vector3.ZERO,"独立屏件"+str(i),func(s):
+		box(s,Vector3(0,.009,0),Vector3(.15,.018,.28),Shaper.GLOSS,Color("344353"))
+		box(s,Vector3(0,.02,0),Vector3(.136,.004,.247),Shaper.GLOSS,[Color("31566f"),Color("644653"),Color("365d4d")][i])
+		box(s,Vector3((i-1)*.04,.016,-.151),Vector3(.031,.008,.046),Shaper.SATIN_STEEL,GOLD)
+		for j in 5: box(s,Vector3((i-1)*.04+(j-2)*.004,.022,-.168),Vector3(.002,.003,.015),Shaper.SATIN_STEEL,ALU)
+	)
+static func storage_tray(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"维修周转盒",func(s): dish(s,Color("68767e")))
+static func suction(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"手机吸盘拆屏器",func(s):
+		s.lathe(Vector3.ZERO,[[.032,0],[.031,.004],[.027,.01],[.018,.017],[.007,.021]],18,Shaper.PLAIN,RUBBER)
+		s.tube(Vector3.UP*.018,Vector3.UP*.053,.006,.006,10,Shaper.CHROME,STEEL,true)
+		var ring := []
+		for i in 19:
+			var a := i*TAU/18
+			ring.append(Vector3(.02*cos(a),.062+.018*sin(a),0))
+		s.path(ring,.0045,7,Shaper.GLOSS,SKY)
+	)
+static func screen_ui(parent: Node3D) -> MeshInstance3D:
+	var m := part(parent,Vector3.ZERO,"手机测试彩屏图标",func(s):
+		# 实际屏面上的像素化色块、信号格和底部电量，不浮在设备上方。
+		for j in 3:
+			for i in 3:
+				var c: Color=[Color("72ada0"),Color("d4bd70"),Color("a5b6dd"),Color("e4b0a7"),Color("b5cee0"),Color("6d99b7"),Color("d2d4a1"),Color("b3afcb"),Color("8cc9cf")][j*3+i]
+				box(s,Vector3((i-1)*.032,.001,-.061+j*.047),Vector3(.023,.002,.032),Shaper.PLAIN,c)
+				box(s,Vector3((i-1)*.032,.003,-.061+j*.047),Vector3(.010,.001,.012),Shaper.PLAIN,c.lightened(.32))
+		for i in 4: box(s,Vector3(-.047+i*.006,.001,-.122),Vector3(.004,.002,.003+i*.003),Shaper.PLAIN,CREAM)
+		box(s,Vector3(.048,.001,-.122),Vector3(.023,.002,.009),Shaper.PLAIN,SAGE)
+		box(s,Vector3(0,.001,.118),Vector3(.046,.002,.005),Shaper.PLAIN,CREAM)
+		)
+	# 图标自发光不受店内昏光影响，只有手机真的亮屏才显。
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo=true
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override=mat
+	return m
+static func chock(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"车轮三角防滑楔",func(s):
+		s.hexa([Vector3(-.15,0,-.12),Vector3(.15,0,-.12),Vector3(.15,0,.12),Vector3(-.15,0,.12),Vector3(-.15,.10,-.12),Vector3(.15,.10,-.12),Vector3(.15,.012,.12),Vector3(-.15,.012,.12)],Shaper.PLAIN,Color("a98942"))
+		for i in 4: box(s,Vector3(0,.015+i*.021,.084-i*.05),Vector3(.27,.012,.02),Shaper.PLAIN,RUBBER)
+	)
+static func bolt(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"拆装轮螺帽",func(s):
+		s.tube(Vector3(0,0,0),Vector3(0,.023,0),.011,.011,6,Shaper.CHROME,ALU,true)
+		s.tube(Vector3(0,.024,0),Vector3(0,.025,0),.005,.005,10,Shaper.PLAIN,INK,true)
+	)
+static func old_tire_rack(parent: Node3D) -> MeshInstance3D:
+	return part(parent,Vector3.ZERO,"旧轮胎周转架",func(s):
+		for k in [-1,1]:
+			box(s,Vector3(k*.27,.035,0),Vector3(.04,.07,.62),Shaper.SATIN_STEEL,STEEL)
+			box(s,Vector3(k*.27,.26,.28),Vector3(.038,.5,.038),Shaper.GLOSS,RED)
+			box(s,Vector3(k*.27,.16,-.20),Vector3(.038,.3,.038),Shaper.GLOSS,RED)
+		box(s,Vector3(0,.09,-.20),Vector3(.56,.045,.045),Shaper.SATIN_STEEL,STEEL)
+		box(s,Vector3(0,.34,.28),Vector3(.56,.045,.045),Shaper.SATIN_STEEL,STEEL)
+	)
+static func lamp_housing(parent: Node3D,at: Vector3,kind: int) -> MeshInstance3D:
+	# 光源有实际灯罩和透光面，关闭营业灯时灯罩仍留在天花下。
+	var l := 2.2 if kind==3 else .75
+	part(parent,at,"员工灯具外壳"+str(kind),func(s):
+		box(s,Vector3(0,.055,0),Vector3(l,.11,.135),Shaper.SATIN_STEEL,Color("b4b9b8"))
+		for k in [-1,1]: box(s,Vector3(k*(l/2-.04),.14,0),Vector3(.065,.14,.065),Shaper.SATIN_STEEL,STEEL)
+	)
+	var lens := MeshInstance3D.new()
+	lens.name="员工灯具透光面"
+	var q := BoxMesh.new()
+	q.size=Vector3(l-.05,.02,.108)
+	lens.mesh=q
+	lens.material_override=material(Color("ffffe5"),.36,.0,1.1).duplicate()
+	lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lens)
+	lens.position=at+Vector3.DOWN*.006
+	lens.visibility_range_end=28
+	return lens
+static func shelf_essentials(u) -> Node3D:
+	var n := Node3D.new()
+	n.name="工位前场耗材"
+	u.add_child(n)
+	if u.kind==3:
+		var wall := Vector3(-3.9,1.3,-4.47)
+		part(n,wall,"汽修油布工具搁架",func(s):
+			box(s,Vector3(0,-.045,0),Vector3(1.22,.09,.42),Shaper.SATIN_STEEL,Color("809196"))
+			for i in 3:
+				var x := (i-1)*.34
+				box(s,Vector3(x,.12,-.025),Vector3(.18,.235,.19),Shaper.GLOSS,[Color("53656d"),Color("9e7163"),Color("cead65")][i])
+				s.tube(Vector3(x,.24,-.025),Vector3(x,.274,-.025),.039,.039,12,Shaper.PLAIN,INK,true)
+				box(s,Vector3(x,.11,.075),Vector3(.122,.09,.003),Shaper.PLAIN,CREAM)
+			box(s,Vector3(-.47,.04,.12),Vector3(.16,.08,.17),Shaper.CLOTH,Color("879c91"))
+		)
+	else:
+		var b: Dictionary=u.shop.b
+		var a:=Art.spot(b,true,-2.18,.91,.27)
+		match u.kind:
+			9:
+				part(n,a,"毛巾与消毒抽屉",func(s):
+					box(s,Vector3(0,.023,0),Vector3(.32,.046,.47),Shaper.WOOD,WOOD)
+					for i in 4:
+						var x := -.105+.07*i
+						s.tube(Vector3(x,.066,-.15),Vector3(x,.066,.12),.034,.034,14,Shaper.CLOTH,CREAM.darkened(i*.045),true)
+					box(s,Vector3(.07,.14,.14),Vector3(.13,.22,.18),Shaper.GLOSS,Color("86a79d"))
+					s.tube(Vector3(.07,.245,.14),Vector3(.07,.275,.14),.023,.026,12,Shaper.GLOSS,CREAM,true)
+					box(s,Vector3(.07,.14,.23),Vector3(.09,.075,.005),Shaper.PLAIN,CREAM)
+				)
+			13:
+				part(n,a,"洗衣耗材与编号夹",func(s):
+					bottle(s,Vector3(-.04,0,-.14),SAGE)
+					for i in 3:
+						box(s,Vector3(.023,.02+i*.026,.05),Vector3(.15,.026,.20),Shaper.PLAIN,CREAM.darkened(i*.035))
+					for i in 5: box(s,Vector3(-.045+.008*i,.05,.18),Vector3(.008,.09,.037),Shaper.WOOD,WOOD)
+				)
+			11:
+				part(n,a,"维修电子耗材盒",func(s):
+					box(s,Vector3(0,.045,0),Vector3(.19,.09,.35),Shaper.SATIN_STEEL,SKY.darkened(.4))
+					for i in 3:
+						box(s,Vector3(0,.099,-.106+i*.106),Vector3(.17,.017,.092),Shaper.GLOSS,STEEL)
+						for j in 6: s.tube(Vector3((j-2.5)*.021,.112,-.106+i*.106),Vector3((j-2.5)*.021,.118,-.106+i*.106),.006,.006,9,Shaper.CHROME,INK,true)
+				)
 	return n

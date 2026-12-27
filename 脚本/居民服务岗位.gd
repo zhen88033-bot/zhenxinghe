@@ -39,6 +39,10 @@ var phase := 0.0
 var departing := false
 var draw_root: Node3D
 var task_light: OmniLight3D
+var light_lens: MeshInstance3D
+var light_due := .0
+var lamp_on := false
+var light_base := .55
 var _pay_note: Node3D
 var _pay_t := 0.0
 
@@ -140,6 +144,9 @@ func _build() -> void:
 	_pay_note.hide()
 	draw_root = Visual.fixture(self)
 	task_light = draw_root.get_node("岗位局部灯")
+	light_base = task_light.light_energy
+	light_lens = Visual.lamp_housing(draw_root,task_light.position+Vector3(0,.24,-.08),kind)
+	Visual.shelf_essentials(self).reparent(draw_root,false)
 	_changed()
 
 func _changed() -> void:
@@ -185,14 +192,16 @@ func _free_washer() -> int:
 		if shop.drum[i].t<0: return i
 	return -1
 
-func seat_client() -> bool:
+func seat_client(order_n := 0) -> bool:
 	chair = _free_chair()
 	if chair<0: return false
 	var q: Array = shop.seats[chair]
 	if shop.get("seat_spots",{}).has(chair): shop.seat_spots[chair].collision_layer = 0
 	client = Actor.new()
 	client.gear = false
-	client.look = Looks.look(1,"会计",1,1,28,818)
+	# 各张工单是不同顾客：订单号派生衣着和年龄，不改变理发验收规则。
+	var career: String=["会计","大学老师","超市收银员","商场导购"][order_n%4]
+	client.look = Looks.look(1,career,1,order_n%4,25+(order_n%5)*4,818+order_n%19)
 	client.look.style = "长直发"
 	add_child(client)
 	folk._lit(client)
@@ -231,8 +240,17 @@ func _physics_process(dt: float) -> void:
 		_pay_t -= dt
 		if _pay_t<=0: _pay_note.hide()
 	var open_now := boss_in()
-	if is_instance_valid(task_light):
-		task_light.visible = open_now and global_position.distance_to(player.global_position)<20
+	# 灯柜在营业/歇业时只需四分之一秒检查一次，远处没有实际补光；
+	# 灯罩不隐去，光色随真实工作状态略加强，而非给每件装饰加光源。
+	light_due -= dt
+	if light_due<=0 and is_instance_valid(task_light):
+		light_due=.25
+		lamp_on=open_now and world.in_city and global_position.distance_to(player.global_position)<20
+		task_light.visible=lamp_on
+		task_light.light_energy=light_base*(1.18 if post.piece else 1.0)
+		var lm := light_lens.material_override as StandardMaterial3D
+		lm.emission_enabled=lamp_on
+		lm.albedo_color=Color("fffbe5") if lamp_on else Color("c1c6c4")
 	if not open_now or not world.in_city or (kind==3 and global_position.distance_to(player.global_position)>35.0):
 		if post.duty: post.leave("走远了，交班了；工钱还在账上")
 		elif post.trying: post._abandon()

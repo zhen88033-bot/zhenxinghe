@@ -172,6 +172,14 @@ func verify(u) -> void:
 	print("验证 ",u.name," ",u.kind)
 	p.global_position = u.to_global(u.desk+Vector3(0,-.9,1.4))
 	p.velocity = Vector3.ZERO
+	u._physics_process(.28)
+	check(is_instance_valid(u.light_lens) and u.light_lens.material_override.emission_enabled and u.task_light.visible,"明亮实体灯罩与近距光源一致")
+	var near_pos:=p.global_position
+	p.global_position += Vector3(30,0,0)
+	u._physics_process(.28)
+	check(not u.task_light.visible and not u.light_lens.material_override.emission_enabled,"远处只留灯罩，不点亮局部灯")
+	p.global_position=near_pos
+	u._physics_process(.28)
 	check(u.post.hiring() and u.boss_in(),"招工营业")
 	u.post.meet()
 	ui.asks.key(KEY_1)
@@ -253,8 +261,26 @@ func work(u) -> void:
 	if not a or a.fail:
 		check(false,"无活计")
 		return
+	check(a.scene.find_children("工单夹*","MeshInstance3D",true,false).size()>0,"真实编号工单夹")
+	var returned := false
+	var returned_cut := false
 	while is_instance_valid(a) and not a.over:
 		var i: int = a.index
+		if a.kind==9 and i==0:
+			check(is_instance_valid(a.client_cape),"顾客围布真实附着")
+			await frames(2)
+			var w=a.stage_spots[2]
+			check(ray_at(w,u),"非当前剪刀可见可检查")
+			move_near(w,u)
+			w.use()
+			check(a.index==0 and a.props[2].visible,"错误工具不跳工序")
+		for q in a.wrong_spots:
+			if q.stage!=i: continue
+			await frames(2)
+			check(ray_at(q.node,u),"错误物件从真实站位能核对")
+			move_near(q.node,u)
+			q.node.use()
+			check(a.index==i,"错件拒绝且无进度")
 		if a.kind==11 and i==2:
 			move_near(a.spots_extra[(a.correct_screen+1)%3],u)
 			a.spots_extra[(a.correct_screen+1)%3].use()
@@ -263,8 +289,18 @@ func work(u) -> void:
 			check(ray_at(a.spots_extra[a.correct_screen],u),"实体备件准星可达")
 			move_near(a.spots_extra[a.correct_screen],u)
 			a.spots_extra[a.correct_screen].use()
+			var box=a.props[2].get_child(a.correct_screen)
+			check(box.visible and not box.get_node("屏件").visible,"只拿走实际备件，周转盒仍在原位")
+			verify_carry(a)
+			if not returned:
+				a.payload.use()
+				check(a.index==2 and box.get_node("屏件").visible and not is_instance_valid(p.spare),"备件放回原盒后可重取")
+				returned=true
+				continue
 		elif a.kind==13 and i==3:
+			check(a.wash_bubbles.visible,"洗衣机实际泡沫可见")
 			a.tick(7.0)
+			check(not a.wash_bubbles.visible,"清洗结束不继续空转效果")
 		if a.over or a.index!=i: continue
 		var sp = a.stage_spots[i]
 		await frames(2)
@@ -274,6 +310,23 @@ func work(u) -> void:
 		p.target = sp
 		p.touch_keys[KEY_E] = 1.0
 		sp.use()
+		if a.kind==9 and i==3 or a.kind==3 and i==0 or a.kind==11 and i==1 or a.kind==13 and i==4:
+			a.tick(.3)
+			var done_before:float=a.elapsed
+			p.touch_keys.erase(KEY_E)
+			p.target=null
+			a.tick(.6)
+			check(a.index==i and is_equal_approx(a.elapsed,done_before),"松手停工且已有物理进度保留")
+			if a.kind==9 and i==3 and not returned_cut:
+				a.payload.use()
+				check(a.index==2 and a.resumes.get(3,0.0)>=done_before and a.props[2].visible,"放回剪刀不复原已经剪过的头发")
+				returned_cut=true
+				continue
+			p.target=sp
+			p.touch_keys[KEY_E]=1.0
+			sp.use()
+			a.tick(.05)
+			check(a.elapsed>done_before,"重新操作继续原工序")
 		# 检查动态表现来自有效互动过程中，而不是仅在模型树里存在。
 		if a.kind==13 and i==4:
 			a.tick(.7)
@@ -291,8 +344,40 @@ func work(u) -> void:
 		p.touch_keys.erase(KEY_E)
 		p.target = null
 		check(a.over or a.index!=i,"%s 工序 %d"%[a.title,i])
+		if a.kind==9 and i==0 or a.kind==13 and i==0 or a.kind==3 and i==2:
+			if not a.over:
+				verify_carry(a)
+				if not returned:
+					a.payload.use()
+					check(a.index==i and a.props[i].visible and not is_instance_valid(p.spare),"物件可放回原位重新取用")
+					returned=true
+					continue
+		if a.kind==11 and i==1:
+			check(a.screen_detached and a.old_screen.get_parent()==a.screen_scrap and a.old_screen.visible,"旧裂屏真实移入周转盒")
+		if a.kind==3 and i==1:
+			check(a.used_wheel.visible and a.lug_bolts.all(func(q):return q.visible),"旧轮和拆下螺帽实际保留")
+		if a.kind==3 and i==3: check(not a.lug_bolts.any(func(q):return q.visible),"重新紧固后磁盘中螺帽清空")
+		if a.kind==9 and i==3: check(a.clippings.all(func(q):return q.visible),"剪下发丝可见")
+		if a.kind==13 and i==4: check(a.packed_band.visible,"整烫成品有真实封带")
+		if a.kind==11 and i==4: check(a.screen_icons.visible,"测试成功实际显示屏图标")
 		if not a.over and a.index==i: break
 		if a.kind==3 and not a.over and a.index==2: check(not a.wheel.visible and a.wheel_hub.visible and a.car.position.y>.2,"千斤顶、卸下轮子、露出真实轮毂")
 		if a.kind==9 and not a.over and a.index==4: check(is_instance_valid(u.client),"真人保留")
 	check(a.completed,"订单完成")
 	await frames(2)
+
+func verify_carry(a) -> void:
+	check(is_instance_valid(a.payload),"真实手持工件存在")
+	if not is_instance_valid(a.payload): return
+	p.third_person=false
+	a.payload.pose_tool()
+	check(p._avatar.visible and a.payload.visible,"第一人称复用工服手臂")
+	p.third_person=true
+	p._avatar.show()
+	p._avatar.pose(p.body_yaw,0,0,false,false,true)
+	a.payload.pose_tool()
+	var both: bool=a.kind in [3,13]
+	var wrist: Vector3=(p._avatar.hands[0].global_position+p._avatar.hands[1].global_position)/2 if both else p._avatar.hands[1].global_position
+	check(a.payload.global_position.distance_to(wrist)<.14,"第三人称工件实际贴近玩家手腕")
+	p.third_person=false
+	a.payload.pose_tool()

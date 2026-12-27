@@ -17,6 +17,7 @@ const STAGE := {
 }
 var kind := 0
 var seed_n := 0
+var ticket_code := "A"
 var index := 0
 var held := -1
 var elapsed := 0.0
@@ -29,8 +30,16 @@ var scene: Node3D
 var payload: Node3D
 var carried_from := -1
 var wet_hair: Node3D
+var client_cape: Node3D
+var clippings: Array[Node3D] = []
+var resumes := {}
+var wrong_spots: Array = []
+var sound_due := .0
+var wash_sound_due := .0
 var washing := 0.0
-var wash_ran := false
+var wash_bubbles: Node3D
+var wash_knob: Node3D
+var packed_band: Node3D
 var wash_node: Node3D
 var wash_prev := 0.0
 var wash_status: Label3D
@@ -39,6 +48,10 @@ var iron_model: Node3D
 var iron_home := Vector3.ZERO
 var steam: MeshInstance3D
 var panel_text: Label3D
+var screen_icons: Node3D
+var screen_scrap: Node3D
+var suction: Node3D
+var screen_detached := false
 var spots_extra := []
 var phone_body: Node3D
 var old_screen: Node3D
@@ -53,6 +66,9 @@ var jack_lift: Node3D
 var wheel_hub: Node3D
 var wrench: Node3D
 var wheel: Node3D
+var wheel_home := Vector3.ZERO
+var used_wheel: Node3D
+var lug_bolts: Array[Node3D] = []
 var spare_wheel: Node3D
 var car_body: StaticBody3D
 var dirt: Node3D
@@ -60,9 +76,39 @@ var fresh: Node3D
 
 class Held extends Node3D:
 	var task
+	var motion := .0
+	var working := false
 	func prompt() -> String: return "放回手里的工具 / 工件"
 	func use() -> void:
 		if is_instance_valid(task): task.put_back()
+	func _process(_dt: float) -> void:
+		pose_tool()
+	func pose_tool() -> void:
+		if not is_instance_valid(task) or task.over or not is_instance_valid(task.post.player): return
+		var p: Player=task.post.player
+		var body: Node3D=p._avatar
+		visible=not p.riding and not p.flying and not p.shop_seated and not p.baby
+		if not visible or not get_child_count(): return
+		var item:=get_child(0) as Node3D
+		var both: bool=task.kind in [3,13]
+		var wave := sin(motion*8)*.022 if working else 0.0
+		# 第三人称用角色世界坐标和真实手腕，而不是让轮胎悬在追尾摄像机前。
+		if p.third_person and body.visible:
+			body.reach(1,Vector3(.24,1.04+wave,-.41))
+			if both: body.reach(0,Vector3(-.24,1.04+wave,-.41))
+			var at: Vector3=(body.hands[0].global_position+body.hands[1].global_position)/2 if both else body.hands[1].global_position
+			global_transform=Transform3D(body.global_basis.orthonormalized(),at+body.global_basis*Vector3(0,.025,-.055))
+			item.scale=Vector3.ONE*.84 if task.kind==3 else Vector3.ONE
+		else:
+			# 第一视角复用旅人本身的皮肤和工服袖子，手腕姿态与拿在眼前的工件对应。
+			if not p.third_person:
+				body.show()
+				body.pose(p._yaw,0,0,false,false,true,false,true)
+				body.transform=p.cam.transform.translated_local(Vector3(0,-1.47,0))
+				body.reach(1,Vector3(.22,1.06+wave,-.51))
+				if both: body.reach(0,Vector3(-.23,1.04+wave,-.50))
+			transform=Transform3D(Basis(Vector3.BACK,wave*3),Vector3(.12 if both else .24,-.40+wave,-.58))
+			item.scale=Vector3.ONE*.44 if task.kind==3 else Vector3.ONE
 
 func setup(id: int,n: int) -> void:
 	kind = id
@@ -71,6 +117,7 @@ func setup(id: int,n: int) -> void:
 	minutes = {9:1.2,13:1.0,11:1.4,3:1.5}[kind]
 	brief = title+" · "+STAGE[kind][0]
 	correct_screen = n%3
+	ticket_code=["A","B","C","D"][n%4]
 
 func begin() -> void:
 	var u = post.unit
@@ -108,7 +155,7 @@ func _stage(i: int,at: Vector3,size: Vector3,prop: Node3D = null) -> void:
 		stage_spots.append(null)
 		props.append(null)
 		labels.append(null)
-	var spot: StaticBody3D = post.unit._handle(scene,at-size.y/2*Vector3.UP,size,func(): return step() if i==index else "",use.bind(i))
+	var spot: StaticBody3D = post.unit._handle(scene,at-size.y/2*Vector3.UP,size,func(): return _stage_words(i),use.bind(i))
 	stage_spots[i] = spot
 	props[i] = prop
 	spot.name = "工序%d"%i
@@ -121,13 +168,38 @@ func step() -> String:
 	if completed: return "已交付"
 	if kind==13 and index==3 and washing>0: return "滚筒清洗中 · 还剩 %.0f 秒"%ceilf(washing)
 	if kind==11 and index==2: return "读取工单，拿 %s 口替换屏"%["A","B","C"][correct_screen]
+	if kind==13 and index==0: return "核对工单 %s，托取同号衣物"%ticket_code
 	return STAGE[kind][mini(index,STAGE[kind].size()-1)]+(" · %d%%"%int(elapsed/_duration(index)*100) if elapsed>0 else "")
 
+func _other_tool(i: int) -> bool:
+	return kind==9 and i%2==0 and i!=index and i<props.size() and is_instance_valid(props[i]) and props[i].visible and not is_instance_valid(payload)
+func _stage_words(i: int) -> String:
+	if i==index: return step()
+	return STAGE[kind][i]+"（核对当前工序）" if _other_tool(i) else ""
+func _wrong(at: Vector3,size: Vector3,n: int,words: String,reason: String) -> StaticBody3D:
+	var record := {"stage":n,"label":words}
+	var spot: StaticBody3D=post.unit._handle(scene,at-size.y/2*Vector3.UP,size,func(): return words if index==n else "",func():
+		if index==n and is_instance_valid(record.get("node")) and _reachable(record.node): post.say(reason))
+	spot.set_meta("mid",size.y/2*Vector3.UP)
+	record.node=spot
+	wrong_spots.append(record)
+	return spot
+func _ticket(at: Vector3,detail: String) -> void:
+	var card:=Visual.order_clip(scene,at,kind)
+	var tag:=_label("工单 "+ticket_code+"\n"+detail,Vector3(0,.031,.035),card)
+	tag.modulate=Color("3f5750")
+	tag.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+	tag.rotation.x=-PI/2
+	tag.pixel_size*=.40
+	tag.outline_size=1
+func _retains(i: int) -> bool:
+	return (kind==9 and i==3) or (kind==13 and i==4) or (kind==3 and i in [0,1,4]) or (kind==11 and i==1)
 func _refresh() -> void:
 	for i in stage_spots.size():
 		if is_instance_valid(stage_spots[i]):
-			stage_spots[i].collision_layer = 2 if i==index and not (kind==13 and i==3 and washing>0) and not (kind==11 and i==2) else 0
+			stage_spots[i].collision_layer = 2 if (i==index and not (kind==13 and i==3 and washing>0) and not (kind==11 and i==2)) or _other_tool(i) else 0
 		if is_instance_valid(labels[i]): labels[i].visible = i==index
+	for q in wrong_spots: q.node.collision_layer=2 if q.stage==index else 0
 	for i in spots_extra.size():
 		spots_extra[i].collision_layer = 2 if kind==11 and index==2 else 0
 	if kind==11 and index==2 and is_instance_valid(labels[2]): labels[2].text = "取 %s 口替换屏"%["A","B","C"][correct_screen]
@@ -144,10 +216,15 @@ func _reachable(at: Node3D) -> bool:
 	return not post.player.riding and not post.player.flying and not post.player.shop_seated and post.player.eye().distance_to(at.global_position+at.get_meta("mid",Vector3.ZERO))<3.1
 
 func use(i: int) -> void:
-	if over or fail or i!=index or i>=stage_spots.size(): return
+	if over or fail or i>=stage_spots.size(): return
 	if kind==13 and i==3 and washing>0: return
 	if not is_instance_valid(stage_spots[i]) or not _reachable(stage_spots[i]): return
+	if i!=index:
+		if _other_tool(i): post.say("先按工单做： "+STAGE[kind][index])
+		return
+	if held!=i: elapsed=float(resumes.get(i,0.0)) if _retains(i) else 0.0
 	held = i
+	sound_due=0.0
 	if kind==13 and i==4: fresh.show()
 	if kind==11 and i==4: _display_power(.12)
 
@@ -156,31 +233,50 @@ func choose_screen(i: int) -> void:
 	if i!=correct_screen:
 		post.say("接口形状对不上，看看工单上的字母")
 		return
-	new_screen = props[2].get_child(i)
-	if _take(new_screen,2): _advance()
+	new_screen = props[2].get_child(i).get_node("屏件")
+	if _take(new_screen,2):
+		_foley(Foley.CLICK,-12.0)
+		_advance()
 
 func tick(dt: float) -> void:
 	if over or fail: return
 	if kind==13 and washing>0:
 		washing = maxf(0,washing-dt)
 		if wash_node: wash_node.rotation.z += dt*11
-		if is_instance_valid(wash_status): wash_status.text = "清洗 %02d"%ceili(washing) if washing>0 else "洗毕"
+		if is_instance_valid(wash_bubbles): wash_bubbles.rotate_z(dt*4.7)
+		var status := "清洗 %02d"%ceili(washing) if washing>0 else "洗毕"
+		if is_instance_valid(wash_status) and wash_status.text!=status: wash_status.text=status
+		wash_sound_due-=dt
+		if wash_sound_due<=0:
+			wash_sound_due=1.3
+			Foley.play(stage_spots[2],Foley.SPLASH,-20.0,.85)
 		if washing<=0:
 			if is_instance_valid(wash_led): wash_led.material_override = Visual.material(Color("77b98e"),.4,.0,.9)
+			if is_instance_valid(wash_bubbles): wash_bubbles.hide()
+			Foley.play(stage_spots[2],Foley.BELL,-17.0)
 			_refresh()
 	if held!=index or not is_instance_valid(stage_spots[index]) or post.player.target!=stage_spots[index] or not post.unit.pressing() or not _reachable(stage_spots[index]):
+		if held==index and elapsed>0 and _retains(index): resumes[index]=elapsed
 		held = -1
-		elapsed = 0
-		if is_instance_valid(payload): payload.position = Vector3(.24,-.4,-.58)
+		if not _retains(index): elapsed=0.0
+		if is_instance_valid(payload): payload.working=false
 		if is_instance_valid(steam): steam.hide()
 		if is_instance_valid(wrench): wrench.hide()
+		if is_instance_valid(suction): suction.hide()
+		if kind==11 and index==3 and is_instance_valid(screen_lamp): screen_lamp.hide()
+		if kind==3 and index==3 and is_instance_valid(wheel):
+			wheel.hide()
+			wheel_hub.show()
 		return
 	elapsed += dt
 	var ratio := clampf(elapsed/_duration(index),0,1)
 	# 动态反馈与玩家持续操作绑定，松手即停，不把工序做成自动播放。
 	if is_instance_valid(payload):
-		payload.position = Vector3(.24+.023*sin(elapsed*8),-.4+.025*sin(elapsed*10),-.58)
-		payload.rotation.z = .1*sin(elapsed*8)
+		payload.motion = elapsed
+		payload.working = true
+		payload.pose_tool()
+	sound_due-=dt
+	if sound_due<=0: _action_sound()
 	if kind==9 and index==1 and is_instance_valid(wet_hair):
 		wet_hair.show()
 		wet_hair.scale = Vector3.ONE*lerpf(.4,1.0,ratio)
@@ -190,6 +286,7 @@ func tick(dt: float) -> void:
 		wet_hair.rotation.y = elapsed*4.2
 	if kind==9 and index==3:
 		post.unit.client.suit.cut(lerpf(.25,1.0,ratio))
+		for i in clippings.size(): clippings[i].visible = ratio>float(i+1)*.18
 		if is_instance_valid(payload):
 			var blade: Node3D = payload.get_child(0).get_node_or_null("剪刀")
 			if is_instance_valid(blade):
@@ -202,7 +299,24 @@ func tick(dt: float) -> void:
 		jack_lift.rotation.z = .1*h
 	if kind==3 and index in [1,3] and is_instance_valid(wrench):
 		wrench.show()
-		wrench.rotation.x = elapsed*8
+		wrench.rotation.x=elapsed*8
+		if index==1:
+			wheel.position=wheel_home+Vector3.BACK*(.28*smoothstep(.55,1.0,ratio))
+			for i in lug_bolts.size(): lug_bolts[i].visible = ratio>float(i+1)*.13
+		else:
+			wheel.show()
+			wheel.position=wheel_home+Vector3.BACK*.28*(1-ratio)
+			for i in lug_bolts.size(): lug_bolts[i].visible = ratio<float(i+1)*.17
+	if kind==13 and index==2 and is_instance_valid(wash_knob): wash_knob.rotation.z=-ratio*1.3
+	if kind==11 and index==1 and not screen_detached:
+		old_screen.position=Vector3(0,.019+.08*ratio,0)
+		old_screen.rotation.x=ratio*.68
+		suction.show()
+		suction.position=old_screen.position+Vector3(0,.016,-.01)
+	if kind==11 and index==3:
+		screen_lamp.show()
+		screen_lamp.position=Vector3(0,.019+.10*(1-ratio),0)
+		screen_lamp.rotation.x=-.35*(1-ratio)
 	if kind==13 and index==4 and is_instance_valid(fresh):
 		fresh.scale.y = lerpf(1,.40,ratio)
 		iron_model.position = iron_home+Vector3(.04*sin(elapsed*5),.027,lerpf(.34,-.15,ratio))
@@ -212,6 +326,30 @@ func tick(dt: float) -> void:
 	if kind==11 and index==4: _display_power(ratio)
 	if elapsed>=_duration(index): _done()
 
+func _foley(clip: AudioStream,db := -13.0,pitch := 1.0) -> void:
+	if index<stage_spots.size() and is_instance_valid(stage_spots[index]): Foley.play(stage_spots[index],clip,db,pitch)
+func _action_sound() -> void:
+	sound_due=.48
+	match kind:
+		9:
+			if index==1: _foley(Foley.SPRAY,-15.0)
+			elif index==3:
+				sound_due=.23
+				_foley(Foley.SNIP,-11.0)
+			elif index==5: _foley(Foley.SPRAY,-19.0,1.15)
+			else: _foley(Foley.CLOTH,-18.0)
+		13:
+			if index==4: _foley(Foley.CLOTH,-17.0,.9)
+			elif index==2: _foley(Foley.CLICK,-14.0)
+			else: _foley(Foley.CLOTH,-15.0)
+		11:
+			if index in [1,3]: _foley(Foley.CLICK,-12.0,1.2)
+			elif index==4: _foley(Foley.SCAN,-17.0)
+			else: _foley(Foley.PAPER,-16.0)
+		3:
+			if index in [0,4]: _foley(Foley.PUMP,-15.0,.85)
+			elif index in [1,3]: _foley(Foley.WRENCH,-14.0)
+			else: _foley(Foley.HIT,-18.0,.65)
 func _display_power(ratio: float) -> void:
 	if not is_instance_valid(screen_lamp): return
 	var m := screen_lamp.material_override as StandardMaterial3D
@@ -222,12 +360,16 @@ func _display_power(ratio: float) -> void:
 	if is_instance_valid(panel_text):
 		panel_text.show()
 		panel_text.text = "启动..." if ratio<.72 else "测试正常"
+	if is_instance_valid(screen_icons): screen_icons.visible=ratio>.72
 func _advance() -> void:
 	if is_instance_valid(wrench): wrench.hide()
 	if is_instance_valid(steam): steam.hide()
 	held = -1
+	resumes.erase(index)
 	elapsed = 0
 	index += 1
+	if _retains(index): elapsed=float(resumes.get(index,0.0))
+	if is_instance_valid(payload): payload.working=false
 	if index>=STAGE[kind].size():
 		completed = true
 		finish()
@@ -251,6 +393,7 @@ func _take(ob: Node3D,from: int) -> bool:
 	m.show()
 	post.player.spare = payload
 	carried_from = from
+	payload.pose_tool()
 	return true
 
 func _put(consumed := true) -> void:
@@ -265,6 +408,12 @@ func _put(consumed := true) -> void:
 
 func put_back() -> void:
 	if not is_instance_valid(payload): return
+	if _retains(index) and elapsed>0: resumes[index]=elapsed
+	if kind==13 and index==4 and is_instance_valid(fresh): fresh.hide()
+	if kind==11 and index==3 and is_instance_valid(screen_lamp): screen_lamp.hide()
+	if kind==3 and index==3 and is_instance_valid(wheel):
+		wheel.hide()
+		wheel_hub.show()
 	index = carried_from
 	_put(false)
 	elapsed = 0
@@ -299,6 +448,7 @@ func _done() -> void:
 			elif index==2:
 				washing = 6.0
 				wash_status.text = "清洗 06"
+				if is_instance_valid(wash_bubbles): wash_bubbles.show()
 				wash_led.material_override = Visual.material(Color("e2b36d"),.4,.0,.9)
 			elif index==3:
 				if not _take(props[3],3): elapsed=0; return
@@ -306,28 +456,40 @@ func _done() -> void:
 			elif index==4:
 				_put()
 				fresh.show()
+				if is_instance_valid(packed_band): packed_band.show()
 		11:
 			if index==1:
-				old_screen.hide()
-				crack.hide()
+				screen_detached=true
+				suction.hide()
+				# 旧裂屏放回实际周转盒，不凭空消失。
+				old_screen.reparent(screen_scrap,false)
+				old_screen.transform=Transform3D(Basis.IDENTITY,Vector3(0,.029,0))
+				old_screen.show()
+				crack.show()
 			elif index==2: return # 三块实体替换屏由各自的互动调用 choose_screen
 			elif index==3:
 				if not is_instance_valid(payload): return put_back()
 				_put()
+				screen_lamp.position=Vector3(0,.019,0)
+				screen_lamp.rotation.x=0
 				screen_lamp.show()
 			elif index==4:
 				_display_power(1.0)
 		3:
 			if index==1:
 				wheel.hide()
+				wheel.position=wheel_home
 				wheel_hub.show()
+				used_wheel.show()
 			elif index==2:
 				if not _take(spare_wheel,2): elapsed=0; return
 			elif index==3:
 				if not is_instance_valid(payload): return put_back()
 				_put()
+				wheel.position=wheel_home
 				wheel.show()
 				wheel_hub.hide()
+				for b in lug_bolts: b.hide()
 			elif index==4:
 				car.position.y = 0
 				jack_lift.position.y = .13
@@ -336,11 +498,17 @@ func _done() -> void:
 # ───────── O1 美发：真人坐上店里空椅子，喷壶、剪子、吹风机分别用在顾客头上 ─────────
 func _salon() -> void:
 	var u = post.unit
-	if not u.seat_client():
+	if not u.seat_client(seed_n):
 		fail = true
 		return
 	var q: Array = u.shop.seats[u.chair]
 	var head: Vector3 = u.client.position+Vector3.UP*1.50
+	client_cape=Visual.cape(u.client)
+	for i in 4:
+		var t:=Visual.tufts(scene,i)
+		t.position=Vector3(u.client.position.x,.122,u.client.position.z)+Vector3((i%2-.5)*.35,0,(i/2-.5)*.28)
+		t.hide()
+		clippings.append(t)
 	wet_hair = _model(scene,head)
 	Visual.part(wet_hair,Vector3.ZERO,"润洗水珠",func(s):
 		for i in 13:
@@ -350,6 +518,7 @@ func _salon() -> void:
 	wet_hair.hide()
 	var x: float = q[1]
 	var base := Art.spot(u.shop.b,false,x,.92,.43)
+	_ticket(base+Vector3(0,.002,-.63),"洗剪吹 · 剪短")
 	var a := _model(scene,base+Vector3(0,.02,-.36))
 	Visual.spray(a)
 	var b := _model(scene,base+Vector3(0,.025,0))
@@ -370,9 +539,9 @@ func _salon() -> void:
 	_stage(5,head,Vector3(.42,.43,.4))
 
 # ───────── O2 衣物工序：真衣服在员工台、滚筒、熨烫台间搬运 ─────────
-func _garment(at: Vector3,dirty: bool) -> Node3D:
+func _garment(at: Vector3,dirty: bool,variant := 0) -> Node3D:
 	var node := _model(scene,at)
-	Visual.garment(node,dirty)
+	Visual.garment(node,dirty,variant)
 	return node
 
 func _laundry() -> void:
@@ -384,13 +553,33 @@ func _laundry() -> void:
 	var a := Art.spot(u.shop.b,true,-1.3,.91,.46)
 	var b := Art.spot(u.shop.b,false,(i-1.5)*1.0,.48,.82)
 	var c := Art.spot(u.shop.b,true,1.3,.91,.46)
-	dirt = _garment(a,true)
-	fresh = _garment(c,false)
+	var fabric:=seed_n%3
+	dirt = _garment(a,true,fabric)
+	var label_n:=seed_n%4
+	var other_code:String=["A","B","C","D"][(label_n+1)%4]
+	_ticket(a+Vector3(0,.002,-.32),"衣签 "+ticket_code)
+	_label("衣签 "+ticket_code,dirt.position+Vector3.UP*.17)
+	Visual.garment_tag(dirt,label_n).position=Vector3(.13,.071,.12)
+	# 试错衣物：相邻一件不是本单，实际线下核对纸标，不进入付费流程。
+	var wrong_item:=_garment(a+Vector3(0,0,.47),true,(fabric+1)%3)
+	Visual.garment_tag(wrong_item,(label_n+1)%4).position=Vector3(.13,.071,.12)
+	_label("衣签 "+other_code,wrong_item.position+Vector3.UP*.16)
+	_wrong(wrong_item.position+Vector3.UP*.1,Vector3(.35,.25,.30),0,"检查衣签 "+other_code,"这个是另单 "+other_code+"，找和本工单 "+ticket_code+" 一样的衣签")
+	fresh = _garment(c,false,fabric)
+	packed_band=Visual.folded_wrap(fresh)
+	packed_band.hide()
 	fresh.hide()
 	# 滚筒节点是原店里的可见衣物，保留普通玩家自助洗衣功能。
 	wash_node = u.shop.drum[i].node
 	wash_prev = wash_node.rotation.z
-	var out := _garment(b,false)
+	wash_bubbles=Visual.bubbles(scene)
+	wash_bubbles.position=b
+	wash_bubbles.rotation.y=wash_node.get_parent().rotation.y
+	wash_bubbles.hide()
+	wash_knob=Visual.wash_knob(scene)
+	wash_knob.position=b+Vector3(0,.44,.11)
+	wash_knob.rotation.y=wash_node.get_parent().rotation.y
+	var out := _garment(b,false,fabric)
 	out.hide()
 	# 出衣工序拿起滚筒里的衣物，复制干净成品模型；不在门外凭空完成。
 	iron_home = c
@@ -421,16 +610,27 @@ func _laundry() -> void:
 func _phone() -> void:
 	var u = post.unit
 	var pos: Vector3 = u.desk+Vector3(0,.02,.06)
+	_ticket(pos+Vector3(.39,.002,-.08),"接口 "+["A","B","C"][correct_screen])
 	# 手机柜台是通用的真实后柜；维修台贴着台面，不占入店通道。
 	phone_body = _model(scene,pos+Vector3.UP*.019)
 	Visual.phone_body(phone_body)
 	old_screen = Visual.screen(phone_body,Vector3(0,.019,0),true)
 	crack = old_screen.get_child(0)
+	screen_scrap=_model(scene,pos+Vector3(-.32,.008,.06))
+	Visual.storage_tray(screen_scrap)
+	_label("旧件",Vector3(0,.10,0),screen_scrap)
+	suction=Visual.suction(phone_body)
+	suction.hide()
 	screen_lamp = Visual.screen(phone_body,Vector3(0,.019,0))
 	screen_lamp.hide()
-	panel_text = _label("测试正常",Vector3(0,.09,0),phone_body)
-	panel_text.pixel_size *= .56
+	panel_text = _label("测试正常",Vector3(0,.027,.105),screen_lamp)
+	panel_text.billboard=BaseMaterial3D.BILLBOARD_DISABLED
+	panel_text.rotation.x=-PI/2
+	panel_text.pixel_size *= .27
 	panel_text.hide()
+	screen_icons=Visual.screen_ui(screen_lamp)
+	screen_icons.position.y=.007
+	screen_icons.hide()
 	# 拆机后露出的金属边框、电路与丝印已经在真实机身网格内。
 	Visual.part(scene,pos+Vector3(.18,.009,.04),"维修拆机工具",func(s):
 		for i in 3:
@@ -443,7 +643,10 @@ func _phone() -> void:
 	var trays := _model(scene,table)
 	for i in 3:
 		var m := _model(trays,Vector3(0,0,(i-1)*.53))
-		Visual.screen_tray(m,i)
+		Visual.storage_tray(m)
+		var sp:=Visual.screen_spare(m,i)
+		sp.name="屏件"
+		sp.position.y=.027
 		_label(["A口","B口","C口"][i],Vector3(0,.13,0),m)
 		var at: Vector3 = table+m.position
 		var s: StaticBody3D = u._handle(scene,at,Vector3(.36,.23,.37),func(): return "拿取 %s 口屏幕"%["A","B","C"][i],choose_screen.bind(i))
@@ -466,6 +669,7 @@ func _mesh(parent: Node3D,m: Mesh,at: Vector3) -> MeshInstance3D:
 	return mi
 
 func _garage() -> void:
+	_ticket(post.unit.desk+Vector3(0,.015,.11),"拆装 · 原规格")
 	car = _model(scene,Vector3(0,0,1.25))
 	var frame := _model(car,Vector3.ZERO)
 	frame.rotation.y = -PI/2
@@ -475,6 +679,7 @@ func _garage() -> void:
 			var m := _mesh(frame,TIRE,Vector3(x,.35,z))
 			if x>0 and z>0:
 				wheel=m
+				wheel_home=wheel.position
 				wheel_hub = Visual.hub(frame)
 				wheel_hub.position = Vector3(x,.35,z)
 				wheel_hub.hide()
@@ -496,8 +701,28 @@ func _garage() -> void:
 	wrench.position = Vector3(-1.03,.62,2.59)
 	wrench.rotation.y = -PI/2
 	wrench.hide()
+	# 旧轮周转架和磁吸螺帽盘沿墙摆，实际卸下的东西有去向，过道仍畅通。
+	Visual.old_tire_rack(scene).position=Vector3(-4.10,0,.25)
+	used_wheel=_mesh(scene,TIRE,Vector3(-4.10,.36,.25))
+	used_wheel.rotation.y=-PI/2
+	used_wheel.hide()
+	var nut_tray:=_model(scene,Vector3(-1.84,.05,3.0))
+	Visual.storage_tray(nut_tray)
+	for i in 5:
+		var bolt:=Visual.bolt(nut_tray)
+		bolt.position=Vector3((i%3-1)*.066,.025,(i/3-.5)*.08)
+		bolt.hide()
+		lug_bolts.append(bolt)
+	for x in [-.80,.80]:
+		Visual.chock(scene).position=Vector3(x,0,-.48)
 	spare_wheel = _model(scene,Vector3(2.8,.36,2.0))
 	_mesh(spare_wheel,TIRE,Vector3.ZERO).rotation.y = -PI/2
+	_label("原规格备胎",spare_wheel.position+Vector3.UP*.48)
+	var wrong_wheel:=_model(scene,Vector3(3.60,.29,.6))
+	_mesh(wrong_wheel,TIRE,Vector3.ZERO).rotation.y=-PI/2
+	wrong_wheel.scale=Vector3.ONE*.78
+	_label("窄规格",wrong_wheel.position+Vector3.UP*.43)
+	_wrong(wrong_wheel.position,Vector3(.49,.56,.61),2,"查看窄规格车轮","规格不一致，请取标牌写着原规格的备胎")
 	_stage(0,jack.position+Vector3(-.32,.34,0),Vector3(.6,.48,.48),jack)
 	_stage(1,Vector3(-.86,.48,2.59),Vector3(.26,.65,.66),wheel)
 	_stage(2,spare_wheel.position,Vector3(.48,.72,.72),spare_wheel)
@@ -507,7 +732,11 @@ func _garage() -> void:
 func clear() -> void:
 	_put(false)
 	var u = post.unit
-	if kind==9: u.release_client(completed)
+	if kind==9:
+		if is_instance_valid(client_cape):
+			client_cape.hide()
+			client_cape.queue_free()
+		u.release_client(completed)
 	if kind==13:
 		if is_instance_valid(wash_node):
 			wash_node.hide()
