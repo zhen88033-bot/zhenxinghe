@@ -36,7 +36,7 @@ var tenants := preload("res://脚本/楼里.gd").new()   # 能走进去的居民
 var cleared := []  ## 清出来盖别的东西的地：[at 的变换, 半宽半深, 圈, 逆变换]。草坪.gd 不在上面种草
 
 ## p（市区坐标）在不在 cleared 里的那块地上
-func in_site(site: Array, p: Vector3) -> bool:
+static func in_site(site: Array, p: Vector3) -> bool:
 	var q: Vector3 = site[3] * p
 	if absf(q.x) >= site[1].x or absf(q.z) >= site[1].y: return false
 	return site[2].is_empty() or site[2].any(func(polygon): return Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), polygon))
@@ -238,6 +238,19 @@ func _sort(k: Vector2i) -> void:
 	_sorted[k] = true
 	var b: PackedFloat32Array = boxes.get(k, PackedFloat32Array())
 	for i in range(0, b.size(), 7): _grid.get_or_add(Vector2i(floori(b[i] / CELL), floori(b[i + 1] / CELL)), []).append([k, i])
+
+## 只返回与范围相交的格子里的楼。记下标，不复制碰撞数据，进出楼后仍能读到当前的半宽。
+func nearby_boxes(mid: Vector2, radius: float) -> Array:
+	var lo := mid - Vector2.ONE * radius
+	var hi := mid + Vector2.ONE * radius
+	for x in range(floori(lo.x / chunk), floori(hi.x / chunk) + 1):
+		for z in range(floori(lo.y / chunk), floori(hi.y / chunk) + 1): _sort(Vector2i(x, z))
+	var found := []
+	for x in range(floori(lo.x / CELL), floori(hi.x / CELL) + 1):
+		for z in range(floori(lo.y / CELL), floori(hi.y / CELL) + 1):
+			var group = _grid.get(Vector2i(x, z))
+			if group: found.append_array(group)
+	return found
 
 func _enter_tree() -> void:
 	# 界面先于市区执行 _ready，地铁和补给点会在那时读取进城位置。

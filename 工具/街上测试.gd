@@ -186,10 +186,20 @@ func student_models(flow) -> void:
 		var style := "双马尾" if seed_id == 24001 else "长直发"
 		check(not person.male and person.style == style,style+"路人")
 		a.speed = 1.2
+		var ground: float = a.position.y
+		var last_leg: Transform3D = a.limbs[1].transform
 		a.walk(.25)
+		check(a.limbs[1].transform==last_leg and is_equal_approx(a.position.y,ground-a.drop) and a.drop>0,style+"先更新脚步高度")
 		a.umbrella.show()
 		view._process(0)
-		check(person.legs[0].transform == a.limbs[1].transform and person.hands[0].position.is_equal_approx(Vector3(-.226,.96,-.32)),style+"走路撑伞")
+		check(a.stride<0 and person.legs[0].transform == a.limbs[1].transform and person.hands[0].position.is_equal_approx(Vector3(-.226,.96,-.32)),style+"走路撑伞")
+		a.position.y = ground
+		a.rest = 1
+		a.speed = 0
+		a.walk(0)
+		view.act()
+		check(is_equal_approx(a.limbs[2].rotation.x,1.25) and a.drop==0,style+"停下抬手")
+		a.rest = 0
 		check(a.neighbor.collision_layer != 0 and a.neighbor.prompt().contains("上学"),style+"可以交谈")
 
 func run() -> void:

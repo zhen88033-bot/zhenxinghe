@@ -52,6 +52,8 @@ func run() -> void:
 	var flow = travel.get_node("街上")
 	var streets = flow.streets
 	check_clear(travel.city)
+	if DisplayServer.get_name()!="headless" and RenderingServer.is_render_loop_enabled():
+		for i in 100: await RenderingServer.frame_post_draw  # 村庄的探针拍完再卸载
 	var before := travel.where()
 	travel.arrange(true)
 	travel.player.set_physics_process(false)

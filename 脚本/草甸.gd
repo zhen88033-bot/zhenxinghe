@@ -29,9 +29,12 @@ class Layer:
 		var box := mesh.get_aabb()
 		bounds = Rect2(box.position.x+at.x,box.position.z+at.z,box.size.x,box.size.z)
 
+	func prepare() -> void:
+		if not triangles: triangles = mesh.generate_triangle_mesh()
+
 	func hit(p: Vector2) -> Dictionary:
 		if not bounds.has_point(p): return {}
-		if not triangles: triangles = mesh.generate_triangle_mesh()
+		if not triangles: prepare()
 		return triangles.intersect_ray(Vector3(p.x,4000,p.y)-offset,Vector3.DOWN)
 
 func setup(world: Travel) -> void:
@@ -137,7 +140,7 @@ func _grow(key: Vector2i) -> Node3D:
 					bank = true
 					break
 		if kind == CITY and h < 15 and not bank: continue
-		var blocked := sites.any(func(q): return city.in_site(q,Vector3(p.x,0,p.y)+shift))
+		var blocked := sites.any(func(q): return City.in_site(q,Vector3(p.x,0,p.y)+shift))
 		for layer in avoid:
 			if layer.hit(p):
 				blocked = true
