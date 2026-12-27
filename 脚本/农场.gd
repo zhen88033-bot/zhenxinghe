@@ -63,7 +63,7 @@ func setup(travel: Travel, owner_hud) -> void:
 	_zone(NAME,Vector3(-20,0,-2),Vector3(260,10,110))
 	hud.atlas.network.lay(Vector2(AT.x+GATE.x,AT.z),Vector2(AT.x+138,AT.z),5.2)
 	hud.atlas.places[NAME] = Vector2(AT.x+GATE.x+12,AT.z)
-	for q in [["农场场部","场部"],["农场大棚","大棚"],["奶牛牧场","牧场"],["农场鱼塘","鱼塘"]]:
+	for q in [["农场场部","场部"],["农场大棚","大棚"],["奶牛牧场","牧场"],["农场鱼塘","鱼塘"],["农场菜地","菜地"],["农场苗圃","苗圃"],["农场羊圈","羊圈"]]:
 		var p: Vector3 = AT+areas[q[1]].position
 		hud.atlas.places[q[0]] = Vector2(p.x,p.z)
 	player.life.restored.connect(reset)

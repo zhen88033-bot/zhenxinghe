@@ -115,6 +115,16 @@ func run() -> void:
 	check(ui.atlas.destination=="望山路" and phone.visible,"手机地图导航，路线跟大地图是同一条")
 	await click("停导")
 	check(not ui.atlas.target.is_finite(),"结束导航")
+	s.map.follow = false
+	s.map.origin = ui.atlas.stops["望山路"]
+	s.map.zoom = 4.0
+	s.map.tick()
+	await frames(3)
+	for title in ["望山路","望山路夜市"]:
+		var point: Vector2 = ui.atlas.stops.get(title,ui.atlas.places[title])
+		s.map.tap(s.map.screen(point))
+		check(s.map.picked==title and s.map.pick==point,"手机地图单独点选"+title)
+	phone.tap("不选")
 	mouse(spot(Vector2(120,330)),true)
 	mouse(spot(Vector2(120,330)),false)
 	check(phone.screen.map.pick.is_finite(),"点地图标个地方")
