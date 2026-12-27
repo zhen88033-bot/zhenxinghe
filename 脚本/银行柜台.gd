@@ -2,7 +2,7 @@ extends "res://脚本/单位.gd"
 ## 星华里原有银行内的业务柜台。存取款仍在原窗口，工作只处理 NPC 模拟业务。
 const Work := preload("res://脚本/银行活计.gd")
 const Economy := preload("res://脚本/店铺经营.gd")
-const Art := preload("res://脚本/批零陈设.gd")
+const Art := preload("res://脚本/银行陈设.gd")
 const TEAL := Color("23586c")
 const IVORY := Color("eee9de")
 const INK := Color("293d46")
@@ -20,6 +20,14 @@ var ticket_board: Label3D
 var readout: Label3D
 var spots: Array[StaticBody3D] = []
 var notes: Array[Node3D] = []
+var status_leds: Array[StandardMaterial3D] = []
+var receipt: Node3D
+var receipt_time := 0.0
+var hall_lights: Array[Light3D] = []
+var ceiling_glow: MeshInstance3D
+var _open_light := false
+var _pulse := 0.0
+var _phase := -1
 var customer := Errands.Walker.new()
 var _coming := false
 var _arrived := false
@@ -86,40 +94,29 @@ func geared(_on: bool) -> void:
 
 func _draw() -> void:
 	var s := Shaper.quick()
-	# 雾蓝柜台与奶油色台面，保留右侧直通原存取款窗口的走道。
-	s.solid_box(-1.4,0,-.43,1.4,.92,.43,Shaper.PLAIN,TEAL)
-	Art.box(s,0,.92,0,2.95,.1,1,IVORY)
-	for i in 8:
-		Art.box(s,-1.2+i*.34,.15,.444,.012,.63,.012,TEAL.lightened(.35))
-	Art.box(s,0,.12,.455,2.7,.05,.03,GOLD)
-	# 顶部叫号牌，玻璃隔断只在两端，台面物件可以对准。
-	Art.box(s,-1.39,1.0,-.43,.05,1.15,.08,INK)
-	Art.box(s,1.39,1.0,-.43,.05,1.15,.08,INK)
-	Art.box(s,0,1.97,-.43,2.88,.22,.1,TEAL)
-	_done(s,"银行业务柜台")
-	_word("四号·业务柜台",Vector3(0,2.09,-.37),.14)
-	ticket_board = _word("等候叫号",Vector3(0,1.77,-.38),.14,Color("9ee1bd"))
-	board = _word("找陈经理应聘",Vector3(0,1.53,-.36),.103,Color("fff5df"))
+	Art.desk(s)
+	_done(s,"木饰面石材柜台与玻璃屏")
+	_word("四号 · 业务柜台",Vector3(0,2.12,-.363),.145)
+	ticket_board = _word("等候叫号",Vector3(0,1.78,-.386),.145,Color("a6e5c7"))
+	board = _word("找陈经理应聘",Vector3(0,1.53,-.38),.096,Color("fff5df"))
 	board.outline_size = 5
-	# 叫号器及三个独立进钞位置。
 	var art := Shaper.quick()
-	Art.box(art,-1.14,1.02,.16,.36,.11,.31,INK)
-	Art.box(art,-1.14,1.13,.16,.18,.03,.15,GOLD)
-	for x: float in [-.69,-.19,.31]:
-		Art.box(art,x,1.025,.15,.43,.025,.32,TEAL.darkened(.3))
-		Art.box(art,x,1.053,-.21,.43,.025,.28,GOLD.darkened(.45))
-	# 核验机（精简实体模型、发光读数）。
-	Art.box(art,.91,1.02,-.16,.65,.21,.48,INK)
-	Art.box(art,.91,1.23,-.16,.61,.05,.44,TEAL)
-	Art.box(art,.91,1.08,.086,.42,.075,.015,Color("67aeb2"))
-	# 两个实体的业务处理按键，明确区分暂停与办结。
-	for i in 2:
-		var x := .68+i*.53
-		Art.box(art,x,1.02,.29,.36,.09,.2,INK)
-		Art.box(art,x,1.11,.29,.29,.035,.15,Color("35966d") if i==0 else Color("bf653c"))
-	_done(art,"叫号器、钞票托盘、核验机")
-	readout = _word("0 元",Vector3(.91,1.31,.105),.078,Color("aedcc1"))
+	Art.terminal(art)
+	_done(art,"叫号器、钞票托盘、核验机、票据机")
+	readout = _word("0 元",Vector3(.91,1.312,.091),.080,Color("aedcc1"))
 	readout.outline_size = 6
+	# 灯珠是独立节点，随真实交互状态变色；不增加互动碰撞。
+	for at: Vector3 in [Vector3(-1.14,1.165,.081),Vector3(-.69,1.052,.284),Vector3(-.19,1.052,.284),Vector3(.31,1.052,.284),Vector3(1.13,1.278,.096),Vector3(.68,1.134,.29),Vector3(1.21,1.134,.29)]:
+		_pilot(at)
+	receipt = Node3D.new()
+	receipt.name = "吐出的业务回执"
+	add_child(receipt)
+	var paper := Shaper.quick()
+	Art.box(paper,Vector3(0,0,0),Vector3(.194,.003,.19),Shaper.PLAIN,Color("efeadc"))
+	for j in 5: Art.box(paper,Vector3(.0,.003,-.07+.027*j),Vector3(.13-.018*(j%2),.001,.006),Shaper.PLAIN,INK.lightened(.15))
+	receipt.add_child(paper.build("回执纸"))
+	receipt.position = Vector3(-1.13,1.179,-.24)
+	receipt.hide()
 	for i in 7:
 		var at: Vector3 = [Vector3(-1.14,1.025,.16),Vector3(-.69,1.025,.15),Vector3(-.19,1.025,.15),Vector3(.31,1.025,.15),Vector3(.91,1.025,-.10),Vector3(.68,1.025,.30),Vector3(1.21,1.025,.30)][i]
 		var size := Vector3(.41,.26,.36) if i<4 else Vector3(.56,.31,.34) if i==4 else Vector3(.34,.14,.2)
@@ -127,16 +124,26 @@ func _draw() -> void:
 		spot.words = _prompt.bind(i)
 		spots.append(spot)
 		_word(["叫号","钞票一","钞票二","钞票三","核验机","办结","复核"][i],Vector3(at.x,1.01,.502 if i!=4 else -.28),.065,IVORY if i==4 else INK)
-	# 工服柜离柜台有一条可通行的空隙。
+	# 工服柜与旧柜台之间的间隙不改。
 	var cabinet := Shaper.quick()
-	cabinet.solid_box(-2.05,0,-1.18,-1.48,1.82,-.64,Shaper.PLAIN,TEAL)
-	Art.box(cabinet,-1.76,1.08,-.62,.09,.18,.035,GOLD)
+	Art.locker(cabinet)
 	_done(cabinet,"柜员工服柜")
+	var hall := Shaper.quick()
+	Art.hall(hall)
+	_done(hall,"等候区水磨石、软包座椅与排队导向")
+	var glow := Shaper.quick()
+	Art.ceiling_glow(glow)
+	ceiling_glow = _done(glow,"吊顶灯带")
+	_word("个人金融   ·   柜面服务",Vector3(1.65,2.73,-4.178),.18)
+	_word("便民服务",Vector3(-2.60,2.36,-4.155),.115,TEAL)
+	_word("反诈提醒",Vector3(5.90,2.36,-4.155),.115,TEAL)
+	_word("核对收款人 · 谨防陌生来电",Vector3(5.90,1.77,-4.155),.068,INK)
+	_word("请有序等候",Vector3(4.16,1.07,2.48),.088,TEAL,PI/2)
 	_word("工服",Vector3(-1.76,1.48,-.61),.11)
 	var locker := Spot.make(self,Vector3(-1.76,0,-.61),Vector3(.59,1.8,.18),"",post.locker)
 	locker.words = post.locker_words
 	_red_paper(Transform3D(Basis.from_scale(Vector3.ONE*.86),Vector3(4.15,1.6,5.49)),"招银行柜员","周一至六 9—17 点\n底薪45 · 另计件\n进门找陈经理")
-	_chief(_person(true,"银行职员",42,3081),Vector3(-3.02,.13,2.15),-PI/2)
+	_chief(_person(true,"银行职员",42,3081),Vector3(-3.02,.19,2.15),-PI/2)
 	_word("陈经理",Vector3(-3.02,1.65,2.15),.11,TEAL,PI/2)
 	customer.actor = _person(true,"在家照顾你",62,3082)
 	customer.at = WAITING
@@ -144,7 +151,59 @@ func _draw() -> void:
 	customer_sign = _word("",Vector3(0,1.87,0),.105,IVORY,0,customer.actor)
 	customer_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	customer_sign.outline_size = 6
-	_lamp(Vector3(0,2.95,.65),6,1.1)
+	hall_lights.append(_lamp(Vector3(0,2.82,.65),5.1,.85))
+	hall_lights.append(_lamp(Vector3(4.10,2.88,2.70),5.8,.59))
+	hall_lights.append(_lamp(Vector3(-1.2,2.83,-2.45),4.8,.46))
+	for lamp in hall_lights: lamp.light_color = Color("f6ede0")
+	hall_lights[0].light_color = Color("fff0d8")
+	_lamp_status(false)
+	_led_status(-1)
+
+func _pilot(at: Vector3) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = .015
+	mesh.height = .030
+	mesh.radial_segments = 10
+	mesh.rings = 6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("263c3b")
+	mat.emission_enabled = true
+	mat.emission = Color("263c3b")
+	mat.emission_energy_multiplier = .25
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = mat
+	node.position = at
+	add_child(node)
+	status_leds.append(mat)
+
+func _lamp_status(on: bool) -> void:
+	_open_light = on
+	ceiling_glow.visible = on
+	for lamp in hall_lights:
+		lamp.visible = on
+
+func _led_status(phase: int) -> void:
+	_phase = phase
+	for i in status_leds.size():
+		var on := (phase==0 and i==0) or (phase==2 and i>=1 and i<=3) or (phase==3 and i==4) or (phase==4 and i>=5)
+		var tint := Color("6bd0a3") if on else Color("253e3b")
+		if i==6 and on: tint = Color("e6a071")
+		if phase==2 and i>=1 and i<=3 and post.piece and post.piece.counted[i-1]: tint = Color("64bf8c").darkened(.35)
+		status_leds[i].albedo_color = tint
+		status_leds[i].emission = tint
+		status_leds[i].emission_energy_multiplier = 1.3 if on else .18
+
+func progress_notes(i: int, progress: float) -> void:
+	if i<0 or i>=notes.size(): return
+	var tray := notes[i]
+	var amount := tray.get_child_count()
+	for j in amount:
+		var bill := tray.get_child(j) as Node3D
+		var f := clampf(progress*amount-j,0.0,1.0)
+		bill.position = Vector3(0,float(j)*.012+sin(f*PI)*.065,-.36*f)
+		bill.rotation.x = sin(f*PI)*.24
+
 
 func _use(i: int) -> void:
 	if post.piece!=null and boss_in(): post.piece.use(i)
@@ -158,6 +217,8 @@ func _changed() -> void:
 	if not post.piece and board: board.text = "请更衣上岗" if post.row().on else "找陈经理应聘"
 
 func prepare(w) -> void:
+	receipt_time = 0.0
+	receipt.hide()
 	_leaving = false
 	_response = 0.0
 	customer_sign.text = ""
@@ -167,15 +228,17 @@ func prepare(w) -> void:
 	customer.actor.show()
 	customer.actor.pose(-PI/2,0,0,false,false)
 	for i in w.spec[1].size():
-		var art := Shaper.quick()
+		var tray := Node3D.new()
+		tray.name = "逐张模拟钞票"
+		add_child(tray)
+		tray.position = Vector3(-.69+i*.5,1.052,.15)
 		for j in w.spec[1][i]:
-			var y: float = j*.013
-			Art.box(art,0,y,0,.28,.012,.125,Color("b98280"))
-			Art.box(art,0,y+.012,0,.055,.001,.127,Color("d8c1af"))
-		var node := art.build("游戏模拟钞票")
-		add_child(node)
-		node.position = Vector3(-.69+i*.5,1.05,.15)
-		notes.append(node)
+			var art := Shaper.quick()
+			Art.note(art,i+j)
+			var bill := art.build("游戏模拟钞票")
+			tray.add_child(bill)
+			bill.position.y = float(j)*.012
+		notes.append(tray)
 	refresh_task(w)
 
 func called(n: int) -> void:
@@ -188,9 +251,10 @@ func customer_arrived() -> bool:
 	return _arrived
 
 func move_notes(i: int) -> void:
-	if i>=0 and i<notes.size(): notes[i].position.z = -.21
+	progress_notes(i,1.0)
 
 func refresh_task(w) -> void:
+	_led_status(w.stage)
 	board.text = ["等候叫号","顾客正在过来","%s · 点钞 %d/3"%[w.title,w.counted.count(true)],"请核验业务单","核验结果请处理"][w.stage]
 	readout.text = "%d 元"%w.sum_
 	if w.stage==4:
@@ -201,7 +265,9 @@ func refresh_task(w) -> void:
 
 func resolved(escalated: bool, title_: String) -> void:
 	_leaving = true
-	_response = 2.5
+	_response = 1.95
+	receipt_time = 2.8
+	receipt.show()
 	customer_sign.text = ("好，我先找家里人核实" if title_ in ["老人转账","陌生来电催缴"] else "请经理帮我再核一下") if escalated else "办好了，谢谢"
 	customer.actor.pose(0,0,0,false,false)
 
@@ -214,8 +280,12 @@ func clear_task() -> void:
 	_coming = false
 	_arrived = false
 	_clear_notes()
-	if customer.actor and not _leaving: customer.actor.hide()
+	if customer.actor and not _leaving:
+		customer.actor.hide()
+		receipt_time = 0.0
+		receipt.hide()
 	if board:
+		_led_status(-1)
 		board.text = "等候派单" if post.duty else "找陈经理应聘"
 		board.modulate = Color("fff5df")
 		ticket_board.text = "等候叫号"
@@ -236,8 +306,19 @@ func _physics_process(dt: float) -> void:
 		if not _in_bank() or not boss_in():
 			if post.duty: post.leave("离开营业厅或已打烊，工服交还；工钱照记")
 			elif post.trying: post._abandon()
+		var opened := near and boss_in()
+		if opened!=_open_light: _lamp_status(opened)
 		if near: post.remind()
 	if not _awake: return
+	if receipt_time>0:
+		receipt_time = maxf(0.0,receipt_time-dt)
+		receipt.position.z = -.24+clampf((2.8-receipt_time)*.21,0.0,.13)
+		receipt.visible = receipt_time>0
+	# 叫号灯轻微呼吸，进钞/核验时只改实体设备，不改 UI。
+	if _phase==0 or _phase==3:
+		_pulse += dt*3.0
+		var led := status_leds[0 if _phase==0 else 4]
+		led.emission_energy_multiplier = 1.05+.22*sin(_pulse)
 	_tick_chief(dt)
 	if _coming and _go(customer,AT_DESK,1.1,dt):
 		_arrived = true

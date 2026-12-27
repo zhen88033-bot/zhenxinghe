@@ -74,6 +74,7 @@ func tick(dt: float) -> void:
 		return
 	if held<0: return
 	if not u.holding(u.spots[held]):
+		if held in [1,2,3]: u.progress_notes(held-1,0.0)
 		held = -1
 		elapsed = 0
 		u.refresh_task(self)
@@ -81,6 +82,7 @@ func tick(dt: float) -> void:
 	elapsed += dt
 	var duration: float = .9+float(spec[1][held-1])*.8 if held in [1,2,3] else 2.6
 	if held in [1,2,3]:
+		u.progress_notes(held-1,clampf(elapsed/duration,0.0,1.0))
 		u.readout.text = "%d 元"%(sum_+100*mini(spec[1][held-1],floori(elapsed/duration*spec[1][held-1])))
 	else: u.readout.text = "核验中"
 	if elapsed<duration: return

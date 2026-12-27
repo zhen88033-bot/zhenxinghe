@@ -1,7 +1,9 @@
 extends SceneTree
 ## DREAM_TEST=1 XDG_DATA_HOME=.godot/test/j godot --headless --fixed-fps 60 --script res://工具/银行测试.gd
 ## 实拍：DREAM_TEST=1 --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/银行测试.gd -- 实拍前/实拍后
-## 实拍前可将本脚本复制到改前独立工作区；两次固定同窗口、同视角。
+## 第二轮对比：把本脚本放入 5ba4be6 的独立查看工作区，参数改为 -- 优化前；
+## 本分支用 -- 优化后。两次固定 1280x720、时间、机位和同一试工状态。
+## 实拍前也可将本脚本复制到初次开发前工作区，仅拍大厅。
 const Book := preload("res://脚本/行业账.gd")
 var ui
 var p: Player
@@ -94,7 +96,7 @@ func place(at: Vector3) -> void:
 	p.global_position = at
 	await frames(7)
 
-func photo(room, after: bool) -> void:
+func photo(room, after: bool, optimize := false) -> void:
 	if DisplayServer.get_name()=="headless": quit(2); return
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	var args := OS.get_cmdline_user_args()
@@ -103,8 +105,9 @@ func photo(room, after: bool) -> void:
 	aim(room.to_global(Vector3(-1.1,1.35,-.8)))
 	await frames(7)
 	for j in 3: await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("res://.godot/银行实拍/%s.png"%("改后" if after else "改前"))
-	if after and unit:
+	var tag := ("优化" if optimize else "改")+("后" if after else "前")
+	root.get_texture().get_image().save_png("res://.godot/银行实拍/%s_大厅.png"%tag)
+	if (after or optimize) and unit:
 		unit.post._try()
 		unit.post.piece.use(0)
 		await frames(175)
@@ -112,7 +115,7 @@ func photo(room, after: bool) -> void:
 		aim(unit.to_global(Vector3(0,1.28,0)))
 		await frames(5)
 		for j in 3: await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("res://.godot/银行实拍/办理业务.png")
+		root.get_texture().get_image().save_png("res://.godot/银行实拍/%s_办理业务.png"%tag)
 	quit(0)
 
 func run() -> void:
@@ -136,8 +139,9 @@ func run() -> void:
 	var room = street.rooms["银行"]
 	var units = ui.travel.city.units.filter(func(u): return u.name=="星华里银行柜台")
 	unit = units.front() if units.size() else null
-	if "实拍前" in OS.get_cmdline_user_args() or "实拍后" in OS.get_cmdline_user_args():
-		await photo(room,"实拍后" in OS.get_cmdline_user_args())
+	var args := OS.get_cmdline_user_args()
+	if "实拍前" in args or "实拍后" in args or "优化前" in args or "优化后" in args:
+		await photo(room,"实拍后" in args or "优化后" in args,"优化前" in args or "优化后" in args)
 		return
 	check(unit!=null and units.size()==1,"唯一真实银行岗位")
 	if not unit: quit(1); return
@@ -149,6 +153,17 @@ func run() -> void:
 	check(ui.atlas.places.has(unit.name),"导航登记")
 	if not lightweight: check(street.shopping.present("x05"),"原银行服务店员仍在")
 	check(Book.valid({}),"旧存档兼容")
+	check(unit.hall_lights.size()==3 and unit.ceiling_glow.visible and unit.hall_lights.all(func(l): return l.visible),"营业厅三处局部照明")
+	check(unit.status_leds.size()==7 and unit.has_node("等候区水磨石、软包座椅与排队导向"),"等候区实体与七处状态灯")
+	# 从真实大门方向走向原银行的存取款窗口，验证新增排队柱和柜台不挡主通道。
+	var from: Vector3 = room.to_global(Vector3(.8,.25,4.10))
+	await place(from)
+	aim(room.to_global(Vector3(.8,1.6,-1.50)))
+	p.touch_keys[KEY_W] = 1.0
+	await frames(106)
+	p.touch_keys.erase(KEY_W)
+	check(room.to_local(p.global_position).z<.30,"实际步行通过中央营业通道")
+
 	await place(unit.to_global(Vector3(-1.8,.25,2.5)))
 	var post = unit.post
 	post.meet()
@@ -187,6 +202,8 @@ func run() -> void:
 	check(not post.piece and not post.duty and unit.notes.is_empty(),"读档清理试工、现金托盘及制服")
 	ui.day_night.date = DayNight.day_of(2026,10,18)
 	check(not unit.boss_in(),"周日休业")
+	await frames(20)
+	check(not unit.ceiling_glow.visible and unit.hall_lights.all(func(l): return not l.visible),"休业局部灯关闭")
 	post.locker()
 	check(not post.duty,"休业不允许上岗")
 	check(Book.valid(p.life.data.trade),"岗位新存档兼容")
@@ -221,6 +238,21 @@ func work() -> void:
 	w.use(1)
 	w.tick(.3)
 	check(w.sum_==0 and not w.counted[0],"不对准按住不能点钞")
+	# 实体动画按住才移动，半途松手纸票回到原盘且不记钱。
+	var first: StaticBody3D = unit.spots[1]
+	var pos: Vector3 = first.global_position+unit.global_basis.z*1.05
+	pos.y = unit.global_position.y+.25
+	await place(pos)
+	aim(first.get_child(0).global_position)
+	await frames(4)
+	p.touch_keys[KEY_E] = 1.0
+	first.use()
+	w.tick(.4)
+	var moved: Node3D = unit.notes[0].get_child(0)
+	check(moved.position.z<-.01,"按住点钞时第一张实体纸票发生位移")
+	p.touch_keys.erase(KEY_E)
+	w.tick(.05)
+	check(is_zero_approx(moved.position.z) and w.sum_==0,"松手取消点钞并复位纸票")
 	for i in range(1,4): await operate(i,true)
 	check(w.stage==3 and w.sum_==100*(w.spec[1][0]+w.spec[1][1]+w.spec[1][2]),"验钞现金三叠足额")
 	if w.stage!=3: return
@@ -231,3 +263,4 @@ func work() -> void:
 	check(unit.post.piece==w and not w.over,"错误选择被拦截")
 	await operate(6 if w.spec[3] else 5)
 	check(unit.post.piece==null and w.over,"正确处理并完成计件")
+	check(unit.receipt.visible and unit.receipt_time>0,"办理完毕现场吐出纸回执")
