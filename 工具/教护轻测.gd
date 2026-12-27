@@ -1,0 +1,190 @@
+extends SceneTree
+## 不加载全城，实测单位模型、互动射线目标和工资流程。
+const Unit := preload("res://脚本/教护岗位.gd")
+const Art := preload("res://脚本/医院陈设.gd")
+const Spot := preload("res://脚本/人生互动.gd")
+class TinyCity extends City:
+	func _ready() -> void: pass
+class Police extends Node3D:
+	var cases = {"duty":false}
+	var duty := false
+class Map extends Node:
+	var _city:=Vector2.ZERO
+	var places:Dictionary={}
+class Hud extends Node:
+	var atlas:=Map.new()
+	var asks:=preload("res://脚本/问答.gd").new()
+	var player:Player
+	func say(_line: String,_seconds: float=0.0) -> void: pass
+class Clinic extends Node3D:
+	func _inner(_n: Node) -> void: pass
+class Life extends Control:
+	var world:Travel
+	var hud:Hud
+	var hospital:Clinic
+var fails:=0
+func _initialize() -> void: run.call_deferred()
+func check(ok: bool,title: String) -> void:
+	print("通过 " if ok else "没过 ",title)
+	if not ok: fails+=1
+func run() -> void:
+	var scene:=Node3D.new()
+	root.add_child(scene)
+	var life:=Life.new()
+	scene.add_child(life)
+	life.world=Travel.new()
+	var w:=life.world
+	w.player=preload("res://场景/玩家.tscn").instantiate()
+	scene.add_child(w.player)
+	w.player.set_physics_process(false)
+	w.in_city=true
+	w.city=TinyCity.new()
+	scene.add_child(w.city)
+	w.city.station=Police.new()
+	w.city.add_child(w.city.station)
+	w.city.firehouse=Police.new()
+	w.city.add_child(w.city.firehouse)
+	w.day_night=DayNight.new()
+	w.day_night.hour=10.2
+	life.hud=Hud.new()
+	scene.add_child(life.hud)
+	life.hud.add_child(life.hud.atlas)
+	life.hud.add_child(life.hud.asks)
+	life.hud.player=w.player
+	life.hud.asks.setup(life.hud)
+	life.hospital=Clinic.new()
+	scene.add_child(life.hospital)
+	for care in [false,true]:
+		var u:=Unit.new()
+		u.care=care
+		u.name=Unit.HOSPITAL if care else Unit.SCHOOL
+		var fixture:=room(care)
+		w.city.add_child(fixture)
+		fixture.add_child(u)
+		if care: u.position.y=.08
+		else:
+			for n in fixture.get_children():
+				if n is Label3D and n.text.begins_with("静夜思"): u.board=n
+		u._install(life)
+		var post=u.post
+		var p:=w.player
+		p.global_position=u.to_global(Vector3(0,0,-3.5))
+		u._physics_process(.01)
+		await physics_frame
+		await physics_frame
+		check(u._active_room and u.locker_spot.collision_layer==2,"实体可见，柜子可用")
+		for spot in u.pieces.values()+[u.locker_spot, u.chief.actor.get_meta("spot")]:
+			check(can_reach(u,spot,p),"真实室内碰撞和互动："+spot.prompt())
+		p.global_position=u.to_global(u.chief.at+Vector3(0,0,1.2))
+		post.meet()
+		check(life.hud.asks.asking(),"主管面谈")
+		life.hud.asks.key(KEY_1)
+		life.hud.asks.key(KEY_1)
+		var piece=post.piece
+		check(piece!=null and post.trying,"试工")
+		if piece==null: continue
+		for step in 4:
+			var code:int=piece.expected()
+			var target:StaticBody3D=u.pieces[code]
+			piece.use((code+1)%u.pieces.size())
+			check(piece.code==-1,"错误目标不计件")
+			target.use()
+			p.target=target
+			p.touch_keys[KEY_E]=1
+			piece.tick(.4)
+			p.touch_keys.erase(KEY_E)
+			piece.tick(.4)
+			check(piece.index==step and piece.elapsed==0,"松手停止")
+			target.use()
+			p.target=target
+			p.touch_keys[KEY_E]=1
+			piece.tick(2.3)
+			p.touch_keys.erase(KEY_E)
+		check(piece.over and post.row().on and post.row().count==1,"四步完成并录用")
+		post.locker()
+		check(post.duty,"上岗")
+		post._start(u.next_piece())
+		piece=post.piece
+		for step in 4:
+			var target:StaticBody3D=u.pieces[piece.expected()]
+			target.use()
+			p.target=target
+			p.touch_keys[KEY_E]=1
+			piece.tick(2.3)
+			p.touch_keys.erase(KEY_E)
+		check(post.row().count==2 and post.row().done==1,"正式计件")
+		post._start(u.next_piece())
+		p.global_position=u.to_global(Vector3(0,0,30))
+		u._physics_process(.01)
+		check(not post.duty and post.piece==null and post.row().count==2,"自由离岗")
+		var old:int=p.life.data.cash
+		var owed:int=post.row().owed
+		post.meet()
+		check(p.life.data.cash==old+owed and post.row().owed==0,"工资只结算一次")
+		post.reset()
+		check(preload("res://脚本/行业账.gd").valid(p.life.data.trade),"存档结构有效")
+		w.city.units.erase(u)
+		fixture.free()
+	for n in [w.city.estates,w.city.juniors,w.city.seniors,w.city.tenants]: n.free()
+	w.day_night.free()
+	w.free()
+	scene.queue_free()
+	check(preload("res://脚本/行业账.gd").valid({}),"空旧账兼容")
+	print("教护轻测失败数 ",fails)
+	quit(fails)
+
+# 用原教室网格和医院已有体检家具做局部夹具，检查新物件并未挡住通道和旧互动。
+func room(care: bool) -> Node3D:
+	var n:Node3D
+	var s:=Shaper.quick()
+	if care:
+		n=Node3D.new()
+		s.solid_box(-3,-.15,-10,3,.08,-1,Shaper.PLAIN,Color.WHITE)
+		s.wall_x(-3,3,-1,.16,0,3.7,[[-1,1,0,2.55]],Shaper.PAINT,Color.WHITE)
+		for x in [-3.0,3.0]: s.wall_z(-10,-1,x,.16,0,3.7,[],Shaper.PAINT,Color.WHITE)
+		s.wall_x(-3,3,-10,.16,0,3.7,[],Shaper.PAINT,Color.WHITE)
+		var tint:=Color("324e62")
+		Art.bed(s,-1.88,-6.9,tint)
+		Art.bedhead(s,-1.88)
+		Art.curtain(s,-1.03,-9.3,-4.7,tint)
+		Art.vitals(s,-2.55,-8.5)
+		Art.stool(s,-.2,-6.2,tint)
+		Art.desk(s,.62,-7.12,tint)
+		Art.room(s,3,0,tint)
+		Art.dress(s,3,0,tint)
+		Spot.make(n,Vector3(.62,.08,-7.12),Vector3(2.35,1.95,1.1),"综合体检",func():pass)
+	else:
+		var school:=preload("res://脚本/小学楼.gd").new()
+		school.primary_desks=true
+		n=school._room(10,14,"教室")
+		school.free()
+		s.solid_box(-5,-.16,-10.7,5,0,0,Shaper.PLAIN,Color.WHITE)
+		for x in [-5.0,5.0]: s.wall_z(-10.7,0,x,.16,0,3.7,[],Shaper.PAINT,Color.WHITE)
+		s.wall_x(-5,5,-10.7,.16,0,3.7,[],Shaper.PAINT,Color.WHITE)
+	n.add_child(s.build("原场景固定家具"))
+	return n
+
+func can_reach(u,spot: StaticBody3D,p:Player) -> bool:
+	var at:Vector3=spot.to_global(spot.get_child(0).position)
+	var space:=p.get_world_3d().direct_space_state
+	var capsule:=CapsuleShape3D.new()
+	capsule.radius=.22
+	capsule.height=1.68
+	for distance in [.60,.88,1.2,1.50,1.8]:
+		for n in 16:
+			var a:=n*TAU/16
+			var q:Vector3=u.to_local(at+Vector3(cos(a)*distance,0,sin(a)*distance))
+			q.y=0
+			if u.care and (absf(q.x)>2.65 or q.z>-1.2 or q.z<-9.7): continue
+			if not u.care and (absf(q.x)>4.70 or q.z>-.2 or q.z<-10.4): continue
+			var from:Vector3=u.to_global(q)+Vector3.UP*1.60
+			var body:=PhysicsShapeQueryParameters3D.new()
+			body.shape=capsule
+			body.transform=Transform3D(Basis.IDENTITY,from-Vector3.UP*.70)
+			body.collision_mask=1
+			body.exclude=[p.get_rid()]
+			if not space.intersect_shape(body,1).is_empty(): continue
+			if from.distance_to(at)>2.7: continue
+			var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(from,at,3,[p.get_rid()]))
+			if hit.get("collider")==spot: return true
+	return false
