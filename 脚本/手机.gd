@@ -682,6 +682,8 @@ func _jobs() -> void:
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
 	head("批发和零售")
 	_units("批零")
+	head("金融业")
+	_units("金融")
 	head("水、电、热、气")
 	_units("水电")
 	add("公用事业园帮忙","去枕川公用事业园",true,{icon="求职",sub="测温、查灶、上风机，当场给钱"})

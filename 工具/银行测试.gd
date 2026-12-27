@@ -1,0 +1,233 @@
+extends SceneTree
+## DREAM_TEST=1 XDG_DATA_HOME=.godot/test/j godot --headless --fixed-fps 60 --script res://工具/银行测试.gd
+## 实拍：DREAM_TEST=1 --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/银行测试.gd -- 实拍前/实拍后
+## 实拍前可将本脚本复制到改前独立工作区；两次固定同窗口、同视角。
+const Book := preload("res://脚本/行业账.gd")
+var ui
+var p: Player
+var unit
+var fails := 0
+var lightweight := false
+
+class TestStreet extends Node3D:
+	var rooms := {}
+	var player: Player
+	func inside(_id: String) -> bool:
+		var q := (rooms["银行"] as Node3D).to_local(player.global_position)
+		return absf(q.x)<5.5 and q.z>=-5 and q.z<5.55 and q.y>=-1 and q.y<7.2
+
+class TestDepartment extends Node3D:
+	var cases := {"duty":false}
+	var duty := false
+
+class TestHud extends Node:
+	var travel: Travel
+	var day_night: DayNight
+	var player: Player
+	var atlas := {"places":{},"_city":Vector2.ZERO}
+	var asks := preload("res://脚本/问答.gd").new()
+	var freight := {}
+	func say(_words: String,_sec := 4.0) -> void: pass
+
+func setup_light():
+	var h := TestHud.new()
+	root.add_child(h)
+	p = preload("res://场景/玩家.tscn").instantiate()
+	root.add_child(p)
+	p.center = Vector2.ZERO
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(30,.2,30)
+	ground.add_child(shape)
+	ground.position.y = -.1
+	root.add_child(ground)
+	var street := TestStreet.new()
+	root.add_child(street)
+	street.player = p
+	var room := StaticBody3D.new()
+	root.add_child(room)
+	street.rooms["银行"] = room
+	preload("res://脚本/店铺内景.gd").new().build(room,"银行",["22566a","存钱","取钱","余额"],street)
+	var u = load("res://脚本/银行柜台.gd").new()
+	root.add_child(u)
+	u.storefront(street)
+	var world := Travel.new()
+	world.player = p
+	world.city = City.new()
+	world.city.station = TestDepartment.new()
+	world.city.firehouse = TestDepartment.new()
+	world.city.units.append(u)
+	world.day_night = DayNight.new()
+	world.in_city = true
+	h.travel = world
+	h.player = p
+	h.day_night = world.day_night
+	h.day_night.date = DayNight.day_of(2026,10,14)
+	h.day_night.hour = 11
+	h.freight = {"street":street}
+	h.asks.setup(h)
+	h.add_child(h.asks)
+	u.link(world,h)
+	ui = h
+	
+
+func _initialize() -> void:
+	if not OS.has_environment("DREAM_TEST"):
+		quit(2)
+		return
+	run.call_deferred()
+
+func frames(n: int) -> void:
+	for i in n: await physics_frame
+
+func check(ok: bool, title: String) -> void:
+	print("通过 " if ok else "失败 ",title)
+	if not ok: fails += 1
+
+func aim(at: Vector3) -> void:
+	var d := (at-p.eye()).normalized()
+	p.look_to(atan2(-d.x,-d.z),asin(d.y))
+
+func place(at: Vector3) -> void:
+	p.velocity = Vector3.ZERO
+	p.global_position = at
+	await frames(7)
+
+func photo(room, after: bool) -> void:
+	if DisplayServer.get_name()=="headless": quit(2); return
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
+	var args := OS.get_cmdline_user_args()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/银行实拍"))
+	await place(room.to_global(Vector3(.57,.27,3.8)))
+	aim(room.to_global(Vector3(-1.1,1.35,-.8)))
+	await frames(7)
+	for j in 3: await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://.godot/银行实拍/%s.png"%("改后" if after else "改前"))
+	if after and unit:
+		unit.post._try()
+		unit.post.piece.use(0)
+		await frames(175)
+		await place(unit.to_global(Vector3(0,.27,1.7)))
+		aim(unit.to_global(Vector3(0,1.28,0)))
+		await frames(5)
+		for j in 3: await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/银行实拍/办理业务.png")
+	quit(0)
+
+func run() -> void:
+	lightweight = "轻量" in OS.get_cmdline_user_args()
+	if lightweight:
+		setup_light()
+	else:
+		change_scene_to_file("res://场景/主场景.tscn")
+		await scene_changed
+		await frames(2)
+		ui = current_scene.get_node("界面")
+		p = ui.player
+		ui.day_night.running = false
+		ui.day_night.date = DayNight.day_of(2026,10,14)
+		ui.day_night.hour = 11.0
+		ui.travel.arrange(true)
+	p.life.data.enabled = true
+	p.life.data.cash = 500
+	p.life.data.bank = 230
+	var street = ui.freight.street
+	var room = street.rooms["银行"]
+	var units = ui.travel.city.units.filter(func(u): return u.name=="星华里银行柜台")
+	unit = units.front() if units.size() else null
+	if "实拍前" in OS.get_cmdline_user_args() or "实拍后" in OS.get_cmdline_user_args():
+		await photo(room,"实拍后" in OS.get_cmdline_user_args())
+		return
+	check(unit!=null and units.size()==1,"唯一真实银行岗位")
+	if not unit: quit(1); return
+	await place(room.to_global(Vector3(0,.25,3.5)))
+	await frames(30)
+	check(unit.visible and unit._paper.visible and unit.boss_in(),"营业柜台红纸")
+	check(street.inside("x05"),"能进营业厅")
+	check(unit.room==room and unit.global_position.distance_to(room.global_position)<3,"岗位落在原银行")
+	check(ui.atlas.places.has(unit.name),"导航登记")
+	if not lightweight: check(street.shopping.present("x05"),"原银行服务店员仍在")
+	check(Book.valid({}),"旧存档兼容")
+	await place(unit.to_global(Vector3(-1.8,.25,2.5)))
+	var post = unit.post
+	post.meet()
+	ui.asks.key(KEY_2)
+	ui.asks.key(KEY_1)
+	check(post.trying and post.piece!=null,"现场面谈试工")
+	if not post.piece: quit(1); return
+	await work()
+	check(post.row().on and post.row().count==1 and post.row().owed>0,"试工录用只记账")
+	post.locker()
+	check(post.duty and ui.travel.city.at_work()==unit,"换工服上岗")
+	var before: int = post.row().count
+	# 六种业务，正确核验与错误办结都测试。
+	for i in 6:
+		var task = unit.order(i)
+		post._start(task)
+		await work()
+	check(post.row().count==before+6 and post.row().done==6,"六种业务完成一班")
+	check(p.life.data.bank==230 and p.life.data.cash==500,"顾客业务不动玩家账")
+	var owed: int = post.row().owed
+	post.leave()
+	post.meet()
+	check(p.life.data.cash==500+owed and post.row().owed==0,"现金结算一次")
+	post.meet()
+	check(p.life.data.cash==500+owed,"重复结算不重复发钱")
+	post.locker()
+	post._start(unit.order(1))
+	post.piece.use(0)
+	await place(room.to_global(Vector3(0,.25,6.5)))
+	await frames(25)
+	check(not post.duty and not post.piece and unit.notes.is_empty(),"出门自由离岗、场面清理")
+	await place(room.to_global(Vector3(0,.25,3.5)))
+	post.locker()
+	post._start(unit.order(2))
+	post.reset()
+	check(not post.piece and not post.duty and unit.notes.is_empty(),"读档清理试工、现金托盘及制服")
+	ui.day_night.date = DayNight.day_of(2026,10,18)
+	check(not unit.boss_in(),"周日休业")
+	post.locker()
+	check(not post.duty,"休业不允许上岗")
+	check(Book.valid(p.life.data.trade),"岗位新存档兼容")
+	print("银行测试失败数 ",fails)
+	quit(1 if fails else 0)
+
+func operate(i: int,hold := false) -> void:
+	var spot: StaticBody3D = unit.spots[i]
+	var at := spot.get_child(0).global_position as Vector3
+	var pos: Vector3 = spot.global_position+unit.global_basis.z*1.05
+	pos.y = unit.global_position.y+.25
+	# 核验机置于后侧，需从右侧位置瞄准避免近处的键挡住。
+	if i==4: pos += unit.global_basis.x*.45
+	await place(pos)
+	aim(at)
+	await frames(4)
+	check(p.target==spot,"业务实物可对准 %d %s"%[i,p.target])
+	# 由碰撞体的 E 回调操作；保持按住并对准的状态才累积。
+	if hold: p.touch_keys[KEY_E] = 1.0
+	spot.use()
+	if hold:
+		unit.post.piece.tick(6.0)
+		p.touch_keys.erase(KEY_E)
+
+func work() -> void:
+	var w = unit.post.piece
+	if not w: check(false,"派单存在"); return
+	await operate(0)
+	await frames(190)
+	check(w.stage==2,"真实顾客步行到柜台")
+	if w.stage!=2: return
+	w.use(1)
+	w.tick(.3)
+	check(w.sum_==0 and not w.counted[0],"不对准按住不能点钞")
+	for i in range(1,4): await operate(i,true)
+	check(w.stage==3 and w.sum_==100*(w.spec[1][0]+w.spec[1][1]+w.spec[1][2]),"验钞现金三叠足额")
+	if w.stage!=3: return
+	await operate(4,true)
+	check(w.stage==4,"已核验")
+	if w.stage!=4: return
+	w.use(5 if w.spec[3] else 6)
+	check(unit.post.piece==w and not w.over,"错误选择被拦截")
+	await operate(6 if w.spec[3] else 5)
+	check(unit.post.piece==null and w.over,"正确处理并完成计件")
