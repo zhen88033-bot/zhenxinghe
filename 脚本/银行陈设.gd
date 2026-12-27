@@ -154,3 +154,56 @@ static func note(s: Shaper,variant: int) -> void:
 		box(s,Vector3(k*.117,.012,0),Vector3(.014,.001,.101),Shaper.PLAIN,TEAL.lightened(.35))
 		for z: float in [-.042,.042]: box(s,Vector3(k*.064,.013,z),Vector3(.085,.001,.009),Shaper.PLAIN,paper.darkened(.17))
 	box(s,Vector3(0,.013,0),Vector3(.038,.001,.126),Shaper.PLAIN,Color("dfccab"))
+
+## 第三轮补齐墙面、入口导览与办公细节。装饰沿边布置，中央动线不改。
+static func details(s: Shaper) -> void:
+	# 两侧墙的木色腰线与消声格栅，避开靠背和玻璃门。
+	for x: float in [-3.70,7.00]:
+		var sign_ := 1 if x<0 else -1
+		box(s,Vector3(x,.04,.65),Vector3(.055,.105,9.35),Shaper.SATIN_STEEL,INK)
+		box(s,Vector3(x,.13,-.60),Vector3(.05,1.04,3.90),Shaper.VENEER,OAK.lightened(.10))
+		box(s,Vector3(x+sign_*.037,1.16,-.60),Vector3(.035,.045,3.90),Shaper.SATIN_STEEL,BRASS)
+		for j in 12:
+			box(s,Vector3(x+sign_*.033,1.35,1.25+float(j)*.16),Vector3(.036,1.42,.055),Shaper.VENEER,OAK)
+	# 背墙低反差装饰板和窗口号码，别覆盖原来可操作的柜台。
+	for x: float in [-1.75,1.65,5.05]:
+		rounded(s,Vector3(x,2.17,-4.20),Vector3(1.30,.28,.11),.022,Shaper.PAINT,TEAL)
+		box(s,Vector3(x,2.18,-4.133),Vector3(1.07,.018,.019),Shaper.SATIN_STEEL,BRASS)
+		# 原柜台侧面的业务夹、签字板与刷卡器，薄件不抢原碰撞空间。
+		rounded(s,Vector3(x-.65,1.05,-3.25),Vector3(.32,.028,.24),.008,Shaper.GLOSS,INK)
+		box(s,Vector3(x-.65,1.079,-3.25),Vector3(.28,.003,.205),Shaper.PLAIN,Color("efe8d8"))
+		for j in 4: box(s,Vector3(x-.65,1.083,-3.32+float(j)*.044),Vector3(.19,.002,.006),Shaper.PLAIN,INK.lightened(.4))
+		rounded(s,Vector3(x+.68,1.05,-3.21),Vector3(.16,.09,.19),.013,Shaper.GLOSS,INK)
+		box(s,Vector3(x+.68,1.143,-3.25),Vector3(.11,.005,.075),Shaper.SCREEN,Color("375d5d"))
+		for j in 3: box(s,Vector3(x+.68-.038+float(j)*.038,1.143,-3.16),Vector3(.024,.006,.029),Shaper.PAINT,IVORY)
+	# 等号区落地导向牌，挨右侧排队柱，不占中央通道与客人的移动轨迹。
+	rounded(s,Vector3(4.55,.05,4.26),Vector3(.62,.08,.37),.017,Shaper.SATIN_STEEL,INK)
+	s.tube(Vector3(4.55,.12,4.26),Vector3(4.55,1.37,4.26),.035,.035,12,Shaper.SATIN_STEEL,STEEL)
+	rounded(s,Vector3(4.55,1.23,4.26),Vector3(.88,.55,.08),.023,Shaper.PAINT,TEAL)
+	box(s,Vector3(4.55,1.25,4.311),Vector3(.80,.50,.018),Shaper.SCREEN,INK)
+	s.col(4.24,0,4.08,4.86,1.78,4.44)
+	# 入口方向的地面箭头；用低于原门毯的线条清楚显示进门路线。
+	for z: float in [2.05,3.07]:
+		s.at(1.65,.026,z)
+		s.push(Transform3D(Basis(Vector3.UP,-.72),Vector3(-.12,0,.06)))
+		box(s,Vector3.ZERO,Vector3(.04,.003,.30),Shaper.SATIN_STEEL,BRASS)
+		s.pop()
+		s.push(Transform3D(Basis(Vector3.UP,.72),Vector3(.12,0,.06)))
+		box(s,Vector3.ZERO,Vector3(.04,.003,.30),Shaper.SATIN_STEEL,BRASS)
+		s.pop()
+		s.pop()
+	# 水牌钟与公示框，正对入户门上方。
+	rounded(s,Vector3(1.65,2.94,-4.19),Vector3(2.2,.32,.10),.022,Shaper.GLOSS,INK)
+	box(s,Vector3(1.65,2.97,-4.128),Vector3(2.06,.26,.016),Shaper.SCREEN,Color("1b353a"))
+	# 顶部设备罩与短槽式射灯，实际局部光由岗位脚本管。
+	s.tube(Vector3(0,3.32,.69),Vector3(0,3.23,.69),.11,.11,16,Shaper.PAINT,IVORY)
+	s.tube(Vector3(0,3.23,.69),Vector3(0,3.20,.69),.093,.093,16,Shaper.SATIN_STEEL,BRASS,true)
+
+static var _note_meshes := {}
+static func note_mesh(variant: int) -> Mesh:
+	var key := posmod(variant,3)
+	if not _note_meshes.has(key):
+		var shape := Shaper.quick()
+		note(shape,key)
+		_note_meshes[key] = shape.mesh()
+	return _note_meshes[key]

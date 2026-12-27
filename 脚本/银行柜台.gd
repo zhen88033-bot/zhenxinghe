@@ -36,6 +36,21 @@ var _response := 0.0
 var customer_sign: Label3D
 var _slow := 0.0
 var _built := false
+var customer_models := {}
+var queue_screen: Label3D
+var clock_screen: Label3D
+var receipt_label: Label3D
+var task_light: SpotLight3D
+var verify_lamps: Array[MeshInstance3D] = []
+var _verify_lit: StandardMaterial3D
+var _verify_dark: StandardMaterial3D
+var _verify_count := -1
+var _pilot_mesh: SphereMesh
+var _clock_text := ""
+var _queue_text := ""
+var slip_board: Label3D
+var customer_spot: StaticBody3D
+var slip: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -115,6 +130,8 @@ func _draw() -> void:
 	Art.box(paper,Vector3(0,0,0),Vector3(.194,.003,.19),Shaper.PLAIN,Color("efeadc"))
 	for j in 5: Art.box(paper,Vector3(.0,.003,-.07+.027*j),Vector3(.13-.018*(j%2),.001,.006),Shaper.PLAIN,INK.lightened(.15))
 	receipt.add_child(paper.build("回执纸"))
+	receipt_label = _word("",Vector3(0,.006,.05),.024,INK,0,receipt)
+	receipt_label.rotation.x = -PI/2
 	receipt.position = Vector3(-1.13,1.179,-.24)
 	receipt.hide()
 	for i in 7:
@@ -123,7 +140,20 @@ func _draw() -> void:
 		var spot := Spot.make(self,at,size,"",_use.bind(i))
 		spot.words = _prompt.bind(i)
 		spots.append(spot)
-		_word(["叫号","钞票一","钞票二","钞票三","核验机","办结","复核"][i],Vector3(at.x,1.01,.502 if i!=4 else -.28),.065,IVORY if i==4 else INK)
+		_word(["叫号","钞票一","钞票二","钞票三","核验机","办结","复核"][i],Vector3(at.x,1.075,.506 if i!=4 else -.28),.065,IVORY if i==4 else INK)
+	# 顾客交来的虚构业务单置于竖向票夹，单独实体 E 操作。
+	slip = Node3D.new()
+	slip.position = Vector3(-.17,1.24,-.357)
+	add_child(slip)
+	var clip := Shaper.quick()
+	Art.rounded(clip,Vector3(0,0,0),Vector3(.44,.236,.045),.010,Shaper.VENEER,Color("9d7957"))
+	Art.box(clip,Vector3(0,.012,.027),Vector3(.405,.210,.009),Shaper.PLAIN,Color("f3eddd"))
+	Art.box(clip,Vector3(0,.209,.037),Vector3(.15,.023,.016),Shaper.SATIN_STEEL,Color("c8c5b8"))
+	slip.add_child(clip.build("业务单和纸夹"))
+	slip_board = _word("空白业务单",Vector3(0,.115,.036),.054,INK,0,slip)
+	var slip_spot := Spot.make(self,Vector3(-.17,1.24,-.31),Vector3(.44,.24,.10),"",_use.bind(7))
+	slip_spot.words = _prompt.bind(7)
+	spots.append(slip_spot)
 	# 工服柜与旧柜台之间的间隙不改。
 	var cabinet := Shaper.quick()
 	Art.locker(cabinet)
@@ -134,6 +164,16 @@ func _draw() -> void:
 	var glow := Shaper.quick()
 	Art.ceiling_glow(glow)
 	ceiling_glow = _done(glow,"吊顶灯带")
+	var details := Shaper.quick()
+	Art.details(details)
+	_done(details,"墙面格栅与服务导览")
+	for i in 3:
+		_word(["01 · 存款","02 · 取款","03 · 查询"][i],Vector3(-1.75+i*3.4,2.32,-4.13),.104)
+	clock_screen = _word("营业时间 09:00—17:00",Vector3(1.65,3.10,-4.105),.103,Color("a6e5c7"))
+	queue_screen = _word("等候叫号",Vector3(4.55,1.50,4.327),.115,Color("a6e5c7"))
+	_word("四号柜台",Vector3(4.55,1.68,4.327),.095,IVORY)
+	_word("请在侧区排队",Vector3(4.55,1.35,4.327),.068,IVORY)
+	_make_verify_lamps()
 	_word("个人金融   ·   柜面服务",Vector3(1.65,2.73,-4.178),.18)
 	_word("便民服务",Vector3(-2.60,2.36,-4.155),.115,TEAL)
 	_word("反诈提醒",Vector3(5.90,2.36,-4.155),.115,TEAL)
@@ -145,33 +185,49 @@ func _draw() -> void:
 	_red_paper(Transform3D(Basis.from_scale(Vector3.ONE*.86),Vector3(4.15,1.6,5.49)),"招银行柜员","周一至六 9—17 点\n底薪45 · 另计件\n进门找陈经理")
 	_chief(_person(true,"银行职员",42,3081),Vector3(-3.02,.19,2.15),-PI/2)
 	_word("陈经理",Vector3(-3.02,1.65,2.15),.11,TEAL,PI/2)
+	chief.actor.position = chief.at+Vector3.UP*(0.42-0.83*chief.actor.scale.y)
+	if chief.actor.is_node_ready(): chief.actor.sit(chief.yaw)
+	else: chief.actor.ready.connect(func(): chief.actor.sit(chief.yaw),CONNECT_ONE_SHOT)
 	customer.actor = _person(true,"在家照顾你",62,3082)
+	customer_models["老人"] = customer.actor
 	customer.at = WAITING
 	customer.actor.hide()
 	customer_sign = _word("",Vector3(0,1.87,0),.105,IVORY,0,customer.actor)
 	customer_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	customer_sign.outline_size = 6
+	customer_spot = Spot.make(customer.actor,Vector3(0,.20,0),Vector3(.56,1.25,.56),"请顾客确认金额",_confirm_customer)
+	customer_spot.collision_layer = 0
 	hall_lights.append(_lamp(Vector3(0,2.82,.65),5.1,.85))
 	hall_lights.append(_lamp(Vector3(4.10,2.88,2.70),5.8,.59))
 	hall_lights.append(_lamp(Vector3(-1.2,2.83,-2.45),4.8,.46))
 	for lamp in hall_lights: lamp.light_color = Color("f6ede0")
 	hall_lights[0].light_color = Color("fff0d8")
+	task_light = SpotLight3D.new()
+	task_light.position = Vector3(0,3.20,.69)
+	task_light.rotation.x = -PI/2
+	task_light.spot_range = 3.6
+	task_light.spot_angle = 46.0
+	task_light.light_color = Color("fff3df")
+	task_light.light_energy = .72
+	task_light.shadow_enabled = false
+	add_child(task_light)
 	_lamp_status(false)
 	_led_status(-1)
 
 func _pilot(at: Vector3) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = .015
-	mesh.height = .030
-	mesh.radial_segments = 10
-	mesh.rings = 6
+	if _pilot_mesh==null:
+		_pilot_mesh = SphereMesh.new()
+		_pilot_mesh.radius = .015
+		_pilot_mesh.height = .030
+		_pilot_mesh.radial_segments = 10
+		_pilot_mesh.rings = 6
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("263c3b")
 	mat.emission_enabled = true
 	mat.emission = Color("263c3b")
 	mat.emission_energy_multiplier = .25
 	var node := MeshInstance3D.new()
-	node.mesh = mesh
+	node.mesh = _pilot_mesh
 	node.material_override = mat
 	node.position = at
 	add_child(node)
@@ -180,6 +236,7 @@ func _pilot(at: Vector3) -> void:
 func _lamp_status(on: bool) -> void:
 	_open_light = on
 	ceiling_glow.visible = on
+	task_light.visible = on
 	for lamp in hall_lights:
 		lamp.visible = on
 
@@ -194,6 +251,59 @@ func _led_status(phase: int) -> void:
 		status_leds[i].emission = tint
 		status_leds[i].emission_energy_multiplier = 1.3 if on else .18
 
+## 核验机的小分段显示与收银小票都跟真实业务进度，不增加互动碰撞。
+func _make_verify_lamps() -> void:
+	_verify_dark = StandardMaterial3D.new()
+	_verify_dark.albedo_color = Color("253a39")
+	_verify_lit = StandardMaterial3D.new()
+	_verify_lit.albedo_color = Color("80cdb4")
+	_verify_lit.emission_enabled = true
+	_verify_lit.emission = Color("6ece99")
+	_verify_lit.emission_energy_multiplier = .85
+	var segment := BoxMesh.new()
+	segment.size = Vector3(.054,.012,.005)
+	for i in 5:
+		var node := MeshInstance3D.new()
+		node.mesh = segment
+		node.position = Vector3(.79+float(i)*.059,1.284,.109)
+		add_child(node)
+		verify_lamps.append(node)
+	scan_progress(0.0)
+
+func scan_progress(f: float) -> void:
+	var n := clampi(floori(f*5),0,5)
+	if _verify_count==n: return
+	_verify_count = n
+	for i in verify_lamps.size(): verify_lamps[i].material_override = _verify_lit if i<n else _verify_dark
+
+func _queue(state: String) -> void:
+	if _queue_text==state: return
+	_queue_text = state
+	queue_screen.text = state
+
+func _clock() -> void:
+	var words := ("营业中" if boss_in() else "已打烊")+"   "+Post.clock(world.day_night.hour)
+	if _clock_text!=words:
+		_clock_text = words
+		clock_screen.text = words
+
+func _choose_customer(title_: String) -> void:
+	var key := "老人" if title_ in ["老人转账","陌生来电催缴"] else "男顾客" if title_ in ["现金存入","零钞换整"] else "女顾客"
+	if not customer_models.has(key):
+		customer_models[key] = _person(key=="女顾客","会计" if key=="女顾客" else "工厂工人",35 if key=="女顾客" else 44,3083 if key=="女顾客" else 3084)
+		customer_models[key].hide()
+	var next = customer_models[key]
+	if customer.actor!=next:
+		customer.actor.hide()
+		customer.actor = next
+		customer_sign.reparent(next,false)
+		customer_spot.reparent(next,false)
+	customer.phase = 0.0
+	customer.speed = 0.0
+
+func _confirm_customer() -> void:
+	if post.piece and post.piece.needs_customer() and boss_in(): post.piece.correct_amount()
+
 func progress_notes(i: int, progress: float) -> void:
 	if i<0 or i>=notes.size(): return
 	var tray := notes[i]
@@ -201,8 +311,10 @@ func progress_notes(i: int, progress: float) -> void:
 	for j in amount:
 		var bill := tray.get_child(j) as Node3D
 		var f := clampf(progress*amount-j,0.0,1.0)
-		bill.position = Vector3(0,float(j)*.012+sin(f*PI)*.065,-.36*f)
-		bill.rotation.x = sin(f*PI)*.24
+		var target := Vector3(0,float(j)*.012+sin(f*PI)*.065,-.36*f)
+		if not bill.position.is_equal_approx(target):
+			bill.position = target
+			bill.rotation.x = sin(f*PI)*.24
 
 
 func _use(i: int) -> void:
@@ -210,7 +322,7 @@ func _use(i: int) -> void:
 	elif world: post.say("现在没有接单，找陈经理问问")
 
 func _prompt(i: int) -> String:
-	return post.piece.prompt(i) if post.piece else "银行工作台 · "+["叫号器","收钞托盘","收钞托盘","收钞托盘","核验机","办结键","复核键"][i]
+	return post.piece.prompt(i) if post.piece else "银行工作台 · "+["叫号器","收钞托盘","收钞托盘","收钞托盘","核验机","办结键","复核键","业务单"][i]
 
 func _changed() -> void:
 	super()
@@ -223,6 +335,7 @@ func prepare(w) -> void:
 	_response = 0.0
 	customer_sign.text = ""
 	clear_task()
+	_choose_customer(w.title)
 	customer.at = WAITING
 	customer.actor.position = WAITING
 	customer.actor.show()
@@ -233,9 +346,9 @@ func prepare(w) -> void:
 		add_child(tray)
 		tray.position = Vector3(-.69+i*.5,1.052,.15)
 		for j in w.spec[1][i]:
-			var art := Shaper.quick()
-			Art.note(art,i+j)
-			var bill := art.build("游戏模拟钞票")
+			var bill := MeshInstance3D.new()
+			bill.name = "游戏模拟钞票"
+			bill.mesh = Art.note_mesh(i+j)
 			tray.add_child(bill)
 			bill.position.y = float(j)*.012
 		notes.append(tray)
@@ -245,6 +358,7 @@ func called(n: int) -> void:
 	_coming = true
 	_arrived = false
 	ticket_board.text = "请 %03d 号到 4 号台"%n
+	_queue("%03d 号 → 04"%n)
 	post.say("请 %03d 号到四号业务柜台"%n,3)
 
 func customer_arrived() -> bool:
@@ -255,18 +369,26 @@ func move_notes(i: int) -> void:
 
 func refresh_task(w) -> void:
 	_led_status(w.stage)
-	board.text = ["等候叫号","顾客正在过来","%s · 点钞 %d/3"%[w.title,w.counted.count(true)],"请核验业务单","核验结果请处理"][w.stage]
+	board.modulate = Color("fff5df")
+	scan_progress(1.0 if w.stage==4 else 0.0)
+	slip_board.text = "%s\n金额 ¥%d"%[w.title,w.declared_amount]
+	customer_spot.collision_layer = 2 if w.needs_customer() else 0
+	if w.stage==0: _queue("等候 %03d 号"%w.ticket)
+	elif w.stage>=2: _queue("办理 %03d 号"%w.ticket)
+	board.text = ["等候叫号","顾客正在过来","%s · 点钞 %d/3"%[w.title,w.counted.count(true)],"请操作核验机" if w.slip_checked else "先查看业务单","核验结果请处理"][w.stage]
 	readout.text = "%d 元"%w.sum_
 	if w.stage==4:
-		readout.text = "暂停复核" if w.spec[3] else "核验通过"
-		board.text = w.spec[2]
-		board.modulate = Color("ffb78f") if w.spec[3] else Color("b8ead4")
-		post.say(w.spec[2],6)
+		readout.text = "暂停复核" if w.should_review() else "核验通过"
+		board.text = w.result()
+		board.modulate = Color("ffb78f") if w.should_review() else Color("b8ead4")
+		post.say(w.result(),6)
 
 func resolved(escalated: bool, title_: String) -> void:
 	_leaving = true
 	_response = 1.95
 	receipt_time = 2.8
+	receipt.scale.z = .18
+	receipt_label.text = "复核回执" if escalated else "办理回执"
 	receipt.show()
 	customer_sign.text = ("好，我先找家里人核实" if title_ in ["老人转账","陌生来电催缴"] else "请经理帮我再核一下") if escalated else "办好了，谢谢"
 	customer.actor.pose(0,0,0,false,false)
@@ -286,6 +408,10 @@ func clear_task() -> void:
 		receipt.hide()
 	if board:
 		_led_status(-1)
+		scan_progress(0.0)
+		customer_spot.collision_layer = 0
+		slip_board.text = "空白业务单"
+		_queue("等候叫号")
 		board.text = "等候派单" if post.duty else "找陈经理应聘"
 		board.modulate = Color("fff5df")
 		ticket_board.text = "等候叫号"
@@ -299,31 +425,50 @@ func _physics_process(dt: float) -> void:
 	_slow -= dt
 	if _slow<=0:
 		_slow = .25
-		var near := world.in_city and global_position.distance_to(player.global_position)<90
+		var distance := global_position.distance_to(player.global_position)
+		var near := world.in_city and distance<90
 		visible = near
-		_awake = near
+		_awake = near and distance<25
 		for spot in spots: spot.collision_layer = 2 if near else 0
 		if not _in_bank() or not boss_in():
 			if post.duty: post.leave("离开营业厅或已打烊，工服交还；工钱照记")
 			elif post.trying: post._abandon()
 		var opened := near and boss_in()
 		if opened!=_open_light: _lamp_status(opened)
-		if near: post.remind()
+		chief.actor.visible = opened
+		chief.actor.get_meta("spot").collision_layer = 2 if opened else 0
+		if _awake:
+			_clock()
+			post.remind()
+		else:
+			# 远处停止待机、纸票、客人和领钱演出；静态银行仍在 90m 显示。
+			receipt_time = 0.0
+			receipt.hide()
+			_paying = 0.0
+			_cash.hide()
+			_look = -1.0
+			if _leaving:
+				_leaving = false
+				customer.actor.hide()
 	if not _awake: return
 	if receipt_time>0:
 		receipt_time = maxf(0.0,receipt_time-dt)
 		receipt.position.z = -.24+clampf((2.8-receipt_time)*.21,0.0,.13)
+		receipt.scale.z = lerpf(.18,1.0,clampf((2.8-receipt_time)*1.5,0.0,1.0))
 		receipt.visible = receipt_time>0
 	# 叫号灯轻微呼吸，进钞/核验时只改实体设备，不改 UI。
-	if _phase==0 or _phase==3:
+	if post.piece and (_phase==0 or _phase==3):
 		_pulse += dt*3.0
 		var led := status_leds[0 if _phase==0 else 4]
 		led.emission_energy_multiplier = 1.05+.22*sin(_pulse)
-	_tick_chief(dt)
+	# 经理闲坐时不反复重算骨骼；谈话、交钱、转回固定坐姿时才更新。
+	if _look>=0 or _paying>0 or _cash.visible or hud.asks.visible and hud.asks.who==boss or absf(angle_difference(chief.yaw,chief_yaw))>.008:
+		_tick_chief(dt)
 	if _coming and _go(customer,AT_DESK,1.1,dt):
 		_arrived = true
 		_coming = false
 		customer.yaw = 0.0
+		_pose(customer)
 	if _leaving and not _coming:
 		if _response>0:
 			_response -= dt
@@ -331,4 +476,4 @@ func _physics_process(dt: float) -> void:
 		elif _go(customer,WAITING,1.15,dt):
 			_leaving = false
 			customer.actor.hide()
-	if customer.actor.visible: _pose(customer)
+	if customer.actor.visible and (_coming or _leaving): _pose(customer)

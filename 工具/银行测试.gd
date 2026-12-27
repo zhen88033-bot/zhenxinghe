@@ -1,7 +1,7 @@
 extends SceneTree
 ## DREAM_TEST=1 XDG_DATA_HOME=.godot/test/j godot --headless --fixed-fps 60 --script res://工具/银行测试.gd
 ## 实拍：DREAM_TEST=1 --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/银行测试.gd -- 实拍前/实拍后
-## 第二轮对比：把本脚本放入 5ba4be6 的独立查看工作区，参数改为 -- 优化前；
+## 第三轮对比：把本脚本放入 84191fe 的独立查看工作区，参数改为 -- 优化前；
 ## 本分支用 -- 优化后。两次固定 1280x720、时间、机位和同一试工状态。
 ## 实拍前也可将本脚本复制到初次开发前工作区，仅拍大厅。
 const Book := preload("res://脚本/行业账.gd")
@@ -153,8 +153,12 @@ func run() -> void:
 	check(ui.atlas.places.has(unit.name),"导航登记")
 	if not lightweight: check(street.shopping.present("x05"),"原银行服务店员仍在")
 	check(Book.valid({}),"旧存档兼容")
-	check(unit.hall_lights.size()==3 and unit.ceiling_glow.visible and unit.hall_lights.all(func(l): return l.visible),"营业厅三处局部照明")
+	check(unit.hall_lights.size()==3 and unit.ceiling_glow.visible and unit.task_light.visible and unit.hall_lights.all(func(l): return l.visible),"营业厅三处局部照明加柜台射灯")
 	check(unit.status_leds.size()==7 and unit.has_node("等候区水磨石、软包座椅与排队导向"),"等候区实体与七处状态灯")
+	check(unit.verify_lamps.size()==5 and unit.has_node("墙面格栅与服务导览") and unit.clock_screen.text.contains("营业中"),"核验显示、实体导览和营业钟")
+	var a = unit.Art.note_mesh(0)
+	var b = unit.Art.note_mesh(3)
+	check(a==b,"同色虚构钞票共用网格")
 	# 从真实大门方向走向原银行的存取款窗口，验证新增排队柱和柜台不挡主通道。
 	var from: Vector3 = room.to_global(Vector3(.8,.25,4.10))
 	await place(from)
@@ -182,6 +186,7 @@ func run() -> void:
 		post._start(task)
 		await work()
 	check(post.row().count==before+6 and post.row().done==6,"六种业务完成一班")
+	check(unit.customer_models.size()==3,"三类顾客按需构建、缓存复用")
 	check(p.life.data.bank==230 and p.life.data.cash==500,"顾客业务不动玩家账")
 	var owed: int = post.row().owed
 	post.leave()
@@ -203,10 +208,13 @@ func run() -> void:
 	ui.day_night.date = DayNight.day_of(2026,10,18)
 	check(not unit.boss_in(),"周日休业")
 	await frames(20)
-	check(not unit.ceiling_glow.visible and unit.hall_lights.all(func(l): return not l.visible),"休业局部灯关闭")
+	check(not unit.ceiling_glow.visible and not unit.task_light.visible and unit.hall_lights.all(func(l): return not l.visible),"休业局部灯关闭")
 	post.locker()
 	check(not post.duty,"休业不允许上岗")
 	check(Book.valid(p.life.data.trade),"岗位新存档兼容")
+	await place(unit.to_global(Vector3(0,.25,35)))
+	await frames(20)
+	check(not unit._awake and unit.visible and not unit.receipt.visible,"远离银行25米停止动态，静态场景保留")
 	print("银行测试失败数 ",fails)
 	quit(1 if fails else 0)
 
@@ -256,11 +264,50 @@ func work() -> void:
 	for i in range(1,4): await operate(i,true)
 	check(w.stage==3 and w.sum_==100*(w.spec[1][0]+w.spec[1][1]+w.spec[1][2]),"验钞现金三叠足额")
 	if w.stage!=3: return
+	var total: int = w.sum_
+	w.use(1)
+	check(w.sum_==total,"复查已点现金不重复计数")
+	w.use(4)
+	check(w.stage==3 and w.held<0 and not w.slip_checked,"没有查阅业务单不得核验")
+	await operate(7)
+	check(w.slip_checked and unit.slip_board.text.contains(str(w.declared_amount)),"实体业务单核对金额")
+	# 实际核验动作驱动机身五段显示，松手会复位。
+	var verifier: StaticBody3D = unit.spots[4]
+	var vpos: Vector3 = verifier.global_position+unit.global_basis.z*1.05+unit.global_basis.x*.45
+	vpos.y = unit.global_position.y+.25
+	await place(vpos)
+	aim(verifier.get_child(0).global_position)
+	await frames(4)
+	p.touch_keys[KEY_E] = 1.0
+	verifier.use()
+	w.tick(1.2)
+	check(unit._verify_count>0 and unit._verify_count<5,"核验设备实体进度段亮起")
+	p.touch_keys.erase(KEY_E)
+	w.tick(.05)
+	check(unit._verify_count==0,"松手核验段复位")
 	await operate(4,true)
 	check(w.stage==4,"已核验")
 	if w.stage!=4: return
-	w.use(5 if w.spec[3] else 6)
+	if w.spec[3]:
+		w.correct_amount()
+		check(w.stage==4 and w.should_review(),"可疑业务不可通过修改金额绕过复核")
+	if w.needs_customer():
+		w.use(5)
+		check(unit.post.piece==w and not w.over,"金额不符拦截办结")
+		var cspot: StaticBody3D = unit.customer_spot
+		var cpos: Vector3 = cspot.global_position+unit.global_basis.z*1.08
+		cpos.y = unit.global_position.y+.25
+		await place(cpos)
+		aim(cspot.get_child(0).global_position)
+		await frames(4)
+		check(p.target==cspot,"当面向顾客确认金额")
+		cspot.use()
+		check(w.stage==3 and w.declared_amount==w.sum_ and not w.slip_checked,"顾客确认后更正并要求重核")
+		await operate(7)
+		await operate(4,true)
+		check(w.stage==4 and not w.should_review(),"更正单据后复核通过")
+	w.use(5 if w.should_review() else 6)
 	check(unit.post.piece==w and not w.over,"错误选择被拦截")
-	await operate(6 if w.spec[3] else 5)
+	await operate(6 if w.should_review() else 5)
 	check(unit.post.piece==null and w.over,"正确处理并完成计件")
 	check(unit.receipt.visible and unit.receipt_time>0,"办理完毕现场吐出纸回执")
