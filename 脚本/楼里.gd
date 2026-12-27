@@ -363,6 +363,7 @@ func _open_tower(t: Dictionary) -> bool:
 
 func _close_tower() -> void:
 	if tower == null: return
+	tower.close_jobs()
 	for p in people.duplicate(): if p.frame == tower: _drop(p)
 	city._details.interiors.leave(tower.info.at)
 	city.drop_box(_tower_boxes)
