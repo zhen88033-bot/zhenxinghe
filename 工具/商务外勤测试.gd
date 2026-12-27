@@ -1,5 +1,6 @@
 extends SceneTree
 ## DREAM_TEST=1 --headless --fixed-fps 60 --script res://工具/商务外勤测试.gd [-- 轻量]
+## -- 中介诊断：真实主场景中仅复测K1，保留实际步行与碰撞明细。
 ## DREAM_TEST=1 --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/商务外勤测试.gd -- 实拍
 ## 新增实景截图，使用实际主场景机位；无窗口不写伪截图。
 const Jobs := preload("res://脚本/商务外勤.gd")
@@ -164,6 +165,7 @@ func run() -> void:
 	if "实拍" in OS.get_cmdline_user_args(): await shot(); return
 	var units = ui.travel.city.units.filter(func(a): return a.trade=="商务外勤")
 	check(units.size()==6,"六个独立真实岗位")
+	if "中介诊断" in OS.get_cmdline_user_args(): units=units.filter(func(a): return a.kind==1)
 	check(Book.valid({}),"旧存档兼容")
 	p.life.data.cash=500
 	p.life.data.enabled=true
@@ -243,9 +245,25 @@ func walk_inside() -> void:
 	await put(Vector3(0,.25,7.0))
 	aim(u.to_global(Vector3(0,1.70,11.0)))
 	p.touch_keys[KEY_W]=1.0
-	await frames(105)
+	var start: Vector3 = u.to_local(p.global_position)
+	var impacts := {}
+	for i in 105:
+		await physics_frame
+		for j in p.get_slide_collision_count():
+			var c := p.get_slide_collision(j)
+			if absf(c.get_normal().y)<.85:
+				var body = c.get_collider()
+				var path := String(body.get_path()) if body is Node else str(body)
+				impacts[path] = {"normal":c.get_normal(),"at":u.to_local(c.get_position())}
 	p.touch_keys.erase(KEY_W)
-	check(u.to_local(p.global_position).z>9.35,"从室外实际步行通过房门")
+	var end: Vector3 = u.to_local(p.global_position)
+	if end.z<=9.35 or "中介诊断" in OS.get_cmdline_user_args():
+		print("房门诊断 位置 ",start," -> ",end," 碰撞 ",impacts," 速度 ",p.velocity)
+		for h: float in [.18,.55,1.2]:
+			var q := PhysicsRayQueryParameters3D.create(u.to_global(Vector3(0,h,7.0)),u.to_global(Vector3(0,h,10.7)),1|32)
+			var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty(): print("通道射线高 ",h," 碰撞 ",hit.collider," 局部 ",u.to_local(hit.position))
+	check(end.z>9.35,"从室外实际步行通过房门")
 
 func route() -> void:
 	var w = u.post.piece

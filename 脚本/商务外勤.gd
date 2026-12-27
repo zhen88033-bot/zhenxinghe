@@ -167,6 +167,14 @@ func _insurance() -> void:
 func _housing() -> void:
 	var s := Shaper.quick()
 	Art.suite(s,Vector3(0,0,11.5),tint,kind==2)
+	if kind==1:
+		# 停车楼侧的真实地面比套间地板低18cm；铺设连续缓坡，保持自由步入。
+		# 坡面从室外局部 y=-.11 接到门槛 y=.08，并略微搭接室内地板。
+		var length := Vector2(2.18,.19).length()
+		var tilt := -atan2(.19,2.18)
+		s.push(Transform3D(Basis(Vector3.RIGHT,tilt),Vector3(0,-.015,7.39)))
+		Art.box(s,Vector3(0,-.14,0),Vector3(2.10,.28,length),Shaper.CONCRETE,Color("b5b4aa"),true)
+		s.pop()
 	if kind==2: Art.sand(s)
 	_done(s,"可步入的空房或样板间")
 	_word("样板间" if kind==2 else "空置房 · 试租带看",Vector3(0,2.50,8.32),.22,WHITE,PI)
