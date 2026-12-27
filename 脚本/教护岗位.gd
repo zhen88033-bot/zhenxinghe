@@ -2,6 +2,7 @@ extends "res://脚本/单位.gd"
 ## P2/Q1 样板：复用星河小学真实教室、附属医院体检室。
 ## 专业岗先做有老师/医护监督的助理，不冒充独立执业。用同一份岗位账。
 const Work := preload("res://脚本/教护活计.gd")
+const Art := preload("res://脚本/教护陈设.gd")
 const NO_TRIAL := "现在还没开班，改天再来"
 const PITCH := "按件结账，工作可以随时放下。只帮忙，不独自处理专业事务。"
 const ASK := ["来做助理的？愿意到现场学吗？","好，先熟悉一下。","没关系，我在旁边带着你。","今天先试一件，做完找我。"]
@@ -16,8 +17,17 @@ var board: Label3D
 var board_original := ""
 var sheet: Label3D
 var facts: Array[Label3D] = []
+var record_summary: Label3D
 var pupils: Array[Node3D] = []
 var patient: Node3D
+var classmates: Array[Node3D] = []
+var chalk_fx: MeshInstance3D
+var pen_fx: MeshInstance3D
+var water_fx: MeshInstance3D
+var task_light: OmniLight3D
+var feedback_running := false
+var feedback_kind := -1
+var _pose_t := 0.0
 var pieces := {}
 var objects := {}
 var locker_spot: StaticBody3D
@@ -97,24 +107,16 @@ func _changed() -> void:
 func _furnish() -> void:
 	# 课室/诊室里的一只小工服柜和一张坐凳。不占原有门洞或学生课桌。
 	var s := Shaper.quick()
-	var c := Color("5e847c") if care else Color("a68f70")
 	var x := 2.54 if care else 4.6
 	var z := -8.92 if care else -1.95
-	s.solid_box(x-.19,0,z-.32,x+.19,1.58,z+.32,Shaper.PAINT,c)
-	for y: float in [.04,.8]:
-		s.box(x-.205,y,z-.30,x-.19,y+.72,z+.30,Shaper.METAL,c.lightened(.15))
-		s.box(x-.23,y+.34,z-.06,x-.205,y+.39,z+.06,Shaper.CHROME,STEEL)
+	Art.locker(s,Vector3(x,0,z),care)
 	_done(s,"助理工服柜")
 	_word("工服",Vector3(x-.22,1.43,z),.11,Color.WHITE,-PI/2)
 	locker_spot=Spot.make(self,Vector3(x-.25,0,z),Vector3(.26,1.58,.61),"",post.locker)
 	locker_spot.words=post.locker_words
 	var a := Vector3(1.47,0,-8.94) if care else Vector3(-4.18,0,-8.84)
 	s=Shaper.quick()
-	s.at(a.x,0,a.z)
-	s.solid_box(-.24,.39,-.24,.24,.44,.24,Shaper.WOOD,Color("ba9b76"))
-	for xx: float in [-.2,.2]: for zz: float in [-.2,.2]:
-		s.box(xx-.023,0,zz-.023,xx+.023,.4,zz+.023,Shaper.METAL,STEEL)
-	s.pop()
+	Art.stool(s,a,care)
 	_done(s,"值班坐凳")
 	_chief(_person(true,"护理助理" if care else "教学助理",41,20261227),a,PI)
 	var sign_at := Vector3(-1.72,1.6,-.86) if care else Vector3(-.5,1.6,.16)
@@ -125,71 +127,114 @@ func _furnish() -> void:
 func _classroom() -> void:
 	_furnish()
 	if board: board_original = board.text
-	sheet = _word("",Vector3(-R+.26,2.52,MID),.13,WHITE,PI/2)
+	var s:=Shaper.quick()
+	Art.classroom(s)
+	Art.panel(s,Vector3(-R+.16,2.60,MID),PI/2,3.50,.16,Color("436b58"))
+	_done(s,"讲台与课程表细节")
+	sheet = _word("",Vector3(-R+.207,2.60,MID),.105,WHITE,PI/2)
+	_word("一周课程",Vector3(1.55,2.11,-.165),.085,Color("3d685e"),PI)
+	for i in 5:
+		_word(["一","二","三","四","五"][i],Vector3(1.55+.287-i*.144,2.06,-.164),.041,Color("455752"),PI)
 	# 备课册放在现成讲台上，板书直接写在原黑板上。
 	_sheet_prop("备课册",Vector3(-R+1.32,1.06,MID+.35),Color("59789b"),"备课/登记",0)
 	_spot("黑板",Vector3(-R+.22,1.05,MID),Vector3(.28,1.35,2.6),"写板书",1)
 	for i in 3:
 		var z := MID+(i-1)*2.02
-		var a := Actor.new()
-		a.gear = false
-		a.classmate({k=401+i*52,s="女" if i%2==0 else "男"})
-		add_child(a)
-		a.scale = Vector3.ONE*.76
-		a.position=Vector3(-R+3.06,-.16,z+.34)
-		a.sit(PI/2)
-		pupils.append(a)
+		pupils.append(_pupil(i,Vector3(-R+3.06,-.16,z+.34)))
 		var at:=Vector3(-R+2.55,.784,z-.27)
 		var key := "作业%d"%i
 		_sheet_prop(key,at,Color("e3c891"),"批改作业",2+i)
-		var mark := _word("",at+Vector3(.02,.055,.07),.10,Color("a53537"),PI/2)
+		var mark := _word("",at+Vector3(.03,.043,.065),.071,Color("a53537"),PI/2)
 		mark.rotation.x=-PI/2
 		facts.append(mark)
+	# 后面两排零散学生，复用小学人物网格。中央前排过道仍留给教学互动。
+	for i in 4:
+		var r:=1+i/2
+		var column: int=[0,3,1,4][i]
+		var z:=MID+(column-2)*2.02
+		classmates.append(_pupil(10+i,Vector3(-R+3.06+r*1.3,-.16,z-.34)))
+	s=Shaper.quick()
+	Art.chalk(s)
+	chalk_fx=_done(s,"板书粉笔")
+	chalk_fx.hide()
+	s=Shaper.quick()
+	Art.pen(s,Color("a3504c"))
+	pen_fx=_done(s,"批改红笔")
+	pen_fx.hide()
+	task_light=_work_lamp(Vector3(-3.61,1.42,-6.30),2.0,.34,Color("ffe4af"))
+
+func _pupil(i: int,at: Vector3) -> Node3D:
+	var a := Actor.new()
+	a.gear=false
+	a.classmate({k=401+i*52,s="女" if i%2==0 else "男"})
+	add_child(a)
+	a.scale=Vector3.ONE*(.73+.012*(i%5))
+	a.position=at
+	a.sit(PI/2)
+	return a
 
 func _clinic() -> void:
 	_furnish()
-	sheet = _word("",Vector3(1.78,1.90,-6.00),.12,Color("30555c"),-PI/2)
+	var s:=Shaper.quick()
+	Art.clinic(s)
+	_done(s,"护理墙边收纳与照明")
+	sheet = _word("",Vector3(2.735,1.95,-6.15),.11,Color("30555c"),-PI/2)
+	_word("体检记录",Vector3(-2.748,1.755,-4.72),.075,Color("38665f"),PI/2)
+	record_summary=_word("未开始",Vector3(-2.72,1.53,-4.72),.058,Color("315452"),PI/2)
 	# 复用体检室已有水盆和候诊椅，在椅旁放可操作的器材托盘。
 	_spot("水盆",Vector3(-2.62,.78,-2),Vector3(.42,.38,.60),"清洁双手",0)
 	var at := Vector3(-1.92,0,-3.5)
 	patient=_person(false,"中学老师",38,606)
 	patient.position = at+Vector3(-.66,.46-.83*patient.scale.y,0)
 	patient.sit(-PI/2)
-	# 占的是原陪诊椅正前方的空位，保留原诊室收费和检查互动。
-	var s := Shaper.quick()
-	s.at(at.x,0,at.z)
-	s.solid_box(-.24,.78,-.24,.24,.82,.24,Shaper.GLOSS,Color("ebeee9"))
-	for k: float in [-.18,.18]: for j: float in [-.18,.18]:
-		s.box(k-.012,0,j-.012,k+.012,.78,j+.012,Shaper.CHROME,STEEL)
-	s.pop()
+	# 推车两层、刹车轮、弯管脚和钢质边框，保持前一版托盘的主要占地。
+	s=Shaper.quick()
+	Art.trolley(s,at)
 	_done(s,"护理器械台")
-	# 体温计、袖带、记录本都能在现有空间走过去操作；没有药物或独立处置。
-	s = Shaper.quick()
-	s.box(-.03,0,-.12,.03,.034,.12,Shaper.GLOSS,Color("e5eaeb"))
-	s.box(-.023,.034,-.045,.023,.038,.05,Shaper.PLAIN,Color("384e4a"))
+	s=Shaper.quick()
+	Art.thermometer(s)
 	var t := _done(s,"电子体温计")
 	t.position = at+Vector3(-.11,.825,-.13)
 	objects["体温计"]=t
 	_spot("体温计",t.position+Vector3(0,-.03,0),Vector3(.18,.22,.25),"读取体温",1)
-	s = Shaper.quick()
-	s.box(-.12,0,-.09,.12,.13,.09,Shaper.GLOSS,Color("e2e7e3"))
-	s.box(-.09,.13,-.065,.09,.134,.025,Shaper.PLAIN,Color("314b45"))
-	s.tube(Vector3(.08,.07,.09),Vector3(.24,.02,.14),.014,.014,8,Shaper.PLAIN,DARK)
-	s.tube(Vector3(.21,.065,.13),Vector3(.33,.065,.13),.055,.055,14,Shaper.CLOTH,Color("536c8c"),false)
-	t = _done(s,"电子血压计与袖带")
-	t.position = at+Vector3(.04,.825,.04)
+	var lcd:=_word("",Vector3(0,.048,-.009),.018,Color("234339"),0,t)
+	lcd.rotation=Vector3(-PI/2,PI/2,0)
+	facts.append(lcd)
+	s=Shaper.quick()
+	Art.pressure(s)
+	t=_done(s,"电子血压计与袖带")
+	t.position=at+Vector3(.04,.825,.04)
 	objects["血压计"]=t
 	_spot("血压计",t.position+Vector3(0,-.03,0),Vector3(.32,.23,.26),"读取血压",2)
+	lcd=_word("",Vector3(0,.132,-.016),.032,Color("234339"),0,t)
+	lcd.rotation.x=-PI/2
+	facts.append(lcd)
 	_sheet_prop("体检记录",Vector3(-2.77,1.15,-4.72),Color("91a6a9"),"核对记录交给护士长",3)
 	objects["体检记录"].rotation.z=-PI/2
-	facts.append(_word("",at+Vector3(-.10,.98,-.06),.095,Color("233f47")))
-	facts.append(_word("",at+Vector3(.10,1.13,.10),.10,Color("233f47")))
+	s=Shaper.quick()
+	Art.stream(s)
+	water_fx=_done(s,"清洁时的水流")
+	water_fx.position=Vector3(-2.68,.98,-1.82)
+	water_fx.hide()
+	s=Shaper.quick()
+	Art.pen(s,Color("426a76"))
+	pen_fx=_done(s,"登记笔")
+	pen_fx.hide()
+	task_light=_work_lamp(Vector3(-2.52,2.36,-3.45),2.7,.42,Color("e8fff3"))
+
+func _work_lamp(at: Vector3,reach: float,power: float,c: Color) -> OmniLight3D:
+	var l:=_lamp(at,reach,power)
+	l.light_color=c
+	l.light_specular=.25
+	l.shadow_enabled=false
+	l.distance_fade_begin=17
+	l.distance_fade_length=6
+	if care: l.light_cull_mask=1<<13
+	return l
 
 func _sheet_prop(key: String,at: Vector3,tint: Color,words: String,code: int) -> void:
-	var s := Shaper.quick()
-	s.box(-.115,0,-.15,.115,.025,.15,Shaper.PLAIN,tint)
-	s.box(-.097,.025,-.13,.098,.029,.13,Shaper.PLAIN,Color("f7f5e9"))
-	for i in 4: s.box(-.075,.029,-.08+.045*i,.074,.030,-.078+.045*i,Shaper.PLAIN,Color("97a5a4"))
+	var s:=Shaper.quick()
+	Art.notebook(s,tint,key)
 	objects[key]=_done(s,key)
 	objects[key].position=at
 	_spot(key,at,Vector3(.39,.24,.48),words,code)
@@ -227,31 +272,96 @@ func start_piece(w) -> void:
 		patient.show()
 		facts[0].text = "— °C"
 		facts[1].text = "— / —"
+		_record_values()
 	else:
 		if board: board.text = "课前准备"
 		for i in 3:
 			facts[i].text = str(w.answers[i])
 			pupils[i].sit(PI/2,0,1 if i==w.wrong else -1)
-		sheet.text=w.step()
 	sheet.text = w.step()
 
 func restore_piece() -> void:
 	_held=null
+	clear_feedback()
 	if board: board.text=board_original
 	for f in facts: f.text=""
-	for a in pupils: a.sit(PI/2)
-	if care: patient.hide()
+	for a in pupils+classmates: a.sit(PI/2)
+	if care:
+		patient.hide()
+		record_summary.text="未开始"
 	if sheet: sheet.text="找%s试工 · 更衣后上岗"%boss
 
 func show_result(w,code: int) -> void:
 	if care:
 		if code==1: facts[0].text="%0.1f °C"%w.temperature
 		if code==2: facts[1].text="%d / %d"%[w.pressure.x,w.pressure.y]
+		_record_values()
 	else:
 		if code==1 and board: board.text=w.lesson[0]+"\n"+w.lesson[1]+" "+w.lesson[2]
 		if code>=2:
 			facts[code-2].text=str(w.lesson[2])+" ✓"
 			pupils[code-2].sit(PI/2)
+
+# 设备本身保留小型真实 LCD，墙上记录夹同时显示可站着阅读的副本。
+func _record_values() -> void:
+	if record_summary: record_summary.text="温度 "+facts[0].text+"\n压力 "+facts[1].text
+
+## 只更新手边实体和演员姿态，不改物理目标位置、不接管玩家镜头。
+func progress_feedback(w,code: int,f: float) -> void:
+	feedback_running=true
+	feedback_kind=code
+	if care:
+		if code==0:
+			water_fx.show()
+			water_fx.scale.y=.85+.12*sin(f*TAU*3)
+		elif code==1:
+			facts[0].text="···" if f<.5 else "— °C"
+		elif code==2:
+			facts[1].text="·· / ··"
+		elif code==3:
+			pen_fx.show()
+			pen_fx.position=Vector3(-2.715,1.2+f*.12,-4.64)
+			pen_fx.rotation=Vector3(0,.5,-PI/2)
+	else:
+		if code==1:
+			chalk_fx.show()
+			chalk_fx.position=Vector3(-R+.27,1.80+.15*sin(f*TAU),MID+.74-f*1.5)
+			if board: board.text=String(w.lesson[0]).substr(0,maxi(1,ceili(String(w.lesson[0]).length()*f)))
+		elif code==0 or code>=2:
+			var obj:Node3D=objects["备课册" if code==0 else "作业%d"%(code-2)]
+			pen_fx.show()
+			pen_fx.position=obj.position+Vector3(-.07+.13*f,.058,.055-.08*f)
+			pen_fx.rotation=Vector3(.42,PI/2,0)
+
+func stop_feedback(_w,code: int,interrupted: bool) -> void:
+	clear_feedback()
+	if interrupted:
+		if care and code==1: facts[0].text="— °C"
+		elif care and code==2: facts[1].text="— / —"
+		elif not care and code==1 and board: board.text="课前准备"
+
+func clear_feedback() -> void:
+	feedback_running=false
+	feedback_kind=-1
+	for m in [chalk_fx,pen_fx,water_fx]:
+		if is_instance_valid(m): m.hide()
+
+func _pose_people(dt: float) -> void:
+	_pose_t+=dt
+	if _pose_t<.10: return
+	_pose_t=0.0
+	var t:=Time.get_ticks_msec()*.001
+	var piece=post.piece
+	for i in pupils.size()+classmates.size():
+		var a:Node3D=pupils[i] if i<pupils.size() else classmates[i-pupils.size()]
+		if not a.visible: continue
+		var raise:=1 if piece and i<pupils.size() and i==piece.wrong and piece.index==2 else -1
+		var lean:=.035+.055*maxf(0,sin(t*.9+i*1.7))
+		a.sit(PI/2,lean,raise)
+		if raise<0 and sin(t*1.7+i*2.1)>.4: a.reach(1,Vector3(.15,.97,-.46+.025*sin(t*4+i)))
+	if care and patient.visible:
+		patient.sit(-PI/2,.025+.015*sin(t*1.8))
+		if feedback_running and feedback_kind in [1,2]: patient.reach(0,Vector3(-.20,.96,-.38))
 
 func _physics_process(dt: float) -> void:
 	if not world: return
@@ -271,5 +381,7 @@ func _physics_process(dt: float) -> void:
 	if not on: return
 	_tick_chief(dt)
 	if not boss_in() and post.trying and post.piece: post._abandon()
-	for a in pupils: a.visible=boss_in()
+	for a in pupils+classmates: a.visible=boss_in()
 	if care: patient.visible=post.piece!=null
+	if task_light: task_light.visible=boss_in() and _active_room
+	_pose_people(dt)

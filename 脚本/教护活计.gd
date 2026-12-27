@@ -48,6 +48,7 @@ func tick(dt: float) -> void:
 	if code<0: return
 	var u=post.unit
 	if not u.holding(u.pieces[code]):
+		u.stop_feedback(self,code,true)
 		elapsed=0
 		code=-1
 		u.sheet.text=step()
@@ -55,8 +56,10 @@ func tick(dt: float) -> void:
 	elapsed+=dt
 	var duration:=2.2 if index==2 else 1.7
 	if elapsed<duration:
+		u.progress_feedback(self,code,elapsed/duration)
 		u.sheet.text="%s  %d%%"%[step(),int(elapsed/duration*100)]
 		return
+	u.stop_feedback(self,code,false)
 	u.show_result(self,code)
 	u._held=null
 	code=-1

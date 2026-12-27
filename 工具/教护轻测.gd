@@ -78,6 +78,16 @@ func run() -> void:
 		await physics_frame
 		await physics_frame
 		check(u._active_room and u.locker_spot.collision_layer==2,"实体可见，柜子可用")
+		check(u.task_light and not u.task_light.shadow_enabled and u.task_light.light_energy>0,"低开销工作角补光")
+		check(u.objects.values().all(func(obj): return obj.mesh and obj.mesh.get_surface_count()>0),"精细道具全部有真实网格")
+		if care:
+			check(u.task_light.light_cull_mask==1<<13,"护理补光沿用医院专用图层")
+			check(u.facts[0].get_parent()==u.objects["体温计"] and u.facts[1].get_parent()==u.objects["血压计"],"仪表读数贴在真实设备屏上")
+			for n in fixture.get_children():
+				if n.has_method("prompt") and n.prompt()=="综合体检": check(can_reach(u,n,p),"原体检业务照常能操作")
+		else:
+			check(u.pupils.size()==3 and u.classmates.size()==4,"七名学生活动模型、不挤占原学生班级")
+			check(u.board!=null,"沿用原班级黑板")
 		for spot in u.pieces.values()+[u.locker_spot, u.chief.actor.get_meta("spot")]:
 			check(can_reach(u,spot,p),"真实室内碰撞和互动："+spot.prompt())
 		p.global_position=u.to_global(u.chief.at+Vector3(0,0,1.2))
@@ -97,15 +107,24 @@ func run() -> void:
 			p.target=target
 			p.touch_keys[KEY_E]=1
 			piece.tick(.4)
+			check(u.feedback_running and u.feedback_kind==code,"实体动作/仪表动态反馈")
+			if care and code==0: check(u.water_fx.visible,"清洁时可见水流")
+			if care and code==1: check("·" in u.facts[0].text,"测量中温度屏有反馈")
+			if care and code==2: check("·" in u.facts[1].text,"测量中血压屏有反馈")
+			if not care and code==1: check(u.chalk_fx.visible,"黑板上粉笔活动")
+			if not care and code!=1: check(u.pen_fx.visible,"纸面上红笔活动")
 			p.touch_keys.erase(KEY_E)
 			piece.tick(.4)
 			check(piece.index==step and piece.elapsed==0,"松手停止")
+			check(not u.feedback_running and u.feedback_kind==-1 and not u.pen_fx.visible and (not u.water_fx.visible if care else not u.chalk_fx.visible),"松手清理所有实体反馈")
 			target.use()
 			p.target=target
 			p.touch_keys[KEY_E]=1
 			piece.tick(2.3)
 			p.touch_keys.erase(KEY_E)
-		check(piece.over and post.row().on and post.row().count==1,"四步完成并录用")
+			if care and code==1: check(str(piece.temperature) in u.record_summary.text,"温度写入可阅读的实体记录夹")
+			if care and code==2: check(str(piece.pressure.x) in u.record_summary.text,"压力写入可阅读的实体记录夹")
+		check(piece.over and post.row().on and post.row().count==1 and not u.feedback_running,"四步完成并录用，实体恢复待工")
 		post.locker()
 		check(post.duty,"上岗")
 		post._start(u.next_piece())
@@ -119,9 +138,15 @@ func run() -> void:
 			p.touch_keys.erase(KEY_E)
 		check(post.row().count==2 and post.row().done==1,"正式计件")
 		post._start(u.next_piece())
+		piece=post.piece
+		p.target=u.pieces[piece.expected()]
+		p.target.use()
+		p.touch_keys[KEY_E]=1
+		piece.tick(.4)
+		p.touch_keys.erase(KEY_E)
 		p.global_position=u.to_global(Vector3(0,0,30))
 		u._physics_process(.01)
-		check(not post.duty and post.piece==null and post.row().count==2,"自由离岗")
+		check(not post.duty and post.piece==null and post.row().count==2 and not u.feedback_running,"自由离岗，动态状态清理")
 		var old:int=p.life.data.cash
 		var owed:int=post.row().owed
 		post.meet()

@@ -29,6 +29,18 @@ func run() -> void:
 		await frames(25)
 		check(u._active_room,"看得到实体："+String(u.name))
 		check(u.locker_spot.collision_layer==2,"能互动的更衣柜")
+		check(u.task_light and u.task_light.light_energy>0 and not u.task_light.shadow_enabled,"实体低成本工作灯")
+		if u.care:
+			check(u.task_light.light_cull_mask==1<<13,"医院照明层正确")
+			check(u.record_summary and u.facts[0].get_parent()==u.objects["体温计"],"设备读数与实体记录板")
+			var found:=false
+			for n in travel.hospital.get_children():
+				if n is StaticBody3D and n.has_method("prompt") and n.prompt().begins_with("综合体检"):
+					found=can_reach(u,n)
+					break
+			check(found,"原综合体检业务仍有正常交互射线")
+		else:
+			check(u.pupils.size()+u.classmates.size()==7 and u.board!=null,"原教室黑板和七名学生")
 		check(ui.atlas.places.has(String(u.name)),"地图导航存在")
 		check(post._refuse()=="","成人可应聘")
 		for spot in u.pieces.values()+[u.locker_spot]:
@@ -46,9 +58,10 @@ func run() -> void:
 		p.target=u.pieces[first]
 		p.touch_keys[KEY_E]=1.0
 		piece.tick(.3)
+		check(u.feedback_running and u.feedback_kind==first,"保持按E显示实体动态")
 		p.touch_keys.erase(KEY_E)
 		piece.tick(.3)
-		check(piece.index==0 and piece.elapsed==0,"松手中断")
+		check(piece.index==0 and piece.elapsed==0 and not u.feedback_running,"松手中断并清除实体动态")
 		await do_piece(u,piece)
 		check(post.row().on and post.row().count==1,"试工录用")
 		check(post.row().owed>0 and p.life.data.cash==old,"计件尚未支付")
@@ -92,8 +105,12 @@ func do_piece(u,piece) -> void:
 		target.use()
 		p.target=target
 		p.touch_keys[KEY_E]=1.0
+		var original:=target.transform
+		piece.tick(.3)
+		check(u.feedback_running and target.transform.is_equal_approx(original),"动态反馈不移动真实互动点")
 		piece.tick(2.3)
 		p.touch_keys.erase(KEY_E)
+		check(not u.feedback_running,"本步完成清除反馈")
 	check(piece.over and u.post.piece==null,"四处实体顺序任务完成")
 	await frames(1)
 
