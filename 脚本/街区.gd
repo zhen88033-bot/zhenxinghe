@@ -15,6 +15,7 @@ const Quarry := preload("res://脚本/石料场.gd")
 const Coal := preload("res://脚本/煤场.gd")
 const Gravel := preload("res://脚本/石子料场.gd")
 const Works := preload("res://脚本/公用园.gd")
+const Site := preload("res://脚本/房建.gd")
 const Power := preload("res://脚本/热电厂.gd")
 const Grid := preload("res://脚本/供电所.gd")
 const Waterworks := preload("res://脚本/自来水厂.gd")
@@ -70,6 +71,7 @@ func build(parent: City) -> void:
 	city.clear_site(Theatre.SITE,Theatre.HALF+Vector2(1.5,2))
 	city.clear_site(Transform3D(Basis.IDENTITY,Pit.SITE+Vector3(0,0,10)),Vector2(100,76))
 	city.clear_site(Works.SITE,Vector2(118,150),Works.lot())
+	city.clear_site(Site.SITE,Vector2(94,120),[PackedVector2Array(Site.LOT)])
 	for u in city.units: u.build()
 	city.works.build()
 	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
@@ -145,6 +147,10 @@ static func place_square(city: City) -> void:
 	city.units.append_array(Plant.settle(city.places))
 	Works.settle(city.places)
 	city.units.append_array([Power.new(),Grid.new(),Waterworks.new()])
+	for p in city.places:
+		if p.k=="厂房" and p.has("gx") and Vector2(p.gx-Site.SITE.origin.x,p.gz-Site.SITE.origin.z).length()<3:
+			p.n = "春晖里"
+	city.units.append_array([Site.new(),preload("res://脚本/市政道路.gd").new(),preload("res://脚本/装修.gd").new()])
 	city.works = Works.new()
 	city.add_child(city.works)
 	city.crafts = Crafts.new()

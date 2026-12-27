@@ -3,9 +3,14 @@ extends RefCounted
 ##   on 录用了没有　tries 试工砸了几回　tried 哪天砸的　count 一共干过几件　last 上回哪天来的
 ##   owed 没领的工钱　day、base 哪天、当天的底薪记了多少　done 当天干了几件　called 哪天打电话催过
 const FRESH := {"on":false,"tries":0,"tried":-1,"count":0,"last":-1,"owed":0,"day":-1,"base":0,"done":0,"called":-1}
+const BUILD_LIMITS := {"walls":1000000,"stage":3,"home":4,"roof":4,"roof_day":1000000,"color":1}
 
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary: return false
+	var site: Variant = d.get("site",{})
+	if not site is Dictionary: return false
+	if not site.get("days",0) is int or site.get("days",0)<0 or site.get("days",0)>270: return false
+	if not site.get("date",0) is int or absi(site.get("date",0))>1000000: return false
 	var crafts: Variant = d.get("crafts",{})   # 手作坊里自己留下的
 	if not crafts is Dictionary or crafts.size()>20: return false
 	for title in crafts: if not title is String or not (crafts[title] is int or crafts[title] is float) or crafts[title]<0 or crafts[title]>999: return false
@@ -15,6 +20,14 @@ static func valid(d: Variant) -> bool:
 	for unit in work:
 		var row: Variant = work[unit]
 		if not unit is String or not row is Dictionary: return false
+		if unit in ["春晖新居工地","春晖装修队"]:
+			for field in BUILD_LIMITS:
+				var value: Variant = row.get(field,0)
+				if not value is int or value<0 or value>BUILD_LIMITS[field]: return false
+			for field in ["license","stock","delivered","hired"]:
+				if not row.get(field,false) is bool: return false
+			if row.get("price",60) not in [60,80,100] or row.get("contract",0) not in [0,60,80,100]: return false
+			if row.get("hired",false) and not row.get("contract",0): return false
 		for key in FRESH:
 			var v: Variant = row.get(key,FRESH[key])
 			if typeof(v)!=typeof(FRESH[key]): return false

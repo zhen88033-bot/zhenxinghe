@@ -128,6 +128,9 @@ func locker_words() -> String:
 	return "换上工服，上岗" if row().on else "柜子上贴着别人的名字"
 
 func locker() -> void:
+	if row().get("contract",0)>0:
+		say("先交付自己承包的装修工程")
+		return
 	if duty:
 		leave()
 		return
@@ -206,6 +209,7 @@ func finished(p: Piece) -> void:
 	p.queue_free()
 	var r := row(true)
 	var pay: int = Table.pay(job,p.minutes,r.count)
+	if unit.has_method("wage_factor"): pay = roundi(pay*unit.wage_factor())
 	r.owed = mini(r.owed+pay,1000000)
 	r.count = mini(r.count+1,1000000)
 	if player.life.data.enabled:
