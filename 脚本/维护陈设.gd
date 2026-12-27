@@ -127,3 +127,102 @@ static func bush(s: Shaper,x: float,index: int,high := false) -> void:
 			var ray := d.rotated(Vector3.UP,(k-1.5)*0.45)
 			s.leaf(start.lerp(end,0.4+k*0.15),ray+Vector3.UP*(0.25+(k%2)*0.2),0.13,0.065,s.vary(Color("537c45"),0.19),0.22)
 		s.ell(end,Vector3(0.13,0.08,0.12),9,6,Shaper.LEAF,s.vary(Color("4b7442"),0.14))
+
+## 物业/园林不同的室内情境，不侵占班房对话的实体空间。
+static func context(s: Shaper,park: bool) -> void:
+	# 领班一直在坐姿，补齐座椅和后背钢架，让坐姿有对应实体。
+	var x := -0.13
+	var z := -1.29
+	s.box(x-0.23,0.40,z-0.22,x+0.23,0.46,z+0.22,Shaper.CLOTH,Color("48605c") if park else Color("486477"))
+	for a: float in [-0.19,0.19]:
+		for b: float in [-0.18,0.18]:
+			s.tube(Vector3(x+a,0.03,z+b),Vector3(x+a,0.42,z+b),0.021,0.021,8,Shaper.SATIN_STEEL,STEEL)
+		s.tube(Vector3(x+a,0.43,z-0.19),Vector3(x+a,0.90,z-0.19),0.023,0.023,8,Shaper.METAL,DARK)
+	s.box(x-0.21,0.68,z-0.23,x+0.21,0.96,z-0.18,Shaper.CLOTH,Color("374f4c") if park else Color("3b5264"))
+	# 背墙中部，地图/作业计划板留在红纸、柜门之间。
+	s.box(-0.37,1.17,-1.754,0.58,1.81,-1.716,Shaper.VENEER,TIMBER)
+	s.box(-0.34,1.20,-1.715,0.55,1.78,-1.709,Shaper.PLAIN,Color("d4d6c4"))
+	for j in 3:
+		var y := 1.23+j*0.15
+		s.box(-0.30,y,-1.708,0.51,y+0.008,-1.705,Shaper.PLAIN,Color("a4ac9b"))
+		for i in 3:
+			var xx := -0.27+i*0.268
+			s.box(xx,y+0.024,-1.708,xx+0.015,y+0.095,-1.704,Shaper.PAINT,Color("6d9671") if park else Color("627e8c"))
+	# 台面左侧一本实际翻开的值班记录，右侧保持杯子与对话距离。
+	for side: float in [-1,1]:
+		var xx := -0.02+side*0.09
+		s.box(xx-0.087,0.812,-0.80,xx+0.087,0.825,-0.60,Shaper.PLAIN,Color("e1dfce"))
+		for i in 5: s.box(xx-0.071,0.827,-0.78+i*0.033,xx+0.064,0.828,-0.777+i*0.033,Shaper.PLAIN,Color("a3a59a"))
+	s.tube(Vector3(-0.02,0.826,-0.802),Vector3(-0.02,0.826,-0.60),0.006,0.006,6,Shaper.PLAIN,TIMBER)
+	s.tube(Vector3(0.03,0.83,-0.74),Vector3(0.12,0.835,-0.67),0.004,0.004,6,Shaper.PAINT,DARK)
+	# 物业钥匙排、园林挂手套和剪具，沿背板与立柜保持净空。
+	for i in 3:
+		var xx := -1.18+i*0.20
+		s.path([Vector3(xx,1.02,-1.73),Vector3(xx,1.02,-1.67),Vector3(xx,1.08,-1.67)],0.009,6,Shaper.CHROME,STEEL)
+		if park:
+			s.ell(Vector3(xx,0.92,-1.66),Vector3(0.06,0.08,0.023),9,6,Shaper.CLOTH,Color("8a9a5d"))
+			for k in 4: s.tube(Vector3(xx-0.036+k*0.024,0.93,-1.66),Vector3(xx-0.037+k*0.025,0.99,-1.655),0.013,0.012,6,Shaper.CLOTH,Color("8a9a5d"))
+		else:
+			var ring: Array[Vector3] = []
+			for k in 13: ring.append(Vector3(xx+0.035*cos(k*TAU/12.0),1.00+0.035*sin(k*TAU/12.0),-1.66))
+			s.path(ring,0.0037,6,Shaper.CHROME,STEEL)
+			s.box(xx-0.016,0.87,-1.674,xx+0.016,0.95,-1.664,Shaper.SATIN_STEEL,STEEL)
+			s.box(xx-0.021,0.87,-1.675,xx+0.015,0.89,-1.663,Shaper.METAL,STEEL)
+
+static func property_tool(s: Shaper,i: int) -> void:
+	match i:
+		0:
+			# 灯泡纸盒与可辨识的螺口/磨砂罩。
+			s.box(-0.19,0,-0.125,-0.015,0.22,0.125,Shaper.PLAIN,Color("d5b17b"))
+			for z: float in [-0.126,0.126]:
+				s.box(-0.18,0.04,z-0.001,-0.024,0.075,z+0.001,Shaper.PLAIN,Color("eee6d1"))
+				s.box(-0.18,0.09,z-0.001,-0.13,0.18,z+0.001,Shaper.PAINT,Color("607e93"))
+			s.lathe(Vector3(0.095,0.01,0),[[0.03,0],[0.031,0.05],[0.046,0.08],[0.058,0.13],[0.045,0.17],[0,0.19]],18,Shaper.FROST,Color("e7e8e0"))
+			for j in 5:
+				s.tube(Vector3(0.095,0.012+j*0.007,0),Vector3(0.095,0.017+j*0.007,0),0.032,0.032,12,Shaper.SATIN_STEEL,STEEL)
+			s.box(0.02,0.0,-0.09,0.18,0.012,0.09,Shaper.PLAIN,Color("c9b286"))
+		1:
+			# 绝缘外壳、液晶刻度、转钮、探头与卷线，单独对应门禁检测工单。
+			s.box(-0.09,0,-0.125,0.09,0.055,0.125,Shaper.PAINT,Color("d2a039"))
+			s.box(-0.075,0.055,-0.11,0.075,0.071,0.11,Shaper.GLOSS,DARK)
+			s.box(-0.057,0.072,-0.097,0.057,0.077,-0.025,Shaper.SCREEN,Color("a9c9a8"))
+			for j in 4: s.box(-0.044+j*0.023,0.079,-0.082,-0.026+j*0.023,0.08,-0.047,Shaper.PLAIN,Color("617c69"))
+			s.tube(Vector3(0,0.07,0.045),Vector3(0,0.085,0.045),0.034,0.034,14,Shaper.PAINT,Color("656d69"),true)
+			for side: float in [-1,1]:
+				var c := Color("b34438") if side>0 else DARK
+				s.path([Vector3(side*0.047,0.04,0.125),Vector3(side*0.15,0.03,0.15),Vector3(side*0.18,0.04,-0.07),Vector3(side*0.11,0.035,-0.14)],0.006,6,Shaper.CLOTH,c)
+				s.tube(Vector3(side*0.11,0.036,-0.13),Vector3(side*0.11,0.036,0.03),0.012,0.012,8,Shaper.PAINT,c)
+				s.tube(Vector3(side*0.11,0.036,0.03),Vector3(side*0.11,0.036,0.07),0.004,0.001,6,Shaper.CHROME,STEEL)
+		2:
+			# 巡检夹板、表格、金属夹与签字笔。
+			s.box(-0.15,0,-0.19,0.15,0.022,0.19,Shaper.VENEER,TIMBER)
+			s.box(-0.137,0.023,-0.17,0.137,0.032,0.17,Shaper.PLAIN,Color("e9e6d9"))
+			s.box(-0.072,0.031,-0.177,0.072,0.054,-0.141,Shaper.SATIN_STEEL,STEEL)
+			for j in 7:
+				s.box(-0.113,0.033,-0.107+j*0.035,0.112,0.035,-0.103+j*0.035,Shaper.PLAIN,Color("9ca6a1"))
+			for xx: float in [-0.025,0.062]:
+				s.box(xx,0.034,-0.107,xx+0.003,0.036,0.146,Shaper.PLAIN,Color("9ca6a1"))
+			s.tube(Vector3(0.083,0.041,-0.07),Vector3(0.12,0.041,0.11),0.006,0.006,8,Shaper.PAINT,Color("315676"),true)
+
+## 养护区边缘随游戏季度切换的非任务植被。只搭一套可见的合批网格。
+static func seasonal_border(s: Shaper,quarter: int) -> void:
+	for side: float in [-1,1]:
+		for n in 5:
+			var z := -2.8+n*1.35
+			var x := side*(4.43+0.06*cos(n*2.4))
+			var p := Vector3(x,0.036,z)
+			s.ell(p,Vector3(0.18,0.014,0.29),11,5,Shaper.SOIL,Color("957c65") if quarter==3 else SOIL)
+			for i in 6:
+				var a := n*1.7+i*2.4
+				var q := p+Vector3(cos(a)*0.08,0,sin(a)*0.12)
+				if quarter==3:
+					var top := q+Vector3(cos(a)*0.08,0.10+(i%3)*0.06,sin(a)*0.07)
+					s.tube(q,top,0.006,0.003,5,Shaper.BARK,Color("8f7e65"))
+					s.ell(top,Vector3(0.015,0.02,0.015),6,5,Shaper.PLAIN,Color("947a54"))
+				else:
+					var color: Color = [Color("78aa60"),Color("729849"),Color("b3914c")][quarter]
+					s.leaf(q,Vector3(cos(a),0.75,sin(a)),0.14+(i%3)*0.03,0.047,s.vary(color,0.17),0.30)
+					if quarter==1 and i%2==0:
+						flower(s,q,Color("dfbd65") if n%2==0 else Color("c98499"),true,n*6+i)
+					elif quarter==2 and i%2==0:
+						s.ell(q+Vector3(0.08,0.012,0.09),Vector3(0.036,0.009,0.025),7,5,Shaper.PLAIN,Color("b27f45"))

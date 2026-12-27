@@ -76,6 +76,17 @@ func run() -> void:
 		var post = u.post
 		check(u.boss_in() and u._paper.visible,"白天可应聘")
 		check(u.points.size()==3 and u.sites.all(func(n): return n.is_inside_tree()),"三处真实物件")
+		check(u.check_points.size()==3 and u.check_points.all(func(n): return n.is_inside_tree()),"每件设备有独立实体检验件")
+		check(u.tool_display[0].mesh!=u.tool_display[1].mesh and u.tool_display[1].mesh!=u.tool_display[2].mesh,"三种岗位器材各有模型")
+		check(u.status_tags.size()==3,"实际设备铭牌记录状态")
+		if u.kind==u.PARK:
+			for month in [4,6,9,12]:
+				travel.day_night.date = DayNight.day_of(2026,month,12)
+				await frames(26)
+				var expected: int = {"4":0,"6":1,"9":2,"12":3}[str(month)]
+				check(u._quarter==expected and u.season_meshes.filter(func(n): return n.visible).size()==1,"边缘植被随实际日历季节切换 "+str(month))
+			travel.day_night.date = DayNight.day_of(2026,6,12)
+			await frames(26)
 		check(not u.canopy.visible and not u.canopy_lens.visible,"白天班房灯带不耗灯光")
 		travel.day_night.hour = 18.2
 		await frames(3)
@@ -110,12 +121,13 @@ func run() -> void:
 			await work(u,i)
 		check(post.row().done==3,"三类工单完成")
 		check(u.completed.all(func(v): return v),"维修成果可见")
-		var before: int = post.row().owed
 		post._start(u.order(1))
-		u._take()
-		check(u.held and p.spare!=null,"拿着工具")
+		await work(u,1,false)
+		var before: int = post.row().owed
+		check(u.held and p.spare!=null and u._provisional==1,"拿着工具，尚未验收")
 		post.leave()
 		check(not post.duty and not u.held and p.spare==null and post.row().owed==before,"自由下班清理未完的工单")
+		check(u._provisional==-1 and not u.completed[1] and u.active_parts[1].visible and not u.repaired_parts[1].visible,"离岗撤销未验收实体结果")
 		var cash: int = p.life.data.cash
 		post.meet()
 		check(post.row().owed==0 and p.life.data.cash==cash+before,"领工资且不重复")
@@ -171,7 +183,16 @@ func _standalone() -> void:
 		u.build()
 		u.link(travel,ui)
 
-func work(u,i: int) -> void:
+func check_at(u,i: int) -> void:
+	var spot = u.check_points[i]
+	var at: Vector3 = u.to_local(spot.get_child(0).global_position)
+	var from := Vector3(at.x,0.25,at.z+1.15)
+	if u.kind==u.PROPERTY and i==2: from = Vector3(at.x-0.65,0.25,at.z+0.85)
+	await place(u,from,at)
+	if not photos: check(p.target==spot,"实际射线可对准独立检验件 "+String(u.name)+str(i)+" · "+str(p.target))
+	spot.use()
+
+func work(u,i: int,verify := true) -> void:
 	var task = u.post.piece
 	if not task: check(false,"工单存在"); return
 	var owed: int = u.post.row().owed
@@ -184,13 +205,23 @@ func work(u,i: int) -> void:
 	check(u.held and p.spare!=null and not u.tool_display[i].visible,"实体工具从架上移到手里")
 	task.use((i+1)%3)
 	check(u._held==null,"错误设备拒绝")
+	task.use(i)
+	check(u._held==null and not task.inspected,"未检查不能直接维修")
+	u.check_points[(i+1)%3].use()
+	check(not task.inspected,"错误检验件不能替代")
+	var old_reading: String = u.check_readings[i].text
+	if task.needs_water():
+		u.tap.use()
+		check(not u.filled,"未测土壤不盲目接水")
+	await check_at(u,i)
+	check(task.inspected and u.check_labels2[i].text=="已检","现场检查完成")
 	if task.needs_water():
 		task.use(i)
 		check(u._held==null,"空壶不能浇水")
 		await place(u,Vector3(-3.7,0.25,-1.7),Vector3(-3.7,0.94,-3.3))
 		if not photos: check(p.target==u.tap,"可对准灌溉龙头")
 		u.tap.use()
-		check(u.filled and u.tap_flow.visible,"接水时有水流反馈")
+		check(u.filled and u.tap_flow.visible and u.basin_ripples.all(func(n): return n.visible),"接水时水流和涟漪反馈")
 	var at: Vector3 = u.sites[i].position
 	var target = u.points[i].get_child(0)
 	await place(u,at+Vector3(0,0.25,1.15),at+target.position)
@@ -207,6 +238,7 @@ func work(u,i: int) -> void:
 			1: check(u.trim_shoots.any(func(n): return not n.visible) and u.trim_shoots.any(func(n): return n.visible),"枝叶逐一修剪")
 			2: check(u.seedlings.any(func(n): return n.visible),"花苗逐一补栽")
 	elif i==0: check(u.lights[0].visible,"灯泡测试通电闪光")
+	elif i==2: check(u.notice_sheet.visible,"巡查新纸真实移动")
 	p.touch_keys.erase(KEY_E)
 	task.tick(0.2)
 	check(task.progress==0.0 and u.post.row().owed==owed,"松手中断，不发钱")
@@ -216,11 +248,33 @@ func work(u,i: int) -> void:
 		if i==1: check(u.trim_shoots.all(func(n): return n.visible),"中断恢复徒长枝")
 		if i==2: check(u.seedlings.all(func(n): return not n.visible),"中断移除临时花苗")
 	elif i==0: check(not u.lights[0].visible,"中断不把灯提前修好")
+	elif i==2: check(not u.notice_sheet.visible,"松手还原旧告示")
 	p.touch_keys[KEY_E] = 1.0
 	u.points[i].use()
 	task.tick(4)
 	p.touch_keys.erase(KEY_E)
+	check(task.pending and u._provisional==i and not u.completed[i] and u.repaired_parts[i].visible,"维修可见但待真实验收")
+	check(u.check_readings[i].text!=old_reading and u.valid_repair(i),"检验读数与实体修复一致")
+	u.repaired_parts[i].hide()
+	check(not u.valid_repair(i),"验收实际检查实体状态")
+	if i==2 and verify:
+		await check_at(u,i)
+		check(not task.pending and u._provisional==-1 and u.post.row().owed==owed and u.active_parts[i].visible,"验收不合格必须返工，不发钱")
+		await place(u,at+Vector3(0,0.25,1.15),at+target.position)
+		if not photos: check(p.target==u.points[i],"返工仍能走到实际设备")
+		p.target = u.points[i]
+		p.touch_keys[KEY_E] = 1.0
+		u.points[i].use()
+		task.tick(4)
+		p.touch_keys.erase(KEY_E)
+		check(task.pending and u.valid_repair(i),"返工完成可重新验收")
+	else: u.repaired_parts[i].show()
+	check(u.post.row().owed==owed,"未验收不结计件工资")
+	u.check_points[(i+1)%3].use()
+	check(task.pending and not u.completed[i],"错检验件不能验收")
+	if not verify: return
+	await check_at(u,i)
 	check(u.post.piece==null and u.completed[i] and u.repaired_parts[i].visible and not u.active_parts[i].visible,"实物维护完 "+String(u.name)+str(i))
 	if u.kind==u.PROPERTY and i==0: check(u.lights[0].visible,"灯具确实亮了")
-	check(u.post.row().owed>owed and not u.held and p.spare==null and u._effect_index==-1,"计件工资、工具与反馈清理")
+	check(u.post.row().owed>owed and not u.held and p.spare==null and u._effect_index==-1 and u.check_labels2[i].text=="通过","计件工资、工具与反馈清理")
 	if photos: await shot(u,"设备%d"%i)
