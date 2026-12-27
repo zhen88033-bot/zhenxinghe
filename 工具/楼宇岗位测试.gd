@@ -125,7 +125,15 @@ func run() -> void:
 			check(u.buttons.size()==(7 if u.role in ["通信维护员","机房技术员"] else 6) and is_instance_valid(u.chief.actor),u.role+" 实体控制及领班")
 			check(not u.post._refuse().length(),u.role+" 成人可申请")
 			var post = u.post
-			post._try()
+			p.can_drive=false
+			check(not post._refuse().is_empty(),u.role+" 未成年不能应聘")
+			p.can_drive=true
+			world.day_night.hour=21
+			check(u.trial()==null,u.role+" 闭店不能开始试工")
+			world.day_night.hour=10.2
+			post.meet()
+			ui.asks.key(KEY_2)
+			ui.asks.key(KEY_1)
 			var piece = post.piece
 			check(piece!=null,u.role+" 开始试工")
 			if not piece: continue
@@ -171,13 +179,14 @@ func run() -> void:
 			var due: int = post.row().owed
 			post.meet()
 			check(p.life.data.cash==money+due and post.row().owed==0,u.role+" 当面结薪")
-			# 实际物理对准纸夹；用玩家同款 ray 查询，避免穿桌才能碰到的互动物。
-			var b: StaticBody3D = u.buttons[0]
-			var aim: Vector3 = b.to_global(Vector3(0,.12,0))
-			var from: Vector3 = u.to_global(Vector3(-1.03,1.58,.8))
-			var ray := PhysicsRayQueryParameters3D.create(from,aim,3,[p.get_rid()])
-			var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
-			check(hit.get("collider")==b,u.role+" 可从走道准星对准工单夹")
+			# 实际物理射线对准每个控制，从工作台前走道能接到，而非隔墙/穿桌。
+			for b: StaticBody3D in u.buttons:
+				var shape := b.get_child(0) as CollisionShape3D
+				var aim: Vector3 = shape.global_position
+				var from: Vector3 = u.to_global(Vector3(b.position.x,1.58,.8))
+				var ray := PhysicsRayQueryParameters3D.create(from,aim,3,[p.get_rid()])
+				var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
+				check(hit.get("collider")==b,u.role+" 可从走道准星对准实体控制 %d"%u.buttons.find(b))
 		# 重新上岗、离开这一层，检查 city.units 无僵尸和工服归还。
 		if not tower.office_jobs.is_empty():
 			var u = tower.office_jobs[0]
