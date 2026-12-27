@@ -22,6 +22,9 @@ var proof := ""
 var challenge := 0
 var tested := false
 var delivered := false
+var replaced := false
+
+func needs_part() -> bool: return role in ["通信维护员", "机房技术员"]
 
 static func roles(firm: String) -> Array[String]:
 	var list: Array[String] = []
@@ -83,7 +86,7 @@ func step() -> String:
 	match stage:
 		0: return "先读取工单"
 		1: return "根据单据，操作正确的实物"
-		2: return "到右边的检测台验证"
+		2: return "先拿工作台备件更换" if needs_part() and not replaced else "到右边的检测台验证"
 		3: return "验证通过，按交付键"
 	return "工作单完成"
 
@@ -98,13 +101,20 @@ func use(which: int) -> void:
 	if which in [1,2,3]:
 		if stage not in [1,2]: return post.say(step())
 		option = which-1
+		replaced = false
 		tested = false
 		proof = "待检测：" + alternatives[option]
 		stage = 2
 		post.unit.refresh_order()
 		return
+	if which == 6:
+		if stage != 2 or not needs_part(): return post.say(step())
+		replaced = true
+		proof = "备件已安装 · 等待验证"
+		post.unit.refresh_order()
+		return
 	if which == 4:
-		if stage != 2: return post.say(step())
+		if stage != 2 or needs_part() and not replaced: return post.say(step())
 		var valid := option == correct
 		if role == "程序员":
 			var passed := 0
@@ -116,6 +126,7 @@ func use(which: int) -> void:
 			proof = "检测通过 · " + alternatives[option] if valid else "核验失败 · 重新核对工单"
 		tested = valid
 		stage = 3 if valid else 1
+		if not valid: replaced = false
 		post.unit.refresh_order()
 		return
 	if which == 5:

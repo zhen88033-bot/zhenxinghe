@@ -122,7 +122,7 @@ func run() -> void:
 			p.velocity = Vector3.ZERO
 			await frames(2)
 			check(world.city.units.has(u),u.role+" 已挂进城市岗位")
-			check(u.buttons.size()==6 and is_instance_valid(u.chief.actor),u.role+" 六个实体控制及领班")
+			check(u.buttons.size()==(7 if u.role in ["通信维护员","机房技术员"] else 6) and is_instance_valid(u.chief.actor),u.role+" 实体控制及领班")
 			check(not u.post._refuse().length(),u.role+" 成人可申请")
 			var post = u.post
 			post._try()
@@ -134,9 +134,15 @@ func run() -> void:
 			u.buttons[0].use()
 			check(piece.stage==1,u.role+" 读取工单")
 			u.buttons[1+(piece.correct+1)%3].use()
+			if piece.needs_part():
+				u.buttons[4].use()
+				check(piece.stage==2 and not piece.tested,u.role+" 未换件不能检测")
+				u.buttons[6].use()
+				check(piece.replaced and not u.spare_part.visible,u.role+" 换件后备用件消耗显示")
 			u.buttons[4].use()
 			check(piece.stage==1 and not piece.tested,u.role+" 拒绝错误实物/数据")
 			u.buttons[1+piece.correct].use()
+			if piece.needs_part(): u.buttons[6].use()
 			u.buttons[4].use()
 			check(piece.stage==3 and piece.tested,u.role+" 正确核验")
 			u.buttons[5].use()
@@ -153,6 +159,7 @@ func run() -> void:
 				post._start(job)
 				u.buttons[0].use()
 				u.buttons[job.correct+1].use()
+				if job.needs_part(): u.buttons[6].use()
 				u.buttons[4].use()
 				u.buttons[5].use()
 				check(post.row().owed==before+expected,u.role+" 正式计件工资符合岗位表，无无条件补贴")

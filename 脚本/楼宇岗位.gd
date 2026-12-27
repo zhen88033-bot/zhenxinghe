@@ -13,6 +13,9 @@ var labels: Array[Label3D] = []
 var lights: Array[MeshInstance3D] = []
 var buttons: Array[StaticBody3D] = []
 var serial := 0
+var drawers: Array[MeshInstance3D] = []
+var spare_part: MeshInstance3D
+var patch_line: MeshInstance3D
 var _registered := false
 var _leaving := false
 var _desk_color := Color("d7c4ab")
@@ -106,6 +109,37 @@ func _table() -> void:
 				_block(s,Vector3(x,.907,-.04),Vector3(.26,.012,.17),Color("e9e4cc"))
 				for j in 3: _block(s,Vector3(x,.918,-.09+j*.046),Vector3(.18,.006,.009),DARK)
 	_done(s,"工作台与设备",65)
+	# 维护工位的可拔盘匣、独立备用件和模拟连线。工单改变部件本身的位置与状态，而非只换文字。
+	if role in ["通信维护员","机房技术员"]:
+		for i in 3:
+			var item := Shaper.quick()
+			if role == "机房技术员":
+				_block(item,Vector3(0,0,0),Vector3(.25,.12,.19),Color("a5abae"))
+				_block(item,Vector3(0,.05,.105),Vector3(.24,.025,.05),DARK)
+			else:
+				_block(item,Vector3(0,0,0),Vector3(.105,.10,.14),Color("d0bf98"))
+				for j in 4: _block(item,Vector3(-.039+j*.026,.055,0),Vector3(.015,.012,.12),Color("c09246"))
+			var mi := item.build("%d号可换部件"%(i+1))
+			add_child(mi)
+			mi.position=Vector3(-.58+i*.43,.96,-.016)
+			drawers.append(mi)
+		var spare := Shaper.quick()
+		if role=="机房技术员":
+			_block(spare,Vector3(0,0,0),Vector3(.27,.07,.23),Color("aebcc4"))
+			_block(spare,Vector3(0,.037,.04),Vector3(.21,.01,.12),Color("d8e3de"))
+		else:
+			for i in 12:
+				var a:=float(i)*TAU/12
+				var b:=float(i+1)*TAU/12
+				spare.tube(Vector3(cos(a)*.095,.01,sin(a)*.09),Vector3(cos(b)*.095,.01,sin(b)*.09),.016,.016,6,Shaper.PLAIN,Color("db9250"))
+			_block(spare,Vector3(.10,.012,.09),Vector3(.07,.05,.09),Color("d3cebb"))
+		spare_part=spare.build("备用件")
+		add_child(spare_part)
+		spare_part.position=Vector3(.72,.84,-.1)
+		patch_line=MeshInstance3D.new()
+		patch_line.name="已接线"
+		add_child(patch_line)
+		patch_line.hide()
 
 func build() -> void:
 	_table()
@@ -137,6 +171,18 @@ func build() -> void:
 		add_child(mark)
 		lights.append(mark)
 		_light(i,IN_IDLE)
+	if spare_part:
+		var snap := Spot.make(self,Vector3(.72,.8,-.07),Vector3(.28,.22,.30),"",_use.bind(6))
+		snap.words = _prompt.bind(6)
+		buttons.append(snap)
+		labels.append(_word("备用件",Vector3(.72,.83,.16),.074,WHITE))
+		var mark := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size=Vector3(.075,.035,.045)
+		mark.mesh=cube
+		mark.position=Vector3(.72,.94,.11)
+		add_child(mark)
+		lights.append(mark)
 	_lamp(Vector3(.1,2.5,.15),4.8,1.3)
 	clear_order(false)
 
@@ -151,6 +197,7 @@ func _light(i: int,color: Color) -> void:
 func _prompt(i: int) -> String:
 	if not post.piece: return "工作台 · 先找值班师傅"
 	var order = post.piece
+	if i==6: return "更换备用线" if role=="通信维护员" else "更换备用硬盘"
 	return ["读取工单",order.alternatives[0],order.alternatives[1],order.alternatives[2],"运行检测","交付验收"][i]
 
 func _use(i: int) -> void:
@@ -165,13 +212,28 @@ func refresh_order() -> void:
 	result.text = ("通过" if order.tested else "失败") if order.proof.begins_with("检测") or order.proof.begins_with("核验") or order.proof.begins_with("单元") else "待检测"
 	if order.proof != "": board.text = order.proof + "\n" + board.text
 	for i in 3: labels[i+1].text = order.alternatives[i] if order.stage>0 else "ABC"[i]
-	for i in 6:
+	for i in lights.size():
 		var c := IN_IDLE
-		if order.stage == 0 and i == 0 or order.stage == 1 and i in [1,2,3] or order.stage == 2 and i == 4: c = IN_ACTIVE
+		if order.stage == 0 and i == 0 or order.stage == 1 and i in [1,2,3] or order.stage == 2 and i == 4 and (not order.needs_part() or order.replaced): c = IN_ACTIVE
 		if order.stage == 3 and i == 5: c = IN_OK
+		if i == 6: c = IN_OK if order.replaced else IN_ACTIVE if order.stage==2 else IN_IDLE
 		if i == order.option+1 and order.option>=0: c = IN_OK if order.tested else (IN_BAD if order.stage == 1 else IN_ACTIVE)
 		if i in [1,2,3] and role in ["机房技术员","通信维护员"] and order.stage > 0 and order.option < 0: c = IN_BAD if i == order.correct+1 else IN_OK
 		_light(i,c)
+	_refresh_parts(order)
+
+func _refresh_parts(order) -> void:
+	if not spare_part: return
+	for i in drawers.size():
+		drawers[i].position.z = .13 if order and order.option==i and order.stage==2 and not order.replaced else -.016
+	spare_part.visible = not order or not order.replaced
+	patch_line.hide()
+	if role=="通信维护员" and order and order.replaced and order.option>=0:
+		var x: float = -.58 + float(order.option)*.43
+		var s := Shaper.quick()
+		s.path([Vector3(x,.96,.035),Vector3(x,.87,.12),Vector3(.70,.85,.12),Vector3(.72,.84,-.1)],.017,7,Shaper.PLAIN,Color("db9250"))
+		patch_line.mesh=s.mesh()
+		patch_line.show()
 
 func clear_order(done: bool) -> void:
 	if not board: return
@@ -179,7 +241,8 @@ func clear_order(done: bool) -> void:
 	board.text = "下一件待派发" if done else "先试一件 · 柜子换工服"
 	result.text = "验收通过" if done else "待机"
 	for i in 3: labels[i+1].text = "ABC"[i]
-	for i in 6: _light(i, IN_OK if done and i == 5 else IN_IDLE)
+	for i in lights.size(): _light(i, IN_OK if done and i == 5 else IN_IDLE)
+	_refresh_parts(null)
 
 func trial() -> Node: return next_piece() if boss_in() else null
 func next_piece() -> Node:
