@@ -145,6 +145,7 @@ func setup(panel,metro) -> void:
 		if not car is SkyFalcon: cars.append(car)
 	add_child(shopping)
 	shopping.setup(self)
+	preload("res://脚本/居民服务岗位.gd").new().install_garage(self)
 	player.life.restored.connect(refresh)
 	refresh()
 

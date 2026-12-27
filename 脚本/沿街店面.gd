@@ -2,6 +2,7 @@ extends Node3D
 ## 沿街店铺里的人和事：离得最近的两家有店员、有顾客，货能拿起来结账，凳子能坐，饭能点，头能剪。
 ## 都是临时状态，不进存档。走到哪一步都能起身走人：没付钱的东西店员收回去，下了单的饭留在桌上。
 ## 位置全由 沿街陈设.gd 的 spot() 算，和家具对得上；改家具时一起改这里的 SEATS、GOODS。
+const ResidentWork := preload("res://脚本/居民服务岗位.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
 const Person := preload("res://脚本/旅人.gd")
 const Looks := preload("res://脚本/父母造型.gd")
@@ -170,6 +171,7 @@ func drop_all() -> void:
 	shops.clear()
 
 func close(s: Dictionary) -> void:
+	if is_instance_valid(s.get("resident_work")): s.resident_work.retire()
 	if seat and seat.shop==s: stand()
 	if carry and carry.shop==s and not carry.paid: _clear_hand()
 	if is_instance_valid(s.root):
@@ -226,6 +228,12 @@ func open(b: Dictionary) -> void:
 			s.todo.append(_piano.bind(s))
 			s.todo.append(_drums.bind(s))
 		24: s.todo.append(_copier.bind(s))
+	if s.open and ResidentWork.supports(b): s.todo.append(_resident_work.bind(s))
+
+func _resident_work(s: Dictionary) -> void:
+	var u = ResidentWork.new()
+	s.resident_work = u
+	u.attach(self,s)
 
 func _hire(s: Dictionary) -> void:
 	var b: Dictionary = s.b
@@ -458,11 +466,13 @@ func _guest(g: Dictionary,dt: float) -> void:
 
 # ───────── 坐 ─────────
 func _seats(s: Dictionary) -> void:
+	s.seat_spots = {}
 	for i in s.seats.size():
 		if s.taken.has(i): continue
 		var q: Array = s.seats[i]
 		var a := at(s,q[0],q[1],0,q[2])
 		var spot := _spot(s,s.root,a,Vector3(0.52 if s.b.layout!=14 else 0.9,q[3]+0.3,0.52),func(): return _seat_words(s,i),func(): _seat_use(s,i))
+		s.seat_spots[i] = spot
 		if q[6]<=0: continue
 		# 桌面那一截也算这个座：坐下后低头对着它点单、动筷子
 		var top := CollisionShape3D.new()
@@ -473,6 +483,7 @@ func _seats(s: Dictionary) -> void:
 		spot.add_child(top)
 
 func _seat_words(s: Dictionary,i: int) -> String:
+	if is_instance_valid(s.get("resident_work")) and s.resident_work.chair==i: return ""
 	if not seat or seat.shop!=s or seat.i!=i: return "坐下" if not carry or carry.paid else ""
 	var kind: int = s.b.layout
 	if MENU.has(kind):
@@ -774,13 +785,15 @@ func _washers(s: Dictionary) -> void:
 		drum.add_child(heap)
 		heap.hide()
 		s.drum[i] = {node=heap,t=-1.0}
-		_spot(s,s.root,at(s,false,x,0.0,0.45),Vector3(0.95,1.2,0.95),func(): return _wash_words(s,i),func(): _wash(s,i))
+		s.drum[i].spot = _spot(s,s.root,at(s,false,x,0.0,0.45),Vector3(0.95,1.2,0.95),func(): return _wash_words(s,i),func(): _wash(s,i))
 
 func _wash_words(s: Dictionary,i: int) -> String:
+	if is_instance_valid(s.get("resident_work")) and s.resident_work.washer==i: return ""
 	var t: float = s.drum[i].t
 	return "把外套扔进去洗 ¥6" if t<0 else ("洗着呢，还有 %d 秒" % ceili(20-t) if t<20 else "把洗好的外套拿出来")
 
 func _wash(s: Dictionary,i: int) -> void:
+	if is_instance_valid(s.get("resident_work")) and s.resident_work.washer==i: return
 	var d: Dictionary = s.drum[i]
 	if d.t<0:
 		if not pay(6): return
