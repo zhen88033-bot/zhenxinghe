@@ -165,6 +165,7 @@ func _furnish(line: PackedVector2Array, w: float) -> void:
 		d += l
 
 func _taken(p: Vector2, r: float) -> bool:
+	if p.distance_to(preload("res://脚本/场地维护.gd").PARK_AT)<r+6.0: return true # 为月城公园维护班房和花床预留
 	if absf((BRIDGE.affine_inverse()*Vector3(p.x,0,p.y)).x)<9 and p.y>9000: return true   # 桥头
 	return PAVILIONS.any(func(q: Array) -> bool: return p.distance_to(q[0])<r)
 
