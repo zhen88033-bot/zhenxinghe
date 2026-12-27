@@ -69,6 +69,8 @@ func setup(spec: Dictionary,travel: Travel) -> void:
 	_wardrobe()
 
 func _exit_tree() -> void:
+	for r in rooms:
+		if is_instance_valid(r.get("hospitality")): r.hospitality.unmount()
 	if seat: stand()
 	if bed: rise()
 
@@ -503,6 +505,8 @@ func _furnish(r: Dictionary) -> void:
 	for x in r.m.move: _moving(r,x)
 	_quiet(r.node)
 	_uses(r)
+	if r.kind=="餐厅" and is_instance_valid(world):
+		r.hospitality=load("res://脚本/餐旅岗位.gd").canteen(world,r,String(q.get("title","医院"))+"食堂")
 	for i in r.m.staff.size(): _posts.append({room=r,role=r.m.staff[i][2],at=r.m.staff[i][0],yaw=r.m.staff[i][1],key=[r.no,"岗",i]})
 	for i in r.m.lie.size():
 		if _taken_bed(r,i): _posts.append({room=r,role="病人",at=r.m.lie[i][0],yaw=r.m.lie[i][1],lie=true,key=[r.no,"床",i]})
@@ -875,6 +879,7 @@ func _uses(r: Dictionary) -> void:
 			elif code=="手术室" and r.act!="手术室": continue
 			else: words = {"就诊":"%s · 就诊 ¥12" % r.name,"手术室":"确认手术 ¥30","药房":"处方取药 ¥8"}[code]
 		var spot := Spot.make(r.node,u[0],u[1],words,_use.bind(code,r,u[0]))
+		if code=="打饭": r.hospitality_food_spot = spot
 		if code=="喝水": spot.words = func() -> String: return "饮水服药" if Care.next(_visit())=="服药" else "接杯温水"
 	if r.act=="复苏室" and r.m.lie: Spot.make(r.node,r.m.lie[0][0]+Vector3(0,.02,0),Vector3(1.2,.6,1.8),"术后观察",_use.bind("复苏室",r,Vector3.ZERO))
 	for i in r.m.sit.size():

@@ -675,6 +675,9 @@ func _jobs() -> void:
 	_units("运输")
 	for where_ in ["枕川站","枕川东站","素塔机场","星华停车楼"]:
 		add(where_+"搭手","去"+where_+"搭手",true,{icon="出车",sub="检票、托运行李" if where_.ends_with("站") else "机坪引导" if where_=="素塔机场" else "倒车、换胎、拖车"})
+	head("住宿和餐饮")
+	_units("住宿餐饮")
+	say_row("到沿街早点铺、餐厅、饮品店、宾馆或医院食堂的服务台看招工牌。")
 	head("零工，当场结钱")
 	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})

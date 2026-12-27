@@ -28,7 +28,7 @@ const SEATS := {
 	8:[[false,0.22,1.99,0.43,0.22,3.4,0.0],[false,-0.78,1.99,0.43,-0.78,3.4,0.0]],
 	16:[[false,0.93,1.99,0.46,-0.2,1.99,0.0],[false,-1.49,1.99,0.46,-0.2,1.99,0.0]],
 	17:[[false,1.55,1.99,0.50,0.2,1.99,0.0]],
-	14:[[false,-1.65,0.55,0.47,-1.65,1.6,0.0],[false,-1.05,0.55,0.47,-1.05,1.6,0.0],[false,1.05,0.55,0.47,1.05,1.6,0.0],[false,1.65,0.55,0.47,1.65,1.6,0.0]],
+	14:[[false,-1.65,0.55,0.47,-1.65,1.6,0.0],[false,-1.05,0.55,0.47,-1.05,1.6,0.0]],
 	18:[[false,-1.6,0.95,0.44,-1.6,0.35,0.67],[false,0.0,0.95,0.44,0.0,0.35,0.67],[false,1.6,0.95,0.44,1.6,0.35,0.67]],
 	21:[[false,-0.8,1.08,0.45,-0.8,0.4,0.75],[false,0.8,1.08,0.45,0.8,0.4,0.75]]}
 
@@ -170,6 +170,7 @@ func drop_all() -> void:
 	shops.clear()
 
 func close(s: Dictionary) -> void:
+	if is_instance_valid(s.get("hospitality")): s.hospitality.unmount()
 	if seat and seat.shop==s: stand()
 	if carry and carry.shop==s and not carry.paid: _clear_hand()
 	if is_instance_valid(s.root):
@@ -235,6 +236,9 @@ func _hire(s: Dictionary) -> void:
 	p.position = HOME
 	var pick := absi(hash([b.seed_id,b.index]))
 	s.clerk = {node=p,name=Resident.SURNAMES[pick%20]+Resident.LAST[pick/20%20],path=[],yaw=PI,phase=0.0,job={},dish=null}
+	if is_instance_valid(city.travel):
+		s.hospitality = load("res://脚本/餐旅岗位.gd").shop(city.travel,s)
+		if is_instance_valid(s.hospitality): s.hospitality.boss = s.clerk.name
 	_spot(s,p,Vector3.ZERO,Vector3(0.62,1.85,0.62),func(): return _clerk_words(s),func(): _clerk_use(s))
 
 static func _pick(rows: Array,title: String) -> Array:

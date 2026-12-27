@@ -1742,7 +1742,17 @@ func side3(kind: int,right: bool) -> void:
 				plant(2.3,0.32)
 				if fine: framed("画1",1.55,1.45,0.95,0.62,WOOD.darkened(0.3))
 			else:
-				for k: float in [-1,1]: sofa(k*1.35,1.5)
+				sofa(-1.35,1.5)
+				# 宾馆真实可步入的单人客房区：前面接待、靠里面是床和矮隔断。
+				box(1.35,0,0.55,1.84,0.28,0.88,WOOD.darkened(0.1),Shaper.WOOD)
+				s.col(0.43,0,0.11,2.27,0.52,0.99)
+				soft(1.35,0.28,0.55,1.84,0.19,0.86,Color("eee9df"),0.035,0.0,Shaper.WOOL)
+				soft(1.04,0.47,0.55,1.18,0.055,0.86,Color("7294ae"),0.018,0.0,Shaper.WOOL)
+				soft(2.00,0.47,0.55,0.43,0.10,0.68,Color("f8f4eb"),0.03,0.0,Shaper.WOOL)
+				box(2.30,0,0.55,0.065,0.81,0.90,WOOD.darkened(0.18),Shaper.WOOD)
+				box(0.32,0,0.42,0.075,1.65,0.83,WOOD,Shaper.WOOD)
+				s.col(0.28,0,0.005,0.36,1.65,0.84)
+				for j in 8: box(0.27,1.22,j*0.097+0.035,0.015,0.37,0.055,Color("c6bcab"),Shaper.WOOD)
 				box(0,0.36,0.46,0.70,0.035,0.62,WOOD,Shaper.WOOD)
 				for k: float in [-1,1]: for q: float in [-1,1]: rod(Vector3(k*0.30,0,0.46+q*0.25),Vector3(k*0.28,0.37,0.46+q*0.23),0.016,WOOD.darkened(0.3),8,Shaper.WOOD)
 				if fine:
