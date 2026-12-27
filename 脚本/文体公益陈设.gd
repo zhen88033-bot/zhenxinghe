@@ -152,10 +152,8 @@ static func park(s: Shaper,tint: Color) -> void:
 	s.box(3.21,.11,-.219,3.25,1.78,-.211,Shaper.SATIN_STEEL,METAL)
 	for i in 2:
 		var x := .96+i*.73
-		var c := Color("367f58") if i==0 else Color("b24a43")
 		_rounded(s,Vector3(x-.235,.88,-.235),Vector3(x+.235,.922,.235),.025,Shaper.PAINT,BLACK)
-		_rounded(s,Vector3(x-.197,.923,-.194),Vector3(x+.197,.967,.194),.022,Shaper.PAINT,c)
-		s.box(x-.146,.967,-.017,x+.146,.976,.017,Shaper.PAINT,c.lightened(.16))
+		s.box(x-.20,.921,-.20,x+.20,.927,.20,Shaper.SATIN_STEEL,METAL)
 	# 教学座从原方块改为具有支脚、软座背、铰链和铆钉的独立座舱。
 	s.solid_box(4.55,0,-.74,5.65,.13,.40,Shaper.PAINT,Color("4e656a"))
 	_rounded(s,Vector3(4.62,.125,-.69),Vector3(5.58,.25,.32),.04,Shaper.PAINT,tint.darkened(.25))
@@ -178,8 +176,13 @@ static func park(s: Shaper,tint: Color) -> void:
 	s.box(4.62,1.35,-.68,5.58,1.58,-.63,Shaper.PAINT,BLACK)
 	s.box(4.65,1.37,-.63,5.55,1.56,-.625,Shaper.PAINT,GOLD)
 	s.lathe(Vector3(6.30,0,-.65),[[.26,0],[.29,.08],[.31,.84],[.30,.9],[.24,.9],[.24,.81]],20,Shaper.PAINT,tint.darkened(.17))
-	s.lathe(Vector3(6.30,.90,-.65),[[.30,0],[.31,.045],[.18,.07]],18,Shaper.SATIN_STEEL,METAL)
-	s.box(6.12,.66,-.34,6.48,.72,-.327,Shaper.PAINT,IVORY)
+	s.lathe(Vector3(6.30,.87,-.65),[[.30,0],[.31,.035],[.24,.04],[.23,0]],24,Shaper.SATIN_STEEL,METAL)
+	s.lathe(Vector3(6.30,.78,-.65),[[.23,0],[0,0]],20,Shaper.PAINT,BLACK)
+	# 贴合桶身的分类标贴、铰链和脚踏边；桶身碰撞不封住投口上方。
+	s.box(6.09,.52,-.339,6.51,.72,-.326,Shaper.PLAIN,IVORY)
+	s.box(6.11,.55,-.325,6.49,.57,-.323,Shaper.PAINT,tint)
+	s.box(6.20,.03,-.375,6.40,.07,-.19,Shaper.METAL,METAL)
+	for x: float in [6.15,6.45]: s.box(x-.06,.87,-.95,x+.06,.96,-.89,Shaper.SATIN_STEEL,METAL)
 	s.col(6.02,0,-.92,6.58,.94,-.36)
 	queue(s,tint)
 
@@ -204,9 +207,8 @@ static func control() -> Shaper:
 	s.box(-4.23,.79,.125,-3.37,.87,.15,Shaper.PAINT,GOLD)
 	# 标准启动按钮与其它装饰按钮在同一斜面，互动仍只有原启动确认动作。
 	s.lathe(Vector3(-3.81,.992,-.06),[[.123,0],[.123,.018],[.102,.035],[.093,.035]],16,Shaper.SATIN_STEEL,METAL)
-	s.ell(Vector3(-3.81,1.038,-.06),Vector3(.097,.045,.097),14,8,Shaper.GLOSS,Color("378d65"))
-	s.lathe(Vector3(-4.09,.992,-.06),[[.071,0],[.071,.03],[.05,.038]],16,Shaper.PAINT,Color("976530"))
-	s.lathe(Vector3(-3.53,.992,-.06),[[.071,0],[.071,.025],[.05,.035]],16,Shaper.PAINT,Color("4b5557"))
+	# 仅绿色启动为可按；其余是状态灯孔位，不做假按钮。
+	for x: float in [-4.09,-3.53]: s.lathe(Vector3(x,.992,-.06),[[.068,0],[.068,.014],[.052,.024]],16,Shaper.SATIN_STEEL,METAL)
 	# 状态显示面与红/黄/绿信号灯单独更新；背板有固定镀铬边。
 	_rounded(s,Vector3(-4.18,.99,-.68),Vector3(-3.42,1.38,-.43),.025,Shaper.PAINT,BLACK)
 	s.box(-4.12,1.02,-.425,-3.48,1.31,-.417,Shaper.SCREEN,Color("234846"))
@@ -215,7 +217,12 @@ static func control() -> Shaper:
 	s.box(-4.17,.985,-.31,-3.43,.993,-.285,Shaper.PAINT,GOLD)
 	return s
 
+static var _litter_mesh: Mesh
 static func litter() -> MeshInstance3D:
+	if _litter_mesh:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _litter_mesh
+		return mi
 	# 废纸包折成起伏的四面、红印刷条，旁边一个压扁的纸杯和小票；不追加碰撞。
 	var s := Shaper.quick(219)
 	var points := [Vector3(-.19,.011,-.08),Vector3(.12,.015,-.11),Vector3(.17,.028,.11),Vector3(-.16,.019,.10)]
@@ -235,7 +242,9 @@ static func litter() -> MeshInstance3D:
 	s.box(-.07,0,-.12,.07,.007,.12,Shaper.PLAIN,IVORY)
 	for i in 4: s.box(-.052,.008,-.09+i*.032,.052,.012,-.083+i*.032,Shaper.PLAIN,Color("a2a29c"))
 	s.pop()
-	return s.build("褶皱纸袋、纸杯和票据")
+	var mi := s.build("褶皱纸袋、纸杯和票据")
+	_litter_mesh = mi.mesh
+	return mi
 
 # ───────── 志愿服务 ─────────
 static func map_sheet() -> Shaper:
@@ -289,3 +298,148 @@ static func marker() -> MeshInstance3D:
 		s.box(-.52,1.19,z-.009,-.48,1.46,z+.009,Shaper.PAINT,GOLD)
 		s.box(.48,1.19,z-.009,.52,1.46,z+.009,Shaper.PAINT,GOLD)
 	return s.build("双面反光导向牌")
+
+# ───────── 第三轮：真正的按件反馈与实景导览 ─────────
+static var _pads := {}
+static var _lenses := {}
+static var _leaflet: Mesh
+static var _lens_mesh: SphereMesh
+
+static func pad(c: Color,round_: bool) -> MeshInstance3D:
+	var key := str(c)+str(round_)
+	if not _pads.has(key):
+		var s := Shaper.quick()
+		if round_: s.ell(Vector3(0,.035,0),Vector3(.097,.045,.097),16,8,Shaper.GLOSS,c)
+		else:
+			_rounded(s,Vector3(-.197,0,-.194),Vector3(.197,.043,.194),.018,Shaper.PAINT,c)
+			s.box(-.146,.043,-.017,.146,.050,.017,Shaper.GLOSS,c.lightened(.16))
+		_pads[key] = s.mesh()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _pads[key]
+	return mi
+
+static func lens_mesh() -> SphereMesh:
+	if not _lens_mesh:
+		_lens_mesh = SphereMesh.new()
+		_lens_mesh.radius = .026
+		_lens_mesh.height = .041
+		_lens_mesh.radial_segments = 12
+		_lens_mesh.rings = 6
+	return _lens_mesh
+
+static func lens(c: Color,lit: bool) -> StandardMaterial3D:
+	var key := str(c)+str(lit)
+	if not _lenses.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c if lit else c.darkened(.70)
+		m.roughness = .26
+		m.emission_enabled = lit
+		m.emission = c
+		m.emission_energy_multiplier = .85
+		_lenses[key] = m
+	return _lenses[key]
+
+static func bin_lid() -> MeshInstance3D:
+	# 原点为桶后侧铰链。圆盖随踏板开启，下面是投口，不用假盖体遮挡。
+	var s := Shaper.quick()
+	s.lathe(Vector3(0,0,.28),[[.30,0],[.315,.035],[.30,.052],[0,.063]],24,Shaper.SATIN_STEEL,METAL)
+	s.path([Vector3(-.07,.042,.48),Vector3(-.07,.083,.48),Vector3(.07,.083,.48),Vector3(.07,.042,.48)],.012,8,Shaper.PAINT,BLACK)
+	return s.build("分类桶活动盖")
+
+static func leaflet() -> MeshInstance3D:
+	if not _leaflet:
+		var s := Shaper.quick()
+		s.box(-.10,0,-.071,.10,.008,.071,Shaper.PLAIN,CREAM)
+		s.box(-.093,.009,-.065,.093,.011,.065,Shaper.PLAIN,Color("e1d5b9"))
+		for x: float in [-.07,.056]:
+			s.box(x,.012,-.057,x+.023,.014,.056,Shaper.PLAIN,Color("82a885"))
+		s.box(-.014,.012,-.052,.014,.014,.058,Shaper.PLAIN,Color("91b7bc"))
+		s.ell(Vector3(0,.017,-.024),Vector3(.025,.004,.018),12,6,Shaper.PAINT,Color("528a99"))
+		s.ell(Vector3(0,.018,-.052),Vector3(.012,.004,.012),10,5,Shaper.PAINT,RED)
+		for z: float in [-.043,-.018,.02,.045]:
+			s.box(.044,.016,z,.087,.018,z+.004,Shaper.PLAIN,Color("827d72"))
+		_leaflet = s.mesh()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _leaflet
+	return mi
+
+# 实际广场北段 x[-45,65], z[-115,-15]，地图宽 1.54 米、深 1.4 米。
+const MAP_SCALE := .014
+static func map_at(p: Vector2) -> Vector3:
+	return Vector3((p.x-10)*MAP_SCALE,1.48+( -p.y-65)*MAP_SCALE,.077)
+
+static func _map_rect(s: Shaper,a: Vector2,b: Vector2,depth: float,c: Color) -> void:
+	var x := map_at(a)
+	var y := map_at(b)
+	s.box(minf(x.x,y.x),minf(x.y,y.y),depth,maxf(x.x,y.x),maxf(x.y,y.y),depth+.006,Shaper.PLAIN,c)
+
+static func big_map() -> Shaper:
+	var s := Shaper.quick()
+	# 带粗底座和雨檐的独立公共信息牌，路面只占一小条，正面视线范围内的按钮单独做。
+	for x: float in [-.80,.80]:
+		_rounded(s,Vector3(x-.16,0,-.14),Vector3(x+.16,.055,.21),.025,Shaper.CONCRETE,Color("9b9a93"))
+		s.solid_box(x-.035,.055,-.065,x+.035,2.55,.065,Shaper.SATIN_STEEL,METAL)
+	_rounded(s,Vector3(-.94,.55,-.085),Vector3(.94,2.57,.064),.024,Shaper.PAINT,INK)
+	s.col(-.94,.55,-.085,.94,2.57,.064)
+	s.box(-.83,.735,.064,.725,2.22,.071,Shaper.PLAIN,Color("ded7c4"))
+	s.box(-.90,2.285,.066,.90,2.54,.073,Shaper.PAINT,RED)
+	s.box(-.90,.573,.067,.90,.695,.075,Shaper.PAINT,RED.darkened(.25))
+	# 既有北侧铺地、绿地、玻璃采光带、圆顶、旗杆。
+	_map_rect(s,Vector2(-45,-115),Vector2(65,-15),.073,Color("e1d8c3"))
+	for q in [[Vector2(-45,-115),Vector2(-34,-92)],[Vector2(-45,-88),Vector2(-34,-69)],[Vector2(29,-113),Vector2(54,-68)],[Vector2(57,-60),Vector2(65,-49)],[Vector2(57,-44),Vector2(65,-15)]]:
+		_map_rect(s,q[0],q[1],.081,Color("8caf83"))
+	_map_rect(s,Vector2(-7,-113),Vector2(0,-16),.081,Color("b9b9ae"))
+	_map_rect(s,Vector2(-8,-86),Vector2(0,-58),.088,Color("77a8b5"))
+	_map_rect(s,Vector2(-8,-18),Vector2(0,-15),.088,Color("77a8b5"))
+	var dome := map_at(Vector2(-4,-38))
+	dome.z = .09
+	s.ell(dome,Vector3(15*MAP_SCALE,15*MAP_SCALE,.014),28,7,Shaper.GLOSS,Color("528a99"))
+	for r: float in [.10,.16]:
+		for j in 20:
+			var a := j*TAU/20
+			var b := (j+1)*TAU/20
+			s.path([dome+Vector3(cos(a)*r,sin(a)*r,.014),dome+Vector3(cos(b)*r,sin(b)*r,.014)],.003,5,Shaper.METAL,Color("cbd8d7"))
+	var f := map_at(Vector2(-4,-101))
+	s.ell(Vector3(f.x,f.y,.096),Vector3(.075,.075,.011),16,6,Shaper.PAINT,Color("aa9476"))
+	s.box(f.x-.008,f.y-.044,.102,f.x+.008,f.y+.078,.108,Shaper.SATIN_STEEL,METAL)
+	s.box(f.x+.008,f.y+.038,.109,f.x+.075,f.y+.073,.117,Shaper.PAINT,Color("a8423b"))
+	var you := map_at(Vector2(25,-48))
+	s.ell(Vector3(you.x,you.y,.112),Vector3(.047,.047,.012),16,6,Shaper.PAINT,RED)
+	s.ell(Vector3(you.x,you.y,.125),Vector3(.02,.02,.004),10,5,Shaper.PLAIN,CREAM)
+	# 两枚实际目的地键在板右缘，不和地图文字重合。
+	for y: float in [1.25,1.63]:
+		s.ell(Vector3(.80,y,.082),Vector3(.073,.073,.020),16,8,Shaper.SATIN_STEEL,METAL)
+	s.box(-.99,2.57,-.18,.99,2.62,.22,Shaper.PAINT,RED)
+	s.box(-1.0,2.62,-.19,1.0,2.648,.23,Shaper.SATIN_STEEL,METAL)
+	s.box(-.69,2.54,.098,.69,2.57,.162,Shaper.SATIN_STEEL,METAL)
+	Parts.lit(s,-.64,2.53,.106,.64,2.541,.15,Color("fff8e4"),.5)
+	return s
+
+static func route_line(points: Array[Vector3],variant: int) -> MeshInstance3D:
+	var s := Shaper.quick()
+	var c := Color("bb493c") if variant==1 else Color("d88d36")
+	var last := map_at(Vector2(25,-48))
+	last.z = .14
+	for p in points:
+		var next := map_at(Vector2(25+p.x,-48+p.z))
+		next.z = .14
+		s.path([last,next],.009,8,Shaper.PAINT,c)
+		s.ell(next,Vector3(.014,.014,.01),12,6,Shaper.PAINT,c)
+		last = next
+	return s.build("实景路线"+str(variant))
+
+static func direction() -> Shaper:
+	var s := Shaper.quick()
+	# 仅贴地的入口导向：向着已有海盗船南侧站台；不替换原园路或增设堵路构件。
+	for q in [[Vector3(-5.25,.012,2.20),.59],[Vector3(-7.15,.012,-.65),.52],[Vector3(-8.7,.012,-3.4),.11]]:
+		s.at(q[0].x,q[0].y,q[0].z,q[1])
+		s.box(-.08,0,-.03,.08,.007,.39,Shaper.PAINT,GOLD)
+		s.quad(Vector3(-.20,.008,.02),Vector3(0,.008,-.29),Vector3(.20,.008,.02),Vector3(0,.008,.02),Vector3.UP,Shaper.PAINT,GOLD)
+		s.pop()
+	# 站台旁独立牌只占地 0.37m 深，留出所有操作点前净宽。
+	_rounded(s,Vector3(-5.38,0,-.68),Vector3(-4.57,.065,-.33),.025,Shaper.CONCRETE,Color("999990"))
+	s.solid_box(-5.03,.065,-.57,-4.95,1.74,-.49,Shaper.SATIN_STEEL,METAL)
+	_rounded(s,Vector3(-5.56,1.13,-.64),Vector3(-4.43,1.80,-.45),.035,Shaper.PAINT,TEAL)
+	s.col(-5.56,1.13,-.64,-4.43,1.80,-.45)
+	s.box(-5.50,1.19,-.448,-4.49,1.74,-.44,Shaper.PLAIN,CREAM)
+	return s
