@@ -75,6 +75,10 @@ func build(parent: City) -> void:
 	for u in city.units:
 		if u.has_method("align_market"): u.align_market()
 	for u in city.units: u.build()
+	var court := city.get_node_or_null("星华法院·公开庭审")
+	if court:
+		city.clear_site(court.transform,Vector2(5.2,5.2))
+		court.build()
 	city.works.build()
 	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
 	city.clear_site(Coal.SITE*Transform3D(Basis.IDENTITY,Vector3(0,0,-64)),Vector2(57,5))   # 铁路边的矮墙，抓斗吊的轨道要过
@@ -154,6 +158,7 @@ static func place_square(city: City) -> void:
 			p.n = "春晖里"
 	city.units.append_array([Site.new(),preload("res://脚本/市政道路.gd").new(),preload("res://脚本/装修.gd").new()])
 	city.units.append_array(preload("res://脚本/批零.gd").settle(city.places,gate("振远广场")[0]))
+	city.units.append_array(preload("res://脚本/文体公服补位.gd").settle(city,target))
 	city.works = Works.new()
 	city.add_child(city.works)
 	city.crafts = Crafts.new()
