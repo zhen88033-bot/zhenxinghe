@@ -14,6 +14,8 @@ const JOBS := {
 	"包装工": {"trade":"C8", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间白衣", "from":7.0, "to":23.0},
 	"装配工": {"trade":"C9", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"防静电服", "from":7.0, "to":23.0},
 	"石料场工": {"trade":"B1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"石料场工", "from":7.0, "to":18.0},
+	"大棚工": {"trade":"A2", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"农工", "from":5.0, "to":20.0},
+	"牧场工": {"trade":"A4", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"农工", "from":5.0, "to":20.0},
 	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
 const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
 const PER_MINUTE := 20.0   # 一件活预计要几分钟（现实时间），一分钟给多少

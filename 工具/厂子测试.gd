@@ -115,6 +115,11 @@ func give(kind: String) -> Node:
 
 func done(job) -> bool: return not is_instance_valid(job) or post.piece!=job
 
+# 等待时活计节点可能已释放，闭包只保留实例编号。
+func wait_done(job, seconds: float, patch := []) -> bool:
+	var id: int = job.get_instance_id() if is_instance_valid(job) else 0
+	return await until(func(): return not is_instance_id_valid(id) or post.piece!=instance_from_id(id) or (patch.size()>0 and patch[2]>=1),seconds)
+
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		print("请把 APPDATA 指向 .godot/test/ 再跑")
@@ -217,7 +222,7 @@ func _feed_all() -> void:
 		check(await walk([Vector3(-18.0,0,-32.9)]),"抱到线头")
 		var h: Node3D = job.props.filter(func(n): return is_instance_valid(n) and n.has_method("prompt") and n.prompt().begins_with("倒进"))[0]
 		await use(h,"料斗")
-	check(await until(func(): return done(job),3),"三趟倒完，这件活算完")
+	check(await wait_done(job,3),"三趟倒完，这件活算完")
 
 func _上料() -> void:
 	await give("上料")
@@ -293,7 +298,7 @@ func _机台() -> void:
 	for i in 2: await _stroke(unit.machine)
 	check(job.done_==2 and job.spoiled==0,"到墨线松手，两件都好")
 	await _stroke(unit.machine,false)
-	check(await until(func(): return done(job),4),"按过头废一件，三件做完")
+	check(await wait_done(job,4),"按过头废一件，三件做完")
 	check(post.row().done==1 and post.row().owed>0,"废一件照样结，少一点（¥%d）"%post.row().owed)
 
 func _刷() -> void:
@@ -322,7 +327,7 @@ func _刷() -> void:
 				var back: bool = q[0].position.z<-39.7
 				await put(Vector3(x,F,-41.3 if back else -38.1))
 				aim(q[0].get_child(0).global_position)
-				await until(func(): return done(job) or q[2]>=1,3)
+				await wait_done(job,3,q)
 		await press(false)
 		check(done(job) and post.row().done==1,"%s：八件都弄匀，算一件"%title)
 		check(p.spare==null,"家伙放回去了")
@@ -335,7 +340,7 @@ func _码() -> void:
 		check(await walk([Vector3(6.6,0,-35),Vector3(4.6,0,-40.9)]),"抱到栈板跟前")
 		var s: Node3D = job.props.filter(func(n): return is_instance_valid(n) and n.has_method("prompt") and n.prompt().begins_with("码上去"))[0]
 		await use(s,"栈板")
-	check(await until(func(): return done(job),3) and unit.stack==4,"四箱码上，算一件")
+	check(await wait_done(job,3) and unit.stack==4,"四箱码上，算一件")
 	check(unit.pallet.get_child(4).visible and not unit.pallet.get_child(5).visible,"栈板上看得见四箱")
 
 ## 开着叉车往 to 去（单位坐标），back 是倒着开
@@ -378,12 +383,16 @@ func _叉车() -> void:
 	check(f.load_==null,"落到底，放下了")
 	print("    栈板离黄框 ",unit.pallet.position-Hall.BAYS[1])
 	await steer(Vector3(12,F,-42.3),true)
-	check(await until(func(): return done(job),4),"退出来，算一件")
+	check(await wait_done(job,4),"退出来，算一件")
 	check(unit.bays[1] and unit._bay_boards[1].visible,"2 号位上看得见那板货")
 	check(p.riding==null,"人下了车")
 
 func _接罐() -> void:
+	var farm: Dictionary = preload("res://脚本/农场账.gd").book(p.life)
+	var hour: float = travel.day_night.date*24.0+travel.day_night.hour
+	farm.milk.runs = [[hour-1.0,376.0,1],[hour+1.0,320.0,0]]
 	var job = await give("接罐")
+	check(job.brief.contains("星兜沟农场") and job.brief.contains("376 公斤") and job.brief.contains("你的名"),"来的是农场那车奶，单子上有我的名")
 	await put(Vector3(23.8,F,-34.6))
 	await use(job._end,"管头")
 	check(await walk([Vector3(24.6,0,-32.8)]),"拖到车尾")
@@ -402,6 +411,7 @@ func _接罐() -> void:
 	check(await walk([Vector3(23.7,0,-33.7)]),"拖回墙边")
 	await use(valve,"墙上的挂钩")
 	check(done(job) and post.row().done==1,"挂好，算一件")
+	check(farm.milk.runs==[[hour+1.0,320.0,0]],"收过的车次销账，路上的车次保留")
 
 func _走开() -> void:
 	var job = await give("上料")
@@ -431,6 +441,11 @@ func _发车() -> void:
 	var ways := {}
 	for title in unit.Table.PLANTS:
 		await start(title)
+		# 叉车段已经把乳品厂的三个库位装满，先让上一趟车归位。
+		if unit._on_road>0:
+			unit._on_road = 241
+			unit._trip = []
+			await frames(3)
 		await put(Vector3(-15,F,-9))   # 别站在车道上，车会等人
 		for i in 3: unit.store(i)
 		check(unit._leaving>0,"%s 三板齐了，准备装车"%title)
@@ -632,4 +647,6 @@ func _手机() -> void:
 	ui.phone.refresh()
 	await frames(3)
 	for title in unit.Table.PLANTS: check(ui.phone.rows.any(func(r): return r.get("code","")=="去"+title) and ui.atlas.places.has(title),"求职页列着%s，导航得到"%title)
+	for title in ["农场大棚","奶牛牧场"]:
+		check(ui.phone.rows.any(func(r): return r.get("code","")=="去"+title) and ui.atlas.places.has(title),"城里也能从求职页导航到%s"%title)
 	ui.phone.close()

@@ -79,9 +79,10 @@ func build() -> void:
 	trike = Trike.instantiate()
 	trike.name = "农用三轮车"
 	trike.model = "农用三轮车"
-	farm.add_child(trike)
 	trike.position = position+Vector3(9.5,0.05,4.5)
 	trike.rotation.y = PI/2
+	# 车辆在 _ready 里记初始车位，先定位再入树，免得复位时堵住农场路。
+	farm.add_child(trike)
 	_bed = Carry.handle(trike,Vector3(-0.78,0.62,0),Vector3(1.25,0.75,1.2),_bed_words,_bed_use)
 
 func staff() -> void:

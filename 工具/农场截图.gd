@@ -24,6 +24,11 @@ const VIEWS := {
 	"鱼塘架": ["鱼塘",Vector3(-7,1.9,-9.2),Vector3(-8.5,0.8,-15),10.0,1],
 	"冬天鱼塘": ["鱼塘",Vector3(-23,4,14),Vector3(2,0,-2),10.0,3],
 	"冬天苗圃": ["苗圃",Vector3(-24,2.6,2),Vector3(-6,1.2,-9),10.0,3],
+	"大田春": ["",Vector3(-60,5,-44),Vector3(-62,0.3,-66),10.0,0],
+	"大田夏": ["",Vector3(-60,5,-44),Vector3(-62,0.3,-66),10.0,1],
+	"大田秋": ["",Vector3(-60,5,-44),Vector3(-62,0.3,-66),10.0,2],
+	"招工牧场": ["牧场",Vector3(7.6,1.7,0.6),Vector3(4.6,1.6,-3.4),10.0,1],
+	"招工大棚": ["大棚",Vector3(-19.5,1.7,-1.6),Vector3(-14,1.5,-1.6),10.0,1],
 	"夜里场部": ["场部",Vector3(6,3.0,13),Vector3(-2,1.2,0),19.4,1],
 }
 var f
@@ -192,6 +197,71 @@ func play() -> void:
 		p.touch_keys.clear()
 		await fix(a,a.mine(),a.to_global(Vector3(a._pull-3,0.4,-4)),"拉网")
 		await fix(a,a.mine(),a.to_global(Vector3(a._pull-3,0.4,-4)),"拉网三人称",true)
+	if want("运奶"):
+		a = f.areas["牧场"]
+		var t = a.truck
+		var r: Dictionary = f.jobs["牧场"].post.row(true)
+		r.on = true
+		t.reset()
+		f.book().milk.last = f.day.date*2-1
+		travel.day_night.hour = 10.2
+		p.global_position = a.to_global(Vector3(14.6,0.1,2))
+		await come(a)
+		f.wear("牧场")
+		await frames(4)
+		t._car.position = Vector3(18,0,12)
+		t._way = [Vector3(31,0,12)]
+		for i in 60*20:
+			if t.state=="倒": break
+			await physics_frame
+		await frames(200)
+		await fix(a,Vector3(5,0.1,8),a.to_global(Vector3(17,1.4,0)),"奶罐车倒车")
+		for i in 60*40:
+			if t.state=="停": break
+			await physics_frame
+		p.global_position = a.to_global(Vector3(15.4,0.1,-4.0))
+		await frames(4)
+		t._grab()
+		await fix(a,Vector3(15.6,0.1,-8.4),a.to_global(Vector3(17.6,1.1,-7.6)),"接奶管")
+		await fix(a,Vector3(15.4,0.1,-3.2),a.to_global(Vector3(15,0.9,-8)),"接奶管三人称",true)
+		t._port()
+		t._valve()
+		await fix(a,Vector3(16.0,0.1,-2.9),a.to_global(Vector3(14.6,0.8,-6.6)),"灌奶")
+		await fix(a,Vector3(22,0.1,-13),a.to_global(Vector3(16,1.4,-5)),"灌奶远看",true)
+		f.take_off()
+	if want("下地"):
+		a = f.areas["大田"]
+		for q in [[0,"点播器","点种"],[1,"锄头","锄草"]]:
+			await season(q[0])
+			f.take_tool(q[1])
+			var m: Vector3 = a.middle("玉米",37*a.lands["玉米"].n+10)
+			await hold(a,m+Vector3(0,0.1,1.2),a.to_global(m),q[2],0.4)
+			await hold(a,m+Vector3(0,0.1,1.2),a.to_global(m),q[2]+"三人称",0.4,true)
+			if q[0]==1:
+				var at := m+Vector3(0,0.1,1.2)
+				await fix(a,at,a.to_global(m),"锄前")
+				await hold(a,at,a.to_global(m),"锄完",0.9)
+				await fix(a,at,a.to_global(m),"锄后")
+			f.clear()
+		await season(2)
+		f.take({kind="背篓",title="背篓",mesh=a.pack("玉米",10),two=true,n=10,what="玉米"})
+		var m: Vector3 = a.middle("玉米",37*a.lands["玉米"].n+10)
+		await fix(a,m+Vector3(0,0.1,1.2),a.to_global(m),"掰玉米")
+		a.today()["斗"] = 70
+		a._show_load()
+		await fix(a,a.CART+Vector3(-3,0.1,1.5),a.to_global(a.CART+Vector3(0,0.9,0)),"倒玉米",true)
+		f.clear()
+		await season(1)
+	if want("菜园"):
+		a = f.areas["菜园"]
+		var v: Vector3 = a.plants[11][3]-a.HERE
+		p.global_position = a.to_global(Vector3(-2,0.1,v.z))
+		await frames(10)
+		for i in [10,11,12,5,6]: a.put_cell(i,[0.1,-1.0,0.5,0.3,0.7][i%5],8.0)
+		await fix(a,Vector3(-2.0,0.1,v.z),a.to_global(Vector3(v.x,0.1,v.z)),"菜园空窝")
+		f.take({kind="水桶",title="水桶（8 瓢）",mesh=f.Art.load_mesh("桶"),two=true,n=8})
+		await fix(a,Vector3(-2.0,0.1,v.z+0.6),a.to_global(Vector3(v.x+0.6,0.2,v.z)),"菜园浇水",true)
+		f.clear()
 	if want("地图"):
 		p.third_person = false
 		p.global_position = f.to_global(Vector3(-60,0.1,0))

@@ -522,7 +522,7 @@ func tip() -> Array:
 	if hud.freight.meal: return [hud.freight.meal.title,_rider(),"页点外卖","点外卖"]
 	if codes_: return ["有快递可取","枕星驿站  "+codes_,"页网购","网购"]
 	var hired := false
-	for u in world.city.units:
+	for u in world.city.units+world.outside:
 		var r: Dictionary = u.post.row()
 		if r.owed>0: return ["工钱还没领","%s  ¥%d，当面去领"%[u.name,r.owed],"页求职","求职"]
 		hired = hired or r.on
@@ -678,7 +678,7 @@ func _jobs() -> void:
 
 ## 归在 trade 那一类的单位，见 单位.gd
 func _units(trade: String) -> void:
-	for u in world.city.units:
+	for u in world.city.units+world.outside:
 		if u.trade!=trade: continue
 		var r: Dictionary = u.post.row()
 		add(u.name,"去"+u.name,true,{icon="求职",sub=u.post.job+("  ·  在职" if r.on else "")+("  ·  ¥%d 没领"%r.owed if r.owed else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(u.name)))})

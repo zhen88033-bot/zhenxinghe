@@ -1,6 +1,7 @@
 extends RefCounted
 ## 厂子里的八样活，各家挑几样用，见 厂子表.gd 的 work。机器、人、库位都在 厂子.gd。
 ## 干得糙的地方记在 loss 里：漏一个、废一件，这件活的工钱就少一截，最多扣掉六成。
+const Farm := preload("res://脚本/农场账.gd")
 const Piece := preload("res://脚本/活计.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Spot := preload("res://脚本/人生互动.gd")
@@ -415,10 +416,14 @@ class Tank extends Task:
 	var _pipe := MeshInstance3D.new()
 	var _milk: MeshInstance3D
 	var _spilt := false
+	var _run := []             # 星兜沟农场开来的那车：[几点到, 公斤, 是不是你装的]
 	func set_up() -> void:
 		title = "接奶"
 		minutes = 1.3
+		var day: DayNight = unit.world.day_night
+		_run = Farm.milk_at_gate(unit.player.life,day.date*24.0+day.hour)
 		brief = "牧场的奶罐车到了，停在厂房东边。墙上的管子接到车尾，开阀，看着玻璃管到红线就关"
+		if _run: brief = "星兜沟农场的奶罐车到了，%d 公斤%s，停在厂房东边。墙上的管子接到车尾，开阀，看着玻璃管到红线就关"%[roundi(_run[1]),"，单子上还签着你的名" if _run[2] else ""]
 		_car = Hall.tanker()
 		_car.position = Vector3(25.4,F,-27.1)
 		unit._inner.add_child(_car)
@@ -470,6 +475,7 @@ class Tank extends Task:
 			post.say("关严了，正好" if not _spilt else "关上了",2.5)
 		elif state=="挂" and carrying():
 			unit.tool.free_hands()
+			if _run: Farm.milk_taken(unit.player.life,_run)
 			finish()
 	func tick(dt: float) -> void:
 		if state=="灌":

@@ -29,14 +29,23 @@ const PLACES := ["地","车","秤","手"]
 const WAGE := 20.0           ## 一件活的工钱 = 20 元 × 现实几分钟 × 工种档 × 手艺
 const BASE := 45             ## 换了工装的底薪，在岗六个钟头拿满
 const BASE_HOURS := 6.0
+const TRUCK := [10.0,18.0]   ## 奶罐车一天两趟，几点来
+const HAUL := 2.0            ## 开到乳品厂几个钟头
+const NIGHT := 320.0         ## 每趟罐里原有的奶，乌兰她们自己挤的，公斤
+const COW := 14.0            ## 一头牛挤一回，公斤
+const CREW := 11.0           ## 大田上马婶他们一天干几片
 const WORKERS := ["老田","段姨","石大爷","乌兰","林师傅","于叔"]
 const WATERED := 24.0        ## 浇一回水管多少个钟头
+
+## 后来加的几项，老存档里没有就补上：运奶、大田、自家菜园
+const FIELD := {"玉米":480,"油葵":462}   ## 大田每块地分几片，见 大田.gd 的 LANDS
+static func later() -> Dictionary: return {"milk":{"tank":0.0,"last":-1,"runs":[]},"field":{},"garden":PackedFloat32Array()}
 
 static func fresh() -> Dictionary:
 	var trees := []
 	for i in PITS: trees.append([0,0.0,0.0])
 	return {"last":-1.0,"plots":{"地":[-1,blank("地")],"棚":[-1,blank("棚")]},"baskets":[],"owed":{},"done":{},
-		"today":{"date":-1},"trees":trees,"sheep":[],"calves":0,"pump":[0,0],"trust":0}
+		"today":{"date":-1},"trees":trees,"sheep":[],"calves":0,"pump":[0,0],"trust":0}.merged(later())
 
 ## 一块地的格子：每格四个数，翻过没有、种的第几样（0 没种）、长了几成、还湿几个钟头
 static func blank(key: String) -> PackedFloat32Array:
@@ -46,7 +55,16 @@ static func blank(key: String) -> PackedFloat32Array:
 
 static func book(life) -> Dictionary:
 	if not life.data.get("farm",{}) is Dictionary or life.data.get("farm",{}).is_empty(): life.data.farm = fresh()
-	return life.data.farm
+	var d: Dictionary = life.data.farm
+	if not d.has_all(["milk","field","garden"]): d.merge(later())
+	return d
+
+## 已经到了乳品厂、还没接下来的那车奶：[几点到, 多少公斤, 是不是你装的]，没有就是空的
+static func milk_at_gate(life, now: float) -> Array:
+	var runs: Array = life.data.get("farm",{}).get("milk",{}).get("runs",[])
+	for i in range(runs.size()-1,-1,-1): if runs[i][0]<=now and now-runs[i][0]<24: return runs[i]
+	return []
+static func milk_taken(life, run: Array) -> void: life.data.farm.milk.runs.erase(run)
 
 ## 今天干过的事，过了零点从头记
 static func today(d: Dictionary, date: int) -> Dictionary:
@@ -77,6 +95,22 @@ static func grow(cells: PackedFloat32Array, hours: float, pace: float, rain := f
 static func _int(v: Variant, lo: int, hi: int) -> bool: return v is int and v>=lo and v<=hi
 static func _num(v: Variant, lo: float, hi: float) -> bool: return v is float and is_finite(v) and v>=lo and v<=hi
 
+static func _later(d: Dictionary) -> bool:
+	var m: Variant = d.get("milk",later().milk)
+	if not m is Dictionary or not _num(m.get("tank"),0,1e6) or not _int(m.get("last"),-1,100000000) or not m.get("runs") is Array or m.runs.size()>3: return false
+	for r in m.runs: if not r is Array or r.size()!=3 or not _num(r[0],0,1e9) or not _num(r[1],0,1e6) or not _int(r[2],0,1): return false
+	var g: Variant = d.get("garden",later().garden)
+	if not g is PackedFloat32Array or g.size()>400 or g.size()%2: return false
+	for i in g.size(): if not _num(float(g[i]),-1,1000.0 if i%2 else 1.0): return false
+	var f: Variant = d.get("field",{})
+	if not f is Dictionary or f.size()>8: return false
+	if f.is_empty(): return true
+	if not _int(f.get("stamp"),-1,10000000) or not _num(f.get("crew"),0,1000) or not _int(f.get("day",-1),-1,10000000): return false
+	for key in FIELD:
+		if not f.get(key) is PackedByteArray or f[key].size()!=FIELD[key]: return false
+		for v in f[key]: if v>2: return false
+	return true
+
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary: return false
 	if d.is_empty(): return true
@@ -99,6 +133,7 @@ static func valid(d: Variant) -> bool:
 	if not d.get("sheep") is Array or d.sheep.size()>FLOCK: return false
 	for s in d.sheep: if not s is Array or s.size()!=2 or not _num(s[0],0,1e9) or not _int(s[1],0,1000000): return false
 	if not d.get("pump") is Array or d.pump.size()!=2 or not _int(d.pump[0],0,1000) or not _int(d.pump[1],0,5): return false
+	if not _later(d): return false
 	var t: Variant = d.get("today")
 	if not t is Dictionary or not _int(t.get("date"),-1,10000000) or t.size()>24: return false
 	for k in t:

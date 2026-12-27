@@ -1,6 +1,6 @@
 extends SceneTree
 ## 农、林、牧、渔：包地种菜收菜、修水泵、过秤、三轮车摆摊、大棚、奶牛、羊和鸡、栽树、拉网、冬天的活、存档。都用真的按键走一遍。
-##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 存档]
+##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档]
 const Book := preload("res://脚本/农场账.gd")
 var failed := 0
 var p: Player
@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["存档",saves]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -174,9 +174,10 @@ func run() -> void:
 	quit(1 if failed else 0)
 
 func ground() -> void:
-	check(f.areas.size()==7,"七片地方都在")
+	check(f.areas.size()==9,"九片地方都在")
 	for a in f.areas.values():
-		await put(a,Vector3(0,0.1,-a.position.z))
+		if a.name=="菜园": continue
+		await put(a,Vector3(0,0.1,-a.position.z if a.name!="大田" else 8.0))
 		check(await come(a),"%s的人都到了"%a.name)
 	check(ui.atlas.places.has("星兜沟农场"),"地图上找得到")
 	var way: PackedVector2Array = ui.atlas.network.route(ui.atlas.places["十字路口"],ui.atlas.places["农场鱼塘"])
@@ -290,17 +291,47 @@ func stall() -> void:
 	check(await use("称给"),"称给乡亲")
 	check(money()>cash and a.aboard()[0].n<10,"卖出去一份，收了钱")
 	trike.park(trike.initial_transform)
+	check(trike.position.is_equal_approx(a.position+Vector3(9.5,0.05,4.5)),"三轮车复位停回场部，给奶罐车留出道路")
 	f.book().baskets.clear()
 	f.sync()
+
+func key(code: int) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	root.push_input(e,true)
+	await frames(2)
+
+func post(which: String): return f.jobs[which].post
+
+## 找管事的应聘，答两句，开始试工
+func apply(which: String, where: Vector3) -> bool:
+	var a = f.areas[which]
+	var j = post(which)
+	p.life.data.erase("trade")
+	f.book().done.erase(j.unit.boss)
+	j.changed.emit()
+	await put(a,where)
+	await come(a)
+	if not await use("跟%s说话"%j.unit.boss): return false
+	check(ui.asks.asking() and f.jobs[which]._paper.visible,"红纸贴着，%s当面问话"%j.unit.boss)
+	await key(KEY_2)
+	check(ui.asks.asking(),"接着问下一句")
+	await key(KEY_1)
+	return j.trying
 
 func house() -> void:
 	var a = f.areas["大棚"]
 	f.book().owed.clear()
 	travel.day_night.hour = 8.0
-	await put(a,Vector3(-12.1,0.1,-1.6))
-	check(await use("换上工装"),"换上工装")
-	check(f.duty=="大棚" and p._avatar.duty=="农工","上岗了")
+	var j = post("大棚")
+	check(await at(a,Vector3(-12.1,0.1,-1.6),"先跟她谈") and f.duty=="","没应聘领不了工装")
+	check(await apply("大棚",Vector3(8.0,0.1,-0.5)),"段姨让试一件")
 	check(await at(a,Vector3(-15.6,0.1,6.6),"把草帘卷",func(): return a.today().get("卷",false),7),"摇绞盘把草帘卷起来")
+	check(j.row().on and j.row().owed>0 and not j.trying and not f.jobs["大棚"]._paper.visible,"试工过了：录用，这件给钱，红纸揭了")
+	await put(a,Vector3(-12.1,0.1,-1.6))
+	check(await use("换上工服"),"换上工装")
+	check(f.duty=="大棚" and p._avatar.duty=="农工","上岗了")
 	check(await at(a,Vector3(10.9,0.1,3.0),"拿个果箱"),"拿果箱")
 	var n := 0
 	for i in a._fruits.size():
@@ -317,14 +348,14 @@ func house() -> void:
 	check(await at(a,Vector3(9.6,0.1,1.0),"倒上案子"),"倒上案子")
 	while not a._sort.is_empty():
 		if not await use("放进%s箱"%("大" if a._sort.big else "小")): break
-	check(a._sort.is_empty() and f.book().owed.get("段姨",0)>0,"分好大小，记了工钱")
+	check(a._sort.is_empty() and j.row().done==1,"分好大小，记了工钱")
 	await hours(3)
-	check(a.today().get("base",0)>0,"底薪在攒")
+	check(j.row().base>0,"底薪在攒 %d"%j.row().base)
 	var cash := money()
 	await put(a,Vector3(8.0,0.1,-0.5))
-	check(await use("领工钱"),"找段姨领钱")
-	check(money()>cash and f.book().owed["段姨"]==0,"工钱到手")
-	await at(a,Vector3(-12.1,0.1,-1.6),"脱下工装")
+	check(await use("跟段姨说话"),"找段姨结账")
+	await key(KEY_2)
+	check(money()>cash and j.row().owed==0,"工钱到手")
 	check(f.duty=="","下班")
 
 func dairy() -> void:
@@ -332,7 +363,8 @@ func dairy() -> void:
 	travel.day_night.date += 1 if travel.day_night.date%4==0 else 0
 	travel.day_night.hour = 9.0
 	await frames(3)
-	check(await at(a,Vector3(-2.8,0.1,-5.4),"换上工装"),"换上牧场工装")
+	var j = post("牧场")
+	check(await apply("牧场",Vector3(3.2,0.1,-6.6)),"乌兰让先挤一头")
 	check(await at(a,Vector3(0,0.1,-19.2),"打开栏门"),"开栏门")
 	# 绕到牛后头赶
 	var got := false
@@ -353,15 +385,17 @@ func dairy() -> void:
 	check(await at(a,side,"套上奶杯"),"套杯")
 	check(await until(func(): return a.stalls[i].t>=a.FLOW,40),"奶柱涨满")
 	check(await at(a,side,"摘杯"),"摘杯")
-	check(a.stalls[i].step==4 and f.book().owed.get("乌兰",0)>0,"记了工钱")
+	check(a.stalls[i].step==4 and j.row().on and j.row().owed>0,"试工过了，记了工钱")
+	check(f.book().milk.tank==Book.COW,"奶进了罐")
 	check(await at(a,side,"解开颈枷"),"放牛回去")
 	check(await until(func(): return a.cows.any(func(c): return c.stall<0 and a._milked(a.cows.find(c)) and a.YARD.has_point(c.at)),40),"牛自己走回运动场")
+	check(await at(a,Vector3(-2.8,0.1,-5.4),"换上工服") and f.duty=="牧场","换上牧场工装")
 	# 接生
 	while travel.day_night.date%4!=0: travel.day_night.date += 1
 	travel.day_night.hour = 10
 	await frames(10)
 	check(a._dam.size()>0,"产房里有母牛")
-	var from: int = f.book().owed["乌兰"]
+	var from: int = j.row().owed
 	await put(a,a.PEN+Vector3(0.2,0.2,3.2))
 	aim(a.to_global(a.PEN+Vector3(0,0.6,1.2)))
 	await frames(3)
@@ -374,7 +408,7 @@ func dairy() -> void:
 	p.touch_keys.erase(KEY_E)
 	check(a._birth.get("stage","")=="擦","跟着使劲把小牛拉出来")
 	check(await use("干草",func(): return a.today().get("接生",false),5),"擦干小牛")
-	check(f.book().calves==1 and f.book().owed["乌兰"]>from and a._kids.size()==1,"小牛进了牛栏")
+	check(f.book().calves==1 and j.row().owed>from and a._kids.size()==1,"小牛进了牛栏")
 	f.take_off("")
 
 func sheep() -> void:
@@ -383,7 +417,8 @@ func sheep() -> void:
 	if travel.day_night.date%2: travel.day_night.date += 1
 	await frames(5)
 	check(await at(a,Vector3(10.6,0.1,-1.3),"抱一捆草"),"抱草")
-	check(await at(a,Vector3(-4.4,0.1,-0.4),"添进槽"),"添草")
+	# 贴着木槽操作，免得游走的羊横在准星前
+	check(await at(a,Vector3(-5.36,0.1,-0.6),"添进槽"),"添草")
 	check(a.today().get("草",0)==1 and a._hay[0].visible,"槽里有草")
 	# 捡蛋
 	f.book().baskets.clear()
@@ -530,16 +565,188 @@ func winter() -> void:
 	await hours(20)
 	check(patch.cells()[i*4+2]>0.5,"冬天棚里长着")
 
+## 奶罐车：自己开来，接管、开阀、关阀、收管，开走，两个钟头后乳品厂接得到
+func haul() -> void:
+	var a = f.areas["牧场"]
+	var t = a.truck
+	var j = post("牧场")
+	var r: Dictionary = j.row(true)
+	r.on = true
+	t.reset()
+	f.book().milk.tank = 28.0
+	f.book().milk.runs.clear()
+	if travel.day_night.date%4==0: travel.day_night.date += 1
+	travel.day_night.hour = 10.1
+	# 前几段跳过了几个季节，运奶从当天在岗的工人开始。
+	r.last = j.today()
+	f.book().milk.last = travel.day_night.date*2-1
+	await put(a,Vector3(-2.8,0.1,-5.4))
+	await come(a)
+	check(await use("换上工服") and f.duty=="牧场","换上牧场工装")
+	check(t.state=="来","十点奶罐车来了")
+	var before: Dictionary = f.book().milk.duplicate(true)
+	f.reset()
+	await frames(4)
+	check(t.state=="来" and f.book().milk==before,"进场时重载不扣奶、不造车次，车重新进场")
+	t.leave()
+	var sent: Array = f.book().milk.runs
+	check(sent.size()==1 and sent[0][1]==Book.NIGHT+28 and sent[0][2]==0,"车还在路上就离开，乌兰装走整罐奶")
+	f.book().milk = before
+	await frames(4)
+	await put(a,Vector3(14.0,0.1,-3.0))
+	# 站在路当中，车停下来等
+	var arrived := await until(func(): return t._car.position.x>-60,45)
+	if not arrived: print("进场异常 ",t.state,t._car.position,t._stuck," 三轮 ",a.to_local(f.areas["场部"].trike.global_position)," 账 ",f.book().milk)
+	check(arrived,"车顺着农场路开进来")
+	var x: float = t._car.position.x+9
+	p.global_position = a.to_global(Vector3(x,0.1,12))
+	await frames(150)
+	check(t._speed<0.05 and t._car.position.x<x-3,"人站在路上，车停住等着")
+	await put(a,Vector3(14.6,0.1,-3.2))
+	check(await until(func(): return t.state=="停",60),"让开后倒到奶罐边上停稳")
+	check(t._car.position.distance_to(t.PARK)<0.5 and absf(angle_difference(t._car.rotation.y,0))<0.05,"停在位子上")
+	await frames(20)
+	check(a.driver.present(),"老胡下车站在边上")
+	check(await at(a,Vector3(15.4,0.1,-4.6),"拿起奶管"),"拿管子")
+	check(f.holds("奶管"),"管头在手里")
+	f.put_down()
+	check(f.empty() and t._end.visible and t._end.position==t.HOOK,"半路放下，管头搭回钩子")
+	await at(a,Vector3(15.4,0.1,-4.6),"拿起奶管")
+	check(await at(a,Vector3(17.6,0.1,-9.4),"把奶管接上"),"接上车尾")
+	check(await at(a,Vector3(14.6,0.1,-4.8),"开阀"),"开阀")
+	check(await until(func(): return t.full>=1.0,30),"奶满了")
+	check(await use("关阀"),"关阀")
+	check(await at(a,Vector3(17.6,0.1,-9.4),"拔下奶管"),"拔管")
+	var was: int = j.row().owed
+	check(await at(a,Vector3(15.4,0.1,-4.6),"把管头挂回去"),"挂管")
+	check(j.row().owed>was and t.state=="走","记了钱，车开走")
+	var runs: Array = f.book().milk.runs
+	check(runs.size()==1 and runs[0][1]==Book.NIGHT+28 and runs[0][2]==1 and f.book().milk.tank==0,"这车 %s 公斤是我装的"%[runs[0][1] if runs else 0])
+	check(await until(func(): return t.state=="",90),"车开出了农场")
+	check(Book.milk_at_gate(p.life,f.now()).is_empty(),"还在路上，厂里接不到")
+	await hours(2.5)
+	check(Book.milk_at_gate(p.life,f.now()).size()==3,"两个钟头后到了乳品厂")
+	f.take_off()
+	# 没人在跟前，到点自己装走
+	f.book().milk.runs.clear()
+	p.global_position = f.to_global(Vector3(-190,0.1,0))
+	travel.day_night.hour = 17.0
+	await frames(4)
+	await hours(2)
+	check(f.book().milk.runs.size()==1 and f.book().milk.runs[0][2]==0,"人不在，傍晚那趟乌兰自己装 %s 点 %s 日 %s 近 %s 态 %s"%[travel.day_night.hour,f.book().milk,travel.day_night.date,a.near,t.state])
+
+## 大田：春天点种、夏天锄草、秋天收，换季换活
+func fields() -> void:
+	var a = f.areas["大田"]
+	for part in [[0,"点播器","点种"],[1,"锄头","锄草"]]:
+		await season(part[0])
+		await put(a,Vector3(-3,0.1,6))
+		await come(a)
+		check(await use("拿"+part[1]),"拿"+part[1])
+		var n: int = f.book().done.get("老田",0)
+		f.today().erase("大田")
+		var id: int = 60*a.lands["油葵"].n
+		if part[0]==1:
+			check(a.weed_transform("油葵",id).basis.y.length()>0.9,"夏天未锄的垄上有杂草")
+		var got := 0
+		for z in a.LOT: got += int(await plot(a,"油葵",60+z/4,z%4))
+		check(got==a.LOT and f.book().done.get("老田",0)==n+1,"%s %d 片，老田记一件"%[part[2],got])
+		if part[0]==1:
+			check(a.weed_transform("油葵",id).basis.y.is_zero_approx() and a.weed_transform("油葵",id+4).basis.y.length()>0.9,"只锄掉动手那一片的草")
+		if part[0]==0:
+			check(a.field()["油葵"][id]==1,"刚点的种埋在土里")
+			await hours(24)
+			check(a.field()["油葵"][id]==2,"第二天出苗")
+		await at(a,Vector3(-3,0.1,6),"挂回去")
+		check(f.empty(),"家什挂回去")
+	await season(2)
+	check(Array(a.field()["油葵"]).slice(60*a.lands["油葵"].n,60*a.lands["油葵"].n+4).max()==0,"换了季，地里换一茬活")
+	f.today().erase("斗")
+	check(await at(a,Vector3(-5.6,0.1,5.8),"背上一个背篓"),"拿背篓")
+	var c := 0
+	for z in 8: c += int(await plot(a,"油葵",62+z/4,z%4))
+	check(c==8 and f.hand.n==a.FULL,"拧满一背篓葵盘 %d"%f.hand.n)
+	await aim_at(a,"玉米",38,11)
+	check(p.target and p.target.prompt().contains("满了"),"满了不让再收")
+	var owed: int = f.book().owed.get("老田",0)
+	check(await at(a,a.CART+Vector3(1.7,0.1,0),"倒进拖斗"),"倒进拖斗")
+	check(f.book().owed.get("老田",0)>owed and a._load.visible and f.hand.n==0,"拖斗里堆起来，记了钱")
+	check(await plot(a,"玉米",38,11) and f.hand.what=="玉米","换着掰玉米")
+	await drop()
+	# 马婶他们自己也在往前干
+	var sum := func() -> int: return (Array(a.field()["玉米"])+Array(a.field()["油葵"])).filter(func(v): return v>0).size()
+	var had: int = sum.call()
+	await hours(48)
+	check(sum.call()>had,"过两天，马婶他们又收了几片")
+	check(a.crew.all(func(q): return q.actor!=null),"马婶和小武在地里")
+	await season(3)
+	check(a.field()["玉米"].size()==480 and a.next_cell(a.field()).size()==2,"冬天另起一本账")
+	await aim_at(a,"玉米",38,11)
+	check(p.target and p.target.prompt().contains("歇着"),"冬天地歇着")
+
+func aim_at(a, land: String, row: int, k: int) -> int:
+	var i: int = row*a.lands[land].n+k
+	var m: Vector3 = a.middle(land,i)
+	await put(a,m+Vector3(0,0.1,1.1))
+	aim(a.to_global(m+Vector3.UP*0.08))
+	await frames(3)
+	return i
+
+func plot(a, land: String, row: int, k: int) -> bool:
+	var i := await aim_at(a,land,row,k)
+	if a.looking(land)!=i:
+		print("  没对准 ",land,i,"：",a.looking(land)," ",p.target)
+		return false
+	return await press(func(): return a.field()[land][i]>0,3)
+
+## 自家菜园：摘、补种、压水、浇水、长、摘
+func garden() -> void:
+	var a = f.areas["菜园"]
+	await season(1)
+	check(a.plants.size()>=40 and f.book().garden.is_empty(),"院里的菜认出 %d 棵，没动过不进存档"%a.plants.size())
+	var i: int = range(a.plants.size()).filter(func(k): return a.plants[k][1]=="番茄")[1]
+	var see := func() -> void:
+		var v: Vector3 = a.plants[i][3]-a.HERE
+		await put(a,Vector3(-1.9,0.1,v.z))
+		aim(a.to_global(Vector3(v.x,0.3,v.z)))
+		await frames(3)
+	await see.call()
+	check(f.awake and a.near and a.looking()==i,"站在菜畦边对准一棵番茄 %d/%d %s"%[a.looking(),i,p.target])
+	p.ray.force_raycast_update()
+	if p.target==null: print("  挡着 ",p.ray.get_collider().get_path() if p.ray.get_collider() else "空"," 人 ",a.mine()," 眼 ",a.to_local(p.eye())," 射线 ",p.ray.target_position," 满屏 ",p.full," 醒 ",f.awake," 近 ",a.near," 中心 ",f.to_local(p.global_position)," ",a.position," 话 ",a._words())
+	p.life.data.pantry.erase("番茄")
+	check(await press(func(): return a.cells()[i*2]<0,3),"摘下来")
+	check(p.life.data.pantry.get("番茄",{}).get("liang",0)==16 and not a.plants[i][0].visible,"番茄进了菜篮子，窝空了")
+	check(await press(func(): return a.cells()[i*2]==0,3),"埋上种")
+	travel.day_night.preview = 2
+	travel.day_night.weather_mode = 1
+	await hours(4)
+	check(a.cells()[i*2]==0,"没浇水不长")
+	check(await at(a,a.WELL-a.HERE+Vector3(-1.3,0.1,0),"压一桶水",func(): return f.holds("水桶"),6),"压水井压一桶水")
+	await see.call()
+	await press()
+	check(a.cells()[i*2+1]>0 and f.hand.n==a.LADLES-1,"浇一瓢")
+	await drop()
+	await hours(12)
+	check(a.cells()[i*2]>0.2 and a.plants[i][0].visible and a.plants[i][0].scale.y<0.9,"浇了水长起来 %.2f"%a.cells()[i*2])
+	check(p.life.valid(p.life.data),"菜园记进存档")
+
 func saves() -> void:
 	var d: Dictionary = p.life.data
 	check(p.life.valid(d),"存档校验")
 	var old := d.duplicate(true)
 	old.erase("farm")
 	check(p.life.valid(old),"老存档没有这一项也能读")
-	for bad in [["last",NAN],["calves",-1],["baskets",[{"what":"金子","n":1,"at":"地","pos":Vector3.ZERO}]],["owed",{"路人":3}],["trees",[]],["pump",[0,9]]]:
+	for bad in [["last",NAN],["calves",-1],["baskets",[{"what":"金子","n":1,"at":"地","pos":Vector3.ZERO}]],["owed",{"路人":3}],["trees",[]],["pump",[0,9]],["milk",{"tank":-1.0,"last":0,"runs":[]}],["garden",PackedFloat32Array([2.0,0.0])],["field",{"stamp":3,"crew":0.0}]]:
 		var x := d.duplicate(true)
 		x.farm[bad[0]] = bad[1]
 		check(not p.life.valid(x),"坏档认得出：%s"%bad[0])
+	var before := d.duplicate(true)      # 上一版的农场账：没有运奶、大田、菜园
+	for k in ["milk","field","garden"]: before.farm.erase(k)
+	check(p.life.valid(before),"上一版的农场存档能读")
+	p.life.data.farm = before.farm.duplicate(true)
+	check(f.book().has("milk") and p.life.valid(p.life.data),"读进来缺的几项补上了")
+	f.areas["大田"].field()
 	f.book().baskets.clear()
 	f.book().trees[3] = [5,f.now()-48.0,0.0]
 	p.global_position = f.to_global(Vector3(-110,0.1,-4))
@@ -555,11 +762,16 @@ func saves() -> void:
 	await frames(5)
 	check(f.empty() and f.book().baskets.size()==1 and f.book().baskets[0].n==6 and f.crates.size()==1,"读档后筐在脚边，货没丢")
 	check(f.book().trees[3][0]==5 and f.areas["苗圃"].pits[3][0].has_node("树"),"栽的树还在")
+	var r: Dictionary = post("大棚").row(true)
+	r.on = true
+	r.last = -1
+	travel.day_night.hour = 10.0
 	f.wear("大棚")
+	check(f.duty=="大棚","存档测试前上岗")
 	travel.arrange(true)
 	await frames(5)
 	travel.arrange(false)
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await frames(5)
-	check(f.is_inside_tree() and f.crates.size()==1,"进城再回来，农场照旧")
+	check(f.is_inside_tree() and f.crates.size()==1 and f.duty=="" and p._avatar.duty=="","进城再回来，农场照旧，工装脱了")
 	f.take_off("")

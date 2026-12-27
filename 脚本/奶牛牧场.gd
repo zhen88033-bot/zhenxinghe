@@ -1,6 +1,8 @@
 extends "res://脚本/农活.gd"
 ## 奶牛牧场：北边是运动场，南边是奶厅。换上工装，开栏门把牛赶进来，擦洗、套杯、看着奶柱往上涨，流细了摘杯，放牛回去。
 ## 隔几天有母牛生小牛，跟着它使劲的时候往外拉，松劲的时候歇着。
+const Truck := preload("res://脚本/运奶车.gd")
+const Hire := preload("res://脚本/农场招工.gd")
 const YARD := Rect2(-12,-37,24,16)
 const LANE := Rect2(-1.6,-22,3.2,5)
 const HALL := Rect2(-11.4,-17.5,22.8,3.6)
@@ -32,7 +34,9 @@ var open := 0.0              # 栏门开了几成
 var want_open := false
 var _gate: Node3D
 var stalls := []             # 每个牛位：{cow, step, t, over, jar, cups, handle}
-var milk := 0.0
+var truck := Truck.new()
+var driver: Person
+var job := Hire.new()
 var _birth := {}             # 正生的：{t, out, stage}
 var _calf: Array = []
 var _dam: Array = []
@@ -42,6 +46,10 @@ var _phase := 0.0
 
 func build() -> void:
 	reach = 40
+	job.setup(self,"奶牛牧场","牧场工","乌兰",{"ask":["想在牧场干？跟牛打过交道没有？","那好说，牛认人，手轻点就行。","不怕，牛比人老实。","先挤一头我看看？"],
+		"pitch":"赶牛、擦洗、套杯，奶罐车来了接个管。底薪四十五，挤一头另算一头，当天结",
+		"trial":"把北边栏门打开，绕到牛后头赶一头进来，擦洗、套杯，奶流细了再摘"})
+	farm.jobs["牧场"] = job
 	var s := Shaper.new(951)
 	s.box(-12.4,0,-17.6,12.4,0.04,-3.4,Shaper.CONCRETE,Color("9a978d"),{ny=null})
 	s.box(YARD.position.x,0,YARD.position.y,YARD.end.x,0.025,YARD.end.y+3.4,Shaper.SOIL,Color("7d684c"),{ny=null})
@@ -106,7 +114,7 @@ func build() -> void:
 	spot(Vector3(1.5,0.1,0),Vector3(3.0,1.2,0.4),func() -> String: return "关上栏门" if want_open else "打开栏门，放牛进奶厅",func() -> void:
 		want_open = not want_open
 		Foley.play(_gate,Foley.WOOD),_gate)
-	spot(Vector3(-2.8,0.6,-3.85),Vector3(1.7,1.1,0.4),func() -> String: return "脱下工装，下班" if farm.duty=="牧场" else "换上工装，给乌兰上岗",func() -> void: farm.wear("牧场"))
+	spot(Vector3(-2.8,0.6,-3.85),Vector3(1.7,1.1,0.4),func() -> String: return job.post.locker_words() if farm.duty=="牧场" or not job.post.hiring() else "乌兰的工装　先跟她谈",func() -> void: farm.wear("牧场"))
 	for i in STALLS.size(): _stall(i)
 	for i in HERD:
 		var c := Cow.new()
@@ -127,6 +135,7 @@ func build() -> void:
 		body.add_child(shape)
 		c.node.add_child(body)
 	_calf_spot = spot(PEN+Vector3(0.0,0.1,1.2),Vector3(1.6,1.0,1.4),_birth_words,_birth_use)
+	truck.setup(self)
 	refresh()
 
 func _stall(i: int) -> void:
@@ -168,12 +177,19 @@ func _stall(i: int) -> void:
 	stalls.append(q)
 
 func staff() -> void:
-	boss = person("乌兰",true,"农工",38,Vector3(3.2,0.04,-5.0),PI,func() -> String: return boss_words("乌兰"),func() -> void:
-		if settle(boss): return
-		if farm.duty!="牧场": farm.say("乌兰：想在牧场干？门边钩子上有工装，一天 ¥%d 底薪，挤一头另算一头"%Book.BASE,6)
-		elif _due(): farm.say("乌兰：西头产房那头要生了，快过去搭把手！",5)
-		elif cows.all(func(c): return _milked(cows.find(c))): farm.say("乌兰：这一轮都挤完了，%s"%("下午四点后再挤第二遍" if farm.day.hour<16 else "明早再来"),5)
-		else: farm.say("乌兰：把北边栏门打开，绕到牛后头往奶厅赶。进了牛位先擦洗，再套杯",6))
+	boss = person("乌兰",true,"农工",38,Vector3(3.2,0.04,-5.0),PI,func() -> String: return boss_words("乌兰") if book().owed.get("乌兰",0)>0 else job.words(),func() -> void:
+		if not settle(boss): job.post.meet())
+	job.paper(Vector3(5.75,1.65,-3.36),0,"招　工","牧场工　满十八岁\n底薪 45　挤一头算一头\n进奶厅找乌兰")
+	driver = person("老胡",false,"搬家师傅",49,Vector3(19.9,0.03,-1.0),PI/2,func() -> String: return "跟老胡说话",func() -> void:
+		farm.say("老胡：一天两趟，往水岸乳品厂送。五十多公里，奶可不等人",5))
+	driver.shift = Vector2(0,24)
+	driver.here = func() -> bool: return truck.state=="停"
+
+func hint() -> String:
+	if truck.state=="停" and truck.step!="完": return {"接":"奶罐车到了。罐子南头钩子上有奶管，拿去接到车尾","开":"接牢了，回奶罐那头开阀","灌":"看着数，到一百就关阀","拔":"去车尾把奶管拔下来","挂":"奶管挂回钩子上，别拖地上"}[truck.step]
+	if _due(): return "西头产房那头要生了，快过去搭把手！"
+	if range(cows.size()).all(_milked): return "这一轮都挤完了，%s"%("下午四点后再挤第二遍" if farm.day.hour<16 else "明早再来")
+	return "把北边栏门打开，绕到牛后头往奶厅赶。进了牛位先擦洗，再套杯"
 
 # ───────── 挤奶 ─────────
 func _round() -> String: return "早奶" if farm.day.hour<16 else "晚奶"
@@ -182,18 +198,18 @@ func _milked(i: int) -> bool: return i in today().get(_round(),[])
 func _milk_words(i: int) -> String:
 	var q: Dictionary = stalls[i]
 	if q.cow==null or q.step==0: return ""
-	if farm.duty!="牧场": return "换了工装才能碰牛"
+	if q.step==4 and farm.empty(): return "解开颈枷，放它回去"
+	if not farm.on("牧场"): return "换了工装才能碰牛"
 	if not farm.empty(): return ""
 	match q.step:
 		1: return farm.bar("擦洗乳房") if farm.holding(q.handle) else "按住　拿温毛巾擦洗"
 		2: return "套上奶杯"
 		3: return "奶流得正旺　%d 成"%floori(q.t/FLOW*10) if q.t<FLOW else "奶流细了　摘杯"
-		4: return "解开颈枷，放它回去"
 	return ""
 
 func _milk_use(i: int) -> void:
 	var q: Dictionary = stalls[i]
-	if q.cow==null or farm.duty!="牧场" or not farm.empty(): return
+	if q.cow==null or not farm.empty() or q.step!=4 and not farm.on("牧场"): return    # 试工只挤一头，挤完也得放它走
 	match q.step:
 		1: farm.hold(q.handle,2.2,func() -> void: q.step = 2,func(_k: int) -> void: Foley.play(self,Foley.SPLASH,-14.0,1.3,q.handle.position),0.7)
 		2:
@@ -216,7 +232,7 @@ func _unhook(i: int) -> void:
 	var t := today()
 	if not t.has(_round()): t[_round()] = []
 	t[_round()].append(k)
-	milk += 14
+	book().milk.tank += Book.COW
 	farm.owe("乌兰","挤完一头，十四公斤" if not q.kick else "杯挂久了，牛烦得踢了一脚，这头算一半",0.55*(0.5 if q.kick else 1.0),1.3)
 
 func _release(i: int) -> void:
@@ -268,12 +284,12 @@ func _tick_cow(i: int, dt: float) -> void:
 	elif HALL.has_point(c.at) or LANE.has_point(c.at) and c.at.y>-19.5:   # 进了奶厅，自己认牛位
 		var free := -1
 		for k in stalls.size(): if stalls[k].cow==null: free = k
-		if free>=0 and not _milked(i) and farm.duty=="牧场":
+		if free>=0 and not _milked(i) and farm.on("牧场"):
 			c.stall = free
 			stalls[free].cow = c
 			c.road = [Vector2(STALLS[free],-15.4),Vector2(STALLS[free],STALL_Z)]
 		else: c.road = [Vector2(0,-16.6),Vector2(0,-24)]
-	elif away.length()<4.2 and farm.duty=="牧场" and not _milked(i) and farm.empty():   # 你一靠近就往前挪；栏门开着就往门口走
+	elif away.length()<4.2 and farm.on("牧场") and not _milked(i) and farm.empty():   # 你一靠近就往前挪；栏门开着就往门口走
 		pace = 1.5
 		goal = c.at+away.normalized()*2.5
 		if want_open and me.y<c.at.y+0.5: goal = Vector2(0,-19) if absf(c.at.x)<1.3 and c.at.y>-24 else Vector2(0,-22.6)
@@ -324,8 +340,10 @@ func tick(dt: float) -> void:
 	for i in cows.size(): _tick_cow(i,dt)
 	for i in stalls.size(): _tick_stall(i,dt)
 	_tick_birth(dt)
+	truck.tick(dt)
 
 func leave() -> void:
+	truck.leave()
 	for i in stalls.size():
 		var q: Dictionary = stalls[i]
 		if q.cow:
@@ -389,7 +407,7 @@ func _tick_birth(dt: float) -> void:
 		_calf = Art.make_cow(1,0.45)
 		add_child(_calf[0])
 		_calf[0].hide()
-		if farm.duty=="牧场": farm.say("乌兰在喊：产房那头要生了，来个人！",5)
+		if farm.on("牧场"): farm.say("乌兰在喊：产房那头要生了，来个人！",5)
 	elif not due and _dam:
 		_dam[0].queue_free()
 		_calf[0].queue_free()
