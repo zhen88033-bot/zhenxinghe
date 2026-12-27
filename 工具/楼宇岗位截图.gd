@@ -1,7 +1,9 @@
 extends SceneTree
 ## 真实主场景，按实际写字楼/楼层/同机位分别拍改前和改后；不锁鼠标，不覆盖存档。
 ## DREAM_TEST=1 XDG_DATA_HOME="$PWD/.godot/test/office-photo" godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/楼宇岗位截图.gd -- 改前
-## 同命令末尾改后；Windows 将 XDG_DATA_HOME 换成 APPDATA。输出 .godot/楼宇实拍。
+## 本轮改前：另建 ef46d8d 的 detached worktree，原样复制此截图脚本进工具/ 再运行（不要改 main）。
+## 本轮改后：当前分支同命令末尾改后；两者都领同一工单，不开启上一轮隐藏岗位的开关。
+## Windows 将 XDG_DATA_HOME 换成 APPDATA。输出 .godot/楼宇实拍。
 const Folk := preload("res://脚本/户籍.gd")
 const Order := preload("res://脚本/楼宇工作单.gd")
 var camera := Camera3D.new()
@@ -16,8 +18,7 @@ func _initialize() -> void:
 		quit(2); return
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	before = "改前" in OS.get_cmdline_user_args()
-	if before: OS.set_environment("DREAM_OFFICE_BEFORE","1")
-	else: OS.unset_environment("DREAM_OFFICE_BEFORE")
+	OS.unset_environment("DREAM_OFFICE_BEFORE")
 	run.call_deferred()
 
 func frames(n: int) -> void:
@@ -74,12 +75,11 @@ func run() -> void:
 				if targets.has(j.role): continue
 				var at: Vector3 = j.at
 				p.global_position=tower.to_global(at+Vector3(0,.06,1.1))
-				if not before:
-					for u in tower.office_jobs:
-						if u.role==j.role:
-							u.post._try()
-							if u.post.piece: u.buttons[0].use()
-							break
+				for u in tower.office_jobs:
+					if u.role==j.role:
+						u.post._try()
+						if u.post.piece: u.buttons[0].use()
+						break
 				camera.look_at_from_position(tower.to_global(at+Vector3(.25,1.65,2.1)),tower.to_global(at+Vector3(0,1.03,-.15)))
 				await frames(12)
 				for i in 5: await RenderingServer.frame_post_draw
@@ -87,8 +87,7 @@ func run() -> void:
 				if code!=OK: quit(3); return
 				targets[j.role]=true
 				print("实拍 ",j.role," ",tower.title," ",floor+2,"层")
-				if not before:
-					for u in tower.office_jobs:
-						if u.post.trying and u.post.piece: u.post._abandon()
+				for u in tower.office_jobs:
+					if u.post.trying and u.post.piece: u.post._abandon()
 	print("实拍岗位数 ",targets.size())
 	quit(0 if targets.size()==Order.ROLES.size() else 1)

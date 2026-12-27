@@ -122,6 +122,8 @@ func run() -> void:
 			p.velocity = Vector3.ZERO
 			await frames(2)
 			check(world.city.units.has(u),u.role+" 已挂进城市岗位")
+			check(is_instance_valid(u._detail_mesh) and u._detail_mesh.mesh != null and u._equipment_screens.size()==3,u.role+" 精细机具、材质网格、设备铭牌")
+			check(not u._selection.visible and not u._signal.visible,u.role+" 空闲时没有虚假工作状态")
 			check(u.buttons.size()==(7 if u.role in ["通信维护员","机房技术员"] else 6) and is_instance_valid(u.chief.actor),u.role+" 实体控制及领班")
 			check(not u.post._refuse().length(),u.role+" 成人可申请")
 			var post = u.post
@@ -141,7 +143,9 @@ func run() -> void:
 			check(post.piece==piece and not post.row().on,u.role+" 禁止未验收交付")
 			u.buttons[0].use()
 			check(piece.stage==1,u.role+" 读取工单")
+			check(u._signal.visible and not u._selection.visible,u.role+" 工单到达时状态灯启动")
 			u.buttons[1+(piece.correct+1)%3].use()
+			check(u._selection.visible and is_equal_approx(u._selection.position.x,-.58+piece.option*.43),u.role+" 选择后真实设备指示定位")
 			if piece.needs_part():
 				u.buttons[4].use()
 				check(piece.stage==2 and not piece.tested,u.role+" 未换件不能检测")
@@ -153,8 +157,10 @@ func run() -> void:
 			if piece.needs_part(): u.buttons[6].use()
 			u.buttons[4].use()
 			check(piece.stage==3 and piece.tested,u.role+" 正确核验")
+			check(u._selection.visible and u._signal.visible,u.role+" 通过后保留真实设备反馈")
 			u.buttons[5].use()
 			check(post.row().on and post.row().owed>0 and post.piece==null,u.role+" 试工记一次工资")
+			check(not u._signal.visible and not u._selection.visible,u.role+" 交付后清空物理指示")
 			var pay: int = post.row().owed
 			u.buttons[5].use()
 			check(post.row().owed==pay,u.role+" 重复点击不重付")
