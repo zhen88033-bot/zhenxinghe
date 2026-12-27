@@ -119,6 +119,8 @@ func run() -> void:
 		ui.day_night.hour = 12.0
 		travel.arrange(true)
 		await frames(4)
+		# 工序夹具与真实城市场景并存；固定城市原点和当前流送格，不让测试的跨街瞬移清走受测门店。
+		travel.set_physics_process(false)
 		stream = travel.city._details.interiors
 		folk = stream.folk
 	folk.set_physics_process(false)

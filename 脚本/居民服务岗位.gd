@@ -27,6 +27,7 @@ var sign: Label3D
 var locker_label: Label3D
 var board: Label3D
 var desk := Vector3.ZERO
+var doorway := 1.3 # 供街道设施预留门口宽度，别把路灯/箱子摆到门中
 var chair := -1
 var washer := -1
 var retiring := false
@@ -92,12 +93,25 @@ func link(travel: Travel,owner_hud) -> void:
 	add_child(post)
 	post.link(self,JOBS[kind],world,hud)
 	ASK = ["来试%s？以前做过吗？"%post.job,"那好。","我给你留了一单，照着工具和顾客做就行。","工资按件记，先试一单？"]
-	var p := world.city.to_local(to_global(Vector3(0,0,1.15) if kind!=3 else Vector3(0,0,5.8)))
-	hud.atlas.places[String(name)] = hud.atlas._city+Vector2(p.x,p.z)
+	hud.atlas.places[String(name)] = hud.atlas._city+door()
 	post.changed.connect(_changed)
 	if sign: _changed()
 
+## 市区原有单位在开城时统一 build()；商业街 setup 可能先挂入汽修班。
+## 两条建造路径都只能造一次。
+func build() -> void:
+	if not is_instance_valid(sign): _build()
+
+func door() -> Vector2:
+	var city_node: Node = get_parent()
+	while city_node!=null and not city_node is City: city_node = city_node.get_parent()
+	# both fixed repair shop and streamed storefronts are below the actual City node.
+	var gate := Vector3(0,0,5.8) if kind==3 else Vector3(float(shop.b.door),0,1.15)
+	var p := to_global(gate) if city_node==null else (city_node as City).to_local(to_global(gate))
+	return Vector2(p.x,p.z)
+
 func _build() -> void:
+	if is_instance_valid(sign): return
 	# 招工牌和工作卡是实体。放在店内后柜边，不堵门，不遮原来的收银互动。
 	if kind==3:
 		_box(self,desk+Vector3(0,-.53,-.16),Vector3(1.3,1.01,.60),Color("566673"))
