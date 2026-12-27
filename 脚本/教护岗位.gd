@@ -78,6 +78,12 @@ func _build() -> void:
 	_changed()
 	if clinic: clinic._inner(self) # 医院专用照明层
 
+# 城市未靠近时工作站尚未搭建，基类预先创建的零钱网格仍未进树。
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:
+		if is_instance_valid(_cash) and not _cash.get_parent(): _cash.free()
+		if is_instance_valid(post) and not post.get_parent(): post.free()
+
 func door() -> Vector2:
 	if world and entrance:
 		var p := world.city.to_local(entrance.global_position)

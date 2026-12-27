@@ -17,6 +17,11 @@ class Hud extends Node:
 	var player:Player
 	func say(_line: String,_seconds: float=0.0) -> void: pass
 class Clinic extends Node3D:
+	var hall:=Node3D.new()
+	var entry:=Marker3D.new()
+	func _ready() -> void:
+		add_child(hall)
+		add_child(entry)
 	func _inner(_n: Node) -> void: pass
 class Life extends Control:
 	var world:Travel
@@ -125,7 +130,37 @@ func run() -> void:
 		check(preload("res://脚本/行业账.gd").valid(p.life.data.trade),"存档结构有效")
 		w.city.units.erase(u)
 		fixture.free()
+	# 延迟安装：最东头的教室和医院实际层级都已搭好后，才登记常设岗位。
+	var campus:=Node3D.new()
+	campus.name="星河小学"
+	campus.position=Vector3(100,0,200)
+	w.city.add_child(campus)
+	var gate:=Marker3D.new()
+	gate.name="校门口"
+	campus.add_child(gate)
+	var block:=Node3D.new()
+	block.name="教学楼"
+	campus.add_child(block)
+	var west:=MeshInstance3D.new()
+	block.add_child(west)
+	west.position=Vector3(-28,0,-3.3)
+	var east:=MeshInstance3D.new()
+	block.add_child(east)
+	east.position=Vector3(28,0,-3.3)
+	life.hospital.position=Vector3(300,0,0)
+	w.player.global_position=Vector3(500,0,500)
+	Unit.install.call_deferred(life)
+	await process_frame
+	await process_frame
+	check(w.city.units.size()==2,"延迟安装两处岗位")
+	if w.city.units.size()==2:
+		check(w.city.units[0].get_parent()==east,"教学助理选东头且不占人生模式教室")
+		check(w.city.units[1].get_parent()==life.hospital.hall,"护士单位登记到医院走廊")
+		check(life.hud.atlas.places[Unit.SCHOOL]==Vector2(100,200),"导航落在校园入口")
+		check(life.hud.atlas.places[Unit.HOSPITAL]==Vector2(300,0),"导航落在医院入口")
 	for n in [w.city.estates,w.city.juniors,w.city.seniors,w.city.tenants]: n.free()
+	for n in w.city.units.duplicate(): n.free()
+	w.city.units.clear()
 	w.day_night.free()
 	w.free()
 	scene.queue_free()
