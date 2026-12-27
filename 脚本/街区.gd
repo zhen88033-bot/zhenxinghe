@@ -72,6 +72,8 @@ func build(parent: City) -> void:
 	city.clear_site(Transform3D(Basis.IDENTITY,Pit.SITE+Vector3(0,0,10)),Vector2(100,76))
 	city.clear_site(Works.SITE,Vector2(118,150),Works.lot())
 	city.clear_site(Site.SITE,Vector2(94,120),[PackedVector2Array(Site.LOT)])
+	for u in city.units:
+		if u.has_method("align_market"): u.align_market()
 	for u in city.units: u.build()
 	city.works.build()
 	city.clear_site(Coal.SITE,Coal.HALF+Vector2(1,1))
@@ -151,6 +153,7 @@ static func place_square(city: City) -> void:
 		if p.k=="厂房" and p.has("gx") and Vector2(p.gx-Site.SITE.origin.x,p.gz-Site.SITE.origin.z).length()<3:
 			p.n = "春晖里"
 	city.units.append_array([Site.new(),preload("res://脚本/市政道路.gd").new(),preload("res://脚本/装修.gd").new()])
+	city.units.append_array(preload("res://脚本/批零.gd").settle(city.places,gate("振远广场")[0]))
 	city.works = Works.new()
 	city.add_child(city.works)
 	city.crafts = Crafts.new()

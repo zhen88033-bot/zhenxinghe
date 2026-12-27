@@ -359,6 +359,7 @@ func _clerk_use(s: Dictionary) -> void:
 	var names := {}
 	for q in bag.items: names[q.good[0]] = true
 	_drop()
+	refill()
 	s.busy = 1.6
 	say("%s：收您 %d 块，慢走。%s　%s收进包里了" % [s.clerk.name,cost,extra,"、".join(names.keys())])
 
@@ -520,6 +521,7 @@ func _physics_process(dt: float) -> void:
 	var p := city.to_local(player.global_position)
 	var far: float = b.face.origin.distance_to(p)
 	if not staffed and far<NEAR and Bazaar.is_open(stream.hour):
+		refill()
 		staffed = true
 		for s in stalls: todo.append(_hire.bind(s))
 		var h: float = stream.hour
@@ -574,3 +576,21 @@ func _mind(s: Dictionary,dt: float) -> void:
 	if mine(s) and bag.on and bag.read<1.4: p.reach(0,Vector3(-0.10,1.12,-0.50))
 	elif s.busy>0: for k in 2: p.reach(k,Vector3((k*2-1)*0.10,1.05+0.06*sin(s.busy*6),-0.45))
 	elif fmod(c.phase,9.0)<2.6: p.reach(1,Vector3(0.16,1.0+0.03*sin(c.phase*8),-0.46))   # 归置归置货
+
+
+## 卸到东篱的鲜菜先入收货棚。摊位开张和每笔交易后只补空位，未结账的不动。
+func refill() -> void:
+	if not player or b.is_empty() or stalls.is_empty() or bag: return
+	if b.face.origin.distance_to(Vector3(7613,0,-2910))>14: return
+	var stock: Dictionary = player.life.data.get("trade",{})
+	if stock.get("produce",0)<=0: return
+	for bin in stalls[0].bins:
+		for j in bin.pieces.size():
+			if bin.pieces[j].left: continue
+			stock.produce -= 1
+			_sold[b.key][1].erase("0_%d_%d"%[bin.i,j])
+			bin.pieces[j].left = true
+			bin.pieces[j].fresh = 1.0
+			bin.mm.set_instance_color(j,Color.WHITE)
+			_put(bin,j,0)
+			if stock.produce==0: return
