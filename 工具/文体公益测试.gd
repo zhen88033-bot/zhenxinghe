@@ -1,0 +1,213 @@
+extends "res://工具/物流测试.gd"
+
+func interact(u: Node3D, spot: StaticBody3D, title: String) -> void:
+	var c := spot.get_child(0) as CollisionShape3D
+	var at := spot.to_global(c.position)
+	var local := u.to_local(at)
+	p.global_position = u.to_global(Vector3(local.x,.04,local.z+1.25))
+	p.velocity = Vector3.ZERO
+	await frames(2)
+	aim(at)
+	await frames(3)
+	check(p.target==spot,title+" · 准星命中")
+	if p.target==spot: press()
+	else: spot.use()
+	await frames(2)
+
+# -- fixture：低内存诊断模式，仍使用真正的 Player、海盗船、工作单位和射线交互。
+class SmallCity extends City:
+	func _enter_tree() -> void: pass
+	func _ready() -> void: pass
+
+class SmallStation extends Node3D:
+	var cases := {"duty":false}
+	var duty := false
+
+class SmallAtlas:
+	var places := {}
+	var _city := Vector2.ZERO
+
+class SmallAsks:
+	var visible := false
+	var who := ""
+
+class SmallHUD:
+	var atlas := SmallAtlas.new()
+	var asks := SmallAsks.new()
+	func say(words: String,_sec: float) -> void: print(words)
+
+var fixture := false
+var fixture_park: Node3D
+var fixture_tick: Callable
+func setup_fixture() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	current_scene = scene
+	var c := SmallCity.new()
+	current_scene.add_child(c)
+	p = preload("res://场景/玩家.tscn").instantiate()
+	current_scene.add_child(p)
+	p.max_radius = 1000
+	var s := Shaper.quick()
+	s.solid_box(-100,-1,-180,180,0.16,100,Shaper.CONCRETE,Color.WHITE)
+	current_scene.add_child(s.build("诊断地面"))
+	travel = Travel.new()
+	travel.city = c
+	travel.player = p
+	travel.day_night = DayNight.new()
+	travel.day_night.running = false
+	travel.day_night.hour = 10
+	travel.in_city = true
+	c.station = SmallStation.new()
+	c.firehouse = SmallStation.new()
+	c.add_child(c.station)
+	c.add_child(c.firehouse)
+	c.park = preload("res://脚本/游乐园.gd").new()
+	fixture_park = c.park
+	c.add_child(c.park)
+	c.park.set_physics_process(false)
+	c.park.travel = travel
+	c.park.player = p
+	c.park.open = true
+	var ship = preload("res://脚本/游乐项目.gd").Ship.new()
+	ship.park = c.park
+	c.park.add_child(ship)
+	ship.position = Vector3(18,0,-14)
+	ship.build()
+	c.park.rides.assign([ship,ship,ship])
+	fixture_tick = func(): ship.tick(1.0/60,c.park.runs(ship))
+	physics_frame.connect(fixture_tick)
+	ui = SmallHUD.new()
+	var kiosk = preload("res://脚本/文体公益.gd")
+	c.units = kiosk.create(Transform3D.IDENTITY,Transform3D(Basis.IDENTITY,Vector3(100,0,0)))
+	for u in c.units:
+		c.add_child(u)
+		u.link(travel,ui)
+		u.build()
+
+func run() -> void:
+	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
+		quit(2)
+		return
+	seed(7)
+	fixture = "fixture" in OS.get_cmdline_user_args()
+	if fixture:
+		setup_fixture()
+	else:
+		change_scene_to_file("res://场景/主场景.tscn")
+		await scene_changed
+		await frames(8)
+		ui = current_scene.get_node("界面")
+		travel = ui.travel
+		p = travel.player
+		ui.day_night.running = false
+		ui.day_night.hour = 10
+		travel.arrange(true)
+		ui.freight.auto = false
+	p.life.data.enabled = true
+	p.life.data.cash = 500
+	await frames(20)
+	var park = travel.city.get_node("星河乐园场务站")
+	var vol = travel.city.get_node("星华广场志愿服务站")
+	check(park in travel.city.units and vol in travel.city.units,"实际开放世界单位注册")
+	check(park.ship==travel.city.park.rides[2],"使用原游乐设备")
+	check(ui.atlas.places.has(park.name) and ui.atlas.places.has(vol.name),"地图可导航")
+	# 第一单试工：访客身高；故意选错；演练压杠、真实启动、捡纸；上岗中断清理。
+	await put(park,Vector3(0,.12,1.8))
+	await frames(20)
+	if not fixture: travel.city.park._hours()
+	check(park.boss_in(),"乐园班次")
+	park.post._try()
+	var task = park.post.piece
+	check(task and task.variant==0 and park.ship.staff_hold,"派发检票，暂候停稳检查")
+	await interact(park,park.post_spots[0],"量身高")
+	check(task.stage==1,"量出身高")
+	await interact(park,park.post_spots[2],"误劝退")
+	check(task.stage==1,"错误判定拒绝")
+	await interact(park,park.post_spots[1],"放行")
+	check(task.stage==2,"放行高于身高线的游客")
+	await interact(park,park.post_spots[3],"压杠")
+	check(task.stage==3 and is_zero_approx(park.restraint.rotation.x),"实体教学安全杠闭合")
+	# 等候原海盗船实际一圈结束，无需强置 running。
+	await until(func(): return not park.ship.running,65.0)
+	await interact(park,park.post_spots[4],"启动")
+	check(await until(func(): return task.stage==4,5),"原海盗船开始运行，不是演示假动画")
+	check(park.litter.visible,"启动后清理站外废纸")
+	await interact(park,park.litter_spot,"捡废纸")
+	check(park.post.row().on and park.post.row().count==1 and not park.litter.visible,"试工成功记录单件工资")
+	park.post.locker()
+	check(park.post.duty and travel.city.at_work()==park,"正式上岗")
+	var short = park._order(1)
+	park.post._start(short)
+	short.use(0)
+	short.use(1)
+	check(short.stage==1,"矮个游客不放行")
+	short.use(2)
+	check(short.stage==2,"正确劝退")
+	park.post.leave()
+	check(not park.ship.staff_hold and not park.visitor.visible and not park.post.duty,"中断后原设备正常、清场")
+	var owed: int = park.post.row().owed
+	var cash: int = p.life.data.cash
+	park.post.meet()
+	check(owed>0 and p.life.data.cash==cash+owed and park.post.row().owed==0,"领取工资一次")
+	park.post._settle(park.post.row(true))
+	check(p.life.data.cash==cash+owed,"不重复发钱")
+	# 带路：通过真实实体地图、对话与路标，NPC自己走，不直接跳到目的地。
+	await put(vol,Vector3(0,.12,1.8))
+	await frames(28)
+	vol.post._try()
+	task = vol.post.piece
+	check(task and task.stage==0,"志愿试工")
+	await interact(vol,vol.post_spots[0],"拿导览图")
+	check(task.stage==1,"领取导览地图")
+	await frames(28)
+	await interact(vol,vol.post_spots[1],"询问游客")
+	check(task.stage==2,"游客开始跟随路线")
+	task.use(2)
+	check(task.waypoint==0,"游客未到不能提前确认")
+	# 每米沿预设铺地伴走，测试不直接移动NPC。
+	for target: Vector3 in task.route.duplicate():
+		var from: Vector3 = vol.visitor.position
+		for n in maxi(1,ceili(from.distance_to(target))):
+			var v := from.lerp(target,float(n+1)/maxi(1,ceili(from.distance_to(target))))
+			p.global_position = vol.to_global(v+Vector3(0,.1,0.8))
+			p.velocity = Vector3.ZERO
+			await frames(46)
+		check(await until(func(): return vol.visitor.position.distance_to(target)<.5,6),"游客走到 "+str(target))
+		await interact(vol,vol.marker_spot,"路标确认")
+	check(task.stage==3,"已到玻璃圆顶")
+	await interact(vol,vol.marker_spot,"道别")
+	check(vol.post.row().on and vol.post.row().count==1 and not vol.marker.visible,"志愿服务完成，计件补贴")
+	vol.post.locker()
+	vol.post._start(vol._order(1))
+	check(vol.post.piece.route.size()==3,"另一条路线到国旗台")
+	task = vol.post.piece
+	task.use(0)
+	task.use(1)
+	# 另一条路也必须由 NPC 实际走完，不是只检查路标数据。
+	for target: Vector3 in task.route.duplicate():
+		var from: Vector3 = vol.visitor.position
+		var steps := maxi(1,ceili(from.distance_to(target)))
+		for n in steps:
+			var v := from.lerp(target,float(n+1)/steps)
+			p.global_position = vol.to_global(v+Vector3(0,.1,0.8))
+			p.velocity = Vector3.ZERO
+			await frames(46)
+		check(await until(func(): return vol.visitor.position.distance_to(target)<.5,6),"国旗台路线节点 "+str(target))
+		await interact(vol,vol.marker_spot,"国旗台路标")
+	check(task.stage==3,"国旗台真实抵达")
+	await interact(vol,vol.marker_spot,"国旗台道别")
+	check(vol.post.row().count==2 and vol.post.row().done==1,"正式班完成第二件")
+	vol.post._start(vol._order(0))
+	vol.post.leave()
+	check(not vol.marker.visible and not vol.visitor.visible and not vol.post.duty,"自由下班清场")
+	check(preload("res://脚本/行业账.gd").valid(p.life.data.trade),"行业存档可读")
+	if fixture:
+		physics_frame.disconnect(fixture_tick)
+		for node in [travel.city.estates,travel.city.juniors,travel.city.seniors,travel.city.tenants,fixture_park.toss,fixture_park.crowd]:
+			node.free()
+		travel.in_city = false
+		travel.day_night.free()
+		travel.free()
+	print("文体公益失败数 ",failed)
+	quit(failed)
