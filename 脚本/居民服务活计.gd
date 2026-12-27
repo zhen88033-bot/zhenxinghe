@@ -1,5 +1,6 @@
 extends "res://脚本/活计.gd"
 ## 只有现场互动有效：各工序有自己的可碰实体，按住 E、离开/松开会停。工序做完改变实物，末件才记一份工资。
+const Visual := preload("res://脚本/居民服务美术.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
 const Tool := preload("res://脚本/搬货.gd")
 const BODY := preload("res://资源/网格/物件_皮卡_车身.res")
@@ -32,6 +33,12 @@ var washing := 0.0
 var wash_ran := false
 var wash_node: Node3D
 var wash_prev := 0.0
+var wash_status: Label3D
+var wash_led: MeshInstance3D
+var iron_model: Node3D
+var iron_home := Vector3.ZERO
+var steam: MeshInstance3D
+var panel_text: Label3D
 var spots_extra := []
 var phone_body: Node3D
 var old_screen: Node3D
@@ -41,6 +48,10 @@ var screen_lamp: MeshInstance3D
 var crack: Node3D
 var car: Node3D
 var jack: Node3D
+var jack_arm: Node3D
+var jack_lift: Node3D
+var wheel_hub: Node3D
+var wrench: Node3D
 var wheel: Node3D
 var spare_wheel: Node3D
 var car_body: StaticBody3D
@@ -138,6 +149,7 @@ func use(i: int) -> void:
 	if not is_instance_valid(stage_spots[i]) or not _reachable(stage_spots[i]): return
 	held = i
 	if kind==13 and i==4: fresh.show()
+	if kind==11 and i==4: _display_power(.12)
 
 func choose_screen(i: int) -> void:
 	if index!=2 or over or not _reachable(spots_extra[i]): return
@@ -152,21 +164,67 @@ func tick(dt: float) -> void:
 	if kind==13 and washing>0:
 		washing = maxf(0,washing-dt)
 		if wash_node: wash_node.rotation.z += dt*11
-		if washing<=0: _refresh()
+		if is_instance_valid(wash_status): wash_status.text = "清洗 %02d"%ceili(washing) if washing>0 else "洗毕"
+		if washing<=0:
+			if is_instance_valid(wash_led): wash_led.material_override = Visual.material(Color("77b98e"),.4,.0,.9)
+			_refresh()
 	if held!=index or not is_instance_valid(stage_spots[index]) or post.player.target!=stage_spots[index] or not post.unit.pressing() or not _reachable(stage_spots[index]):
 		held = -1
 		elapsed = 0
+		if is_instance_valid(payload): payload.position = Vector3(.24,-.4,-.58)
+		if is_instance_valid(steam): steam.hide()
+		if is_instance_valid(wrench): wrench.hide()
 		return
 	elapsed += dt
 	var ratio := clampf(elapsed/_duration(index),0,1)
-	if kind==9 and index==5 and is_instance_valid(wet_hair): wet_hair.scale = Vector3.ONE*lerpf(1,.2,ratio)
-	if kind==9 and index==3: post.unit.client.suit.cut(lerpf(.25,1.0,ratio))
-	if kind==3 and index==0: car.position.y = ratio*.26
-	if kind==3 and index==4: car.position.y = .26*(1-ratio)
-	if kind==13 and index==4 and is_instance_valid(fresh): fresh.scale.y = lerpf(1,.30,ratio)
+	# 动态反馈与玩家持续操作绑定，松手即停，不把工序做成自动播放。
+	if is_instance_valid(payload):
+		payload.position = Vector3(.24+.023*sin(elapsed*8),-.4+.025*sin(elapsed*10),-.58)
+		payload.rotation.z = .1*sin(elapsed*8)
+	if kind==9 and index==1 and is_instance_valid(wet_hair):
+		wet_hair.show()
+		wet_hair.scale = Vector3.ONE*lerpf(.4,1.0,ratio)
+		wet_hair.rotation.y = elapsed*.6
+	if kind==9 and index==5 and is_instance_valid(wet_hair):
+		wet_hair.scale = Vector3.ONE*lerpf(1,.2,ratio)
+		wet_hair.rotation.y = elapsed*4.2
+	if kind==9 and index==3:
+		post.unit.client.suit.cut(lerpf(.25,1.0,ratio))
+		if is_instance_valid(payload):
+			var blade: Node3D = payload.get_child(0).get_node_or_null("剪刀")
+			if is_instance_valid(blade):
+				for i in 2: blade.get_child(i).rotation.y = (i*2-1)*(.13+.24*absf(sin(elapsed*13)))
+	if kind==3 and index in [0,4]:
+		var h := ratio if index==0 else 1-ratio
+		car.position.y = h*.26
+		jack_arm.rotation.z = -.22+.34*sin(elapsed*10)
+		jack_lift.position.y = .13+h*.24
+		jack_lift.rotation.z = .1*h
+	if kind==3 and index in [1,3] and is_instance_valid(wrench):
+		wrench.show()
+		wrench.rotation.x = elapsed*8
+	if kind==13 and index==4 and is_instance_valid(fresh):
+		fresh.scale.y = lerpf(1,.40,ratio)
+		iron_model.position = iron_home+Vector3(.04*sin(elapsed*5),.027,lerpf(.34,-.15,ratio))
+		steam.show()
+		steam.position = iron_model.position + Vector3.UP*(.1+.1*fmod(elapsed,1.0))
+		steam.scale = Vector3.ONE*(.65+.28*absf(sin(elapsed*8)))
+	if kind==11 and index==4: _display_power(ratio)
 	if elapsed>=_duration(index): _done()
 
+func _display_power(ratio: float) -> void:
+	if not is_instance_valid(screen_lamp): return
+	var m := screen_lamp.material_override as StandardMaterial3D
+	m.emission_enabled = true
+	m.emission = Color("6496b9").lerp(Color("92d9a3"),ratio)
+	m.emission_energy_multiplier = .35+ratio*.9
+	m.albedo_color = Color("283647").lerp(Color("416f92"),ratio)
+	if is_instance_valid(panel_text):
+		panel_text.show()
+		panel_text.text = "启动..." if ratio<.72 else "测试正常"
 func _advance() -> void:
+	if is_instance_valid(wrench): wrench.hide()
+	if is_instance_valid(steam): steam.hide()
 	held = -1
 	elapsed = 0
 	index += 1
@@ -240,6 +298,8 @@ func _done() -> void:
 				wash_node.show()
 			elif index==2:
 				washing = 6.0
+				wash_status.text = "清洗 06"
+				wash_led.material_override = Visual.material(Color("e2b36d"),.4,.0,.9)
 			elif index==3:
 				if not _take(props[3],3): elapsed=0; return
 				wash_node.hide()
@@ -256,18 +316,21 @@ func _done() -> void:
 				_put()
 				screen_lamp.show()
 			elif index==4:
-				screen_lamp.material_override.emission_enabled = true
-				screen_lamp.material_override.emission = SKY
-				screen_lamp.material_override.albedo_color = SKY
+				_display_power(1.0)
 		3:
-			if index==1: wheel.hide()
+			if index==1:
+				wheel.hide()
+				wheel_hub.show()
 			elif index==2:
 				if not _take(spare_wheel,2): elapsed=0; return
 			elif index==3:
 				if not is_instance_valid(payload): return put_back()
 				_put()
 				wheel.show()
-			elif index==4: car.position.y = 0
+				wheel_hub.hide()
+			elif index==4:
+				car.position.y = 0
+				jack_lift.position.y = .13
 	_advance()
 
 # ───────── O1 美发：真人坐上店里空椅子，喷壶、剪子、吹风机分别用在顾客头上 ─────────
@@ -279,24 +342,26 @@ func _salon() -> void:
 	var q: Array = u.shop.seats[u.chair]
 	var head: Vector3 = u.client.position+Vector3.UP*1.50
 	wet_hair = _model(scene,head)
-	for i in 9:
-		var a_ := i*TAU/9
-		_box(Vector3(cos(a_)*.115,(i%3-1)*.08,sin(a_)*.115),Vector3(.018,.039,.018),Color("8cc9db"),true,wet_hair)
+	Visual.part(wet_hair,Vector3.ZERO,"润洗水珠",func(s):
+		for i in 13:
+			var angle := i*TAU/13
+			s.ell(Vector3(cos(angle)*.113,(i%3-1)*.08,sin(angle)*.113),Vector3(.007,.017,.007),10,6,Shaper.GLOSS,Color("a2d8e2"))
+	)
 	wet_hair.hide()
 	var x: float = q[1]
 	var base := Art.spot(u.shop.b,false,x,.92,.43)
 	var a := _model(scene,base+Vector3(0,.02,-.36))
-	_box(Vector3(0,.07,0),Vector3(.10,.14,.09),SKY,false,a)
-	_box(Vector3(0,.155,.02),Vector3(.09,.04,.13),INK,false,a)
+	Visual.spray(a)
 	var b := _model(scene,base+Vector3(0,.025,0))
-	for k in [-1,1]:
-		var blade := _box(Vector3(0,.02,k*.035),Vector3(.19,.015,.025),STEEL,false,b)
-		blade.rotation.y = k*.18
-		_box(Vector3(-.105,.02,k*.049),Vector3(.065,.024,.056),INK,false,b)
+	Visual.scissors(b).name = "剪刀"
 	var c := _model(scene,base+Vector3(0,.02,.36))
-	_box(Vector3(0,.08,0),Vector3(.18,.08,.08),Color("923936"),false,c)
-	_box(Vector3(.05,.025,0),Vector3(.055,.10,.055),Color("923936"),false,c)
-	_box(Vector3(-.105,.08,0),Vector3(.045,.055,.055),INK,false,c)
+	Visual.dryer(c)
+	# 窄托盘、消毒纸巾放在台面上，工具伸手可取且不会占更窄的过道。
+	Visual.part(scene,base-Vector3.UP*.008,"美发操作托盘",func(s):
+		Visual.box(s,Vector3(0,0,0),Vector3(.19,.016,.88),Shaper.SATIN_STEEL,Visual.STEEL)
+		for k in [-1,1]: Visual.box(s,Vector3(k*.091,.015,0),Vector3(.018,.03,.88),Shaper.SATIN_STEEL,Visual.STEEL)
+		for i in 5: Visual.box(s,Vector3(0,.025,.31+i*.008),Vector3(.12,.025,.008),Shaper.CLOTH,Visual.CREAM)
+	)
 	_stage(0,a.position+Vector3.UP*.1,Vector3(.30,.28,.27),a)
 	_stage(1,head,Vector3(.42,.43,.4))
 	_stage(2,b.position+Vector3.UP*.05,Vector3(.30,.22,.27),b)
@@ -307,11 +372,7 @@ func _salon() -> void:
 # ───────── O2 衣物工序：真衣服在员工台、滚筒、熨烫台间搬运 ─────────
 func _garment(at: Vector3,dirty: bool) -> Node3D:
 	var node := _model(scene,at)
-	_box(Vector3(0,.033,0),Vector3(.37,.066,.30),CLOTH,false,node)
-	_box(Vector3(-.15,.045,.10),Vector3(.13,.055,.18),CLOTH.lightened(.08),false,node)
-	_box(Vector3(.15,.045,.10),Vector3(.13,.055,.18),CLOTH.lightened(.08),false,node)
-	if dirty:
-		for i in 4: _box(Vector3((i%2-.5)*.07,.071,(i/2-.5)*.09),Vector3(.047,.005,.045),Color("8b6551"),false,node)
+	Visual.garment(node,dirty)
 	return node
 
 func _laundry() -> void:
@@ -332,9 +393,23 @@ func _laundry() -> void:
 	var out := _garment(b,false)
 	out.hide()
 	# 出衣工序拿起滚筒里的衣物，复制干净成品模型；不在门外凭空完成。
-	var iron := _model(scene,c+Vector3(0,.08,.34))
-	_box(Vector3.ZERO,Vector3(.12,.08,.21),SKY,false,iron)
-	_box(Vector3(0,.09,.01),Vector3(.065,.12,.11),INK,false,iron)
+	iron_home = c
+	iron_model = _model(scene,c+Vector3(0,.01,.34))
+	Visual.iron(iron_model)
+	Visual.part(scene,c-Vector3.UP*.006,"耐热熨衣垫",func(s):
+		Visual.box(s,Vector3.ZERO,Vector3(.55,.015,.68),Shaper.CLOTH,Color("9caaa8"))
+		for k in [-1,1]: Visual.box(s,Vector3(k*.265,.008,0),Vector3(.014,.005,.68),Shaper.CLOTH,Color("d8ddd9"))
+	)
+	steam = Visual.part(scene,Vector3.ZERO,"蒸汽熨烫雾",func(s):
+		for k in 4: s.ell(Vector3((k%3-1)*.018,k*.038,(k%2-.5)*.018),Vector3(.026+k*.007,.028,.026+k*.007),10,6,Shaper.PLAIN,Color("ecf3f0"))
+	)
+	var vapor := Visual.material(Color(.95,.98,.97,.18),.9).duplicate() as StandardMaterial3D
+	vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	steam.material_override=vapor
+	steam.hide()
+	wash_led = _box(b+Vector3.UP*.46,Vector3(.08,.026,.032),Color("70a596"),true)
+	wash_status = _label("待机",b+Vector3.UP*.56)
+	wash_status.outline_size=4
 	_stage(0,a+Vector3.UP*.1,Vector3(.45,.28,.45),dirt)
 	_stage(1,b,Vector3(.6,.6,.21))
 	_stage(2,b+Vector3.UP*.42,Vector3(.54,.24,.21))
@@ -347,27 +422,28 @@ func _phone() -> void:
 	var u = post.unit
 	var pos: Vector3 = u.desk+Vector3(0,.02,.06)
 	# 手机柜台是通用的真实后柜；维修台贴着台面，不占入店通道。
-	phone_body = _model(scene,pos)
-	_box(Vector3(0,-.035,0),Vector3(.32,.04,.58),Color("35414a"),false,phone_body)
-	_box(Vector3(0,0,0),Vector3(.24,.012,.52),Color("385e49"),false,phone_body)
-	for i in 4:
-		_box(Vector3((i%2-.5)*.10,.015,(i/2-.5)*.22),Vector3(.065,.014,.08),INK,false,phone_body)
-	for i in 7:
-		_box(Vector3((i-3)*.026,.019,.19),Vector3(.008,.003,.09),Color("bc9a46"),false,phone_body)
-	old_screen = _box(Vector3(0,.032,0),Vector3(.30,.020,.55),Color("434853"),false,phone_body)
-	crack = _model(phone_body,Vector3(0,.046,0))
-	for i in 5:
-		var strip := _box(Vector3((i%2-.5)*.065,0,(i-2)*.045),Vector3(.18,.004,.008),Color("d8d9e0"),false,crack)
-		strip.rotation.y = i*.9-.5
-	screen_lamp = _box(Vector3(0,.032,0),Vector3(.30,.020,.55),Color("252f3b"),false,phone_body)
+	phone_body = _model(scene,pos+Vector3.UP*.019)
+	Visual.phone_body(phone_body)
+	old_screen = Visual.screen(phone_body,Vector3(0,.019,0),true)
+	crack = old_screen.get_child(0)
+	screen_lamp = Visual.screen(phone_body,Vector3(0,.019,0))
 	screen_lamp.hide()
+	panel_text = _label("测试正常",Vector3(0,.09,0),phone_body)
+	panel_text.pixel_size *= .56
+	panel_text.hide()
+	# 拆机后露出的金属边框、电路与丝印已经在真实机身网格内。
+	Visual.part(scene,pos+Vector3(.18,.009,.04),"维修拆机工具",func(s):
+		for i in 3:
+			var x := i*.038
+			s.tube(Vector3(x,.015,-.08),Vector3(x,.015,-.028),.008,.008,11,Shaper.GLOSS,Visual.SKY,true)
+			s.tube(Vector3(x,.015,-.028),Vector3(x,.015,.07),.003,.003,8,Shaper.CHROME,Visual.STEEL,true)
+			s.tube(Vector3(x,.015,.07),Vector3(x,.015,.083),.004,.002,8,Shaper.SATIN_STEEL,Visual.STEEL,true)
+	)
 	var table := Art.spot(u.shop.b,true,.9,.89,.54)
 	var trays := _model(scene,table)
 	for i in 3:
 		var m := _model(trays,Vector3(0,0,(i-1)*.53))
-		_box(Vector3.ZERO,Vector3(.27,.04,.43),STEEL,false,m)
-		_box(Vector3(0,.03,0),Vector3(.25,.018,.4),Color(["334c70","663f46","39614c"][i]),false,m)
-		_box(Vector3((i-1)*.07,.03,-.19),Vector3(.04,.03,.09),Color("d8ba6a"),false,m)
+		Visual.screen_tray(m,i)
 		_label(["A口","B口","C口"][i],Vector3(0,.13,0),m)
 		var at: Vector3 = table+m.position
 		var s: StaticBody3D = u._handle(scene,at,Vector3(.36,.23,.37),func(): return "拿取 %s 口屏幕"%["A","B","C"][i],choose_screen.bind(i))
@@ -397,7 +473,11 @@ func _garage() -> void:
 	for x in [-1.34,1.34]:
 		for z in [-.81,.81]:
 			var m := _mesh(frame,TIRE,Vector3(x,.35,z))
-			if x>0 and z>0: wheel=m
+			if x>0 and z>0:
+				wheel=m
+				wheel_hub = Visual.hub(frame)
+				wheel_hub.position = Vector3(x,.35,z)
+				wheel_hub.hide()
 	car_body = StaticBody3D.new()
 	car.add_child(car_body)
 	var c := CollisionShape3D.new()
@@ -406,10 +486,16 @@ func _garage() -> void:
 	c.position.y = .8
 	car_body.add_child(c)
 	jack = _model(scene,Vector3(-1.04,0,2.15))
-	_box(Vector3(0,.055,0),Vector3(.6,.11,.45),Color("b43f32"),false,jack)
-	_box(Vector3(0,.18,0),Vector3(.28,.20,.30),Color("b43f32"),false,jack)
-	var arm := _box(Vector3(-.32,.30,0),Vector3(.78,.045,.055),INK,false,jack)
-	arm.rotation.z = -.36
+	Visual.jack_base(jack)
+	jack_arm = Visual.jack_arm(jack)
+	jack_arm.position = Vector3(-.11,.16,0)
+	jack_arm.rotation.z = -.22
+	jack_lift = Visual.jack_lift(jack)
+	jack_lift.position = Vector3(0,.13,0)
+	wrench = Visual.torque(scene)
+	wrench.position = Vector3(-1.03,.62,2.59)
+	wrench.rotation.y = -PI/2
+	wrench.hide()
 	spare_wheel = _model(scene,Vector3(2.8,.36,2.0))
 	_mesh(spare_wheel,TIRE,Vector3.ZERO).rotation.y = -PI/2
 	_stage(0,jack.position+Vector3(-.32,.34,0),Vector3(.6,.48,.48),jack)
@@ -429,6 +515,14 @@ func clear() -> void:
 		u.release_washer()
 	if is_instance_valid(scene):
 		# 确保当帧卸载/下班就收干净。车的交付动画在玩家实际完成换轮才开始。
+		if completed and kind in [11,13]:
+			# 成品保留几秒给玩家看到交付结果；互动与工资早已结束。
+			var item: Node3D = phone_body if kind==11 else fresh
+			if is_instance_valid(item):
+				item.reparent(u,true)
+				var t: Tween = u.create_tween()
+				t.tween_interval(2.2)
+				t.tween_callback(item.queue_free)
 		if completed and kind==3 and is_instance_valid(car):
 			car_body.collision_layer = 0
 			car.reparent(u,true)

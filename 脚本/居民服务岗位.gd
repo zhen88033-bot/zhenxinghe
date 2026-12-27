@@ -1,5 +1,6 @@
 extends Node3D
 ## 店铺流送状态与行业账分开：跟着真实店面加载，离店就下班/放下半成品；工资和录用保留在岗位账。
+const Visual := preload("res://脚本/居民服务美术.gd")
 const Post := preload("res://脚本/岗位.gd")
 const Work := preload("res://脚本/居民服务活计.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
@@ -37,6 +38,7 @@ var out_path: Array[Vector3] = []
 var phase := 0.0
 var departing := false
 var draw_root: Node3D
+var task_light: OmniLight3D
 var _pay_note: Node3D
 var _pay_t := 0.0
 
@@ -136,6 +138,8 @@ func _build() -> void:
 	board = _text(self,"",desk+Vector3(0,.89,.04),.085,LIGHT)
 	_pay_note = _box(self,desk+Vector3(0,.05,.09),Vector3(.15,.014,.075),Color("bb6670"))
 	_pay_note.hide()
+	draw_root = Visual.fixture(self)
+	task_light = draw_root.get_node("岗位局部灯")
 	_changed()
 
 func _changed() -> void:
@@ -226,7 +230,10 @@ func _physics_process(dt: float) -> void:
 	if _pay_t>0:
 		_pay_t -= dt
 		if _pay_t<=0: _pay_note.hide()
-	if not boss_in() or not world.in_city or (kind==3 and global_position.distance_to(player.global_position)>35.0):
+	var open_now := boss_in()
+	if is_instance_valid(task_light):
+		task_light.visible = open_now and global_position.distance_to(player.global_position)<20
+	if not open_now or not world.in_city or (kind==3 and global_position.distance_to(player.global_position)>35.0):
 		if post.duty: post.leave("走远了，交班了；工钱还在账上")
 		elif post.trying: post._abandon()
 	if departing and is_instance_valid(client):
@@ -283,13 +290,9 @@ func _box(parent: Node3D,at: Vector3,size: Vector3,tint: Color,glow := false) ->
 	var m := MeshInstance3D.new()
 	var ob := BoxMesh.new()
 	ob.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = .55
-	if glow:
-		mat.emission_enabled = true
-		mat.emission = tint
+	var mat := Visual.material(tint,.5,.0,1.0 if glow else .0).duplicate() as StandardMaterial3D
 	m.mesh = ob
+	m.visibility_range_end = 55
 	m.material_override = mat
 	parent.add_child(m)
 	m.position = at

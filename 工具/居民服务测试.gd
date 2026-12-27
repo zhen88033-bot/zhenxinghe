@@ -9,6 +9,7 @@ var travel: Travel
 var folk
 var stream
 var fails := 0
+var checks := 0
 var lightweight := false
 
 # 只用于无显卡云机的低内存工序回归：真实 Player 场景、实际门店/工件脚本、
@@ -55,6 +56,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func check(ok: bool,what: String) -> void:
+	checks += 1
 	if not ok:
 		fails += 1
 		print("失败 ",what)
@@ -158,11 +160,15 @@ func run() -> void:
 	check(garage.size()==1,"固定真实汽修店")
 	if garage.size(): await verify(garage[0])
 	check(Book.valid(p.life.data.trade),"行业账兼容")
-	print("居民服务测试结束 ",fails)
+	print("居民服务测试结束 ",fails,"，共 ",checks," 项断言")
 	if lightweight: travel.day_night.free()
 	quit(1 if fails else 0)
 
 func verify(u) -> void:
+	check(is_instance_valid(u.draw_root) and is_instance_valid(u.task_light),"岗位专属陈设及补光已挂真实单位")
+	check(u.draw_root.find_children("*","MeshInstance3D",true,false).size()>=3,"门店个性化合批陈设")
+	check(not u.task_light.shadow_enabled and u.task_light.omni_range<=4.2,"近距离无阴影光源限预算")
+	check(u.draw_root.find_children("*","StaticBody3D",true,false).is_empty(),"纯饰面不新加过道碰撞")
 	print("验证 ",u.name," ",u.kind)
 	p.global_position = u.to_global(u.desk+Vector3(0,-.9,1.4))
 	p.velocity = Vector3.ZERO
@@ -268,12 +274,25 @@ func work(u) -> void:
 		p.target = sp
 		p.touch_keys[KEY_E] = 1.0
 		sp.use()
+		# 检查动态表现来自有效互动过程中，而不是仅在模型树里存在。
+		if a.kind==13 and i==4:
+			a.tick(.7)
+			check(a.steam.visible and a.fresh.scale.y<1.0,"熨烫蒸汽和布料形变")
+		if a.kind==3 and i==0:
+			a.tick(.5)
+			check(a.car.position.y>.05 and a.jack_lift.position.y>.18,"千斤顶举升及机械臂联动")
+		if a.kind==11 and i==4:
+			a.tick(.4)
+			check(a.screen_lamp.material_override.emission_enabled and a.panel_text.visible,"真屏幕通电进度")
+		if a.kind==9 and i==1:
+			a.tick(.4)
+			check(a.wet_hair.visible,"润发水珠在实际操作中出现")
 		a.tick(4.0)
 		p.touch_keys.erase(KEY_E)
 		p.target = null
 		check(a.over or a.index!=i,"%s 工序 %d"%[a.title,i])
 		if not a.over and a.index==i: break
-		if a.kind==3 and not a.over and a.index==2: check(not a.wheel.visible and a.car.position.y>.2,"千斤顶和卸下轮子")
+		if a.kind==3 and not a.over and a.index==2: check(not a.wheel.visible and a.wheel_hub.visible and a.car.position.y>.2,"千斤顶、卸下轮子、露出真实轮毂")
 		if a.kind==9 and not a.over and a.index==4: check(is_instance_valid(u.client),"真人保留")
 	check(a.completed,"订单完成")
 	await frames(2)
