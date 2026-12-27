@@ -146,6 +146,7 @@ static func place_square(city: City) -> void:
 	var shop := Shop.new()
 	shop.transform = target*Shop.SITE
 	city.units = [city.sanitation,shop,Theatre.new(),Quarry.new()] as Array[Node3D]
+	city.units.append_array(preload("res://脚本/远郊行业站.gd").settle())
 	city.units.append_array(Plant.settle(city.places))
 	Works.settle(city.places)
 	city.units.append_array([Power.new(),Grid.new(),Waterworks.new()])
