@@ -565,15 +565,9 @@ func incident(id: String) -> void:
 	r.score=maxi(0,r.score-8)
 	p.notice.emit("店员记住了这次未结账离店，口碑下降")
 
-func _process(dt: float) -> void:
-	if not p or p.life.data.shops.is_empty(): return
-	elapsed+=dt
-	if bag.visible:
-		var holder: Node3D = p._avatar if p.third_person else p.cam
-		if bag.get_parent()!=holder:
-			bag.reparent(holder,false)
-			bag.position = Vector3(.39,.79,-.24) if p.third_person else Vector3(.31,-.265,-.55)
-			bag.scale = Vector3.ONE*(.86 if p.third_person else .5)
+# 身体移动、离席和结账区域的安全检查属于物理步，不能因渲染帧掉帧而迟到。
+func _physics_process(_dt:float)->void:
+	if not p or p.life.data.shops.is_empty():return
 	if seat!="":
 		var at: Vector3 = tables[seat].get_meta("chair").global_position
 		if not p.life.data.enabled or p.global_position.distance_to(at)>.52 or Vector2(p.velocity.x,p.velocity.z).length()>.4 or (p.locked and not is_instance_valid(computer)) or p.flying or p.riding or not present(seat_id()): stand()
@@ -596,6 +590,16 @@ func _process(dt: float) -> void:
 		if entered=="x03" and record("x03").get("due",false): incident("x03")
 		waiting_for_return=false
 		entered=""
+
+func _process(dt: float) -> void:
+	if not p or p.life.data.shops.is_empty(): return
+	elapsed+=dt
+	if bag.visible:
+		var holder: Node3D = p._avatar if p.third_person else p.cam
+		if bag.get_parent()!=holder:
+			bag.reparent(holder,false)
+			bag.position = Vector3(.39,.79,-.24) if p.third_person else Vector3(.31,-.265,-.55)
+			bag.scale = Vector3.ONE*(.86 if p.third_person else .5)
 	if not street.daily.world.in_city: return
 	for id in staff:
 		var w: Dictionary = staff[id]

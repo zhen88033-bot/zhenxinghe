@@ -51,12 +51,6 @@ func close_door(id: String,closed: bool) -> void:
 	door.collision_layer = 1 if closed else 0
 	door.collision_mask = 1 if closed else 0
 
-func _process(_dt: float) -> void:
-	if not exiting.is_empty() and not inside(exiting):
-		close_door(exiting,true)
-		exiting = ""
-	sync()
-
 func sync() -> void:
 	player.life.sync_shops(clock)
 	var tick := clock.date*24+floori(clock.hour)
@@ -170,9 +164,14 @@ func cancel_cart() -> void:
 	goods.hide()
 	cart.position = Vector3(-3.5,0,2.5)
 	cart.rotation.y = 0
-	set_physics_process(false)
 
 func _physics_process(_dt: float) -> void:
+	# 营业与真实出口在物理帧同步，不依赖低帧率下的画面更新。
+	if not exiting.is_empty() and not inside(exiting):
+		close_door(exiting,true)
+		exiting=""
+	sync()
+	if not pushing:return
 	var room: Node3D = rooms["超市"]
 	var pos := room.to_local(player.global_position)
 	if absf(pos.x)>5.5 or pos.z>5.5 or pos.z< -5 or absf(pos.y)>1 or player.locked:
