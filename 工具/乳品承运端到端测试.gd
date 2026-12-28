@@ -3,9 +3,14 @@ extends "res://工具/供货运输测试.gd"
 const Driver:=preload("res://脚本/司机经营账.gd")
 const Progress:=preload("res://脚本/代表职业账.gd")
 var company
+func desk_position()->void:
+	p.global_position=company.desk.to_global(Vector3(0,.15,2))
+	p.velocity=Vector3.ZERO
+	world._surround(true)
+	await frames(10)
 func haul(leg:String,qty:int)->bool:
 	var spec:Array=Book.LEGS[leg]
-	await place(world.city.to_local(company.desk.global_position)+world._city_at+company.desk.global_basis.z*2)
+	await desk_position()
 	var before:int=p.life.data.cash
 	var id:int=Book.data(p.life,false).get("next",1)
 	company.delegate(leg)
@@ -23,7 +28,7 @@ func haul(leg:String,qty:int)->bool:
 	var at:float=j.truck.at
 	if not await advance_job(j,"搬入收发点",10000):check(false,leg+" 实际线路未到");return false
 	check(j.truck.at>at+10 and Book.get_shipment(p.life,id).stage=="transit" and Book.available(p.life,spec[1],spec[2])==0,leg+" 真实行驶且路边到车不入库")
-	await place(s.rack_front(spec[1])+Vector3(3,.12,1.0))
+	await place(s.rack_front(spec[1])+Vector3(8,.12,9.0))
 	if not await advance_job(j,"待验收",1800):check(false,leg+" 实物卸载失败");return false
 	check(Book.get_shipment(p.life,id).stage=="arrived" and not company.accepted(id),leg+" 入收发台仍未付款")
 	await place(s.stations[spec[1]].point+Vector3(0,.12,1.0))
@@ -41,16 +46,17 @@ func run()->void:
 	await frames(10)
 	hud=current_scene.get_node("界面");world=hud.travel;p=world.player;s=hud.freight.supply
 	s.auto=false;hud.freight.auto=false;world.arrange(true)
-	world.day_night.running=false;world.day_night.hour=11
+	world.day_night.running=false;world.day_night.date=10;world.day_night.hour=11
 	p.life.data.enabled=true;p.life.data.cash=10000;p.can_drive=true
 	company=hud.freight.driver_business
 	await frames(12)
-	await place(world.city.to_local(company.desk.global_position)+world._city_at+company.desk.global_basis.z*2)
+	await desk_position()
 	company.confirm()
-	var d:int=world.day_night.date
 	for i in 3:
-		Progress.mark(p.life,"司机","装车",d-3+i,"milk-fixture-load-%d"%i)
-		Progress.mark(p.life,"司机","真实送达",d-3+i,"milk-fixture-delivery-%d"%i)
+		Progress.mark(p.life,"司机","装车",11+i,"milk-fixture-load-%d"%i)
+		Progress.mark(p.life,"司机","真实送达",11+i,"milk-fixture-delivery-%d"%i)
+	world.day_night.date=13
+	await desk_position()
 	company.confirm()
 	check(company.rank()==1,"经营者现场确认")
 	var cash:int=p.life.data.cash
