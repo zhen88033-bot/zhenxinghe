@@ -22,7 +22,7 @@ var read_it:=false
 var choice:=-1
 var lantern_step:=0
 var done:=false
-var slow:=0.0
+var last_weather:=-1
 var board:Label3D
 var upper:Label3D
 var lower:Label3D
@@ -154,14 +154,22 @@ func tick(near:bool)->void:
 	var on:bool=near and world.in_city and Cal.is_open(k,world.day_night.hour,world.day_night.weather_mode)
 	if d!=day or k!=kind or on!=opened:
 		_reset();day=d;kind=k;opened=on;_update()
+	elif world.day_night.weather_mode!=last_weather:_update()
+	last_weather=world.day_night.weather_mode
 	visible=near and not kind.is_empty()
 	solid.collision_layer=3 if visible else 0
 	lantern_solid.collision_layer=3 if visible and kind=="中秋" else 0
 func host_active(person)->bool:return opened and person==host
+func _closed_text()->String:
+	if kind=="":return ""
+	var hours:="10:00–17:00" if kind=="春节" else "17:00–21:30"
+	var reasons:={1:"沙尘暂歇",3:"雷雨暂歇",6:"降雪暂歇"}
+	var why:String=reasons.get(world.day_night.weather_mode,"未到开放时间")
+	return kind+"活动 "+hours+"\n"+why+" · 可改天或天气好转再来"
 func _update()->void:
 	if not is_instance_valid(board):return
 	spring_group.visible=kind=="春节";lantern_group.visible=kind=="中秋"
-	board.text=("春节写春联 · "+_pair()[0]+"\n选下联→贴门框→拜年" if kind=="春节" else "中秋灯谜 · "+(RIDDLES[posmod(day,2)][mini(lantern_step,2)])+"\n亲手点灯 %d/3"%lantern_step) if opened else "节日活动暂歇\n天气不宜或尚未到开放时间"
+	board.text=("春节写春联 · "+_pair()[0]+"\n选下联→贴门框→拜年" if kind=="春节" else "中秋灯谜 · "+(RIDDLES[posmod(day,2)][mini(lantern_step,2)])+"\n亲手点灯 %d/3"%lantern_step) if opened else _closed_text()
 	if kind=="春节":
 		upper.text=_vertical(_pair()[0]);lower.text=_vertical(_pair()[1]) if done else _vertical("待贴下联")
 		lower_strip.visible=done
