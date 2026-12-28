@@ -223,6 +223,7 @@ static func valid(d: Variant) -> bool:
 	for s in d.sheep: if not s is Array or s.size()!=2 or not _num(s[0],0,1e9) or not _int(s[1],0,1000000): return false
 	if not d.get("pump") is Array or d.pump.size()!=2 or not _int(d.pump[0],0,1000) or not _int(d.pump[1],0,5): return false
 	if not _later(d) or not _int(d.get("supply_seq",0),0,1000000000) or not Biz.valid(d): return false
+	if d.has("村集") and not load("res://脚本/村集账.gd").valid(d["村集"]):return false
 	var c: Variant = d.get("cooperation",later().cooperation)
 	if not c is Dictionary or not _int(c.get("date"),-1,10000000) or not c.get("zones") is Dictionary or c.zones.size()>6: return false
 	for key in c.zones:
