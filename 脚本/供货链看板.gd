@@ -31,7 +31,7 @@ func setup(parent: Node3D,travel: Travel,pos: Vector3,yaw:=0.0) -> void:
 	add_child(s.build("实时供货公告板"))
 	header=_word("十条行业供货观察 · 按 E 查看下一条",Vector3(0,3.11,.045),.172,IVORY)
 	for i in 10: rows.append(_word("",Vector3(0,2.84-i*.218,.045),.128,IVORY))
-	detail=_word("",Vector3(0,.57,.045),.105,AMBER)
+	detail=_word("",Vector3(0,.67,.045),.100,AMBER)
 	var h:=Spot.make(self,Vector3(0,.40,.04),Vector3(5.05,2.9,.13),"查看下一条供货链",_next)
 	# 站牌模型仅作观察，交互不会暂停或锁定玩家。
 	_refresh()
@@ -39,6 +39,7 @@ func _post_foot(s: Shaper,x: float) -> void:
 	s.box(x-.18,.0,-.22,x+.18,.05,.22,Shaper.INDUSTRIAL_STEEL,Color("74888b"))
 func _word(words: String,p: Vector3,size: float,ink: Color) -> Label3D:
 	var l:=Label3D.new();l.font=FONT;l.font_size=64;l.pixel_size=size/64.0;l.outline_size=1;l.modulate=ink;l.position=p;l.double_sided=false;l.visibility_range_end=32;l.text=words;add_child(l);return l
+static func _short_unit(sku:String)->String: return "煤量" if sku=="coal" else S.GOODS[sku][1]
 static func summary(life,i: int,ships: Array=[]) -> Dictionary:
 	var chain: Array = S.CHAINS[i]
 	var first: Array = S.LEGS[chain[0]]
@@ -60,7 +61,7 @@ static func summary(life,i: int,ships: Array=[]) -> Dictionary:
 	if not active.is_empty():
 		var leg:Array=S.LEGS[active.leg]
 		phase={"reserved":"待装","loaded":"待发","transit":"在途","arrived":"待验"}[active.stage]
-		route="%s→%s %d%s"%[S.SITES[leg[0]],S.SITES[leg[1]],active.qty,S.GOODS[leg[2]][1]]
+		route="%s→%s %d%s"%[S.SITES[leg[0]],S.SITES[leg[1]],active.qty,_short_unit(leg[2])]
 		tone=AMBER
 	elif end_stock>0:
 		phase="终端有货";tone=BLUE
@@ -76,11 +77,11 @@ static func summary(life,i: int,ships: Array=[]) -> Dictionary:
 				var stock:=S.available(life,site,leg[2])
 				if stock>0:
 					phase="中间库存";tone=BLUE
-					route="%s · %s %d%s"%[S.SITES[site],S.GOODS[leg[2]][0],stock,S.GOODS[leg[2]][1]]
+					route="%s · %s %d%s"%[S.SITES[site],S.GOODS[leg[2]][0],stock,_short_unit(leg[2])]
 					break
 			if phase=="中间库存":break
 		if phase=="待生产" and used>0:phase="已消费 · 待新单";tone=GREEN
-	return {"name":S.LABELS[i],"phase":phase,"route":route,"tone":tone,"source":source,"source_unit":S.GOODS[first[2]][1],"end":end_stock,"end_unit":S.GOODS[last[2]][1],"used":used,"chain":chain}
+	return {"name":S.LABELS[i],"phase":phase,"route":route,"tone":tone,"source":source,"source_unit":_short_unit(first[2]),"end":end_stock,"end_unit":_short_unit(last[2]),"used":used,"chain":chain}
 func _refresh() -> void:
 	if not world or not is_instance_valid(world.player):return
 	var life=world.player.life
@@ -97,7 +98,8 @@ func _refresh() -> void:
 		var leg:Array=S.LEGS[d.chain[i]]
 		if i==0:places.append(S.SITES[leg[0]])
 		places.append(S.SITES[leg[1]])
-	detail.text="%s：%s\n%s"%[d.name," → ".join(places),d.route if d.route else "现场未见在途批次，所有数量来自已发生业务"]
+	detail.text="%s：%s"%[d.name," → ".join(places)]
+	if not d.route.is_empty():detail.text+="\n"+d.route
 func _next()->void:
 	selected=(selected+1)%10
 	_refresh()
