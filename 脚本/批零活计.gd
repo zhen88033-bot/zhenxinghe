@@ -1,5 +1,6 @@
 extends "res://脚本/活计.gd"
 ## 每单三处实物，路线用台面编号。对准实物按住，松手或转头就停。
+const Career:=preload("res://脚本/店员职业.gd")
 const ORDERS := {
 	1:[
 		["卸车验货","菜筐 番茄 秤","卸一筐菜 挑出磕伤的番茄 过磅登记","012"],
@@ -43,6 +44,7 @@ var owner_sale := false
 var choice := 0
 var variant := 0
 var driven := false
+var restock_held:=false
 
 func setup(id: int,n: int,day: int,own: bool) -> void:
 	spec = ORDERS[id][n%ORDERS[id].size()]
@@ -140,7 +142,10 @@ func complete() -> void:
 		station.get_parent().hide()
 	if index==0 and title in ["卸车验货","批发配送","开摊","夜间补货"]:
 		u.pick_up()
-	if index==1: u.put_down()
+		if title=="夜间补货":restock_held=not u.carry.held.is_empty()
+	if index==1:
+		if title=="夜间补货":restock_held=restock_held and not u.carry.held.is_empty()
+		u.put_down()
 	if index<2:
 		index += 1
 		refresh()
@@ -158,7 +163,12 @@ func complete() -> void:
 		if not u.sell():return
 		post._put_down()
 	else:
-		u.chain_service(title)
+		if not u.chain_service(title):
+			post._put_down()
+			return
+		if u.id==3:
+			if title=="夜间补货" and restock_held and u.career_restock():Career.job(u,"理货","实际盘货及补订")
+			if title=="收银":Career.job(u,"收银","实物收银")
 		finish()
 
 func where() -> Vector3:

@@ -19,6 +19,9 @@ static func valid(book: Variant) -> bool:
 			if not (v is float or v is int) or not is_finite(v) or absf(v)>50000: return false
 		if r.stock<0 or r.stock>24 or r.price<6 or r.price>12 or r.log.size()>8: return false
 		if r.has("chain_stock") and (key!="云裳专柜" or not r.chain_stock is int or r.chain_stock<0 or r.chain_stock>r.stock):return false
+		for k in ["personal_sales","last_personal_day","career_audit_day"]:
+			if r.has(k) and (not r[k] is int or r[k]<0 or r[k]>1000000):return false
+		if r.has("career_multi_marked") and not r.career_multi_marked is bool:return false
 		if r.has("staff_live") and (not r.staff_live is int or r.staff_live<0 or r.staff_live>8): return false
 		for line in r.log:
 			if not line is String or line.length()>100: return false

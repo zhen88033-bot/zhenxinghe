@@ -1,5 +1,6 @@
 extends RefCounted
 ## 便民店的三样活。货架、柜台、客人都在 便民店.gd，这里管每件活怎么算完。
+const SpotCareer:=preload("res://脚本/店员职业.gd")
 const Piece := preload("res://脚本/活计.gd")
 
 ## 理货：库房里搬出来，一件件码上货架，空箱压扁放回笼子
@@ -114,6 +115,7 @@ class Deliver extends Piece:
 		unit.tool.free_hands()
 		unit.tool.lift = 0.12
 		_done = 1.6
+		SpotCareer.job(unit,"接待","送达长椅顾客")
 		_spot.collision_layer = 0
 		post.say("%s接过袋子：可算来了，渴坏了。钱你们店里记着账呢，谢谢啊"%WHO[who][1])
 	func tick(dt: float) -> void:

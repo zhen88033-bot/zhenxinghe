@@ -158,10 +158,10 @@ static func valid(book: Variant) -> bool:
 	return true
 
 ## 全单先核价、验货；调用方先检查背包，返回空字符串才交付。
-static func purchase(book: Dictionary,id: String,date: int,h: int,order: Dictionary,payer: Dictionary,life=null) -> String:
+static func purchase(book: Dictionary,id: String,date: int,h: int,order: Dictionary,payer: Dictionary,life=null,night_counter:=false) -> String:
 	if not SHOPS.has(id) or order.is_empty(): return "无效订单"
 	var spec: Dictionary = SHOPS[id]
-	if not opened(spec,date,h): return "已打烊 · "+schedule(spec)
+	if not opened(spec,date,h) and not (id=="x01" and night_counter): return "已打烊 · "+schedule(spec)
 	var r: Dictionary = book.stores[id]
 	if life==null and payer.get("trade") is Dictionary: life={"data":payer}
 	Chain.bridge(life,book,id,spec.goods,date*24+h)
