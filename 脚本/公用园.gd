@@ -1,4 +1,5 @@
 extends "res://脚本/站房.gd"
+const Detail := preload("res://脚本/公用设施细部.gd")
 ## 枕川公用事业园：城南「沧海物流园」那块空壳地。大门、门卫照旧由 小区.gd 搭，进门一条直道：
 ##   西边供电所（供电所.gd），再往西换热站和一排家属平房；东边自来水厂（自来水厂.gd），后头一台风机、两排光伏板。
 ## 这里管园子的地面、换热站、平房、风机和光伏，都不招工，谁来都能搭把手（活在 公用园搭手.gd）。
@@ -48,6 +49,8 @@ var spin := 1.0                       # 风机转多快
 var braked := false
 var _rotor := Node3D.new()
 var _wind: AudioStreamPlayer3D
+var _cups: MeshInstance3D
+var _beacon: MeshInstance3D
 
 func _init() -> void:
 	name = NAME
@@ -116,11 +119,17 @@ func build() -> void:
 		for x: float in [-1.5,1.4]: s.solid_box(q[0]+x,F,q[1],q[0]+x+0.1,2.5,q[1]+0.1,Shaper.METAL,DARK)
 		s.solid_box(q[0]-1.6,1.1,q[1]+0.02,q[0]+1.6,2.5,q[1]+0.12,Shaper.PAINT,Color("2f5573"))
 	_heat_house(s)
+	Detail.heat(s)
 	_row(s)
 	_mill(s)
 	_array(s)
+	_cups = Detail.weather_mast(self,s,Vector3(36,F,-83))
+	_beacon = lamp(MILL+Vector3(0,HUB+1.62,-2.4),0.22,self)
+	tone(_beacon,Color("ff391d"),3.5)
 	_done(s,"公用园")
 	_word("← 供电所　换热站　家属院\n→ 自来水厂\n↑ 风机　光伏",Vector3(-7,1.8,-7.37),0.26)
+	_word("供 水",Vector3(-108.77,3.1,-14.89),0.13)
+	_word("回 水",Vector3(-108.77,2.8,-14.89),0.13)
 	_word("换 热 站",Vector3(-106.5,3.95,-9.6),0.55)
 	for i in 4: _word(HOMES[i],ROW+Vector3(i*WIDE+1.75,2.55,0.15),0.2,DARK)
 	_word("员工家属院",Vector3(-62.2,2.9,-15.9),0.3,Color("f6cc83"),PI/2)
@@ -172,7 +181,7 @@ func _heat_house(s: Shaper) -> void:
 func _row(s: Shaper) -> void:
 	var o := ROW
 	var wide := WIDE*4
-	var wall := Color("c9b79b")
+	var fabrics := [Color("648779"),Color("6387a8"),Color("b07b53"),Color("997374")]
 	s.solid_box(o.x,-0.3,o.z-DEEP,o.x+wide,F+0.01,o.z,Shaper.TERRAZZO,Color("b5ab98"))
 	var holes := []
 	for i in 4: holes.append_array([[o.x+i*WIDE+1.2,o.x+i*WIDE+2.3,F,2.3],[o.x+i*WIDE+3.6,o.x+i*WIDE+6.4,0.95,2.3]])
@@ -189,6 +198,7 @@ func _row(s: Shaper) -> void:
 		s.glass(Vector3(x+5.0,0.95,o.z),Vector3(x+6.4,0.95,o.z),Vector3(x+6.4,2.3,o.z),Vector3(x+5.0,2.3,o.z),Vector3.BACK)
 		s.col(x+3.6,0.95,o.z-0.05,x+6.4,2.3,o.z+0.05)
 		for q in [x+3.6,x+4.97,x+6.34]: s.box(q,0.95,o.z-0.07,q+0.06,2.3,o.z+0.07,Shaper.WOOD,Color("e9e6da"))
+		Detail.home(s,x,o.z-DEEP,fabrics[i])
 		# 灶台靠后墙左边：台面、灶、表和黄管子
 		s.solid_box(x+0.3,F,o.z-DEEP+0.12,x+3.2,F+0.8,o.z-DEEP+0.75,Shaper.PAINT,Color("dfe6e4"))
 		s.box(x+0.28,F+0.8,o.z-DEEP+0.12,x+3.22,F+0.84,o.z-DEEP+0.78,Shaper.TERRAZZO,Color("8f8a7d"))
@@ -248,6 +258,14 @@ func _mill(s: Shaper) -> void:
 	# 直梯贴在塔筒 +Z 面
 	for x: float in [-0.24,0.24]: s.box(MILL.x+x-0.03,F+0.4,MILL.z+1.76,MILL.x+x+0.03,TOP,MILL.z+1.82,Shaper.METAL,STEEL)
 	for k in int(TOP/0.3)-1: s.tube(MILL+Vector3(-0.24,0.7+k*0.3,1.79),MILL+Vector3(0.24,0.7+k*0.3,1.79),0.014,0.014,6,Shaper.METAL,STEEL)
+	# 塔节接缝、底部色带及机舱散热格栅
+	for y: float in [0.42,1.12,1.5,8,16,24]:
+		var radius := 1.77-0.15*y/TOP
+		s.lathe(MILL,[[radius,y],[radius,y+(0.63 if y<1 else 0.12)]],32,Shaper.INDUSTRIAL_PAINT,Color("368b94") if y<2 else STEEL)
+	for side: float in [-1,1]:
+		for k in 8:
+			var z := MILL.z-3.24+k*0.23
+			s.box(MILL.x+side*1.31-0.025,HUB-0.52,z,MILL.x+side*1.31+0.025,HUB+0.65,z+0.13,Shaper.METAL,DARK)
 	# 机舱
 	s.box(MILL.x-1.3,HUB-1.1,MILL.z-3.6,MILL.x+1.3,HUB+1.2,MILL.z+2.2,Shaper.PAINT,Color("eef0ee"))
 	s.box(MILL.x-0.9,HUB+1.2,MILL.z-3.2,MILL.x+0.9,HUB+1.4,MILL.z-1.0,Shaper.PAINT,Color("d9dcda"))
@@ -257,14 +275,27 @@ func _mill(s: Shaper) -> void:
 	s.solid_box(MILL.x+2.6,F,MILL.z+4,MILL.x+4.4,2.2,MILL.z+6,Shaper.PAINT,Color("5e7f73"))
 
 func _array(s: Shaper) -> void:
-	s.solid_box(8,-0.3,-92.5,40,F,-72,Shaper.SLAB,Color("9a978c"))
+	# 从主路进观测台、再到组件区的铺装步道
+	s.solid_box(4.5,-0.3,-71.9,16,F,-67.5,Shaper.SLAB,Color("a59f90"))
+	s.box(8,0,-72.1,16,F,-71.85,Shaper.CONCRETE,STEEL)
+	s.solid_box(8,-0.3,-92.5,40,F,-72,Shaper.INDUSTRIAL_ASPHALT,Color("817f78"))
+	var cells := PlaneMesh.new()
+	cells.size = Vector2(4.48,1.6)
+	var coating := ShaderMaterial.new()
+	coating.shader = preload("res://着色器/光伏电池.gdshader")
+	cells.material = coating
+	for z: float in [-86,-82.3,-78.6]:
+		s.box(10,F,z,34,F+0.009,z+0.085,Shaper.PLAIN,WARN)
+	for x: float in [10,33.9]:
+		s.box(x,F,-86,x+0.1,F+0.009,-78.6,Shaper.PLAIN,WARN)
 	for i in PANELS:
 		var p := _panel_at(i)
+		Detail.solar(self,s,p,cells)
 		s.push(Transform3D(Basis(Vector3.RIGHT,0.5),p))
 		s.box(-2.3,-0.05,-0.85,2.3,0.0,0.85,Shaper.CHROME,STEEL)
 		s.box(-2.24,0.0,-0.8,2.24,0.015,0.8,Shaper.GLOSS,Color("1d3152"))
-		for k in 13: s.box(-2.24+k*0.373-0.006,0.015,-0.8,-2.24+k*0.373+0.006,0.018,0.8,Shaper.CHROME,Color("a9b7c4"))
-		for k in 5: s.box(-2.24,0.015,-0.8+k*0.4-0.006,2.24,0.018,-0.8+k*0.4+0.006,Shaper.CHROME,Color("a9b7c4"))
+		for dx: float in [-1.12,0,1.12]:
+			s.box(dx-0.014,0.015,-0.8,dx+0.014,0.02,0.8,Shaper.SATIN_STEEL,STEEL)
 		s.pop()
 		for x: float in [-1.8,1.8]:
 			s.solid_box(p.x+x-0.05,F,p.z-0.65,p.x+x+0.05,p.y+0.28,p.z-0.55,Shaper.METAL,STEEL)
@@ -283,11 +314,11 @@ func _turning() -> void:
 	s.pop()
 	for k in 3:
 		s.push(Transform3D(Basis(Vector3.BACK,k*TAU/3),Vector3.ZERO))
-		var at := [[0.6,0.36,0.34],[2.5,0.75,0.22],[7,0.5,0.12],[13.5,0.14,0.05]]
-		for j in 3:
+		var at := [[0.6,0.36,0.34],[2.5,0.75,0.22],[7,0.5,0.12],[11.6,0.25,0.07],[13.5,0.14,0.05]]
+		for j in at.size()-1:
 			var a: Array = at[j]
 			var b: Array = at[j+1]
-			s.hexa([Vector3(-a[1],a[0],-a[2]),Vector3(a[1]*0.7,a[0],0),Vector3(a[1]*0.7,a[0],a[2]*0.4),Vector3(-a[1],a[0],a[2]*0.6),Vector3(-b[1],b[0],-b[2]),Vector3(b[1]*0.7,b[0],0),Vector3(b[1]*0.7,b[0],b[2]*0.4),Vector3(-b[1],b[0],b[2]*0.6)],Shaper.PAINT,Color("eef0ee") if j<2 else Color("d2452f"))
+			s.hexa([Vector3(-a[1],a[0],-a[2]),Vector3(a[1]*0.7,a[0],0),Vector3(a[1]*0.7,a[0],a[2]*0.4),Vector3(-a[1],a[0],a[2]*0.6),Vector3(-b[1],b[0],-b[2]),Vector3(b[1]*0.7,b[0],0),Vector3(b[1]*0.7,b[0],b[2]*0.4),Vector3(-b[1],b[0],b[2]*0.6)],Shaper.PAINT,Color("eef0ee") if j<3 else Color("d2452f"))
 		s.pop()
 	var mi := s.build("风叶")
 	mi.rotation.y = PI
@@ -356,7 +387,9 @@ func furnish() -> void:
 	_wind.position = MILL+Vector3(0,HUB,0)
 	_inner.add_child(_wind)
 	_wind.play()
-	for i in 4: _light(ROW+Vector3(i*WIDE+3.8,2.6,-3.4),6.5,1.2)
+	for i in 4:
+		_light(ROW+Vector3(i*WIDE+3.8,2.6,-3.4),6.5,1.2)
+		_light(ROW+Vector3(i*WIDE+2.17,1.73,-DEEP+0.56),1.65,0.82).light_color = Color("ffe6bb")
 	_light(Vector3(a.x+5.5,3.2,a.y+6),8,1.6)
 	help.dress()
 
@@ -426,6 +459,9 @@ func _physics_process(dt: float) -> void:
 	var gust: float = 0.55+0.6*clampf(world.day_night.climate.x,0,1)
 	spin = move_toward(spin,0.0 if braked else gust,dt*0.35)
 	_rotor.rotate_z(-spin*dt*1.7)
+	if _cups:
+		_cups.rotate_y(gust*dt*4.5)
+		_beacon.visible = night and Time.get_ticks_msec()%2000<450
 
 func work(dt: float, _here: Vector3) -> void:
 	main_.run(dt)

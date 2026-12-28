@@ -4,6 +4,11 @@ extends SceneTree
 const OUT := "res://.godot/公用事业/"
 const PARK := Transform3D(Basis(Vector3.UP,-0.53206288726748),Vector3(-2390.0087890625,0,3395.37841796875))
 const VIEWS := {
+	"变电站":[Vector3(-29,4.8,-27),Vector3(-39,3,-41)],
+	"换热站":[Vector3(-104.9,1.8,-10.65),Vector3(-106.8,1.6,-16)],
+	"沉淀池":[Vector3(62,12,-35),Vector3(44,1,-49)],
+	"光伏近景":[Vector3(13,2.4,-75),Vector3(17,1,-81)],
+	"滤池内景":[Vector3(41,3.5,-13),Vector3(51,1,-23)],
 	"城南园区":[Vector3(-18,72,18),Vector3(0,2,-45)],
 	"水厂":[Vector3(69,22,-27),Vector3(38,1,-39)],
 	"风机光伏":[Vector3(1,12,-55),Vector3(37,9,-91)],
