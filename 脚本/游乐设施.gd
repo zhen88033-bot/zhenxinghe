@@ -36,6 +36,7 @@ var rider := -1         # 玩家坐在第几个座位
 var running := false
 var cut := false        # 玩家要下来，提前收
 var wait := 8.0
+var staff_hold := false   # 场务试岗等停稳检查，玩家乘坐仍按原规则启动
 
 func build() -> void: pass
 func tick(_dt: float, _open: bool) -> void: pass
@@ -68,6 +69,7 @@ func add_seat(holder: Node3D, at: Transform3D, extent := Vector3(0.75,1.0,0.75))
 
 ## 停着等客：数到零就开。玩家坐好了就不让久等
 func due(dt: float, open: bool) -> bool:
+	if staff_hold and rider<0: return false
 	if rider>=0: wait = minf(wait,3.5)
 	elif not open:
 		wait = 8.0
