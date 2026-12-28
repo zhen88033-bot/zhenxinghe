@@ -22,7 +22,7 @@ func haul(leg:String,qty:int)->bool:
 	check(Book.get_shipment(p.life,id).qty==qty and p.life.data.cash==before-8-qty and company.book.orders[id].qty==qty,leg+" 实货数量与承运成本")
 	check(s.dispatch_state(leg).pending==qty and s.dispatch_state(leg).claimable==0 and not s.start(leg),leg+" 积压不可重复接单")
 	check(not company.accepted(id) and not s.accept_job(j,spec[1]),leg+" 未到站拒绝结算")
-	await place(s.stations[spec[0]].point+Vector3(0,.12,2.0))
+	await place(s.stations[spec[0]].point+Vector3(8,.12,9.0))
 	if not await advance_job(j,"在途",1800):check(false,leg+" 装车失败");return false
 	check(j.cargo.get_parent()==j.truck.ride and identity==j.cargo.get_instance_id(),leg+" 同一实物货单装车")
 	var at:float=j.truck.at

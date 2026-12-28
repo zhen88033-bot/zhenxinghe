@@ -64,7 +64,10 @@ func make_sites() -> void:
 		var u := unit(Book.SITES[id])
 		if u:
 			var gate: Vector3 = u.transform*u.gate
-			make_site(id,urban(u.transform*Vector3(-5.3,.12,-3.0)),urban(gate),u.rotation.y,[],[])
+			# C1 发货交接架位于厂门外侧公共装卸边缘，而非门柱背后的封闭厂区。
+			# 厂内真实叉车入库仍是原统一货账；司机不需要穿越关闭的厂门或门卫碰撞。
+			var rack:=Vector3(-5.3,.12,2.65) if id=="c1" else Vector3(-5.3,.12,-3.0)
+			make_site(id,urban(u.transform*rack),urban(gate),u.rotation.y,[],[])
 	var hub_point: Vector3 = yard.transform*Vector3(-27.3,.14,-13.3)
 	var hub_gate: Vector3 = yard.transform*Vector3(0,.14,3)
 	var hub_out: Array = [Vector3(-23,.14,-13.3),Vector3(-15,.14,-8.0),Vector3(-4,.14,-5.0),Vector3(-3,.14,1.5)].map(func(p): return urban(yard.transform*p))
@@ -345,9 +348,13 @@ func path_tick(j: Dictionary,dt: float) -> int:
 		if not j.finder.work(2.0): return 0
 		var f = j.finder
 		j.finder=null
-		if f.short or f.path.is_empty(): return -1
+		if f.short or f.path.is_empty():
+			if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链寻路不通 ",j.phase," from ",j.worker.position," goal ",j.goal)
+			return -1
 		for p in f.path: j.path.append(p+world._city_at)
-		if flat(j.path[-1]).distance_to(flat(j.goal))>1.4: return -1
+		if flat(j.path[-1]).distance_to(flat(j.goal))>1.4:
+			if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链目标不可达 ",j.phase," path end ",j.path[-1]," goal ",j.goal)
+			return -1
 		j.path.append(j.goal)
 	if j.cursor>=j.path.size(): return 1
 	var target: Vector3=j.path[j.cursor]
@@ -367,6 +374,7 @@ func path_tick(j: Dictionary,dt: float) -> int:
 		if not wall.is_empty():
 			j.reroute+=dt
 			if j.reroute>2.0:
+				if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链实碰撞阻塞 ",j.phase," at ",j.worker.position," hit ",wall.collider.name," goal ",j.goal)
 				j.reroute=0.0
 				return -1
 			return 0
