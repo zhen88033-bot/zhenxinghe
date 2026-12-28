@@ -50,6 +50,7 @@ var stack := 0             # 正在码的那板有几箱
 var bays := [false,false,false]
 var _bay_real := [0,0,0]
 var _npc_bay := -1
+var _npc_stage := 0 # 对位、叉运、退回
 var _npc_wait := 0.0
 var _background_bay := -1
 var _background_wait := 0.0
@@ -849,6 +850,7 @@ func _release_supply_bays() -> void:
 func _cancel_npc_store() -> void:
 	if _npc_bay<0: return
 	_npc_bay = -1
+	_npc_stage = 0
 	_npc_wait = 0
 	if is_instance_valid(fork) and not fork.rider: fork.park(PARK)
 	if is_instance_valid(pallet): pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
@@ -870,33 +872,50 @@ func _background_store(dt: float) -> void:
 		store(_background_bay)
 		_background_bay = -1
 
+func _npc_clear(next: Vector3) -> bool:
+	var me := to_local(player.global_position)
+	return absf(me.y-F)>=2.0 or (Vector2(me.x,me.z)-Vector2(next.x,next.z)).length()>=2.0
 func _npc_store(dt: float) -> void:
 	if not crew.managed(): return
 	if post.duty or post.trying or post.piece or fork.rider or outage or not running or not open_now():
 		_cancel_npc_store()
+		return
+	if _npc_stage==3:
+		var turn := Vector3(fork.position.x,F,PARK.origin.z)
+		var goal := turn if absf(fork.position.z-PARK.origin.z)>0.06 else PARK.origin
+		var next: Vector3 = fork.position.move_toward(goal,dt*2.0)
+		if not _npc_clear(next): return
+		fork.position = next
+		if fork.position.distance_to(PARK.origin)<0.07: _cancel_npc_store()
 		return
 	if stack<FULL or next_bay()<0 or (crew.commercial.stack==0 and not crew.raw_ready()):
 		_cancel_npc_store()
 		return
 	if _npc_bay<0:
 		_npc_bay = next_bay()
-		fork.park(Transform3D(Basis.IDENTITY,Hall.PALLET-Vector3(Lift.FORK,0,0)))
-		_npc_wait = 0.5
+		_npc_stage = 1
+	if _npc_stage==1:
+		var at := Hall.PALLET-Vector3(Lift.FORK,0,0)
+		var next: Vector3 = fork.position.move_toward(at,dt*2.0)
+		if not _npc_clear(next): return
+		fork.position = next
+		if fork.position.distance_to(at)<0.07:
+			_npc_stage = 2
+			_npc_wait = 0.5
 		return
 	_npc_wait -= dt
 	if _npc_wait>0: return
 	var target: Vector3 = Hall.BAYS[_npc_bay]
 	# 先沿纵深为 -42.5 的主通道走至库区，再横向移到黄框。
-	var turn := Vector3(target.x, F, Hall.PALLET.z)
+	var turn := Vector3(target.x,F,Hall.PALLET.z)
 	var goal := turn if pallet.position.x<target.x-0.06 else target
-	var me := to_local(player.global_position)
 	var next := pallet.position.move_toward(goal,dt*2.0)
-	if absf(me.y-F)<2.0 and (Vector2(me.x,me.z)-Vector2(next.x,next.z)).length()<2.0: return
+	if not _npc_clear(next) or not _npc_clear(next-Vector3(Lift.FORK,0,0)): return
 	pallet.position = next
 	pallet.position.y = F+0.02
 	fork.position = next-Vector3(Lift.FORK,0,0)
-	if pallet.position.distance_to(target)<0.07:
-		if store(_npc_bay): _cancel_npc_store()
+	if pallet.position.distance_to(target)<0.07 and store(_npc_bay):
+		_npc_stage = 3
 
 ## 三板齐了：装车，真的开上马路
 func _depart() -> void:
