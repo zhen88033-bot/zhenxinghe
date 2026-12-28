@@ -60,8 +60,8 @@ static func valid(s:Variant)->bool:
 static func known(life,id:String,day:int)->bool:
 	var p:=Npc.get_(life,id)
 	if p.is_empty() or not p.alive or Npc.Book.age_at(p,day)<10:return false
-	var r:=Npc.Book.impression(p,Npc.player_id(life))
-	if r.familiarity<=0:return false
+	var r:Dictionary=p.players.get(Npc.player_id(life),{})
+	if r.get("familiarity",0)<=0:return false
 	# 名录里的推演身份和仅有手机通讯的记忆不等于现实相识。
 	return r.memory.any(func(m):return not m.detail.is_empty() and not String(m.detail).begins_with("手机通讯") and m.day<=day and m.event not in ["失约","冲突","礼物"])
 static func register(life,id:String,day:int)->bool:
