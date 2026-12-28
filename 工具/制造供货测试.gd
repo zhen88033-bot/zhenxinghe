@@ -77,7 +77,7 @@ func run() -> void:
 			c._commit("加工",unit)
 			c._commit("质检",unit)
 			c._commit("装箱",unit)
-			check(c.boxes==1 and c.commercial.boxes==0,"%s 缺真实来料，练习件不计实货"%site)
+			check(c.boxes==(0 if site=="c1" else 1) and c.commercial.boxes==0,"%s 缺真实来料，不计实货；乳品厂停产"%site)
 			c.boxes = 0
 			check(Supply.deposit(p.life,site,r[0],r[1]*9,"test-raw:"+site,now),"%s 已签收入厂原料夹具"%site)
 		c.raw = 16

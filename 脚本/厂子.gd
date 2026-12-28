@@ -34,6 +34,7 @@ var _milk_phase := 0
 var _milk_wait := 0.0
 var _milk_walk := 0.0
 var _milk_probe := 0.0
+var _milk_work_notice := ""
 const F := Hall.F
 const OPEN := Vector2(7,23)
 const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
@@ -883,9 +884,23 @@ func trial() -> Work.Task:
 func next_piece() -> Work.Task:
 	if not ready_ or worker_career.hold_assignment(): return null
 	if not is_instance_valid(player.spare) or player.spare==tool:
+		if crew.milk_line():
+			var trained_milk:bool=post.row().count>=Table.LEARN
+			if stack>=FULL and trained_milk and next_bay()>=0:return _make("叉车")
+			if crew.can_handoff(self):return _make("交接")
+			if crew.commercial.boxes>0 and stack<FULL:return _make("码")
+			var now:float=world.day_night.date*24.+world.day_night.hour
+			if trained_milk and _farm_supply and not _milk_run.size() and not _farm_api.milk_at_gate(player.life,now).is_empty():return _make("接罐")
+			if not crew.milk_process_allowed():
+				var reason:=crew.milk_reason()
+				if reason!=_milk_work_notice:post.say(reason+"；在岗底薪照旧，等真货和来奶。",5)
+				_milk_work_notice=reason
+				return null
+			if _milk_work_notice!="":post.say("签收来奶或库位已恢复，重新派实际生产活。",5)
+			_milk_work_notice=""
 		var trained: bool = post.row().count>=Table.LEARN
 		var pool: Array = info.work.filter(func(k):
-			return k!=_last and k!="叉车" and (k!="接罐" or trained) and (k!="码" or stack<FULL))
+			return k!=_last and k!="叉车" and (k!="接罐" or trained) and (k!="码" or stack<FULL) and (not crew.milk_line() or k not in ["接罐","码"]))
 		if stack>=FULL and trained and next_bay()>=0: _last = "叉车"   # 各厂都能为满板派库房活
 		elif _last!="交接" and post.row().count>0 and int(post.row().count)%4==3 and crew.can_handoff(self): _last = "交接"
 		else: _last = pool[post.row().count%pool.size()]
@@ -930,6 +945,8 @@ func _load_supply() -> void:
 	crew.npc_box = 0
 	crew.order_reserved = 0
 	for k in crew.commercial: crew.commercial[k] = int(r.get("real",{}).get(k,0))
+	if crew.milk_line():
+		crew.wip=crew.commercial.wip;crew.passed=crew.commercial.passed;crew.boxes=crew.commercial.boxes
 	stack = r.get("stack",0)
 	bays = r.get("bays",[false,false,false]).duplicate()
 	_bay_real = r.get("bay_real",[0,0,0]).duplicate()
@@ -1153,13 +1170,13 @@ func _physics_process(dt: float) -> void:
 	_gate_body.collision_layer = 0 if ok else 3
 	var gap := 0.62 if ok and here.distance_to(DOOR)<3.2 or kin_at.distance_to(DOOR)<2.6 else 0.0
 	for i in 2: _leaves[i].position.x = move_toward(_leaves[i].position.x,DOOR.x+(i*2-1)*(0.6+gap*1.75),dt*2.6)
-	if running and open_now():
+	if running and open_now() and (not crew.milk_line() or crew.milk_process_allowed() or crew.commercial.wip>0):
 		_belt = fposmod(_belt+dt*0.55,0.9)
 		_belt_surface.set_shader_parameter("offset",_belt)
 		for i in 16:
 			var x := -10.3+i*0.9+_belt
 			_goods.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*1.35),Vector3(x,F+Hall.TOP,Hall.LINE)))
-	_goods.visible = not post.piece is Work.Sort
+	_goods.visible = not post.piece is Work.Sort and (not crew.milk_line() or crew.milk_process_allowed() or crew.commercial.wip>0)
 	_needle.rotation.z = -lerpf(-2.0,2.0,clampf(level+0.012*sin(Time.get_ticks_msec()*0.006),0,1))
 	_drip.visible = stuck>=0
 	if stuck>=0: _drip.position = Vector3(Hall.NOZZLES[stuck],F+1.48-0.5*fposmod(Time.get_ticks_msec()*0.0014,1.0),Hall.LINE)
@@ -1191,7 +1208,7 @@ func _refresh() -> void:
 	for mi in _status_lamps: _tone(mi,Color("49c785") if running and not outage else Color("dd6347"),1.7 if on and not outage else 0.0)
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)
 	_board.text = "今天\n入库　%d 板　发车 %d 趟\n抽检　合格 %d　待复核 %d\n错分 %d　%s"%[bays.count(true),shipped,qc_passed,qc_rejected,qc_errors,info.slogan]
-	_crew_panel.text = crew.status()
+	_crew_panel.text = crew.status() if not crew.milk_line() else crew.milk_report()
 	for i in _crew_stock.size():
 		_crew_stock[i].visible = i<crew.available() and not post.piece is Work.Pack and not post.piece is Work.Handoff
 	if on and running and not outage and not _hum.playing: _hum.play()

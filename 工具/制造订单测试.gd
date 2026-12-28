@@ -4,6 +4,14 @@ const Book := preload("res://脚本/制造订单账.gd")
 const Orders := preload("res://脚本/制造订单.gd")
 const Ledger := preload("res://脚本/行业账.gd")
 const F := Hall.F
+const Supply:=preload("res://脚本/供货链账.gd")
+func milk_fixture(passed_:int,boxes_:int)->void:
+	if unit.info.id!="C1":return
+	var now:int=ui.day_night.date*24+floori(ui.day_night.hour)
+	var need:int=12*(passed_+boxes_+c.commercial.stack)
+	var have:int=Supply.available(p.life,"c1","milk_raw")
+	if have<need:Supply.deposit(p.life,"c1","milk_raw",need-have,"test-order-fixture:%d:%d"%[now,Supply.totals(p.life,"c1","milk_raw").made],now)
+	c.commercial.passed=passed_;c.commercial.boxes=boxes_
 var failed := 0
 var p: Player
 var ui
@@ -66,6 +74,7 @@ func refold_only() -> void:
 	for w in c.crew: w.chat = 999.0
 	c.passed = 3
 	c.boxes = 0
+	milk_fixture(3,0)
 	post.row(true).on = true
 	post.locker()
 	post._next = 0
@@ -143,6 +152,7 @@ func run() -> void:
 		c.wip = 0
 		c.passed = 2
 		c.boxes = 0
+		milk_fixture(2,0)
 		c.reserved = 0
 		c.npc_box = 0
 		c.order_reserved = 0
@@ -200,6 +210,7 @@ func run() -> void:
 		# 只在场景中推进新增工友，冻结原四岗位以验证准确的数量变化。
 		c.passed = 5
 		c.boxes = 2
+		milk_fixture(5,2)
 		await put(Vector3(-5,F,-29.0))
 		check(await until(func(): return o.npc>=0,9),"有溢出合格品时工友主动领单")
 		check(o.npc==0 and c.order_reserved==1 and c.passed==4,"同事优先未完成急单，预留真实库存")
@@ -228,6 +239,7 @@ func run() -> void:
 	rr.player = [0,0]
 	c.passed = 5
 	c.boxes = 2
+	milk_fixture(5,2)
 	c.order_reserved = 0
 	await put(Vector3(-5,F,-29.0))
 	check(await until(func(): return o.npc>=0,9),"急单过期后工友仍接正常订单")
@@ -281,6 +293,7 @@ func run() -> void:
 	c.wip = 0
 	c.passed = 0
 	c.boxes = 0
+	milk_fixture(0,0)
 	c.reserved = 0
 	c.npc_box = 0
 	c.order_reserved = 0

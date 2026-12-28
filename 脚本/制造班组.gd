@@ -37,6 +37,22 @@ func raw_ready() -> bool:
 	if not managed(): return false
 	var r := _recipe()
 	return r[0]=="" or Supply.available(life,site,r[0]) >= (_pending()+1)*int(r[1])
+# C1 的真实商业产线只按已签收原奶与冷库余量开工；预留在制品继续收尾。
+func milk_line() -> bool:return managed() and site=="c1"
+func milk_free() -> int:
+	return maxi(0,Supply.available(life,site,"milk_raw")-12*_pending()) if milk_line() else 0
+func milk_process_allowed() -> bool:
+	return not milk_line() or (milk_free()>=12 and waiting()+_pending()<24)
+func milk_reason() -> String:
+	if not milk_line():return ""
+	if waiting()+_pending()>=24:return "冷库/在制容量满 · 等发运"
+	if milk_free()<12:return "缺签收原奶 · 暂停新增灌装；原批次继续"
+	return "原奶与冷库余量充足 · 正常灌装"
+func milk_report() -> String:
+	if not milk_line():return ""
+	var m:=Supply.totals(life,site,"milk_raw")
+	var p:=Supply.totals(life,site,"milk_box")
+	return "%s\n原奶 %dkg / 批次占用%dkg / 可投%dkg\n累计耗奶%dkg  实际出库成品生产%d箱\n已封箱待交 %d / 库中待发%d"%[milk_reason(),Supply.available(life,site,"milk_raw"),_pending()*12,milk_free(),m.used,p.made,commercial.boxes,waiting()]
 func can_store() -> bool:
 	return not managed() or waiting()+int(commercial.stack)<=24
 func _event(sku: String,field: String) -> String:
@@ -92,7 +108,7 @@ func available() -> int:
 
 # 一个箱只能归一份活，没交付的箱退回原来的暂存区。
 func reserve(n: int) -> int:
-	var count := mini(n,boxes)
+	var count := mini(n,commercial.boxes if milk_line() else boxes)
 	boxes -= count
 	reserved += count
 	_move_real("boxes","reserved",count)
@@ -112,7 +128,7 @@ func handed() -> void:
 	delivered += 1
 
 func can_order() -> bool:
-	return passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT
+	return (commercial.passed>0 if milk_line() else passed>0) and boxes+reserved+npc_box+order_reserved<LIMIT
 
 func reserve_order() -> bool:
 	if not can_order(): return false
@@ -135,10 +151,12 @@ func accept_order() -> bool:
 	return true
 
 func can_handoff(unit) -> bool:
-	return boxes>=2 and unit.stack<=unit.FULL-2 and unit.open_now() and not unit.outage
+	return (commercial.boxes>=2 if milk_line() else boxes>=2) and unit.stack<=unit.FULL-2 and unit.open_now() and not unit.outage
 
 # 玩家完成的工序也进入班组库存，而不是单纯领计件工资。
 func player_work(kind: String, good: int, bad: int) -> void:
+	# 乳品独立样件是练习，不挤进商业待检/装箱，也不凭空变成瓶装奶。
+	if milk_line() and kind!="上料":return
 	match kind:
 		"上料": raw = mini(LIMIT,raw+good)
 		"机台","合装","刷": wip = mini(LIMIT,wip+good)
@@ -161,6 +179,7 @@ func words(i: int, unit) -> String:
 		0: return "正在备料，给加工位送下一批" if raw<LIMIT else "料架够了，等加工位消耗一些"
 		1: return "这批先核对%s，合格的才能装箱"%unit.info.sort[0] if wip>0 else "等加工位交来下一批样件"
 		2:
+			if milk_line() and not milk_process_allowed():return milk_reason()
 			if managed() and not raw_ready(): return "缺真实来料，这批只能练习，不计商业发货"
 			return "现在有 %d 份料，干完送检"%raw if raw>0 else "等备料工送来原料"
 		3: return "等质检放行后装箱，现有 %d 箱等待交接"%boxes
@@ -177,14 +196,14 @@ func _transport_allowed(unit) -> bool:
 func _choose(i: int,unit) -> String:
 	if _rest(unit.world.day_night.hour,i): return "休息"
 	match i:
-		0: return "备料" if raw<=LIMIT-3 else ""
+		0: return "备料" if raw<=LIMIT-3 and milk_process_allowed() else ""
 		1:
-			if wip<=0 or passed+order_reserved>=LIMIT: return ""
+			if (commercial.wip<=0 if milk_line() else wip<=0) or passed+order_reserved>=LIMIT: return ""
 			return "复核" if (inspected+1)%7==0 else "质检"
-		2: return "加工" if raw>0 and wip<LIMIT else ""
+		2: return "加工" if raw>0 and wip<LIMIT and milk_process_allowed() else ""
 		3:
-			if boxes>0 and _transport_allowed(unit): return "入库"
-			return "装箱" if passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT else ""
+			if (commercial.boxes>0 if milk_line() else boxes>0) and _transport_allowed(unit): return "入库"
+			return "装箱" if (commercial.passed>0 if milk_line() else passed>0) and boxes+reserved+npc_box+order_reserved<LIMIT else ""
 	return ""
 
 # 路线都是厂房自己的坐标，绕开主机、合装台、抽检台和停着的叉车。
@@ -204,14 +223,15 @@ func path(i: int,mode: String) -> Array:
 
 func _commit(mode: String,unit) -> void:
 	match mode:
-		"备料": raw = mini(LIMIT,raw+3)
+		"备料":
+			if milk_process_allowed():raw = mini(LIMIT,raw+3)
 		"加工":
-			if raw>0 and wip<LIMIT:
+			if raw>0 and wip<LIMIT and milk_process_allowed():
 				raw -= 1
 				wip += 1
 				if raw_ready(): commercial.wip += 1
 		"质检","复核":
-			if wip>0 and passed+order_reserved<LIMIT:
+			if (commercial.wip>0 if milk_line() else wip>0) and passed+order_reserved<LIMIT:
 				if mode=="复核" and not _scrap(_now(unit)): return
 				wip -= 1
 				inspected += 1
@@ -221,7 +241,7 @@ func _commit(mode: String,unit) -> void:
 					passed += 1
 					_move_real("wip","passed",1)
 		"装箱":
-			if passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT:
+			if (commercial.passed>0 if milk_line() else passed>0) and boxes+reserved+npc_box+order_reserved<LIMIT:
 				passed -= 1
 				boxes += 1
 				_move_real("passed","boxes",1)
