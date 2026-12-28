@@ -7,6 +7,8 @@ const JOBS := {
 	"饮品店员": {"trade":"H3","grade":1.0,"base":45,"full":6,"age":18,"uniform":"餐饮工服","from":7.0,"to":22.0},
 	"食堂帮工": {"trade":"H4","grade":1.0,"base":45,"full":6,"age":18,"uniform":"餐饮工服","from":6.0,"to":20.0},
 	"宾馆服务员": {"trade":"H5","grade":1.0,"base":45,"full":6,"age":18,"uniform":"宾馆工服","from":0.0,"to":24.0},
+	"政务窗口助理": {"trade":"S4","grade":1.3,"base":45,"full":3,"age":18,"uniform":"便利店店员","from":8.0,"to":18.0},
+	"市场巡查搭手": {"trade":"S7","grade":1.0,"base":45,"full":3,"age":18,"uniform":"便利店店员","from":7.0,"to":19.0},
 	"工地小工": {"trade":"E1","grade":1.0,"base":45,"full":6,"age":18,"uniform":"车间安全帽","from":7.0,"to":18.0},
 	"道路工": {"trade":"E2","grade":1.0,"base":45,"full":4,"age":18,"uniform":"车间安全帽","from":7.0,"to":18.0},
 	"装修工": {"trade":"E3","grade":1.3,"base":45,"full":4,"age":18,"uniform":"车间蓝衣","from":7.0,"to":18.0},

@@ -5,6 +5,7 @@ const Book := preload("res://脚本/行业账.gd")
 var ui
 var p: Player
 var fails := 0
+var total := 0
 var photos := false
 
 func _initialize():
@@ -15,6 +16,7 @@ func frames(n: int):
 	for i in n: await physics_frame
 
 func check(ok: bool,label: String):
+	total += 1
 	if not ok:
 		fails += 1
 		print("失败 ",label)
@@ -106,8 +108,12 @@ func run():
 			u._restore()
 			check(u.owned() and Book.valid(p.life.data.trade),"经营存档")
 		print("完成 ",u.name," 失败累计 ",fails)
-	print("批零测试结束 ",fails)
+	print("批零测试结束 ",total," assertions, failures ",fails)
+	await after_retail()
 	quit(1 if fails else 0)
+
+## 可在同一主场景完成附加回归，避免重复加载整座城市。
+func after_retail() -> void: pass
 
 func work(u):
 	var a = u.post.piece
