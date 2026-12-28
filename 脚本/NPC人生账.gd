@@ -84,7 +84,7 @@ static func create(id:String,meta:Dictionary,day:int)->Dictionary:
 		"traits":traits,"interests":interests,"skills":skills,"goal":_goal(actual_age,job,interests),"education":education,"job":job,
 		"income":income,"savings":clampi(int(meta.get("savings",rng.randi_range(0,maxi(100,income*80)))),0,MAX_BALANCE),"housing":housing,"home":home,"properties":properties,
 		"health":rng.randi_range(75,100),"mood":rng.randi_range(55,85),"habits":{"rise":rng.randi_range(5,8),"sleep":rng.randi_range(21,24),"exercise":rng.randi_range(1,5)},
-		"links":{},"players":{},"groups":[String(meta.group).left(120)] if meta.has("group") and not String(meta.group).is_empty() else [],"confirmed":confirmed,"last_day":day,"worked":0,"spent":0,"earned":0,"alive":bool(meta.get("alive",true)),"autonomy":bool(meta.get("autonomy",false)),"school_seen":day if meta.get("school_active",false) else -1000001,"study_until":-1000001,"phase":_phase(actual_age,job,bool(meta.get("alive",true))),"work_source":"未确认" if job=="未确认" else "实际身份"}
+		"sex":String(meta.get("sex","未知")) if meta.get("sex","未知") in ["男","女","未知"] else "未知","appearance_seed":int(meta.get("appearance_seed",hash(id))),"links":{},"players":{},"groups":[String(meta.group).left(120)] if meta.has("group") and not String(meta.group).is_empty() else [],"confirmed":confirmed,"last_day":day,"worked":0,"spent":0,"earned":0,"alive":bool(meta.get("alive",true)),"autonomy":bool(meta.get("autonomy",false)),"school_seen":day if meta.get("school_active",false) else -1000001,"study_until":-1000001,"phase":_phase(actual_age,job,bool(meta.get("alive",true))),"work_source":"未确认" if job=="未确认" else "实际身份"}
 static func age_at(p:Dictionary,day:int)->int:return maxi(0,floori(float(day-int(p.born))/365.2425))
 static func person(book:Dictionary,id:String,meta:Dictionary,day:int,keep:=true)->Dictionary:
 	if not _text(id,140,false) or not _number(day,-1000000,1000000):return {}
@@ -99,6 +99,8 @@ static func person(book:Dictionary,id:String,meta:Dictionary,day:int,keep:=true)
 static func observe(p:Dictionary,meta:Dictionary,day:int)->void:
 	# 已有实体角色的明确改变可以覆盖职业/现住处，身份与性格不会因卸载重建。
 	advance_person(p,day)
+	if meta.get("sex","") in ["男","女"]:p.sex=meta.sex
+	if meta.get("appearance_seed") is int:p.appearance_seed=meta.appearance_seed
 	for k in ["job","hometown","background","home"]:
 		if meta.has(k) and _text(meta[k],120,false):
 			p[k]=meta[k]
@@ -267,6 +269,16 @@ static func interaction(p:Dictionary,player_id:String,day:int,event:String,detai
 	p.mood=_score(p.mood+delta[2]);return true
 static func impression(p:Dictionary,player_id:String)->Dictionary:
 	return p.players.get(player_id,{"roles":[],"familiarity":0,"trust":50,"affection":50,"last":-1,"memory":[]}).duplicate(true)
+static func reunion_candidates(book:Dictionary,player:String,day:int)->Array:
+	var ids:Array=[]
+	for p in book.people.values():
+		if not p.alive or not p.autonomy or age_at(p,day)<18 or day-int(p.school_seen)<180:continue
+		if not p.players.has(player):continue
+		var r:Dictionary=p.players[player]
+		if "同学" in r.roles and not r.memory.is_empty():ids.append(p.id)
+	ids.sort()
+	return ids
+
 static func validate(book:Variant)->bool:
 	if not book is Dictionary or book.get("v")!=VERSION or not book.get("people") is Dictionary or book.people.size()>MAX_PROFILES:return false
 	for id in book.people:
@@ -276,6 +288,7 @@ static func validate(book:Variant)->bool:
 			if not _text(p.get(k),120,k!="name"):return false
 		if not _number(p.get("born"),-1000000,1000000) or not _number(p.get("last_day"),-1000000,1000000) or p.last_day<p.born:return false
 		if not p.get("autonomy") is bool or not _number(p.get("school_seen"),-1000001,1000000) or not _number(p.get("study_until"),-1000001,1000000) or p.get("phase") not in PHASES or p.get("work_source") not in SOURCES:return false
+		if p.get("sex","未知") not in ["男","女","未知"] or not p.get("appearance_seed",hash(id)) is int:return false
 		if not _number(p.get("income"),0,1000000) or not p.get("alive") is bool or p.get("education") not in EDUCATION or p.get("housing") not in HOUSE:return false
 		for k in ["savings","earned","spent","worked"]:
 			if not _number(p.get(k),0,MAX_BALANCE):return false

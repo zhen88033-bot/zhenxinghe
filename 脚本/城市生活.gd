@@ -1,5 +1,7 @@
 extends Node
 const Profile := preload("res://脚本/市民档案.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
+const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const PEOPLE := ["小满","阿青","林溪"]
 const MEET := ["星华广场","星河大学北门","河畔营地"]
@@ -73,7 +75,28 @@ func setup(map: Control) -> void:
 		actor.pose(0,0,0,false,false)
 		_sign(actor,PEOPLE[i],Vector3.UP*2)
 		friends.append(actor)
+		actor.set_meta("npc_index",i)
+		Spot.make(actor,Vector3.ZERO,Vector3(.7,1.8,.7),"和%s打招呼"%PEOPLE[i],friend_meet.bind(i))
+		friend_profile(i)
 	sync()
+
+func friend_profile(i:int)->Dictionary:
+	if i<0 or i>=PEOPLE.size():return {}
+	return Npc.ensure(world.player.life,"城市熟人:%d"%i,{"name":PEOPLE[i],"age":24+i,"job":["会计","程序员","大学老师"][i],"group":MEET[i]},world.day_night.date)
+
+func friend_near(i:int)->bool:
+	return i>=0 and i<friends.size() and world.in_city and not world.player.riding and friends[i].global_position.distance_to(world.player.global_position)<3.2
+
+func friend_event(i:int,place:String,act:String,event:="聊天")->bool:
+	return Npc.encounter(world.player.life,friend_profile(i),world.day_night.date,place,act,"朋友" if a.contacts[i]>0 else "",event)
+
+func friend_meet(i:int)->void:
+	if not friend_near(i):return
+	var p:=friend_profile(i)
+	if friend_event(i,MEET[i],"当面问候"):
+		a.contacts[i]=mini(100,a.contacts[i]+1)
+		a.chat[i]="今天碰见你真好。"
+	world.notice.emit(PEOPLE[i]+"："+Npc.personal_line(world.player.life,p,world.day_night.date))
 
 func point(title: String) -> Vector2:
 	if cars.has(title): return atlas._city + atlas.flat(cars[title].position)

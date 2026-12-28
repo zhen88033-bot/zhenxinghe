@@ -10,6 +10,7 @@ extends Node3D
 ## 三间活动室中心 x = 8 / 18 / 28，门在 z = -4，桌子在 z = -6.4 / -9.2，小床在 z -13.4..-11.6；操场在 z 4..14，
 ## 滑梯台子在 (25, 9)，梯子朝 +x、滑道朝 -x 落到 x≈20.8；沙坑 x 14..19.4、z 10..13.4。
 const Story := preload("res://脚本/人生档案.gd")
+const Npc:=preload("res://脚本/NPC人生接入.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const KIDS := 9
@@ -216,6 +217,14 @@ func _build() -> void:
 	for row in [["数学","林老师","287d78"],["语文","苏老师","ce8037"],["体育","高老师","346ab4"]]:
 		staff[row[0]] = adult(row[2],row[0] != "体育")
 		staff[row[0]].set_meta("名字",row[1])
+	Npc.class_roster(life.player.life,s,npc_school(),life.day.date,false,kids.size())
+	for key in staff:
+		var teacher_info:Dictionary={"n":staff[key].get_meta("名字","老师"),"k":key}
+		var tp:=Npc.teacher(life.player.life,s,teacher_info,npc_school(),life.day.date)
+		if not tp.is_empty():
+			for child_row in kids:
+				var child:=Npc.mate(life.player.life,s,child_row[1],npc_school(),life.day.date)
+				if not child.is_empty():Npc.link(life.player.life,tp.id,child.id,"学生",life.day.date)
 	guardian = kin()
 	hand = Spot.make(guardian,Vector3.ZERO,Vector3(.7,1.8,.7),"",meet)
 	for i in kids.size(): escorts.append(adult(["745679","477986","bc7848"][i%3],i%2==0))
@@ -385,9 +394,13 @@ func _audience() -> void:
 
 # ---------------------------------------------------------------- 互动
 
+func npc_school()->String:return "幼儿园"
+
 func _play(i: int) -> void:
 	var k: Array = kids[i]
 	var info: Dictionary = k[1]
+	var np:=Npc.mate(life.player.life,story(),info,npc_school(),life.day.date)
+	Npc.encounter(life.player.life,np,life.day.date,npc_school(),"共同玩耍","同学","合作" if i!=_grab else "冲突")
 	if i == _grab:
 		_snatch()
 		return
@@ -416,6 +429,8 @@ func _play(i: int) -> void:
 func _befriend(info: Dictionary) -> void:
 	if info.f < 70 or info.get("好", false): return
 	info["好"] = true
+	var np:=Npc.mate(life.player.life,story(),info,npc_school(),life.day.date)
+	Npc.encounter(life.player.life,np,life.day.date,npc_school(),"成为好朋友","朋友","帮助")
 	var count := 0
 	for m in story().mates:
 		if m.get("好", false): count += 1
@@ -798,6 +813,12 @@ func _glide(from: Vector3, to: Vector3, sec: float, bob := 0.0, ease_in := false
 		_cam(low + bob * absf(sin(k * sec * 9.0))))
 
 func _teacher_talk() -> void:
+	if is_instance_valid(teacher):
+		for key in staff:
+			if staff[key]==teacher:
+				var np:=Npc.teacher(life.player.life,story(),{"n":teacher.get_meta("名字","老师"),"k":key},npc_school(),life.day.date)
+				Npc.encounter(life.player.life,np,life.day.date,npc_school(),"向老师说话","学生")
+				break
 	if activity=="早操":
 		yard.copy_move()
 		return

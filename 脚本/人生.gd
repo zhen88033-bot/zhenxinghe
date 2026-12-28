@@ -40,6 +40,7 @@ var opened := false
 var classrooms: Array[Node3D] = []  # 初中、小学
 var hospital := preload("res://脚本/附属医院.gd").new()
 var kinder: Node3D
+var reunion_world:=preload("res://脚本/NPC重逢.gd").new()
 var family_world:=preload("res://脚本/人生家庭场景.gd").new()
 var study_hub:=preload("res://脚本/人生大学实训.gd").new()
 var home_scenes := preload("res://脚本/人生家中.gd").new()  # 写作业、查分、爸妈数落
@@ -114,6 +115,7 @@ func setup(ui: CanvasLayer) -> void:
 	kinder.setup(self)
 	home_scenes.setup(self)
 	family_world.setup(self)
+	reunion_world.setup(self)
 	study_hub.setup(self)
 	add_child(commute)
 	commute.setup(self)
@@ -216,6 +218,7 @@ func _home_after_move() -> void:
 func _restored() -> void:
 	var on := active()
 	family_world.reset()
+	reunion_world.reset()
 	study_hub._reset()
 	if on and (s.married or s.kids>0):FamilyLife.ensure(s,day.date)
 	_residence(on)

@@ -607,11 +607,11 @@ func refresh() -> void:
 			say_row("走到附近打个招呼，加上好友就能发消息。好感 3 可以约饭，5 可以出游。")
 			for i in 3:
 				var who: String = CityLife.PEOPLE[i]
-				add(who,"友"+str(i),a.contacts[i]>0 or city.near(CityLife.MEET[i]),{face=who,sub=(a.chat[i] if a.chat[i] else "常在"+CityLife.MEET[i]),right="好感 %d"%a.contacts[i] if a.contacts[i] else "认识一下"})
+				add(who,"友"+str(i),a.contacts[i]>0 or city.friend_near(i),{face=who,sub=(a.chat[i] if a.chat[i] else "常在"+CityLife.MEET[i]),right="好感 %d"%a.contacts[i] if a.contacts[i] else "认识一下"})
 			if a.guest>=0:
 				head("%s等你去%s"%[CityLife.PEOPLE[a.guest],a.date])
 				nav(a.date)
-				button("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.near(a.date))
+				button("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.friend_near(a.guest))
 				button("取消邀约","爽约",true,Screen.RED)
 			head("去哪儿找他们")
 			for i in 3: nav(CityLife.MEET[i])
@@ -965,11 +965,16 @@ func execute(code: String) -> void:
 		"友":
 			person = int(value)
 			if not a.contacts[person]:
+				if not city.friend_near(person):
+					note="请走到%s面前再打招呼。"%CityLife.PEOPLE[person]
+					return
+				city.friend_event(person,CityLife.MEET[person],"当面交换联系方式")
 				a.contacts[person] = 1
 				a.chat[person] = "你好呀，常联系！"
 				_chat("你好，加个好友吧","你好呀，常联系！")
 			_read(CityLife.PEOPLE[person])
 		"聊":
+			if a.contacts[person]>0:city.friend_event(person,"手机通讯","聊"+value)
 			a.contacts[person] = mini(100,a.contacts[person]+1)
 			a.chat[person] = (["刚下班，想去望山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去揽月河吧，记得带帐篷。"])[person]
 			_chat("最近在忙什么？" if value=="近况" else "周末去哪儿？",a.chat[person])
@@ -1032,7 +1037,11 @@ func execute(code: String) -> void:
 						a.items.remove_at(selected)
 					city.sync()
 				"赴约","爽约":
+					if a.guest<0:return
 					if code=="赴约":
+						if not city.friend_near(a.guest):
+							note="请先走到朋友身边。"
+							return
 						if a.date=="望山路":
 							if not money(-28,"约饭"): return
 							life.change(1,65)
@@ -1041,6 +1050,8 @@ func execute(code: String) -> void:
 						life.change(5,40)
 						hours = 1
 						note = CityLife.PEOPLE[a.guest]+"：今天很开心，下次再约！  好感 +10"
+						city.friend_event(a.guest,a.date,"一起赴约","合作")
+					else:city.friend_event(a.guest,a.date,"取消邀约","失约")
 					a.guest = -1
 					a.date = ""
 					city.sync()

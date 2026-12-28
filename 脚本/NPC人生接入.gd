@@ -120,8 +120,8 @@ static func class_key(s:Dictionary,school:String)->String:
 static func mate(life,s:Dictionary,info:Dictionary,school:String,day:int)->Dictionary:
 	if info.is_empty():return {}
 	var stage:=Story.stage(s,day)
-	var edu:="小学" if stage=="小学" else "高中" if stage in ["高中","高三复读"] else "初中"
-	var p:=ensure(life,"%s:学生:%s"%[class_key(s,school),str(info.get("k",info.n))],{"name":info.n,"born":s.born+posmod(hash(info.get("k",info.n)),240)-120,"education":edu,"job":"学生","group":school,"autonomy":true,"school_active":true},day)
+	var edu:="学龄前" if stage=="幼儿园" else "小学" if stage=="小学" else "高中" if stage in ["高中","高三复读"] else "初中"
+	var p:=ensure(life,"%s:学生:%s"%[class_key(s,school),str(info.get("k",info.n))],{"name":info.n,"sex":info.get("s","未知"),"appearance_seed":int(info.get("k",hash(info.n))),"born":s.born+posmod(hash(info.get("k",info.n)),240)-120,"education":edu,"job":"学生","group":school,"autonomy":true,"school_active":true},day)
 	if not p.is_empty():Book.relation_player(p,player_id(life),"同学",day)
 	return p
 static func teacher(life,s:Dictionary,info:Dictionary,school:String,day:int)->Dictionary:
@@ -129,14 +129,15 @@ static func teacher(life,s:Dictionary,info:Dictionary,school:String,day:int)->Di
 	var p:=ensure(life,"%s:教师:%s:%s"%[class_key(s,school),info.n,str(info.get("k",info.get("sub","")))],{"name":info.n,"age":28+posmod(hash([info.n,info.get("k","")]),29),"job":"教师","group":school,"inferred":["age"]},day)
 	if not p.is_empty():Book.relation_player(p,player_id(life),"学生",day)
 	return p
-static func class_roster(life,s:Dictionary,school:String,day:int)->void:
+static func class_roster(life,s:Dictionary,school:String,day:int,include_teachers:=true,limit:=-1)->void:
 	var ps:Array=[]
-	for m in s.mates:
+	for m in s.mates.slice(0,s.mates.size() if limit<0 else limit):
 		var p:=mate(life,s,m,school,day)
 		if not p.is_empty():ps.append(p)
 	# 实际同班名册的临近座位关系，避免49人完全相连的海量边。
 	for i in ps.size():
 		for j in range(i+1,mini(ps.size(),i+4)):link(life,ps[i].id,ps[j].id,"同学",day)
+	if not include_teachers:return
 	for t in s.teachers:
 		var teach:=teacher(life,s,t,school,day)
 		if teach.is_empty():continue

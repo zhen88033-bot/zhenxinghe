@@ -112,6 +112,33 @@ func run()->void:
 	var office:=Npc.get_(p.life,"居民:"+String(w.id))
 	check(office.name==w.name and office.job==w.job and office.links.size()>=2 and w.firm in office.groups,"原户籍工位人物及实际同事关联")
 	check(Personal.impression(office,new_player).memory.size()>0,"真实办公室角色对话绑定同一档案")
+	# 城市旧有三位朋友的实体身份和当面互动。
+	var city_life=ui.phone.city
+	var actual_friend:Node3D=city_life.friends[0]
+	await put(actual_friend.global_position+Vector3(0,.05,.85))
+	city_life.friend_meet(0)
+	var fr:Dictionary=city_life.friend_profile(0)
+	check(fr.name=="小满" and fr.job=="会计" and not Personal.impression(fr,new_player).memory.is_empty(),"固定城市朋友当面相识并记录")
+	# 让历史真实同学过了八年；确保仍为同一档案而非生成陌生人。
+	var future:=day+8*365
+	s.last=future-1;s.track="工作"
+	ui.day_night.date=future;ui.day_night.hour=17.5
+	p.life.sync_npcs(future)
+	var past:=Personal.reunion_candidates(Npc.book(p.life,false),new_player,future)
+	check(not past.is_empty(),"只选择有实际共同记忆的成年旧同学")
+	var rw=ui.life_story.reunion_world
+	await put(rw.to_global(rw.stay())+Vector3(0,.05,1.0))
+	for i in 60:
+		if is_instance_valid(rw.visitor):break
+		await process_frame
+	check(is_instance_valid(rw.visitor) and rw.visitor_id in past,"旧同学在实际广场按作息出现")
+	if is_instance_valid(rw.visitor):
+		var rp:=Npc.get_(p.life,rw.visitor_id)
+		var memories:int=Personal.impression(rp,new_player).memory.size()
+		p.global_position=rw.visitor.global_position+Vector3(0,.05,.8)
+		rw._talk()
+		check(Personal.impression(rp,new_player).memory.size()==memories+1,"重逢沿用旧身份并记录新共同回忆")
+		await shot("旧同学在广场重逢")
 	check(Survival.valid(p.life.data),"融合街坊、家人、班级、同事的完整存档有效")
 	print("NPC WORLD ",pass_n," passed / ",fail_n," failed")
 	quit(0 if fail_n==0 else 1)
