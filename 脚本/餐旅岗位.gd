@@ -164,10 +164,6 @@ func worker_paid(amount: int) -> void:
 		service.refresh()
 	else:BusinessBook.wage(BusinessBook.row(player.life,String(name),kind,true),amount)
 
-func wage_factor() -> float:
-	# 实际交付件数提升熟练等级，仍按原岗位计件，只在原领薪点发工资。
-	return 1.20 if post.row().count>=20 else 1.10 if post.row().count>=8 else 1.0
-
 func job_prompt() -> String:
 	if not open_ or not near(room.to_global(boss_at)): return ""
 	if post.row().owed>0 and not post.duty: return "找%s领工钱 ¥%d"%[boss,post.row().owed]
