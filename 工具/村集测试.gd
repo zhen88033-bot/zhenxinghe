@@ -66,7 +66,15 @@ func run()->void:
 	check(p.life.data.pantry["番茄"].liang==FarmBook.GOODS["番茄"][0] and p.life.data.cash==before-1 and r.stock.is_empty(),"货钱总量和家庭菜篮一致")
 	check(Market.valid(r) and FarmBook.valid(f.book()) and Supply.data(p.life,false).is_empty(),"独立账守恒、存档合法、无工业库存")
 	f.hand={"q":q}
+	check(not Market.sell(p.life,f.book(),{"what":"番茄","n":1,"at":"手"},monday,9,2),"非真实在账筐不得卖")
+	q.at="地"
+	check(not Market.sell(p.life,f.book(),q,monday,9,2),"在地筐不得隔空卖")
+	q.at="手"
 	check(await hit(market.scale_spot),"再次准备交易")
+	q.what="土豆"
+	check(await hit(market.confirm) and q.n==2 and r.acquired==1,"称后换菜不能结旧单")
+	q.what="番茄"
+	check(await hit(market.scale_spot),"重新称同一筐")
 	p.global_position=Vector3(100,0,100);market._process(.1)
 	check(market.selected=="" and q.n==2,"自由离开清空未确认")
 	f.day.weather_mode=3;market.refresh()

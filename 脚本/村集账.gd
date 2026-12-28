@@ -40,7 +40,7 @@ static func retail(what:String)->int:
 	return offer(what)+1 if what in GOODS else 0
 # 当前一筐取一份真实货物，旧经营来源/承包记录由原 sell 核销；不发布工业供货。
 static func sell(life,b:Dictionary,q:Dictionary,day:int,hour:float,weather:int)->bool:
-	if not opened(day,hour,weather) or not q.get("what","") in GOODS or q.get("n",0)<1 or not b.baskets.any(func(x):return is_same(x,q)):return false
+	if not opened(day,hour,weather) or not q.get("what","") in GOODS or q.get("n",0)<1 or q.get("at","")!="手" or not b.baskets.any(func(x):return is_same(x,q)):return false
 	var r:=row(b,day)
 	var what:String=q.what
 	var price:=offer(what)

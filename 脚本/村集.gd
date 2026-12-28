@@ -23,6 +23,7 @@ var readout:Label3D
 var selected:=""
 var pending_q:Dictionary={}
 var pending_n:=0
+var pending_what:=""
 var active:=false
 var timer:=0.0
 var walk:=0.0
@@ -120,12 +121,12 @@ func choose_sell()->void:
 	if q.is_empty() or q.what not in Market.GOODS or q.n<1:
 		farm.say("先抱本人采收的菜筐过来，每次称一份。")
 		return
-	pending_q=q;pending_n=q.n;selected="sell"
+	pending_q=q;pending_n=q.n;pending_what=q.what;selected="sell"
 	readout.text="%.1f斤 ¥%d"%[FarmBook.GOODS[q.what][0]/10.0,Market.offer(q.what)]
 	farm.say("称好一份，去右边确认，未确认仍在自己的筐内。")
 func choose_buy(i:int)->void:
 	if not near_spot(spots[i]) or not farm.empty():return
-	pending_q={};pending_n=0;selected=Market.GOODS[i]
+	pending_q={};pending_n=0;pending_what="";selected=Market.GOODS[i]
 	readout.text="%s ¥%d"%[selected,Market.retail(selected)]
 	farm.say("选好一份，去确认付款，放进家庭菜篮。")
 func settle()->void:
@@ -133,7 +134,7 @@ func settle()->void:
 	var success:=false
 	if selected=="sell":
 		var q:Dictionary=farm.hand.get("q",{})
-		if is_same(q,pending_q) and q.n==pending_n:
+		if is_same(q,pending_q) and q.n==pending_n and q.what==pending_what:
 			success=Market.sell(player.life,farm.book(),q,farm.day.date,farm.day.hour,farm.day.weather_mode)
 			if success:farm.reload(q)
 	else:
@@ -142,7 +143,7 @@ func settle()->void:
 	reset()
 	refresh()
 func reset()->void:
-	selected="";pending_q={};pending_n=0
+	selected="";pending_q={};pending_n=0;pending_what=""
 	if is_instance_valid(readout):readout.text="0.0 斤"
 func _process(dt:float)->void:
 	if not farm:return
