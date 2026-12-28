@@ -40,6 +40,7 @@ static func valid(d: Variant) -> bool:
 		if not unit is String or not row is Dictionary: return false
 		if (row.has("jkn_service") or row.has("jkn_faults")) and not preload("res://脚本/服务预约账.gd").valid(row): return false
 		if row.has("qualification") and not preload("res://脚本/岗位资历.gd").valid(row.qualification): return false
+		if row.has("teacher_school") and not preload("res://脚本/教师教务账.gd").valid(row.teacher_school):return false
 		if unit in ["春晖新居工地","春晖装修队"]:
 			for field in BUILD_LIMITS:
 				var value: Variant = row.get(field,0)

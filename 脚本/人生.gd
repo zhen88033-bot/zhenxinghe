@@ -818,6 +818,7 @@ func _continue_child(index:int)->void:
 		for key in ["tried","last","day","called"]:row[key]=-1
 		row.on=false
 		row.erase("qualification")
+		row.erase("teacher_school")
 		if row.has("hired"):row.hired=false
 		if row.has("contract"):row.contract=0
 	page="";opened=false;hide();get_tree().paused=false
