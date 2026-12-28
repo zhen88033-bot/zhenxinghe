@@ -56,5 +56,11 @@ func run()->void:
 	var legacy:Dictionary=City.START.duplicate(true);legacy.festival=1
 	var r:=B.current(legacy,spring)
 	check(r.stage==1 and not B.can_order(legacy,spring) and City.valid(legacy),"旧版已付款年货迁移，不重复收费")
+	var partial:Dictionary=City.START.duplicate(true)
+	check(B.order(partial,spring) and B.unpack(partial,spring) and B.eat(partial,spring),"另一份已拆餐实际吃一份")
+	var future:=C.day_of(2028,C.SPRING[2028-1901])
+	var expired:=B.current(partial,spring+3)
+	check(expired.stage==4 and expired.bites==1 and City.valid(partial) and not B.eat(partial,spring+3),"过期旧餐记实际剩余，不假装吃完")
+	check(B.can_order(partial,future) and not B.unpack(partial,future) and B.order(partial,future),"跨年不会免费再发三份新餐，需重新置办")
 	print("东院春节实体 ",count," 项，失败 ",failures)
 	quit(1 if failures else 0)

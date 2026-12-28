@@ -123,6 +123,7 @@ func setup(map: Control) -> void:
 	face.draw.connect(_draw_face)
 	world.player.life.expired.connect(func(): receive("房东","租期到了，家具先替你存着。想接着住，在「住房」里续租就行。"))
 	world.player.life.restored.connect(func():
+		_social_minute=-2147483648
 		_paper()
 		refresh())
 	_album()
@@ -712,7 +713,7 @@ func refresh() -> void:
 			var day:int=world.day_night.date
 			var r:=SpringBook.current(a,day)
 			var stage:int=r.get("stage",1 if a.festival==1 else 0)
-			say_row("按实际农历春节过年。春节前七天可以备年货，春节期间亲自回东院拆开年货、上桌用餐。\n"+["还没备年货","已置办，春节时东院可取","团圆餐还没吃完","新年快乐，明年再聚"][stage])
+			say_row("按实际农历春节过年。春节前七天可以备年货，春节期间亲自回东院拆开年货、上桌用餐。\n"+["还没备年货","已置办，春节时东院可取","团圆餐还没吃完","新年快乐，明年再聚","已拆封餐品过期，下一年可重新置办"][stage])
 			if SpringBook.window(day)<0:say_row("当前不是春节备年货时段。旧版已付款年货仍保存。")
 			goods("年货一份","送往东院春节年货台",50,"年货",world.in_city and SpringBook.can_order(a,day),"过年","置办")
 			button("导航到实际返乡车站","返乡",world.in_city)
