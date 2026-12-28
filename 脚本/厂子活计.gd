@@ -18,7 +18,7 @@ class Task extends Piece:
 	func begin() -> void: set_up()
 	func finish() -> void:
 		if over: return
-		unit.crew.player_work(kind,contribution.x,contribution.y)
+		if "crew" in unit and is_instance_valid(unit.crew): unit.crew.player_work(kind,contribution.x,contribution.y)
 		minutes *= clampf(1-loss,0.4,1)
 		super()
 	func clear() -> void:

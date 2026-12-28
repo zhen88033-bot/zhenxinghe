@@ -295,6 +295,11 @@ func _turning() -> void:
 
 # ───────── 里头 ─────────
 func furnish() -> void:
+	var service = preload("res://脚本/公用业务.gd").new()
+	service.setup(self,"D2")
+	for kind in ["D5","D6"]:
+		var district = preload("res://脚本/公用业务.gd").new()
+		district.setup(self,kind)
 	_wind = AudioStreamPlayer3D.new()
 	var a := HEAT.position
 	main_ = Valve.make(self,"供水总阀",Vector3(a.x+5.8,F+1.25,a.y+5.36),_inner,0.22,RED)

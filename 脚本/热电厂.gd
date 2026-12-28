@@ -150,6 +150,8 @@ func inside(s: Shaper) -> void:
 	for x: float in [22,46.5]: s.lathe(Vector3(x,F,47.3),[[0.08,0],[0.08,0.42],[0.03,0.5],[0.03,0.56],[0,0.57]],12,Shaper.GLOSS,Color("cf2a22"))
 
 func furnish() -> void:
+	var service = preload("res://脚本/公用业务.gd").new()
+	service.setup(self,"D1")
 	_shaft = MeshInstance3D.new()
 	_hum = AudioStreamPlayer3D.new()
 	var locker := Spot.make(_inner,Vector3(16.8,F,47.55),Vector3(4.6,1.9,0.6),"",post.locker)
