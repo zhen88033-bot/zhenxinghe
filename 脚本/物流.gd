@@ -24,6 +24,7 @@ var world: Travel
 var player: Player
 var hud
 var street: Node3D
+var supply: Node3D
 var depot: Node3D
 var post: Node3D
 var crew                       ## 街头急事.gd，借它的人和走路
@@ -79,6 +80,12 @@ func setup(travel: Travel, ui, shops: Node3D) -> void:
 	Carry.handle(depot,Depot.PALLET,Vector3(1.5,1.5,1.5),_pallet_words,_from_pallet)
 	for q in ERRANDS: Carry.handle(street,_errand_at(q),Vector3(1.8,1.8,1.2),_errand_words.bind(q),_errand_done.bind(q))
 	player.life.restored.connect(reset)
+	supply = preload("res://脚本/供货调度.gd").new()
+	supply.setup(self)
+	# 独立总览牌合入后出现；货物的装卸及签收不依赖它。
+	if ResourceLoader.exists("res://脚本/供货链看板.gd"):
+		var board = load("res://脚本/供货链看板.gd").new()
+		board.setup(depot,world,Vector3(24.5,0.14,-4.8),0.0)
 	refresh()
 
 func say(words: String, sec := 4.5) -> void: hud.say(words,sec)
