@@ -812,6 +812,9 @@ func _continue_child(index:int)->void:
 	for key in ["phone","visit","station","firehouse"]:d.erase(key)
 	var trade:Dictionary=d.get_or_add("trade",{})
 	for key in ["railway","airport"]:trade.erase(key)
+	# 实际店铺与存货仍属家庭资产；新一代需重新亲自销售、盘点和核账才能积累店员证据。
+	for retail_row in trade.get("retail",{}).values():
+		for key in ["personal_sales","last_personal_day","career_audit_day","career_multi_marked"]:retail_row.erase(key)
 	for row in trade.get("work",{}).values():
 		# 工地等公共建设状态保留，只清上一代雇佣、工资与个人计件。
 		for key in ["tries","count","owed","base","done"]:row[key]=0
