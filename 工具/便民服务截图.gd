@@ -29,7 +29,7 @@ func run():
 	cam.current = true
 	ui.hide()
 	for u in w.city.units:
-		if not u is preload("res://脚本/便民服务班.gd"): continue
+		if u.get_script() != preload("res://脚本/便民服务班.gd"): continue
 		p.global_position = u.to_global(Vector3(0,.2,5))
 		w._surround(true)
 		u.post.trying = true

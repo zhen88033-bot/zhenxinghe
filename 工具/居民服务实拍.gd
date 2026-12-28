@@ -87,7 +87,7 @@ func run() -> void:
 			failed += 1
 			continue
 		await shot(s.resident_work)
-	var garage = travel.city.units.filter(func(u): return u is preload("res://脚本/居民服务岗位.gd") and u.kind==3)
+	var garage = travel.city.units.filter(func(u): return u.get_script() == preload("res://脚本/居民服务岗位.gd") and u.kind==3)
 	if garage.size()==1:
 		p.global_position = garage[0].to_global(Vector3(0,.16,5.9))
 		travel._surround(true)
