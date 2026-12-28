@@ -44,7 +44,7 @@ func bench_and_quality()->void:
 func run()->void:
 	if not OS.get_user_data_dir().contains("/.godot/test/"):quit(2);return
 	light_setup();p.set_physics_process(false);p.can_drive=true
-	p.life.data.enabled=false;p.life.data.story={};p.life.data.trade={}
+	p.life.data.enabled=false;p.life.data.erase("story");p.life.data.trade={}
 	world.day_night.date=DayNight.day_of(2026,10,14);world.day_night.hour=10
 	u=Factory.new("枕钢机械厂");world.city.add_child(u);u.set_physics_process(false)
 	u.link(world,ui);u.post.set_physics_process(false);u.post.duty=true
