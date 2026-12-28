@@ -16,6 +16,7 @@ var seconds := 0.0
 var stop_cars := false
 var active := false
 var _npc_stamp := ""
+var festival:Node3D
 
 func register_npcs(date:int)->void:
 	var life=world.player.life
@@ -74,6 +75,10 @@ func setup(travel: Travel, flow) -> void:
 	var courier := _person("赵原","快递员",602,"326dbc")
 	courier.plan(8,18,"城市的家","派件",Vector2(1,5),Vector2(1,-5))
 	_plaza()
+	festival=preload("res://脚本/社区节日活动.gd").new()
+	add_child(festival)
+	var hosts:=residents.filter(func(r):return String(r.name)=="韩姨")
+	if not hosts.is_empty():festival.setup(world,sites["星华广场"],hosts[0])
 	_crosswalk(flow)
 	# 同一户的人从同一栋楼出发。只模拟楼外可见的路程。
 	for i in residents.size():
@@ -331,6 +336,7 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 		seconds += dt
 		for title in sites:
 			if player.distance_squared_to(sites[title].origin)<180*180: nearby[title] = sites[title]
+	if is_instance_valid(festival) and festival.world:festival.tick(nearby.has("星华广场"))
 	if not active and nearby.is_empty(): return
 	active = not nearby.is_empty()
 	var hour := world.day_night.hour
@@ -360,6 +366,14 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 			person.retire();continue
 		person.holiday = (person.calendar=="上学日" and not school_day) or (person.calendar=="工作日" and weekend)
 		if nearby.is_empty(): person.retire()
+		elif is_instance_valid(festival) and festival.host_active(person):
+			var original:Array[Dictionary]=person.schedule
+			var off:bool=person.holiday
+			person.schedule=[];person.holiday=false
+			var at:Vector3=festival.OFFSET+festival.HOST
+			person.plan(0,24,"星华广场","节日主持",Vector2(at.x,at.z))
+			person.update(hour,seconds,nearby,progress,returning)
+			person.schedule=original;person.holiday=off
 		else: person.update(hour,seconds,nearby,progress,returning)
 
 func stop_distance(car: Node3D) -> float:
