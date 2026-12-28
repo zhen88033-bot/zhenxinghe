@@ -26,7 +26,9 @@ func run() -> void:
 	p.life.data.enabled = false
 	var now: int = ui.day_night.date*24+10
 	var legs := {"c1":"milk_out","c2":"food_out","c3":"clothes_shop","c4":"furniture_decor","c5":"blocks_build","c7":"books_out","c9":"display_out"}
+	var only := OS.get_cmdline_user_args()
 	for site in Crew.RECIPES:
+		if not only.is_empty() and site not in only: continue
 		var unit = travel.city.units.filter(func(u): return u.name==Supply.SITES[site])[0]
 		p.velocity = Vector3.ZERO
 		p.global_position = unit.to_global(Vector3(-2,Hall.F,-23))
@@ -47,6 +49,24 @@ func run() -> void:
 		unit.stack = 0
 		unit.bays = [false,false,false]
 		var r: Array = Crew.RECIPES[site]
+		if site=="c1" and unit._farm_supply:
+			var farm_api: Variant = preload("res://脚本/农场账.gd")
+			check(Supply.deposit(p.life,"farm_milk","milk_raw",24,"npc-milk-source",now-4),"NPC接奶测试已真实出场的原料")
+			var milk_id := Supply.reserve(p.life,"milk_raw",24,"npc-milk-truck",now-4)
+			check(Supply.loaded(p.life,milk_id) and Supply.depart(p.life,milk_id,now-4,now-3) and Supply.arrive(p.life,milk_id,"c1",now-3,true),"NPC测试奶车实际到站未签收")
+			var run := [float(now-3),24.0,0,milk_id]
+			farm_api.book(p.life).milk.runs.append(run)
+			await frames(180)
+			check(unit._milk_receiver.visible and unit._milk_tanker.visible and Supply.available(p.life,"c1","milk_raw")==0,"可见场景已超自动签收时间仍必须工友实际接管")
+			unit._cancel_milk_receiver()
+			check(Supply.available(p.life,"c1","milk_raw")==0,"工友取消未完成接管，不入真实原料账")
+			for tick in 60*30:
+				await physics_frame
+				if Supply.available(p.life,"c1","milk_raw")>0: break
+			check(Supply.available(p.life,"c1","milk_raw")==24 and unit._milk_run.is_empty(),"工友完成可见接灌拔挂才入账24公斤")
+			check(not farm_api.milk_taken(p.life,run,float(now)) and Supply.available(p.life,"c1","milk_raw")==24,"NPC接过同一奶车再次领货拒绝")
+			check(Supply.consume(p.life,"c1","milk_raw",24,"test-clear-npc-fixture",now),"清理接奶测试夹具")
+		var used_before: int = Supply.totals(p.life,site,r[0]).used if r[0]!="" else 0
 		if r[0]!="":
 			c._commit("加工",unit)
 			c._commit("质检",unit)
@@ -94,7 +114,7 @@ func run() -> void:
 			check(unit.store(0),"%s 满板实际进入黄框库位"%site)
 		check(c.commercial.stack==0 and Supply.available(p.life,site,r[2])==8,"%s 真实成品入统一账8件"%site)
 		check(not unit.store(0) and Supply.available(p.life,site,r[2])==8,"%s 重复入仓拒绝"%site)
-		if r[0]!="": check(Supply.available(p.life,site,r[0])==0 and Supply.totals(p.life,site,r[0]).used==r[1]*9,"%s 原料投入总量守恒"%site)
+		if r[0]!="": check(Supply.available(p.life,site,r[0])==0 and Supply.totals(p.life,site,r[0]).used-used_before==r[1]*9,"%s 原料投入总量守恒"%site)
 		var id := Supply.reserve(p.life,legs[site],8,"test-reserve:"+site,now)
 		check(id>0 and c.waiting()==8 and Supply.available(p.life,site,r[2])==0,"%s 未发车预留仍占仓容"%site)
 		check(Supply.cancel(p.life,id,now) and Supply.available(p.life,site,r[2])==8,"%s 未发货取消恢复原站实货"%site)
@@ -111,18 +131,19 @@ func run() -> void:
 		c.commercial.stack=0
 		unit.stack=0
 		await frames(2)
-	# 正常时间推进时，玩家在丁香厂，水岸厂已收搭的同一班组由真实世界帧驱动。
-	var milk = travel.city.units.filter(func(u): return u.name==Supply.SITES.c1)[0]
-	check(not milk.ready_,"远处乳品车间已收搭，不加载渲染模型")
-	check(Supply.consume(p.life,"c1","milk_box",24,"test-clear-fixture",now),"清理前述满仓夹具")
-	check(Supply.deposit(p.life,"c1","milk_raw",120,"test-offscreen-raw",now),"签收离屏真实来料夹具")
-	ui.day_night.running = true
-	await frames(900)
-	check(milk.crew.background and milk.crew._pending()>0 and not milk.ready_,"远处乳品班组由真实世界帧启动生产，而非玩家逐厂访问")
-	ui.day_night.running = false
-	var pending: int = milk.crew._pending()
-	await frames(180)
-	check(milk.crew._pending()==pending,"冻结时间后远处乳品停止后台工序")
+	if only.is_empty():
+		# 正常时间推进时，玩家在丁香厂，水岸厂已收搭的同一班组由真实世界帧驱动。
+		var milk = travel.city.units.filter(func(u): return u.name==Supply.SITES.c1)[0]
+		check(not milk.ready_,"远处乳品车间已收搭，不加载渲染模型")
+		check(Supply.consume(p.life,"c1","milk_box",24,"test-clear-fixture",now),"清理前述满仓夹具")
+		check(Supply.deposit(p.life,"c1","milk_raw",120,"test-offscreen-raw",now),"签收离屏真实来料夹具")
+		ui.day_night.running = true
+		await frames(900)
+		check(milk.crew.background and milk.crew._pending()>0 and not milk.ready_,"远处乳品班组由真实世界帧启动生产，而非玩家逐厂访问")
+		ui.day_night.running = false
+		var pending: int = milk.crew._pending()
+		await frames(180)
+		check(milk.crew._pending()==pending,"冻结时间后远处乳品停止后台工序")
 	check(Supply.valid(Supply.data(p.life)),"统一供货账格式有效")
 	print("制造供货专项：",passed,"项通过，",failed,"项失败")
 	quit(0 if failed==0 else 1)
