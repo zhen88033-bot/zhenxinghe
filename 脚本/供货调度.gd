@@ -24,6 +24,8 @@ var auto := true
 var delay := 0.0
 var label_delay := 0.0
 var search_cursor := 0
+var milk_offer_time := 0.0
+var milk_offer_present := false
 
 func setup(logistics) -> void:
 	world = logistics.world
@@ -127,6 +129,29 @@ func make_site(id: String,p: Vector3,gate: Vector3,yaw: float,out: Array,inside:
 	stations[id] = {node=node,point=p,gate=gate,out=out,inside=inside,label=label,inventory=inventory}
 	if hud.atlas: hud.atlas.places[Book.SITES[id]+"·供货收发"] = flat(p)
 
+## 只读调度反馈：库存、未完成真实运单与路线状态分开，不能把在途当可领新货。
+func dispatch_state(leg: String) -> Dictionary:
+	if not Book.LEGS.has(leg): return {}
+	var l: Array=Book.LEGS[leg]
+	var stock:=Book.available(player.life,l[0],l[2])
+	var qty:=mini(stock,l[4])
+	var pending:=0
+	var queued:=0
+	var blocked:=false
+	for row in Book.shipments(player.life):
+		if row.leg!=leg or row.stage not in ["reserved","loaded","transit","arrived"]:continue
+		pending+=row.qty
+		queued+=1
+		if active.has(row.id) and active[row.id].phase=="卸货受阻":blocked=true
+	var reason:="现货待派"
+	if blocked:reason="卸货受阻"
+	elif queued>0:reason="原运单待完成"
+	elif qty<l[3]:reason="缺货"
+	elif active.size()>=MAX_ACTIVE or site_busy(leg):reason="车辆/站点忙"
+	elif retry.get(leg,-1)>now():reason="路线待重试"
+	elif not stations.has(l[0]) or not stations.has(l[1]):reason="站点未接入"
+	return {"stock":stock,"qty":qty,"pending":pending,"orders":queued,"reason":reason,"claimable":qty if reason=="现货待派" else 0}
+
 func update_labels() -> void:
 	for id in stations:
 		var lines: PackedStringArray = []
@@ -139,6 +164,12 @@ func update_labels() -> void:
 		for j in active.values():
 			var l: Array = Book.LEGS[j.leg]
 			if id==l[0] or id==l[1]: lines.append("#%d %s"%[j.id,j.phase])
+		if id in ["c1","hub"]:
+			var state:=dispatch_state("milk_out" if id=="c1" else "milk_shop")
+			lines.insert(0,"乳品 %s · 源库%d箱 / 在单%d箱"%[state.reason,state.stock,state.pending])
+		if id=="f3" and Book.available(player.life,id,"milk_box")==0:
+			var state:=dispatch_state("milk_shop")
+			lines.insert(0,"乳品待到货 · 在单%d箱"%state.pending)
 		stations[id].label.text = "暂无在库货" if lines.is_empty() else "\n".join(lines.slice(0,4))
 		stations[id].inventory.visible = qty>0
 
@@ -186,6 +217,7 @@ func start(leg: String) -> bool:
 	if not Book.LEGS.has(leg) or active.size()>=MAX_ACTIVE or site_busy(leg): return false
 	var l: Array=Book.LEGS[leg]
 	if l[5]=="external": return false
+	if leg in ["milk_out","milk_shop"] and dispatch_state(leg).claimable<l[3]: return false
 	var qty := mini(Book.available(player.life,l[0],l[2]),l[4])
 	if qty<l[3]: return false
 	var plan := route_for(leg)
@@ -495,6 +527,10 @@ func _physics_process(dt: float) -> void:
 	if label_delay>=1.0:
 		update_labels()
 		label_delay=0.0
+	var offer_here:bool=is_instance_valid(driver_business) and driver_business.present() and driver_business.owns() and driver_business.rank()>=1
+	if offer_here and not milk_offer_present:milk_offer_time=9.0
+	milk_offer_present=offer_here
+	milk_offer_time=maxf(0,milk_offer_time-dt) if offer_here else 0.0
 	if not auto or active.size()>=MAX_ACTIVE or not player.life.data.enabled: return
 	delay-=dt
 	if delay>0: return
@@ -508,6 +544,8 @@ func _physics_process(dt: float) -> void:
 		var i := (search_cursor+offset)%keys.size()
 		var leg: String=keys[i]
 		if retry.get(leg,-1)>now(): continue
+		# At the physical counter a qualified carrier can claim the real milk freight before automatic dispatch.
+		if leg in ["milk_out","milk_shop"] and milk_offer_time>0:continue
 		if start(leg):
 			search_cursor=i+1
 			return

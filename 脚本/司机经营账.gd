@@ -3,7 +3,7 @@ extends RefCounted
 const PRICE:=2400
 const CAR_ID:="枕川-自营货车-001"
 const NAME:="星河小型物流公司"
-const LEGS:=["milk_shop","food_shop","books_school","display_notice"]
+const LEGS:=["milk_shop","milk_out","food_shop","books_school","display_notice"]
 const SUPPLY:=preload("res://脚本/供货链账.gd")
 static func fresh()->Dictionary:
 	return {"owned":false,"company":false,"serial":0,"spent":0,"revenue":0,"done":0,"orders":{}}
