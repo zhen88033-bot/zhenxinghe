@@ -124,7 +124,7 @@ static func valid_adult(a:Variant,children:Array)->bool:
 		for k in ["seed","born","visits"]:if not _int(q.get(k)):return false
 		for k in ["last","decision","due"]:if not _int(q.get(k),-1):return false
 		if not q.get("married") is bool or not q.get("born_child") is bool:return false
-		if (q.visits>=2)!=(q.decision>=0) or (q.married and (q.decision<0 or q.due<q.decision+280)) or (not q.married and (q.due>=0 or q.born_child)):return false
+		if (q.visits>=2)!=(q.decision>=0) or (q.married and (q.decision<0 or (q.due>=0 and q.due<q.decision+280) or (q.born_child and q.due<0))) or (not q.married and (q.due>=0 or q.born_child)):return false
 	if not a.grandchildren is Array or a.grandchildren.size()>3:return false
 	var seen:Dictionary={}
 	for g in a.grandchildren:
@@ -206,7 +206,10 @@ static func ready_union(s:Dictionary,i:int,day:int)->bool:
 static func record_union(s:Dictionary,i:int,day:int)->bool:
 	if not ready_union(s,i,day):return false
 	var q:Dictionary=adult(s,day).households[str(i)]
-	q.married=true;q.due=day+300+posmod(q.seed,180)
+	q.married=true
+	# 晚年有人结伴并不意味着高龄生育；与原成家年龄规则保持一致。
+	var child:Dictionary=ensure(s,day).children[i]
+	q.due=day+300+posmod(q.seed,180) if day-child.born<42*365 and day-q.born<42*365 else -1
 	return true
 ## 计划来自已确认的NPC伴侣；离屏出生明确标“人生模拟”，不写玩家亲历记忆。
 static func grand_arrival(s:Dictionary,i:int,day:int,still_together:bool)->Dictionary:

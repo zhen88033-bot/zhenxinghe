@@ -39,6 +39,10 @@ func run():
 	check(F.grand_arrival(s,0,q.due+1,true).is_empty(),"出生只有一回")
 	check(F.grand_activity(s,0,q.due+1) and not F.grand_activity(s,0,q.due+1) and g.days==1,"亲自陪孙辈实际一次")
 	check(Story.valid(s),"新家庭可存档")
+	var older:=Story.born(99,18000);older.kids=1
+	var od:=18000+80*365;var of:=F.ensure(older,od);of.children[0].born=od-52*365
+	var oq:=F.companion(older,0,od);F.companion_seen(older,0,od);F.companion_seen(older,0,od+7)
+	check(F.record_union(older,0,oq.decision) and oq.married and oq.due==-1 and F.grand_arrival(older,0,oq.decision+900,true).is_empty() and Story.valid(older),"年长NPC可结伴但不生成高龄生育")
 	var corrupt:Dictionary=s.duplicate(true);corrupt.family_play.adult.reserve=51
 	check(not Story.valid(corrupt),"拒绝凭空备用金")
 	corrupt=s.duplicate(true);corrupt.family_play.adult.grandchildren[0].source="实际身份"
