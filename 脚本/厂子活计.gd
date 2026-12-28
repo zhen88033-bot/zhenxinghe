@@ -6,12 +6,14 @@ const Piece := preload("res://脚本/活计.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const F := Hall.F
+const Progress:=preload("res://脚本/代表职业账.gd")
 
 class Task extends Piece:
 	var unit
 	var kind := ""
 	var loss := 0.0
 	var contribution := Vector2i.ZERO
+	var career_good:=0
 	var props: Array[Node] = []     # 收摊时一起拿走的
 	func where() -> Vector3: return unit.to_global(Vector3(0,0,-36))
 	func set_up() -> void: pass
@@ -22,6 +24,11 @@ class Task extends Piece:
 	func finish() -> void:
 		if over: return
 		if "crew" in unit and is_instance_valid(unit.crew): unit.crew.player_work(kind,contribution.x,contribution.y)
+		if unit.info.get("id","")=="C6" and post.piece==self and (post.duty or post.trying):
+			var event:="合格质检" if kind=="抽检" else "加工" if kind in ["机台","合装"] else ""
+			if event!="":
+				for i in (career_good if kind=="抽检" else contribution.x):
+					Progress.mark(unit.player.life,"工人",event,post.today(),"C6:%s:%d:%d"%[kind,post.row().count,i])
 		minutes *= clampf(1-loss,0.4,1)
 		super()
 	func clear() -> void:
@@ -626,7 +633,9 @@ class Inspect extends Task:
 		contribution += Vector2i(1,0) if good else Vector2i(0,1)
 		if accept==good:
 			correct += 1
-			if accept: unit.qc_passed += 1
+			if accept:
+				unit.qc_passed += 1
+				career_good += 1
 			else: unit.qc_rejected += 1
 			post.say("分流正确。",2)
 		else:
