@@ -68,10 +68,18 @@ func run():
 	await frames(10)
 	aim(p,stall.node.to_global(bin.pieces[0].xf.origin));await frames(5)
 	var j:int=seller._aimed(stall,bin)
+	if j<0:
+		check(false,"实体货格无可选择番茄")
+		quit(1);return
 	var weight:int=bin.pieces[j].liang
 	var picked:String=bin.pieces[j].tomato
-	check(p.target!=null and p.target.has_method("prompt") and p.target.prompt().contains("星兜沟"),"货台实体视线交互")
-	seller._bin_use(stall,bin)
+	var target_ok:=p.target!=null and p.target.has_method("prompt") and p.target.prompt().contains("星兜沟")
+	check(target_ok,"货台实体视线交互")
+	if target_ok:p.target.use()
+	else:seller._bin_use(stall,bin)
+	if seller.bag.is_empty():
+		check(false,"实体货格未拿到袋子")
+		quit(1);return
 	check(seller.bag.items.size()==1 and S.tomatoes(p.life,"f2").size()==4,"实物拿进袋保留账库存")
 	seller._refund("")
 	check(S.tomatoes(p.life,"f2").size()==4 and bin.pieces[j].left,"退放货物恢复货格")
