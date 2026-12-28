@@ -188,8 +188,9 @@ func prompt(action: String) -> String:
 	var d := player.life.data
 	match action:
 		"服药": return "服药 ×%d" % d.medicine
-		"买票": return "枕川东站 · ¥8"
-		"返程": return "乘车回星华广场 ¥8"
+		"买票": return "导航到枕川站售票厅"
+		"候车","乘车": return "导航到实际铁路车站"
+		"返程": return "导航到枕川东站售票厅"
 		"租房": return "短租一晚 ¥30"
 		"取钱": return "取款 ¥%d" % mini(10,d.bank)
 		"洗漱包": return "购买并使用洗漱包 ¥5"
@@ -211,6 +212,12 @@ func transact(action: String,take_away := false) -> String:
 	if reason!="": return reason
 	var life := player.life
 	var d := life.data
+	# 老街巷的铁路代办点只做实体站引路，不收费、不改位置。
+	if action in ["买票","候车","乘车","返程"]:
+		var destination := "枕川东站" if action=="返程" else "枕川站"
+		var rail := daily.world.city.get_node_or_null("铁路系统")
+		if rail: rail.navigate(destination)
+		return "已导航到 "+destination+"，请在实际车站购票乘车"
 	if action == "医院导航":
 		daily.atlas.navigate(daily.atlas.places["附属医院"],"附属医院")
 		return "已导航至附属医院门诊"
@@ -302,20 +309,7 @@ func transact(action: String,take_away := false) -> String:
 			d.decor = true
 			decor.show()
 			message = "已铺地毯、挂画，休息额外恢复心情"
-		"买票","候车","乘车":
-			if d.ticket != ["买票","候车","乘车"].find(action): return ["请先买票","请在座椅候车","请检票乘车"][d.ticket]
-			d.ticket = (d.ticket+1)%3
-			if action == "买票": message = "已购票，请到座椅候车"
-			if action == "候车":
-				hours = 0.25
-				message = "列车到站，请检票"
-			if action == "乘车":
-				hours = 0.5
-				arrive(east)
-				message = "已到枕川东站，旁边可购返程票"
-		"返程":
-			hours = 0.5
-			arrive(rooms["火车站"])
+
 		_: return "暂无服务"
 	d.cash -= cost
 	match action:

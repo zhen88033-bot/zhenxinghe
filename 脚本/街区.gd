@@ -535,6 +535,8 @@ func _station(east: bool) -> void:
 		s.box(-26,h,-d,26,h+8,d,Shaper.PLAIN,Color("b29579"))
 		s.box(-29,h+8,-d-3,29,h+9,d+3,Shaper.PLAIN,RED)
 	for i in (6 if east else 3):
+		# 铁路系统在实存双线之间生成可行走的岛式站台和跨线天桥。
+		if (east and i==0) or (not east and i in [0,1]): continue
 		var p := -d-12-i*27
 		var length := 240 if east else 279
 		s.solid_box(-length,0,p-5,length,0.15,p+5,Shaper.SLAB,Color("a8a7a1"))

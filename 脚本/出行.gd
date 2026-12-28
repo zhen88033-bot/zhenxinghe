@@ -34,6 +34,7 @@ var shade := ColorRect.new()
 var base: Vector2
 var fleet            # 公交.gd
 var planner
+var railway: Node3D
 var journey := {}    # 正在引路的行程：{legs, step, title, at}
 
 func setup(travel: Travel, map: Control, traffic: Node) -> void:
@@ -69,6 +70,9 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	fleet.boarded.connect(_boarded)
 	fleet.called.connect(_called)
 	fleet.left_bus.connect(_alighted)
+	railway = preload("res://脚本/铁路系统.gd").new()
+	world.city.add_child(railway)
+	railway.setup(world,atlas,world.player)
 	theme = Look.THEME
 	shade.color = Look.SHADE
 	add_child(shade)
@@ -188,15 +192,18 @@ func home() -> void:
 		if title == "素塔机场":
 			action("素塔机场    /    苍岚山观光航班 · 往返",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
 		else:
-			var dest := "枕川东站" if title=="枕川站" else "枕川站"
 			for train in ["普速","高铁"]:
-				action(train+"    →    "+dest,start.bind(train,train,[[dest,HUBS[dest]]]))
+				action(train+" · 步行前往实体售票厅",railway_guide.bind(title,train))
 	bus_menu()
 	section("共享骑行    /    下车自动还车")
 	for bike in bikes:
 		action("解锁    "+bike.model,unlock.bind(bike))
 	section("交通枢纽    /    步行导航")
 	for title in HUBS: action(title,navigate.bind(HUBS[title],title))
+
+func railway_guide(origin: String, mode: String) -> void:
+	close()
+	railway.navigate(origin,mode)
 
 func navigate(at: Vector3, title: String) -> void:
 	close()
