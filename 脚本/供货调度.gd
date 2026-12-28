@@ -275,7 +275,7 @@ func restore_job(row: Dictionary,plan: Dictionary) -> bool:
 	var person := Actor.new()
 	person.grown("物流员",false,874+row.id,35,false)
 	add_child(person)
-	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0,load_failures=0,loader=null}
+	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0,load_failures=0,loader=null,waypoints=[]}
 	active[row.id]=j
 	j.manual=Carry.handle(person,Vector3(0,0,-.22),Vector3(.9,1.8,.9),func(): return cargo_prompt(j),func(): take_from_worker(j))
 	if row.leg=="milk_out":
@@ -332,19 +332,52 @@ func truck_rear(j: Dictionary) -> Vector3:
 	var t = j.truck
 	return t.ride.transform*Vector3(t.ride.wide+.9,0,t.ride.half+.6)
 
+## Factory entrance and the nearest drivable 18m street are 307m apart.
+## These intermediate sidewalk/estate-gap points come from the baked C1 city collision footprint;
+## each segment is independently routed by Finder and physically walked, never a straight-line jump.
+const C1_WALK := [Vector2(7244,-2520),Vector2(7204,-2508),Vector2(7164,-2475),Vector2(7124,-2435),Vector2(7084,-2395),Vector2(7050,-2366),Vector2(7030,-2356)]
+
+func find_segment(j: Dictionary,to: Vector3) -> void:
+	j.goal=to
+	j.path=[]
+	j.cursor=0
+	j.finder=Finder.new(world.city,player)
+	j.finder.start(j.worker.position-world._city_at,to-world._city_at)
+
 func begin_path(j: Dictionary,to: Vector3,phase: String,rural:=false) -> void:
 	j.phase=phase
 	j.goal=to
 	j.path=[]
 	j.cursor=0
 	j.timer=0.0
+	j.waypoints=[]
 	if rural:
 		# 场部门前硬地连接真实农场路；不穿过砖房与原三轮车。
 		j.path=[Vector3(193.5,.06,-194.0),to]
 		j.finder=null
 	else:
-		j.finder=Finder.new(world.city,player)
-		j.finder.start(j.worker.position-world._city_at,to-world._city_at)
+		# Only the actual C1 factory and its known curb use these surveyed walking gates.
+		# On a restored/alternate map or a relocated stop use the normal obstacle-aware path.
+		var curb:=flat(to-world._city_at)
+		var gate:=flat(stations.c1.gate-world._city_at) if stations.has("c1") else Vector2.INF
+		if j.leg=="milk_out" and phase=="实际装货" and gate.distance_to(Vector2(7262,-2525))<25 and curb.distance_to(Vector2(7008,-2353))<45:
+			var at:=flat(j.worker.position-world._city_at)
+			var nearest:=0
+			var dist:=at.distance_to(C1_WALK[0])
+			for i in range(1,C1_WALK.size()):
+				var d:=at.distance_to(C1_WALK[i])
+				if d<dist:dist=d;nearest=i
+			if at.distance_to(curb)>dist:
+				for i in range(nearest,C1_WALK.size()):
+					var v:Vector2=C1_WALK[i]
+					if at.distance_to(v)>1.0:j.waypoints.append(world._city_at+Vector3(v.x,0,v.y))
+		j.waypoints.append(to)
+		find_segment(j,j.waypoints.pop_front())
+
+func segment_done(j: Dictionary) -> int:
+	if j.waypoints.is_empty():return 1
+	find_segment(j,j.waypoints.pop_front())
+	return 0
 
 func path_tick(j: Dictionary,dt: float) -> int:
 	if j.finder:
@@ -359,13 +392,13 @@ func path_tick(j: Dictionary,dt: float) -> int:
 			if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链目标不可达 ",j.phase," path end ",j.path[-1]," goal ",j.goal)
 			return -1
 		j.path.append(j.goal)
-	if j.cursor>=j.path.size(): return 1
+	if j.cursor>=j.path.size(): return segment_done(j)
 	var target: Vector3=j.path[j.cursor]
 	var at: Vector3=j.worker.position
 	var d := Vector3(target.x-at.x,0,target.z-at.z)
 	if d.length()<.22:
 		j.cursor+=1
-		return 1 if j.cursor>=j.path.size() else 0
+		return segment_done(j) if j.cursor>=j.path.size() else 0
 	var dir := d.normalized()
 	var step := dir*minf(dt*1.8,d.length())
 	if here().distance_to(at+step)<.70 and here().distance_to(at+step)<here().distance_to(at): return 0
