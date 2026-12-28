@@ -69,7 +69,7 @@ static func rank_name(life,role:String)->String:
 static func status(life,role:String)->String:
 	if role not in TRACKS:return ""
 	var r:=row(life,role);var rank:int=r.rank+1
-	var title:=rank_name(life,role)+" · 实际活动%d天"%r.days
+	var title:=("尚未开始 · 起步："+rank_name(life,role)) if r.days==0 else rank_name(life,role)+" · 实际活动%d天"%r.days
 	if rank>=TRACKS[role].ranks.size():return title+" · 已达最高阶段"
 	var needs:Array=[]
 	for spec in TRACKS[role].needs.slice(1,rank+1):
