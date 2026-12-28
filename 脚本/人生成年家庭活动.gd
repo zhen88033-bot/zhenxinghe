@@ -42,9 +42,9 @@ func reset()->void:
 	if is_instance_valid(plaza_node):plaza_node.queue_free()
 	plaza_node=null;plaza_handle=null
 func at_home()->bool:
-	return is_instance_valid(home) and life.world.in_city and life.player.global_position.distance_to(home.to_global(home.rug.position))<12
+	return life and life.active() and life.s.alive and is_instance_valid(home) and life.world.in_city and life.player.global_position.distance_to(home.to_global(home.rug.position))<12
 func near(at:Vector3,r:=2.9)->bool:
-	return life.world.in_city and not life.player.locked and not life.player.riding and not life.player.flying and life.player.eye().distance_to(at)<r
+	return life and life.active() and life.s.alive and life.world.in_city and not life.player.locked and not life.player.riding and not life.player.flying and life.player.eye().distance_to(at)<r
 static func model(kind:String)->MeshInstance3D:
 	var s:=Shaper.quick()
 	match kind:
@@ -252,7 +252,7 @@ func walk_tick(dt:float)->void:
 		walk_i+=1
 		if walk_i<walk_route.size():set_waypoint()
 		else:
-			if walk_count>=32 and distance<6 and Book.outing(life.s,life.day.date):
+			if walk_count>=32 and distance<6 and Book.outing(life.s,life.day.date,walk_key=="partner"):
 				life.player.life.change(5,5);life.hud.say("和家人亲自走完广场路线，同行日已记录。",5)
 			else:life.hud.say("今天没一起走完整圈，下回再来。",4)
 			cancel_walk()

@@ -190,7 +190,7 @@ func _retirement_walk(dt:float)->void:
 		life.hud.say("在星华广场亲自散步90米，今天的退休锻炼已记下。",5)
 func _process(dt:float)->void:
 	if not life or not life.active() or not life.s.alive:
-		if not members.is_empty():reset()
+		if not members.is_empty() or (is_instance_valid(adult_play) and (is_instance_valid(adult_play.station) or is_instance_valid(adult_play.plaza_node))):reset()
 		return
 	if get_tree().paused:return
 	var s:Dictionary=life.s
