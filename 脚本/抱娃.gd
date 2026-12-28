@@ -16,6 +16,7 @@ const PATIENCE := 32.0  ## 多久没看见你就要找
 const HURRY := 1.55     ## 追你时比平常走路快多少
 const FIELD := 1.15     ## 眼角余光能看到多偏
 const PLAYFUL := ["陪你","看电视","看书","看手机","扫地","浇花","收拾东西"]   ## 干着这些会顺手给你捡东西
+const Explore := preload("res://脚本/爬行探索.gd")
 const Hands := preload("res://脚本/小手.gd")
 const First := preload("res://脚本/第一次.gd")
 const Trip := preload("res://脚本/出门.gd")
@@ -57,6 +58,7 @@ var _rest := 0.0
 var _voice := AudioStreamPlayer.new()
 var _coo := AudioStreamPlayer.new()
 static var _sounds := {}
+var explore := Explore.new()
 var hands := Hands.new()
 var first := First.new()
 var trip := Trip.new()
@@ -100,6 +102,8 @@ func setup(owner_life, household, room: Node3D) -> void:
 	_coo.volume_db = -14
 	add_child(hands)
 	hands.setup(self)
+	add_child(explore)
+	explore.setup(self)
 	add_child(first)
 	first.setup(self)
 	add_child(trip)
@@ -131,6 +135,7 @@ func reset(place := true) -> void:
 	if who != null: _free()
 	_silence()
 	hands.drop()
+	explore.reset()
 	toddle.reset()
 	if first.mode: first.stop()
 	unseen = 0.0
@@ -169,6 +174,7 @@ func tick(dt: float) -> void:
 	_body()
 	_time += dt
 	hands.tick(dt)
+	explore.tick(dt)
 	first.tick(dt)
 	toddle.tick(dt)
 	for q in seats: q.tick(dt)

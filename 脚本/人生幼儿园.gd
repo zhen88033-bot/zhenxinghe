@@ -397,6 +397,7 @@ func _audience() -> void:
 func npc_school()->String:return "幼儿园"
 
 func _play(i: int) -> void:
+	if is_instance_valid(room) and room.puzzle.interact(i): return
 	var k: Array = kids[i]
 	var info: Dictionary = k[1]
 	var np:=Npc.mate(life.player.life,story(),info,npc_school(),life.day.date)
@@ -895,7 +896,7 @@ func _process(dt: float) -> void:
 			if inside():
 				story().class_today += 1
 				if SAY.has(now): life.hud.say("%s：%s" % [teacher.get_meta("名字", "老师"), SAY[now]], 4)
-	if activity in ["户外", "画画"] and yard.game=="" and room.workshop.role<0 and _grab < 0 and _grab_day != life.day.date and inside(): _maybe_grab(h)
+	if activity in ["户外", "画画"] and yard.game=="" and room.workshop.role<0 and not room.puzzle.engaged() and _grab < 0 and _grab_day != life.day.date and inside(): _maybe_grab(h)
 	if activity == "户外" and near(): _wander(dt)
 	if activity == "六一": _show_day()
 	_perform_tick(dt)
