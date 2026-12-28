@@ -10,6 +10,7 @@ const Citizen := preload("res://脚本/市民档案.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Shops := preload("res://脚本/店铺经营.gd")
 const NpcLives := preload("res://脚本/NPC人生接入.gd")
+const MilkMarket := preload("res://脚本/奶链市场.gd")
 const NpcBook := preload("res://脚本/NPC人生账.gd")
 const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
@@ -24,6 +25,7 @@ func sync_npcs(date: int) -> void:
 	if date==_npc_day:return
 	_npc_day=date
 	NpcLives.tick(self,date)
+	if not data.shops.is_empty():MilkMarket.tick(self,date)
 
 static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
@@ -191,5 +193,6 @@ func reward() -> int:
 func sync_shops(day: DayNight) -> void:
 	var tick := day.date*24+floori(day._awake_hour if day.dream>0 else day.hour)
 	if data.shops.is_empty(): data.shops = Shops.create(tick,day.preview)
-	elif tick!=data.shops.last or day.preview!=data.shops.preview:
+	MilkMarket.tick(self,day.date)
+	if tick!=data.shops.last or day.preview!=data.shops.preview:
 		Shops.advance(data.shops,tick,day.preview,Callable(),held,self)
