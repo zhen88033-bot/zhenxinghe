@@ -93,12 +93,17 @@ func run() -> void:
 				p.global_position=real.target.global_position+Vector3(0,-1.1,1)
 				real._use()
 				check(again.service.ledger.stock==old_stock-1 and real.stage==1,"玩家真实领取一次原料")
+				var same_item=real.held
 				again.post.leave()
+				check(again.service.ticket.get("recover",false) and is_instance_valid(same_item) and again.service.station_prop==same_item,"原手中同一个实体放回交接台供同事接手")
 				p.global_position=again.room.to_global(Vector3(1.7,.02,-.5))
 				count=again.service.ledger.npc_done
+				var recovered:=false
 				for q in 320:
 					again.service.tick(.2)
+					if not again.service.ticket.get("recover",false) and is_instance_valid(same_item) and again.service.held==same_item:recovered=true
 					if again.service.ledger.npc_done>count:break
+				check(recovered,"同事从实际交接台抱起剩料")
 				check(again.service.ledger.npc_done==count+1 and again.service.ledger.stock==old_stock-1,"交同事继续剩余工序不二次扣料")
 				check(again.post.row().count==2,"放弃单不能领玩家计件工资")
 			else:check(false,"交接测试真实工单")

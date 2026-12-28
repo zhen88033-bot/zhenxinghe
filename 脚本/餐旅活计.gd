@@ -190,11 +190,12 @@ func _clear_target() -> void:
 	flag = null
 
 func clear() -> void:
-	if is_instance_valid(post.unit.service):post.unit.service.handed(ticket)
 	post.unit.employee_mode(false)
 	_clear_target()
 	if post.unit.player.spare==post.unit.kit: post.unit.kit.free_hands()
-	if is_instance_valid(held): held.queue_free()
+	var moved:bool=false
+	if is_instance_valid(post.unit.service):moved=post.unit.service.handed(ticket,held)
+	if is_instance_valid(held) and not moved: held.queue_free()
 	held = null
 	if is_instance_valid(delivered): delivered.queue_free()
 	delivered = null

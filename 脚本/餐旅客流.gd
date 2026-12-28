@@ -162,11 +162,20 @@ func finish_ticket(q:Dictionary,by_player:bool)->bool:
 	if is_instance_valid(dish):dish.queue_free();dish=null
 	npc_wait=0;counter=4.0
 	refresh();return true
-func handed(q:Dictionary)->void:
-	if q.is_empty() or q!=ticket or q.done:return
+func handed(q:Dictionary,item:Node3D=null)->bool:
+	if q.is_empty() or q!=ticket or q.done:return false
 	q.owner="";q.handoff=true
+	# 玩家手中这份回到上一次取料台，同事先从台面接过实体，非凭空放下一盘。
+	if q.stage>0 and q.rows[q.stage-1][3]=="take":
+		q.recover=true
+		var prev:Array=q.rows[q.stage-1]
+		if is_instance_valid(item):
+			clear_prop();station_prop=item
+			item.reparent(self,false);item.position=unit.positions[prev[1]];item.rotation=Vector3.ZERO
+		else:put_prop(prev)
 	# 同事接剩余工序，原料和已收的款不再重复登记。
 	npc_wait=1.0;refresh()
+	return is_instance_valid(item) and station_prop==item
 func burnt(q:Dictionary)->bool:
 	if q!=ticket or q.is_empty() or ledger.stock<=0:return false
 	# 已使用的这份作废，重新取一份库存；不以报废次数发工钱。
@@ -187,9 +196,25 @@ func put_prop(row:Array)->void:
 func npc_claim()->void:
 	if ticket.is_empty() or ticket.owner!="":return
 	ensure_worker();ticket.owner="npc";work_time=0
-	put_prop(ticket.rows[ticket.stage]);refresh()
+	if not ticket.get("recover",false) or not is_instance_valid(station_prop):
+		put_prop(ticket.rows[ticket.stage-1] if ticket.get("recover",false) else ticket.rows[ticket.stage])
+	refresh()
 func npc_tick(dt:float)->void:
 	if ticket.is_empty() or ticket.owner!="npc":return
+	if ticket.get("recover",false):
+		var prev:Array=ticket.rows[ticket.stage-1]
+		if not work_move(work_at(prev[1]),dt):return
+		var aim_:Vector3=unit.positions[prev[1]]-worker.position
+		worker.pose(atan2(-aim_.x,-aim_.z),-.2,0,false,false)
+		for k in 2:worker.reach(k,Vector3((k*2-1)*.20,.95,-.42))
+		work_time+=dt
+		if work_time<.9:return
+		clear_held()
+		held=station_prop;station_prop=null
+		if is_instance_valid(held):
+			held.reparent(worker);held.position=Vector3(0,.86,-.42)
+		ticket.recover=false;work_time=0
+		put_prop(ticket.rows[ticket.stage]);return
 	var row:Array=ticket.rows[ticket.stage]
 	var to:=work_at(row[1])
 	if not work_move(to,dt):return
@@ -202,6 +227,7 @@ func npc_tick(dt:float)->void:
 	if row[3]=="take":
 		clear_held();held=Job._model(row[2]);worker.add_child(held);held.position=Vector3(0,.86,-.42)
 		held.layers=1<<13 if unit.kind==4 else 1<<11
+		if row[2] in ["烧麦","熟肉","饭菜","奶茶","咖啡","面碗"]:held.scale=Vector3.ONE*float(ticket.get("size",1.0))
 	elif row[3]=="put":
 		clear_held()
 		if row[1]=="serve" and unit.kind!=14:
@@ -268,7 +294,7 @@ func refresh()->void:
 	var status:String=ledger.room if unit.kind==14 else "等待新客"
 	if not ticket.is_empty():status=("本人" if ticket.owner=="player" else "同事" if ticket.owner=="npc" else "待接单")+" %d/%d"%[ticket.stage,ticket.rows.size()]+" · "+String(ticket.item)+(" ¥%d"%ticket.price if not ticket.clean else "")
 	board.text="%s %d · %s\n营业 ¥%d · 支出 ¥%d"%[Book.TYPES[unit.kind],ledger.stock,status,ledger.sales,ledger.supply+ledger.wages]
-	badge.text="实交%d · 本人%d / 同事%d · 熟练加成%d%%"%[ledger.served,ledger.player_done,ledger.npc_done,roundi((unit.wage_factor()-1.0)*100)]
+	badge.text="实交%d · 本人%d / 同事%d"%[ledger.served,ledger.player_done,ledger.npc_done]
 func restore()->void:
 	# 读档恢复营业账；当前手里的单不再次收费或产出。
 	ticket={};clear_prop();clear_held();clear_guest()
