@@ -70,6 +70,13 @@ func run()->void:
 	for i in 3:
 		P.mark(p.life,"司机","装车",11+i,"fixture-load-%d"%i);P.mark(p.life,"司机","真实送达",11+i,"fixture-delivery-%d"%i)
 	w.day_night.date=13;m.confirm();ck(m.rank()==1,"真实购车及负责人资格核验")
+	var market=null
+	var old_freight:=0
+	if ResourceLoader.exists("res://脚本/奶链市场.gd"):
+		market=load("res://脚本/奶链市场.gd")
+		p.life.sync_shops(w.day_night)
+		ck(market.active(p.life),"合并版奶链市场已启用")
+		old_freight=int(market.finances(p.life,"hub").freight)
 	var cash:int=p.life.data.cash;m.delegate("milk_shop");ck(p.life.data.cash==cash and s.active.is_empty(),"无真实货不发单不收费")
 	ck(s.dispatch_state("milk_out").claimable==0 and s.dispatch_state("milk_shop").claimable==0,"双腿缺货均拒绝新单")
 	# 测试明示初始产成品，不把它冒充实景生产。
@@ -102,6 +109,8 @@ func run()->void:
 	ck(m.completed_contracts()==2 and m.book.revenue==48,"两腿共48实际收入")
 	ck(B.available(p.life,"c1","milk_box")==0 and B.available(p.life,"hub","milk_box")==0 and B.available(p.life,"f3","milk_box")==3,"两腿数量守恒")
 	m.reset();ck(m.book.revenue==48,"重置不重复支付")
+	if market:
+		ck(market.finances(p.life,"hub").freight==old_freight+48,"合并版企业对两笔真实运费共支出48，重复或重置均无重复入账")
 	ck(D.valid(m.book) and B.valid(B.data(p.life,false)) and P.valid(p.life.data.career_development),"承运/库存/个人职业账合法")
 	# 夹具跳过真实整城 ready，因此主动释放这些未挂树的管理对象。
 	for n in [w.city.estates,w.city.juniors,w.city.seniors,w.city.tenants,flow.neighborhood,flow.buses,w.day_night]:
