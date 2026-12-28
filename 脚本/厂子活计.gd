@@ -256,7 +256,11 @@ class Bench extends Task:
 		_next()
 	func _next() -> void:
 		var slow := done_==1 and int(post.row().count)%3==1   # 料有软有硬
-		unit.machine.load_piece(_rng.randf_range(0.55,0.92),_rng.randf_range(0.13,0.17) if slow else _rng.randf_range(0.2,0.34))
+		var line:=_rng.randf_range(0.55,0.92)
+		var pace:=_rng.randf_range(0.13,0.17) if slow else _rng.randf_range(0.2,0.34)
+		# C6 今日真实设备校验减少普通件的虚拟速度波动；不是现实机床参数。
+		if not slow and unit.info.get("id","")=="C6" and "worker_career" in unit and unit.worker_career.calibrated():pace=lerpf(pace,.27,.5)
+		unit.machine.load_piece(line,pace)
 		if slow: post.say("这件料硬，走得慢，稳着点",3)
 	func _made(good: bool) -> void:
 		done_ += 1

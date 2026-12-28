@@ -55,6 +55,8 @@ func run()->void:
 	u._inner=Node3D.new();u.add_child(u._inner)
 	u.add_child(u.tool);u.tool.build()
 	var staff:=Actor.new();staff.grown("车工",true,353);u._inner.add_child(staff)
+	var boss_actor:=Actor.new();boss_actor.grown("车工",false,351);u._inner.add_child(boss_actor)
+	boss_actor.position=Vector3(17,.06,-24.45);u._chief(boss_actor,boss_actor.position,PI)
 	u.crew.setup();u.orders.setup(u._inner,staff);u.ready_=true
 	w=u.worker_career;o=u.orders;w.setup()
 	v(w.root!=null and w.cal_spots.size()==3 and w.orders_spots.size()==2,"真实职业操作台、办公室与模型搭建")
@@ -63,7 +65,7 @@ func run()->void:
 	use_at(w.cal_spots[2]);v(count("设备调整")==0,"未调整仪表不能记")
 	while w.pointer!=w.target:use_at(w.cal_spots[1 if w.pointer<w.target else 0])
 	use_at(w.cal_spots[2]);use_at(w.cal_spots[2])
-	v(count("设备调整")==1,"实际操作并符合参考零位，唯一登记")
+	v(count("设备调整")==1 and w.calibrated(),"实际操作并符合参考零位，唯一登记且真正作用于当天车床游戏进给")
 	use_at(w.approve_spot);v(w.rank()==0,"不能越级晋升")
 	seed_prior("加工",3,"m0");seed_prior("合格质检",2,"q0")
 	day();seed_prior("加工",2,"m1");seed_prior("合格质检",1,"q1")
