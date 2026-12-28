@@ -195,7 +195,7 @@ func _process(dt: float) -> void:
 		if not incoming.is_empty():
 			if not box().quiet:
 				Foley.play(p,Foley.MESSAGE,-17)
-				if visible:screen.banner={who=incoming[-1].name,text=incoming[-1].text,t=0.0,sid=incoming[-1].id}
+				if visible:screen.banner={who=incoming[-1].name,text=incoming[-1].text,t=0.0,sid=incoming[-1].id,feed=incoming[-1].get("feed",false)}
 			if visible:
 				if page=="现实聊天":Social.read(p.life,social_id)
 				elif page=="聊天":Social.read(p.life,"城市熟人:%d"%person)
@@ -812,7 +812,10 @@ func _social_feed() -> void:
 				rows.append({k="社图",path=q.path})
 				add("查看真实原照片","览"+q.path)
 			else:say_row("照片文件已移除。")
-		else:say_row(q.name+" · "+q.text)
+		else:
+			say_row(q.name+" · "+q.text)
+			if q.has("comment"):say_row(q.name+"： "+q.comment,"397068")
+			elif q.has("comment_due"):say_row("已分享 · 等共同参与者有空查看","777777")
 
 ## 只读人物日记：身份、关系和印象来自实体生活，不会让手机变成操纵NPC的菜单。
 func _npc_directory() -> void:

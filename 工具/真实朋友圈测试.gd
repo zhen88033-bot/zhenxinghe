@@ -122,6 +122,15 @@ func run()->void:
 		phone.main_page();await click("页朋友");await click("页朋友圈")
 		await capture("朋友圈_照片")
 	check(not S.publish(p.life,"user://星河_123456789123456789.jpg","照片",phone.minutes()),"不能凭空发布照片")
+	if not s.posts.is_empty():
+		var post:Dictionary=s.posts[0]
+		check(post.has("comment_due") and not post.has("comment"),"共同聚会参与者尚未即时评论")
+		if post.has("comment_due"):
+			var comment_due:int=post.comment_due
+			ui.day_night.date=floori(comment_due/1440.0)
+			ui.day_night.hour=float(posmod(comment_due,1440))/60.0+.02
+			await frames(12)
+			check(post.has("comment"),"实际游戏时间到达后共同参与者评论")
 	check(Book.valid(p.life.data.phone),"完整社交手机账可存档")
 	var copy:Dictionary=p.life.data.phone.duplicate(true);p.life.data.phone=copy
 	check(S.of(p.life).posts.size()>=1 and S.of(p.life).contacts.has(id),"读档恢复真实身份与发布")

@@ -52,6 +52,10 @@ static func valid(s:Variant)->bool:
 				if not _txt(q.get("person"),140) or not _txt(q.get("name"),60) or not _txt(q.get("text"),140):return false
 			else:return false
 			if key=="posts" and q.get("kind") not in ["照片","聚会"]:return false
+			if q.has("comment_due"):
+				if key!="posts" or q.kind!="聚会" or not _time(q.comment_due) or q.comment_due<=q.at or q.has("comment"):return false
+			if q.has("comment"):
+				if key!="posts" or q.kind!="聚会" or not _txt(q.comment,140):return false
 	return true
 static func known(life,id:String,day:int)->bool:
 	var p:=Npc.get_(life,id)
@@ -112,6 +116,15 @@ static func advance(life,at:int)->Array:
 		elif r.familiarity>=25:reply="谢谢你还惦记着我。最近想"+String(p.goal)+"。"
 		_message(s,id,reply,at,false)
 		s.pending.erase(id);arrived.append({"id":id,"name":p.name,"text":reply})
+	for item in s.posts:
+		if not item.has("comment_due") or item.comment_due>at:continue
+		var p:=Npc.get_(life,item.person)
+		if p.is_empty() or not p.alive:item.erase("comment_due");continue
+		if not _awake(p,at):item.comment_due=_next_awake(p,at);continue
+		var r:=Npc.Book.impression(p,Npc.player_id(life))
+		item.comment="看到啦，确实是我们一起经历的事。" if r.trust<55 or p.mood<35 else "这次一起度过的时间很开心，谢谢你记得。"
+		item.erase("comment_due")
+		arrived.append({"id":item.person,"name":p.name,"text":item.comment,"feed":true})
 	return arrived
 static func read(life,id:String)->void:
 	for q in of(life).msgs:
@@ -155,6 +168,12 @@ static func publish(life,uid:String,kind:String,at:int)->bool:
 		var item:Dictionary=q.duplicate(true)
 		item.kind=kind
 		item.at=at
+		if kind=="聚会" and s.contacts.has(item.person):
+			var p:=Npc.get_(life,item.person)
+			if not p.is_empty() and p.alive:
+				var later:=at+30+posmod(hash([item.uid,at]),60)
+				if p.health<45 or p.mood<35:later+=240
+				item.comment_due=_next_awake(p,later)
 		_append(s.posts,item,POSTS)
 		return true
 	return false

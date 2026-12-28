@@ -625,7 +625,7 @@ func _chrome(on: Control) -> void:
 	if banner and phone.page not in ["相机","通话"] and lock<=0:
 		var y: float = lerpf(-80,44,smoothstep(0,0.25,banner.t)*(1-smoothstep(4.7,5.0,banner.t)))
 		_note(on,banner,y)
-		_add_hit(on,Rect2(12,y,W-24,66),"联"+banner.sid if banner.has("sid") else "信"+banner.who)
+		_add_hit(on,Rect2(12,y,W-24,66),"页朋友圈" if banner.get("feed",false) else "联"+banner.sid if banner.has("sid") else "信"+banner.who)
 	if toast_t>0 and toast:
 		var lines: PackedStringArray = folded(toast,W-90,14)
 		var h: float = lines.size()*20+18

@@ -33,6 +33,12 @@ func _initialize()->void:
 	check(S.advance(life,due).size()==1 and S.unread(life,a.id)==1 and S.unread(life,b.id)==0,"仅原稳定身份回复")
 	check(S.advance(life,due+3).is_empty(),"读档/重复时间推进不会重复回复")
 	check(Npc.Book.impression(a,Npc.player_id(life))==before,"手机问候不增加印象")
+	b.health=30
+	var midday:=day*1440+12*60
+	check(S.send(life,b.id,midday) and S.of(life).pending[b.id].due>=midday+260,"身体不好时更晚回复")
+	b.alive=false
+	var b_due:int=S.of(life).pending[b.id].due
+	check(S.advance(life,b_due).is_empty() and not S.of(life).pending.has(b.id),"离世角色不伪造远程回复")
 	S.read(life,a.id)
 	check(S.unread(life,a.id)==0,"阅读状态归属稳定ID")
 	check(not S.memory(life,a.id,"虚构野餐",at),"拒绝凭空共同经历")
@@ -40,6 +46,15 @@ func _initialize()->void:
 	check(S.memory(life,a.id,"真实共同野餐",at),"真实共同活动结果进入分享候选")
 	var uid:String=S.of(life).memories[0].uid
 	check(S.publish(life,uid,"聚会",at) and not S.publish(life,uid,"聚会",at),"主动发布实际经历且不可重复")
+	var post:Dictionary=S.of(life).posts[0]
+	check(post.has("comment_due") and not post.has("comment"),"共同参与者评论需等待清醒时间")
+	var comment_due:int=post.comment_due
+	check(S.advance(life,comment_due).any(func(q):return q.get("feed",false) and q.id==a.id) and post.has("comment"),"真实共同参与者的延迟评论")
+	check(S.advance(life,comment_due+1).is_empty(),"评论不重复且无虚构角色")
+	var remembered:Array=S.of(life).posts.duplicate(true)
+	S.of(life).posts.clear()
+	check(not S.publish(life,uid,"聚会",at),"有界时间线滚出旧发布也不能反复刷同一经历")
+	S.of(life).posts=remembered
 	check(not S.capture(life,"user://星河_123456789123456789.jpg",at) and not S.publish(life,"user://星河_123456789123456789.jpg","照片",at),"缺失照片不能发布")
 	check(not S.capture(life,"user://../星河_1.jpg",at),"拒绝路径伪装")
 	check(Book.valid(life.data.phone),"手机账可持久化")
