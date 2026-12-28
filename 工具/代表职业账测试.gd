@@ -1,6 +1,7 @@
 extends SceneTree
 const P:=preload("res://脚本/代表职业账.gd")
 const S:=preload("res://脚本/人生档案.gd")
+const Survival:=preload("res://脚本/生存.gd")
 class Life:
 	var data:Dictionary={}
 var good:=0
@@ -35,5 +36,32 @@ func run()->void:
 	var corrupted:Dictionary=life.data.career_development.duplicate(true);corrupted.农民.rank=3
 	check(not P.valid(corrupted),"fraudulent unearned rank rejected")
 	check(not life.data.has("cash"),"career ledger never creates money")
+	var save:Dictionary=Survival.INITIAL.duplicate(true);save.story=life.data.story;save.career_development=life.data.career_development
+	check(Survival.valid(save),"optional career ledger lives in the real complete save")
+	var invalid_save:Dictionary=save.duplicate(true);invalid_save.career_development.农民.rank=99
+	check(not Survival.valid(invalid_save),"complete save rejects fake career rank")
+	corrupted=life.data.career_development.duplicate(true);corrupted.农民.assets=[]
+	check(not P.valid(corrupted),"lease proof must include real unique plot ID")
+	# Exercise every role's *different* proof table in isolation; these are bookkeeping fixtures, not scene results.
+	for role in ["工人","司机","店员","教师"]:
+		var other:=Life.new()
+		other.data.story=S.born(41,d-int(30*365.25))
+		var track:Dictionary=P.TRACKS[role]
+		var today:=d
+		for rank in range(1,track.ranks.size()):
+			check(not P.eligible(other,role),role+" cannot skip a rank without fresh proof")
+			for k in track.needs[rank]:
+				var have:int=P.row(other,role).counts.get(k,0)
+				for i in range(have,int(track.needs[rank][k])):
+					today+=1
+					check(P.mark(other,role,k,today,"fixture-%s-%d"%[k,i]),role+" precise proof "+k)
+			while P.row(other,role).days<track.days[rank]:
+				today+=1
+				var normal:String=P.events(role)[0]
+				P.mark(other,role,normal,today,"extra-day-%d"%today)
+			check(P.eligible(other,role) and not P.advance(other,role,today,false),role+" evidence is not supervisory approval")
+			check(P.advance(other,role,today,true) and P.rank_name(other,role)==track.ranks[rank] and P.valid(other.data.career_development),role+" validates career rank "+track.ranks[rank])
+		check(not P.eligible(other,role),role+" highest title has no artificial rank")
+		check(not other.data.has("cash") and not other.data.has("shops") and not other.data.has("car"),role+" proof book never gives money or assets")
 	print("REP CAREER ",good," passed / ",bad," failed")
 	quit(bad)
