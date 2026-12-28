@@ -422,6 +422,8 @@ func select_market(city: City,p: Vector3) -> void:
 	shell.bays[bazaar.id] = bazaar
 	dirty[bazaar.center] = shell
 	if is_instance_valid(sellers): sellers.open(bazaar)
+	for u in city.units:
+		if u.has_method("branch"): u.branch(2,bazaar)
 
 func close_mall() -> void:
 	if current.is_empty(): return
@@ -501,6 +503,8 @@ func select_mall(city: City,p: Vector3) -> void:
 	city.add_child(current.root)
 	mall.start(current.root,current)
 	if is_instance_valid(life): life.open(current)
+	for u in city.units:
+		if u.has_method("branch"): u.branch(6,current)
 
 func _open_front(city: City) -> void:
 	var shell := replace_shell(city,current)

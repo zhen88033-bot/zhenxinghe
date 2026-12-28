@@ -15,6 +15,9 @@ static func valid(d: Variant) -> bool:
 	if not crafts is Dictionary or crafts.size()>20: return false
 	for title in crafts: if not title is String or not (crafts[title] is int or crafts[title] is float) or crafts[title]<0 or crafts[title]>999: return false
 	if d.has("bulk") and not preload("res://脚本/大宗货.gd").valid(d.bulk): return false
+	if not preload("res://脚本/铺面账.gd").valid(d.get("retail",{})): return false
+	var crates: Variant = d.get("produce",0)
+	if not crates is int or crates<0 or crates>96: return false
 	var work: Variant = d.get("work",{})
 	if not work is Dictionary or work.size()>200: return false
 	for unit in work:

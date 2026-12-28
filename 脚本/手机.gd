@@ -59,6 +59,8 @@ func setup(map: Control) -> void:
 	add_child(city)
 	city.setup(map)
 	preload("res://脚本/运输班.gd").install(city,hud)
+	for u in world.city.units:
+		if u.has_method("night_site"): u.night_site(city.market)
 	hud.daily.actions.attach_city(city)
 	hide()
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -681,6 +683,8 @@ func _jobs() -> void:
 	head("零工，当场结钱")
 	add("物流园分拣、开车送货","去枕川物流园",true,{icon="快递",sub="到调度室问问"})
 	add("送外卖","外卖",true,{icon="点外卖",sub="送到"+d.job if d.job else "先去最近的外卖柜接单"})
+	head("批发和零售")
+	_units("批零")
 	head("水、电、热、气")
 	_units("水电")
 	add("公用事业园帮忙","去枕川公用事业园",true,{icon="求职",sub="测温、查灶、上风机，当场给钱"})

@@ -131,6 +131,8 @@ func setup(panel,metro) -> void:
 		if ids.has(title): fronts[ids[title]] = builder.storefront(room,Economy.schedule(catalog(title)))
 		var entrance: Vector3 = sites.entries.get(title,room.transform*Vector3(0,0,6))
 		daily.atlas.places[title] = daily.atlas.flat(to_global(entrance))
+	for u in city.units:
+		if u.has_method("storefront"): u.storefront(self)
 	builder.row(self,Vector3(-120,0,-14),101)
 	builder.forecourt(rooms["加油站"])
 	east = metro.gates["枕川东站"]
