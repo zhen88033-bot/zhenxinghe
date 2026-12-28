@@ -604,7 +604,7 @@ var _crew_shear_time := 0.0
 var _crew_comb: MeshInstance3D
 ## 春季石大爷实际走到公羊旁抓绒，优先让在场的玩家干活；私羊永远不自动剪。
 func _crew_shear(dt: float) -> void:
-	if farm.season()!=0 or farm.day.hour<14 or farm.day.hour>=18 or farm.on("羊圈") or farm.holds("梳子") or not boss or not boss.actor or not boss.present():
+	if farm.season()!=0 or farm.day.hour<14 or farm.day.hour>=18 or (farm.jobs.has("羊圈") and farm.on("羊圈")) or farm.holds("梳子") or not boss or not boss.actor or not boss.present():
 		_crew_shear_time = 0.0
 		if is_instance_valid(_crew_comb): _crew_comb.hide()
 		return
