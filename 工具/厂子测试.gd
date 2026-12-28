@@ -390,9 +390,18 @@ func _叉车() -> void:
 	check(p.riding==null,"人下了车")
 
 func _接罐() -> void:
+	const Supply := preload("res://脚本/供货链账.gd")
 	var farm: Dictionary = preload("res://脚本/农场账.gd").book(p.life)
 	var hour: float = travel.day_night.date*24.0+travel.day_night.hour
-	farm.milk.runs = [[hour-1.0,376.0,1],[hour+1.0,320.0,0]]
+	var arrived: Array = [hour-1.0,376.0,1]
+	if unit._farm_supply:
+		var now := floori(hour)
+		check(Supply.deposit(p.life,"farm_milk","milk_raw",376,"test-milk-source",now-2),"真实接奶测试牧场原料")
+		var id := Supply.reserve(p.life,"milk_raw",376,"test-milk-truck",now-2)
+		check(Supply.loaded(p.life,id) and Supply.depart(p.life,id,now-2,now-1) and Supply.arrive(p.life,id,"c1",now-1,true),"接罐测试车真实到厂未验收")
+		arrived.append(id)
+		check(Supply.available(p.life,"c1","milk_raw")==0,"挂管前未重复签收入仓")
+	farm.milk.runs = [arrived,[hour+1.0,320.0,0]]
 	var job = await give("接罐")
 	check(job.brief.contains("星兜沟农场") and job.brief.contains("376 公斤") and job.brief.contains("你的名"),"来的是农场那车奶，单子上有我的名")
 	await put(Vector3(23.8,F,-34.6))
@@ -414,6 +423,10 @@ func _接罐() -> void:
 	await use(valve,"墙上的挂钩")
 	check(done(job) and post.row().done==1,"挂好，算一件")
 	check(farm.milk.runs==[[hour+1.0,320.0,0]],"收过的车次销账，路上的车次保留")
+	if unit._farm_supply:
+		check(Supply.available(p.life,"c1","milk_raw")==376,"真实玩家挂管完成才唯一签收376公斤")
+		var api: Variant = preload("res://脚本/农场账.gd")
+		check(not api.milk_taken(p.life,arrived,hour) and Supply.available(p.life,"c1","milk_raw")==376,"旧运单重复挂管不能再入货")
 
 func _走开() -> void:
 	var job = await give("上料")
