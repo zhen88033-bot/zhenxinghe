@@ -7,7 +7,7 @@ const MAX_ATTEMPTS := 512
 const MAX_VALUE := 1000000000
 const BASE := 4
 const DRINK_PRICE := 3
-const COUNTERS := ["demand","milk","substitute","drink","missed","revenue"]
+const COUNTERS := ["demand","milk","substitute","drink","missed","revenue","shortage","price_refused"]
 const OBSERVED := ["raw","made","shipped","delivered"]
 static func active(life)->bool:
 	return life!=null and life.data.get("trade",{}).has("milk_market")
@@ -19,7 +19,7 @@ static func ordinary_available(life)->int:
 	var r:=_store(life)
 	return maxi(0,int(r.get("stock",{}).get("饮料",0))-int(r.get("chain_stock",{}).get("milk_box",0)))
 static func _counters()->Dictionary:
-	return {"demand":0,"milk":0,"substitute":0,"drink":0,"missed":0,"revenue":0}
+	return {"demand":0,"milk":0,"substitute":0,"drink":0,"missed":0,"revenue":0,"shortage":0,"price_refused":0}
 static func _observed(life)->Dictionary:
 	return {"raw":Supply.totals(life,"farm_milk","milk_raw").made,
 		"made":Supply.totals(life,"c1","milk_box").made,
@@ -34,6 +34,8 @@ static func tick(life,day:int)->Dictionary:
 		var first:=BASE if milk_available(life)>0 else BASE+1
 		trade.milk_market={"v":1,"day":day,"price":first,"today":_counters(),"previous":_counters(),"observed":_observed(life),"delta":{"raw":0,"made":0,"shipped":0,"delivered":0},"attempts":{}}
 	var r:Dictionary=trade.milk_market
+	for group in ["today","previous"]:
+		r[group].merge(_counters())
 	if day<=r.day:return r
 	var yesterday:Dictionary=r.today if day==r.day+1 else _counters()
 	var stock:=milk_available(life)
@@ -41,8 +43,9 @@ static func tick(life,day:int)->Dictionary:
 	var target:=BASE
 	if stock==0:target+=2
 	elif stock<=maxi(1,yesterday.demand-yesterday.substitute):target+=1
-	if yesterday.missed>0:target+=mini(3,yesterday.missed)
-	if stock>=maxi(3,yesterday.demand) and yesterday.missed==0:target=BASE
+	if yesterday.shortage>0:target+=mini(3,yesterday.shortage)
+	if stock>=maxi(3,yesterday.demand) and yesterday.shortage==0:target=BASE
+	if stock>0 and yesterday.price_refused>0:target=maxi(BASE,target-1)
 	r.price=clampi(r.price+signi(target-r.price),BASE,9)
 	r.previous=yesterday.duplicate()
 	r.today=_counters()
@@ -77,16 +80,21 @@ static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:Strin
 	var item:=kind
 	if kind=="milk":_bump(r,"demand")
 	# 只有NPC或自己明确授权替代的行动才会自动换普通饮品。
-	if kind=="milk" and (milk_available(life)<=0 or funds<r.price):
+	var no_milk:=milk_available(life)<=0
+	# NPC 对较贵的牛奶有实际预算上限：不是只有钱包完全付不起才替代。
+	var limit:=9 if who=="player" or not allow_substitute else clampi(4+funds/15+int(wallet.get("income",0))/50,4,9)
+	if kind=="milk" and (no_milk or funds<r.price or r.price>limit):
 		_bump(r,"missed")
+		_bump(r,"shortage" if no_milk else "price_refused")
 		if allow_substitute and ordinary_available(life)>0 and funds>=DRINK_PRICE:item="drink"
 		else:
 			r.attempts[key]=true
-			return _result(false,"",0,false,"牛奶缺货" if milk_available(life)<=0 else "余额不足")
+			return _result(false,"",0,false,"牛奶缺货" if no_milk else ("余额不足" if funds<r.price else "超过饮食预算"))
 	var price:int=r.price if item=="milk" else DRINK_PRICE
 	var shop:=_store(life)
 	r.attempts[key]=true
 	if funds<price:return _result(false,"",0,false,"余额不足")
+	if int(shop.get("cash",0))+price>MAX_VALUE or int(shop.get("sales",0))+price>MAX_VALUE:return _result(false,"",0,false,"账款达到上限")
 	if item=="milk":
 		if not load("res://脚本/供货零售.gd").actual_served(life,life.data.shops,"x01","milk_box",tick_at,price):
 			_bump(r,"missed")
@@ -108,8 +116,11 @@ static func valid(r:Variant)->bool:
 		var row:Variant=r.get(group)
 		if not row is Dictionary:return false
 		var fields:Array=COUNTERS if group in ["today","previous"] else OBSERVED
-		if row.size()!=fields.size():return false
+		if row.size()>fields.size():return false
+		for field in row:
+			if field not in fields:return false
 		for field in fields:
+			if field in ["shortage","price_refused"] and not row.has(field):continue
 			if not row.get(field) is int or row[field]<0 or row[field]>MAX_VALUE:return false
 	var attempts:Variant=r.get("attempts")
 	if not attempts is Dictionary or attempts.size()>MAX_ATTEMPTS:return false
