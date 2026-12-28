@@ -1,4 +1,5 @@
 extends "res://脚本/站房.gd"
+const Detail := preload("res://脚本/公用设施细部.gd")
 ## 城南供电所：公用事业园西半边。前头值班房，后头变电站；街边三只配电箱和两根变压器杆子归它管。
 ## 停电是真停：city.outage 是个圈，圈里的路灯、窗户、招牌都黑（着色器/楼房、街道、招牌），修好了再亮。
 ## 坐标是园子的（见 公用园.gd）：+Z 朝马路，院子 x -58 到 -10、z -50 到 -6，人行道在 z 2 到 6。
@@ -85,8 +86,7 @@ func build() -> void:
 	for k in 9:
 		var x := -54.0+k*3.6
 		for y in 4: s.lathe(Vector3(x,8.3-y*0.17,-46),[[0.03,0],[0.13,0.03],[0.03,0.12]],12,Shaper.CERAMIC,Color("8a4a34"))
-	for z: float in [-0.5,0.0,0.5]: s.path([Vector3(-56,7.7,-46+z*0.2),Vector3(-47+z*2,5.2,-41),Vector3(-47+z*2,4.0,-40)],0.03,6,Shaper.METAL,Color("b8b2a0"))
-	for z: float in [-0.5,0.0,0.5]: s.path([Vector3(-24,7.7,-46+z*0.2),Vector3(-33+z*2,5.2,-41),Vector3(-33+z*2,4.0,-40)],0.03,6,Shaper.METAL,Color("b8b2a0"))
+	Detail.substation(s)
 	# 擦瓷瓶的那排：矮架子上六只
 	s.solid_box(BALL.x-0.8,F,BALL.z-0.2,BALL.x+BALLS*1.6-0.8,F+0.7,BALL.z+0.2,Shaper.CONCRETE,Color("a5a39a"))
 	s.box(BALL.x-0.8,F+1.75,BALL.z-0.05,BALL.x+BALLS*1.6-0.8,F+1.82,BALL.z+0.05,Shaper.CHROME,Color("c9b27a"))
@@ -141,10 +141,10 @@ func _fence(s: Shaper, a: Vector2, b: Vector2) -> void:
 
 func _transformer(s: Shaper, p: Vector3) -> void:
 	s.solid_box(p.x-2.6,F,p.z-2.2,p.x+2.6,F+0.3,p.z+2.2,Shaper.CONCRETE,Color("a5a39a"))
-	s.solid_box(p.x-1.7,F+0.3,p.z-1.0,p.x+1.7,F+2.7,p.z+1.0,Shaper.PAINT,Color("7f8f8a"))
+	s.solid_box(p.x-1.7,F+0.3,p.z-1.0,p.x+1.7,F+2.7,p.z+1.0,Shaper.INDUSTRIAL_PANEL,Color("496161"))
 	for k in 9:
-		for side: float in [-1,1]: s.box(p.x-1.6+k*0.4,F+0.55,p.z+side*1.4-0.4,p.x-1.54+k*0.4,F+2.45,p.z+side*1.4+0.4,Shaper.PAINT,Color("93a29d"))
-	s.tube(Vector3(p.x-1.5,F+3.2,p.z+0.6),Vector3(p.x+1.5,F+3.2,p.z+0.6),0.32,0.32,16,Shaper.PAINT,Color("93a29d"),true)
+		for side: float in [-1,1]: s.box(p.x-1.6+k*0.4,F+0.55,p.z+side*1.4-0.4,p.x-1.54+k*0.4,F+2.45,p.z+side*1.4+0.4,Shaper.INDUSTRIAL_PAINT,Color("638781"))
+	s.tube(Vector3(p.x-1.5,F+3.2,p.z+0.6),Vector3(p.x+1.5,F+3.2,p.z+0.6),0.32,0.32,16,Shaper.INDUSTRIAL_PAINT,Color("638781"),true)
 	for k in 3:
 		for y in 6: s.lathe(Vector3(p.x-1+k,F+2.7+y*0.16,p.z-0.3),[[0.05,0],[0.17,0.03],[0.05,0.12]],14,Shaper.CERAMIC,Color("8a4a34"))
 	for q in [[-3.4,-3,3.4,-2.92],[-3.4,2.92,3.4,3]]: s.box(p.x+q[0],F,p.z+q[1],p.x+q[2],F+0.006,p.z+q[3],Shaper.PLAIN,WARN)
@@ -278,7 +278,7 @@ func _pole(i: int) -> Pole:
 		for y in 3: s.lathe(Vector3(x,8.72+y*0.09,0),[[0.03,0],[0.09,0.02],[0.03,0.08]],10,Shaper.CERAMIC,Color("e8e4da"))
 	# 杆上变压器挂在背面（朝墙）
 	s.box(-0.5,4.6,-1.1,0.5,4.7,-0.1,Shaper.METAL,STEEL)
-	s.tube(Vector3(0,4.7,-0.65),Vector3(0,5.8,-0.65),0.4,0.4,18,Shaper.PAINT,Color("93a29d"),true)
+	s.tube(Vector3(0,4.7,-0.65),Vector3(0,5.8,-0.65),0.4,0.4,18,Shaper.INDUSTRIAL_PAINT,Color("638781"),true)
 	for x: float in [-0.2,0.2]: s.tube(Vector3(x,5.8,-0.65),Vector3(x,6.1,-0.65),0.05,0.05,8,Shaper.CERAMIC,Color("8a4a34"),true)
 	s.path([Vector3(0.55,7.6,0.05),Vector3(0.5,6.9,-0.2),Vector3(0.2,6.1,-0.65)],0.018,6,Shaper.PLAIN,DARK)
 	# 脚钉

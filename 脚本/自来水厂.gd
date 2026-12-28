@@ -1,4 +1,5 @@
 extends "res://脚本/站房.gd"
+const Detail := preload("res://脚本/公用设施细部.gd")
 ## 城南自来水厂：公用事业园东半边。两座圆沉淀池转着刮泥桥，棚子底下两格滤池，化验台边上是加药泵。
 ## 街上的水管归它管：人行道底下三处容易漏的地方，见 LEAKS。坐标是园子的（见 公用园.gd）。
 const Work := preload("res://脚本/水电活计.gd")
@@ -51,11 +52,14 @@ func build() -> void:
 	process_physics_priority = 5
 	var s := Shaper.quick()
 	house(s,HOUSE,TINT)
+	Detail.filter_hall(s)
+	var surface := ShaderMaterial.new()
+	surface.shader = preload("res://着色器/沉淀池.gdshader")
 	for q in TANKS:
 		var p: Vector3 = q[0]
 		var r: float = q[1]
 		s.lathe(p,[[r,0],[r,1.5],[r-0.35,1.5],[r-0.35,1.05],[0,1.05]],44,Shaper.CONCRETE,Color("b7b4aa"))
-		s.lathe(p,[[r-0.36,1.14],[0,1.14]],44,Shaper.GLOSS,Color("4a7f86"))
+		Detail.clarifier(self,s,p,r,surface)
 		s.lathe(p,[[r-1.2,1.3],[r-1.2,1.36],[r-1.35,1.36],[r-1.35,1.1]],44,Shaper.CONCRETE,Color("cfccc2"))
 		s.tube(p,p+Vector3(0,2.2,0),0.6,0.5,16,Shaper.CONCRETE,Color("a5a39a"),true)
 		for k in 12:   # 圆池子的碰撞
@@ -71,7 +75,7 @@ func build() -> void:
 				var b := Vector2.from_angle((k+1)*TAU/26)*(r-0.17)
 				s.tube(Vector3(p.x+a.x,y,p.z+a.y),Vector3(p.x+b.x,y,p.z+b.y),0.018,0.018,5,Shaper.CHROME,STEEL)
 	# 滤池棚子：敞着前脸，走道比池子低，一低头就看见水
-	s.solid_box(38,-0.3,-31,70,F,-12,Shaper.CONCRETE,Color("a5a39a"))
+	s.solid_box(38,-0.3,-31,70,F+0.003,-12,Shaper.INDUSTRIAL_FLOOR,Color("a5a39a"))
 	for x: float in [38.2,50.3,62.6,69.6]:
 		for z: float in [-30.6,-12.6]: s.solid_box(x-0.15,F,z-0.15,x+0.15,5,z+0.15,Shaper.PAINT,PALE)
 	s.solid_box(37.4,5,-31.6,70.6,5.25,-11.6,Shaper.CORRUGATED,TINT.lightened(0.3))
@@ -109,9 +113,10 @@ func build() -> void:
 			s.box(x,2.75,0,x+0.04,2.79,r-0.1,Shaper.PAINT,WARN)
 			for k in 5: s.box(x,2.3,k*(r-0.2)/4.0,x+0.04,2.78,k*(r-0.2)/4.0+0.04,Shaper.PAINT,WARN)
 		for k in 4: s.box(-0.02,1.0,1.5+k*(r-2.4)/3.0,0.02,2.2,1.6+k*(r-2.4)/3.0,Shaper.METAL,DARK)
+		Detail.bridge(s,r)
 		n.add_child(s.build("刮泥桥"))
 		bridges.append(n)
-	for q in [Vector3(45,4.4,-15),Vector3(56,4.4,-15),Vector3(66,4.4,-15)]: _light(q,11,1.6,true)
+	for q in [Vector3(45,4.4,-15),Vector3(56,4.4,-15),Vector3(66,4.4,-15)]: _light(q-Vector3.UP*0.5,10,1.35).light_color = Color("dfedff")
 	_light(Vector3(34,4.6,-36),18,2.0,true)
 	_setup_tool()
 	if world: _changed()

@@ -1,4 +1,5 @@
 extends "res://脚本/站房.gd"
+const Detail := preload("res://脚本/公用设施细部.gd")
 ## 枕钢热电厂的汽机房：煤场东南那座大厂房，敞着门进去。外头的烟囱、冷却塔、煤垛在 煤场.gd，两边坐标一样。
 ## 汽机房 x 14 到 48、z 34 到 48：西头是集控室和更衣柜，当中汽轮机带着发电机，北墙上三根落煤管通着锅炉。
 ## 全天有人。活在 水电活计.gd：巡检抄表、盯汽压、通落煤管。
@@ -88,7 +89,8 @@ func build() -> void:
 
 # ───────── 里头 ─────────
 func inside(s: Shaper) -> void:
-	s.box(14.2,F,34.2,47.8,F+0.008,47.8,Shaper.GLOSS,Color("7f9a8c"))
+	Detail.turbine(s)
+	s.box(14.2,F,34.2,47.8,F+0.008,47.8,Shaper.INDUSTRIAL_EPOXY,Color("648783"))
 	# 集控室：矮墙上头全是玻璃，看得见机器
 	s.wall_z(34.2,39.0,21,0.12,F,3.2,[[34.6,38.7,1.0,2.6]],Shaper.PAINT,PALE)
 	s.wall_x(14.2,21,39,0.12,F,3.2,[[14.8,16.2,F,2.4],[16.8,20.6,1.0,2.6]],Shaper.PAINT,PALE)
@@ -114,7 +116,7 @@ func inside(s: Shaper) -> void:
 	# 汽轮机发电机组，横在当中 z 41，架在水泥座上
 	s.solid_box(23.5,F,39.0,45,F+1.0,43.0,Shaper.CONCRETE,Color("a5a39a"))
 	for x: float in [23.5,44.9]: s.box(x,F+0.9,38.95,x+0.1,F+1.02,43.05,Shaper.PLAIN,WARN)
-	var barrel := func(x0: float, x1: float, r0: float, r1: float, c: Color) -> void: s.tube(Vector3(x0,F+2.1,41),Vector3(x1,F+2.1,41),r0,r1,28,Shaper.PAINT,c,true)
+	var barrel := func(x0: float, x1: float, r0: float, r1: float, c: Color) -> void: s.tube(Vector3(x0,F+2.1,41),Vector3(x1,F+2.1,41),r0,r1,28,Shaper.INDUSTRIAL_PAINT,c,true)
 	barrel.call(24.6,26.6,0.75,0.95,Color("3f7f6a"))     # 高压缸
 	barrel.call(27.2,29.0,0.95,1.35,Color("3f7f6a"))     # 中压
 	barrel.call(29.0,31.6,1.55,1.55,Color("4b8f78"))     # 低压
@@ -128,7 +130,7 @@ func inside(s: Shaper) -> void:
 	s.solid_box(35.0,F+1.0,39.9,41.0,F+1.7,42.1,Shaper.PAINT,Color("b8b29f"))
 	s.col(24.5,F+1,39.4,44,F+3.5,42.6)
 	# 主汽管从北墙锅炉那头过来
-	for x: float in [25.6,28.2]: s.path([Vector3(x,8,34.2),Vector3(x,8,38),Vector3(x,7.4,40.4),Vector3(x,6.6,41),Vector3(x,F+3,41)],0.32,14,Shaper.METAL,Color("d7dadb"))
+	for x: float in [25.6,28.2]: s.path([Vector3(x,8,34.2),Vector3(x,8,38),Vector3(x,7.4,40.4),Vector3(x,6.6,41),Vector3(x,F+3,41)],0.32,14,Shaper.INDUSTRIAL_STEEL,Color("d7dadb"))
 	s.path([Vector3(30.3,F+3.6,41),Vector3(30.3,5.6,41),Vector3(30.3,6.2,42.2),Vector3(30.3,6.2,47.8)],0.4,14,Shaper.METAL,Color("d98a4a"))
 	# 护栏：只拦机器两头，前后留着看表
 	for z: float in [38.4,43.6]:
@@ -233,7 +235,7 @@ func furnish() -> void:
 	_hum.max_distance = 60
 	_hum.position = Vector3(33,2,41)
 	_inner.add_child(_hum)
-	for q in [Vector3(24,9,41),Vector3(33,9,41),Vector3(42,9,41)]: _light(q,16,2.4)
+	for q in [Vector3(22,7.25,45),Vector3(29,7.25,36),Vector3(36,7.25,45),Vector3(43,7.25,36)]: _light(q,12,2.1)
 	_light(Vector3(17.6,2.8,36.8),6,1.2)
 
 func geared(on: bool) -> void: super(on)
