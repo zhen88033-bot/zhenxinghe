@@ -142,7 +142,9 @@ func speak() -> bool:
 	if life.years() < WORD: return false
 	var it = watched()
 	if it == null: return false
-	if nurse.toddle.speak(it): return true
+	if nurse.toddle.speak(it):
+		nurse.explore.taught(it[0])
+		return true
 	var word: String = it[0]
 	nurse._coo.pitch_scale = 1.15
 	nurse._coo.play()
@@ -167,6 +169,7 @@ func speak() -> bool:
 		if fresh:
 			Story.remember(life.s, life.day.date, "我会说的第一个词是“%s”，不是叫谁，全家笑了半天。" % word)
 			if hear != null: _later = [4.0, "%s：那我呢？叫我一声呀" % nurse.NAMES[hear.who]]
+	nurse.explore.taught(word)
 	return true
 
 # ───────── 站 ─────────

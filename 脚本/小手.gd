@@ -68,6 +68,7 @@ func lay() -> void:
 	angle = 0.0
 	lift = 0.0
 	nurse.first.lay()
+	nurse.explore.lay()
 	for q in nurse.seats: q.lay()
 	nurse.toddle.lay()
 	life.keep.lay()
@@ -185,6 +186,7 @@ func _safe(at: Vector3) -> Vector3:
 	return at if _clear(eye, at) else eye.lerp(at, .2)
 
 func _let_go() -> void:
+	if _spin.length() < 1.6 and nurse.explore.put(grasp): return
 	var to = _viewer()
 	if to != null and _spin.length() < 2.5:
 		_armed = false
@@ -244,6 +246,7 @@ func tick(dt: float) -> void:
 		if to == null and grasp.title == "蜡笔" and not nurse.toddle.wall().is_empty(): player.full = "按住画"
 		elif to != null and nurse.toddle.awaits(to, grasp): player.full = "递给%s" % nurse.NAMES[to.who]
 		elif to == null and nurse.toddle.perch() != null: player.full = "搭上去"
+		if to == null and nurse.explore.wants(grasp): player.full = nurse.explore.wants(grasp)
 		if to == null and nurse.trip.pal and nurse.trip.pal.wants(grasp): player.full = nurse.trip.pal.wants(grasp)
 		if to == null and nurse.trip.pram and nurse.trip.pram.wants(grasp): player.full = nurse.trip.pram.wants(grasp)
 	else: player.full = nurse.toddle.full()

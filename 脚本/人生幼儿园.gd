@@ -397,6 +397,7 @@ func _audience() -> void:
 func npc_school()->String:return "幼儿园"
 
 func _play(i: int) -> void:
+	if is_instance_valid(room) and room.puzzle.interact(i): return
 	var k: Array = kids[i]
 	var info: Dictionary = k[1]
 	var np:=Npc.mate(life.player.life,story(),info,npc_school(),life.day.date)

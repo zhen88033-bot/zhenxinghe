@@ -1,6 +1,7 @@
 extends "res://脚本/幼儿道具.gd"
 
 const PINYIN := [["mā 妈","m","n","b"],["bā 八","b","p","d"],["dà 大","d","t","b"],["pá 爬","p","b","m"],["nǐ 你","n","l","m"]]
+var puzzle := preload("res://脚本/幼儿拼图.gd").new()
 var workshop := preload("res://脚本/幼儿工坊.gd").new()
 var board: Label3D
 var heading: Label3D
@@ -31,6 +32,8 @@ func setup(g) -> void:
 	life = g.life
 	add_child(workshop)
 	workshop.setup(g)
+	add_child(puzzle)
+	puzzle.setup(g)
 	add_child(cots)
 	add_child(answers)
 	add_child(trays)
@@ -101,6 +104,7 @@ func disable() -> void:
 	stand()
 	enable(false)
 	workshop.enable(false)
+	puzzle.enable(false)
 
 func change() -> void:
 	stand()
@@ -113,6 +117,7 @@ func change() -> void:
 	next_patrol = 7
 	workshop.enable(a not in ["午睡","等家长","六一"])
 	workshop.reset_role()
+	puzzle.enable(a in ["入园","画画","户外"])
 	cots.visible = a=="午睡"
 	mark.text = ""
 	fidget.collision_layer = 2 if lesson else 0
@@ -240,6 +245,7 @@ func tick(dt: float) -> void:
 		stars.position.y = .12*sin(t*2)
 		if dream_time<=0: stars.hide()
 	if workshop.visible: workshop.tick()
+	if puzzle.visible: puzzle.tick(dt)
 	if lesson and int(t/16)!=prompt_id: ask(int(t/16))
 	if kg.activity=="午饭":
 		for i in 4: trays.get_child(i).visible = not kg._ate and (i!=3 or not shared)
