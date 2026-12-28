@@ -9,6 +9,8 @@ const END := 16.0
 const FEEDS := 5
 const HOLES := 5
 const HAUL := 8
+const LANDING := Vector3(19.4,TOP,D+1.26)
+const LIVE_TANK := Vector3(W-1.5,0,-D-5.0)
 const AERATOR := Vector3(12.7,0.81,-D+0.22)
 var _paddles: MeshInstance3D
 var _aerator_handle: StaticBody3D
@@ -24,6 +26,10 @@ var _rope: StaticBody3D
 var _edge: StaticBody3D
 var _scoop: StaticBody3D
 var _tank: StaticBody3D
+var _basket_spot: StaticBody3D
+var _landing_basket: MeshInstance3D
+var _live_fish: Array[MeshInstance3D] = []
+var _catch_day := -1
 var _left := 0
 var _kept := 0
 var _jumps := []             # 蹦起来的鱼：[节点, 起点, 秒, 往哪边]
@@ -103,11 +109,23 @@ func build() -> void:
 		Art._load(p,"食桶")
 		p.pop()
 	Art.rack(p,-6.2,-D-5.2,0,["抄网","冰镩","抄网"])
+	# 蓝桶用木垫压在清理台上。拉网的塘埂到暂养桶之间留着搬筐的空面。
+	Dress.headland(p,Rect2(LIVE_TANK.x-2.4,LIVE_TANK.z-1.7,4.8,4.5),0.045,Color("9e967d"))
+	for x in [-0.79,0.79]:
+		p.box(LIVE_TANK.x+x-0.12,0.045,LIVE_TANK.z-1.03,LIVE_TANK.x+x+0.12,0.094,LIVE_TANK.z+1.03,Shaper.GREY_WOOD,Color("766454"))
+	for i in 8:
+		var d := i*0.34
+		p.box(LIVE_TANK.x-1.46+d,0.047,LIVE_TANK.z+1.49,LIVE_TANK.x-1.24+d,0.078,LIVE_TANK.z+2.42,Shaper.GREY_WOOD,p.vary(Color("86765a"),0.12))
+	var light_at := LIVE_TANK+Vector3(-1.66,0,-0.2)
+	p.solid_box(light_at.x-0.082,0,light_at.z-0.082,light_at.x+0.082,2.78,light_at.z+0.082,Shaper.GREY_WOOD,Color("73624d"))
+	p.tube(light_at+Vector3(0,2.69,0),light_at+Vector3(0.65,2.69,0),0.038,0.038,8,Shaper.METAL,Dress.STEEL)
+	Dress.lamp(self,light_at+Vector3(0.69,2.61,0),5.4,0.91)
 	# 装活鱼的大桶
 	p.lathe(Vector3(W-1.5,0,-D-5.0),[[0.0,0.02],[0.85,0.02],[0.9,1.0],[0.96,1.0],[0.96,0.96],[0.93,0.0],[0.0,0.0]],24,Shaper.GLOSS,Color("3f7fae"))
 	p.tube(Vector3(W-1.5,0.7,-D-5.0),Vector3(W-1.5,0.78,-D-5.0),0.88,0.88,24,Shaper.GLOSS,Color("4f7480"),true)
 	p.col(W-2.35,0,-D-5.85,W-0.65,1.0,-D-4.15)
 	put(p,"塘边",0)
+	plaque("活鱼暂养",LIVE_TANK+Vector3(0,0.60,0.956),0.16,0.96,Color("375c66"))
 	Dress.lamp(self,Vector3(-12,2.31,-D-4.35),5.35,0.86)
 	_build_aerator()
 	plaque("水深危险",Vector3(-10.75,1.55,-D-4.84),0.26,1.25,Color("a83226"))
@@ -131,7 +149,14 @@ func build() -> void:
 	add_child(_net_node)
 	_rope = spot(Vector3(START,TOP,D+1.3),Vector3(1.1,0.8,1.1),func() -> String: return "攥住网绳，跟于叔一起拉" if net=="" and farm.empty() and _can_net() else "",_grab)
 	_scoop = spot(Vector3(END+2.0,0.2,D-2.2),Vector3(3.4,1.3,4.2),func() -> String: return "" if net!="捞" else "捞！还有 %d 条"%_left if farm.holds("抄网") else "鱼都兜在这儿了　去北边架上拿抄网",_dip)
-	_tank = spot(Vector3(W-1.5,0,-D-5.0),Vector3(2.0,1.3,2.0),func() -> String: return "",func() -> void: pass)
+	_landing_station()
+	_tank = spot(LIVE_TANK+Vector3(0,0.94,0),Vector3(1.76,0.43,1.76),_tank_words,_tank_use)
+	for i in 4:
+		var fish := Art.show(Art.fish(),35)
+		fish.scale = Vector3.ONE*0.91
+		add_child(fish)
+		fish.hide()
+		_live_fish.append(fish)
 	for i in 14:
 		var r := MeshInstance3D.new()
 		var torus := TorusMesh.new()
@@ -170,6 +195,82 @@ func build() -> void:
 		_holes.append([m,flag,null])
 		_holes[i][2] = spot(at-Vector3(0,0.05,0),Vector3(1.0,0.5,1.0),_hole_words.bind(i),_hole_use.bind(i))
 	refresh()
+
+func _landing_station() -> void:
+	var s := Shaper.quick(991)
+	s.at(LANDING.x,LANDING.y,LANDING.z)
+	for i in 6:
+		var z := -0.67+i*0.221
+		s.box(-0.72,0,z,0.72,0.055,z+0.206,Shaper.GREY_WOOD,s.vary(Color("7f6848"),0.12))
+	for x in [-0.67,0.67]:
+		s.box(x-0.06,-0.15,-0.66,x+0.06,0.025,0.68,Shaper.GREY_WOOD,Art.WOOD)
+	s.pop()
+	put(s,"收网落鱼台",65)
+	var guide := Shaper.quick(992)
+	guide.solid_box(-0.06,0,-0.04,0.06,1.31,0.04,Shaper.GREY_WOOD,Color("75634c"))
+	put(guide,"收网牌桩",70).position = LANDING+Vector3(-0.95,0,-0.57)
+	plaque("收网落鱼台",LANDING+Vector3(-0.95,1.05,-0.51),0.14,1.06,Color("587264"))
+	_landing_basket = Art.show(_wet_basket(),55)
+	_landing_basket.position = LANDING+Vector3.UP*0.06
+	add_child(_landing_basket)
+	_basket_spot = spot(LANDING+Vector3.UP*0.06,Vector3(0.86,0.55,0.59),_landing_words,_carry_catch)
+
+static func _wet_basket() -> Mesh:
+	return Art.kept("收网活鱼筐",func(s: Shaper) -> void:
+		s.lathe(Vector3.ZERO,[[0,0],[0.34,0],[0.40,0.26],[0.39,0.30],[0.35,0.30],[0.32,0.035],[0,0.035]],24,Shaper.WOOD,Color("7c5c41"))
+		for y in [0.05,0.21,0.28]:
+			var r: float = lerpf(0.34,0.40,y/0.28)
+			s.tube(Vector3(0,y,0),Vector3(0,y+0.024,0),r+0.017,r+0.017,24,Shaper.METAL,Color("676a5c"))
+		for x in [-0.38,0.38]:
+			s.path([Vector3(x,0.21,-0.12),Vector3(x*1.22,0.23,-0.12),Vector3(x*1.22,0.23,0.12),Vector3(x,0.21,0.12)],0.023,7,Shaper.STRAW,Dress.CREAM)
+		s.tube(Vector3(0,0.082,0),Vector3(0,0.088,0),0.32,0.32,23,Shaper.GLOSS,Color("45656a"),true)
+		for i in 3:
+			var p := Vector3(-0.13+i*0.13,0.088,0.038*sin(i*2.0))
+			s.ell(p,Vector3(0.046,0.068,0.135),10,6,Shaper.GLOSS,Color("9a9c78"))
+			s.ell(p+Vector3(0,0.0,-0.12),Vector3(0.034,0.025,0.077),7,5,Shaper.GLOSS,Color("6f775d")))
+
+func _catch_waiting() -> bool:
+	return not farm.frozen() and today().get("网",false) and not today().get("活鱼入桶",false)
+
+func _landing_words() -> String:
+	return "抱起活鱼筐" if _catch_waiting() and farm.empty() and not _catch_on_ground() else ""
+
+func _carry_catch() -> void:
+	if _landing_words().is_empty(): return
+	if farm.take({kind="活鱼筐",title="活鱼筐",mesh=_wet_basket(),two=true,day=farm.day.date}):
+		_show_landing()
+		farm.say("沿塘埂把鱼送到北岸蓝色暂养桶")
+
+func _catch_on_ground() -> bool:
+	for drop in farm.drops:
+		if drop[0].kind=="活鱼筐" and drop[0].day==farm.day.date: return true
+	return false
+
+func _expire_catch() -> void:
+	_catch_day = farm.day.date
+	for drop in farm.drops.duplicate():
+		if drop[0].kind=="活鱼筐" and (drop[0].day!=_catch_day or farm.frozen()):
+			farm._drop_gone(drop)
+	if farm.holds("活鱼筐") and (farm.hand.day!=_catch_day or farm.frozen()): farm.clear()
+
+func _show_landing() -> void:
+	_landing_basket.visible = (_catch_waiting() or _kept>0 and net=="捞") and not farm.holds("活鱼筐") and not _catch_on_ground()
+	_basket_spot.collision_layer = 2 if _landing_basket.visible and _catch_waiting() else 0
+
+func _tank_words() -> String:
+	if _catch_waiting() and farm.holds("活鱼筐") and farm.hand.day==farm.day.date:
+		return farm.bar("倒鱼进暂养桶") if farm.holding(_tank) else "按住　倒鱼进暂养桶"
+	return "活鱼已经入桶" if today().get("活鱼入桶",false) and farm.empty() else ""
+
+func _tank_use() -> void:
+	if not _catch_waiting() or not farm.holds("活鱼筐") or farm.hand.day!=farm.day.date: return
+	var valid := func() -> bool: return _catch_waiting() and farm.holds("活鱼筐") and farm.hand.day==farm.day.date
+	farm.hold(_tank,1.6,func() -> void:
+		today()["活鱼入桶"] = true
+		farm.clear()
+		_show_landing()
+		Foley.play(self,Foley.SPLASH,-5.0,1.0,LIVE_TANK)
+		farm.owe("于叔","把活鱼送进暂养桶",0.7),Callable(),0.6,valid)
 
 func _build_aerator() -> void:
 	var s := Shaper.quick(986)
@@ -290,11 +391,13 @@ func _dip() -> void:
 	_kept += 1
 	Foley.play(self,Foley.SPLASH,-5.0,1.1,_scoop.position)
 	var from: Vector3 = farm.to_local(to_global(Vector3(END+2,LEVEL,D-1.8)))
-	farm.toss("鲤鱼",from,farm.to_local(to_global(Vector3(W-1.5,0.8,-D-5.0))))
+	farm.toss("鲤鱼",from,farm.to_local(to_global(LANDING+Vector3.UP*0.16)))
+	_show_landing()
 	if _left<=0:
 		net = ""
 		_netting.clear_surfaces()
 		today()["网"] = true
+		_show_landing()
 		var shelf: Dictionary = player.life.data.pantry
 		var old: int = shelf.get("鲤鱼",{"liang":0}).liang
 		shelf["鲤鱼"] = {"liang":mini(999,old+18),"fresh":1.0}
@@ -350,6 +453,8 @@ func refresh() -> void:
 	if not _ice: return
 	var cold: bool = farm.frozen()
 	_ice.collision_layer = 1 if cold else 0
+	_expire_catch()
+	_show_landing()
 	for i in _holes.size():
 		_holes[i][0].visible = cold and i in today().get("冰",[])
 		_holes[i][1].visible = cold
@@ -360,6 +465,7 @@ func leave() -> void:
 		net = ""
 		_netting.clear_surfaces()
 		if farm.holds("网绳"): farm.clear()
+	_show_landing()
 	if boss:
 		boss.at = boss.home
 		boss.speed = 0
@@ -376,6 +482,17 @@ func tick(dt: float) -> void:
 			_spray_in = 0.24
 			_splash(Vector3(AERATOR.x+randf_range(-0.6,0.6),LEVEL,AERATOR.z+randf_range(0.5,1.45)),false)
 	_tick_net(dt)
+	if _catch_day!=farm.day.date: _expire_catch()
+	_show_landing()
+	var stocked: bool = today().get("活鱼入桶",false) and not farm.frozen()
+	for i in _live_fish.size():
+		var fish := _live_fish[i]
+		fish.visible = stocked
+		if stocked:
+			var phi: float = farm.clock*(0.88+0.09*i)+i*TAU/4
+			var radius := 0.47+0.057*i
+			fish.position = LIVE_TANK+Vector3(radius*cos(phi),0.785+0.027*sin(phi*3),radius*sin(phi))
+			fish.rotation.y = PI-phi
 	for r in _rings:
 		var t: float = r.get_meta("t")+dt
 		r.set_meta("t",t)

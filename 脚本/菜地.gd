@@ -12,6 +12,8 @@ var _wheel: MeshInstance3D
 var _box: StaticBody3D
 var _run := 0.0
 var _needle: MeshInstance3D
+var _channel_jet: MeshInstance3D
+const SPOUT := Vector3(-7.17,0.405,1.14)
 
 func build() -> void:
 	reach = 20
@@ -32,7 +34,7 @@ func build() -> void:
 	for i in 9: s.box(-0.58+i*0.06,0.3,-0.235,-0.56+i*0.06,0.74,0.235,Shaper.PAINT,Color("345f7c"))
 	s.ell(Vector3(0.5,0.52,0),Vector3(0.26,0.3,0.26),14,10,Shaper.PAINT,Color("4a7a58"))
 	s.tube(Vector3(0.5,0.75,0),Vector3(0.5,1.25,0),0.09,0.09,12,Shaper.METAL,Art.IRON,true)
-	s.path([Vector3(0.5,1.2,0),Vector3(0.9,1.3,0.1),Vector3(2.4,0.7,1.9),Vector3(3.3,0.42,10.9)],0.08,10,Shaper.METAL,Art.IRON)
+	s.path([Vector3(0.5,1.2,0),Vector3(0.9,1.3,0.1),Vector3(2.4,0.7,1.9),Vector3(3.25,0.40,9.82),SPOUT+Vector3(10.4,0,10.6)],0.09,12,Shaper.PAINT,Color("586965"))
 	s.col(-0.8,0.2,-0.3,0.8,0.8,0.3)
 	s.pop()
 	# 泵与田之间保留检修通道和可辨认的管路、压力表及备件。
@@ -51,8 +53,18 @@ func build() -> void:
 		var t := i*TAU/20
 		spare.append(Vector3(-12.45+cos(t)*0.11,1.10+sin(t)*0.19,-10.73))
 	s.path(spare,0.018,7,Shaper.PLAIN,Color("383231"))
-	# 靠机井的主渠，从井口接到地北头
-	put(s,"抽水机",120)
+	# 管箍落在石墩上，弯头在主闸上游吐水。
+	for i in 4:
+		var z := -7.98+i*2.6
+		var x := lerpf(-7.89,-7.27,i/3.0)
+		s.box(x-0.25,0,z-0.21,x+0.25,0.30,z+0.21,Shaper.CONCRETE,Color("9d9786"))
+		s.box(x-0.115,0.29,z-0.068,x+0.115,0.37,z+0.068,Shaper.METAL,Art.IRON)
+	s.lathe(SPOUT-Vector3(0,0.06,0),[[0.078,0],[0.12,0.02],[0.12,0.075],[0.08,0.091]],16,Shaper.SATIN_STEEL,Color("7b9894"))
+	put(s,"抽水机与田头进水管",120)
+	var stream := Shaper.quick(934)
+	stream.path([SPOUT-Vector3.UP*0.055,SPOUT-Vector3(0,0.145,-0.07),SPOUT-Vector3(0,0.23,-0.15)],0.055,9,Shaper.GLOSS,Color("638f85"))
+	_channel_jet = put(stream,"田头出水",44,false)
+	_channel_jet.hide()
 	var pointer := Shaper.quick(933)
 	pointer.box(-0.007,0,-0.003,0.007,0.069,0.003,Shaper.PAINT,Color("9f3f36"))
 	_needle = put(pointer,"泵压指针",24)
@@ -96,7 +108,9 @@ func refresh() -> void:
 	patch.refresh()
 	_show_pump()
 
-func leave() -> void: patch.shut()
+func leave() -> void:
+	patch.shut()
+	_channel_jet.hide()
 func pass_time(h: float) -> void:
 	var plot: Array = book().plots["地"]
 	var rain: bool = farm.day.weather_mode in [3,4]
@@ -105,7 +119,10 @@ func pass_time(h: float) -> void:
 
 func tick(dt: float) -> void:
 	patch.tick(dt)
-	var running: bool = not broken() and (patch.front>=0 or _run>0)
+	var feeding: bool = not broken() and patch.front>=0
+	_channel_jet.visible = feeding
+	if feeding: _channel_jet.transparency = 0.13+0.09*sin(farm.clock*13.0)
+	var running: bool = feeding or not broken() and _run>0
 	var gauge: float = -0.67+0.035*sin(farm.clock*25.0) if running else 0.87
 	_needle.rotation.z = move_toward(_needle.rotation.z,gauge,dt*3.5)
 	if running:

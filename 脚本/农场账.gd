@@ -37,9 +37,9 @@ const CREW := 11.0           ## 大田上马婶他们一天干几片
 const WORKERS := ["老田","段姨","石大爷","乌兰","林师傅","于叔"]
 const WATERED := 24.0        ## 浇一回水管多少个钟头
 
-## 后来加的几项，老存档里没有就补上：运奶、大田、自家菜园
+## 后来加的几项，老存档里没有就补上
 const FIELD := {"玉米":480,"油葵":462}   ## 大田每块地分几片，见 大田.gd 的 LANDS
-static func later() -> Dictionary: return {"milk":{"tank":0.0,"last":-1,"runs":[]},"field":{},"garden":PackedFloat32Array()}
+static func later() -> Dictionary: return {"milk":{"tank":0.0,"last":-1,"runs":[]},"field":{},"garden":PackedFloat32Array(),"树盘覆盖":0}
 
 static func fresh() -> Dictionary:
 	var trees := []
@@ -56,7 +56,7 @@ static func blank(key: String) -> PackedFloat32Array:
 static func book(life) -> Dictionary:
 	if not life.data.get("farm",{}) is Dictionary or life.data.get("farm",{}).is_empty(): life.data.farm = fresh()
 	var d: Dictionary = life.data.farm
-	if not d.has_all(["milk","field","garden"]): d.merge(later())
+	if not d.has_all(["milk","field","garden","树盘覆盖"]): d.merge(later())
 	return d
 
 ## 已经到了乳品厂、还没接下来的那车奶：[几点到, 多少公斤, 是不是你装的]，没有就是空的
@@ -96,6 +96,7 @@ static func _int(v: Variant, lo: int, hi: int) -> bool: return v is int and v>=l
 static func _num(v: Variant, lo: float, hi: float) -> bool: return v is float and is_finite(v) and v>=lo and v<=hi
 
 static func _later(d: Dictionary) -> bool:
+	if not _int(d.get("树盘覆盖",0),0,(1<<PITS)-1): return false
 	var m: Variant = d.get("milk",later().milk)
 	if not m is Dictionary or not _num(m.get("tank"),0,1e6) or not _int(m.get("last"),-1,100000000) or not m.get("runs") is Array or m.runs.size()>3: return false
 	for r in m.runs: if not r is Array or r.size()!=3 or not _num(r[0],0,1e9) or not _num(r[1],0,1e6) or not _int(r[2],0,1): return false

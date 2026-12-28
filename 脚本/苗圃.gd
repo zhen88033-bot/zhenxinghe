@@ -3,6 +3,7 @@ extends "res://脚本/农活.gd"
 const STEP := 3.6
 const WORDS := ["按住　挖树坑","把树苗放进坑里","扶直","按住　填土踩实","浇定根水",""]
 const BARE := 8              ## 等着刷白的老树
+const MULCH := Vector3(15.7,0,-5.92)
 const ADULT := 12.0          ## 栽下多少天长成
 
 var boss: Person
@@ -50,7 +51,27 @@ func build() -> void:
 	var bench := Vector3(-17.5,0,2.78)
 	for i in 4:
 		s.tube(bench+Vector3(i*0.35-0.55,0.45,0),bench+Vector3(i*0.35-0.55,0.67,0),0.12,0.15,12,Shaper.SOIL,s.vary(Color("71593f"),0.12),true)
+	# 备料箱靠田间走道，窄檐遮雨，朝走道一侧敞开。
+	Dress.headland(s,Rect2(MULCH.x-1.29,MULCH.z-0.83,2.58,1.92),0.036,Color("a18b67"))
+	for dx in [-1.04,1.04]:
+		var x: float = MULCH.x+dx
+		s.solid_box(x-0.065,0,MULCH.z-0.68,x+0.065,1.65,MULCH.z-0.55,Shaper.GREY_WOOD,Art.WOOD)
+		s.solid_box(x-0.06,0,MULCH.z+0.42,x+0.06,1.90,MULCH.z+0.53,Shaper.GREY_WOOD,Art.WOOD)
+	s.slope(MULCH+Vector3(-1.21,1.91,0.63),Vector3(2.42,0,0),Vector3(0,-0.29,-1.48),Color("68766a"),0.048,Shaper.CORRUGATED)
+	s.tube(MULCH+Vector3(-1.17,1.89,0.62),MULCH+Vector3(1.17,1.89,0.62),0.04,0.04,10,Shaper.METAL,Dress.STEEL)
+	Dress.lamp(self,MULCH+Vector3(0,1.72,0.21),3.5,0.56)
+	# 叶屑和松针放在木箱里，素材从田间走道取用。
+	s.solid_box(MULCH.x-0.66,0,MULCH.z-0.33,MULCH.x+0.66,0.13,MULCH.z+0.33,Shaper.GREY_WOOD,Art.WOOD)
+	for x in [-0.68,0.59]:
+		s.solid_box(MULCH.x+x,0.13,MULCH.z-0.33,MULCH.x+x+0.09,0.56,MULCH.z+0.33,Shaper.GREY_WOOD,Art.WOOD)
+	s.box(MULCH.x-0.66,0.12,MULCH.z-0.33,MULCH.x+0.66,0.52,MULCH.z-0.27,Shaper.PLANK,Art.WOOD)
+	s.box(MULCH.x-0.66,0.15,MULCH.z+0.27,MULCH.x+0.66,0.39,MULCH.z+0.33,Shaper.PLANK,Art.WOOD)
+	for i in 20:
+		var at := MULCH+Vector3(s.rnd(-0.51,0.51),s.rnd(0.26,0.41),s.rnd(-0.18,0.18))
+		s.ell(at,Vector3(0.14,0.08,0.10),6,4,Shaper.STRAW,s.vary(Color("917442"),0.18))
 	put(s,"苗圃")
+	plaque("树盘覆盖料",MULCH+Vector3(0,0.31,0.346),0.13,0.95,Color("587053"))
+	spot(MULCH+Vector3(0,0.04,0.23),Vector3(1.42,0.74,0.60),_mulch_words,_take_mulch)
 	plaque("林带补植",Vector3(-18.45,1.27,-4.68),0.2,1.24,Color("4a6747"))
 	plaque("杨树苗床",Vector3(-17.3,2.03,3.65),0.2,1.38,Color("4a6747"))
 	spot(Vector3(18,0,-2.9),Vector3(1.6,1.6,1.2),func() -> String: return "抱一棵带土球的杨树苗" if farm.empty() else "把树苗放回去" if farm.holds("树苗") else "",func() -> void:
@@ -97,12 +118,48 @@ func staff() -> void:
 func pass_time(_h: float) -> void:
 	for i in pits.size(): if book().trees[i][0]>=5: _show(i)
 
+func _mulch_words() -> String:
+	if farm.frozen(): return ""
+	if farm.empty(): return "抱一捆树盘覆盖料"
+	return "把覆盖料放回箱中" if farm.holds("覆盖料") else ""
+
+func _take_mulch() -> void:
+	if farm.frozen(): return
+	if farm.empty(): farm.take({kind="覆盖料",title="树盘覆盖料",mesh=Art.load_mesh("草"),two=true})
+	elif farm.holds("覆盖料"): farm.clear()
+
+func _mulched(i: int) -> bool:
+	return (int(book()["树盘覆盖"]) & (1<<i))!=0
+
+func _can_mulch(i: int) -> bool:
+	var t: Array = book().trees[i]
+	return not farm.frozen() and t[0]==5 and farm.now()-t[1]<24.0*ADULT/2.0 and not _mulched(i)
+
+func _cover_pit(i: int) -> void:
+	if not _can_mulch(i) or not farm.holds("覆盖料"): return
+	farm.clear()
+	book()["树盘覆盖"] = int(book()["树盘覆盖"]) | (1<<i)
+	_show(i)
+	Foley.play(self,Foley.SWEEP,-12.0,1.1,_pit(i))
+	farm.owe("林师傅","给幼树铺好树盘覆盖",0.45)
+
+static func _mulch_ring(s: Shaper) -> void:
+	for k in 48:
+		var a := k*2.39996
+		var r := s.rnd(0.19,0.58)
+		var at := Vector3(cos(a)*r,0.055+0.029*(1.0-r),sin(a)*r)
+		s.ell(at,Vector3(0.087,0.037,0.077),5,3,Shaper.STRAW,s.vary(Color("9b804b"),0.21))
+
 # ───────── 栽树 ─────────
 func _pit_words(i: int) -> String:
 	var t: Array = book().trees[i]
 	if t[0]>=5:
+		if farm.holds("覆盖料") and _can_mulch(i): return farm.bar("铺树盘") if farm.holding(pits[i][1]) else "按住　给幼树铺树盘"
+		if not farm.empty(): return ""
 		var d := floori((farm.now()-t[1])/24.0)
-		return "你栽的杨树　%s"%("今天刚栽下" if d<1 else "栽下 %d 天了"%d) if farm.empty() else ""
+		var state := "今天刚栽下" if d<1 else "栽下 %d 天了"%d
+		if _mulched(i): state += " · 已铺树盘"
+		return "你栽的杨树　"+state
 	if farm.frozen(): return "地冻住了，开春再栽"
 	match t[0]:
 		0,3:
@@ -119,8 +176,12 @@ func _lean(i: int) -> float: return 0.34*sin(farm.clock*1.9+i)
 
 func _pit_use(i: int) -> void:
 	var t: Array = book().trees[i]
-	if t[0]>=5 or farm.frozen(): return
+	if farm.frozen(): return
 	var h: StaticBody3D = pits[i][1]
+	if t[0]>=5:
+		if _can_mulch(i) and farm.holds("覆盖料"):
+			farm.hold(h,1.6,_cover_pit.bind(i))
+		return
 	var dig := func(_k: int) -> void: Foley.play(player,Foley.DIG,-9.0,0.87)
 	match t[0]:
 		0:
@@ -171,11 +232,13 @@ func _show(i: int) -> void:
 	var t: Array = book().trees[i]
 	var p: Array = pits[i]
 	var n: Node3D = p[0]
-	var big := clampf((farm.now()-t[1])/24.0/ADULT,0,1) if t[0]>=5 else 0.0
+	var adult_hours := 24.0*(ADULT-1.5 if _mulched(i) else ADULT)
+	var big := clampf((farm.now()-t[1])/adult_hours,0,1) if t[0]>=5 else 0.0
 	if p[2]==t[0] and t[0]<5: return
 	if p[2]==t[0] and n.has_node("树"):
 		n.get_node("树").scale = Vector3.ONE*lerpf(0.2,0.8,big)
 		if n.has_node("支杆"): n.get_node("支杆").visible = big<0.5
+		_show_mulch(i,n,big)
 		return
 	p[2] = t[0]
 	for c in n.get_children():
@@ -210,6 +273,19 @@ func _show(i: int) -> void:
 		tree.scale = Vector3.ONE*lerpf(0.2,0.8,big)
 		tree.rotation.y = i*2.4
 		n.add_child(tree)
+		_show_mulch(i,n,big)
+
+func _show_mulch(i: int, n: Node3D, big: float) -> void:
+	var cover := n.get_node_or_null("地面覆盖") as MeshInstance3D
+	var on := _mulched(i) and big<0.75
+	if not on:
+		if cover: cover.hide()
+		return
+	if not cover:
+		cover = Art.show(Art.kept("树盘叶屑",_mulch_ring),50)
+		cover.name = "地面覆盖"
+		n.add_child(cover)
+	cover.show()
 
 # ───────── 刷白 ─────────
 func _white_words(i: int) -> String:
