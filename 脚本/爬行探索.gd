@@ -14,6 +14,8 @@ var player: Player
 var root: Node3D
 var mat_spot: StaticBody3D
 var basket_spot: StaticBody3D
+var all_spots:Array[StaticBody3D]=[]
+var interactive:=false
 var flaps: Array[Node3D]=[]
 var flap_marks: Array[Node3D]=[]
 var note: Label3D
@@ -50,7 +52,7 @@ func eligible()->bool:
 func lay()->void:
 	if is_instance_valid(root): root.queue_free()
 	root=null
-	flaps.clear();flap_marks.clear();opened.clear()
+	flaps.clear();flap_marks.clear();opened.clear();all_spots.clear();interactive=false
 	prompt_word="";teacher_id=-1
 	if not eligible(): return
 	root=Node3D.new()
@@ -87,6 +89,7 @@ func lay()->void:
 		flap_marks.append(mark)
 		var spot:=Spot.make(root,p.position-Vector3.UP*.035,Vector3(.24,.13,.25),"翻摸布页",touch.bind(i))
 		spot.set_meta("页",i)
+		all_spots.append(spot)
 	var basket:=Node3D.new()
 	root.add_child(basket)
 	basket.position=Vector3(.76,.02,0)
@@ -96,8 +99,10 @@ func lay()->void:
 		for z in [-.19,.19]: s.box(-.23,.03,z-.02,.23,.17,z+.02,Shaper.CLOTH,Color("ceb18a"))
 	)
 	basket_spot=Spot.make(basket,Vector3.ZERO,Vector3(.50,.28,.42),"玩具篮",basket_hint)
+	all_spots.append(basket_spot)
 	note=_label(basket,Vector3(0,.39,0),"玩具回家")
 	active_day=-1
+	for s in all_spots:s.collision_layer=0
 	tick(0)
 func ready()->bool:
 	return eligible() and is_instance_valid(root) and life.at_home() and player.baby!=null and not player.held and not player.locked and not player.lying
@@ -162,7 +167,10 @@ func tick(_dt:float)->void:
 		if eligible(): lay()
 		return
 	root.visible=eligible()
-	for s in root.find_children("*","StaticBody3D",true,false): s.collision_layer=2 if ready() else 0
+	var on:=ready()
+	if interactive!=on:
+		interactive=on
+		for s in all_spots:s.collision_layer=2 if on else 0
 	if not eligible(): return
 	if active_day!=life.day.date:
 		active_day=life.day.date

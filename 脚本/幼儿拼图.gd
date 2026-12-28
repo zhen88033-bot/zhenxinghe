@@ -1,10 +1,19 @@
 extends "res://脚本/幼儿道具.gd"
 ## 手里有对应实体才可拼入凹槽；同伴来取一块、拿到板边实际落槽。
+const Actor := preload("res://脚本/旅人.gd")
 const Book := preload("res://脚本/童年活动账.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Npc := preload("res://脚本/NPC人生接入.gd")
 const SHAPES:=["圆形","方形","三角形"]
 const TONES:=["e7a856","68b8b0","be8cce"]
+class HeldPiece extends Node3D:
+	var puzzle
+	func prompt()->String: return "放回手中的拼图片"
+	func use()->void:
+		if is_instance_valid(puzzle): puzzle.return_piece()
+	func over(other)->bool:
+		return is_instance_valid(puzzle) and other not in puzzle.receive
+var hand: HeldPiece
 var board:Node3D
 var tray:Node3D
 var sources:Array[Vector3]=[]
@@ -78,6 +87,7 @@ func setup(g)->void:
 	tag(self,Vector3(-.40,.94,-.63),"收好",.09).rotation.y=-PI/2
 	session_day=life.day.date
 	enable(false)
+func engaged()->bool: return not finished and (held>=0 or partner>=0 or invited or not placed.is_empty())
 func near_at(at:Vector3,dist:=1.7)->bool:
 	return play_enabled and kg.inside() and not life.player.locked and life.player.global_position.distance_to(to_global(at))<dist
 func _sync()->void:
@@ -87,8 +97,12 @@ func _sync()->void:
 	for f in fields: f.collision_layer=2 if play_enabled else 0
 	title.text="三块都拼好了！" if finished else "图形拼图 · %d/3"%placed.size()
 func pick(i:int)->void:
-	if not near_at(sources[i]) or finished or held>=0 or i in placed or i==npc_piece: return
+	if not near_at(sources[i]) or finished or held>=0 or i in placed or i==npc_piece or is_instance_valid(life.player.spare): return
 	held=i
+	hand=HeldPiece.new()
+	hand.puzzle=self
+	add_child(hand)
+	life.player.spare=hand
 	if kg.room.workshop.role>=0: kg.room.workshop.reset_role()
 	_sync()
 	say("拿着"+SHAPES[i]+"，移到同形状的槽里。想停就收好。")
@@ -101,6 +115,7 @@ func insert(i:int)->void:
 	pieces[i].position=slots[i]+Vector3.UP*.055
 	pieces[i].rotation=Vector3.ZERO
 	held=-1
+	_release_hand()
 	Foley.play(self,Foley.BLOCKS,-9.0)
 	_complete()
 	_sync()
@@ -182,7 +197,22 @@ func tick(dt:float)->void:
 				Foley.play(self,Foley.BLOCKS,-9.0)
 				_complete()
 				_sync()
+func _release_hand()->void:
+	if is_instance_valid(hand):
+		if is_instance_valid(life.player) and life.player.spare==hand: life.player.spare=null
+		hand.queue_free()
+	hand=null
+func return_piece()->void:
+	if held<0:return
+	pieces[held].position=sources[held]+Vector3.UP*.035
+	pieces[held].rotation=Vector3.ZERO
+	held=-1
+	_release_hand()
+	_sync()
+func _exit_tree()->void:
+	if is_instance_valid(hand) and is_instance_valid(life) and is_instance_valid(life.player) and life.player.spare==hand:life.player.spare=null
 func reset_game()->void:
+	_release_hand()
 	if partner>=0 and partner<kg.kids.size() and kg._acts.has(kg.kids[partner][0]):
 		kg._acts.erase(kg.kids[partner][0])
 		kg._settle(kg.kids[partner][0])

@@ -16,6 +16,7 @@ func run()->void:
 	await frames(5)
 	print("童年真实新增玩法失败 ",fails)
 	quit(1 if fails else 0)
+func photo(_title:String,_at:Vector3,_look:Vector3)->void: pass
 func baby_play()->void:
 	await settle(pick("板楼"),9.0,10.0)
 	everyone("陪你");needs(95);nurse._rest=60
@@ -31,6 +32,7 @@ func baby_play()->void:
 		await step_frames(4)
 		x.touch(i)
 	check(x.opened.size()==3 and EBook.read(life.s).counts.get("感官",0)==1,"三片真实布页接触并记录一次")
+	await photo("婴儿翻完三片感官布页",x.root.to_global(Vector3(.2,1.1,1.0)),x.root.to_global(Vector3(0,.1,0)))
 	x.touch(0)
 	check(EBook.read(life.s).counts.get("感官",0)==1,"重复摸不刷成长")
 	var target=toy(x.GOODS[x.requested])
@@ -47,6 +49,7 @@ func baby_play()->void:
 	await step_frames(5)
 	check(x.put(target) and hands.grasp==null and target.global_position.distance_to(x.basket_spot.global_position)<.4,"同一实体玩具入篮并离手")
 	check(EBook.read(life.s).counts.get("归筐",0)==1,"归筐实际入账")
+	await photo("宝宝自己把真实玩具归筐",x.root.to_global(Vector3(1.2,1.0,.9)),x.basket_spot.global_position+Vector3.UP*.1)
 	x.basket_hint()
 	if x.teacher_id>=0:
 		var who=life.household.people.filter(func(q): return q.who==x.teacher_id)[0]
@@ -86,10 +89,12 @@ func kindergarten_play()->void:
 	kg._play(0)
 	check(q.partner==0 and q.npc_piece>=0,"邀请同一个实际同学")
 	near.call(q.sources[1]);q.pick(1);near.call(q.slots[1]);q.insert(1)
+	await photo("幼儿邀请同学实际协作",q.to_global(Vector3(-1.55,1.6,1.25)),q.to_global(Vector3(0,.7,0)))
 	var complete:=await until(func(): return q.finished,35)
 	check(complete and q.npc_placed and q.placed.size()==3,"同学真实走到拼板亲手补最后一块")
 	check(EBook.read(life.s).counts.get("拼图",0)==1 and EBook.read(life.s).counts.get("合作",0)==1,"真实合作与拼图都记一次")
 	check(EBook.valid(life.s.early_play),"幼儿持久证据校验")
+	await photo("三种实体图形合作拼齐",q.to_global(Vector3(-1.45,1.65,.85)),q.to_global(Vector3(0,.7,0)))
 	q.reset_game()
 	near.call(q.sources[0]);q.pick(0)
 	p.global_position=kg.to_global(Vector3(0,0,0))

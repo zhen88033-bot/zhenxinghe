@@ -117,6 +117,7 @@ func change() -> void:
 	next_patrol = 7
 	workshop.enable(a not in ["午睡","等家长","六一"])
 	workshop.reset_role()
+	puzzle.reset_game()
 	puzzle.enable(a in ["入园","画画","户外"])
 	cots.visible = a=="午睡"
 	mark.text = ""
