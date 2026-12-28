@@ -47,12 +47,34 @@ func run():
 		ch.tick(.2,false)
 		if i%10==0:await physics_frame
 	check(S.get_shipment(p.life,id).stage=="accepted" and S.tomatoes(p.life,"f2").size()==4,"工作人员实卸完成")
-	var place: Dictionary=w.city.places.filter(func(q):return q.k=="菜市场" and q.has("gx")).reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
+	var candidates: Array=w.city.estates.markets.values()
+	if candidates.is_empty():
+		check(false,"实景没有完成市场选址");quit(1);return
+	var place: Dictionary=candidates.reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
 	var face:=Transform3D(Basis(Vector3.UP,place.gyaw),Vector3(place.gx,0,place.gz))
-	p.global_position=w.city.to_global(face*Vector3(0,.3,-3));p.velocity=Vector3.ZERO
+	print("东篱目标选址 ",place.n," ",face.origin," 送货点 ",unit.destination)
+	p.global_position=w.city.to_global(face*Vector3(0,.25,3.5));p.velocity=Vector3.ZERO
 	w._surround(true)
-	await frames(120)
-	var seller=w.city._details.interiors.sellers
+	w.city.follow(p.global_position)
+	await frames(60)
+	var interiors=w.city._details.interiors
+	var seller=interiors.sellers
+	# 真实门外触发流式市场生成；若先前选中邻街市场，走远的正常清理再对当前门脸进行选择。
+	if not interiors.bazaar.is_empty() and interiors.bazaar.place!=place:interiors.close_market()
+	var real_face:=face
+	for cell in w.city._details.live.values():
+		if not cell or not cell.has_meta("markets"):continue
+		for candidate in cell.get_meta("markets"):
+			if candidate.place==place:
+				real_face=candidate.face
+	print("实际市场门脸 ",real_face.origin," 玩家 ",w.city.to_local(p.global_position)," 市场 ",interiors.bazaar.get("title","无"))
+	p.global_position=w.city.to_global(real_face*Vector3(0,.25,2.5));p.velocity=Vector3.ZERO
+	interiors.fast=false
+	interiors.select_market(w.city,w.city.to_local(p.global_position))
+	await frames(60)
+	if not seller.b.is_empty():
+		p.global_position=w.city.to_global(seller.b.face*Vector3(0,.22,-2.5));p.velocity=Vector3.ZERO
+		await frames(60)
 	check(not seller.b.is_empty() and seller.staffed and not seller.stalls.is_empty(),"玩家步入实际东篱菜市，摊主在场")
 	if seller.stalls.is_empty():
 		quit(1);return

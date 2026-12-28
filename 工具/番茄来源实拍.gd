@@ -17,12 +17,30 @@ func run():
 	hud.day_night.running=false;hud.day_night.date=DayNight.day_of(2026,10,14);hud.day_night.hour=8
 	w.arrange(true)
 	await frames(30)
-	var place:Dictionary=w.city.places.filter(func(q):return q.k=="菜市场" and q.has("gx")).reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
+	var candidates: Array=w.city.estates.markets.values()
+	if candidates.is_empty():
+		quit(1);return
+	var place:Dictionary=candidates.reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
 	var face:=Transform3D(Basis(Vector3.UP,place.gyaw),Vector3(place.gx,0,place.gz))
-	p.global_position=w.city.to_global(face*Vector3(0,.3,-3));p.velocity=Vector3.ZERO
+	p.global_position=w.city.to_global(face*Vector3(0,.25,3.5));p.velocity=Vector3.ZERO
 	w._surround(true)
-	await frames(120)
-	var seller=w.city._details.interiors.sellers
+	w.city.follow(p.global_position)
+	await frames(60)
+	var interiors=w.city._details.interiors
+	var seller=interiors.sellers
+	if not interiors.bazaar.is_empty() and interiors.bazaar.place!=place:interiors.close_market()
+	var real_face:=face
+	for cell in w.city._details.live.values():
+		if not cell or not cell.has_meta("markets"):continue
+		for candidate in cell.get_meta("markets"):
+			if candidate.place==place:real_face=candidate.face
+	p.global_position=w.city.to_global(real_face*Vector3(0,.25,2.5));p.velocity=Vector3.ZERO
+	interiors.fast=false
+	interiors.select_market(w.city,w.city.to_local(p.global_position))
+	await frames(60)
+	if not seller.b.is_empty():
+		p.global_position=w.city.to_global(seller.b.face*Vector3(0,.22,-2.5));p.velocity=Vector3.ZERO
+		await frames(60)
 	if seller.stalls.is_empty():
 		quit(1);return
 	var stall:Dictionary=seller.stalls[0]
