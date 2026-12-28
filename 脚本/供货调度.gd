@@ -64,7 +64,10 @@ func make_sites() -> void:
 		var u := unit(Book.SITES[id])
 		if u:
 			var gate: Vector3 = u.transform*u.gate
-			make_site(id,urban(u.transform*Vector3(-5.3,.12,-3.0)),urban(gate),u.rotation.y,[],[])
+			# C1 发货交接架位于厂门外侧公共装卸边缘，而非门柱背后的封闭厂区。
+			# 厂内真实叉车入库仍是原统一货账；司机不需要穿越关闭的厂门或门卫碰撞。
+			var rack:=Vector3(-5.3,.12,2.65) if id=="c1" else Vector3(-5.3,.12,-3.0)
+			make_site(id,urban(u.transform*rack),urban(gate),u.rotation.y,[],[])
 	var hub_point: Vector3 = yard.transform*Vector3(-27.3,.14,-13.3)
 	var hub_gate: Vector3 = yard.transform*Vector3(0,.14,3)
 	var hub_out: Array = [Vector3(-23,.14,-13.3),Vector3(-15,.14,-8.0),Vector3(-4,.14,-5.0),Vector3(-3,.14,1.5)].map(func(p): return urban(yard.transform*p))
@@ -137,14 +140,14 @@ func dispatch_state(leg: String) -> Dictionary:
 	var qty:=mini(stock,l[4])
 	var pending:=0
 	var queued:=0
-	var blocked:=false
+	var blocked:=""
 	for row in Book.shipments(player.life):
 		if row.leg!=leg or row.stage not in ["reserved","loaded","transit","arrived"]:continue
 		pending+=row.qty
 		queued+=1
-		if active.has(row.id) and active[row.id].phase=="卸货受阻":blocked=true
+		if active.has(row.id) and active[row.id].phase in ["卸货受阻","装货受阻"]:blocked=active[row.id].phase
 	var reason:="现货待派"
-	if blocked:reason="卸货受阻"
+	if not blocked.is_empty():reason=blocked
 	elif queued>0:reason="原运单待完成"
 	elif qty<l[3]:reason="缺货"
 	elif active.size()>=MAX_ACTIVE or site_busy(leg):reason="车辆/站点忙"
@@ -272,9 +275,12 @@ func restore_job(row: Dictionary,plan: Dictionary) -> bool:
 	var person := Actor.new()
 	person.grown("物流员",false,874+row.id,35,false)
 	add_child(person)
-	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0}
+	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0,load_failures=0,loader=null,waypoints=[]}
 	active[row.id]=j
-	j.manual=Carry.handle(person,Vector3(0,0,-.22),Vector3(.9,1.8,.9),func(): return "接过实物货单 #%d 亲自搬到收发点"%j.id if j.phase in ["搬入收发点","卸货受阻"] and not is_instance_valid(player.spare) else "",func(): take_from_worker(j))
+	j.manual=Carry.handle(person,Vector3(0,0,-.22),Vector3(.9,1.8,.9),func(): return cargo_prompt(j),func(): take_from_worker(j))
+	if row.leg=="milk_out":
+		j.loader=Carry.handle(t.ride,Vector3(t.ride.wide+.9,0,t.ride.half+.6),Vector3(1.2,1.6,1.2),func():return "把手中的乳品货单装上这辆货车" if j.phase=="玩家装货" else "",func():load_at_truck(j))
+		j.loader.collision_layer=0
 	j.drop=Carry.handle(self,Vector3.ZERO,Vector3(.2,.2,.2),func(): return "把供货货单还给货员",func(): return_to_worker(j))
 	j.drop.collision_layer=0
 	if row.stage in ["reserved","loaded"]:
@@ -326,36 +332,73 @@ func truck_rear(j: Dictionary) -> Vector3:
 	var t = j.truck
 	return t.ride.transform*Vector3(t.ride.wide+.9,0,t.ride.half+.6)
 
+## Factory entrance and the nearest drivable 18m street are 307m apart.
+## These intermediate sidewalk/estate-gap points come from the baked C1 city collision footprint;
+## each segment is independently routed by Finder and physically walked, never a straight-line jump.
+const C1_WALK := [Vector2(7244,-2520),Vector2(7204,-2508),Vector2(7164,-2475),Vector2(7124,-2435),Vector2(7084,-2395),Vector2(7050,-2366),Vector2(7030,-2356)]
+
+func find_segment(j: Dictionary,to: Vector3) -> void:
+	j.goal=to
+	j.path=[]
+	j.cursor=0
+	j.finder=Finder.new(world.city,player)
+	j.finder.start(j.worker.position-world._city_at,to-world._city_at)
+
 func begin_path(j: Dictionary,to: Vector3,phase: String,rural:=false) -> void:
 	j.phase=phase
 	j.goal=to
 	j.path=[]
 	j.cursor=0
 	j.timer=0.0
+	j.waypoints=[]
 	if rural:
 		# 场部门前硬地连接真实农场路；不穿过砖房与原三轮车。
 		j.path=[Vector3(193.5,.06,-194.0),to]
 		j.finder=null
 	else:
-		j.finder=Finder.new(world.city,player)
-		j.finder.start(j.worker.position-world._city_at,to-world._city_at)
+		# Only the actual C1 factory and its known curb use these surveyed walking gates.
+		# On a restored/alternate map or a relocated stop use the normal obstacle-aware path.
+		var curb:=flat(to-world._city_at)
+		var gate:=flat(stations.c1.gate-world._city_at) if stations.has("c1") else Vector2.INF
+		if j.leg=="milk_out" and phase=="实际装货" and gate.distance_to(Vector2(7262,-2525))<25 and curb.distance_to(Vector2(7008,-2353))<45:
+			var at:=flat(j.worker.position-world._city_at)
+			var nearest:=0
+			var dist:=at.distance_to(C1_WALK[0])
+			for i in range(1,C1_WALK.size()):
+				var d:=at.distance_to(C1_WALK[i])
+				if d<dist:dist=d;nearest=i
+			if at.distance_to(curb)>dist:
+				for i in range(nearest,C1_WALK.size()):
+					var v:Vector2=C1_WALK[i]
+					if at.distance_to(v)>1.0:j.waypoints.append(world._city_at+Vector3(v.x,0,v.y))
+		j.waypoints.append(to)
+		find_segment(j,j.waypoints.pop_front())
+
+func segment_done(j: Dictionary) -> int:
+	if j.waypoints.is_empty():return 1
+	find_segment(j,j.waypoints.pop_front())
+	return 0
 
 func path_tick(j: Dictionary,dt: float) -> int:
 	if j.finder:
 		if not j.finder.work(2.0): return 0
 		var f = j.finder
 		j.finder=null
-		if f.short or f.path.is_empty(): return -1
+		if f.short or f.path.is_empty():
+			if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链寻路不通 ",j.phase," from ",j.worker.position," goal ",j.goal)
+			return -1
 		for p in f.path: j.path.append(p+world._city_at)
-		if flat(j.path[-1]).distance_to(flat(j.goal))>1.4: return -1
+		if flat(j.path[-1]).distance_to(flat(j.goal))>1.4:
+			if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链目标不可达 ",j.phase," path end ",j.path[-1]," goal ",j.goal)
+			return -1
 		j.path.append(j.goal)
-	if j.cursor>=j.path.size(): return 1
+	if j.cursor>=j.path.size(): return segment_done(j)
 	var target: Vector3=j.path[j.cursor]
 	var at: Vector3=j.worker.position
 	var d := Vector3(target.x-at.x,0,target.z-at.z)
 	if d.length()<.22:
 		j.cursor+=1
-		return 1 if j.cursor>=j.path.size() else 0
+		return segment_done(j) if j.cursor>=j.path.size() else 0
 	var dir := d.normalized()
 	var step := dir*minf(dt*1.8,d.length())
 	if here().distance_to(at+step)<.70 and here().distance_to(at+step)<here().distance_to(at): return 0
@@ -367,6 +410,7 @@ func path_tick(j: Dictionary,dt: float) -> int:
 		if not wall.is_empty():
 			j.reroute+=dt
 			if j.reroute>2.0:
+				if OS.has_environment("DREAM_TEST") and j.leg=="milk_out":print("奶链实碰撞阻塞 ",j.phase," at ",j.worker.position," hit ",wall.collider.name," goal ",j.goal)
 				j.reroute=0.0
 				return -1
 			return 0
@@ -404,24 +448,50 @@ func begin_unload(j: Dictionary) -> void:
 	j.labels=[]
 	begin_path(j,rack_front(l[1]),"搬入收发点")
 
+func cargo_prompt(j: Dictionary) -> String:
+	if is_instance_valid(player.spare):return ""
+	if j.phase in ["搬入收发点","卸货受阻"]:return "接过实物货单 #%d 亲自搬到收发点"%j.id
+	if j.leg=="milk_out" and j.phase in ["实际装货","装货受阻"]:return "接过乳品货单 #%d 亲自搬到货车尾"%j.id
+	return ""
+
 func take_from_worker(j: Dictionary) -> bool:
-	if j.phase not in ["搬入收发点","卸货受阻"] or is_instance_valid(player.spare) or player.held or player.locked or player.riding or player.flying or player.baby: return false
+	if cargo_prompt(j).is_empty() or player.held or player.locked or player.riding or player.flying or player.baby: return false
+	var loading:bool=j.phase in ["实际装货","装货受阻"]
 	if here().distance_to(j.worker.position)>2.5 or j.cargo.get_parent()!=j.worker: return false
 	j.cargo.reparent(player.cam,false)
 	j.cargo.position=Vector3(0,-.59,-.66)
 	j.cargo.rotation=Vector3.ZERO
-	j.phase="玩家搬运"
+	j.phase="玩家装货" if loading else "玩家搬运"
 	j.finder=null
 	j.path=[]
 	player.spare=j.drop
-	say("把这张货单亲自搬到 "+Book.SITES[Book.LEGS[j.leg][1]]+" 供货收发台验收。")
+	if loading:say("把同一张乳品货单搬到停在街边的供货车尾。")
+	else:say("把这张货单亲自搬到 "+Book.SITES[Book.LEGS[j.leg][1]]+" 供货收发台验收。")
 	return true
 
 func return_to_worker(j: Dictionary) -> void:
-	if j.phase!="玩家搬运": return
+	if j.phase not in ["玩家搬运","玩家装货"]: return
+	var loading:bool=j.phase=="玩家装货"
 	if player.spare==j.drop: player.spare=null
 	cargo_on_worker(j)
-	begin_path(j,rack_front(Book.LEGS[j.leg][1]),"搬入收发点")
+	if loading:begin_path(j,truck_rear(j),"实际装货")
+	else:begin_path(j,rack_front(Book.LEGS[j.leg][1]),"搬入收发点")
+
+func depart_loaded(j: Dictionary) -> bool:
+	var row:=Book.get_shipment(player.life,j.id)
+	if row.stage=="reserved" and not Book.loaded(player.life,j.id):fail_before_depart(j);return false
+	if not Book.depart(player.life,j.id,now(),now()+maxi(1,ceili(j.plan.meters/28000.0))):fail_before_depart(j);return false
+	load_visual(j)
+	j.phase="在途"
+	j.timer=0.0
+	j.truck.supply_resume()
+	return true
+
+func load_at_truck(j: Dictionary) -> bool:
+	if j.phase!="玩家装货" or player.spare!=j.drop or player.riding or player.flying or player.locked:return false
+	if here().distance_to(truck_rear(j))>3.4 or j.cargo.get_parent()!=player.cam:return false
+	player.spare=null
+	return depart_loaded(j)
 
 func unload_to_rack(j: Dictionary) -> bool:
 	var l: Array=Book.LEGS[j.leg]
@@ -456,6 +526,7 @@ func clear_job(j: Dictionary) -> void:
 	active.erase(j.id)
 	if player.spare==j.drop: player.spare=null
 	if is_instance_valid(j.drop): j.drop.queue_free()
+	if is_instance_valid(j.loader): j.loader.queue_free()
 	if is_instance_valid(j.cargo): j.cargo.queue_free()
 	if is_instance_valid(j.worker): j.worker.queue_free()
 	if is_instance_valid(j.truck):
@@ -474,7 +545,8 @@ func tick_job(j: Dictionary,dt: float) -> void:
 	var row:=Book.get_shipment(player.life,j.id)
 	if row.is_empty(): clear_job(j);return
 	j.timer+=dt
-	j.manual.collision_layer=2 if j.phase in ["搬入收发点","卸货受阻"] else 0
+	j.manual.collision_layer=2 if not cargo_prompt(j).is_empty() else 0
+	if is_instance_valid(j.loader):j.loader.collision_layer=2 if j.phase=="玩家装货" else 0
 	match j.phase:
 		"等装车":
 			if j.timer>=2.0:
@@ -482,14 +554,18 @@ func tick_job(j: Dictionary,dt: float) -> void:
 				begin_path(j,truck_rear(j),"实际装货",l[5]=="rural")
 		"实际装货":
 			var done := path_tick(j,dt)
-			if done<0: fail_before_depart(j);return
+			if done<0:
+				# C1 requires a long industrial footpath to a connected street. Try the same real cargo again,
+				# or let the player walk it to the truck. Other legacy routes keep their existing cancellation.
+				if j.leg!="milk_out" or j.load_failures>=3:fail_before_depart(j);return
+				j.load_failures+=1
+				j.phase="装货受阻";j.timer=0.0;return
 			if done!=1: return
-			if row.stage=="reserved" and not Book.loaded(player.life,j.id): fail_before_depart(j);return
-			if not Book.depart(player.life,j.id,now(),now()+maxi(1,ceili(j.plan.meters/28000.0))): fail_before_depart(j);return
-			load_visual(j)
-			j.phase="在途"
-			j.timer=0.0
-			j.truck.supply_resume()
+			depart_loaded(j)
+		"装货受阻":
+			if j.timer>=12:begin_path(j,truck_rear(j),"实际装货")
+		"玩家装货":
+			if player.spare!=j.drop or player.locked or player.flying or player.riding:return_to_worker(j)
 		"在途":
 			if j.truck.arrived:
 				if absf(j.truck.at-j.plan.route.goal)>8.0: return

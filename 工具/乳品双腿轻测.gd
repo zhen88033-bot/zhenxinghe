@@ -109,6 +109,21 @@ func run()->void:
 	ck(m.completed_contracts()==2 and m.book.revenue==48,"两腿共48实际收入")
 	ck(B.available(p.life,"c1","milk_box")==0 and B.available(p.life,"hub","milk_box")==0 and B.available(p.life,"f3","milk_box")==3,"两腿数量守恒")
 	m.reset();ck(m.book.revenue==48,"重置不重复支付")
+	# Separate manual loading acceptance fixture: existing stock only; no unshipped income.
+	p.global_position=m.desk.to_global(Vector3(0,.1,2));await physics_frame
+	B.deposit(p.life,"c1","milk_box",1,"人工装货测试初始厂库存",s.now())
+	var id:int=B.data(p.life,false).next
+	m.delegate("milk_out")
+	if not s.active.has(id):quit(1);return
+	var manual:Dictionary=s.active[id];manual.truck.set_physics_process(false)
+	s.tick_job(manual,2.1)
+	p.global_position=manual.worker.position-c+Vector3(0,.1,1.0)
+	var same:int=manual.cargo.get_instance_id()
+	ck(s.take_from_worker(manual) and not s.load_at_truck(manual),"人工接驳真实持货，远处拒装")
+	p.global_position=s.truck_rear(manual)-c+Vector3(0,.1,1.0)
+	ck(s.load_at_truck(manual) and manual.cargo.get_instance_id()==same and manual.cargo.get_parent()==manual.truck.ride,"实际货车尾装同一货单")
+	ck(B.get_shipment(p.life,id).stage=="transit" and m.book.revenue==48,"人工装车后在途仍无额外收入")
+	s.clear_job(manual)
 	if market:
 		ck(market.finances(p.life,"hub").freight==old_freight+48,"合并版企业对两笔真实运费共支出48，重复或重置均无重复入账")
 	ck(D.valid(m.book) and B.valid(B.data(p.life,false)) and P.valid(p.life.data.career_development),"承运/库存/个人职业账合法")
