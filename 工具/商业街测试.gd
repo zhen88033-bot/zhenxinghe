@@ -312,6 +312,8 @@ func run() -> void:
 	s.transact("装修")
 	s.transact("存钱")
 	s.transact("买票")
+	# 睡觉跳过八小时，存档前让大宗货账和读档时一样同步到当前时刻。
+	preload("res://脚本/大宗货.gd").now(p.life,ui.day_night)
 	check(Saves.save_game(current_scene,ui.dream,travel),"保存")
 	var saved := d.duplicate(true)
 	p.life.restore({})
