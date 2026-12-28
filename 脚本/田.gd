@@ -177,10 +177,17 @@ func _words() -> String:
 	if farm.holding(_ground): return farm.bar("抡锄头" if farm.holds("锄头") else "弯腰收")
 	if crop>0:
 		var name_: String = Book.CROPS[crop-1][0]
+		if farm.holds("肥料"):
+			if a[i*4+2]>=1:return "已经成熟，放下肥料再收"
+			if Book.Biz.fertilized(farm.book(),key,i):return "这一茬已施肥"
+			if a[i*4+3]<=0:return "旱着，先浇水再施肥"
+			if a[i*4+2]>=.95:return "快熟了，不再施肥"
+			return "施肥 · 还剩%d次"%farm.hand.n
 		if a[i*4+2]>=1: return "刨土豆　要用锄头" if name_=="土豆" and not farm.holds("锄头") else "收%s"%name_
 		if a[i*4+3]<=0: return "%s旱着，不长了　该浇水"%name_
 		if farm.frozen() and not indoor: return "%s冻住了，开春才长"%name_
 		return "%s长了 %d 成"%[name_,floori(a[i*4+2]*10)]
+	if farm.holds("肥料"):return "只有已经播种的作物才施肥"
 	if a[i*4]<=0: return "翻地起垄" if farm.holds("锄头") else "生地　拿锄头来翻"
 	if farm.holds("种子"): return "种%s　还剩 %d 窝"%[Book.CROPS[farm.hand.crop][0],farm.hand.n]
 	return "垄起好了　拿种子来下种"
@@ -192,6 +199,9 @@ func _use() -> void:
 	var crop := int(a[i*4+1])
 	var same := func() -> bool: return looking()==i
 	if crop>0:
+		if farm.holds("肥料"):
+			_fertilize(i)
+			return
 		if a[i*4+2]<1: return
 		if Book.CROPS[crop-1][0]=="土豆":
 			if not farm.holds("锄头"): return farm.say("土豆埋在土里，得拿锄头刨")
@@ -228,6 +238,30 @@ func _plant(i: int) -> void:
 	farm.hand.n -= 1
 	farm.hand.title = "%s种（%d 窝）"%[Book.CROPS[farm.hand.crop][0],farm.hand.n]
 	if farm.hand.n<=0: farm.clear()
+	draw(i)
+
+func _fertilize(i:int)->void:
+	if not mine() or not farm.holds("肥料") or farm.hand.n<=0 or i<0 or i>=n.x*n.y:return
+	var a:=cells()
+	if a[i*4+1]<=0 or a[i*4+2]>=.95:return
+	if farm.frozen() and not indoor or a[i*4+3]<=0:return farm.say("先让作物有水、有生长条件再施肥。")
+	if not Book.Biz.fertilize(player.life,farm.book(),key,i,farm.day.date):return farm.say("这一茬已经施过肥。")
+	# 游戏化一次有限生长增量，不能直接催熟，也不增收成份数。
+	a[i*4+2]=minf(.95,a[i*4+2]+.10)
+	book()[1]=a
+	farm.hand.n-=1
+	farm.hand.title="肥料袋（%d次）"%farm.hand.n
+	if farm.hand.n<=0:farm.clear()
+	Foley.play(player,Foley.CLOTH,-12.0,1.0)
+	farm._swing=.45
+	var s:=Shaper.quick(930)
+	for j in 9:
+		var v:=Vector3(.13*cos(j*2.4),.075,.13*sin(j*2.4))
+		s.ell(v,Vector3(.02,.014,.02),6,4,Shaper.SOIL,Color("9d8258"))
+	var granules:=s.build("施肥颗粒反馈")
+	add_child(granules);granules.position=middle(i)
+	var tw:=create_tween()
+	tw.tween_interval(2.0);tw.tween_callback(granules.queue_free)
 	draw(i)
 
 func _reap(i: int) -> void:

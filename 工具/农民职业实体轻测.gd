@@ -58,7 +58,7 @@ func sign_lease()->void:
 func irrigate()->void:
 	p.global_position=patch.to_global(Vector3(-.7,.1,-1.4))
 	patch._valve();patch.tick(15.0);patch.shut()
-func batch(crop:int,qty:int)->Dictionary:
+func batch(crop:int,qty:int,fertilize_once:=false)->Dictionary:
 	f.take_tool("锄头")
 	for i in qty:
 		p.global_position=patch.to_global(patch.middle(i)+Vector3(0,0,.4));patch._till(i)
@@ -68,6 +68,20 @@ func batch(crop:int,qty:int)->Dictionary:
 		p.global_position=patch.to_global(patch.middle(i)+Vector3(0,0,.4));patch._plant(i)
 	f.clear()
 	irrigate()
+	if fertilize_once:
+		var cash:int=p.life.data.cash
+		var left:=Biz.fertilizer_stock(f.book(),day.date)
+		p.global_position=office.to_global(Vector3(-5.0,.1,1.1))
+		office._fert_buy()
+		ck(f.holds("肥料") and f.hand.n==Biz.FERT_USES and p.life.data.cash==cash-Biz.FERT_COST and Biz.fertilizer_stock(f.book(),day.date)==left-1,"场部限量真实肥料袋，实际付款扣一袋")
+		var old:float=patch.cells()[2]
+		p.global_position=patch.to_global(patch.middle(0)+Vector3(0,0,.4));patch._fertilize(0)
+		ck(f.hand.n==Biz.FERT_USES-1 and patch.cells()[2]>old and patch.cells()[2]<1 and Biz.fertilized(f.book(),"地",0),"本人湿润未熟格真实施肥，消耗一次并有限生长")
+		var grown:float=patch.cells()[2]
+		patch._fertilize(0)
+		ck(f.hand.n==Biz.FERT_USES-1 and patch.cells()[2]==grown,"同一株重复按不耗肥、不加成长")
+		ck(Biz.view(f.book()).fertilizer==Biz.FERT_COST and P.row(p.life,"农民").counts.get("养护",0)>qty,"真实肥料投入与独立养护凭证")
+		f.clear()
 	var remaining:float=B.CROPS[crop][2]
 	while remaining>0:
 		var h:=minf(24.0,remaining)
@@ -98,7 +112,8 @@ func run()->void:
 	sign_lease()
 	ck(patch.mine() and p.life.data.cash==cash-B.RENT["地"] and Biz.view(f.book()).rent==B.RENT["地"],"真实地头按手印扣一次租金")
 	ck(is_instance_valid(office._review_spot) and is_instance_valid(office._contract_spot),"实体有经营板与合同交互")
-	var q:=batch(3,10)
+	var q:=batch(3,10,true)
+	ck(not Biz.fertilized(f.book(),"地",0),"收割结束当前肥料周期")
 	ck(q.n==10 and q.origins.size()==10 and q.origins.all(func(id):return id>0),"逐格真实作物收割入手中实体筐")
 	ck(P.row(p.life,"农民").counts.get("播种",0)==10 and P.row(p.life,"农民").counts.get("养护",0)>=10 and P.row(p.life,"农民").counts.get("收割",0)==10,"播种、实际水经过根系、成熟收割才有证据")
 	var expected:=B.price(q)
