@@ -6,6 +6,7 @@ extends Node
 ## 活见 活计.gd，岗位的数在 行业表.gd，存档在 行业账.gd。
 const Table := preload("res://脚本/行业表.gd")
 const Book := preload("res://脚本/行业账.gd")
+const Career := preload("res://脚本/人生职业账.gd")
 const Piece := preload("res://脚本/活计.gd")
 const AWAY := 70.0         # 离干活的地方这么远算走开了
 const QUIT_DAYS := 3       # 几天没来，工服收走
@@ -88,6 +89,9 @@ func _interview(r: Dictionary) -> void:
 
 func _refuse() -> String:
 	if player.baby or not player.can_drive: return "你还小，等满%d岁再来"%info().age
+	if not row().on:
+		var why:=Career.qualification(player.life.data.get("story",{}),job)
+		if why!="":return why
 	var other: Node3D = world.city.at_work()
 	if other and other!=unit: return "你身上还穿着%s的工服呢，先回去换下来"%other.name
 	if world.city.station.cases.duty: return "你身上还穿着警服呢，先回派出所换下来"
@@ -116,6 +120,7 @@ func _settle(r: Dictionary) -> void:
 	var sum: int = r.owed
 	r.owed = 0
 	player.life.data.cash += sum
+	Career.paid(player.life,String(unit.name),today(),sum)
 	if player.life.data.enabled: player.life.change(5,6)
 	unit.hand_over(sum)
 	boss_says("拿好，¥%d，你点点"%sum,5)
@@ -212,6 +217,7 @@ func finished(p: Piece) -> void:
 	if unit.has_method("wage_factor"): pay = roundi(pay*unit.wage_factor())
 	r.owed = mini(r.owed+pay,1000000)
 	r.count = mini(r.count+1,1000000)
+	Career.task(player.life,String(unit.name),job,today(),pay,info().base,info().full)
 	if player.life.data.enabled:
 		player.life.change(3,-3)
 		player.life.change(4,-5)

@@ -3,6 +3,8 @@ extends Control
 ## 数据放在 生存.gd 的 data.story 里，随 F5 存档。规则在 人生档案.gd。
 const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
+const Career := preload("res://脚本/人生职业账.gd")
+const FamilyLife := preload("res://脚本/人生家庭账.gd")
 const Place := preload("res://脚本/落户.gd")
 const Survival := preload("res://脚本/生存.gd")
 const Household := preload("res://脚本/家人.gd")
@@ -37,6 +39,8 @@ var opened := false
 var classrooms: Array[Node3D] = []  # 初中、小学
 var hospital := preload("res://脚本/附属医院.gd").new()
 var kinder: Node3D
+var family_world:=preload("res://脚本/人生家庭场景.gd").new()
+var study_hub:=preload("res://脚本/人生大学实训.gd").new()
 var home_scenes := preload("res://脚本/人生家中.gd").new()  # 写作业、查分、爸妈数落
 ## 正在用的那间教室；都没开就给初中那间
 var classroom: Node3D:
@@ -99,15 +103,17 @@ func setup(ui: CanvasLayer) -> void:
 		b.pressed.connect(press.bind(i))
 	resized.connect(_layout)
 	_layout()
-	for primary in [false, true]:
+	for spec in [["星河中学",false,false],[PRIMARY,true,false],["星河高级中学",false,true]]:
 		var room := Classroom.new()
-		world.city.get_node(PRIMARY if primary else "星河中学").add_child(room)
-		room.setup(self, primary)
+		world.city.get_node(spec[0]).add_child(room)
+		room.setup(self, spec[1], spec[2])
 		classrooms.append(room)
 	kinder = Kindergarten.new()
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
 	home_scenes.setup(self)
+	family_world.setup(self)
+	study_hub.setup(self)
 	add_child(commute)
 	commute.setup(self)
 	add_child(shuttle)
@@ -207,6 +213,9 @@ func _home_after_move() -> void:
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
 	var on := active()
+	family_world.reset()
+	study_hub._reset()
+	if on and (s.married or s.kids>0):FamilyLife.ensure(s,day.date)
 	_residence(on)
 	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
 	player.can_fly = not on
@@ -231,6 +240,7 @@ func _refresh_rooms() -> void:
 	for c in classrooms: c.refresh()
 	kinder.refresh()
 	home_scenes.refresh()
+	study_hub.refresh()
 
 func _reset_body() -> void:
 	player.set_baby(0,false)
@@ -321,6 +331,7 @@ func _talk(i: int) -> void:
 		household.nurse.ask(i)
 		return
 	household.attend(i)
+	if i<2 and a>=3 and household.doing(i)!="睡觉":FamilyLife.care_parent(s,i,day.date)
 	# 拿成绩给爸妈看：期末成绩单、刚查到的中考分
 	var result: Dictionary = s.get("result", {})
 	if result.get("kind", "") == "期末" and not result.get("seen", true) and day.date - int(result.day) <= 20:
@@ -330,10 +341,10 @@ func _talk(i: int) -> void:
 		home_scenes.gesture("欢呼" if good else ("数落" if bad else "拍肩"), i)
 		hud.say("你把成绩单递给%s：总分 %d，全班第 %d 名。%s" % [who, result.total, result.rank, result.words], 5)
 		return
-	if result.get("kind", "") == "中考" and s.get("zk_seen", false) and not result.get("told", false):
+	if result.get("kind", "") in ["中考","高考"] and s.get("zk_seen", false) and not result.get("told", false):
 		result.told = true
-		home_scenes.gesture("欢呼" if result.total >= 480 else ("拍肩" if i == 1 else "叹气"), i)
-		hud.say("「中考 %d 分。」%s" % [result.total, result.words], 5)
+		home_scenes.gesture("欢呼" if result.total >= (450 if result.kind=="高考" else 480) else ("拍肩" if i == 1 else "叹气"), i)
+		hud.say("「%s %d 分。」%s" % [result.kind,result.total, result.words], 5)
 		return
 	if st=="小学":
 		schoolday.family(who)
@@ -405,7 +416,11 @@ func _settle(d: int, lived: bool) -> Array:
 	var life: Dictionary = player.life.data
 	if previous != s.injury: life.erase("visit")
 	var a := Story.age(s, d)
-	if st in ["工作","退休"]: life.cash += int(s.income * 0.3)
+	if st == "退休": life.cash += int(s.income * 0.3)
+	elif st == "工作":
+		if Career.data(s,false).is_empty():
+			if not lived:life.cash += int(s.income * 0.3)
+		else:life.cash += Career.simulated(player.life,d,lived,st)
 	elif Time.get_date_dict_from_unix_time(d * 86400).weekday == 0 and a >= 6:
 		life.cash += [5, 15, 30][s.wealth] + int(a)
 	if a < 18 and s.alive:  # 家里管饭
@@ -433,7 +448,7 @@ func _after(events: Array, quiet: bool) -> void:
 func check_score() -> void:
 	close()
 	var r: Dictionary = s.get("result", {})
-	var out_day := Story.score_day(int(r.get("day", day.date)))
+	var out_day := Story.score_day(int(r.get("day", day.date)),String(r.get("kind","中考")))
 	var events := []
 	if day.date < out_day:
 		s.last = maxi(s.last, day.date - 1)
@@ -444,7 +459,7 @@ func check_score() -> void:
 		day.date = out_day
 		day.preview = -1
 		day.hour = 10.0
-	if s.alive and not at_home(): await _go_home("%s　·　中考出分了，卧室书桌上的电脑能查分" % Story.date_text(day.date))
+	if s.alive and not at_home(): await _go_home("%s　·　%s出分了，卧室书桌上的电脑能查分" % [Story.date_text(day.date),r.get("kind","考试")])
 	_after(events, true)
 
 # ---------------------------------------------------------------- 过日子
@@ -515,6 +530,15 @@ func at_home() -> bool:
 
 func go_school() -> void:
 	var st := stage()
+	if st in study_hub.STAGES:
+		close()
+		study_hub.guide()
+		return
+	if st in ["高中","高三复读"]:
+		close()
+		classroom.guide()
+		hud.say("已标记实际高中教室，自己走或乘现有车辆去校内二楼，随时可以离开。"+(" 今天"+Story.exam_kind(s,day.date) if Story.exam_kind(s,day.date)!="" else ""),6)
+		return
 	var gate: Node3D
 	match st:
 		"幼儿园": gate = world.city.get_node(GARDEN + "/园门口")
@@ -548,6 +572,24 @@ func go_school() -> void:
 func _school_line() -> String:
 	var lines := ["课间和同桌聊了会儿天","体育课跑了八百米","午饭吃的是食堂的烩菜","老师表扬了你的作业","下课铃一响大家都冲出了教室"]
 	return lines[rng.randi_range(0, lines.size()-1)]
+
+## 只导航到可应聘实体单位。玩家必须自己到招工牌、试工、换工服和结算，不能面板凭空领薪。
+func _guide_job() -> void:
+	if years()<18:
+		hud.say("满18岁以后才可以参加这里的正式工作",5);return
+	var best:Node3D
+	var best_d:=INF
+	for u in world.city.units:
+		var post=u.get_node_or_null("岗位")
+		if post==null or not post.has_method("hiring") or not post.hiring():continue
+		if Career.qualification(s,post.job)!="":continue
+		var d:float=u.global_position.distance_squared_to(player.global_position)
+		if d<best_d:best_d=d;best=u
+	if best:
+		var atlas=hud.atlas
+		atlas.navigate(atlas._city+atlas.flat(world.city.to_local(best.global_position)),String(best.name))
+		hud.say("已标记%s。到现场找管事的、完成真实试工；不喜欢也可以去其他单位。"%best.name,6)
+	else:hud.say("到街上的招工牌、商铺、工厂或岗位找管事的谈；只有实际试工才会记入人生档案。",6)
 
 func go_home() -> void:
 	close()
@@ -672,9 +714,11 @@ func run(code: String) -> void:
 			close()
 			await world.go(true,hospital.entry,"附属医院 · 左侧挂号，右侧取药，体检请到 04 室")
 		"找工作":
-			report = [Story.find_job(s, day.date, rng)]
-			page = "报告"
-			refresh()
+			close()
+			_guide_job()
+		"家庭见面":
+			close()
+			family_world.guide()
 		"上学日","方针","记事","路口","":
 			page = code
 			refresh()
@@ -688,7 +732,9 @@ func run(code: String) -> void:
 			get_tree().paused = false
 			get_tree().change_scene_to_file("res://场景/封面.tscn")
 		_:
-			if code.begins_with("方"):
+			if code.begins_with("继承"):
+				_continue_child(int(code.substr(2)))
+			elif code.begins_with("方"):
 				var key := code.substr(1)
 				s.plan[key] = (s.plan[key] + 1) % Story.PLANS[key].size()
 				refresh()
@@ -698,6 +744,33 @@ func run(code: String) -> void:
 				page = "报告"
 				_after([], true)
 				refresh()
+
+
+## 继承是玩家选择，不自动进入下一代。保留世界行业/供应链及住房，个人职位、证件和票务重新开始。
+func _continue_child(index:int)->void:
+	var next:=Story.inherit_child(s,index,day.date)
+	if next.is_empty():return
+	var old:Dictionary=s
+	var share:=maxi(1,int(old.kids))
+	var d:Dictionary=player.life.data.duplicate(true)
+	d.story=next;d.cash=maxi(0,int(d.get("purse",d.get("cash",0)))/share);d.bank=maxi(0,int(d.get("bank",0))/share)
+	d.erase("purse");d.needs=Survival.INITIAL.needs.duplicate()
+	d.food=2;d.water=3;d.medicine=0;d.city=Survival.INITIAL.city.duplicate(true)
+	for key in ["phone","visit","station","firehouse"]:d.erase(key)
+	var trade:Dictionary=d.get_or_add("trade",{})
+	for key in ["railway","airport"]:trade.erase(key)
+	for row in trade.get("work",{}).values():
+		# 工地等公共建设状态保留，只清上一代雇佣、工资与个人计件。
+		for key in ["tries","count","owed","base","done"]:row[key]=0
+		for key in ["tried","last","day","called"]:row[key]=-1
+		row.on=false
+		if row.has("hired"):row.hired=false
+		if row.has("contract"):row.contract=0
+	page="";opened=false;hide();get_tree().paused=false
+	player.locked=false
+	player.life.restore({"life":d})
+	await _go_home("你现在是"+next.name+"，在同一座城开始自己的成年生活。")
+	hud.say("家里的住宅和分得的家产还在；工作和选择，现在由你自己决定。",6)
 
 func refresh() -> void:
 	actions.clear()
@@ -720,10 +793,14 @@ func refresh() -> void:
 				add(c[0], "选" + c[1], c[2])
 			add("再想想", "")
 		"回顾":
+			var f:=FamilyLife.ensure(s,day.date)
+			for i in f.children.size():
+				var child:Dictionary=f.children[i]
+				if day.date-child.born>=int(18*365.25):add("继续作为子女 "+child.name,"继承"+str(i))
 			add("重新投胎", "投胎")
 			add("回到封面", "封面")
 		_:
-			if s.pending == "中考" and not s.get("zk_seen", true): add("等到出分  ·  7 月 10 日" if not home_scenes.score_ready() else "回家用电脑查分", "查分", not home_scenes.score_ready() or not at_home())
+			if s.pending in ["中考","高考"] and not s.get("zk_seen", true): add("等到出分  ·  "+("6 月 25 日" if s.pending=="高考" else "7 月 10 日") if not home_scenes.score_ready() else "回家用电脑查分", "查分", not home_scenes.score_ready() or not at_home())
 			elif s.pending != "": add("做决定：%s" % s.pending, "路口")
 			var exam_today := Story.exam_kind(s, day.date) if Story.exam_room(st) and day.hour < 16.5 else ""
 			if exam_today != "": add("今天%s，先去考场" % exam_today, "过日子", false)
@@ -734,12 +811,15 @@ func refresh() -> void:
 				else: add("%s了  ·  给幼儿园请假" % s.injury, "请假", day.hour < 16.5 and not kinder.inside())
 			elif st == "小学":
 				add("上学日  ·  "+("放学后" if day.hour >= schoolday.END else "星河小学"), "上学日", Story.school_day(day.date) and day.hour >= 5.5)
+			elif st in study_hub.STAGES:
+				add("去卓越楼实际学习 / 实训","上学")
 			elif Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
 			if not at_home(): add("家人接回家" if a < 1.2 else "回家", "回家")
 			add("日常方针", "方针", a >= 3)
 			add("人生记事", "记事")
-			if st == "待业": add("找工作", "找工作", adult)
+			if st in ["待业","工作"]: add("寻找实际工作地点", "找工作", a>=18)
+			if a>=22 and not s.married and a<45:add("去广场认识 / 见面","家庭见面")
 			var visit: Dictionary = player.life.data.get("visit",{})
 			var dest := "看病 / 体检" if visit.is_empty() else "继续 · " + hospital.Care.next(visit)
 			add("附属医院  " + dest, "医院")
@@ -798,7 +878,7 @@ func _lines() -> Array[String]:
 				"普高线 480 分；本科线 450 分，大专线 200 分。" if s.pending in ["中考","高考"] else "毕业了，接下来去哪儿？",
 				"选一条路，没有对错。"]
 			var r: Dictionary = s.get("result", {})
-			if s.pending == "中考" and r.get("kind", "") == "中考":
+			if s.pending in ["中考","高考"] and r.get("kind","")==s.pending:
 				var subs := []
 				for k in Story.SUBJECTS: subs.append("%s %d" % [k, maxi(0, int(r.subs.get(k, 0)))])
 				lines.insert(1, "  ".join(subs) + "　全班第 %d 名" % r.rank)
@@ -820,8 +900,14 @@ func _lines() -> Array[String]:
 				for k in Story.SUBJECTS: sub.append("%s %d" % [k, s.skills[k]])
 				lines.append("学业　" + "  ".join(sub))
 			lines.append("运动 %d　社交 %d　手艺 %d　学历 %s" % [s.skills["运动"], s.skills["社交"], s.skills["手艺"], s.edu])
-			if s.job: lines.append("工作　%s　日薪 ¥%d" % [s.job, s.income])
-			if s.partner: lines.append("%s　%s%s" % ["配偶" if s.married else "恋人", s.partner, ("　孩子 %d 个" % s.kids) if s.kids else ""])
+			if s.job: lines.append(("退休金" if st=="退休" else "工作估算日薪")+"　%s　¥%d"%[s.job,s.income])
+			var career_line:=Career.line(s)
+			if career_line!="":lines.append(career_line)
+			if s.partner: lines.append("%s　%s%s" % ["伴侣" if s.married else "认识的人", s.partner, ("　孩子 %d 个" % s.kids) if s.kids else ""])
+			var family_record:=FamilyLife.data(s,false)
+			if not family_record.is_empty() and a>=22 and (s.partner!="" or s.kids>0 or st=="退休"):
+				var children_words:="、".join(family_record.children.map(func(x):return "%s%d岁"%[x.name,maxi(0,int((day.date-x.born)/365.25))]))
+				lines.append(("相伴 %d · "%family_record.bond if s.partner!="" else "")+(children_words if children_words!="" else "退休散步%d天"%family_record.walk_days if st=="退休" else "真实见面%d次"%family_record.meetings))
 			if Story.studying(st) and not s.mates.is_empty():
 				var best: Dictionary = s.mates[0]
 				for m in s.mates:

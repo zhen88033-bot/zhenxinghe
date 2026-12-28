@@ -1,0 +1,202 @@
+extends Node3D
+## 家庭成员实际出现在广场与住宅，人在场时按可行走路线活动；玩家可以交谈、作决定、陪伴孩子或离开。
+const Book:=preload("res://脚本/人生家庭账.gd")
+const Story:=preload("res://脚本/人生档案.gd")
+const Actor:=preload("res://脚本/旅人.gd")
+const Spot:=preload("res://脚本/人生互动.gd")
+var life
+var members:Dictionary={}
+var poll:=0.0
+var walked:=0.0
+var walk_last:=Vector3.INF
+var walk_date:=-1
+var identity:=-1
+func setup(owner_life)->void:
+	life=owner_life
+	name="真实成年家庭"
+	life.world.city.add_child(self)
+func reset()->void:
+	for row in members.values():
+		if is_instance_valid(row.actor):row.actor.queue_free()
+	members.clear();identity=-1
+	walked=0;walk_last=Vector3.INF;walk_date=-1
+func plaza()->Vector3:
+	var mark:Node3D=life.world.city.get_node("地标/星华广场")
+	return to_local(mark.global_position)
+func guide()->void:
+	var map=life.hud.atlas
+	map.navigate(map._city+map.flat(plaza()),"星华广场 · 家庭见面")
+	life.hud.say("伴侣或新认识的人有自己的作息。下午到星华广场走走，也可以去别处。",5)
+func near(key:String)->bool:
+	if not members.has(key) or not life.world.in_city:return false
+	var a:Node3D=members[key].actor
+	return a.visible and not life.player.locked and a.global_position.distance_to(life.player.global_position)<3.1
+func _person(key:String,words:String,sex:String,seed:int,age:float)->Dictionary:
+	if members.has(key) and members[key].tag==words:
+		var existing:Dictionary=members[key]
+		existing.actor.scale=Vector3.ONE*_height(age,sex)
+		return existing
+	if members.has(key):members[key].actor.queue_free()
+	var a:=Actor.new()
+	a.classmate({"n":words,"s":sex,"k":seed},"初中" if age>=12 and age<15 else ("高中" if age>=15 and age<18 else ""))
+	a.gear=false
+	add_child(a)
+	a.name="家庭成员_"+key
+	a.scale=Vector3.ONE*_height(age,sex)
+	var spot:=Spot.make(a,Vector3.ZERO,Vector3(.62,1.65,.62),"和"+words+"说话",_talk.bind(key))
+	spot.collision_layer=0;a.hide()
+	var row:Dictionary={"actor":a,"spot":spot,"tag":words,"zone":"","goal":Vector3.INF,"route":PackedVector3Array(),"exiting":false,"walk":0.0}
+	members[key]=row
+	return row
+func _height(age:float,sex:String)->float:
+	var a:=clampf(age,0,100)
+	var h:float=lerpf(.58,1.48,a/12.0) if a<12 else lerpf(1.48,1.72 if sex=="男" else 1.62,clampf((a-12)/6.0,0,1))
+	if a>65:h-=minf(.06,(a-65)*.004)
+	return h/1.7
+func _home_point(key:String,hour:float,entry:=false)->Vector3:
+	var home:Node3D=life.world.birth_home
+	if entry:return to_local(home.to_global(home.floor_near(home.entry.position)))
+	var i:=0 if key=="partner" else int(key.substr(1))+1
+	var dx:float=[-.90,.85,-.90,.85][clampi(i,0,3)]
+	var z:float=.65 if i<2 else -.75
+	var q:Vector3=home.rug.position+Vector3(dx,0,z)
+	# 房内地毯与桌边真实可通行格，避免家人站在家具里面。
+	if key=="partner" and hour>=19.0 and hour<20.0:q=home.spots.get("饭桌0",{"at":q}).at
+	return to_local(home.to_global(home.floor_near(q)))
+func _point(zone:String,key:String,hour:float,entry:=false)->Vector3:
+	if zone=="home":return _home_point(key,hour,entry)
+	return plaza()+Vector3(8.0 if entry else 4.0+sin(hour*1.5)*2.0,.10,-8.0 if entry else -4.7)
+func _path(zone:String,a:Vector3,b:Vector3)->PackedVector3Array:
+	var q:=PackedVector3Array()
+	if zone=="home" and life.world.birth_home:
+		var home:Node3D=life.world.birth_home
+		for point in home.route(home.to_local(to_global(a)),home.to_local(to_global(b))):
+			q.append(to_local(home.to_global(point)))
+		if q.is_empty() and a.distance_to(b)<1.0:q.append(b)
+	else:q.append(b)
+	return q
+func _hide(row:Dictionary)->void:
+	row.actor.hide();row.spot.collision_layer=0;row.zone="";row.route=PackedVector3Array();row.exiting=false;row.goal=Vector3.INF
+func _update_member(key:String,row:Dictionary,zone:String,hour:float)->void:
+	var a:Node3D=row.actor
+	if zone=="home" and not life.world.birth_home:zone=""
+	if zone=="" or not life.world.in_city:
+		if a.visible and not row.exiting and life.world.in_city and a.global_position.distance_to(life.player.global_position)<30 and row.zone!="":
+			row.exiting=true;row.goal=_point(row.zone,key,hour,true);row.route=_path(row.zone,a.position,row.goal)
+		elif not row.exiting or not life.world.in_city:_hide(row)
+		return
+	var target:=_point(zone,key,hour)
+	if to_global(target).distance_to(life.player.global_position)>120:
+		_hide(row);return
+	if row.zone!=zone and a.visible:
+		if not row.exiting:
+			row.exiting=true;row.goal=_point(row.zone,key,hour,true);row.route=_path(row.zone,a.position,row.goal)
+		return
+	if row.exiting:return
+	if not a.visible:
+		row.zone=zone
+		# 玩家见到附近新来的家人时，让其从门口/广场边走来，而不是在眼前跳到目标。
+		a.position=_point(zone,key,hour,true) if to_global(target).distance_to(life.player.global_position)<25 else target
+		row.goal=target;row.route=_path(zone,a.position,target)
+		a.show();row.spot.collision_layer=2
+	elif row.goal.distance_to(target)>.65:
+		row.goal=target;row.route=_path(zone,a.position,target)
+func _move(row:Dictionary,dt:float)->void:
+	var a:Node3D=row.actor
+	if not a.visible:return
+	var queue:PackedVector3Array=row.route
+	if queue.is_empty():
+		if row.exiting:_hide(row)
+		return
+	var target:=queue[0]
+	var delta:=target-a.position
+	var flat:=Vector2(delta.x,delta.z)
+	if flat.length()<.08:
+		queue.remove_at(0);row.route=queue;return
+	var next:=a.position.move_toward(target,dt*1.1)
+	if to_global(next).distance_to(life.player.global_position)<.63:return
+	a.position=next;row.walk+=dt*6.0
+	a.pose(atan2(-delta.x,-delta.z),0,row.walk,false,false,false,false,false,Vector3(0,0,-1))
+func _talk(key:String)->void:
+	if not near(key) or not life.active() or not life.s.alive:return
+	var s:Dictionary=life.s
+	var day:int=life.day.date
+	if key=="partner":
+		var first:=Book.talk(s,day)
+		if first:life.player.life.change(5,5)
+		var f:=Book.ensure(s,day)
+		if Book.can_marry(s,day):
+			life.hud.asks.ask(s.partner,"这段日子一起走了不少路。要不要以后一起生活？",["愿意一起生活","再多相处一些"],func(i:int)->void:
+				if i==0 and near(key) and Book.marry(s,day):life.hud.say("你们约定共同生活，以后傍晚可以在家见面。",6),func()->bool:return near(key))
+		elif s.married and f.bond>=65 and life.years()<42 and s.kids<3:
+			var words:="要不要一起商量迎接一个新家庭成员？" if f.due<0 else "我们已经有了家庭计划，你有什么想法？"
+			life.hud.asks.ask(s.partner,words,["继续家庭计划" if f.due>=0 else "想要孩子","暂时不急"],func(i:int)->void:
+				if not near(key):return
+				if i==0:
+					if Book.plan_child(s,day):life.hud.say("家庭计划记下了，约九个月后迎接新成员。",6)
+				elif f.due>=0 and Book.cancel_plan(s,day):life.hud.say("先按现在的生活安排过日子。",5),func()->bool:return near(key))
+		else:life.hud.say("%s：%s　·　关系 %d"%[s.partner,"今天聊得很开心" if first else "一天已经聊过啦，明天再见",f.bond],5)
+	else:
+		var index:=int(key.substr(1))
+		var f:=Book.ensure(s,day)
+		if index>=f.children.size():return
+		var child:Dictionary=f.children[index]
+		var age:=float(day-child.born)/365.25
+		var done:=Book.care_child(s,index,day)
+		if done:
+			life.player.life.change(5,5)
+			life.hud.say("%s：%s　·　亲密度 %d"%[child.name,"抱抱！" if age<3 else ("我们一起玩会儿吧" if age<12 else "今天回家看看你"),child.bond],5)
+		else:life.hud.say(child.name+"：今天我们已经一起待了一会儿。",4)
+func _retirement_walk(dt:float)->void:
+	var s:Dictionary=life.s
+	if s.track!="退休" or not life.world.in_city or life.player.locked or life.player.riding or life.player.flying:
+		walk_last=Vector3.INF;return
+	var date:int=life.day.date
+	if date!=walk_date:walk_date=date;walked=0;walk_last=Vector3.INF
+	var at:=to_local(life.player.global_position)
+	if at.distance_to(plaza())>50:
+		walk_last=Vector3.INF;return
+	if walk_last.is_finite():
+		var dx:=Vector2(at.x-walk_last.x,at.z-walk_last.z).length()
+		if dx<maxf(1.2,dt*9.0):walked+=dx
+	walk_last=at
+	if walked>=90 and Book.walk(s,date):
+		life.player.life.change(5,5)
+		life.hud.say("在星华广场亲自散步90米，今天的退休锻炼已记下。",5)
+func _process(dt:float)->void:
+	if not life or not life.active() or not life.s.alive:
+		if not members.is_empty():reset()
+		return
+	if get_tree().paused:return
+	var s:Dictionary=life.s
+	if identity!=s.seed:
+		reset();identity=s.seed
+	poll-=dt
+	if poll<=0:
+		poll=.45
+		var age:float=life.years()
+		var day:int=life.day.date
+		var hour:float=life.day.hour
+		var weekend:bool=Time.get_date_dict_from_unix_time(day*86400).weekday in [0,6]
+		if age>=22 and age<45 and not s.married and life.world.in_city and to_local(life.player.global_position).distance_to(plaza())<110:
+			Book.candidate(s,day)
+		var f:=Book.data(s,false)
+		var name_:String=s.partner if not s.partner.is_empty() else f.get("candidate","")
+		if not name_.is_empty():
+			var zone:=""
+			if s.married:
+				if hour>=18 or hour<8:zone="home"
+			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
+			var row:=_person("partner",name_,"女" if s.sex=="男" else "男",posmod(int(s.seed)+131211,1000000000),maxf(22,age-1.0))
+			_update_member("partner",row,zone,hour)
+		if s.kids>0:
+			f=Book.ensure(s,day)
+			for i in f.children.size():
+				var child:Dictionary=f.children[i]
+				var years:=maxf(0.0,float(day-child.born)/365.25)
+				var visiting:=years<6 or (years<18 and (weekend or hour<8 or hour>=16.5)) or (years>=18 and weekend and hour>=17 and hour<=21)
+				var k:="c"+str(i)
+				var row:=_person(k,child.name,child.sex,child.seed,years)
+				_update_member(k,row,"home" if visiting else "",hour)
+	for row in members.values():_move(row,dt)
+	_retirement_walk(dt)

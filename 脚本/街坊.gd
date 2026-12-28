@@ -83,6 +83,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 	if index != 2:
 		var teacher := _person(["赵老师","杨老师","","常老师"][index],"教师",751+index,"47625e")
 		teacher.calendar = "上学日"
+		if index==1:teacher.set_meta("高中人生班",true)
 		var desk := gate.affine_inverse()*(room+Vector3((-3.45 if index==0 else -4.73)*sign_x,.16 if index==1 else 0.0,mid*sign_x))
 		var towards := Vector2.RIGHT.rotated(gate.basis.get_euler().y)*sign_x
 		var prep := 7.7
@@ -93,6 +94,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 	for i in 6:
 		var student := _person(["许","孟","苏","林"][index]+["晴","朗","小宇","辰","小雨","宁"][i],["初中生","高中生","大学生","小学生"][index],101+index*100+i,["3163a3","243a68","459687","53a5c6"][index] if i%2==0 else "e4ebfb",[.88,.94,.96,.70][index]+i*.012)
 		student.calendar = "上学日"
+		if index==1:student.set_meta("高中人生班",true)
 		student.hobby = ["我喜欢画校园里的树。","我想参加校队。","最近在练口琴。","周末我爱去广场跑步。","我在攒零花钱买漫画。","我最爱上数学课。"][i]
 		_leisure(student,index*6+i)
 		var x := (i%3-1)*.76
@@ -322,6 +324,9 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	var school_day := Story.school_day(date)
 	var weekend := posmod(date+3,7)>=5
 	for person in residents:
+		var life_story:Dictionary=world.player.life.data.get("story",{})
+		if person.has_meta("高中人生班") and not life_story.is_empty() and Story.stage(life_story,date) in ["高中","高三复读"]:
+			person.retire();continue
 		person.holiday = (person.calendar=="上学日" and not school_day) or (person.calendar=="工作日" and weekend)
 		if nearby.is_empty(): person.retire()
 		else: person.update(hour,seconds,nearby,progress,returning)

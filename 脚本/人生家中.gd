@@ -164,14 +164,15 @@ func refresh() -> void:
 	desk_spot.get_child(0).shape.size=Vector3(.44,.52,.23) if on and life.stage()=="小学" else Vector3(.9,.9,.5)
 	desk_spot.label = "坐下写作业（还剩 %d 科）" % hw.size()
 	var ready: bool = on and score_ready()
-	laptop.visible = on and (ready or busy == "查分" or s().get("result", {}).get("kind", "") == "中考")
+	laptop.visible = on and (ready or busy == "查分" or s().get("result", {}).get("kind", "") in ["中考","高考"])
 	laptop_spot.collision_layer = 2 if ready and busy == "" else 0
-	if ready and busy == "": screen.text = "中考成绩查询\n\n准考证号  %08d\n\n坐下来查" % posmod(s().seed, 100000000)
+	if ready:laptop_spot.label="查"+String(s().pending)+"成绩"
+	if ready and busy == "": screen.text = "%s成绩查询\n\n准考证号  %08d\n\n坐下来查" % [s().pending,posmod(s().seed, 100000000)]
 	elif busy == "": screen.text = ""
 
 ## 中考考完、到了出分那天、还没看过
 func score_ready() -> bool:
-	return s().pending == "中考" and not s().get("zk_seen", true) and life.day.date >= Story.score_day(int(s().get("result", {}).get("day", life.day.date)))
+	return s().pending in ["中考","高考"] and not s().get("zk_seen", true) and life.day.date >= Story.score_day(int(s().get("result", {}).get("day", life.day.date)),String(s().pending))
 
 # ---------------------------------------------------------------- 坐到桌前、起身
 
@@ -302,11 +303,11 @@ func _reveal() -> void:
 	if _shown > Story.SUBJECTS.size():
 		s().zk_seen = true
 		var r: Dictionary = s().result
-		life.hud.say("总分 %d。普高线 480　·　%s，再按 Tab 做决定" % [r.total, "去跟爸妈说一声" if not life.household.at_home_names().is_empty() else "等家里人回来跟他们说一声"], 6)
+		life.hud.say("总分 %d。%s　·　%s，再按 Tab 做决定" % [r.total,"本科线 450，大专线 200" if r.kind=="高考" else "普高线 480", "去跟爸妈说一声" if not life.household.at_home_names().is_empty() else "等家里人回来跟他们说一声"], 6)
 
 func _draw_screen() -> void:
 	var r: Dictionary = s().get("result", {})
-	var text := "%s　中考成绩\n" % s().name
+	var text := "%s　%s成绩\n" % [s().name,r.get("kind","考试")]
 	for i in Story.SUBJECTS.size():
 		var sub: String = Story.SUBJECTS[i]
 		var v: int = int(r.get("subs", {}).get(sub, -1))

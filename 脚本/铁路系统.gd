@@ -60,10 +60,10 @@ static func validate_ticket(raw: Variant) -> Dictionary:
 	return raw.duplicate() if valid_ticket(raw) else {}
 
 func ticket() -> Dictionary:
-	return validate_ticket(player.life.data.trade.get("railway",{}))
+	return validate_ticket(player.life.data.get("trade",{}).get("railway",{}))
 
 func save_ticket(value: Dictionary) -> void:
-	player.life.data.trade.railway = value
+	player.life.data.get_or_add("trade",{}).railway = value
 
 func say(words: String) -> void: world.notice.emit(words)
 
