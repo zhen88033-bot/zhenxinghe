@@ -10,6 +10,8 @@ const PICK:=Vector3(-2.1,.82,0)
 const DESK:=Vector3(2.1,.82,0)
 const TIME:=5.0
 var life
+var senior_hub:Node3D
+var degree_hub:Node3D
 var carry:=Carry.new()
 var specimen:Node3D
 var pick_spot:StaticBody3D
@@ -74,11 +76,16 @@ func setup(owner_life)->void:
 	var teacher_spot:=Spot.make(lecturer,Vector3.ZERO,Vector3(.65,1.6,.65),"向老师请教",_teacher)
 	teacher_spot.set_meta("study",true)
 	add_child(carry);carry.player=life.player;carry.build();carry.hold=Vector3(0,-.65,.70)
+	# 独立进阶校园活动，原阅读/实训桌及其记录不变。
+	senior_hub=preload("res://脚本/人生升学工坊.gd").new()
+	senior_hub.setup(life,true,life.world.city.get_node("星河高级中学"),Vector3(201.3,.07,18.5))
+	degree_hub=preload("res://脚本/人生升学工坊.gd").new()
+	degree_hub.setup(life,false,hall,Vector3(-11,.06,-3.4))
 	refresh()
 func guide()->void:
 	var map=life.hud.atlas
 	map.navigate(map._city+map.flat(life.world.city.to_local(global_position)),"卓越楼 · 学习实训角")
-	life.hud.say("去星河大学南校区卓越楼学习实训角。职业教育可练实体项目，大学生可领教材研读；可随时离开。",6)
+	life.hud.say("去星河大学南校区卓越楼学习实训角。职业教育可练实体项目，大学生可领教材研读；可随时离开；左侧卓越楼内还有专业、证书与生涯台。",6)
 func _make_specimen(kind:String)->void:
 	for child in specimen.get_children():child.queue_free()
 	var s:=Shaper.quick()
@@ -100,6 +107,8 @@ func refresh()->void:
 	for node in [pick_spot,desk_spot,lecturer.get_child(-1)]:
 		if is_instance_valid(node) and node is StaticBody3D:node.collision_layer=2 if active else 0
 	if active:_label()
+	if senior_hub:senior_hub.refresh()
+	if degree_hub:degree_hub.refresh()
 func _label()->void:
 	if not active:return
 	var q:Dictionary=life.s.get("study_work",{})
