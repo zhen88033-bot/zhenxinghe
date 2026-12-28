@@ -488,7 +488,10 @@ func _account(i: int) -> void:
 	var d: Dictionary = player.life.data
 	if i==0:
 		if not boss_in() or _shop.stock<=0 or post._refuse()!="": return post.say("营业时间、有货且空闲才能接单")
-		post._start(order(_shop.stock+post.today(),true))
+		if id==3:
+			if _shop.stock<3 or not business.ready_for_player():return post.say("等篮单顾客到柜台，备足三件才能接单")
+			post._start(business.new_job(true))
+		else:post._start(order(_shop.stock+post.today(),true))
 		return
 	if d.cash+_shop.balance<0: return post.say("钱不够结清欠款")
 	if i==2:
@@ -506,13 +509,14 @@ func _release(i: int) -> void:
 	_shop = {}
 	_changed()
 
-func sell(qty:=1) -> bool:
+func sell(qty:=1,career_sale:=true) -> bool:
 	if qty<=0 or _shop.stock<qty:return false
 	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night),qty):return false
 	_shop.stock-=qty
 	Ledger.record(_shop,"亲售",_shop.price*qty)
-	_shop.personal_sales=mini(1000000,_shop.get("personal_sales",0)+qty)
-	_shop.last_personal_day=post.today()
+	if career_sale:
+		_shop.personal_sales=mini(1000000,_shop.get("personal_sales",0)+qty)
+		_shop.last_personal_day=post.today()
 	post.say("卖出%d件，¥%d 进了钱箱"%[qty,_shop.price*qty])
 	return true
 

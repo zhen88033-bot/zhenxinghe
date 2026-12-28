@@ -160,7 +160,7 @@ func complete() -> void:
 		post.say(step(),7)
 		return
 	if owner_sale:
-		if not u.sell():return
+		if not u.sell(1,title in ["称菜","收银","试衣","贴膜","配镜","首饰","包花","泡茶","洗猫","洗狗","配钥匙","量裁","加油","夜宵"]):return
 		post._put_down()
 	else:
 		if not u.chain_service(title):
