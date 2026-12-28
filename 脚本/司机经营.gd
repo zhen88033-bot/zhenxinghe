@@ -15,6 +15,7 @@ var manager:Node3D
 var panel:Label3D
 var brand:Label3D
 var desk:Node3D
+var manifests:Array[Label3D]=[]
 var _tick:=0.0
 var book:Dictionary:
 	get:return Book.row(player.life)
@@ -53,6 +54,12 @@ func setup(f)->void:
 	Carry.text(desk,"购车 / 晋升",Vector3(-1.05,1.075,.78),.115,Color("305057"))
 	Carry.text(desk,"经营派单",Vector3(0,1.075,.78),.115,Color("305057"))
 	Carry.text(desk,"车辆结算",Vector3(1.05,1.075,.78),.115,Color("305057"))
+	# 实际四种货源/客户委托单，只能调度眼前有库存、可达线路，玩家可主动选择。
+	for i in Book.LEGS.size():
+		var leg:String=Book.LEGS[i]
+		var x:float=-1.14+i*.76
+		manifests.append(Carry.text(desk,"",Vector3(x,.68,.735),.102,Color("2d5856")))
+		Carry.handle(desk,Vector3(x,.35,.76),Vector3(.65,.55,.18),func():return manifest_words(leg),func():delegate(leg))
 	player.life.restored.connect(reset)
 	reset()
 func rank()->int:return Progress.row(player.life,"司机").rank
@@ -89,7 +96,11 @@ func service()->void:
 	state.fuel=truck.fuel;state.condition=truck.condition
 	logistics.say("已在车场实际补给保养 · -¥%d"%fee)
 	refresh()
-func delegate()->void:
+func manifest_words(leg:String)->String:
+	if not owns() or rank()<1:return ""
+	var l:Array=Supply.LEGS[leg]
+	return "承运 %s → %s"%[Supply.GOODS[l[2]][0],Supply.SITES[l[1]]]
+func delegate(only_leg:="")->void:
 	if not present() or not owns() or rank()<1:return
 	var f=logistics.supply
 	if book.orders.size()>=160:
@@ -97,6 +108,7 @@ func delegate()->void:
 			if book.orders[id].stage!="承运中":book.orders.erase(id);break
 	if book.orders.size()>=160:return
 	for leg in Book.LEGS:
+		if not only_leg.is_empty() and leg!=only_leg:continue
 		var l:Array=Supply.LEGS[leg]
 		var qty:=mini(Supply.available(player.life,l[0],l[2]),l[4])
 		if qty<l[3]:continue
@@ -134,6 +146,10 @@ func cancelled(id:int)->void:
 func refresh()->void:
 	brand.text=Book.NAME if book.company else "货运经营登记"
 	panel.text="%s\n实车001：%s | 收入¥%d 成本¥%d\n承运完单 %d"%[Progress.rank_name(player.life,"司机"),"已拥有" if owns() else "待售 ¥%d"%Book.PRICE,book.revenue,book.spent,book.done]
+	for i in manifests.size():
+		var l:Array=Supply.LEGS[Book.LEGS[i]]
+		var qty:=mini(Supply.available(player.life,l[0],l[2]),l[4])
+		manifests[i].text="%s\n现货%d"%[Supply.GOODS[l[2]][0],qty]
 func reset()->void:
 	if not owns():
 		if truck.rider:truck.release()
@@ -149,4 +165,6 @@ func _physics_process(dt:float)->void:
 	if _tick<=0:
 		_tick=.4
 		manager.visible=world.in_city and world.day_night.hour>=7 and world.day_night.hour<20 and desk.global_position.distance_to(player.global_position)<70
-		if manager.visible:manager.pose(PI,0,0,false,false)
+		if manager.visible:
+			manager.pose(PI,0,0,false,false)
+			refresh()

@@ -746,14 +746,17 @@ func _hour(now: int) -> void:
 		break
 	refresh()
 
+func _track_delivery(dt: float) -> void:
+	if not job.has("journey"):return
+	var van=delivery_van()
+	var pos:=at_(van)
+	var meters:=flat(pos).distance_to(flat(job.previous))
+	if player.riding==van and absf(van.speed)>.4 and meters<=maxf(.7,van.max_speed*dt*1.8):job.journey+=meters
+	job.previous=pos
+
 func _physics_process(dt: float) -> void:
 	if not world: return
-	if job.has("journey"):
-		var van=delivery_van()
-		var pos:=at_(van)
-		var meters:=flat(pos).distance_to(flat(job.previous))
-		if player.riding==van and absf(van.speed)>.4 and meters<=maxf(.7,van.max_speed*dt*1.8):job.journey+=meters
-		job.previous=pos
+	_track_delivery(dt)
 	if position!=-world.origin(): position = -world.origin()
 	var awake := world.dream.state==Dream.AWAKE
 	visible = awake and world.in_city
