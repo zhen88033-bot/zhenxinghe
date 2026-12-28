@@ -26,6 +26,7 @@ static func valid(d: Variant) -> bool:
 	if not preload("res://脚本/铺面账.gd").valid(d.get("retail",{})): return false
 	var crates: Variant = d.get("produce",0)
 	if not crates is int or crates<0 or crates>96: return false
+	if d.has("supply") and not preload("res://脚本/供货链账.gd").valid(d.supply): return false
 	var work: Variant = d.get("work",{})
 	if not work is Dictionary or work.size()>200: return false
 	for unit in work:
