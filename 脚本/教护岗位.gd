@@ -1,6 +1,8 @@
 extends "res://脚本/单位.gd"
 ## P2/Q1 样板：复用星河小学真实教室、附属医院体检室。
 ## 专业岗先做有老师/医护监督的助理，不冒充独立执业。用同一份岗位账。
+const Progress := preload("res://脚本/代表职业账.gd")
+const TeacherBook := preload("res://脚本/教师教务账.gd")
 const Work := preload("res://脚本/教护活计.gd")
 const Art := preload("res://脚本/教护陈设.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
@@ -48,6 +50,7 @@ var locker_spot: StaticBody3D
 var _check := 0.0
 var _active_room := false
 var daily_handoff: Node3D
+var teacher_desk: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func _refuse() -> String:
@@ -110,6 +113,9 @@ func _build() -> void:
 	_changed()
 	daily_handoff=preload("res://脚本/教护日常.gd").new()
 	daily_handoff.setup(self)
+	if not care:
+		teacher_desk=preload("res://脚本/教师职业现场.gd").new()
+		teacher_desk.setup(self)
 	if clinic: clinic._inner(self) # 医院专用照明层
 
 # 城市未靠近时工作站尚未搭建，基类预先创建的零钱网格仍未进树。
@@ -349,14 +355,19 @@ func _enable(on: bool) -> void:
 	visible = on
 	locker_spot.collision_layer = 2 if on else 0
 	chief.actor.get_meta("spot").collision_layer=2 if on else 0
-	for s in pieces.values(): s.collision_layer = 2 if on else 0
+	for s in pieces.values(): s.collision_layer = 2 if on and not (not care and post.piece and post.piece.get("special")==true) else 0
 	if selected_card>=0 and has_card(): pieces[(4 if care else 5)+selected_card].collision_layer=0
 	if care:
 		patient.visible = on and post.piece!=null
 
 func geared(_on: bool) -> void: pass
 func trial(): return _new_work(0) if boss_in() else null
-func next_piece(): return _new_work(post.row().done) if boss_in() else null
+func next_piece():
+	if not boss_in():return null
+	if not care and teacher_desk:
+		var management=teacher_desk.choose_work()
+		if management:return management
+	return _new_work(post.row().done)
 
 func _new_work(sequence: int):
 	var w := Work.new()
@@ -378,7 +389,7 @@ func start_piece(w) -> void:
 	else:
 		if board: board.text="课前准备"
 		for i in 3:
-			facts[i].text=str(w.answers[i])
+			facts[i].text=""
 			pupils[i].sit(PI/2)
 	sheet.text=w.step()
 
@@ -412,7 +423,16 @@ func show_result(w,code: int) -> void:
 		if code==2: facts[1].text="%d / %d"%[w.pressure.x,w.pressure.y]
 		_record_values(w)
 	else:
-		if code==1 and board: board.text=w.lesson[0]+"\n"+w.lesson[1]
+		if code==0 and w.index==0 and board:
+			board.text="教案 · "+str(w.lesson[0])+"\n目标："+str(w.lesson[1])+"；组织学生各自作答"
+		if code==1:
+			if board: board.text=w.lesson[0]+"\n"+w.lesson[1]
+			# 正式授课结束：三位实际学生给出本题的练习本答案。
+			for i in 3:
+				facts[i].text=str(w.answers[i])
+				pupils[i].sit(PI/2,.03,1)
+				pupils[i].reach(1,Vector3(.18,1.08,-.38))
+			w.lecture_response=true
 		if code>=2 and code<=4:
 			if w.index==2:
 				facts[code-2].text=str(w.answers[code-2])+" !"
@@ -493,6 +513,15 @@ func progress_feedback(w,code: int,f: float) -> void:
 	else:
 		if code==1:
 			chalk_fx.show()
+			# 老师指引：学生逐个举手、在实际课桌练习册落下答案，而非预先伪造作业。
+			for i in 3:
+				var threshold:=.38+float(i)*.18
+				if f>=threshold:
+					pupils[i].sit(PI/2,.035,1)
+					facts[i].text=str(w.answers[i])
+				else:
+					pupils[i].sit(PI/2,.03)
+					facts[i].text="待作答"
 			chalk_fx.position=Vector3(-R+.27,1.80+.15*sin(f*TAU),MID+.74-f*1.5)
 			if board:
 				var words: String=String(w.lesson[0]).substr(0,maxi(1,ceili(String(w.lesson[0]).length()*f)))
@@ -537,7 +566,12 @@ func stop_feedback(_w,code: int,interrupted: bool) -> void:
 	if interrupted:
 		if care and code==1: facts[0].text="— °C"
 		elif care and code==2: facts[1].text="— / —"
-		elif not care and code==1 and board: board.text="课前准备"
+		elif not care and code==1:
+			if board:board.text="课前准备"
+			for i in 3:
+				facts[i].text=""
+				pupils[i].sit(PI/2)
+			_w.lecture_response=false
 
 func clear_feedback() -> void:
 	feedback_running=false
@@ -549,6 +583,15 @@ func clear_feedback() -> void:
 	for i in cards.size():
 		if selected_card==i and has_card(): continue
 		cards[i].transform=card_home[i]
+
+func count_teacher_lesson(w)->void:
+	# 经典六步真正登记完成后才记录成长；日常NPC自动课或中途退出不调用。
+	if care or not w.lecture_response or w.index!=w.step_count()-1 or not post.piece==w:return
+	var day:int=post.today()
+	if TeacherBook.record(post.row(true),"lesson",day,str(w.lesson[0]).substr(0,80)):
+		var token:=String(name)+":class-session"
+		for event in ["备课","授课","批改"]:Progress.mark(player.life,"教师",event,day,token)
+	if teacher_desk:teacher_desk.refresh()
 
 func _pose_people(dt: float,here: Vector3) -> void:
 	_pose_t+=dt
@@ -562,6 +605,8 @@ func _pose_people(dt: float,here: Vector3) -> void:
 		var a:Node3D=pupils[i] if i<pupils.size() else classmates[i-pupils.size()]
 		if not a.visible: continue
 		var raise:=1 if piece and i<pupils.size() and i==piece.wrong and piece.index in [2,4] else -1
+		if not care and piece and piece.get("special")==true and teacher_desk and teacher_desk.current=="班级管理" and i in teacher_desk._checked:raise=1
+		elif not care and piece and piece.get("special")!=true and piece.index==1 and feedback_running and i<pupils.size() and piece.elapsed>float(i)*.4+.35:raise=1
 		if not piece and daily_handoff and daily_handoff.should_raise(i): raise=1
 		var lean:=.035+.055*maxf(0,sin(t*.9+i*1.7))
 		a.sit(PI/2,lean,raise)
@@ -588,6 +633,7 @@ func _physics_process(dt: float) -> void:
 		_check = 1.0
 		post.remind()
 	if daily_handoff: daily_handoff.update(dt,on)
+	if teacher_desk:teacher_desk.update(dt)
 	if not on: return
 	if selected_card>=0 and not has_card(): _return_card(true)
 	_tick_chief(dt)

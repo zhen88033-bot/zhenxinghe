@@ -2,6 +2,8 @@ extends "res://脚本/活计.gd"
 ## 实体备课、检查、核对卡片、订正与登记。松开 E、转头或离开工作点即清理动作。
 const Course := preload("res://脚本/小学课程.gd")
 var care := false
+var special:=false
+var lecture_response:=false
 var variant := 0
 var index := 0
 var elapsed := 0.0
@@ -91,6 +93,7 @@ func tick(dt: float) -> void:
 	code=-1
 	elapsed=0
 	if index==step_count()-1:
+		if not care:u.count_teacher_lesson(self)
 		finish()
 		return
 	index+=1
