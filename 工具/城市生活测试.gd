@@ -74,23 +74,43 @@ func run() -> void:
 	app("朋友")
 	tap("友0")
 	for i in 4: tap("聊周末")
+	ui.day_night.hour = 18
 	tap("约望山路")
-	arrive("望山路")
-	app("朋友")
-	tap("赴约")
-	check(a.contacts[0]==15 and a.guest==-1,"约饭")
+	var meet = phone.city.meetups
+	var dining_cash: int=phone.d.cash
+	check(a.guest==0 and phone.d.cash==dining_cash,"电话约饭只确认")
+	phone.close()
+	p.global_position=meet.entry()+Vector3(0,.1,-1.5)
+	for i in 15:await physics_frame
+	phone.city.friend_meet(0)
+	for i in 240:await physics_frame
+	p.global_position=meet.order_spot.global_position+Vector3(-1,-.45,0)
+	meet.order_spot.use()
+	check(phone.d.cash==dining_cash-28 and meet.state().stage==2,"实体餐费只收一次")
+	for i in 300:await physics_frame
+	p.global_position=meet.eat_spot.global_position+Vector3(-1.3,-.81,0)
+	meet.eat_spot.use()
+	check(a.contacts[0]==15 and a.guest==-1,"实际约饭")
+	ui.day_night.date+=1
+	ui.day_night.hour=10
 	app("朋友")
 	tap("友0")
 	tap("约河畔营地")
 	phone.close()
-	arrive("河畔营地")
+	p.global_position=meet.entry()+Vector3(0,.1,-1.5)
+	for i in 15:await physics_frame
+	phone.city.friend_meet(0)
 	var friend: Node3D = phone.city.friends[0]
-	var before := friend.global_position.distance_to(p.global_position)
-	for i in 5: await process_frame
-	check(friend.global_position.distance_to(p.global_position)<before,"朋友同行")
-	app("朋友")
-	tap("赴约")
-	check(a.contacts[0]==25,"郊游")
+	var before := friend.global_position.distance_to(meet.trail_spot.global_position)
+	for i in 60: await physics_frame
+	check(friend.global_position.distance_to(meet.trail_spot.global_position)<before,"朋友同行")
+	for i in 300:await physics_frame
+	p.global_position=meet.trail_spot.global_position+Vector3(-1,-.82,0)
+	meet.trail_spot.use()
+	for i in 300:await physics_frame
+	p.global_position=meet.rest_spot.global_position+Vector3(-1.3,-.81,0)
+	meet.rest_spot.use()
+	check(a.contacts[0]==25,"实际郊游")
 	ui.day_night.hour = 20
 	if phone.visible: phone.close()
 	var acts = ui.daily.actions
