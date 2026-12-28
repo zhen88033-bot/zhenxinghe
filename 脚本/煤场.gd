@@ -530,19 +530,21 @@ func _physics_process(dt: float) -> void:
 	if not world: return
 	var here := to_local(player.global_position)
 	var far := Vector2(here.x,here.z).length()
+	var train_visible: bool = world.in_city and (player.global_position.distance_to(train.cars[0].global_position)<2800 or far<2800)
+	if train_visible: train.tick(world.day_night.hour,dt)
 	_slow -= dt
 	if _slow<=0:
 		_slow = 0.5
 		var h: float = world.day_night.hour
 		var dark := h<6.8 or h>18.5
-		book = Bulk.now(player.life,world.day_night)
+		book = train.sync_supply(player.life,world.day_night,train_visible)
 		_raise()
 		_gauge.text = "存煤够烧 %.1f 天"%book.coal
 		for l in _lamps: l.visible = dark
 		_bridge_lamp.visible = dark and world.in_city and far<AWAKE
 		_shed_flood.visible = dark and world.in_city and far<90
 		for b in _beacons: b.visible = dark
-		_smoke.emitting = world.in_city and far<3500
+		_smoke.emitting = world.in_city and far<3500 and book.coal>0.0
 		_steam.emitting = _smoke.emitting
 		if far<AWAKE:
 			var status := "等待来车 · 1 点 / 9 点 / 17 点"
@@ -554,8 +556,6 @@ func _physics_process(dt: float) -> void:
 				var left := help.wheels.filter(func(w): return not w[2]).size()
 				status = "验车 · %d 个轮子待敲检"%left if left else "敲检完成 · 找小苗交接"
 			if _rail_status.text!=status: _rail_status.text = status
-	if world.in_city and (player.global_position.distance_to(train.cars[0].global_position)<2800 or far<2800):
-		train.tick(world.day_night.hour,dt)
 	var near := world.in_city and far<AWAKE
 	if near!=_awake:
 		_awake = near
