@@ -294,16 +294,33 @@ func run() -> void:
 	ui.day_night.hour=12
 	for i in 4: await physics_frame
 	check(s.cars.size()>0,"车辆")
-	var car: DriveVehicle = s.cars[0]
-	d.car = car.model
-	var state := p.life.vehicle(d.car)
-	state.fuel = 15.0
-	state.condition = 80.0
+	# 实际城市私家车（原先夹具只改远处车队账；新玩法要求车真的停到站）。
+	var car:DriveVehicle
+	for candidate in get_nodes_in_group("自驾车"):
+		if candidate is DriveVehicle and candidate.model=="私家车":car=candidate;break
+	check(is_instance_valid(car),"真实城市私家车")
+	if not car:car=s.cars[0]
+	var owned:Dictionary=d.city
+	owned.car=true
+	car.show()
+	car.collision_layer=3
+	d.car=car.model
+	var state:=p.life.vehicle(d.car)
+	state.fuel=15.0;car.fuel=15.0
+	state.condition=80.0;car.condition=80.0
+	car.global_position=s.rooms["加油站"].to_global(Vector3(-6,0,16.7))
 	await aim(p,s.rooms["加油站"],s.rooms["加油站"].get_node("加油"),Vector3(-7.1,.08,12.86))
+	p.touch_keys[KEY_E]=1.0
+	s.vehicle_service._process(3.0)
+	p.touch_keys.clear()
+	car.global_position=s.rooms["汽修店"].to_global(Vector3(0,0,8.7))
 	for action in ["修车","喷漆","改装"]:
-		var station: Node3D = s.rooms["汽修店"].get_node(action)
+		var station:Node3D=s.rooms["汽修店"].get_node(action)
 		await aim(p,s.rooms["汽修店"],station,Vector3(station.position.x,.12,-.31))
-	check(state.fuel==100 and state.condition==100 and state.blue and state.tuned,"车辆服务")
+		p.touch_keys[KEY_E]=1.0
+		s.vehicle_service._process(4.0)
+		p.touch_keys.clear()
+	check(state.fuel==100 and state.condition==100 and state.blue and state.tuned and car.fuel==100 and car.condition==100,"实体车辆服务")
 	s.transact("开房")
 	s.transact("淋浴")
 	s.transact("睡觉")

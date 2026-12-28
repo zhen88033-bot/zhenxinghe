@@ -218,6 +218,7 @@ func hint(node: Node) -> String:
 		if a!=seat: return "坐下 · "+("用餐" if id=="x03" else "上网" if a.ends_with("-1") else "游戏")
 		if id=="x03": return meal_hint()
 		return street.prompt("上网" if a.ends_with("-1") else "游戏")
+	if a in ["加油","修车","喷漆","改装"] and is_instance_valid(street.vehicle_service):return street.vehicle_service.hint(node)
 	return street.prompt(a)
 
 func act(node: Node) -> void:
@@ -262,6 +263,7 @@ func interact(node: Node) -> String:
 		if seat!=a: return sit(a)
 		if id=="x03": return dine()
 		return street.transact("上网" if a.ends_with("-1") else "游戏")
+	if a in ["加油","修车","喷漆","改装"] and is_instance_valid(street.vehicle_service):return street.vehicle_service.start(node)
 	return street.transact(a)
 
 func take(id: String,item: String,at: Vector3) -> String:

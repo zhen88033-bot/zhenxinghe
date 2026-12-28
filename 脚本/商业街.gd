@@ -92,6 +92,7 @@ var east: Node3D
 var cart: Node3D
 var pushing := false
 var shopping := preload("res://脚本/店内购物.gd").new()
+var vehicle_service:Node3D
 var decor: Node3D
 var mall: Node3D            # 星华商场.gd
 var goods: Node3D
@@ -147,6 +148,9 @@ func setup(panel,metro) -> void:
 		if not car is SkyFalcon: cars.append(car)
 	add_child(shopping)
 	shopping.setup(self)
+	vehicle_service=preload("res://脚本/车辆保养现场.gd").new()
+	add_child(vehicle_service)
+	vehicle_service.setup(self)
 	preload("res://脚本/居民服务岗位.gd").new().install_garage(self)
 	player.life.restored.connect(refresh)
 	refresh()
@@ -154,6 +158,7 @@ func setup(panel,metro) -> void:
 func refresh() -> void:
 	last_tick = -9999999
 	shopping.reset()
+	if is_instance_valid(vehicle_service):vehicle_service.cancel()
 	mall.reset()
 	var d := player.life.data
 	decor.visible = d.decor
@@ -264,8 +269,10 @@ func transact(action: String,take_away := false) -> String:
 			life.change(0,30)
 			message = "健康恢复至 %d" % d.needs[0]
 		"加油","修车","喷漆","改装":
-			if not d.car: return "请先驾驶一辆地面载具，再来办理远程服务"
-			var car := life.vehicle(d.car)
+			var actual:DriveVehicle=vehicle_service.take_permit(action) if is_instance_valid(vehicle_service) else null
+			if actual==null:return "请把自驾车辆停到实际车位，再按住实体操作台办理"
+			var car := life.vehicle(actual.model)
+			car.fuel=actual.fuel;car.condition=actual.condition
 			match action:
 				"加油","修车":
 					var field := "fuel" if action == "加油" else "condition"
@@ -273,13 +280,13 @@ func transact(action: String,take_away := false) -> String:
 					car[field] = 100.0
 				"喷漆":
 					car.blue = not car.blue
-					for vehicle in cars:
-						if vehicle.model == d.car: vehicle.apply_paint(car.blue)
+					actual.apply_paint(car.blue)
 				"改装":
 					if car.tuned: return "已改装"
 					car.tuned = true
 					message = "加速性能提升 20%"
-			message = d.car+" · "+message
+			vehicle_service.sync_vehicle(actual,car)
+			message = actual.model+" · "+message
 		"开房":
 			if d.room: return "已有房卡，可淋浴或睡觉"
 			d.room = true
