@@ -371,6 +371,10 @@ class Pack extends Task:
 				brief = "库位都满了，等发运后再码箱"
 				return
 		target_count = mini(MANY,unit.FULL-unit.stack)
+		if "crew" in unit and unit.crew.milk_line() and post.duty:
+			target_count=mini(target_count,unit.crew.commercial.boxes)
+			if target_count==0:
+				brief="无真实乳品成品箱可码；等待生产或接收原奶。";return
 		if "crew" in unit and unit.crew.managed() and post.duty and unit.crew.available()>=target_count:
 			from_crew = unit.crew.reserve(target_count)
 		brief = "%s线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%["成品交接，其中真实供货%d箱。"%unit.crew.commercial.reserved if from_crew>0 else "练习码箱（不计商业供货）。",unit.info.pack[0],target_count]
