@@ -2,6 +2,7 @@ extends Node3D
 ## 星兜沟农场：村子东北、大路东边，沿一条东西向的农场路排开。农、林、牧、渔都在这儿，全在走得到的地方亲手干。
 ## 坐标是农场自己的：x 向东，z 向南，农场路在 z=0。路北是场部、菜地、大棚、牧场，路南是林带苗圃、羊圈、鱼塘。
 ## 这里管共用的：手里拿着什么、一下一下按住干活、一筐筐的货、工钱、换工装、过了几个钟头。各片地的活在自己的脚本里。
+const Career := preload("res://脚本/人生职业账.gd")
 const Book := preload("res://脚本/农场账.gd")
 const Dress := preload("res://脚本/农场陈设.gd")
 const Art := preload("res://脚本/农场造型.gd")
@@ -225,6 +226,7 @@ func owe(who: String, title: String, minutes: float, grade := 1.0) -> int:
 	var sum := Book.pay(minutes*(1.0 if player.can_drive else 0.5),grade,n)
 	b.done[who] = mini(n+1,1000000)
 	b.owed[who] = mini(b.owed.get(who,0)+sum,1000000)
+	Career.task(player.life,NAME+"·"+who,"农民",day.date,sum,0,1)
 	if player.life.data.enabled:
 		player.life.change(3,-2)
 		player.life.change(4,-3)
@@ -419,11 +421,11 @@ func room(what: String, at: Vector3, far := 14.0) -> Dictionary:
 	return best
 
 ## 往筐里放一份；没筐返回假
-func stow(what: String, from: Vector3, far := 14.0) -> bool:
+func stow(what: String, from: Vector3, far := 14.0, origin := 0) -> bool:
 	var q := room(what,from,far)
 	if q.is_empty(): return false
 	q.what = what
-	q.n += 1
+	Book.Biz.append(q,origin)
 	var to: Vector3 = to_local(hand.node.global_position) if hand.get("q")!=null and is_same(hand.get("q"),q) else q.pos
 	toss(what,from,to+Vector3.UP*0.25)
 	reload(q)

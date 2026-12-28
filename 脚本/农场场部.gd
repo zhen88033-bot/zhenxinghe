@@ -16,6 +16,11 @@ var _scale_spot: StaticBody3D
 var _buyers: Array[Person] = []
 var _wait := 4.0
 var _sold := 0
+const BOARD:=Vector3(6.4,0,-.8)
+var _career_note:Label3D
+var _career_due:=0.0
+var _review_spot:StaticBody3D
+var _contract_spot:StaticBody3D
 
 func build() -> void:
 	reach = 22
@@ -94,6 +99,20 @@ func build() -> void:
 	# 车辆在 _ready 里记初始车位，先定位再入树，免得复位时堵住农场路。
 	farm.add_child(trike)
 	_bed = Carry.handle(trike,Vector3(-0.78,0.62,0),Vector3(1.25,0.75,1.2),_bed_words,_bed_use)
+	# 收购站的真实经营板，避开称台、道路、三轮车装卸面。
+	var panel:=Shaper.quick(927)
+	for x in [-.66,.66]: panel.box(x-.035,0,-.06,x+.035,1.9,.04,Shaper.WOOD,Color("81664c"))
+	panel.box(-.76,.68,-.065,.76,1.9,.04,Shaper.PLANK,Color("bda583"))
+	panel.box(-.72,.72,.045,.72,1.82,.069,Shaper.PAINT,Color("435d4d"))
+	panel.box(-.57,.84,.07,-.07,1.01,.13,Shaper.PAINT,Color("947641"))
+	panel.box(.07,.84,.07,.57,1.01,.13,Shaper.PAINT,Color("6a9690"))
+	var ob:=panel.build("家庭农场经营板")
+	add_child(ob);ob.position=BOARD
+	_career_note=Carry.text(ob,"家庭农场",Vector3(0,1.44,.084),.12,Color("ffefd0"),0,25)
+	Carry.text(ob,"经营复核",Vector3(-.32,.92,.14),.10,Color("fff0d0"),0,18)
+	Carry.text(ob,"签收购单",Vector3(.32,.92,.14),.10,Color("fff0d0"),0,18)
+	_review_spot=spot(Vector3(-.32,.82,.12),Vector3(.51,.22,.14),func():return "核对租地契、货款和职业发展",_review,ob)
+	_contract_spot=spot(Vector3(.32,.82,.12),Vector3(.51,.22,.14),_contract_words,_contract,ob)
 
 func staff() -> void:
 	boss = person("老田",false,"开五金店的",52,Vector3(1.8,0.03,0.6),PI,func() -> String:
@@ -122,7 +141,9 @@ func _boss() -> void:
 func _seed(i: int) -> void:
 	var c: Array = Book.CROPS[i]
 	if player.life.data.cash<c[1]: return farm.say("钱不够，一把%s种 ¥%d"%[c[0],c[1]])
-	if farm.take({kind="种子",title="%s种（%d 窝）"%[c[0],Book.HANDFUL],mesh=Art.load_mesh("种子"),two=true,crop=i,n=Book.HANDFUL}): player.life.data.cash -= c[1]
+	if farm.take({kind="种子",title="%s种（%d 窝）"%[c[0],Book.HANDFUL],mesh=Art.load_mesh("种子"),two=true,crop=i,n=Book.HANDFUL}):
+		player.life.data.cash -= c[1]
+		Book.Biz.seed_paid(book(),c[1])
 
 func _tool() -> void:
 	if farm.empty(): farm.take_tool("锄头")
@@ -156,11 +177,14 @@ func _sell() -> void:
 	var site := {"wool":"farm_wool","fish":"farm_fish","veg":"farm_veg"}.get(sku,"") as String
 	if not sku.is_empty() and not Book.publish(player.life,site,sku,q.n,"scale",floori(farm.now())):
 		return farm.say("收货账暂不能入库，筐先留在秤上。")
-	var sum := Book.price(q)
+	var what:String=q.what
+	var jin:=Book.jin(q)
+	var sum:=Book.price(q)
+	var sold:=Book.Biz.sell(player.life,book(),q,q.n,sum,false,farm.day.date)
 	farm.lose(q)
-	farm.earn(sum)
+	farm.earn(sold.cash)
 	boss.paying = 2.2
-	farm.say("老田：%s %.1f 斤，¥%d，拿好"%[q.what,Book.jin(q),sum],4)
+	farm.say("老田：%s %.1f 斤，¥%d，拿好%s"%[what,jin,sold.cash," · 合同溢价 ¥%d"%sold.bonus if sold.bonus>0 else ""],4)
 
 func _keep() -> void:
 	var q := on_scale()
@@ -170,7 +194,7 @@ func _keep() -> void:
 	var old: Dictionary = shelf.get(q.what,{"liang":0,"fresh":1.0})
 	var more: int = n*Book.GOODS[q.what][0]
 	shelf[q.what] = {"liang":mini(999,old.liang+more),"fresh":(old.fresh*old.liang+more)/float(old.liang+more)}
-	q.n -= n
+	Book.Biz.discard(q,n)
 	farm.say("拣了 %.1f 斤%s，回家灶台上能做饭"%[more/10.0,q.what])
 	if q.n<=0: farm.lose(q)
 	else: farm.sync()
@@ -224,7 +248,31 @@ func stall_open() -> bool:
 		and farm.day.hour>=7 and farm.day.hour<19 and player.global_position.distance_to(at)<18
 
 ## 人在不在农场都要管：车斗按得着按不着、村口有没有人来买
+func _at_career_board()->bool:
+	return is_instance_valid(player) and not player.flying and not player.riding and farm.empty() and boss!=null and boss.present() and to_global(BOARD+Vector3.UP).distance_to(player.global_position+Vector3.UP)<2.8
+
+func _review()->void:
+	if not _at_career_board():return
+	farm.say(Book.Biz.review(player.life,book(),farm.day.date),6)
+
+func _contract_words()->String:
+	if Book.Biz.Progress.row(player.life,"农民").rank<2:return "承包经营者才能接收购协议"
+	var r:=Book.Biz.view(book())
+	if Book.Biz._contract_active(r.contract,farm.day.date):return "正在履行收购单，拿本人田里货给老田过秤"
+	var o:=Book.Biz.offer(farm.day.date)
+	return "签收购单：%s %d份 · 4天 · 实际交货价加25%%"%[o.crop,o.qty]
+
+func _contract()->void:
+	if not _at_career_board():return
+	if not Book.Biz.accept(player.life,book(),farm.day.date):return farm.say("先核对承包资格和今日协议；一单未交齐不能再签。")
+	Foley.play(self,Foley.PAPER,-8.0)
+	farm.say("老田：按约把本人种的货过秤给我，只给实际交来的合格份数加价。",5)
+
 func always(dt: float) -> void:
+	_career_due-=dt
+	if _career_due<=0 and is_instance_valid(_career_note) and global_position.distance_to(player.global_position)<28:
+		_career_due=.6
+		_career_note.text=Book.Biz.note(player.life,book(),farm.day.date)
 	_bed.collision_layer = 2 if _bed_words()!="" else 0
 	var open := stall_open()
 	if open and _buyers[0].actor==null and _buyers[0].task<0 and _sold==0:
@@ -307,8 +355,8 @@ func _serve(i: int) -> void:
 		var sum := _part(q)
 		var from: Vector3 = farm.to_local(trike.global_transform*Vector3(-0.7,0.9,0))
 		farm.toss(q.what,from,farm.to_local(to_global(b.at+Vector3.UP)))
-		q.n -= _lot(q)
-		farm.earn(sum)
+		var sold:=Book.Biz.sell(player.life,book(),q,_lot(q),sum,true,farm.day.date)
+		farm.earn(sold.cash)
 		_sold += 1
 		farm.say("收了 ¥%d　%s"%[sum,["回头还上你这儿买","比集上的水灵","给你抹个零头？不用，正好"][randi()%3]])
 		if q.n<=0:
