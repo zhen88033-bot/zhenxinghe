@@ -146,7 +146,7 @@ func player_work(kind: String, good: int, bad: int) -> void:
 	rejected += bad
 
 func status() -> String:
-	return "班组备料 %d　待检 %d　合格未装 %d\n成品待交接 %d　运输中 %d　已交 %d\n本班复核 %d　你的交接 %d"%[raw,wip,passed,boxes,reserved+npc_box,delivered,rejected,player_delivered]+("\n实货待检/合格/装箱/栈板 %d/%d/%d/%d　库待发 %d"%[commercial.wip,commercial.passed,commercial.boxes,commercial.stack,waiting()] if managed() else "")
+	return "班组备料 %d　待检 %d　合格未装 %d\n成品待交接 %d　运输中 %d　已交 %d\n本班复核 %d　你的交接 %d"%[raw,wip,passed,boxes,reserved+npc_box,delivered,rejected,player_delivered]+("\n实货 待检%d 合格%d 装箱%d\n栈板实货%d　仓库待发%d"%[commercial.wip,commercial.passed,commercial.boxes,commercial.stack,waiting()] if managed() else "")
 
 func words(i: int, unit) -> String:
 	if not unit.open_now(): return "已经收工了"

@@ -362,7 +362,7 @@ class Pack extends Task:
 		target_count = mini(MANY,unit.FULL-unit.stack)
 		if "crew" in unit and unit.crew.managed() and post.duty and unit.crew.available()>=target_count:
 			from_crew = unit.crew.reserve(target_count)
-		brief = "%s线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%["实际成品交接。" if from_crew>0 else "练习码箱（不计商业供货）。",unit.info.pack[0],target_count]
+		brief = "%s线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%["成品交接，其中真实供货%d箱。"%unit.crew.commercial.reserved if from_crew>0 else "练习码箱（不计商业供货）。",unit.info.pack[0],target_count]
 		unit._fill(unit.pallet,unit.stack)
 		var s := Spot.make(unit._inner,Hall.PALLET,Vector3(1.3,1.3,1.3),"",_stack)
 		s.words = func() -> String: return "码上去（%d / %d）"%[put_,target_count] if carrying() else "栈板　已经码了 %d 箱"%unit.stack
@@ -505,7 +505,7 @@ class Tank extends Task:
 			unit.tool.free_hands()
 			if _run:
 				var day: DayNight = unit.world.day_night
-				if _run.size()>=4:
+				if _run.size()>=4 or unit._farm_supply:
 					var farm_api: Variant = Farm
 					if not farm_api.milk_taken(unit.player.life,_run,day.date*24.0+day.hour):
 						post.say("此车已经签收或未到站，不能重复计件。",4)
@@ -796,6 +796,7 @@ class Handoff extends Task:
 		amount = unit.crew.reserve(2)
 		batch = "%s-%04d-%02d"%[unit.info.id,posmod(unit.world.day_night.date,10000),posmod(unit.crew.delivered,100)]
 		brief = "线尾接过已封箱成品，拿到后排抽检台核对批号，再抱去栈板码齐；别漏核。"
+		if unit.crew.managed(): brief += " 其中真实供货%d箱。"%unit.crew.commercial.reserved
 		checker = Spot.make(unit._inner,Art.CHECK+Vector3(0,0.04,0.12),Vector3(0.8,0.7,0.6),"",_check)
 		checker.words = func() -> String: return "核对本箱批号" if carrying() and not checked else "交接批号核对台"
 		props.append(checker)

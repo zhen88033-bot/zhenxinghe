@@ -111,6 +111,18 @@ func run() -> void:
 		c.commercial.stack=0
 		unit.stack=0
 		await frames(2)
+	# 正常时间推进时，玩家在丁香厂，水岸厂已收搭的同一班组由真实世界帧驱动。
+	var milk = travel.city.units.filter(func(u): return u.name==Supply.SITES.c1)[0]
+	check(not milk.ready_,"远处乳品车间已收搭，不加载渲染模型")
+	check(Supply.consume(p.life,"c1","milk_box",24,"test-clear-fixture",now),"清理前述满仓夹具")
+	check(Supply.deposit(p.life,"c1","milk_raw",120,"test-offscreen-raw",now),"签收离屏真实来料夹具")
+	ui.day_night.running = true
+	await frames(900)
+	check(milk.crew.background and milk.crew._pending()>0 and not milk.ready_,"远处乳品班组由真实世界帧启动生产，而非玩家逐厂访问")
+	ui.day_night.running = false
+	var pending: int = milk.crew._pending()
+	await frames(180)
+	check(milk.crew._pending()==pending,"冻结时间后远处乳品停止后台工序")
 	check(Supply.valid(Supply.data(p.life)),"统一供货账格式有效")
 	print("制造供货专项：",passed,"项通过，",failed,"项失败")
 	quit(0 if failed==0 else 1)
