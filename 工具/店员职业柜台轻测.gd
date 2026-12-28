@@ -20,7 +20,9 @@ func hit(sp:StaticBody3D)->bool:
 	p.look_to(atan2(-v.x,-v.z),asin(v.y))
 	for i in 3:await physics_frame
 	p._find_target()
-	if p.target!=sp:return false
+	if p.target!=sp:
+		print("瞄准 ",sp.prompt()," 实际 ",p.target.prompt() if p.target and p.target.has_method("prompt") else "空"," 碰撞 ",p.ray.get_collider())
+		return false
 	sp.use()
 	return true
 func run()->void:
@@ -29,7 +31,7 @@ func run()->void:
 	var clock:=DayNight.new();clock.date=DayNight.day_of(2026,10,18);clock.hour=12;t.day_night=clock
 	u=Unit.new();u.id=3;u.name="星华便利夜柜";u.boss="小徐";u.shift=Vector2(0,24);root.add_child(u)
 	u.world=t;u.player=p;u.hud=UI.new();u.post.link(u,"夜班店员",t,u.hud)
-	u.set_physics_process(false);u.post.set_physics_process(false);u.build()
+	u.set_physics_process(false);u.add_child(u.post);u.post.set_physics_process(false);u.build();u.chief.actor.position=u.chief.at
 	u.post.row(true).on=true;u.post.row(true).last=u.post.today()
 	p.life.data.cash=1000;p.global_position=Vector3(0,.25,2)
 	await physics_frame
@@ -47,5 +49,32 @@ func run()->void:
 	check(await hit(a.steps[0]),"可随时发起新核对")
 	p.global_position=Vector3(0,.25,12);a.tick()
 	check(a.phase==0 and not p.locked,"离开取消未签核且不锁")
+	p.global_position=Vector3(0,.25,2)
+	a.tick()
+	var b=u.business
+	b.day=u.post.today();b.open_request()
+	u.post._start(b.new_job(false));a.tick()
+	var r:Dictionary=p.life.data.shops.stores.x01
+	var sales:int=r.sales;var stock:int=r.stock["饮料"]
+	for i in [0,1,2,3]:check(await hit(b.spots[i]),"公柜实际篮单操作")
+	var remain:int=b.change_due()
+	while remain>0:
+		var i:=2 if remain>=5 else 1 if remain>=2 else 0
+		check(await hit(b.spots[i]),"实物找零")
+		remain-=[1,2,5][i]
+	check(await hit(b.spots[3]),"公柜实际结算")
+	check(r.stock["饮料"]==stock-1 and r.sales==sales+14,"公柜真实库存/营业额")
+	check(P.row(p.life,"店员").counts.get("收银",0)==1 and P.row(p.life,"店员").counts.get("接待",0)==1,"本人真实服务证据")
+	u._buy(0);u._manage(0)
+	b.open_request()
+	u.post._start(b.new_job(true));a.tick()
+	for i in [0,1,2,3]:check(await hit(b.spots[i]),"店主实物扫描")
+	remain=b.change_due()
+	while remain>0:
+		var i:=2 if remain>=5 else 1 if remain>=2 else 0
+		check(await hit(b.spots[i]),"店主自营配币")
+		remain-=[1,2,5][i]
+	check(await hit(b.spots[3]),"店主篮单交货")
+	check(u._shop.stock==3 and u._shop.sales==27 and u._shop.personal_sales==3,"真实三件亲售一次")
 	print("店员实体轻测 ",n," 项；失败 ",f)
 	quit(1 if f else 0)
