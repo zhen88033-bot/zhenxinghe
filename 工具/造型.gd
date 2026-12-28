@@ -16,7 +16,7 @@ enum {PLAIN, BRICK, PLASTER, TILE, EARTH, WOOD, PLANK, METAL, LEAF, PAVE, CERAMI
 	SLAB, KERB, BLIND, LAWN, TRACK,  # 城里的步道砖、路缘石、盲道、球场草皮、塑胶跑道，画法在 着色器/地面.gdshaderinc
 	YARD_BRICK, FACADE, BARK, END_GRAIN, SATIN_STEEL,  # 老家院砖、门脸、树皮、木材端面、拉丝钢
 	BOARD, TERRAZZO, OLD_WALL, WAINSCOT, VENEER, RUG, FROST,  # 居民楼里的：拼装木地板、水磨石、楼道旧墙皮、墙裙漆（UV.y 是离地几成高）、门和柜子的木皮、地毯、透天光的毛玻璃
-	CAR_PAINT}  # 能开的车的车漆，画在 着色器/实体.gdshader
+	CAR_PAINT, INDUSTRIAL_PAINT, INDUSTRIAL_POLYMER, INDUSTRIAL_STEEL, INDUSTRIAL_FLOOR, PAPER_KRAFT}  # 49–53：制造业专用；既有编号不变
 
 const C := {
 	brick = Color("aa705a"), brick2 = Color("9c6650"), white = Color("e4e0d6"), lime = Color("dcd6c6"), tile = Color("a05c47"), tile2 = Color("8a5846"),

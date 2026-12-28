@@ -3,6 +3,7 @@ extends "res://脚本/单位.gd"
 ## 外壳开场就在；里头的线、人和灯走近了才搭（先在别的线程画好、裁好衣服），走远了收掉。
 ## 办公室、参观廊谁都能进；车间要换了工服（或者正在试工）才过得了风淋门。
 const Table := preload("res://脚本/厂子表.gd")
+const Entity := preload("res://脚本/制造业实体.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Art := preload("res://脚本/制造业美术.gd")
 const Cell := preload("res://脚本/制造合装.gd")
@@ -49,6 +50,7 @@ var qc_passed := 0
 var qc_rejected := 0
 var qc_errors := 0
 var _rotors: Array[Node3D] = []
+var _drive_rotors: Array[Node3D] = []
 var _status_lamps: Array[MeshInstance3D] = []
 var shipped := 0           # 今天拉走几车
 var pallet: Node3D
@@ -214,6 +216,7 @@ func _fold() -> void:
 	_inside.clear()
 	_daylights.clear()
 	_rotors.clear()
+	_drive_rotors.clear()
 	_status_lamps.clear()
 	_cell_panel = null
 	_cell_product = null
@@ -262,7 +265,7 @@ func _marks() -> void:
 	_word(Art.palette(info.make)[7],Vector3(-12.4,2.71,Hall.LINE+1.16),0.17,WHITE,0,_inner)
 	_word("抽 样 检 验",Vector3(-3.35,2.35,-47.66),0.24,info.tint,0,_inner)
 	for q in [[Art.SAMPLE,"待测"],[Art.CHECK,"读数"],[Art.PASS,"合格"],[Art.REJECT,"待复核"]]:
-		_word(q[1],q[0]+Vector3(0,0.37,0.32),0.13,DARK,0,_inner)
+		_word(q[1],q[0]+Vector3(0,-0.185,0.51),0.105,Color("e8e9e4"),0,_inner)
 	_word("操作区　请勿堆料",Vector3(-17,3.2,-26.14),0.30,info.tint,PI,_inner)
 	if info.make=="药板":
 		_word("洁净区域　隔窗观察",Vector3(3.75,3.28,-46.58),0.21,info.tint,0,_inner)
@@ -299,7 +302,13 @@ func _moving() -> void:
 	# 主机的表、灯、四个嘴
 	var p: Vector3 = Hall.PANEL
 	var dial := Shaper.quick()
-	dial.tube(Vector3(0,0,0),Vector3(0,0,0.02),0.24,0.24,28,Shaper.PLAIN,Color("f7f7f2"),true)
+	dial.tube(Vector3(0,0,-0.018),Vector3(0,0,0.018),0.265,0.265,32,Shaper.INDUSTRIAL_STEEL,STEEL,true)
+	dial.tube(Vector3(0,0,0),Vector3(0,0,0.02),0.24,0.24,32,Shaper.INDUSTRIAL_POLYMER,Color("ebece5"),true)
+	for j in 33:
+		var a := lerpf(-2.0,2.0,j/32.0)
+		dial.push(Transform3D(Basis(Vector3.BACK,-a),Vector3.ZERO))
+		dial.box(-0.003,0.21,0.021,0.003,0.23 if j%4==0 else 0.223,0.025,Shaper.PLAIN,DARK)
+		dial.pop()
 	for k in 9:
 		var a := lerpf(-2.0,2.0,k/8.0)
 		var c := Color("2e9a55") if k in [3,4,5] else Color("d23a2c") if k in [0,1,7,8] else Color("d9a52e")
@@ -331,7 +340,15 @@ func _moving() -> void:
 	_inner.add_child(knobs)
 	for i in 4:
 		s2 = Shaper.quick()
-		s2.lathe(Vector3.ZERO,[[0.02,0],[0.06,0.1],[0.06,0.3],[0.09,0.32],[0.09,0.42],[0,0.42]],14,Shaper.CHROME,Color("cfd5d7"))
+		s2.lathe(Vector3.ZERO,[[0.02,0],[0.047,0.06],[0.06,0.10],[0.06,0.29],[0.078,0.31],[0.09,0.33],[0.09,0.42],[0,0.42]],24,Shaper.INDUSTRIAL_STEEL,Color("aebbc1"))
+		for yy: float in [0.105,0.28]:
+			s2.lathe(Vector3(0,yy,0),[[0.063,0],[0.068,0.009],[0.063,0.021]],20,Shaper.INDUSTRIAL_STEEL,STEEL.darkened(0.21))
+		if info.make in ["奶","药板"]:
+			s2.lathe(Vector3(0,0.0,0),[[0.025,0],[0.025,0.045],[0.020,0.045],[0.020,0]],20,Shaper.INDUSTRIAL_STEEL,STEEL)
+		elif info.make in ["月饼","砌块"]:
+			Entity.bevel(s2,Vector3(0,0.05,0),Vector3(0.16,0.08,0.15),0.009,Shaper.INDUSTRIAL_STEEL,STEEL)
+		elif info.make=="毛衣":
+			s2.tube(Vector3(0,0.04,0),Vector3(0,-0.05,0),0.006,0.003,8,Shaper.INDUSTRIAL_STEEL,STEEL,true)
 		var n := s2.build("嘴")
 		_inner.add_child(n)
 		n.position = Vector3(Hall.NOZZLES[i],F+1.5,Hall.LINE)
@@ -378,7 +395,7 @@ func _moving() -> void:
 	fork.allowed = func() -> String:
 		if not post.duty: return "叉车是厂里的，上着班才能开"
 		return "" if post.piece is Work.Drive else "%s：派到你再开叉车"%boss
-	for q in [Vector3(-16,5.6,-31),Vector3(-4,5.6,-31),Vector3(-16,5.6,-44),Vector3(-3,5.6,-44),Vector3(15,5.6,-39)]: _light(q,15,2.0)
+	for q in [Vector3(-16,5.6,-31),Vector3(-4,5.6,-31),Vector3(-16,5.6,-44),Vector3(-3,5.6,-44),Vector3(15,5.6,-39)]: _light(q,15,1.18)
 	for q in [Vector3(-13,2.9,-23),Vector3(-2,2.9,-23),Vector3(5.5,2.9,-23),Vector3(16,2.9,-22.4)]: _light(q,7,1.1)
 	_hum.stream = load("res://资源/声音/engine.wav")
 	_hum.volume_db = -26
@@ -399,7 +416,7 @@ func _cell_setup() -> void:
 	_inner.add_child(_cell_product)
 	if cell_variant>=0: _cell_product.mesh = Cell.mesh(info.make,-1,cell_variant)
 	else: _cell_product.hide()
-	_light(Vector3(-18.2,2.75,-42.42),5.4,0.7)
+	_task_light(Vector3(-18.2,2.70,-43.0),4.0,0.80,49.0,true)
 	_cell_idle()
 
 func _cell_idle() -> void:
@@ -415,6 +432,7 @@ func _cell_finished(variant: int) -> void:
 	_cell_idle()
 
 func _industrial_motion() -> void:
+	_inner.add_child(Entity.contact_layer())
 	for q in [Vector3(-18,6.35,-39),Vector3(-4,6.35,-39),Vector3(15,6.35,-35)]:
 		var s := Shaper.quick()
 		s.lathe(Vector3.ZERO,[[0.18,-0.1],[0.18,0.15],[0,0.15]],18,Shaper.METAL,DARK)
@@ -426,11 +444,25 @@ func _industrial_motion() -> void:
 		_inner.add_child(fan)
 		fan.position = q
 		_rotors.append(fan)
+	# 可见的皮带侧驱动轮，沿已有设备外缘转动，不提供新的交互。
+	for x: float in [-17.6,-8.1,3.55]:
+		var s := Shaper.quick()
+		s.lathe(Vector3.ZERO,[[0.09,0],[0.19,0],[0.19,0.045],[0.09,0.045]],24,Shaper.INDUSTRIAL_STEEL,Color("7d8a90"))
+		s.lathe(Vector3.ZERO,[[0.075,-0.015],[0.075,0.065],[0.060,0.078],[0,0.078]],24,Shaper.INDUSTRIAL_PAINT,DARK)
+		for i in 6:
+			s.push(Transform3D(Basis(Vector3.UP,i*TAU/6.0),Vector3.ZERO))
+			Entity.bevel(s,Vector3(0.127,0.049,0),Vector3(0.090,0.034,0.027),0.005,Shaper.INDUSTRIAL_STEEL,STEEL)
+			s.pop()
+		var wheel := s.build("皮带驱动轮")
+		_inner.add_child(wheel)
+		wheel.position = Vector3(x,0.68,Hall.LINE+0.53)
+		wheel.rotation.x = PI/2.0
+		_drive_rotors.append(wheel)
 	for q in [Vector3(-14.5,3.0,Hall.LINE+0.84),Vector3(-3.9,2.24,-47.67)]:
 		_status_lamps.append(_ball(q,0.075))
-	_light(Vector3(-12,2.7,Hall.LINE+1.2),5.0,0.65)
-	_light(Vector3(-3.35,2.45,-45.9),5.2,0.78)
-	_light(Vector3(-12,2.9,-44.8),6.0,0.7)
+	_task_light(Vector3(-12,2.95,Hall.LINE+0.1),5.0,0.95,50.0,false)
+	_task_light(Vector3(-3.35,2.6,-47.1),4.3,0.78,54.0,false)
+	_task_light(Vector3(-12,2.65,-46.65),4.3,0.85,46.0,false)
 
 ## 高窗日光是独立美术补光，不参加电闸、岗位或任务状态。
 func _window_fill() -> void:
@@ -447,6 +479,25 @@ func _window_fill() -> void:
 		l.distance_fade_length = 15
 		_inner.add_child(l)
 		_daylights.append(l)
+
+## 定向工作灯，电闸同原车间灯；只在近处保留一组真实阴影，避免全厂大量阴影灯。
+func _task_light(at: Vector3, reach: float, power_: float, angle: float, shadows: bool) -> void:
+	var l := SpotLight3D.new()
+	l.position = at
+	l.rotation.x = -PI/2.0
+	l.spot_range = reach
+	l.spot_angle = angle
+	l.spot_attenuation = 1.10
+	l.spot_angle_attenuation = 1.4
+	l.light_color = Art.palette(info.make)[6]
+	l.light_energy = power_
+	l.shadow_enabled = shadows
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 35.0
+	l.distance_fade_length = 15.0
+	l.distance_fade_shadow = 12.0
+	_inner.add_child(l)
+	_inside.append(l)
 
 func _light(at: Vector3, reach: float, power_: float) -> void:
 	var l := OmniLight3D.new()
@@ -658,6 +709,7 @@ func _physics_process(dt: float) -> void:
 	machine.run(dt)
 	if running and open_now() and not outage:
 		for i in _rotors.size(): _rotors[i].rotate_y(dt*(2.2+i*0.3))
+		for i in _drive_rotors.size(): _drive_rotors[i].rotate_object_local(Vector3.UP,dt*(2.8+i*0.4))
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	for i in workers.size(): _tick_worker(workers[i],i,t)
@@ -683,7 +735,7 @@ func _refresh() -> void:
 	var sun := maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0))
 	for l in _daylights:
 		l.visible = sun>0.02
-		l.light_energy = 0.18+0.56*sun
+		l.light_energy = 0.12+0.34*sun
 	_shutter.visible = _on_road>0
 	for mi in _status_lamps: _tone(mi,Color("49c785") if running and not outage else Color("dd6347"),1.7 if on and not outage else 0.0)
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)

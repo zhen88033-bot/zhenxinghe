@@ -3,6 +3,7 @@ extends RefCounted
 ## 坐标是厂子自己的：原点在大门正中，+Z 朝马路。厂房 x -22 到 22、z -50 到 -20。
 ##   临街一溜 z -26 到 -20：参观廊 x -22 到 -5、门厅 -5 到 1、更衣室 1 到 10、办公室 10 到 22
 ##   车间 x -22 到 8，库房 x 8 到 22，都在 z -50 到 -26；装车口在库房东墙，院子从东边绕过去
+const Entity := preload("res://脚本/制造业实体.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
 const F := 0.06
@@ -48,16 +49,16 @@ static func shell(s: Shaper, tint: Color, make := "") -> void:
 	for q in [[-47,-41],[-38,-32]]: _side(s,-22,q[0],q[1],4.5,6.2,Vector3.LEFT)
 	_side(s,22,-36,-30,4.5,6.2,Vector3.RIGHT)
 	# 腰线、檐口、屋顶
-	for q in [[-22.16,-20,22.16,-19.84],[-22.16,-50.16,22.16,-50]]: s.box(q[0],3.5,q[1],q[2],4.1,q[3],Shaper.PAINT,tint)
-	for x: float in [-22.16,22]: s.box(x,3.5,-50.1,x+0.16,4.1,-19.9,Shaper.PAINT,tint)
+	for q in [[-22.16,-20,22.16,-19.84],[-22.16,-50.16,22.16,-50]]: s.box(q[0],3.5,q[1],q[2],4.1,q[3],Shaper.INDUSTRIAL_PAINT,tint)
+	for x: float in [-22.16,22]: s.box(x,3.5,-50.1,x+0.16,4.1,-19.9,Shaper.INDUSTRIAL_PAINT,tint)
 	s.solid_box(-22.3,H,-50.3,22.3,H+0.25,-19.7,Shaper.CORRUGATED,theme.roof_color)
-	s.box(-22.4,H-0.1,-19.75,22.4,H+0.95,-19.5,Shaper.PAINT,tint)
+	s.box(-22.4,H-0.1,-19.75,22.4,H+0.95,-19.5,Shaper.INDUSTRIAL_PAINT,tint)
 	SceneArt.roof(s,make,tint)
 	# 门廊、装车口雨棚、车挡
-	s.box(-4.4,3.0,-19.9,0.4,3.2,-17.6,Shaper.PAINT,tint)
+	s.box(-4.4,3.0,-19.9,0.4,3.2,-17.6,Shaper.INDUSTRIAL_PAINT,tint)
 	for x: float in [-4.2,0.1]: s.solid_box(x,F,-17.9,x+0.12,3.0,-17.78,Shaper.METAL,STEEL)
-	s.box(22,3.7,DOCK.x-0.6,25,3.85,DOCK.y+0.6,Shaper.PAINT,tint)
-	for z: float in [DOCK.x-0.35,DOCK.y+0.05]: s.solid_box(22.1,F,z,22.4,F+0.9,z+0.3,Shaper.PAINT,WARN)
+	s.box(22,3.7,DOCK.x-0.6,25,3.85,DOCK.y+0.6,Shaper.INDUSTRIAL_PAINT,tint)
+	for z: float in [DOCK.x-0.35,DOCK.y+0.05]: s.solid_box(22.1,F,z,22.4,F+0.9,z+0.3,Shaper.INDUSTRIAL_PAINT,WARN)
 	# 职工车棚
 	for k in 5: s.box(-25+k*2.4,F,-14.1,-24.94+k*2.4,2.3,-14.04,Shaper.METAL,DARK)
 	s.box(-25.4,2.3,-15.6,-14.9,2.36,-12.4,Shaper.CORRUGATED,tint)
@@ -81,16 +82,16 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	var theme := SceneArt.profile(make)
 	var wall: Color = theme.inside
 	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,theme.floor,theme.ground)         # 环氧地坪
-	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.CONCRETE,Color("9ba3a1"))
+	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.INDUSTRIAL_FLOOR,Color("9ba3a1"))
 	s.box(-21.9,F,-26,21.9,F+0.01,-20.1,Shaper.FLOOR_TILE,Color("d8d6cc"))
-	s.wall_x(-22,22,-26,0.2,F,H,[[-21,-6,0.95,2.7],[-3.2,-0.8,F,2.4]],Shaper.PAINT,wall)
+	s.wall_x(-22,22,-26,0.2,F,H,[[-21,-6,0.95,2.7],[-3.2,-0.8,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
 	_pane(s,Vector3(-21,0.95,-26),Vector3(-6,2.7,-26),Vector3.BACK,true)
 	s.solid_box(-21.9,3.25,-25.9,21.9,3.4,-20.1,Shaper.PLASTER,wall)
-	s.wall_z(-25.9,-20.1,-5,0.14,F,3.25,[[-24.6,-22.4,F,2.4]],Shaper.PAINT,wall)
-	s.wall_z(-25.9,-20.1,1,0.14,F,3.25,[[-24.2,-22.6,F,2.4]],Shaper.PAINT,wall)
-	s.wall_z(-25.9,-20.1,10,0.14,F,3.25,[[-23.8,-22.6,F,2.4]],Shaper.PAINT,wall)
-	s.wall_z(-49.9,-26.1,8,0.2,F,H,[[GAP.x,GAP.y,F,4.2]],Shaper.PAINT,wall)
-	s.box(-21.9,F,-26.12,7.9,1.1,-26.1,Shaper.PAINT,tint.lightened(0.35))
+	s.wall_z(-25.9,-20.1,-5,0.14,F,3.25,[[-24.6,-22.4,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
+	s.wall_z(-25.9,-20.1,1,0.14,F,3.25,[[-24.2,-22.6,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
+	s.wall_z(-25.9,-20.1,10,0.14,F,3.25,[[-23.8,-22.6,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
+	s.wall_z(-49.9,-26.1,8,0.2,F,H,[[GAP.x,GAP.y,F,4.2]],Shaper.INDUSTRIAL_PAINT,wall)
+	s.box(-21.9,F,-26.12,7.9,1.1,-26.1,Shaper.INDUSTRIAL_PAINT,tint.lightened(0.35))
 	for k in 12: s.box(8.02,2.7,GAP.x+0.05+k*0.58,8.06,4.2,GAP.x+0.55+k*0.58,Shaper.FROST,Color("d9e7e2"))   # 门洞上头的软帘
 	# 走道线
 	for q in [[-15.8,-34.6,7,-34.5],[-15.8,-37.2,7,-37.1],[4.9,-46,5.0,-37.2],[-2,-44.9,8,-44.8]]: s.box(q[0],F+0.008,q[1],q[2],F+0.014,q[3],Shaper.PLAIN,WARN)
@@ -107,8 +108,8 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	# 更衣室：柜子、长凳、洗手池
 	for i in 9:
 		var x := 1.4+i*0.66
-		s.solid_box(x,F,-25.85,x+0.63,F+1.85,-25.35,Shaper.PAINT,tint.lightened(0.45))
-		s.box(x+0.03,F+0.06,-25.35,x+0.6,F+1.8,-25.335,Shaper.PAINT,tint.lightened(0.55))
+		s.solid_box(x,F,-25.85,x+0.63,F+1.85,-25.35,Shaper.INDUSTRIAL_PAINT,tint.lightened(0.45))
+		s.box(x+0.03,F+0.06,-25.35,x+0.6,F+1.8,-25.335,Shaper.INDUSTRIAL_PAINT,tint.lightened(0.55))
 		s.box(x+0.5,F+0.95,-25.335,x+0.53,F+1.1,-25.31,Shaper.CHROME,STEEL)
 	s.solid_box(3.6,F+0.4,-22.2,7.6,F+0.46,-21.8,Shaper.WOOD,Color("a87a4c"))
 	for x: float in [3.8,7.3]: s.box(x,F,-22.15,x+0.08,F+0.4,-21.85,Shaper.METAL,DARK)
@@ -123,13 +124,13 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	s.box(16.76,F+0.36,-24.7,17.24,F+0.42,-24.2,Shaper.CLOTH,DARK)
 	s.box(16.76,F+0.42,-24.78,17.24,F+0.95,-24.7,Shaper.CLOTH,DARK)
 	s.tube(Vector3(17,F,-24.45),Vector3(17,F+0.36,-24.45),0.03,0.03,8,Shaper.METAL,DARK)
-	for i in 3: s.solid_box(20.6,F,-25.6+i*0.95,21.8,F+1.9,-24.7+i*0.95,Shaper.PAINT,Color("9fb0ac"))
+	for i in 3: s.solid_box(20.6,F,-25.6+i*0.95,21.8,F+1.9,-24.7+i*0.95,Shaper.INDUSTRIAL_PAINT,Color("9fb0ac"))
 	s.box(11.2,1.3,-25.89,14.6,2.6,-25.86,Shaper.GLOSS,Color("f6f7f5"))
 	# 参观廊扶手
 	s.box(-21,F+0.98,-25.6,-6,F+1.03,-25.55,Shaper.CHROME,STEEL)
 	for k in 8: s.box(-20.8+k*2.08,F,-25.6,-20.76+k*2.08,F+0.98,-25.56,Shaper.CHROME,STEEL)
 	# 电闸箱、灭火器
-	s.box(7.68,F+1.1,-36.4,7.9,F+1.9,-35.7,Shaper.PAINT,Color("8f979a"))
+	s.box(7.68,F+1.1,-36.4,7.9,F+1.9,-35.7,Shaper.INDUSTRIAL_PAINT,Color("8f979a"))
 	s.box(7.66,F+1.65,-36.15,7.69,F+1.8,-35.95,Shaper.PLAIN,WARN)
 	for z: float in [-28,-48]: s.lathe(Vector3(7.7,F,z),[[0.08,0],[0.08,0.42],[0.03,0.5],[0.03,0.56],[0,0.57]],12,Shaper.GLOSS,Color("cf2a22"))
 	# 库房货架
@@ -152,13 +153,13 @@ static func line(s: Shaper, p: Dictionary) -> void:
 	# 主机：四根柱子托着机头，底下四个嘴
 	for x: float in [-14.2,-10.7]:
 		for z: float in [-0.75,0.63]: s.box(x,F,LINE+z,x+0.12,F+2.0,LINE+z+0.12,Shaper.CHROME,STEEL)
-	s.box(-14.3,F+1.9,LINE-0.8,-10.5,F+2.75,LINE+0.8,Shaper.PAINT,tint)
+	s.box(-14.3,F+1.9,LINE-0.8,-10.5,F+2.75,LINE+0.8,Shaper.INDUSTRIAL_PAINT,tint)
 	s.box(-14.32,F+2.2,LINE+0.8,-10.48,F+2.45,LINE+0.82,Shaper.PLAIN,PALE)
 	s.lathe(Vector3(-12.4,F+2.75,LINE),[[0.5,0],[0.5,0.7],[0.3,0.95],[0.08,1.0],[0.08,2.4]],18,Shaper.CHROME,STEEL)
 	s.box(-14.2,F+1.35,LINE-0.78,-10.6,F+1.9,LINE-0.74,Shaper.FROST,Color("dfe9ec"))
 	# 控制台
-	s.solid_box(PANEL.x-0.35,F,PANEL.z-0.2,PANEL.x+0.35,F+0.95,PANEL.z+0.15,Shaper.PAINT,PALE)
-	s.box(PANEL.x-0.35,F+0.95,PANEL.z-0.2,PANEL.x+0.35,F+1.85,PANEL.z-0.1,Shaper.PAINT,PALE)
+	s.solid_box(PANEL.x-0.35,F,PANEL.z-0.2,PANEL.x+0.35,F+0.95,PANEL.z+0.15,Shaper.INDUSTRIAL_PAINT,PALE)
+	s.box(PANEL.x-0.35,F+0.95,PANEL.z-0.2,PANEL.x+0.35,F+1.85,PANEL.z-0.1,Shaper.INDUSTRIAL_PAINT,PALE)
 	# 检验台的灯、线尾的接货台
 	for x: float in [-7.6,1.6]: s.box(x,F,LINE-0.62,x+0.06,F+2.2,LINE-0.56,Shaper.CHROME,STEEL)
 	s.box(-7.6,F+2.14,LINE-0.62,1.66,F+2.2,LINE-0.2,Shaper.CHROME,STEEL)
@@ -177,10 +178,10 @@ static func line(s: Shaper, p: Dictionary) -> void:
 	_big(s,p.make,tint)
 
 static func bench(s: Shaper, x: float, z: float, tint: Color) -> void:
-	s.solid_box(x-0.9,F,z-0.4,x+0.9,F+0.9,z+0.4,Shaper.PAINT,PALE)
-	s.box(x-0.95,F+0.9,z-0.45,x+0.95,F+0.95,z+0.45,Shaper.SATIN_STEEL,STEEL)
+	s.solid_box(x-0.9,F,z-0.4,x+0.9,F+0.9,z+0.4,Shaper.INDUSTRIAL_PAINT,PALE)
+	s.box(x-0.95,F+0.9,z-0.45,x+0.95,F+0.95,z+0.45,Shaper.INDUSTRIAL_STEEL,STEEL)
 	s.box(x-0.9,F+0.3,z+0.4,x+0.9,F+0.4,z+0.405,Shaper.PLAIN,tint)
-	s.solid_box(x-0.95,F+0.95,z-0.75,x+0.95,F+2.0,z-0.45,Shaper.PAINT,tint)
+	s.solid_box(x-0.95,F+0.95,z-0.75,x+0.95,F+2.0,z-0.45,Shaper.INDUSTRIAL_PAINT,tint)
 	Parts.lit(s,x-0.6,F+1.95,z-0.42,x+0.6,F+1.99,z-0.3,Color("fff4dc"),2.0)
 
 static func _big(s: Shaper, make: String, tint: Color) -> void:
@@ -236,82 +237,7 @@ static func piece(make: String, bad := 0) -> Mesh:
 
 ## bad：0 好的，1、2 两种毛病
 static func _piece(s: Shaper, make: String, bad: int) -> void:
-	match make:
-		"奶":
-			var c := Color("fbfaf4")
-			if bad==1: s.lathe(Vector3.ZERO,[[0.05,0],[0.052,0.05],[0.024,0.1],[0.05,0.15],[0.022,0.21],[0.022,0.23]],14,Shaper.GLOSS,c)
-			else: s.lathe(Vector3.ZERO,[[0.05,0],[0.055,0.02],[0.055,0.16],[0.022,0.21],[0.022,0.23]],14,Shaper.GLOSS,c)
-			s.lathe(Vector3(0,0.05,0),[[0.0562,0],[0.0562,0.07]],14,Shaper.PLAIN,Color("2f7fc0")) if bad!=1 else null
-			if bad==2: s.push(Transform3D(Basis(Vector3.BACK,0.7),Vector3(0.012,0.225,0)))
-			else: s.push(Transform3D(Basis.IDENTITY,Vector3(0,0.225,0)))
-			s.lathe(Vector3.ZERO,[[0.028,0],[0.028,0.025],[0,0.026]],12,Shaper.PLAIN,Color("2f7fc0"))
-			s.pop()
-		"月饼":
-			var c := Color("3d2413") if bad==2 else Color("c8853c")
-			if bad==1:   # 缺一角
-				for k in 9: s.hexa(_wedge(k*TAU/12,(k+1)*TAU/12,0.1,0.055),Shaper.PLAIN,c)
-			else:
-				s.lathe(Vector3.ZERO,[[0.092,0],[0.1,0.01],[0.1,0.05],[0.09,0.058],[0,0.058]],20,Shaper.PLAIN,c)
-				s.lathe(Vector3(0,0.058,0),[[0.06,0],[0.06,0.006],[0.05,0.006],[0.05,0]],16,Shaper.PLAIN,c.darkened(0.25))
-				for k in 4: s.box(-0.045+k*0.026,0.058,-0.035,-0.033+k*0.026,0.064,0.035,Shaper.PLAIN,c.darkened(0.2))
-		"毛衣":
-			var c := Color("a5503f")
-			s.box(-0.13,0,-0.16,0.13,0.045,0.16,Shaper.WOOL,c)
-			for x: float in ([-0.2,0.13] if bad!=1 else [-0.2]): s.box(x,0,-0.15,x+0.07,0.04,0.09,Shaper.WOOL,c.darkened(0.1))
-			s.box(-0.05,0.04,-0.17,0.05,0.055,-0.12,Shaper.WOOL,c.darkened(0.3))
-			for z: float in [-0.04,0.05]: s.box(-0.13,0.045,z,0.13,0.048,z+0.03,Shaper.PLAIN,Color("efe2c6"))
-			if bad==2: s.lathe(Vector3(0.03,0.048,0.0),[[0.06,0],[0.05,0.004],[0,0.004]],10,Shaper.PLAIN,Color("1f1b18"))
-		"木板":
-			var c := Color("c99a5e")
-			if bad==1:   # 当中裂开
-				s.box(-0.24,0,-0.13,0.24,0.035,-0.02,Shaper.WOOD,c)
-				s.push(Transform3D(Basis(Vector3.UP,0.12),Vector3.ZERO))
-				s.box(-0.24,0,0.02,0.24,0.035,0.13,Shaper.WOOD,c)
-				s.pop()
-			elif bad==2:
-				s.box(-0.24,0,-0.13,0.06,0.035,0.13,Shaper.WOOD,c)
-				s.box(0.06,0,-0.13,0.24,0.035,-0.02,Shaper.WOOD,c)
-			else: s.box(-0.24,0,-0.13,0.24,0.035,0.13,Shaper.WOOD,c)
-		"砌块":
-			var c := Color("a3a6a4")
-			if bad==1:
-				s.box(-0.2,0,-0.1,0.06,0.19,0.1,Shaper.CONCRETE,c)
-				s.box(0.06,0,-0.1,0.2,0.09,0.1,Shaper.CONCRETE,c)
-			else:
-				s.box(-0.2,0,-0.1,0.2,0.19,0.1,Shaper.CONCRETE,c)
-				for x: float in [-0.1,0.1]: s.box(x-0.06,0.19,-0.055,x+0.06,0.192,0.055,Shaper.PLAIN,Color("4c4f4e"))
-				if bad==2:
-					for k in 4: s.box(-0.04+k*0.018,0.02+k*0.043,0.1,-0.015+k*0.018,0.07+k*0.043,0.103,Shaper.PLAIN,Color("1f2020"))
-		"轴":
-			var l := 0.12 if bad==2 else 0.24
-			s.tube(Vector3(-l,0.05,0),Vector3(l,0.05,0),0.034,0.034,16,Shaper.CHROME,Color("cfd4d6"),true)
-			s.tube(Vector3(-0.09,0.05,0),Vector3(0.09,0.05,0),0.05,0.05,18,Shaper.CHROME,Color("b9bfc2"),true)
-			if bad==1: for k in 7: s.box(l-0.02,0.05+sin(k*0.9)*0.045,cos(k*0.9)*0.045,l+0.05,0.06+sin(k*0.9)*0.045,cos(k*0.9)*0.045+0.01,Shaper.METAL,Color("c0632a"))
-		"书":
-			var c := Color("2e6a8e")
-			for k in 3:
-				s.push(Transform3D(Basis(Vector3.UP,(k-1)*0.35 if bad==1 else 0.0),Vector3(0,k*0.035,0)))
-				var w := 0.05 if bad==2 and k==2 else 0.1
-				s.box(-0.13,0.004,-0.1,-0.13+w*2.55,0.03,0.096,Shaper.PLAIN,Color("f3efe4"))
-				s.box(-0.135,0.03,-0.1,-0.135+w*2.65,0.035,0.1,Shaper.PLAIN,c)
-				s.pop()
-		"药板":
-			s.box(-0.13,0,-0.07,0.13,0.012,0.07,Shaper.CHROME,Color("d9dee0"))
-			for i in 10:
-				if bad and i in ([3,4] if bad==1 else [7]):
-					s.box(-0.115+(i%5)*0.05,0.012,-0.045+(i/5)*0.06,-0.085+(i%5)*0.05,0.014,-0.015+(i/5)*0.06,Shaper.PLAIN,Color("20262a"))
-				else: s.ell(Vector3(-0.1+(i%5)*0.05,0.014,-0.03+(i/5)*0.06),Vector3(0.019,0.016,0.019),10,5,Shaper.GLOSS,Color("e05a3c"))
-		"电路板":
-			s.box(-0.16,0,-0.11,0.16,0.012,0.11,Shaper.GLOSS,Color("1f6b45"))
-			for q in [[-0.1,-0.05,0.08],[0.02,0.03,0.05],[-0.06,0.05,0.04]]: s.box(q[0],0.012,q[1],q[0]+q[2],0.028,q[1]+0.04,Shaper.PLAIN,Color("1b1c1f"))
-			for k in 3: s.lathe(Vector3(0.09,0.012,-0.07+k*0.045),[[0.014,0],[0.014,0.04],[0,0.041]],10,Shaper.CHROME,Color("8fb0c8"))
-			if bad: s.lathe(Vector3(0.13,0.012,0.07),[[0.018,0],[0.014,0.025],[0,0.03]],10,Shaper.PLAIN,Color("3a2320"))
-			else: s.lathe(Vector3(0.13,0.012,0.07),[[0.018,0],[0.014,0.025],[0,0.03]],10,Shaper.GLOW,Color("56ff8c"))
-
-static func _wedge(a: float, b: float, r: float, h: float) -> Array:
-	var p := []
-	for y: float in [0.0,h]: p.append_array([Vector3(0,y,0),Vector3(cos(a)*r,y,sin(a)*r),Vector3(cos(b)*r,y,sin(b)*r),Vector3(cos(b)*r*0.02,y,sin(b)*r*0.02)])
-	return p
+	Entity.piece(s,make,bad)
 
 ## 上料的原料：两手抱得动的一件
 static func raw(make: String) -> Mesh:
@@ -320,9 +246,8 @@ static func raw(make: String) -> Mesh:
 	var s := Shaper.quick()
 	match make:
 		"奶":
-			for q in [[-0.3,-0.2,0.3,-0.18],[-0.3,0.18,0.3,0.2],[-0.3,-0.2,-0.28,0.2],[0.28,-0.2,0.3,0.2]]: s.box(q[0],0,q[1],q[2],0.24,q[3],Shaper.PLAIN,Color("2f7fc0"))
 			s.box(-0.3,0,-0.2,0.3,0.02,0.2,Shaper.PLAIN,Color("2f7fc0"))
-			for i in 8: s.lathe(Vector3(-0.21+(i%4)*0.14,0.02,-0.09+(i/4)*0.18),[[0.05,0],[0.055,0.02],[0.055,0.18],[0.022,0.24],[0.022,0.27]],10,Shaper.GLOSS,Color("eef3f4"))
+			for i in 8: s.lathe(Vector3(-0.21+(i%4)*0.14,0.02,-0.09+(i/4)*0.18),[[0.046,0],[0.052,0.01],[0.055,0.022],[0.055,0.17],[0.05,0.187],[0.028,0.224],[0.022,0.24],[0.022,0.27]],22,Shaper.INDUSTRIAL_POLYMER,Color("eef3f4"))
 		"毛衣":
 			for i in 6: s.lathe(Vector3(-0.2+(i%3)*0.2,0,-0.1+(i/3)*0.2),[[0.09,0],[0.07,0.3],[0.02,0.32],[0,0.32]],12,Shaper.WOOL,Color("a5503f") if i%2 else Color("efe6d4"))
 		"木板":
@@ -336,6 +261,7 @@ static func raw(make: String) -> Mesh:
 				s.quad(Vector3(-0.2,0.03,0.16),Vector3(0.2,0.03,0.16),Vector3(0.2,0.25,0.16),Vector3(-0.2,0.25,0.16),Vector3.BACK,Shaper.CLOTH,Color("d9d2c0")) if side>0 else null
 			s.ell(Vector3(0,0.14,0),Vector3(0.36,0.14,0.22),16,8,Shaper.CLOTH,Color("e6dcc4") if make=="月饼" else Color("b9b4a6"))
 			s.box(-0.14,0.272,-0.09,0.14,0.283,0.09,Shaper.PLAIN,Color("c8622a") if make=="月饼" else Color("3f6f9c"))
+	Entity.raw_detail(s,make)
 	_made[key] = s.mesh()
 	return _made[key]
 
@@ -343,17 +269,14 @@ static func carton(tint: Color) -> Mesh:
 	var key := "箱"+tint.to_html()
 	if _made.has(key): return _made[key]
 	var s := Shaper.quick()
-	s.box(-0.25,0,-0.18,0.25,0.3,0.18,Shaper.PLAIN,CARD)
-	s.box(-0.251,0.08,-0.181,0.251,0.2,0.181,Shaper.PLAIN,tint)
-	s.box(-0.25,0.3,-0.02,0.25,0.302,0.02,Shaper.PLAIN,Color("e6d9b8"))
+	Entity.carton(s,tint)
 	_made[key] = s.mesh()
 	return _made[key]
 
 static func pallet() -> Mesh:
 	if _made.has("栈板"): return _made["栈板"]
 	var s := Shaper.quick()
-	for k in 6: s.box(-0.55,0.11,-0.55+k*0.2,0.55,0.14,-0.45+k*0.2,Shaper.WOOD,Color("b98a55"))
-	for z: float in [-0.55,-0.05,0.45]: s.box(-0.55,0,z,0.55,0.11,z+0.1,Shaper.WOOD,Color("9a7042"))
+	Entity.pallet(s)
 	_made["栈板"] = s.mesh()
 	return _made["栈板"]
 
@@ -367,27 +290,29 @@ static func tool(make: String) -> Mesh:
 			s.tube(Vector3(0.01,0.1,0),Vector3(0.01,0.03,0),0.006,0.004,6,Shaper.CHROME,STEEL)
 		"木板":
 			s.tube(Vector3(0,0.12,-0.01),Vector3(0,0.12,0.01),0.17,0.17,28,Shaper.CHROME,Color("d9dddf"),true)
-			s.box(-0.12,0.2,-0.05,0.12,0.36,0.05,Shaper.PAINT,Color("d2452e"))
+			s.box(-0.12,0.2,-0.05,0.12,0.36,0.05,Shaper.INDUSTRIAL_PAINT,Color("d2452e"))
 		"轴":
 			s.box(-0.05,0.02,0.1,0.05,0.16,0.3,Shaper.METAL,Color("4b5054"))
 			s.box(-0.015,0.08,0.02,0.015,0.12,0.12,Shaper.CHROME,Color("e6c24a"))
 		"书":
 			s.box(-0.02,0.05,-0.3,0.02,0.42,0.3,Shaper.CHROME,Color("dfe3e5"))
-			s.box(-0.06,0.42,-0.32,0.06,0.52,0.32,Shaper.PAINT,DARK)
+			s.box(-0.06,0.42,-0.32,0.06,0.52,0.32,Shaper.INDUSTRIAL_PAINT,DARK)
 		_:
 			s.lathe(Vector3(0,0.06,0),[[0.1,0],[0.1,0.05],[0.03,0.08],[0.03,0.4]],16,Shaper.CHROME,STEEL)
+	Entity.moving_head(s,make)
 	return s.mesh()
 
 ## 机台上摆的料
 static func blank(make: String) -> Mesh:
 	var s := Shaper.quick()
 	match make:
-		"月饼": for k in 6: s.lathe(Vector3(-0.5+k*0.2,0.0,0),[[0.085,0],[0.09,0.01],[0.09,0.03],[0,0.032]],14,Shaper.PLAIN,Color("e8d3a0"))
+		"月饼": pass  # Entity.blank_detail draws the fully shaped blank.
 		"毛衣": s.box(-0.66,0,-0.2,0.66,0.03,0.2,Shaper.WOOL,Color("a5503f"))
 		"木板": s.box(-0.66,0,-0.2,0.66,0.032,0.2,Shaper.WOOD,Color("c99a5e"))
 		"轴": s.tube(Vector3(-0.66,-0.012,0),Vector3(0.66,-0.012,0),0.045,0.045,18,Shaper.METAL,Color("8d9498"),true)
 		"书": s.box(-0.66,0,-0.2,0.66,0.032,0.2,Shaper.PLAIN,Color("f3efe4"))
 		_: s.box(-0.66,0,-0.2,0.66,0.02,0.2,Shaper.GLOSS,Color("1f6b45"))
+	Entity.blank_detail(s,make)
 	return s.mesh()
 
 ## 刷喷时手里拿的
@@ -419,5 +344,22 @@ static func tanker() -> MeshInstance3D:
 	for z: float in [-2.8,-1.7,2.4]:
 		for x: float in [-1.1,0.8]: s.tube(Vector3(x,0.48,z),Vector3(x+0.3,0.48,z),0.48,0.48,20,Shaper.PLAIN,Color("1c1c1e"),true)
 	s.tube(Vector3(0,1.0,-3.6),Vector3(0,1.0,-3.85),0.09,0.09,12,Shaper.CHROME,STEEL,true)
+	for x: float in [-1.13,1.13]:
+		for z: float in [-2.8,-1.7,2.4]:
+			s.tube(Vector3(x,0.48,z),Vector3(x+signf(x)*0.025,0.48,z),0.24,0.24,24,Shaper.INDUSTRIAL_STEEL,Color("8d969b"),true)
+			for k in 6:
+				var a := k*TAU/6
+				s.tube(Vector3(x,0.48+cos(a)*0.14,z+sin(a)*0.14),Vector3(x+signf(x)*0.043,0.48+cos(a)*0.14,z+sin(a)*0.14),0.025,0.025,8,Shaper.INDUSTRIAL_STEEL,STEEL,true)
+		Entity.bevel(s,Vector3(x*0.96,0.89,2.80),Vector3(0.09,0.24,0.49),0.017,Shaper.INDUSTRIAL_POLYMER,DARK)
+		Entity.b(s,Vector3(x*0.95,1.33,2.75),Vector3(0.04,0.035,0.22),Shaper.INDUSTRIAL_STEEL,STEEL)
+		s.path([Vector3(x*0.91,0.8,-3.36),Vector3(x*0.91,0.8,1.03)],0.06,12,Shaper.INDUSTRIAL_STEEL,STEEL)
+	for z: float in [-2.7,-0.55]:
+		s.lathe(Vector3(0,2.9,z),[[0.24,0],[0.25,0.06],[0.21,0.13],[0,0.13]],24,Shaper.INDUSTRIAL_STEEL,STEEL)
+	for x: float in [-0.48,0.48]:
+		s.path([Vector3(x,0.79,-3.68),Vector3(x,2.53,-3.68),Vector3(x,2.85,-3.38)],0.035,12,Shaper.INDUSTRIAL_STEEL,STEEL)
+	for k in 7: s.tube(Vector3(-0.48,0.95+k*0.24,-3.68),Vector3(0.48,0.95+k*0.24,-3.68),0.027,0.027,10,Shaper.INDUSTRIAL_STEEL,STEEL,true)
+	Entity.bevel(s,Vector3(0,1.13,3.475),Vector3(1.14,0.27,0.09),0.017,Shaper.INDUSTRIAL_POLYMER,DARK)
+	for k in 6: Entity.b(s,Vector3(0,1.03+k*0.037,3.526),Vector3(1.04,0.015,0.016),Shaper.INDUSTRIAL_STEEL,STEEL)
+	Entity.b(s,Vector3(0,0.76,3.45),Vector3(2.16,0.12,0.13),Shaper.INDUSTRIAL_STEEL,STEEL)
 	s.col(-1.1,0.2,-3.7,1.1,2.9,3.4)
 	return s.build("奶罐车")

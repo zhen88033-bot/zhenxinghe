@@ -109,4 +109,37 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		a=mix(a,vec3(.71,.79,.87),climate.w*.86*smoothstep(.2,.8,v_lnormal.y));
 		a*=1.-climate.y*.24;
 	}
-	ALBEDO=a;EMISSION=em;ROUGHNESS=mix(.95,.28,g);SPECULAR=mix(.18,.5,g);METALLIC=v_mat==40?.68:(v_mat==29?.45:0.);NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);}}
+	// 49–53 only used on the industrial objects. Fine grain fades in the distance:
+	// no coarse stucco-like bumps on coated equipment, polymers or polished metal.
+	if(v_mat>=49 && v_mat<=53){
+		vec3 an=abs(v_lnormal);
+		vec2 pp=an.y>.6?v_local.xz:(an.x>an.z?v_local.zy:v_local.xy);
+		float dd=max(length(dFdx(pp)),length(dFdy(pp)));
+		float near_detail=1.-smoothstep(.004,.055,dd);
+		vec4 fine=texture(noise_tex,pp*vec2(1.85,1.85)+.31);
+		vec4 broad=texture(noise_tex,pp*.034+.17);
+		vec4 brush=texture(noise_tex,pp*vec2(0.12,4.2)+.27);
+		float rough=.48, metal=0., spec=.36;
+		a=COLOR.rgb;em=vec3(0.);h=vec2(0.);
+		if(v_mat==49){ // baked enamel / powdercoat: slight sheen, very fine grain
+			a=mix(a,vec3(dot(a,vec3(.22,.70,.08))),.07);a*=.94+.11*broad.x+near_detail*(fine.x-.5)*.035;
+			rough=.45+.09*(fine.y-.5);spec=.34;
+		}else if(v_mat==50){ // moulded polymer
+			a*=.92+.13*broad.y+near_detail*(fine.y-.5)*.035;
+			rough=.36+.06*(fine.x-.5);spec=.41;
+		}else if(v_mat==51){ // brushed metal
+			a*=.78+.20*broad.x+near_detail*(brush.g-.5)*.18;
+			rough=.42+.09*brush.g;metal=.74;spec=.42;
+		}else if(v_mat==52){ // sealed industrial floor, subtle traffic patina
+			float wear=smoothstep(.38,.72,broad.r*.76+fine.g*.24);
+			a*=.975+.065*broad.y-.065*wear;
+			rough=.47+.22*wear;spec=.26;h=(fine.xy-.5)*.016*near_detail;
+		}else{ // cardboard, paper and baked organic surface
+			a*=.96+.085*broad.x+near_detail*(fine.g-.5)*.045;
+			rough=.80;spec=.17;h=(fine.xy-.5)*.025*near_detail;
+		}
+		ALBEDO=a;EMISSION=em;ROUGHNESS=rough;METALLIC=metal;SPECULAR=spec;
+		NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);
+	}else{
+		ALBEDO=a;EMISSION=em;ROUGHNESS=mix(.95,.28,g);SPECULAR=mix(.18,.5,g);METALLIC=v_mat==40?.68:(v_mat==29?.45:0.);NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);
+	}}}

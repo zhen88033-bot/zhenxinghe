@@ -434,13 +434,18 @@ func _抽检() -> void:
 		var job = await give("抽检")
 		await put(Vector3(-5.3,F,-45.5))
 		check(unit._rotors.size()==3 and unit._status_lamps.size()==2,"%s：运行装置已经搭好"%title)
+		check(unit._drive_rotors.size()==3 and unit._inside.filter(func(l): return l is SpotLight3D).size()==4,"%s：实体驱动轮与四组定向灯已搭好"%title)
+		var wheel: Basis = unit._drive_rotors[0].basis
 		var before: float = unit._rotors[0].rotation.y
 		await frames(15)
 		check(not is_equal_approx(unit._rotors[0].rotation.y,before),"运转风扇有动态")
+		check(not unit._drive_rotors[0].basis.is_equal_approx(wheel),"皮带驱动轮随设备转动")
 		unit.power(false)
 		before = unit._rotors[0].rotation.y
+		wheel = unit._drive_rotors[0].basis
 		await frames(15)
 		check(is_equal_approx(unit._rotors[0].rotation.y,before),"停电不再运转")
+		check(unit._drive_rotors[0].basis.is_equal_approx(wheel) and unit._inside.all(func(l): return not l.visible),"停电驱动轮停且定向灯灭")
 		unit.power(true)
 		for i in 3:
 			await put(Vector3(Art.SAMPLE.x,F,-45.5))

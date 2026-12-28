@@ -2,6 +2,7 @@ extends "res://脚本/单位.gd"
 ## 月下老街的手作坊：银器、皮画、奶豆腐，三张案子。不用应聘，付了料钱就能坐下自己做，成品留着或者当场卖给师傅。
 ## 占老街北排「铜器」那一间，见 街区.gd 的 _old_town。坐标是铺子自己的：+Z 朝街，铺面在 z 5，x -5.4 到 5.4、z -6 到 5。
 const Machine := preload("res://脚本/手上动作/机台.gd")
+const Entity := preload("res://脚本/制造业实体.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
 const Guests := preload("res://脚本/客人.gd")
 const NAME := "月下老街手作坊"
@@ -240,8 +241,12 @@ static func _ware(title: String, style := 0) -> Mesh:
 		"银镯子":
 			s.push(Transform3D(Basis(Vector3.RIGHT,PI/2-0.3),Vector3(0,0.07,0)))
 			var ring := []
-			for k in 17: ring.append(Vector3(cos(0.4+k*0.34)*0.06,0,sin(0.4+k*0.34)*0.06))
-			s.path(ring,0.01,8,Shaper.CHROME,Color("e6eaec"))
+			for k in 49: ring.append(Vector3(cos(0.30+k*0.117)*0.06,0,sin(0.30+k*0.117)*0.06))
+			s.path(ring,0.010,14,Shaper.INDUSTRIAL_STEEL,Color("d9dfe1"))
+			for k in [0,48]: s.ell(ring[k],Vector3(0.012,0.011,0.012),14,8,Shaper.INDUSTRIAL_STEEL,Color("e8ebea"))
+			for k in 20:
+				var a := 0.37+k*0.27
+				s.ell(Vector3(cos(a)*0.06,0.009,sin(a)*0.06),Vector3(0.0038,0.002,0.0038),8,4,Shaper.INDUSTRIAL_STEEL,Color("929ba1"))
 			if style==1:
 				for k in 7:
 					var a := 0.6+k*0.58
@@ -251,19 +256,43 @@ static func _ware(title: String, style := 0) -> Mesh:
 			s.box(-0.17,0,-0.01,0.17,0.26,0.01,Shaper.WOOD,WOOD)
 			var ink := Color("472a1c") if style==0 else Color("d8cead")
 			s.box(-0.15,0.02,0.01,0.15,0.24,0.014,Shaper.CLOTH,Color("a8683a") if style==0 else Color("516778"))
+			for x: float in [-0.159,0.159]:
+				Entity.bevel(s,Vector3(x,0.13,0.015),Vector3(0.018,0.25,0.021),0.004,Shaper.VENEER,WOOD.lightened(0.15))
+			for y: float in [0.010,0.25]:
+				Entity.bevel(s,Vector3(0,y,0.015),Vector3(0.33,0.018,0.021),0.004,Shaper.VENEER,WOOD.lightened(0.15))
+			for k in 18:
+				for x: float in [-0.142,0.142]:
+					Entity.b(s,Vector3(x,0.026+k*0.012,0.018),Vector3(0.003,0.006,0.002),Shaper.PLAIN,Color("c5a579"))
 			if style==0:
-				s.ell(Vector3(-0.025,0.135,0.017),Vector3(0.067,0.034,0.005),12,6,Shaper.PLAIN,ink)
-				s.ell(Vector3(0.067,0.17,0.017),Vector3(0.027,0.045,0.005),10,6,Shaper.PLAIN,ink)
-				for x: float in [-0.065,0.015]: s.tube(Vector3(x,0.123,0.019),Vector3(x-0.016,0.07,0.019),0.008,0.006,6,Shaper.PLAIN,ink,true)
-				s.path([Vector3(-0.085,0.145,0.02),Vector3(-0.12,0.16,0.02),Vector3(-0.13,0.122,0.02)],0.006,6,Shaper.PLAIN,ink)
+				# 木框中手工压出的马纹：颈肩、鬃尾、关节与地面纹线均为浅浮雕。
+				s.ell(Vector3(-0.025,0.127,0.018),Vector3(0.079,0.036,0.004),24,10,Shaper.PLAIN,ink)
+				s.push(Transform3D(Basis(Vector3.BACK,-0.66),Vector3(0.054,0.164,0.018)))
+				s.ell(Vector3.ZERO,Vector3(0.024,0.054,0.005),18,8,Shaper.PLAIN,ink)
+				s.pop()
+				s.push(Transform3D(Basis(Vector3.BACK,-0.37),Vector3(0.085,0.191,0.019)))
+				s.ell(Vector3.ZERO,Vector3(0.029,0.018,0.004),20,8,Shaper.PLAIN,ink)
+				s.pop()
+				for x: float in [0.063,0.078]:
+					s.tube(Vector3(x,0.203,0.019),Vector3(x+0.004,0.223,0.019),0.008,0.002,8,Shaper.PLAIN,ink,true)
+				s.ell(Vector3(0.089,0.197,0.024),Vector3(0.003,0.003,0.001),10,5,Shaper.PLAIN,Color("d4ae75"))
+				for q in [[-0.075,-0.094,-0.080],[-0.045,-0.050,-0.059],[0.015,0.033,0.041],[0.044,0.063,0.055]]:
+					s.path([Vector3(q[0],0.114,0.02),Vector3(q[1],0.078,0.02),Vector3(q[2],0.052,0.02)],0.006,8,Shaper.PLAIN,ink)
+					s.tube(Vector3(q[2]-0.008,0.051,0.02),Vector3(q[2]+0.008,0.051,0.02),0.005,0.004,8,Shaper.PLAIN,ink,true)
+				s.path([Vector3(-0.091,0.144,0.02),Vector3(-0.117,0.155,0.02),Vector3(-0.129,0.13,0.02),Vector3(-0.137,0.095,0.02)],0.006,8,Shaper.PLAIN,ink)
+				for i in 5: s.path([Vector3(0.028+i*0.007,0.169+i*0.010,0.021),Vector3(0.013+i*0.006,0.146+i*0.009,0.021)],0.0025,6,Shaper.PLAIN,ink)
+				for i in 7: Entity.b(s,Vector3(-0.115+i*0.038,0.041,0.019),Vector3(0.025,0.002,0.001),Shaper.PLAIN,Color("77502c"))
 			else:
 				for i in 3: s.path([Vector3(-0.14+i*0.085,0.07,0.019),Vector3(-0.06+i*0.085,0.205-i*0.028,0.019),Vector3(0.01+i*0.065,0.07,0.019)],0.006,6,Shaper.PLAIN,ink)
 				s.ell(Vector3(0.075,0.198,0.019),Vector3(0.023,0.023,0.004),10,5,Shaper.PLAIN,Color("e7bd76"))
 		_:
 			if style==0:
-				for k in 3: s.box(-0.13+k*0.09,0,-0.05,-0.05+k*0.09,0.045,0.05,Shaper.PLAIN,Color("fbf4dc"))
+				for k in 3:
+					Entity.bevel(s,Vector3(-0.09+k*0.09,0.023,0),Vector3(0.08,0.046,0.10),0.005,Shaper.PAPER_KRAFT,Color("efe4c8"))
+					Entity.flower(s,Vector3(-0.09+k*0.09,0.047,0),0.028,Color("c9ad7c"))
 			else:
-				for k in 3: s.lathe(Vector3(-0.105+k*0.105,0,0),[[0.045,0],[0.049,0.01],[0.049,0.04],[0.043,0.05],[0,0.05]],16,Shaper.PLAIN,Color("fff3d4"))
+				for k in 3:
+					s.lathe(Vector3(-0.105+k*0.105,0,0),[[0.042,0],[0.047,0.006],[0.049,0.012],[0.049,0.04],[0.043,0.05],[0,0.05]],26,Shaper.PAPER_KRAFT,Color("f3e2be"))
+					Entity.flower(s,Vector3(-0.105+k*0.105,0.051,0),0.032,Color("d1b786"))
 	_ware_cache[key] = s.mesh()
 	return _ware_cache[key]
 

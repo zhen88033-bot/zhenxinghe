@@ -1,5 +1,6 @@
 extends DriveVehicle
 ## 厂子库房里的叉车：真开。Q 举叉、C 落叉。叉落到底，对正栈板开进去，举起来就带走；落到底就放下。车头（货叉）朝 +X。
+const Entity := preload("res://脚本/制造业实体.gd")
 const DARK := Color("2b2e31")
 const FORK := 1.75         # 叉上的货正中离车心多远
 var lift := 0.0            # 米
@@ -54,14 +55,46 @@ func _build(tint: Color) -> void:
 	for z: float in [-0.34,0.26]: s.box(0.82,0.12,z,0.92,2.35,z+0.08,Shaper.METAL,Color("4a4f54"))
 	s.box(0.82,2.27,-0.34,0.92,2.35,0.34,Shaper.METAL,Color("4a4f54"))
 	s.ell(Vector3(-0.9,2.24,0),Vector3(0.07,0.07,0.07),10,6,Shaper.GLOSS,Color("ff9a2c"))
+	# 腰线、发动机舱检修盖、踏板、护顶架与操作区，全部是原车架附属美术。
+	for z: float in [-0.525,0.525]:
+		Entity.bevel(s,Vector3(-0.73,0.64,z),Vector3(0.50,0.37,0.028),0.012,Shaper.INDUSTRIAL_PAINT,tint.darkened(0.12))
+		for i in 6: Entity.b(s,Vector3(-0.88+i*0.064,0.68,z+signf(z)*0.018),Vector3(0.025,0.19,0.010),Shaper.INDUSTRIAL_POLYMER,DARK)
+		Entity.b(s,Vector3(0.05,0.46,z),Vector3(0.58,0.075,0.13),Shaper.INDUSTRIAL_STEEL,Color("737e82"))
+		for k in 6: Entity.b(s,Vector3(-0.17+k*0.085,0.50,z),Vector3(0.035,0.022,0.12),Shaper.INDUSTRIAL_POLYMER,DARK)
+		s.path([Vector3(-0.90,1.1,z*0.87),Vector3(-0.90,1.95,z*0.87),Vector3(0.60,1.95,z*0.87),Vector3(0.60,1.11,z*0.87)],0.025,10,Shaper.INDUSTRIAL_STEEL,DARK)
+		Entity.bevel(s,Vector3(0.59,1.17,z*0.8),Vector3(0.11,0.13,0.14),0.013,Shaper.INDUSTRIAL_POLYMER,DARK)
+		Entity.b(s,Vector3(0.65,1.17,z*0.8),Vector3(0.013,0.09,0.10),Shaper.GLOSS,Color("e9deb8"))
+	# 方向盘外缘、仪表、扶手、坐垫，不更换驾驶相机。
+	s.push(Transform3D(Basis(Vector3.BACK,0.35),Vector3(0.25,1.30,0)))
+	s.lathe(Vector3.ZERO,[[0.12,0],[0.145,0],[0.155,0.012],[0.145,0.024],[0.12,0.024],[0.12,0]],24,Shaper.INDUSTRIAL_POLYMER,DARK)
+	for a: float in [0,TAU/3,TAU*2/3]: s.tube(Vector3.ZERO,Vector3(cos(a)*0.13,0.01,sin(a)*0.13),0.012,0.012,8,Shaper.INDUSTRIAL_POLYMER,DARK,true)
+	s.pop()
+	for z: float in [-0.28,0.28]:
+		Entity.bevel(s,Vector3(-0.43,1.16,z),Vector3(0.40,0.12,0.08),0.018,Shaper.INDUSTRIAL_POLYMER,DARK)
+	for i in 3:
+		s.tube(Vector3(0.37,1.0,-0.32+i*0.082),Vector3(0.32,1.21,-0.32+i*0.082),0.014,0.014,8,Shaper.INDUSTRIAL_STEEL,Color("aab3b8"),true)
+		s.ell(Vector3(0.32,1.21,-0.32+i*0.082),Vector3(0.025,0.027,0.025),10,6,Shaper.INDUSTRIAL_POLYMER,DARK)
+	# 货架导向轮、链槽和油缸外观依附原固定门架。
+	for z: float in [-0.23,0.23]:
+		s.tube(Vector3(0.80,0.30,z),Vector3(0.80,2.16,z),0.043,0.043,16,Shaper.INDUSTRIAL_STEEL,Color("a2acaf"),true)
+		for y: float in [0.48,2.02]: Entity.b(s,Vector3(0.86,y,z),Vector3(0.105,0.08,0.11),Shaper.INDUSTRIAL_STEEL,DARK)
 	var body := MeshInstance3D.new()
 	body.name = "车身"
 	body.mesh = s.mesh()
 	frame.add_child(body)
 	if _tyre==null:
 		s = Shaper.quick()
-		s.tube(Vector3(0,0,-0.1),Vector3(0,0,0.1),0.27,0.27,18,Shaper.PLAIN,Color("1d1d1f"),true)
-		s.tube(Vector3(0,0,-0.11),Vector3(0,0,0.11),0.13,0.13,10,Shaper.METAL,Color("c9ced0"),true)
+		s.tube(Vector3(0,0,-0.1),Vector3(0,0,0.1),0.27,0.27,32,Shaper.INDUSTRIAL_POLYMER,Color("212527"),true)
+		s.tube(Vector3(0,0,-0.11),Vector3(0,0,0.11),0.13,0.13,24,Shaper.INDUSTRIAL_STEEL,Color("a9b1b4"),true)
+		for i in 24:
+			var a := i*TAU/24
+			s.push(Transform3D(Basis(Vector3.BACK,a),Vector3.ZERO))
+			Entity.b(s,Vector3(0.262,0,0),Vector3(0.017,0.045,0.18),Shaper.INDUSTRIAL_POLYMER,Color("303638"))
+			s.pop()
+		for side: float in [-1,1]:
+			for i in 6:
+				var a := i*TAU/6
+				s.tube(Vector3(cos(a)*0.085,sin(a)*0.085,side*0.112),Vector3(cos(a)*0.085,sin(a)*0.085,side*0.121),0.014,0.014,10,Shaper.INDUSTRIAL_STEEL,DARK,true)
 		_tyre = s.mesh()
 	for i in 4:
 		var hub := Node3D.new()
