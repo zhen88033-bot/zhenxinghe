@@ -140,18 +140,22 @@ func middle(i: int) -> Vector3: return Vector3((i%n.x+0.5)*PX,0.03,(i/n.x+0.5)*P
 
 # ───────── 包地 ─────────
 func _lease_words() -> String:
-	if mine(): return "契上按着你的手印　还有 %d 天"%(book()[0]-farm.day.date)
+	if mine() and book()[0]-farm.day.date>5: return "契上按着你的手印　还有 %d 天"%(book()[0]-farm.day.date)
+	if mine(): return farm.bar("按住　续租按手印") if farm.holding(_paper.get_child(2)) else "剩%d天 · 续租¥%d，再延长%d天"%[book()[0]-farm.day.date,Book.RENT[key],Book.TERM]
 	return farm.bar("按住　按手印") if farm.holding(_paper.get_child(2)) else "包下这块地　¥%d，%d 天"%[Book.RENT[key],Book.TERM]
 
 func _lease() -> void:
-	if mine(): return
+	if mine() and book()[0]-farm.day.date>5: return
 	if player.life.data.cash<Book.RENT[key]: return farm.say("钱不够，包这块地要 ¥%d"%Book.RENT[key])
 	var spot: StaticBody3D = _paper.get_child(2)
 	farm.hold(spot,1.0,func() -> void:
+		if player.life.data.cash<Book.RENT[key] or mine() and book()[0]-farm.day.date>5: return
+		var old:bool=mine()
 		player.life.data.cash -= Book.RENT[key]
-		book()[0] = farm.day.date+Book.TERM
+		book()[0] = (book()[0] if old else farm.day.date)+Book.TERM
+		Book.Biz.lease(player.life,farm.book(),key,farm.day.date,Book.RENT[key])
 		Foley.play(player,Foley.PAPER)
-		farm.say("手印按下了，这块地归你种 %d 天"%Book.TERM)
+		farm.say("续约已付 ¥%d，原期限再加%d天"%[Book.RENT[key],Book.TERM] if old else "手印按下了，这块地归你种 %d 天"%Book.TERM)
 		show_paper())
 
 func show_paper() -> void:
@@ -202,18 +206,23 @@ func _use() -> void:
 func _dig(k: int) -> void: Foley.play(player,Foley.DIG,-8.0,1.0+0.04*(k%3))
 
 func _till(i: int) -> void:
+	if not mine() or i<0 or i>=n.x*n.y or not farm.holds("锄头"): return
 	var a := cells()
+	if a[i*4]>0 or a[i*4+1]>0: return
 	a[i*4] = 1
 	book()[1] = a
 	draw(i)
 	if player.life.data.enabled: player.life.change(3,-0.4)
 
 func _plant(i: int) -> void:
+	if not mine() or not farm.holds("种子") or farm.hand.n<=0 or i<0 or i>=n.x*n.y: return
 	if farm.frozen() and not indoor: return farm.say("这天气下种，出不来苗")
 	var a := cells()
+	if a[i*4]<=0 or a[i*4+1]>0: return
 	a[i*4+1] = farm.hand.crop+1
 	a[i*4+2] = 0
 	book()[1] = a
+	Book.Biz.plant(player.life,farm.book(),key,i,farm.day.date)
 	Foley.play(player,Foley.PAPER,-14.0,0.8)
 	farm._swing = 0.4
 	farm.hand.n -= 1
@@ -222,15 +231,20 @@ func _plant(i: int) -> void:
 	draw(i)
 
 func _reap(i: int) -> void:
+	if not mine() or i<0 or i>=n.x*n.y: return
 	var a := cells()
+	if a[i*4+1]<=0 or a[i*4+2]<1:return
 	var what: String = Book.CROPS[int(a[i*4+1])-1][3]
+	if what=="土豆" and not farm.holds("锄头"):return
 	var at: Vector3 = farm.to_local(to_global(middle(i)+Vector3.UP*0.3))
-	if not farm.stow(what,at): return farm.say("地头没有能装%s的筐，去拿个空的来"%what)
+	var id:=Book.Biz.cycle(farm.book(),key,i)
+	if not farm.stow(what,at,14.0,id): return farm.say("地头没有能装%s的筐，去拿个空的来"%what)
 	Foley.play(player,Foley.SNIP if what!="土豆" else Foley.DIG,-9.0)
 	a[i*4+1] = 0
 	a[i*4+2] = 0
 	a[i*4] = 0      # 收完垄就塌了，下一茬重新翻
 	book()[1] = a
+	Book.Biz.harvest(player.life,farm.book(),key,i,farm.day.date,id)
 	draw(i)
 
 # ───────── 水 ─────────
@@ -247,6 +261,7 @@ func _split_use() -> void:
 	Foley.play(self,Foley.WRENCH,-10.0,1.05,_split_lever.get_parent().position)
 
 func _valve() -> void:
+	if not mine():return
 	Foley.play(self,Foley.WRENCH,-8.0,1.0,_gate.position)
 	if front>=0:
 		shut()
@@ -264,6 +279,9 @@ func shut() -> void:
 
 func tick(dt: float) -> void:
 	if front<0: return
+	if not mine():
+		shut()
+		return
 	_gate.position.y = move_toward(_gate.position.y,0.42,dt)
 	var old := floori(front)
 	front = minf(front+dt*FLOW,n.y)
@@ -280,9 +298,16 @@ func tick(dt: float) -> void:
 	if floori(front)!=old:
 		Foley.play(player,Foley.WATER,-14.0)
 		var a := cells()
-		for x in range(first,last): a[(old*n.x+x)*4+3] = Book.WATERED
+		for row in range(old,floori(front)):
+			for x in range(first,last):
+				var i:=row*n.x+x
+				# 只确认水实际流过有苗、且需要补水的格；反复拨闸或雨水自动生长不算。
+				if a[i*4+1]>0 and a[i*4+3]<Book.WATERED*.5:
+					Book.Biz.care(player.life,farm.book(),key,i,farm.day.date)
+				a[i*4+3] = Book.WATERED
 		book()[1] = a
-		for x in range(first,last): draw(old*n.x+x)
+		for row in range(old,floori(front)):
+			for x in range(first,last): draw(row*n.x+x)
 	if front>=n.y:
 		if _over==0: farm.say("浇透了，把闸落下来")
 		_over += dt

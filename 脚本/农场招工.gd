@@ -44,6 +44,7 @@ class Shift extends "res://脚本/岗位.gd":
 		var pay: int = maxi(1,Table.pay(job,minutes*grade,r.count))
 		r.owed = mini(r.owed+pay,1000000)
 		r.count = mini(r.count+1,1000000)
+		Career.task(player.life,String(unit.name),job,today(),pay,info().base,info().full)
 		if player.life.data.enabled:
 			player.life.change(3,-2)
 			player.life.change(4,-3)

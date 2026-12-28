@@ -11,6 +11,7 @@ const CROPS := [
 	["茄子",9,30.0,"茄子","茄子",2],
 	["辣椒",8,28.0,"辣椒","辣椒",2],
 	["玉米",6,34.0,"玉米","玉米",4]]
+const Biz := preload("res://脚本/农场经营账.gd")
 const Supply := preload("res://脚本/供货链账.gd")
 const HANDFUL := 10
 ## 筐里的货：[一份几两, 收购价一斤几块, 一筐装几份, 颜色, 菜篮子里认不认]
@@ -219,7 +220,7 @@ static func valid(d: Variant) -> bool:
 	if not d.get("sheep") is Array or d.sheep.size()>FLOCK: return false
 	for s in d.sheep: if not s is Array or s.size()!=2 or not _num(s[0],0,1e9) or not _int(s[1],0,1000000): return false
 	if not d.get("pump") is Array or d.pump.size()!=2 or not _int(d.pump[0],0,1000) or not _int(d.pump[1],0,5): return false
-	if not _later(d) or not _int(d.get("supply_seq",0),0,1000000000): return false
+	if not _later(d) or not _int(d.get("supply_seq",0),0,1000000000) or not Biz.valid(d): return false
 	var c: Variant = d.get("cooperation",later().cooperation)
 	if not c is Dictionary or not _int(c.get("date"),-1,10000000) or not c.get("zones") is Dictionary or c.zones.size()>6: return false
 	for key in c.zones:
