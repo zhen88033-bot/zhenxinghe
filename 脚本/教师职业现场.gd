@@ -71,7 +71,12 @@ func choose_work()->Node:
 	var d:=row()
 	var day:int=unit.post.today()
 	if rank()>=1:
-		for q in [["班级管理","attendance"],["教研","research"]]:
+		var duties:Array=[["班级管理","attendance"],["教研","research"]]
+		# 校长已实际归档的调度影响次日第一份正式任务，而非只加职位名字。
+		if rank()>=3 and d.principal_day<day:
+			if d.priority=="课堂" and d.lesson_day<day:return null
+			if d.priority=="教研":duties.reverse()
+		for q in duties:
 			if d[q[1]+"_day"]<day:
 				var w:=Work.new();w.configure(q[0]);return w
 		if rank()>=2 and Book.ready(d) and d.review_day<day:
@@ -127,11 +132,11 @@ func refresh()->void:
 	if not is_instance_valid(player):return
 	var d:=row()
 	labels["领教务册"].text=Prog.rank_name(player.life,"教师")+" · 教务册"
-	labels["班级名册"].text="班级名册 · 已点 %d 人 · 值日%d"%( [d.attendance.size(),d.helper+1] )
+	labels["班级名册"].text="班级名册 · 已点 %d 人 · %s"%[d.attendance.size(),"待安排值日" if d.helper<0 else "值日学生%d"%(d.helper+1)]
 	labels["课堂档案"].text="课堂完成 %d 日"%d.lesson_n
 	labels["点名档案"].text="班务完成 %d 日"%d.attendance_n
 	labels["教研档案"].text="教研完成 %d 日"%d.research_n
-	labels["主管归档"].text="教务验收 %d · 校务 %d"%[d.review_n,d.principal_n]
+	labels["主管归档"].text="教务验收 %d · 校务 %d"%[d.review_n,d.principal_n]+("\n次日优先："+d.priority if d.priority!="" else "")
 	labels["职业评定"].text="评定 · "+Prog.rank_name(player.life,"教师")
 	labels["教研样例"].text="课堂样例："+d.lesson_topic.substr(0,30)
 	var even:=posmod(_day,2)==0
