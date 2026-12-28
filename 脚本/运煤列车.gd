@@ -2,6 +2,7 @@ extends Node3D
 ## 从西边煤矿来的运煤列车：一天三趟，停在枕钢热电厂煤场边上卸空，再原路退回去。
 ## 位置按钟点推出来，不存档，什么时候去看都接得上。坐标是市区米。
 const Tipper := preload("res://脚本/自卸车.gd")
+const Bulk := preload("res://脚本/大宗货.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const WAGONS := 8
 const PITCH := 13.4                      # 一节连车钩多长
@@ -156,6 +157,15 @@ func tick(hour: float, dt: float) -> void:
 			heaps[i].position.y = lerpf(1.45,2.75,left)
 	if not _sound.playing: _sound.play()
 	_sound.pitch_scale = 0.38+minf(speed,25)*0.012
+
+# 实体线路和八节车只有都已建好才允许产生这条真实固定车次。
+# 绝对停稳时刻是跨日的批次ID，近处沿用 tick 的真实状态；离屏同一条线路可按计划推演。
+func sync_supply(life,day,visible_: bool) -> Dictionary:
+	var t := since(day.hour)
+	var trip := -1 if t==INF else roundi(day.date*24+day.hour-t)
+	var rail_phase := phase if visible_ else ("空" if t==INF else "来" if t<0.0 else "卸" if t<STAY else "走")
+	var route_ok := line.point_count>=2 and line.get_baked_length()>0.0 and cars.size()==WAGONS+1
+	return Bulk.sync_coal(life,day,route_ok,visible_,trip,rail_phase)
 
 ## 正在卸第几节，没停着是 -1
 func at() -> int: return mini(WAGONS-1,int(done*WAGONS)) if phase=="卸" else -1

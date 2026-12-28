@@ -1,5 +1,7 @@
 extends "res://脚本/建筑班组.gd"
 const Bulk := preload("res://脚本/大宗货.gd")
+const Supply := preload("res://脚本/供货链账.gd")
+const BLOCK_RECV := Vector3(-19,0,-5.5)
 const LOT := [Vector2(-92,-1),Vector2(89,-1),Vector2(89,-116),Vector2(-92,-116)]
 const CRANE := Vector3(11,0,-4)
 const GROUND := Vector3(-16,0,-25)
@@ -30,6 +32,8 @@ var temporary: Array[Node3D] = []
 var cards: Node3D
 var phone: Node3D
 var signal_spot: StaticBody3D
+var block_stock: Array[Node3D] = []
+var block_board: Label3D
 
 func _init() -> void:
 	setup("春晖新居工地","工地小工","魏工",Vector3(-8,0,-5))
@@ -38,6 +42,7 @@ func _init() -> void:
 func construct() -> void:
 	add_child(buildings)
 	add_child(yard)
+	_build_block_stock()
 	yard.position = GROUND
 	var s := Shaper.quick()
 	for x in [-14,14]: Art.block(s,Vector3(x,1.25,1),Vector3(0.16,2.5,29),Art.BLUE,true)
@@ -105,6 +110,45 @@ func construct() -> void:
 		card.rotation.y = i*0.41
 		Art.part(card,"牌面",Vector3(0,0.01,0),Vector3(0.05,0.01,0.06),DARK if i%2 else Art.BRICK)
 
+# 固定在现有工棚外侧、围挡门附近，三期迁场也不挪真实卸货接收地点。
+func _build_block_stock() -> void:
+	var s := Shaper.quick()
+	s.at(BLOCK_RECV.x,0,BLOCK_RECV.z)
+	Art.block(s,Vector3(0,.035,0),Vector3(3.6,.06,2.1),Color("8b8d83"))
+	for x in [-1.78,1.78]: Art.block(s,Vector3(x,.072,0),Vector3(.055,.018,2.1),Art.SUN)
+	Art.block(s,Vector3(0,.07,-.95),Vector3(3.6,.018,.055),Art.SUN)
+	for x in [-1.48,1.48]: Art.block(s,Vector3(x,.94,-.95),Vector3(.06,1.88,.075),Art.DARK)
+	Art.block(s,Vector3(0,1.58,-.95),Vector3(3.12,.60,.075),Art.DARK)
+	s.pop()
+	_done(s,"东篱建材收货托盘区",120)
+	block_board = _word("",BLOCK_RECV+Vector3(0,1.58,-.9),.16,WHITE)
+	for i in 12:
+		var at := BLOCK_RECV+Vector3(-1.12+.74*(i%4),.18+.38*(i/4),-.12)
+		var bundle := Node3D.new()
+		add_child(bundle)
+		bundle.position = at
+		var m := Shaper.quick()
+		for j in 3:
+			for k in 2: Art.block(m,Vector3(-.24+j*.24,0,-.17+k*.34),Vector3(.23,.30,.31),Art.SLAB.darkened(.15+float((j+k)%2)*.08))
+		for x: float in [-.26,.26]: Art.block(m,Vector3(x,0,0),Vector3(.035,.33,.66),Art.SUN)
+		bundle.add_child(m.build("东篱砌块捆"))
+		block_stock.append(bundle)
+	Spot.make(self,BLOCK_RECV+Vector3(0,.9,-.8),Vector3(3.0,1.0,.25),"查阅实体砌块余量",func():
+		post.say("东篱已验收砌块 %d 捆；每日施工与玩家砌墙分别用料。"%Supply.available(player.life,"e1","block"),4))
+
+func _seed_build_stock(r: Dictionary,day) -> void:
+	if r.get("supply_build_seeded",false)==true: return
+	var t := Supply.totals(player.life,"e1","block")
+	# 老工地本来就有砖垛/在施工。只迁移既有场地起始库存一次，后续必须真实到货。
+	if Supply.available(player.life,"e1","block")==0 and t.accepted==0 and t.used==0 and t.made==0:
+		Supply.deposit(player.life,"e1","block",24,"migration:e1:existing-materials",Bulk.clock(day))
+	r.supply_build_seeded = true
+
+func _show_blocks() -> void:
+	var have := Supply.available(player.life,"e1","block")
+	for i in block_stock.size(): block_stock[i].visible = i<mini(have,block_stock.size())
+	block_board.text = "东篱砌块 · 已验收 %d 捆\n%s"%[have,"等待真实来货" if have==0 else "领入实际施工"]
+
 func borrow() -> void:
 	if post.duty: return
 	if helmet and inside(): return
@@ -151,25 +195,29 @@ func update_day() -> void:
 	# 楼龄属于这块地。玩家从没应聘也会盖楼，不给他添一份工作。
 	var r: Dictionary = player.life.data.get_or_add("trade",{}).get_or_add("site",{})
 	var d := Time.get_date_dict_from_unix_time(day.date*86400)
-	var stone: float = Bulk.now(player.life,day).stone
+	_seed_build_stock(r,day)
 	halt = ""
 	if d.month<=2 or d.month>=11: halt = "冬歇，三月复工"
 	elif d.month==6 and d.day in [7,8]: halt = "高考静音停工"
 	elif day.weather_mode in [1,3]: halt = "大风雷雨停工"
 	elif d.month in [7,8] and day.hour>=12 and day.hour<14: halt = "歇晌到两点"
-	elif stone<1: halt = "东篱缺料，停工等石子"
+	elif Supply.available(player.life,"e1","block")<1: halt = "东篱砌块缺料，停工等建材车"
 	elif day.hour<7 or day.hour>=18: halt = "收工，明早七点开工"
 	var last: int = r.get("date",day.date)
 	var days: int = r.get("days",0)
 	for date in range(maxi(last,day.date-550),day.date):
 		var cal := Time.get_date_dict_from_unix_time(date*86400)
 		if cal.month in [11,12,1,2] or (cal.month==6 and cal.day in [7,8]): continue
-		if stone>=1: days = mini(270,days+1)
+		if days>=270: break
+		# 各施工日是不同业务，确实消耗仓库的一捆才推进楼龄；不是读上游石子仓。
+		if Supply.consume(player.life,"e1","block",1,"e1:npc-build:%d"%date,Bulk.clock(day)): days += 1
 	r.date = maxi(last,day.date)
 	r.days = days
 	progress_days = days
 	var phase := mini(2,floori(days/90.0))
 	if days>=270: halt = "三期全部交付"
+	elif Supply.available(player.life,"e1","block")==0 and halt=="": halt = "东篱砌块缺料，停工等建材车"
+	_show_blocks()
 	if phase!=current and (post.piece or climb.on or (yard.get_parent() and inside())): return
 	current = phase
 	yard.position = GROUND-Vector3.RIGHT*30*phase
@@ -185,7 +233,7 @@ func update_day() -> void:
 		helmet = false
 		if not world.city.at_work(): player._avatar.uniform("")
 	if yard.get_parent(): door_state()
-	signboard.text = "%s · %d期 %d/90天\n%s"%[RANK[rank_()],phase+1,days-90*phase,halt if halt else "东篱供料 %d吨"%int(stone)]
+	signboard.text = "%s · %d期 %d/90天\n%s"%[RANK[rank_()],phase+1,days-90*phase,halt if halt else "东篱建材 %d捆"%Supply.available(player.life,"e1","block")]
 	worker2.visible = not (d.month in [9,10] and d.day<=7) and not halt.begins_with("冬")
 	signal_spot.collision_layer = 2 if worker2.visible else 0
 	worker2.position = yard.position+Vector3(2,0,5) if not halt else desk+Vector3(-5,0,0)
@@ -255,6 +303,13 @@ func next_piece() -> Task:
 
 func perform(action: String) -> bool:
 	var at: Vector3 = post.piece.marker.position
+	if action=="敲" and post.piece.title=="砌墙":
+		# 实物砌墙最后交验才扣玩家用料，不跟每日 NPC 施工日重复。中途离开不扣。
+		var wall_num: int = post.row().get("walls",0)
+		if not Supply.consume(player.life,"e1","block",1,"e1:player-wall:%d:%d"%[post.today(),wall_num+1],Bulk.clock(world.day_night)):
+			post.say("暂时没有已验收的砌块，来货后再继续砌墙")
+			return false
+		_show_blocks()
 	match action:
 		"砖","拌":
 			if hands_full(): return false

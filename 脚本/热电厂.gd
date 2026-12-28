@@ -4,6 +4,8 @@ extends "res://脚本/站房.gd"
 ## 全天有人。活在 水电活计.gd：巡检抄表、盯汽压、通落煤管。
 const Work := preload("res://脚本/水电活计.gd")
 const Coal := preload("res://脚本/煤场.gd")
+const Bulk := preload("res://脚本/大宗货.gd")
+const Supply := preload("res://脚本/供货链账.gd")
 const NAME := "枕钢热电厂"
 const WALL := Color("cfcabc")
 const BLUE := Color("4b7391")
@@ -33,6 +35,8 @@ var _hum: AudioStreamPlayer3D
 var _board: Label3D
 var _coal: Array[CPUParticles3D] = []
 var _last := ""
+var fuel_ready := true
+var fuel_units := 0
 
 func _init() -> void:
 	name = NAME
@@ -238,7 +242,7 @@ func trial() -> Work.Task: return _make("巡检") if ready_ else null
 
 func next_piece() -> Work.Task:
 	if not ready_: return null
-	var pool := ["巡检","汽压","通煤"].filter(func(k): return k!=_last)
+	var pool := ["巡检","汽压","通煤"].filter(func(k): return k!=_last) if fuel_ready else ["巡检"]
 	_last = pool[int(post.row().count)%pool.size()]
 	return _make(_last)
 
@@ -251,9 +255,12 @@ func _make(kind: String) -> Work.Task:
 func slow() -> void:
 	var h: float = world.day_night.hour
 	if not post.piece is Work.Steam: load_ = 0.42+0.2*exp(-pow((h-19.5)/2.2,2))+0.1*exp(-pow((h-11.5)/1.8,2))-0.12*exp(-pow((fposmod(h+6,24)-9)/3,2))
-	_board.text = "负荷 %d 兆瓦　转速 3000\n供热 %s"%[roundi(load_*300),"开着" if heating(world.day_night.date) else "停着，十月十五再开"]
-	if visible and _inner.visible and not _hum.playing: _hum.play()
-	elif not _inner.visible and _hum.playing: _hum.stop()
+	Bulk.now(player.life,world.day_night)
+	fuel_units = Supply.available(player.life,"d1","coal")
+	fuel_ready = fuel_units>0
+	_board.text = ("负荷 %d 兆瓦　转速 3000\n供热 %s　可用煤 %.1f 天"%[roundi(load_*300),"开着" if heating(world.day_night.date) else "停着",fuel_units/float(Bulk.COAL_DAY)]) if fuel_ready else "缺煤待料 · 游戏供热暂停\n可用煤 0 · 等列车验收"
+	if fuel_ready and visible and _inner.visible and not _hum.playing: _hum.play()
+	elif (not fuel_ready or not _inner.visible) and _hum.playing: _hum.stop()
 
 ## 十月十五到第二年四月十五供暖
 static func heating(date: int) -> bool:
@@ -261,11 +268,12 @@ static func heating(date: int) -> bool:
 	return d.month>10 or d.month<4 or d.month==10 and d.day>=15 or d.month==4 and d.day<=15
 
 func work(dt: float, _here: Vector3) -> void:
-	_shaft.rotation.x = fposmod(_shaft.rotation.x+dt*17,TAU)
+	if fuel_ready: _shaft.rotation.x = fposmod(_shaft.rotation.x+dt*17,TAU)
+	steam.emitting = fuel_ready
 	if not post.piece is Work.Steam: press.value = lerpf(press.value,0.5,1-exp(-dt))
 	for i in 3:
-		tone(lamps_[i],RED if i==blocked else Color("35c46a"),2.0)
-		_coal[i].emitting = i!=blocked
+		tone(lamps_[i],RED if i==blocked or not fuel_ready else Color("35c46a"),2.0)
+		_coal[i].emitting = fuel_ready and i!=blocked
 
 func busy(a: Node3D, title: String, t: float) -> void:
 	if title=="乔姐":   # 端着本子记
