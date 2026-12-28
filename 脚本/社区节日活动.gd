@@ -26,6 +26,7 @@ var slow:=0.0
 var board:Label3D
 var upper:Label3D
 var lower:Label3D
+var lower_strip:MeshInstance3D
 var cards:Array[StaticBody3D]=[]
 var card_labels:Array[Label3D]=[]
 var lanterns:Array[StaticBody3D]=[]
@@ -37,6 +38,7 @@ var stick:StaticBody3D
 var reader:StaticBody3D
 var submit:StaticBody3D
 var solid:StaticBody3D
+var lantern_solid:StaticBody3D
 var carry:=Carry.new()
 var lantern_group:Node3D
 var spring_group:Node3D
@@ -61,8 +63,10 @@ func setup(w:Travel,site_at:Transform3D,person)->void:
 	reader=Spot.make(self,Vector3(-1.75,.78,-.53),Vector3(.52,.27,.25),"阅读实际节日活动牌",_read)
 	# 春节：实物下联选择、抱纸到展示门框再张贴。
 	spring_group=Node3D.new();add_child(spring_group)
-	upper=_label(spring_group,"",Vector3(1.86,1.23,-1.83),.10)
-	lower=_label(spring_group,"",Vector3(2.72,1.23,-1.83),.10)
+	_box(spring_group,Vector3(1.86,1.15,-1.85),Vector3(.40,1.5,.024),RED)
+	lower_strip=_box(spring_group,Vector3(2.72,1.15,-1.85),Vector3(.40,1.5,.024),RED);lower_strip.hide()
+	upper=_label(spring_group,"",Vector3(1.86,1.15,-1.82),.13)
+	lower=_label(spring_group,"",Vector3(2.72,1.15,-1.82),.13)
 	for i in 3:
 		var pos:=Vector3(-3.18+i*.94,.80,.04)
 		var n:=Spot.make(spring_group,pos,Vector3(.81,.19,.25),"领取下联",_take.bind(i));cards.append(n)
@@ -74,11 +78,13 @@ func setup(w:Travel,site_at:Transform3D,person)->void:
 	paper.hide()
 	# 中秋：实际走到三盏灯，按板上的顺序亲自点亮；不做自动播放。
 	lantern_group=Node3D.new();add_child(lantern_group)
+	lantern_solid=StaticBody3D.new();lantern_group.add_child(lantern_solid);lantern_solid.collision_layer=0
 	var colors:=[Color("ef6551"),Color("eaf2ff"),Color("f7ca65")]
 	var pts:=[Vector3(-3.5,0,3.5),Vector3(0,0,5.6),Vector3(3.5,0,3.5)]
 	for i in 3:
 		var at:Vector3=pts[i]
 		_box(lantern_group,at+Vector3.UP*.95,Vector3(.10,1.9,.10),Color("705242"))
+		var col:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=Vector3(.12,1.9,.12);col.shape=shape;col.position=at+Vector3.UP*.95;lantern_solid.add_child(col)
 		var sphere:=MeshInstance3D.new();var mesh:=SphereMesh.new();mesh.radius=.25;mesh.height=.5
 		var mat:=StandardMaterial3D.new();mat.albedo_color=colors[i];mat.emission_enabled=true;mat.emission=colors[i];mat.emission_energy_multiplier=.08
 		mesh.material=mat;sphere.mesh=mesh;sphere.position=at+Vector3(0,1.65,0);lantern_group.add_child(sphere);bulbs.append(sphere)
@@ -108,6 +114,10 @@ func _read()->void:
 	_tell("领一份下联，亲手贴到门框后交主持人。" if kind=="春节" else "读提示，走到对应三盏灯依次操作。错序会熄灯，可以重试。")
 	_update()
 func _pair()->Array:return PAIRS[posmod(day,PAIRS.size())]
+func _vertical(s:String)->String:
+	var chars:PackedStringArray=[]
+	for i in s.length():chars.append(s[i])
+	return "\n".join(chars)
 func _correct()->int:return posmod(day,3)
 func _take(i:int)->void:
 	if kind!="春节" or not _near(cards[i]) or not read_it or done or is_instance_valid(world.player.spare):return
@@ -119,7 +129,7 @@ func _return_paper()->void:
 func _paste()->void:
 	if not _near(stick) or carry.thing!=paper or kind!="春节":return
 	if choice!=_correct():_tell("下联和上联意思不相配，拿回桌边重选。");_return_paper();return
-	_return_paper();done=true;lower.text=_pair()[1];_update()
+	_return_paper();done=true;_update()
 func _lantern_order()->Array:return [0,1,2] if posmod(day,2)==0 else [1,2,0]
 func _light(i:int)->void:
 	if kind!="中秋" or not _near(lanterns[i]) or not read_it or done or is_instance_valid(world.player.spare):return
@@ -146,13 +156,15 @@ func tick(near:bool)->void:
 		_reset();day=d;kind=k;opened=on;_update()
 	visible=near and not kind.is_empty()
 	solid.collision_layer=3 if visible else 0
+	lantern_solid.collision_layer=3 if visible and kind=="中秋" else 0
 func host_active(person)->bool:return opened and person==host
 func _update()->void:
 	if not is_instance_valid(board):return
 	spring_group.visible=kind=="春节";lantern_group.visible=kind=="中秋"
 	board.text=("春节写春联 · "+_pair()[0]+"\n选下联→贴门框→拜年" if kind=="春节" else "中秋灯谜 · "+(RIDDLES[posmod(day,2)][mini(lantern_step,2)])+"\n亲手点灯 %d/3"%lantern_step) if opened else "节日活动暂歇\n天气不宜或尚未到开放时间"
 	if kind=="春节":
-		upper.text=_pair()[0];lower.text=_pair()[1] if done else "待贴下联"
+		upper.text=_vertical(_pair()[0]);lower.text=_vertical(_pair()[1]) if done else _vertical("待贴下联")
+		lower_strip.visible=done
 		for i in 3:card_labels[i].text=_pair()[1] if i==_correct() else _pair()[2+(i if i<_correct() else i-1)]
 	for i in 3:
 		cards[i].collision_layer=2 if opened and kind=="春节" and not done else 0

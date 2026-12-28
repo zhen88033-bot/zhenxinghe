@@ -49,7 +49,7 @@ func run()->void:
 	v(not hub.opened and hub.carry.thing==null and not hub.done,"真实降雪暂停活动并退回未完成纸条")
 	world.day_night.weather_mode=7;street.tick(.1,p.global_position,true)
 	touch(hub.reader);touch(hub.cards[hub._correct()]);v(await aimed(hub.stick),"持下联时实际准星可命中门框");touch(hub.stick)
-	v(hub.done and hub.lower.text==hub._pair()[1],"本人携带正确下联到真实门框张贴")
+	v(hub.done and hub.lower.text==hub._vertical(hub._pair()[1]) and hub.lower_strip.visible,"本人携带正确下联到真实门框张贴")
 	var mem:int=p.life.data.story.memories.size()
 	v(await aimed(hub.submit),"真实主持验收台准星");touch(hub.submit);v(p.life.data.story.memories.size()==mem+1 and "拜年" in p.life.data.story.memories[-1][1],"拜年只在实际主持人验收后持久人生回忆")
 	touch(hub.submit);v(p.life.data.story.memories.size()==mem+1,"同日重复验收不伪造回忆")
