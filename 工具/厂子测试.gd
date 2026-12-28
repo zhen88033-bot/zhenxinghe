@@ -94,7 +94,9 @@ func start(title := "水岸乳品厂") -> void:
 	for u in travel.city.units: u.post.reset()
 	unit = plant(title)
 	post = unit.post
-	p.life.data.erase("trade")
+	p.life.data.trade = {}
+	# 派活前同步新账，避免半秒轮询误把刚派的活当成旧档任务收走。
+	unit._load_supply()
 	p.life.data.cash = 100
 	ui.day_night.date = DayNight.day_of(2026,10,14)
 	ui.day_night.hour = 14
