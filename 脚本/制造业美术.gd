@@ -78,7 +78,7 @@ static func hall(s: Shaper, p: Dictionary) -> void:
 	for z: float in [-47.8,-40,-31.4]:
 		for x: float in [-17,-9,-1,12,18]:
 			b(s,Vector3(x,6.65,z),Vector3(2.6,0.14,0.52),Shaper.INDUSTRIAL_PAINT,DARK)
-			PARTS.lit(s,x-1.17,6.54,z-0.19,x+1.17,6.59,z+0.19,colors[6],2.0)
+			b(s,Vector3(x,6.59,z),Vector3(2.43,0.045,0.43),Shaper.INDUSTRIAL_STEEL,STEEL)
 			for dx: float in [-0.9,0.9]: tube(s,Vector3(x+dx,6.72,z),Vector3(x+dx,7.34,z),0.025)
 	for x: float in [-21.62,7.58]:
 		for z: float in [-48.0,-42.4,-36.4,-28.4]:
@@ -89,7 +89,7 @@ static func hall(s: Shaper, p: Dictionary) -> void:
 	# 输送机的横辊、支撑、护沿和电机箱。
 	for i in 49:
 		var x := -18.8+i*0.485
-		tube(s,Vector3(x,TOP+0.014,Z-0.32),Vector3(x,TOP+0.014,Z+0.32),0.027,DARK.lightened(0.22))
+		if not i in range(20,27): tube(s,Vector3(x,TOP+0.014,Z-0.32),Vector3(x,TOP+0.014,Z+0.32),0.027,DARK.lightened(0.22))
 	for x: float in [-18.5,-15,-10,-6,-2,3.8]:
 		b(s,Vector3(x,0.44,Z),Vector3(0.36,0.12,0.75),Shaper.METAL,DARK)
 		b(s,Vector3(x,0.58,Z-0.47),Vector3(0.42,0.3,0.2),Shaper.INDUSTRIAL_PAINT,tint)

@@ -3,6 +3,7 @@ extends "res://脚本/单位.gd"
 ## 外壳开场就在；里头的线、人和灯走近了才搭（先在别的线程画好、裁好衣服），走远了收掉。
 ## 办公室、参观廊谁都能进；车间要换了工服（或者正在试工）才过得了风淋门。
 const Table := preload("res://脚本/厂子表.gd")
+const Space := preload("res://脚本/制造业空间.gd")
 const Entity := preload("res://脚本/制造业实体.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Art := preload("res://脚本/制造业美术.gd")
@@ -51,6 +52,10 @@ var qc_rejected := 0
 var qc_errors := 0
 var _rotors: Array[Node3D] = []
 var _drive_rotors: Array[Node3D] = []
+var _line_rollers: Array[Node3D] = []
+var _ceiling_spots: Array[SpotLight3D] = []
+var _ceiling_fixture: MultiMeshInstance3D
+var _ceiling_mat: StandardMaterial3D
 var _status_lamps: Array[MeshInstance3D] = []
 var shipped := 0           # 今天拉走几车
 var pallet: Node3D
@@ -217,6 +222,10 @@ func _fold() -> void:
 	_daylights.clear()
 	_rotors.clear()
 	_drive_rotors.clear()
+	_line_rollers.clear()
+	_ceiling_spots.clear()
+	_ceiling_fixture = null
+	_ceiling_mat = null
 	_status_lamps.clear()
 	_cell_panel = null
 	_cell_product = null
@@ -255,6 +264,13 @@ func _people() -> void:
 func _marks() -> void:
 	var tint: Color = info.tint
 	_word(info.slogan,Vector3(-7,3.25,-49.8),0.85,tint,0,_inner).visibility_range_end = 60
+	var zone_names := Space.titles(info.make)
+	for i in 3:
+		var x: float = [-15.0,-4.0,5.2][i]
+		_word(zone_names[i],Vector3(x,3.82,-34.925),0.18,Color("f2f0df"),0,_inner)
+		_word(zone_names[i],Vector3(x,3.82,-35.075),0.18,Color("f2f0df"),PI,_inner)
+	for i in 3:
+		_word(["生产区参观","安全操作","原料至成品"][i],Vector3(-19.0+i*5.0,3.01,-25.797),0.15,Color("e9eee7"),0,_inner)
 	_word("库　房",Vector3(8.13,4.7,-42.5),0.5,tint,PI/2,_inner)
 	_word("库房往里",Vector3(7.87,4.7,-42.5),0.5,tint,-PI/2,_inner)
 	_word("更衣室",Vector3(0.9,2.7,-23.4),0.22,DARK,-PI/2,_inner)
@@ -395,7 +411,7 @@ func _moving() -> void:
 	fork.allowed = func() -> String:
 		if not post.duty: return "叉车是厂里的，上着班才能开"
 		return "" if post.piece is Work.Drive else "%s：派到你再开叉车"%boss
-	for q in [Vector3(-16,5.6,-31),Vector3(-4,5.6,-31),Vector3(-16,5.6,-44),Vector3(-3,5.6,-44),Vector3(15,5.6,-39)]: _light(q,15,1.18)
+	for q in [Vector3(-16,5.6,-31),Vector3(-4,5.6,-31),Vector3(-16,5.6,-44),Vector3(-3,5.6,-44),Vector3(15,5.6,-39)]: _light(q,15,0.64)
 	for q in [Vector3(-13,2.9,-23),Vector3(-2,2.9,-23),Vector3(5.5,2.9,-23),Vector3(16,2.9,-22.4)]: _light(q,7,1.1)
 	_hum.stream = load("res://资源/声音/engine.wav")
 	_hum.volume_db = -26
@@ -433,6 +449,8 @@ func _cell_finished(variant: int) -> void:
 
 func _industrial_motion() -> void:
 	_inner.add_child(Entity.contact_layer())
+	_ceiling_lighting()
+	_moving_rollers()
 	for q in [Vector3(-18,6.35,-39),Vector3(-4,6.35,-39),Vector3(15,6.35,-35)]:
 		var s := Shaper.quick()
 		s.lathe(Vector3.ZERO,[[0.18,-0.1],[0.18,0.15],[0,0.15]],18,Shaper.METAL,DARK)
@@ -463,6 +481,84 @@ func _industrial_motion() -> void:
 	_task_light(Vector3(-12,2.95,Hall.LINE+0.1),5.0,0.95,50.0,false)
 	_task_light(Vector3(-3.35,2.6,-47.1),4.3,0.78,54.0,false)
 	_task_light(Vector3(-12,2.65,-46.65),4.3,0.85,46.0,false)
+
+## 发光灯具和投光分开；灯罩网格一次合批，电闸/下班时实际熄灭。
+## 顶灯只给原车间，少量近距离真实阴影，不打开全地图阴影。
+func _ceiling_lighting() -> void:
+	_ceiling_mat = StandardMaterial3D.new()
+	_ceiling_mat.albedo_color = Color("d8dfdd")
+	_ceiling_mat.roughness = 0.60
+	_ceiling_mat.emission_enabled = true
+	_ceiling_mat.emission = Art.palette(info.make)[6]
+	_ceiling_mat.emission_energy_multiplier = 1.35
+	var lens := BoxMesh.new()
+	lens.size = Vector3(2.34,0.052,0.38)
+	lens.material = _ceiling_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = lens
+	mm.instance_count = 15
+	var n := 0
+	for z: float in [-47.8,-40.0,-31.4]:
+		for x: float in [-17,-9,-1,12,18]:
+			mm.set_instance_transform(n,Transform3D(Basis.IDENTITY,Vector3(x,6.535,z)))
+			n += 1
+	_ceiling_fixture = MultiMeshInstance3D.new()
+	_ceiling_fixture.name = "车间联动灯带"
+	_ceiling_fixture.multimesh = mm
+	_ceiling_fixture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ceiling_fixture.visibility_range_end = 75.0
+	_inner.add_child(_ceiling_fixture)
+	for z: float in [-47.8,-40.0,-31.4]:
+		for x: float in [-17,-1]:
+			_ceiling_spot(Vector3(x,6.48,z),x==-17 and z==-40.0 or x==-1 and z==-31.4)
+	_ceiling_spot(Vector3(12,6.48,-47.8),true)
+	_ceiling_spot(Vector3(18,6.48,-31.4),false)
+
+func _ceiling_spot(at: Vector3,shadows: bool) -> void:
+	var l := SpotLight3D.new()
+	l.name = "车间垂直配光"
+	l.position = at
+	l.rotation.x = -PI/2.0
+	l.spot_range = 12.2
+	l.spot_angle = 56.0
+	l.spot_attenuation = 0.90
+	l.spot_angle_attenuation = 1.25
+	l.light_color = Art.palette(info.make)[6]
+	l.light_energy = 1.9
+	l.shadow_enabled = shadows
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 38.0
+	l.distance_fade_length = 25.0
+	l.distance_fade_shadow = 20.0
+	_inner.add_child(l)
+	_ceiling_spots.append(l)
+
+func _set_ceiling(on: bool,sun: float) -> void:
+	if not is_instance_valid(_ceiling_mat): return
+	_ceiling_mat.albedo_color = Color("e0e5e2") if on else Color("838d8e")
+	_ceiling_mat.emission_enabled = on
+	_ceiling_mat.emission_energy_multiplier = 1.55 if on else 0.0
+	for l in _ceiling_spots:
+		l.visible = on
+		l.light_energy = lerpf(3.4,1.65,sun)
+
+## 局部真实滚筒，与原来的输送方向/停电状态相同；静态美术中不重复这七个位置。
+func _moving_rollers() -> void:
+	var s := Shaper.quick()
+	s.tube(Vector3(0,-0.32,0),Vector3(0,0.32,0),0.027,0.027,24,Shaper.INDUSTRIAL_STEEL,Color("747f83"),true)
+	for i in 6:
+		var a := i*TAU/6.0
+		s.tube(Vector3(0.027*cos(a),-0.30,0.027*sin(a)),Vector3(0.027*cos(a),0.30,0.027*sin(a)),0.0018,0.0018,6,Shaper.INDUSTRIAL_POLYMER,Color("30383b"))
+	var mesh := s.mesh()
+	for i in range(20,27):
+		var m := MeshInstance3D.new()
+		m.name = "生产线实际转辊"
+		m.mesh = mesh
+		m.position = Vector3(-18.8+i*0.485,F+Hall.TOP+0.014,Hall.LINE)
+		m.rotation.x = PI/2.0
+		_inner.add_child(m)
+		_line_rollers.append(m)
 
 ## 高窗日光是独立美术补光，不参加电闸、岗位或任务状态。
 func _window_fill() -> void:
@@ -564,6 +660,7 @@ func power(on: bool) -> void:
 	outage = not on
 	running = on
 	for l in _inside: l.visible = on and open_now()
+	if world: _set_ceiling(on and open_now(),maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0)))
 
 # ───────── 派活 ─────────
 func geared(on: bool) -> void:
@@ -710,6 +807,7 @@ func _physics_process(dt: float) -> void:
 	if running and open_now() and not outage:
 		for i in _rotors.size(): _rotors[i].rotate_y(dt*(2.2+i*0.3))
 		for i in _drive_rotors.size(): _drive_rotors[i].rotate_object_local(Vector3.UP,dt*(2.8+i*0.4))
+		for m in _line_rollers: m.rotate_object_local(Vector3.UP,dt*12.0)
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	for i in workers.size(): _tick_worker(workers[i],i,t)
@@ -733,6 +831,7 @@ func _refresh() -> void:
 		w[0].get_child(-1).collision_layer = 2 if w[0].visible else 0
 	for l in _inside: l.visible = on and not outage
 	var sun := maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0))
+	_set_ceiling(on and not outage,sun)
 	for l in _daylights:
 		l.visible = sun>0.02
 		l.light_energy = 0.12+0.34*sun

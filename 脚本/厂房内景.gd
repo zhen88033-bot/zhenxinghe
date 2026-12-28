@@ -3,6 +3,7 @@ extends RefCounted
 ## 坐标是厂子自己的：原点在大门正中，+Z 朝马路。厂房 x -22 到 22、z -50 到 -20。
 ##   临街一溜 z -26 到 -20：参观廊 x -22 到 -5、门厅 -5 到 1、更衣室 1 到 10、办公室 10 到 22
 ##   车间 x -22 到 8，库房 x 8 到 22，都在 z -50 到 -26；装车口在库房东墙，院子从东边绕过去
+const Space := preload("res://脚本/制造业空间.gd")
 const Entity := preload("res://脚本/制造业实体.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
@@ -81,7 +82,7 @@ static func _side(s: Shaper, x: float, z0: float, z1: float, y0: float, y1: floa
 static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	var theme := SceneArt.profile(make)
 	var wall: Color = theme.inside
-	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,theme.floor,theme.ground)         # 环氧地坪
+	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,Shaper.INDUSTRIAL_EPOXY if make in ["奶","药板","月饼","电路板"] else theme.floor,theme.ground.darkened(.15 if Space.heavy(make) else .10))         # 环氧地坪
 	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.INDUSTRIAL_FLOOR,Color("9ba3a1"))
 	s.box(-21.9,F,-26,21.9,F+0.01,-20.1,Shaper.FLOOR_TILE,Color("d8d6cc"))
 	s.wall_x(-22,22,-26,0.2,F,H,[[-21,-6,0.95,2.7],[-3.2,-0.8,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
@@ -97,13 +98,8 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	for q in [[-15.8,-34.6,7,-34.5],[-15.8,-37.2,7,-37.1],[4.9,-46,5.0,-37.2],[-2,-44.9,8,-44.8]]: s.box(q[0],F+0.008,q[1],q[2],F+0.014,q[3],Shaper.PLAIN,WARN)
 	for b: Vector3 in BAYS:
 		for q in [[-0.85,-0.85,0.85,-0.77],[-0.85,0.77,0.85,0.85],[-0.85,-0.85,-0.77,0.85],[0.77,-0.85,0.85,0.85]]: s.box(b.x+q[0],F+0.008,b.z+q[1],b.x+q[2],F+0.016,b.z+q[3],Shaper.PLAIN,WARN)
-	# 屋架、灯带
-	for k in 6:
-		var z := -48.0+k*4.0
-		s.box(-21.9,H-0.55,z,21.9,H-0.4,z+0.14,Shaper.METAL,STEEL)
-		for x in 22: s.tube(Vector3(-21.5+x*2,H-0.45,z+0.07),Vector3(-20.5+x*2,H-0.05,z+0.07),0.025,0.025,5,Shaper.METAL,STEEL)
-	for x: float in [-17,-9,-1,12,18]:
-		for z: float in [-45,-37,-30]: Parts.lit(s,x-1.4,H-0.75,z-0.12,x+1.4,H-0.68,z+0.12,Color("f4f7ff"),1.8)
+	# 车间桁架改为真实梁柱，车间的发光灯管在厂子.gd 随电闸控制。
+	Space.trusses(s,make,tint)
 	for x: float in [-17,-10,-2,5.5,16]: Parts.lit(s,x-0.6,3.2,-23.2,x+0.6,3.24,-22.8,Color("fff4e0"),1.6)
 	# 更衣室：柜子、长凳、洗手池
 	for i in 9:
@@ -113,7 +109,19 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 		s.box(x+0.5,F+0.95,-25.335,x+0.53,F+1.1,-25.31,Shaper.CHROME,STEEL)
 	s.solid_box(3.6,F+0.4,-22.2,7.6,F+0.46,-21.8,Shaper.WOOD,Color("a87a4c"))
 	for x: float in [3.8,7.3]: s.box(x,F,-22.15,x+0.08,F+0.4,-21.85,Shaper.METAL,DARK)
-	s.solid_box(7.8,F+0.75,-20.6,9.7,F+0.9,-20.12,Shaper.CERAMIC,Color("f4f4f0"))
+	s.col(7.8,F+0.75,-20.6,9.7,F+0.9,-20.12)
+	for z: float in [-20.6,-20.19]: s.box(7.8,F+0.77,z,9.7,F+0.90,z+0.07,Shaper.CERAMIC,Color("e5e9e6"))
+	for x: float in [7.80,8.715,9.63]: s.box(x,F+0.77,-20.53,x+.07,F+.90,-20.19,Shaper.CERAMIC,Color("e9edeb"))
+	for x: float in [8.25,9.17]:
+		var bottom := [Vector3(x-.28,F+.765,-20.45),Vector3(x+.28,F+.765,-20.45),Vector3(x+.28,F+.765,-20.27),Vector3(x-.28,F+.765,-20.27)]
+		var rim := [Vector3(x-.40,F+.89,-20.53),Vector3(x+.40,F+.89,-20.53),Vector3(x+.40,F+.89,-20.19),Vector3(x-.40,F+.89,-20.19)]
+		s.quad(bottom[0],bottom[1],bottom[2],bottom[3],Vector3.UP,Shaper.CERAMIC,Color("bdcfce"))
+		for i in 4:
+			var j := (i+1)%4
+			var n: Vector3 = (Vector3(x,F+.91,-20.36)-(bottom[i]+bottom[j])*0.5).normalized()
+			s.quad(bottom[i],bottom[j],rim[j],rim[i],n,Shaper.CERAMIC,Color("d9e2de"))
+		s.lathe(Vector3(x,F+.768,-20.36),[[.042,0],[.042,.008],[.025,.008],[.025,0]],24,Shaper.INDUSTRIAL_STEEL,STEEL)
+		s.path([Vector3(x,F+.75,-20.36),Vector3(x,F+.50,-20.36),Vector3(x,F+.46,-20.15)],.028,12,Shaper.INDUSTRIAL_STEEL,STEEL)
 	for x: float in [8.2,9.2]: s.path([Vector3(x,F+1.25,-20.13),Vector3(x,F+1.25,-20.36),Vector3(x,F+1.15,-20.38)],0.016,6,Shaper.CHROME,STEEL)
 	s.box(7.9,F+1.35,-20.14,9.6,F+2.1,-20.125,Shaper.CHROME,Color("d5e0e4"))
 	# 办公室：桌子、文件柜、暖壶、生产板
@@ -137,6 +145,7 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	for z: float in [-49.7,-28.0]:
 		for x in 5: s.box(9.2+x*2.8,F,z,9.28+x*2.8,F+3.9,z+0.08,Shaper.METAL,Color("2f62a8"))
 		for y: float in [0.1,1.4,2.7]: s.solid_box(9.2,F+y,z,20.5,F+y+0.08,z+1.0,Shaper.METAL,Color("e07b2a"))
+	Space.staff(s,tint)
 
 ## 流水线和各家的大件
 static func line(s: Shaper, p: Dictionary) -> void:
