@@ -66,6 +66,13 @@ func run() -> void:
 	await frames(250)
 	await target(meetup.order_spot,Vector3(-1.3,-.45,0))
 	check(d.cash==72 and meetup.state().stage==2 and meetup.plates.visible,"实体柜台扣款一次，两份菜出现")
+	if "实拍" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/朋友聚会实拍"))
+		await put(meetup.dinner.to_global(Vector3(-6,.1,-3)))
+		aim(meetup.dinner.to_global(Vector3(-2,1,0)))
+		await frames(80)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/朋友聚会实拍/双份餐.png")
 	meetup.order()
 	check(d.cash==72,"重复点餐不扣款")
 	# 离开实际场所，不能提前获得共同活动收益。
