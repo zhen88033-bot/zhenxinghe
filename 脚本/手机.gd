@@ -9,6 +9,7 @@ const Body := preload("res://脚本/手机机身.gd")
 const Screen := preload("res://脚本/手机屏.gd")
 const Map := preload("res://脚本/手机地图.gd")
 const Book := preload("res://脚本/手机账.gd")
+const Social := preload("res://脚本/社交账.gd")
 const Parcels := preload("res://脚本/物流账.gd")
 const Climate := preload("res://脚本/日历天气.gd")
 const Setting := preload("res://脚本/设置.gd")
@@ -50,6 +51,9 @@ var _third := false
 var _finger := -1
 var _look := false
 var _shooting := false
+var social_id := ""
+var social_offset:=0
+var _social_minute:=-2147483648
 var d: Dictionary:
 	get: return world.player.life.data
 var a: Dictionary:
@@ -185,6 +189,17 @@ func _dress() -> void:
 func _process(dt: float) -> void:
 	if not world: return
 	var p := world.player
+	if not get_tree().paused and _social_minute!=minutes():
+		_social_minute=minutes()
+		var incoming:=Social.advance(p.life,_social_minute)
+		if not incoming.is_empty():
+			if not box().quiet:
+				Foley.play(p,Foley.MESSAGE,-17)
+				if visible:screen.banner={who=incoming[-1].name,text=incoming[-1].text,t=0.0,sid=incoming[-1].id}
+			if visible:
+				if page=="现实聊天":Social.read(p.life,social_id)
+				elif page=="聊天":Social.read(p.life,"城市熟人:%d"%person)
+				refresh()
 	var idle: bool = get_tree().paused or _shooting
 	if visible and not idle and (hud._midway() or world.dream.state!=Dream.AWAKE or not d.enabled or p.baby or p.flying or p.riding and absf(p.riding.speed)>1.0): close()
 	var talk := calling()
@@ -326,11 +341,12 @@ func go(title: String) -> void:
 	page = title
 	if title=="电话": dialed = ""
 	if title=="人物名录":npc_list_offset=0
+	if title=="现实联系人":social_offset=0
 	if title=="相册": _album()
 	if title=="地图": screen.map.follow = true
 	refresh()
 	screen.enter(from=="",title)
-	if title in ["聊天","短信"]: screen.bottom()
+	if title in ["聊天","短信","现实聊天"]: screen.bottom()
 	if "相机" in [from,title]:
 		_aim()
 		hud._help(9)
@@ -423,6 +439,12 @@ func tap(code: String) -> void:
 				_paper()
 				note = "已经换成壁纸"
 		"勿扰": box().quiet = not box().quiet
+		"社更多": social_offset+=20
+		"社上一页": social_offset=maxi(0,social_offset-20)
+		"社问候":
+			note="问候已发送，等对方有空回复。" if Social.send(world.player.life,social_id,minutes()) else "今天已问候，或对方不方便联系。"
+		"社分享照片":
+			note="已发布真实拍摄照片。" if shown>=0 and shown<photos.size() and Social.publish(world.player.life,photos[shown],"照片",minutes()) else "仅可发布实际拍摄的原照片。"
 		_:
 			match code.left(1):
 				"页": return go(rest)
@@ -441,6 +463,21 @@ func tap(code: String) -> void:
 					if not Npc.get_(world.player.life,rest).is_empty():
 						npc_file=rest
 						return go("人物档案")
+				"联":
+					if Social.of(world.player.life).contacts.has(rest) or Social.register(world.player.life,rest,world.day_night.date):
+						social_id=rest
+						Social.read(world.player.life,rest)
+						return go("现实聊天")
+					note="只有实际相识的人才能建立联系。"
+				"忆":
+					note="已分享共同经历。" if Social.publish(world.player.life,rest,"聚会",minutes()) else "这次经历不能重复分享。"
+				"览":
+					if Social.of(world.player.life).posts.any(func(q):return q.get("path","")==rest) and FileAccess.file_exists(rest):
+						_album()
+						if rest not in photos:photos.push_front(rest)
+						_show(photos.find(rest))
+						return go("照片")
+					note="照片文件已移除。"
 				_: execute(code)
 	if visible: refresh()
 
@@ -492,7 +529,10 @@ func _read(who: String) -> void:
 
 func news(n: int) -> Array:
 	var out: Array = d.get("phone",{}).get("msgs",[]).filter(func(q): return not q.read)
-	out.reverse()
+	var social:=Social.of(world.player.life)
+	for q in social.msgs:
+		if not q.read:out.append({"who":social.contacts[q.id].name,"text":q.text,"at":q.at,"sid":q.id})
+	out.sort_custom(func(x,y):return x.at>y.at)
 	return out.slice(0,n)
 
 ## 跟朋友说一句，那头过一会儿回
@@ -571,11 +611,12 @@ func title() -> String:
 	match page:
 		"聊天": return CityLife.PEOPLE[person]
 		"短信": return thread
+		"现实聊天": return Social.of(world.player.life).contacts.get(social_id,{}).get("name","联系人")
 		"照片": return "%d / %d"%[shown+1,photos.size()]
 	return SHORT.get(page,page)
 
 func foot() -> float: return 0.0
-func live() -> bool: return page in ["求职","职业生涯","出车","住房与车辆","装修","朋友","学业","休闲","过年","网购","点外卖","天气","地图"]
+func live() -> bool: return page in ["求职","职业生涯","出车","住房与车辆","装修","朋友","现实联系人","现实聊天","朋友圈","学业","休闲","过年","网购","点外卖","天气","地图"]
 
 # ───────── 每个应用里有什么 ─────────
 func say_row(words: String, tone := "454a54") -> void: rows.append({k="字",text=hud.touch.words(words) if hud.touch else words,tone=tone})
@@ -605,8 +646,10 @@ func refresh() -> void:
 		"人物名录": _npc_directory()
 		"人物档案": _npc_details()
 		"朋友":
+			add("现实联系人","页现实联系人",true,{icon="朋友",sub="按真实身份联系认识的人"})
+			add("朋友圈","页朋友圈",true,{icon="相册",sub="分享实拍照片与亲身经历"})
 			add("人物名录 · 真实相识和共同记忆","页人物名录",true,{icon="朋友",sub="只记录实际认识的人，不通过手机改NPC人生"})
-			say_row("走到附近打个招呼，加上好友就能发消息。好感 3 可以约饭，5 可以出游。")
+			say_row("走到附近打招呼、共同相处。好感 3 可以约饭，5 可以出游；手机问候不会刷好感。")
 			for i in 3:
 				var who: String = CityLife.PEOPLE[i]
 				add(who,"友"+str(i),a.contacts[i]>0 or city.friend_near(i),{face=who,sub=(a.chat[i] if a.chat[i] else "常在"+CityLife.MEET[i]),right="好感 %d"%a.contacts[i] if a.contacts[i] else "认识一下"})
@@ -622,12 +665,23 @@ func refresh() -> void:
 			if not box().msgs.any(func(q): return q.who==who) and a.chat[person]: Book.post(d,who,a.chat[person],minutes(),false,true)
 			_talk_rows(who)
 			head("说点什么     好感 %d"%a.contacts[person])
-			add("最近在忙什么？","聊近况")
-			add("周末去哪儿？","聊周末")
+			var stable:="城市熟人:%d"%person
+			if Social.of(world.player.life).contacts.has(stable):_social_messages(stable)
+			add("发一声问候","聊近况",Social.can_send(world.player.life,stable,minutes()))
+			say_row("对方有空才回复。见面相处才能增加好感。")
 			add("约饭  ·  望山路","约望山路",a.contacts[person]>=3 and a.guest<0)
 			add("出游  ·  河畔营地","约河畔营地",a.contacts[person]>=5 and a.guest<0)
 			if a.guest>=0: add("查看约定","页朋友")
+		"现实联系人": _social_contacts()
+		"现实聊天":
+			_social_messages(social_id)
+			button("发一声问候","社问候",Social.can_send(world.player.life,social_id,minutes()))
+			say_row("每日一次问候；不打扰睡觉的朋友，也不改变对方的位置。")
+		"朋友圈": _social_feed()
 		"信息":
+			var social:=Social.of(world.player.life)
+			var count:int=social.msgs.filter(func(q):return not q.read).size()
+			add("现实联系人","页现实联系人",true,{icon="朋友",sub="稳定身份聊天",dot=count})
 			var seen := []
 			var msgs: Array = box().msgs.duplicate()
 			msgs.reverse()
@@ -671,6 +725,8 @@ func refresh() -> void:
 		"照片":
 			rows.append({k="照"})
 			button("设为壁纸","做壁纸")
+			if shown>=0 and shown<photos.size() and Social.can_publish(world.player.life,photos[shown],"照片"):
+				button("发布到朋友圈","社分享照片")
 			for style in Devices.effects(box()):
 				add("%s · %s另存副本"%[box().computer,style],"修"+style)
 			if shown>0: add("上一张","上一张")
@@ -710,6 +766,54 @@ func _talk_rows(who: String) -> void:
 		rows.append({k="泡",who=who,text=q.text,me=q.me})
 	if rows: rows[-1].newest = true
 
+func _social_contacts() -> void:
+	var life=world.player.life
+	var s:=Social.of(life)
+	var ids:Array=s.contacts.keys()
+	for id in Npc.book(life,false).people:
+		if id not in ids and Social.known(life,id,world.day_night.date):ids.append(id)
+	ids.sort_custom(func(x,y):return s.contacts.has(x) and not s.contacts.has(y) if s.contacts.has(x)!=s.contacts.has(y) else String(x)<String(y))
+	head("现实相识 · %d 人"%ids.size())
+	if ids.is_empty():say_row("先在生活中实际和别人说话、相处，再联系。")
+	social_offset=clampi(social_offset,0,maxi(0,((ids.size()-1)/20)*20))
+	for id in ids.slice(social_offset,social_offset+20):
+		var p:=Npc.get_(life,id)
+		var who:String=p.get("name",s.contacts.get(id,{}).get("name","旧友"))
+		var detail:String="已故 · 保留旧消息" if not p.get("alive",false) else "%s · %s"%[p.job,"已联系" if s.contacts.has(id) else "实际相识"]
+		add(who,"联"+id,true,{face=who,sub=detail,dot=Social.unread(life,id)})
+	if social_offset>0:button("上一页","社上一页")
+	if social_offset+20<ids.size():button("下一页","社更多")
+func _social_messages(id:String) -> void:
+	var life=world.player.life
+	var s:=Social.of(life)
+	if not s.contacts.has(id):
+		say_row("请先在真实世界认识此人。");return
+	Social.read(life,id)
+	for q in s.msgs:
+		if q.id!=id:continue
+		rows.append({k="时",text=_when(q.at)})
+		rows.append({k="泡",who=s.contacts[id].name,text=q.text,me=q.me})
+	if s.pending.has(id):say_row("已发送 · 等对方有空回复")
+func _social_feed() -> void:
+	var life=world.player.life
+	var s:=Social.of(life)
+	head("我的真实生活")
+	say_row("只分享游戏内真实拍摄的照片与亲身完成的共同经历。")
+	button("相册中选择实拍照片","页相册")
+	for q in s.memories:
+		if Social.can_publish(life,q.uid,"聚会"):add("分享 · "+q.text,"忆"+q.uid,true,{sub=q.name+" · "+_when(q.at)})
+	head("朋友圈 · %d 条"%s.posts.size())
+	if s.posts.is_empty():say_row("还没有分享，去拍照或和朋友共同活动吧。")
+	var posts:Array=s.posts.duplicate();posts.reverse()
+	for q in posts:
+		head(_when(q.at))
+		if q.kind=="照片":
+			if FileAccess.file_exists(q.path):
+				rows.append({k="社图",path=q.path})
+				add("查看真实原照片","览"+q.path)
+			else:say_row("照片文件已移除。")
+		else:say_row(q.name+" · "+q.text)
+
 ## 只读人物日记：身份、关系和印象来自实体生活，不会让手机变成操纵NPC的菜单。
 func _npc_directory() -> void:
 	var life=world.player.life
@@ -738,7 +842,11 @@ func _npc_details() -> void:
 	head(Npc.bio_line(p,world.day_night.date))
 	say_row("家庭背景："+p.background+"\n学历："+p.education+" · 生活阶段："+p.phase)
 	say_row("住处："+(p.home if not p.home.is_empty() else "尚未得知")+"\n居住情况："+p.housing+" · 已确认房产："+("、".join(p.properties) if not p.properties.is_empty() else "无记录"))
-	say_row("名义日收入 ¥%d · 存款 ¥%d\n职业来源：%s"%[p.income,p.savings,p.work_source])
+	var employment:Dictionary=p.get("actual_employment",{})
+	if not employment.is_empty():
+		var earned:int=employment.get("paid",0) if employment.get("day",-1)==world.day_night.date else 0
+		say_row("实际计件 · 今日已领 ¥%d / 上限 ¥%d · 存款 ¥%d\n职业来源：%s"%[earned,p.income,p.savings,p.work_source])
+	else:say_row("名义日收入 ¥%d · 存款 ¥%d\n职业来源：%s"%[p.income,p.savings,p.work_source])
 	head("性格与自己的生活")
 	var traits:Array=[];var skills:Array=[]
 	for k in Npc.Book.TRAITS:traits.append("%s %d"%[k,p.traits[k]])
@@ -987,22 +1095,19 @@ func execute(code: String) -> void:
 				selected = a.items.size()-1
 				city.sync()
 		"友":
-			person = int(value)
-			if not a.contacts[person]:
-				if not city.friend_near(person):
-					note="请走到%s面前再打招呼。"%CityLife.PEOPLE[person]
-					return
+			person=int(value)
+			if person<0 or person>=CityLife.PEOPLE.size():return
+			var stable:="城市熟人:%d"%person
+			if not Social.known(world.player.life,stable,world.day_night.date) and city.friend_near(person):
 				city.friend_event(person,CityLife.MEET[person],"当面交换联系方式")
-				a.contacts[person] = 1
-				a.chat[person] = "你好呀，常联系！"
-				_chat("你好，加个好友吧","你好呀，常联系！")
+			if not Social.register(world.player.life,stable,world.day_night.date):
+				note="先在现实中见面、说话再联系。";return
+			if a.contacts[person]<=0:a.contacts[person]=1
+			Social.read(world.player.life,stable)
 			_read(CityLife.PEOPLE[person])
 		"聊":
-			if a.contacts[person]>0:city.friend_event(person,"手机通讯","聊"+value)
-			a.contacts[person] = mini(100,a.contacts[person]+1)
-			a.chat[person] = (["刚下班，想去望山路吃烧麦。","在图书馆复习，考完就放假啦。","在河边看人钓鱼，水面都晒金了。"] if value=="近况" else ["去夜市吧，我知道一家烤串摊。","想去营地拍一组日落。","去揽月河吧，记得带帐篷。"])[person]
-			_chat("最近在忙什么？" if value=="近况" else "周末去哪儿？",a.chat[person])
-			hours = .15
+			var stable:="城市熟人:%d"%person
+			note="问候已发送，等朋友有空回复。" if Social.send(world.player.life,stable,minutes()) else "今天已问候，或尚未实际认识。"
 		"约":
 			if city.meetups.invite(person,value):
 				_chat("去望山路吃点？" if value=="望山路" else "去河畔营地转转？","好呀，%s见，%s。"%[value,"晚上18点" if value=="望山路" else "上午9点"])
@@ -1200,6 +1305,7 @@ func photo() -> void:
 	var path := "user://星河_%d.jpg"%int(Time.get_unix_time_from_system()*1000)
 	if img and img.save_jpg(path,.93)==OK and DirAccess.copy_absolute(path,"user://最近.jpg")==OK:
 		photos.push_front(path)
+		Social.capture(world.player.life,path,minutes())
 		for u in world.city.units:
 			if u.has_method("record_photo") and u.record_photo(evidence_pose): break
 		screen.fresh()

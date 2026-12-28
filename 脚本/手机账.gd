@@ -2,6 +2,7 @@ extends RefCounted
 ## 手机里存着的东西：短信、壁纸、勿扰，记在 life.data.phone 里跟着存档走。时间是绝对分钟：日期 * 1440 + 几点几分。
 const Devices := preload("res://脚本/数码设备.gd")
 const MOST := 60
+const Social := preload("res://脚本/社交账.gd")
 
 static func fresh() -> Dictionary: return {msgs=[],wall=0,quiet=false}
 
@@ -30,6 +31,7 @@ static func valid(d: Variant) -> bool:
 		if m.end-m.start!=(300 if m.place=="望山路" else 540): return false
 		if not m.get("stage") is int or m.stage<0 or m.stage>2:return false
 		if not m.get("bites",0) is int or m.get("bites",0)<0 or m.get("bites",0)>2:return false
+	if d.has("social") and not Social.valid(d.social):return false
 	for q in d.msgs:
 		if not q is Dictionary or not q.get("who") is String or q.who.length()>20: return false
 		if not q.get("text") is String or q.text.length()>200 or not q.get("at") is int: return false

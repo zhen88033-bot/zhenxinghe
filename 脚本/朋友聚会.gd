@@ -118,7 +118,8 @@ func _finish(action:String) -> void:
 	var i: int=a.guest
 	var place: String=a.date
 	# 记忆的去重仍由稳定身份 NPC 账负责，奖励仅在真实完成时一次结算。
-	city.friend_event(i,place,action,"合作")
+	if city.friend_event(i,place,action,"合作"):
+		preload("res://脚本/社交账.gd").memory(city.world.player.life,_id(i),action,now())
 	a.contacts[i]=mini(100,a.contacts[i]+10)
 	city.world.player.life.change(5,40)
 	Book.post(data,city.PEOPLE[i],"今天一起"+("吃饭" if place=="望山路" else "散步")+"很开心！",now())
