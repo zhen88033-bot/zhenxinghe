@@ -579,18 +579,21 @@ func _mind(s: Dictionary,dt: float) -> void:
 
 
 ## 卸到东篱的鲜菜先入收货棚。摊位开张和每笔交易后只补空位，未结账的不动。
+const ChainStock := preload("res://脚本/供货零售.gd")
+const SupplyStock := preload("res://脚本/供货链账.gd")
 func refill() -> void:
 	if not player or b.is_empty() or stalls.is_empty() or bag: return
 	if b.face.origin.distance_to(Vector3(7613,0,-2910))>14: return
 	var stock: Dictionary = player.life.data.get("trade",{})
-	if stock.get("produce",0)<=0: return
+	if stock.get("produce",0)<=0 and SupplyStock.available(player.life,"f2","veg")<=ChainStock.VEG_RESERVE:return
 	for bin in stalls[0].bins:
 		for j in bin.pieces.size():
 			if bin.pieces[j].left: continue
-			stock.produce -= 1
+			if stock.get("produce",0)>0:stock.produce-=1
+			elif not ChainStock.veg_retail(player.life,1,ChainStock.now(city.travel.day_night)):return
 			_sold[b.key][1].erase("0_%d_%d"%[bin.i,j])
 			bin.pieces[j].left = true
 			bin.pieces[j].fresh = 1.0
 			bin.mm.set_instance_color(j,Color.WHITE)
 			_put(bin,j,0)
-			if stock.produce==0: return
+			if stock.get("produce",0)<=0 and SupplyStock.available(player.life,"f2","veg")<=ChainStock.VEG_RESERVE:return

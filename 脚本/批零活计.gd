@@ -114,6 +114,7 @@ func tick(dt: float) -> void:
 	var u = post.unit
 	if loaded:
 		if post.player.riding==u.trike: driven = true
+		if u.chain_truck:u.chain_truck.tick_player()
 		return
 	if choice or not u.holding(handle()):
 		if elapsed>0:
@@ -145,15 +146,20 @@ func complete() -> void:
 		refresh()
 		return
 	if title=="批发配送":
+		if not u.dispatch():
+			u.items[target()].show()
+			refresh()
+			return
 		loaded = true
-		u.dispatch()
 		u.board.text = "东篱便民菜市场 · 车尾卸货"
 		post.say(step(),7)
 		return
 	if owner_sale:
-		u.sell()
+		if not u.sell():return
 		post._put_down()
-	else: finish()
+	else:
+		u.chain_service(title)
+		finish()
 
 func where() -> Vector3:
 	return post.unit.trike.global_position if loaded else super()

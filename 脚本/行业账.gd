@@ -23,9 +23,13 @@ static func valid(d: Variant) -> bool:
 	if d.has("bulk") and not preload("res://脚本/大宗货.gd").valid(d.bulk): return false
 	if d.has("mine_crew") and not preload("res://脚本/矿区班组账.gd").valid(d.mine_crew): return false
 	if d.has("factory_orders") and not preload("res://脚本/制造订单账.gd").valid(d.factory_orders): return false
+	if d.has("railway") and not preload("res://脚本/铁路票账.gd").valid(d.railway): return false
+	if d.has("airport") and not preload("res://脚本/机场票账.gd").valid(d.airport): return false
 	if not preload("res://脚本/铺面账.gd").valid(d.get("retail",{})): return false
 	var crates: Variant = d.get("produce",0)
 	if not crates is int or crates<0 or crates>96: return false
+	if d.has("supply") and not preload("res://脚本/供货链账.gd").valid(d.supply): return false
+	if d.has("factory_supply") and not preload("res://脚本/制造供货状态.gd").valid(d.factory_supply): return false
 	var work: Variant = d.get("work",{})
 	if not work is Dictionary or work.size()>200: return false
 	for unit in work:

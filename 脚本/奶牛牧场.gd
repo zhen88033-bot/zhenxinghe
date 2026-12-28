@@ -188,10 +188,10 @@ func _tank_gauge() -> void:
 	_update_tank_gauge()
 
 func _update_tank_gauge() -> void:
-	var kg := maxi(0,roundi(Book.NIGHT+float(book().milk.tank)))
+	var kg := maxi(0,roundi(float(book().milk.tank)+Book.Supply.available(player.life,"farm_milk","milk_raw")))
 	if kg==_tank_kg: return
 	_tank_kg = kg
-	_tank_column.scale.y = clampf(kg/(Book.NIGHT+Book.COW*HERD*2),0.01,1.0)
+	_tank_column.scale.y = clampf(kg/(Book.COW*HERD*2),0.01,1.0)
 	_tank_readout.text = "%d 公斤"%kg
 
 func _stall(i: int) -> void:
@@ -304,6 +304,7 @@ func _unhook(i: int) -> void:
 	var k := cows.find(q.cow)
 	var t := today()
 	if not t.has(_round()): t[_round()] = []
+	if k in t[_round()]: return
 	t[_round()].append(k)
 	book().milk.tank += Book.COW
 	farm.owe("乌兰","挤完一头，十四公斤" if not q.kick else "杯挂久了，牛烦得踢了一脚，这头算一半",0.55*(0.5 if q.kick else 1.0),1.3)

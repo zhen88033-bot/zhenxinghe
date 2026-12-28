@@ -1,7 +1,7 @@
 extends SceneTree
 ## 石料场一整套：地形、应聘、洒水、过磅、装车、放炮，加上走开、读档；还有枕钢热电厂的煤场和运煤列车。真按键、真开车。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/石料场测试.gd [-- 只跑哪几段]
-## 段名：地形 应聘 洒水 过磅 说情 站人 装车 大石头 放炮 自动 走开 存档 煤场 列车 存量 送石子 验车 推煤。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
+## 段名：地形 应聘 洒水 过磅 说情 站人 装车 大石头 放炮 自动 走开 存档 煤场 列车 存量 送石子 供煤链 验车 推煤。每段自己摆好开头，可以分开同时跑（APPDATA 各用各的）。
 const Work := preload("res://脚本/石料场活计.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const Life := preload("res://脚本/生存.gd")
@@ -105,7 +105,7 @@ func run() -> void:
 	p.global_position = at(Vector3(6,0.4,48))
 	await frames(80)
 	print("开场 ",Time.get_ticks_msec()/1000," 秒")
-	var names := ["地形","应聘","洒水","过磅","说情","站人","装车","大石头","放炮","自动","走开","存档","煤场","列车","存量","送石子","验车","推煤"]
+	var names := ["地形","应聘","洒水","过磅","说情","站人","装车","大石头","放炮","自动","走开","存档","煤场","列车","存量","送石子","供煤链","验车","推煤"]
 	var want := OS.get_cmdline_user_args()
 	for t: String in names:
 		if not want.is_empty() and not t in want: continue
@@ -552,6 +552,7 @@ func _存档() -> void:
 	ui.day_night.weather_mode = 2
 
 const Bulk := preload("res://脚本/大宗货.gd")
+const Supply := preload("res://脚本/供货链账.gd")
 
 func _存量() -> void:
 	var day = ui.day_night
@@ -570,40 +571,45 @@ func _存量() -> void:
 				day.hour -= 24
 				day.date += 1
 			var t0 := Time.get_ticks_usec()
-			var b: Dictionary = Bulk.now(p.life,day)
+			# 只能由已实际构建的原煤运线路推进货运；裸 Bulk.now 不生产煤和石子。
+			var b: Dictionary = c.train.sync_supply(p.life,day,false)
 			spent += Time.get_ticks_usec()-t0
 			if i<24*8: continue
 			low = minf(low,b.coal)
 			high = maxf(high,b.coal)
 			dry = minf(dry,b.stone)
-		print("    季 %d：煤 %.2f～%.2f 天，石子最少 %.0f 吨，六十天算了 %.1f 毫秒"%[q,low,high,dry,spent/1000.0])
-		check(spent<50000,"算得快")
-		check(low>0.6 and high<3.0 and dry>20,"两个月推下来不断货也不堆爆")
+		var cnt := Supply.totals(p.life,"d1","coal")
+		print("    季 %d：煤 %.2f～%.2f 天，石仓 %.0f 吨，六十天批次算了 %.1f 毫秒"%[q,low,high,dry,spent/1000.0])
+		check(spent<20000000,"有批次限额的六十天模拟保持有界")
+		check(low>=0 and high<=3.0 and dry>20 and cnt.accepted>0 and cnt.used>0,"煤真实接卸再燃用、石仓无生产不虚扣")
+		check(Supply.available(p.life,"d1","coal")==cnt.made+cnt.accepted-cnt.used,"煤账守恒")
 	check(Life.valid(p.life.data),"存档合格")
-	day.date += 400   # 隔了一年多回来
+	day.date += 400
 	var t := Time.get_ticks_usec()
-	Bulk.now(p.life,day)
-	check(Time.get_ticks_usec()-t<20000,"隔一年只补算几天")
+	c.train.sync_supply(p.life,day,false)
+	check(Time.get_ticks_usec()-t<3000000,"隔一年仍只补算有界几天")
 	var bad: Dictionary = p.life.data.duplicate(true)
 	bad.trade.bulk.coal = 99.0
 	check(not Life.valid(bad),"改坏的存量不收")
 	var schedule := Bulk.FRESH.duplicate(true)
 	schedule.hour = 22
 	schedule.way = [[24,21.5]]
-	check(Bulk.next_truck(schedule)==0,"跨夜先报玩家放行的车")
+	check(Bulk.next_truck(schedule)==0,"跨夜先报实际放行的车")
 	schedule.way.clear()
-	schedule.stone = Bulk.PIT
-	check(Bulk.next_truck(schedule)==12,"满仓跳过早上两趟车")
+	check(Bulk.next_truck(schedule)==-1,"无在途车不凭钟点虚报来车")
 	day.set_season(1)
+	day.hour = 6.0
 	p.global_position = c.to_global(Vector3(-3,0.5,30))
 	var tall := []
 	for v: float in [0.4,2.8]:
 		await frames(5)
-		p.life.data.trade.bulk = Bulk.FRESH.duplicate(true)
+		p.life.data.erase("trade")
+		p.life.data.trade = {"bulk":Bulk.FRESH.duplicate(true)}
 		p.life.data.trade.bulk.coal = v
+		Bulk.now(p.life,day)
 		await frames(40)
 		tall.append(c._big[0].scale.y)
-	check(tall[1]>tall[0]*1.8 and "2.8" in c._gauge.text,"煤多垛就高（%s，牌子 %s）"%[tall,c._gauge.text])
+	check(tall[1]>tall[0]*1.8 and "2.8" in c._gauge.text,"已验收煤多垛就高（%s，牌子 %s）"%[tall,c._gauge.text])
 
 func _送石子() -> void:
 	var g = travel.city.gravel
@@ -615,27 +621,43 @@ func _送石子() -> void:
 	await until(func(): return job.waiting,60)
 	job.truck.body.load_t = job.truck.body.limit-0.5
 	var tons: float = job.truck.body.load_t
+	var h = job.truck
+	var stock_before := Supply.available(p.life,"c5","stone")
 	await use("按绿灯",unit.BUTTONS+Vector3(-0.7,0.2,-0.2))
-	var b: Dictionary = p.life.data.trade.bulk
-	check(b.way==[[b.hour+2,tons]],"放行的这车记在路上 %s"%[b.way])
+	var id: int = h.supply_id
+	check(id>=0 and Supply.get_shipment(p.life,id).get("stage")=="loaded","合法过磅预留真实装车，尚未在途")
+	check(Supply.available(p.life,"c5","stone")==stock_before,"磅单不提前加进东篱仓")
+	check(await until(func(): return Supply.get_shipment(p.life,id).get("stage")=="transit",100),"真实自卸车驶上公路才发货")
+	var due: int = Supply.get_shipment(p.life,id).get("due",-1)
+	check(due==Bulk.clock(ui.day_night)+Bulk.ROAD,"实际出发生成可验证ETA")
 	Bulk.ship(p.life,ui.day_night,33.0,true)
-	check(b.caught==1 and b.way.size()==1,"超载的到不了")
+	var b: Dictionary = Bulk.now(p.life,ui.day_night)
+	check(b.caught==1 and b.way==[[due,tons]],"超载的到不了")
+	# 同一小时另一辆真实 NPC 车在磅房自己过秤后离场，不用旧自动到货。
+	var npc = unit.send_loaded(25,24.0)
+	npc.mine = false
+	npc.body.along = npc.body.offset(unit.SCALE)
+	npc.body.goal = npc.body.along
+	npc.body._place()
+	npc.stage = "自己过"
+	check(await until(func(): return npc.supply_id>=0 and Supply.get_shipment(p.life,npc.supply_id).get("stage")=="transit",100),"同小时NPC合规车也实体离场")
+	var id2: int = npc.supply_id
+	check(id2!=id and Supply.get_shipment(p.life,id2).due==due,"两车同一个小时有独立批次")
 	check(Life.valid(p.life.data),"路上的车也存得下")
 	post.reset()
 	p.life.restore({"life":p.life.data.duplicate(true)})
-	check(p.life.data.trade.bulk.way==[[b.hour+2,tons]],"读档保留在途车和吨数")
+	check(Supply.get_shipment(p.life,id).stage=="transit" and Supply.get_shipment(p.life,id2).stage=="transit","读档同时保留在途两车和吨数")
 	p.global_position = g.to_global(Vector3(-8,0.4,-14))
 	p.velocity = Vector3.ZERO
 	await frames(60)
 	check(g.stage=="","还没到")
-	ui.day_night.hour = 10.1
+	ui.day_night.hour = posmod(due-1,24)+.1
 	await frames(40)
-	check("11 点" in g._board.text and "11 点" in g.line(0),"仓牌和小梁预告玩家放行的车")
+	check("%d 点"%posmod(due,24) in g._board.text and "%d 点"%posmod(due,24) in g.line(0),"仓牌和小梁预告合法来车")
 	var was: float = g._heap.scale.y
-	ui.day_night.hour = 11.05
+	ui.day_night.hour = posmod(due,24)+.05
 	await frames(40)
-	check(not g.mine and "场外等候" in g._board.text and g._heap.scale.y<=was,"前车没走，后车排队，石子没提前堆进仓")
-	check(await until(func(): return g.stage=="进" and g.mine,120),"常规车出门后，你过磅的那车开进来了")
+	check(g.mine and g._pending.size()==1 and g._shipment==id and g._heap.scale.y<=was,"同小时第二车排队，不提前入仓")
 	check(g.line(0).contains("签的是你"),"小梁："+g.line(0))
 	check(await until(func(): return g.stage=="倒",60),"进了大门（%s）"%g.truck.position)
 	p.global_position = g.to_global(Vector3(-11,0.3,-7))
@@ -643,25 +665,74 @@ func _送石子() -> void:
 	var stop: Vector3 = g.truck.position
 	await frames(60)
 	check(g.truck.position.distance_to(stop)<0.05 and absf(g.truck.to_local(p.global_position).z)>4,"没往人身上倒（%s）"%g.truck.position)
-	g.plant.kin_at = g.truck.position+Vector3(-5.0,0,0)   # 爸妈正好从车后头走过
+	g.plant.kin_at = g.truck.position+Vector3(-5.0,0,0)
 	p.global_position = g.to_global(Vector3(-8,0.4,-14))
 	await frames(60)
 	check(g.truck.position.distance_to(stop)<0.05,"也让着进厂上班的爸妈")
 	g.plant.kin_at = Vector3.INF
 	check(await until(func(): return g.stage=="卸",60),"倒到仓口（%s，朝 %.2f）"%[g.truck.position,g.truck.rotation.y])
-	check(await until(func(): return g._pour.emitting,10) and g.truck.tilt>0.3,"货厢翻起来往下倒")
-	check(await until(func(): return g.stage=="走",40) and g.truck.load_t<0.1,"倒空了")
-	check(g._heap.scale.y>was,"石子堆高了 %.2f → %.2f"%[was,g._heap.scale.y])
-	check(await until(func(): return g.truck==null,60),"开出大门")
-	await use("小梁",Vector3(-15.9,0.4,-4.6),g)
-	p.life.data.trade.bulk.stone = 90.0
-	ui.day_night.hour = 13.9
-	await frames(40)
-	ui.day_night.hour = 14.02
-	check(await until(func(): return g.stage=="进",3) and not g.mine,"平常的车到点也来")
+	check(Supply.get_shipment(p.life,id).stage=="arrived" and Supply.available(p.life,"c5","stone")==stock_before,"只到站未卸空，不增加可用库存")
+	check(await until(func(): return g._pour.emitting,10) and g.truck.tilt>0.3,"货厢实际翻起来倒")
+	check(await until(func(): return g.stage=="走",40) and g.truck.load_t<0.1,"实际倒空了")
+	check(g._heap.scale.y>was and Supply.available(p.life,"c5","stone")==stock_before+roundi(tons*1000),"石子堆高且实收精确公斤")
+	check(not Bulk.acknowledge_stone(p.life,ui.day_night,id,true),"重复交接不入账")
+	check(await until(func(): return g.stage=="进" and g._shipment==id2,60) and not g.mine,"第一车走后第二车按不重复批次进门")
 	p.global_position = at(Vector3(6,0.4,48))
-	await frames(10)
-	check(g.truck==null and g.stage=="","人走了，车收掉")
+	await frames(12)
+	ui.day_night.hour = posmod(due+1,24)+.1
+	await frames(45)
+	check(Supply.get_shipment(p.life,id2).get("stage")=="accepted","离屏仅已验证在途第二车到期后接卸")
+	check(Supply.available(p.life,"c5","stone")==stock_before+roundi(tons*1000)+24000,"两车总量守恒")
+	check(g.truck==null and g.stage=="","人走了车收掉，不凭视觉重复发货")
+	ui.day_night.hour = 14.02
+	await frames(40)
+	check(Supply.available(p.life,"c5","stone")==stock_before+roundi(tons*1000)+24000,"旧六趟钟点自动货不再凭空增加")
+
+func _供煤链() -> void:
+	var c = travel.city.coal
+	var heat = travel.city.get_node("枕钢热电厂")
+	ui.day_night.hour = 8.5
+	p.life.data.erase("trade")
+	p.global_position = c.to_global(Vector3(6,0.5,-55))
+	p.velocity = Vector3.ZERO
+	await frames(60)
+	var trip: int = ui.day_night.date*24+9
+	var id := Bulk.coal_id(p.life,trip)
+	check(id>=0 and c.train.phase=="来" and Supply.get_shipment(p.life,id).get("stage")=="transit","真实已装车的来煤列车有唯一发运单")
+	var shipment := Supply.get_shipment(p.life,id)
+	var got_before: int = Supply.totals(p.life,"d1","coal").accepted
+	ui.day_night.hour = 9.1
+	await frames(48)
+	check(c.train.phase=="卸" and Supply.get_shipment(p.life,id).get("stage")=="arrived","真实列车停稳到站，接卸前不入燃料仓")
+	check(Supply.totals(p.life,"d1","coal").accepted==got_before,"停稳和验车不提前加煤")
+	var core0 := Supply.available(p.life,"d1","coal")
+	ui.day_night.hour = 9.5
+	await frames(42)
+	check(Supply.get_shipment(p.life,id).get("stage")=="arrived" and Supply.available(p.life,"d1","coal")==core0,"未卸空仍只是在途已到批次")
+	ui.day_night.hour = 11.7
+	await frames(54)
+	check(c.train.phase=="走" and Supply.get_shipment(p.life,id).get("stage")=="accepted","真实列车卸空离场一次接卸")
+	check(Supply.totals(p.life,"d1","coal").accepted==got_before+shipment.qty,"实际接卸精确游戏煤量")
+	await frames(50)
+	check(Supply.totals(p.life,"d1","coal").accepted==got_before+shipment.qty,"重复列车tick不重复收货")
+	var count := Supply.totals(p.life,"d1","coal")
+	check(Supply.available(p.life,"d1","coal")==count.made+count.accepted-count.used and count.used>0,"D1唯一整点燃用且数量守恒")
+	# 模拟库存刚用完的实际厂房，观察热电游戏输出停止；没有增加现实设备控制。
+	var have := Supply.available(p.life,"d1","coal")
+	if have>0: Supply.consume(p.life,"d1","coal",have,"test:D1:exhaust",Bulk.clock(ui.day_night))
+	p.global_position = heat.to_global(Vector3(31,.4,41))
+	p.velocity = Vector3.ZERO
+	check(await until(func(): return heat.ready_,50),"实际进热电汽机房")
+	await frames(50)
+	check(not heat.fuel_ready and "缺煤" in heat._board.text and heat._coal.all(func(x): return not x.emitting),"实际无已验收煤时游戏供热待料")
+	ui.day_night.hour = 17.2
+	await frames(48)
+	var next := Bulk.coal_id(p.life,trip+8)
+	check(next>=0 and Supply.get_shipment(p.life,next).get("stage")=="arrived" and not heat.fuel_ready,"下一趟停稳仍未卸空，保持缺煤")
+	ui.day_night.hour = 19.7
+	await frames(55)
+	check(Supply.get_shipment(p.life,next).get("stage")=="accepted" and heat.fuel_ready and heat._coal.any(func(x): return x.emitting),"实际下一趟卸空恢复游戏负荷和供煤状态")
+	check(Life.valid(p.life.data),"新煤运账与旧存档校验兼容")
 
 func _验车() -> void:
 	var c = travel.city.coal

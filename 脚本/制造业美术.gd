@@ -63,7 +63,7 @@ static func outer(s: Shaper, p: Dictionary) -> void:
 		for k in 9:
 			b(s,Vector3(23.0+k*1.18,F+0.016,z),Vector3(0.6,0.015,0.18),Shaper.INDUSTRIAL_PAINT,YELLOW)
 
-static func hall(s: Shaper, p: Dictionary) -> void:
+static func hall(s: Shaper, lamps: Shaper, p: Dictionary) -> void:
 	var make: String = p.make
 	var tint: Color = p.tint
 	var colors := palette(make)
@@ -72,8 +72,6 @@ static func hall(s: Shaper, p: Dictionary) -> void:
 		s.box(q[0],F+0.016,q[1],q[2],F+0.02,q[3],Shaper.FLOOR_TILE,colors[5])
 	for x: float in [-21.6,-15.9,-5.8,-0.6]:
 		b(s,Vector3(x,F+0.029,-47.63),Vector3(0.065,0.012,4.05),Shaper.INDUSTRIAL_PAINT,YELLOW)
-	for x: float in [-19,-15,-11,-7,-3,1,5]:
-		b(s,Vector3(x,0.076,-35.95),Vector3(0.42,0.014,0.08),Shaper.INDUSTRIAL_PAINT,WHITE)
 	# 设备走线悬空；灯罩和吊杆，柱脚不占通道。
 	for z: float in [-47.8,-40,-31.4]:
 		for x: float in [-17,-9,-1,12,18]:
@@ -89,7 +87,7 @@ static func hall(s: Shaper, p: Dictionary) -> void:
 	# 输送机的横辊、支撑、护沿和电机箱。
 	for i in 49:
 		var x := -18.8+i*0.485
-		if not i in range(20,27): tube(s,Vector3(x,TOP+0.014,Z-0.32),Vector3(x,TOP+0.014,Z+0.32),0.027,DARK.lightened(0.22))
+		if not i in range(20,27): tube(s,Vector3(x,TOP-0.045,Z-0.32),Vector3(x,TOP-0.045,Z+0.32),0.027,DARK.lightened(0.22))
 	for x: float in [-18.5,-15,-10,-6,-2,3.8]:
 		b(s,Vector3(x,0.44,Z),Vector3(0.36,0.12,0.75),Shaper.METAL,DARK)
 		b(s,Vector3(x,0.58,Z-0.47),Vector3(0.42,0.3,0.2),Shaper.INDUSTRIAL_PAINT,tint)
@@ -123,7 +121,7 @@ static func hall(s: Shaper, p: Dictionary) -> void:
 	for x: float in [-5.6,-1.1]:
 		tube(s,Vector3(x,0.98,-47.68),Vector3(x,2.18,-47.68),0.045)
 	b(s,Vector3(-3.35,2.18,-47.68),Vector3(4.5,0.12,0.43),Shaper.INDUSTRIAL_PAINT,DARK)
-	PARTS.lit(s,-5.4,2.09,-47.85,-1.3,2.12,-47.51,colors[6],2.3)
+	PARTS.lit(lamps,-5.4,2.09,-47.85,-1.3,2.12,-47.51,colors[6],2.3)
 	_machines(s,make,tint)
 	annex(s,make,tint)
 

@@ -66,33 +66,16 @@ static func zones(s: Shaper,make: String,d: Dictionary) -> void:
 	if make=="月饼": quiet=old.lerp(Color("87947f"),0.25)
 	var work := old.lerp(Color("aabcb2") if not heavy(make) else Color("7b817c"),0.32)
 	# 行人通道为较暗的环氧分色，而生产区域与物流区域材质区分。
-	s.box(-15.75,F+0.0083,-37.08,6.97,F+0.0100,-34.63,Shaper.INDUSTRIAL_EPOXY,quiet)
 	s.box(-21.5,F+0.0083,-33.75,7.55,F+0.0100,-31.52,Shaper.INDUSTRIAL_EPOXY,work)
 	s.box(-20.75,F+0.0084,-29.47,7.55,F+0.0102,-26.37,Shaper.INDUSTRIAL_EPOXY,work)
 	for q in [[-21.35,-44.55,-15.34,-41.40],[-5.72,-49.65,-0.66,-45.47]]:
 		s.box(q[0],F+0.010,q[1],q[2],F+0.012,q[3],Shaper.INDUSTRIAL_EPOXY,quiet.lightened(0.07))
-	# 物流通道与出货格，保留原标线在其上方；仓储区别于食品洁净区。
-	s.box(10.45,F+0.0083,-47.0,16.7,F+0.0105,-29.0,Shaper.INDUSTRIAL_EPOXY,Color("8a9796"))
-	for x: float in [-14.0,1.9]:
-		for i in 5:
-			b(s,Vector3(x+(i-2)*0.34,F+0.023,-35.86),Vector3(0.20,0.007,2.04),Shaper.INDUSTRIAL_PAINT,WHITE)
-	# 通道方向箭头和转角的窄反光条，不加台阶。
-	for x: float in [-10.0,-4.0,5.8]:
-		for sign_: float in [-1,1]:
-			s.push(Transform3D(Basis(Vector3.UP,sign_*PI/4),Vector3(x,F+0.023,-36.25+sign_*0.15)))
-			b(s,Vector3.ZERO,Vector3(0.48,0.006,0.068),Shaper.INDUSTRIAL_PAINT,WHITE)
-			s.pop()
+	# 通道和方向标记由地坪材质统一绘制。
 	# 物料装卸区内侧地面防滑金属踏板（不凸起）。
 	for x: float in [-18.2,-12.6,-6.5,1.0]:
 		b(s,Vector3(x,F+0.023,-32.18),Vector3(1.15,0.008,0.64),Shaper.INDUSTRIAL_EPOXY,quiet.darkened(0.18))
 		for i in 8:
 			b(s,Vector3(x-0.49+i*0.14,F+0.028,-32.18),Vector3(0.032,0.008,0.56),Shaper.INDUSTRIAL_PAINT,quiet.lightened(0.08))
-	# 悬挂的真实区域标牌，连接屋架，两面文字在厂子._marks。
-	for x: float in [-15.0,-4.0,5.2]:
-		for dx: float in [-0.85,0.85]:
-			tube(s,Vector3(x+dx,4.00,-35.0),Vector3(x+dx,6.77,-35.0),0.019,DARK)
-		E.bevel(s,Vector3(x,3.82,-35.0),Vector3(2.35,0.38,0.12),0.022,Shaper.INDUSTRIAL_PAINT,Color("294b53"))
-		b(s,Vector3(x,3.66,-35.0),Vector3(2.25,0.04,0.14),Shaper.INDUSTRIAL_PAINT,GOLD)
 
 ## 九种设备各自的下一段生产线，不止替换颜色。支撑在既有皮带内侧，操作侧完全开放。
 ## z=-31.35 是原皮带碰撞范围内，所有低处部件都在其顶面以上或同一投影。
@@ -345,9 +328,6 @@ static func facade(s: Shaper,p: Dictionary,d: Dictionary) -> void:
 		tube(s,Vector3(24.76,3.78,z),Vector3(22.2,4.61,z),.075,steel_color(make))
 	for z: float in [-44.15,-39.85]:
 		b(s,Vector3(22.18,1.70,z),Vector3(.14,3.33,.16),Shaper.INDUSTRIAL_STEEL,STEEL.darkened(.28))
-	b(s,Vector3(24.96,3.77,-42.0),Vector3(.14,.24,5.09),Shaper.INDUSTRIAL_PAINT,tint.darkened(.23))
-	for i in 7:
-		b(s,Vector3(25.04,3.69,-44.10+i*.70),Vector3(.018,.065,.35),Shaper.INDUSTRIAL_PAINT,GOLD)
 	# 东墙高处行业设备外观：物流门不占道，抬高在员工和车辆净空之外。
 	for z: float in [-47.4,-27.1]:
 		var pos := Vector3(22.27,3.85,z)
@@ -386,34 +366,8 @@ static func craft(s: Shaper) -> void:
 		for i in 4:
 			b(s,Vector3(x-.165+i*.11,.63,4.85),Vector3(.045,.15,.012),Shaper.WOOD,Color("bd924f"))
 
-## 真实道路面和步行廊沿已有货车路径铺装；车道不再和院内通铺混成一整块。
+## 车道由制造业场景按 WAY_OUT 绘制。
 static func road(s: Shaper) -> void:
-	var pts: Array[Vector2] = [Vector2(-0.8,-1.25),Vector2(-0.8,-6),Vector2(3,-9),Vector2(28,-9),Vector2(34,-14),Vector2(34,-34),Vector2(32,-40),Vector2(26.5,-42),Vector2(23.0,-42)]
-	var edges: Array[Array] = []
-	var half := 2.52
-	for i in pts.size():
-		var a: Vector2 = (pts[i]-pts[maxi(0,i-1)]).normalized() if i>0 else (pts[1]-pts[0]).normalized()
-		var z: Vector2 = (pts[mini(pts.size()-1,i+1)]-pts[i]).normalized() if i<pts.size()-1 else a
-		var n := (Vector2(-a.y,a.x)+Vector2(-z.y,z.x)).normalized()
-		var amount := half/maxf(.6,n.dot(Vector2(-a.y,a.x)))
-		edges.append([pts[i]+n*amount,pts[i]-n*amount])
-	for i in pts.size()-1:
-		var a: Vector2 = edges[i][0]
-		var b0: Vector2 = edges[i][1]
-		var c: Vector2 = edges[i+1][1]
-		var d: Vector2 = edges[i+1][0]
-		s.quad(Vector3(a.x,F+.016,a.y),Vector3(b0.x,F+.016,b0.y),Vector3(c.x,F+.016,c.y),Vector3(d.x,F+.016,d.y),Vector3.UP,Shaper.INDUSTRIAL_ASPHALT,Color("626c70"))
-		# 两侧车道反光线沿真实路径，中心有虚线而非随机堆放。
-		for side: int in [0,1]:
-			var u: Vector2 = edges[i][side].lerp(pts[i],.08)
-			var v: Vector2 = edges[i+1][side].lerp(pts[i+1],.08)
-			ground_line(s,u,v,.10,Color("e0dcca"))
-		var delta := pts[i+1]-pts[i]
-		var length_ := delta.length()
-		for k in int(length_/2.3):
-			var u := pts[i]+delta.normalized()*(k*2.3+.35)
-			var v := u+delta.normalized()*minf(1.15,length_-k*2.3-.35)
-			ground_line(s,u,v,.095,Color("d7b457"))
 	# 物流场内的步行通道在主车路之外，以铺装块/条纹连接原门口。
 	s.box(-5.96,F+.013,-17.12,-4.00,F+.021,-1.3,Shaper.PAVE,Color("a5a49a"))
 	s.box(-4.03,F+.013,-16.8,13.5,F+.021,-14.89,Shaper.PAVE,Color("a5a49a"))
@@ -432,12 +386,6 @@ static func road(s: Shaper) -> void:
 	for x: float in [5.3,18.2]:
 		b(s,Vector3(x,F+.49,-18.34),Vector3(1.65,.065,.29),Shaper.VENEER,Color("917a5a"))
 		for dx: float in [-.67,.67]: b(s,Vector3(x+dx,F+.24,-18.34),Vector3(.075,.46,.075),Shaper.INDUSTRIAL_STEEL,DARK)
-
-static func ground_line(s: Shaper,a: Vector2,z: Vector2,width: float,c: Color) -> void:
-	var d := z-a
-	if d.length()<0.05: return
-	var n := Vector2(-d.y,d.x).normalized()*width*.5
-	s.quad(Vector3(a.x+n.x,F+.028,a.y+n.y),Vector3(a.x-n.x,F+.028,a.y-n.y),Vector3(z.x-n.x,F+.028,z.y-n.y),Vector3(z.x+n.x,F+.028,z.y+n.y),Vector3.UP,Shaper.INDUSTRIAL_PAINT,c)
 
 static func planter(s: Shaper,p: Vector3,dim: Vector2) -> void:
 	b(s,p+Vector3(0,.12,0),Vector3(dim.x,.24,dim.y),Shaper.INDUSTRIAL_FLOOR,Color("999d94"))

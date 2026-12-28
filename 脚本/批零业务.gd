@@ -519,12 +519,12 @@ func complete() -> void:
 			if j: cancel_player(j)
 			else: restore()
 			return
-		if human: unit.sell()
+		if human:
+			if not unit.sell():return
 		else:
-			unit._shop.stock -= 1
-			unit._shop.staff_live = unit._shop.get("staff_live",0)+1
-			Ledger.record(unit._shop,"工友实售",unit._shop.price)
-			unit._refresh_shop()
+			if not unit.sell_npc():return
+	else:
+		unit.chain_service(NAMES[unit.id],a+b if unit.id==2 else 1)
 	passed += 1
 	if human: player_passed+=1
 	else: npc_passed+=1

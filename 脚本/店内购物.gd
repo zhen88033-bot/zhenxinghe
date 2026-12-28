@@ -82,7 +82,11 @@ func stock(item: String,id: String) -> void:
 	var hidden := {}
 	for pair in picked:
 		if pair[0]==item: hidden[pair[1]]=true
-	var ours := E.count(E.made(record(id),item))
+	var real:int=0
+	if id=="x01":
+		var mark:Dictionary=record(id).get("chain_stock",{})
+		real=mark.get("milk_box",0) if item=="饮料" else mark.get("food",0) if item=="零食" else 0
+	var ours := E.count(E.made(record(id),item))+real
 	for i in slots[item].size():
 		if cards.has(item): slots[item][i].mesh = layout.look(item,i<ours)   # 新来的摆在最上头
 		var show_item := count>0 and not hidden.has(i)
@@ -90,7 +94,8 @@ func stock(item: String,id: String) -> void:
 		if show_item: count-=1
 	if cards.has(item):
 		cards[item].visible = ours>0
-		if ours: cards[item].get_child(-1).text = "%s　%s产"%[Plants.brand(item)[1],day(E.made(record(id),item)[0][1])]
+		if real: cards[item].get_child(-1).text = "%s · 真实签收%d件"%[Plants.brand(item)[1],real]
+		elif ours: cards[item].get_child(-1).text = "%s　%s产"%[Plants.brand(item)[1],day(E.made(record(id),item)[0][1])]
 
 static func day(date: int) -> String:
 	var d := Time.get_date_dict_from_unix_time(date*86400)
@@ -368,16 +373,21 @@ func stand() -> void:
 func meal_hint() -> String:
 	match meal:
 		"迎客": return "服务员正在过来 · 移动可起身"
-		"点餐": return "点今日套餐 ¥16 · 餐后付款"
+		"点餐":
+			var mark:Dictionary=record("x03").get("chain_stock",{})
+			var fresh:=(" · 鲜菜%d份/鲜鱼%d条"%[mark.get("veg",0),mark.get("fish",0)]) if mark.get("veg",0)+mark.get("fish",0)>0 else ""
+			return "点今日套餐 ¥16 · 餐后付款"+fresh
 		"做菜","送菜": return "正在"+meal+"，可以随时起身"
 		"已付","上桌": return "吃饭"
 		"待结账": return "支付餐费 ¥16"
 	return "坐下用餐"
 
+const SupplyRetail := preload("res://脚本/供货零售.gd")
 func dine() -> String:
 	var r := record("x03")
 	var d := p.life.data
 	if meal=="点餐":
+		SupplyRetail.bridge(p.life,d.shops,"x03",E.SHOPS.x03.goods,SupplyRetail.now(street.clock))
 		if r.stock["点菜"]<=0: return "今天卖完了"
 		p.life.held["点菜"]=1
 		meal="做菜"
@@ -385,6 +395,7 @@ func dine() -> String:
 	elif meal in ["上桌","已付"]:
 		if meal=="已付": d.meal=false
 		else:
+			if not SupplyRetail.consume_sale(p.life,r,"x03",{"点菜":1},SupplyRetail.now(street.clock)):return "鲜货批次核对中，先等一下"
 			r.stock["点菜"]-=1
 			r.due=true
 			p.life.held.erase("点菜")

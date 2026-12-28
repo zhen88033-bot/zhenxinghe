@@ -1,6 +1,7 @@
 extends SceneTree
 ## DREAM_TEST=1 --headless --fixed-fps 60 --script res://工具/批零测试.gd
 ## 实拍用 --windowed --resolution 1280x720 --script res://工具/批零测试.gd -- 实拍
+const Supply := preload("res://脚本/供货链账.gd")
 const Book := preload("res://脚本/行业账.gd")
 var ui
 var p: Player
@@ -57,6 +58,13 @@ func run():
 			for j in 3: await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_jpg("res://.godot/F%d.jpg"%u.id,0.95)
 			continue
+		if u.id==1:
+			check(not u.chain_truck.player_load(),"无农场货物不可装空车")
+			var tick:int=ui.day_night.date*24+8
+			check(Supply.deposit(p.life,"f1","veg",4,"取消装货测试",tick) and u.chain_truck.player_load(),"真实库存预留")
+			u.chain_truck.cancel_player()
+			check(Supply.available(p.life,"f1","veg")==4 and Supply.available(p.life,"f2","veg")==0,"取消装车只退回源库存")
+			check(Supply.consume(p.life,"f1","veg",4,"清理取消测试批次",tick),"清理预留测试物资")
 		var post = u.post
 		check(u._paper.visible and u.boss_in(),"招工")
 		post.meet()
@@ -70,6 +78,7 @@ func run():
 		check(post.duty,"上岗")
 		for n in u.Order.ORDERS[u.id].size():
 			post._start(u.order(n))
+			if u.id==1 and n==1: check(Supply.deposit(p.life,"f1","veg",24,"测试真实农场到货",ui.day_night.date*24+8),"真实菜源")
 			await work(u)
 			if post.piece and post.piece.loaded:
 				u.deliver()
@@ -82,8 +91,8 @@ func run():
 				p.global_position = u.trike.global_position+Vector3.UP
 				await frames(50)
 				u.deliver()
-				check(post.piece==null and p.life.data.trade.get("produce",0)==24,"卸到东篱")
-				print("收货点 ",u.destination," 库存 ",p.life.data.trade.get("produce",0))
+				check(post.piece==null and Supply.totals(p.life,"f2","veg").accepted==24 and p.life.data.trade.get("produce",0)==0,"实际卸到东篱且不重复旧账")
+				print("收货点 ",u.destination," 库存 ",Supply.available(p.life,"f2","veg"))
 				p.global_position = u.to_global(Vector3(0,0.35,3))
 				await frames(32)
 				check(u.trike.position.distance_to(u.trike.initial_transform.origin)<1,"空车回场")

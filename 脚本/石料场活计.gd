@@ -120,7 +120,8 @@ class Weigh extends Piece:
 			post.boss_says("超了还往外放？路要压坏的，这车不算" if pass_it else "没超你拦人家干啥，白跑一圈，这车不算")
 		truck.stage = "走" if pass_it else "退"
 		if pass_it:
-			Bulk.ship(post.player.life,post.world.day_night,truck.body.load_t,over_limit())   # 原有配送
+			if over_limit(): Bulk.ship(post.player.life,post.world.day_night,truck.body.load_t,true)
+			else: unit.authorize_haul(truck,true)
 			if good: unit.mine_crew.record_player(1)
 		truck = null
 		_t = 2.5
@@ -137,8 +138,12 @@ class Load extends Piece:
 		truck = unit.send_empty()
 	func clear() -> void:
 		if truck:
-			truck.body.goal = truck.body.length()
-			truck.stage = "走"
+			if truck.body.load_t>=need and unit.loader.tip<0.1:
+				truck.body.goal = truck.body.offset(Vector3(8,0,24))
+				truck.stage = "去磅" # 装够后由同事实际复核，不凭装车工资生成货单。
+			else:
+				truck.body.goal = truck.body.length()
+				truck.stage = "走"
 		if unit.player and unit.player.riding==unit.loader: unit.loader.load_t = 0
 	func where() -> Vector3: return unit.to_global(unit.BAY)
 	func step() -> String:

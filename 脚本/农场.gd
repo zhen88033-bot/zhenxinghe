@@ -90,6 +90,8 @@ func setup(travel: Travel, owner_hud) -> void:
 		if holds("班组物资"): clear()
 		cooperation.reset()
 		areas["大田"].leave()
+		areas["大棚"].leave()
+		areas["鱼塘"].leave()
 		areas["牧场"].truck.leave()
 		for j in jobs.values(): j.post.gone())
 
@@ -458,7 +460,10 @@ func _crate_words(q: Dictionary) -> String:
 func _crate_use(q: Dictionary) -> void: lift(q)
 
 # ───────── 过日子 ─────────
+var _city_milk_checked := false
+
 func reset() -> void:
+	_city_milk_checked = false
 	_press = {}
 	clear()
 	cooperation.reset()
@@ -501,7 +506,16 @@ func _pass() -> void:
 		for a in areas.values(): a.refresh()
 
 func _physics_process(dt: float) -> void:
-	if not world or world.in_city: return
+	if not world: return
+	if world.in_city:
+		# 奶车驶出画面后交还既有路线，读档时已装未发的也不丢；每次入城/读档只检查一次。
+		if not _city_milk_checked:
+			_city_milk_checked = true
+			var truck = areas["牧场"].truck
+			if truck.state!="": truck.leave()
+			else: truck.depart_pending()
+		return
+	_city_milk_checked = false
 	if _stale: _relay()
 	clock += dt
 	_dress_season()
@@ -545,7 +559,7 @@ func _physics_process(dt: float) -> void:
 		if near:
 			a.tick_people(dt)
 			a.tick(dt)
-			cooperation.tick(String(a.name),dt)
+			if a.name!="鱼塘" or not a.net.begins_with("工友"): cooperation.tick(String(a.name),dt)
 	_pose()
 
 func _exit_tree() -> void:

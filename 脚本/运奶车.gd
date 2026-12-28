@@ -82,28 +82,53 @@ func _put_car(on: bool) -> void:
 	for b in _car.find_children("*","CollisionShape3D",true,false): b.set_deferred("disabled",not on)
 
 ## 奶装走了，记一趟
-func _ship(amount: float, own: bool) -> void:
-	var m := milk()
-	m.last = maxi(m.last,_trip_id)
-	m.tank = 0.0
-	m.runs.append([farm.now()+Book.HAUL,amount,int(own)])
-	while m.runs.size()>3: m.runs.pop_front()
+func _ship(amount: float, own: bool, trip_id := -1, queued := false) -> void:
+	var id := _trip_id if trip_id<0 else trip_id
+	var life = player.life
+	var now := floori(farm.now())
+	Book.milk_arrivals(life,farm.now(),true)
+	if queued: Book.milk_load(life,id,now,floori(farm.now()+Book.HAUL),amount,own)
+	else: Book.milk_ship(life,id,now,floori(farm.now()+Book.HAUL),amount,own)
+
+func depart_pending() -> void:
+	var id := Book.pending_milk(player.life)
+	if id>=0: Book.milk_depart(player.life,id,floori(farm.now()),floori(farm.now()+Book.HAUL))
+
+func _crew_fill(id: int) -> void:
+	if id<0 or id<=milk().last or id/2!=farm.day.date: return
+	var excluded := []
+	for i in area.cows.size():
+		if area.cows[i].stall>=0: excluded.append(i)
+	Book.crew_milk(player.life,farm.day.date,"早奶" if id%2==0 else "晚奶",area.HERD,excluded)
 
 ## 不管人在不在都要管：到点没人看着，乌兰和老胡自己就装走了
 func pass_time() -> void:
 	if state!="" : return
+	if Book.pending_milk(player.life)>=0:
+		if not area.near: depart_pending()
+		return
 	var m := milk()
 	var h: float = farm.day.hour
 	var due: int = farm.day.date*2-1
 	for i in Book.TRUCK.size(): if h>=Book.TRUCK[i]+(0.5 if not area.near else 3.0): due = farm.day.date*2+i
 	if m.last>=due: return
-	var first: bool = m.last<0
-	m.last = due
-	if first: return       # 头一回来，不补以前的
-	_ship(m.tank+Book.NIGHT,false)
+	if m.last<0:
+		m.last = due       # 头一回来，不补以前的
+		return
+	_crew_fill(due)
+	_ship(m.tank,false,due)
 
 func tick(dt: float) -> void:
 	var m := milk()
+	if state=="" and Book.pending_milk(player.life)>=0:
+		state = "走"
+		step = "完"
+		_way = OUT.duplicate()
+		_car.position = PARK
+		_car.rotation.y = 0
+		_speed = 0
+		_stuck = 0
+		_put_car(true)
 	if state=="" and trip()>m.last and farm.day.hour<Book.TRUCK[trip()%2]+2.0:
 		_trip_id = trip()
 		state = "来"
@@ -127,7 +152,8 @@ func tick(dt: float) -> void:
 			if _drive(dt,-1.0):
 				state = "停"
 				_wait = 0
-				kg = m.tank+Book.NIGHT
+				_crew_fill(_trip_id)
+				kg = m.tank
 				_car.rotation.y = 0
 				Foley.play(self,Foley.WOOD,-8.0,0.7,PARK)
 				if farm.on("牧场"): farm.say("乌兰：老胡的车倒好了，去把奶管接上！",5)
@@ -168,7 +194,10 @@ func _drive(dt: float, way: float) -> bool:
 	return _way.is_empty()
 
 func gone() -> void:
-	if step!="完": _ship(milk().tank+Book.NIGHT,false)
+	if step!="完":
+		_crew_fill(_trip_id)
+		_ship(milk().tank,false)
+	depart_pending()
 	reset()
 
 ## 读档时只撤走原场景的车，不动刚读进来的账
@@ -211,8 +240,9 @@ func _load(dt: float) -> void:
 
 func _leave() -> void:
 	step = "完"
-	kg = milk().tank+Book.NIGHT
-	_ship(kg*(0.95 if spilt else 1.0),mine)
+	_crew_fill(_trip_id)
+	kg = milk().tank
+	_ship(kg*(0.95 if spilt else 1.0),mine,-1,true)
 	_reset_pipe()
 	state = "走"
 	_way = OUT.duplicate()

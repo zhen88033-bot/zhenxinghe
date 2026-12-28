@@ -11,6 +11,7 @@ var world: Travel
 var atlas
 var flow
 var models := Models.new()
+var airport_service
 var bikes := []
 var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
@@ -34,6 +35,7 @@ var shade := ColorRect.new()
 var base: Vector2
 var fleet            # 公交.gd
 var planner
+var railway: Node3D
 var journey := {}    # 正在引路的行程：{legs, step, title, at}
 
 func setup(travel: Travel, map: Control, traffic: Node) -> void:
@@ -50,7 +52,10 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	models.name = "交通设施"
 	world.city.clear_site(Transform3D(Basis.IDENTITY,GARAGE),Vector2(33,32))
 	models.garage(models,GARAGE)
-	models.airport(models,AIR)
+	world.city.clear_site(Transform3D(Basis.IDENTITY,AIR+Vector3(18,0,-22)),Vector2(95,43))
+	var port := models.airport(models,AIR)
+	airport_service = preload("res://脚本/素塔机场.gd").new()
+	airport_service.setup(world,atlas,port)
 	for title in HUBS:
 		atlas.places[title+" · 出行"] = base+flat(HUBS[title])
 		if title != "星华停车楼": models.signpost(models,HUBS[title]+Vector3(-12,0,-4),title,"航站楼" if title=="素塔机场" else "铁路",open)
@@ -69,6 +74,9 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	fleet.boarded.connect(_boarded)
 	fleet.called.connect(_called)
 	fleet.left_bus.connect(_alighted)
+	railway = preload("res://脚本/铁路系统.gd").new()
+	world.city.add_child(railway)
+	railway.setup(world,atlas,world.player)
 	theme = Look.THEME
 	shade.color = Look.SHADE
 	add_child(shade)
@@ -186,17 +194,20 @@ func home() -> void:
 	for title in ["枕川站","枕川东站","素塔机场"]:
 		if here().distance_to(HUBS[title])>110: continue
 		if title == "素塔机场":
-			action("素塔机场    /    苍岚山观光航班 · 往返",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
+			action("素塔机场 · 本场观光往返（前往航站楼办理）",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
 		else:
-			var dest := "枕川东站" if title=="枕川站" else "枕川站"
 			for train in ["普速","高铁"]:
-				action(train+"    →    "+dest,start.bind(train,train,[[dest,HUBS[dest]]]))
+				action(train+" · 步行前往实体售票厅",railway_guide.bind(title,train))
 	bus_menu()
 	section("共享骑行    /    下车自动还车")
 	for bike in bikes:
 		action("解锁    "+bike.model,unlock.bind(bike))
 	section("交通枢纽    /    步行导航")
 	for title in HUBS: action(title,navigate.bind(HUBS[title],title))
+
+func railway_guide(origin: String, mode: String) -> void:
+	close()
+	railway.navigate(origin,mode)
 
 func navigate(at: Vector3, title: String) -> void:
 	close()
@@ -507,6 +518,20 @@ func make_path() -> PackedVector3Array:
 	return points
 
 func start(mode: String, title: String, itinerary: Array) -> void:
+	# 历史面板/脚本入口同样只做实体客运导航，不能跳过买票、检票和上车。
+	if mode in ["普速","高铁"]:
+		if not world.in_city:
+			close()
+			world.notice.emit("进城后请到实体铁路站售票处办理。")
+			return
+		var origin := "枕川站" if here().distance_to(WEST)<=here().distance_to(EAST) else "枕川东站"
+		railway_guide(origin,mode)
+		return
+	# 航班不再通过面板跳过现场流程，保留出行入口作实体机场导航。
+	if mode == "飞机":
+		close()
+		airport_service.guide()
+		return
 	kind = mode
 	line = title
 	stops = itinerary

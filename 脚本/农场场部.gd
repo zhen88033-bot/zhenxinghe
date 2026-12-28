@@ -151,6 +151,11 @@ func _scale_use() -> void:
 
 func _sell() -> void:
 	var q := on_scale()
+	if q.is_empty(): return
+	var sku := "wool" if q.what=="羊绒" else "fish" if q.what=="鲤鱼" else "veg" if Book.CROPS.any(func(c): return c[3]==q.what) else ""
+	var site := {"wool":"farm_wool","fish":"farm_fish","veg":"farm_veg"}.get(sku,"") as String
+	if not sku.is_empty() and not Book.publish(player.life,site,sku,q.n,"scale",floori(farm.now())):
+		return farm.say("收货账暂不能入库，筐先留在秤上。")
 	var sum := Book.price(q)
 	farm.lose(q)
 	farm.earn(sum)

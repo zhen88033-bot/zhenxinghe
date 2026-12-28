@@ -1,5 +1,6 @@
 extends RefCounted
 ## 绝对整点结算，last 是已处理的最后一个小时。配置和可重建的流水不写入存档。
+const Chain := preload("res://脚本/供货零售.gd")
 const Climate := preload("res://脚本/日历天气.gd")
 const PRICE := {"零食":6,"饮料":3,"洗漱包":5,"点菜":16,"买药":8,"选便当":10,"选矿泉水":2,
 	"加油":12,"补给":14,"修车":15,"喷漆":10,"改装":45,"开房":20,"购物":12,
@@ -151,23 +152,26 @@ static func valid(book: Variant) -> bool:
 		for item in r.get("way",{}):
 			if not SHOPS[id].goods.has(item) or not r.way[item] is int or r.way[item]<=0 or r.way[item]>SHOPS[id].goods[item][1]: return false
 		if not _batches(r.get("depot",{}),id,3) or not _batches(r.get("made",{}),id,2) or not r.get("asked",0) is int: return false
-		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size(): return false
+		if r.score > 100 or r.stock.size()!=SHOPS[id].goods.size() or not Chain.valid_store(r,id): return false
 		for item in SHOPS[id].goods:
 			if not r.stock.get(item) is int or r.stock[item]<0 or r.stock[item]>SHOPS[id].goods[item][1]: return false
 	return true
 
 ## 全单先核价、验货；调用方先检查背包，返回空字符串才交付。
-static func purchase(book: Dictionary,id: String,date: int,h: int,order: Dictionary,payer: Dictionary) -> String:
+static func purchase(book: Dictionary,id: String,date: int,h: int,order: Dictionary,payer: Dictionary,life=null) -> String:
 	if not SHOPS.has(id) or order.is_empty(): return "无效订单"
 	var spec: Dictionary = SHOPS[id]
 	if not opened(spec,date,h): return "已打烊 · "+schedule(spec)
 	var r: Dictionary = book.stores[id]
+	if life==null and payer.get("trade") is Dictionary: life={"data":payer}
+	Chain.bridge(life,book,id,spec.goods,date*24+h)
 	var total := 0
 	for item in order:
 		if not r.stock.has(item) or not order[item] is int or order[item]<=0: return "无效商品"
 		if r.stock[item] < order[item]: return item.trim_prefix("选")+"库存不足"
 		total += PRICE[item]*order[item]
 	if payer.cash < total: return "现金不足，还差 ¥%d" % (total-payer.cash)
+	if not Chain.consume_sale(life,r,id,order,date*24+h): return "供货批次正在核对，暂不能结算"
 	for item in order: r.stock[item] -= order[item]
 	payer.cash -= total
 	income(r,total)
@@ -187,9 +191,10 @@ static func demand(kind: String,h: int,weekend: bool,weather: int,rng: RandomNum
 	if weather in [1,3,6]: n -= 2
 	return maxi(n,0)
 
-static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng: RandomNumberGenerator,held: Dictionary) -> int:
+static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng: RandomNumberGenerator,held: Dictionary,life=null) -> int:
 	var spec: Dictionary = SHOPS[id]
 	var r: Dictionary = book.stores[id]
+	Chain.bridge(life,book,id,spec.goods,date*24+h)
 	if h==0:
 		r.rent += spec.rent
 		r.cash -= spec.rent
@@ -214,19 +219,19 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 		if count>0:
 			var qty := mini(count,r.stock[item]-int(held.get(item,0)))
 			if qty>0:
-				purchase(book,id,date,h,{item:qty},{cash=PRICE[item]*qty})
-				sold += qty
+				if purchase(book,id,date,h,{item:qty},{cash=PRICE[item]*qty},life).is_empty(): sold += qty
 	for i in visitors%items.size():
 		var item: String = items[rng.randi_range(0,items.size()-1)]
-		if r.stock[item]>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]}).is_empty(): sold += 1
+		if r.stock[item]>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]},life).is_empty(): sold += 1
 	if r.has("made"):   # 客人拿走的，一半是厂里新来的
 		for item in items:
 			sell_made(r,item,ceili((had[item]-r.stock[item])/2.0))
 			made(r,item)
+	Chain.bridge(life,book,id,spec.goods,date*24+h)
 	if visitors>0: r.score = clampi(r.score+(1 if sold==visitors else -2),0,100)
 	return sold
 
-static func advance(book: Dictionary,target: int,preview := -1,report := Callable(),held := {}) -> void:
+static func advance(book: Dictionary,target: int,preview := -1,report := Callable(),held := {},life=null) -> void:
 	if target < book.last: return
 	var rng := RandomNumberGenerator.new()
 	for tick in range(book.last+1,target+1):
@@ -235,7 +240,8 @@ static func advance(book: Dictionary,target: int,preview := -1,report := Callabl
 		var override: int = preview if date==floori(target/24.0) else book.preview if date==floori(book.last/24.0) else -1
 		var weather := Climate.forecast(date,h,override)
 		for id in SHOPS:
-			var sold := settle(book,id,date,h,weather,rng,held)
+			var sold := settle(book,id,date,h,weather,rng,held,life)
 			if report.is_valid(): report.call(id,date,h,sold,book.stores[id])
+	for id in Chain.MAP: Chain.bridge(life,book,id,SHOPS[id].goods,target)
 	book.last = target
 	book.preview = preview

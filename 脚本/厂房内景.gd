@@ -79,11 +79,9 @@ static func _side(s: Shaper, x: float, z0: float, z1: float, y0: float, y1: floa
 	for i in 5: s.box(x-0.06,y0,lerpf(z0,z1-0.06,i/4.0),x+0.06,y1,lerpf(z0,z1-0.06,i/4.0)+0.06,Shaper.CHROME,STEEL)
 
 ## 走近了才搭：隔墙、地面、灯带、更衣柜、办公桌
-static func rooms(s: Shaper, tint: Color, make := "") -> void:
+static func rooms(s: Shaper, lamps: Shaper, tint: Color, make: String) -> void:
 	var theme := SceneArt.profile(make)
 	var wall: Color = theme.inside
-	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,Shaper.INDUSTRIAL_EPOXY if make in ["奶","药板","月饼","电路板"] else theme.floor,theme.ground.darkened(.15 if Space.heavy(make) else .10))         # 环氧地坪
-	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.INDUSTRIAL_FLOOR,Color("9ba3a1"))
 	s.box(-21.9,F,-26,21.9,F+0.01,-20.1,Shaper.FLOOR_TILE,Color("d8d6cc"))
 	s.wall_x(-22,22,-26,0.2,F,H,[[-21,-6,0.95,2.7],[-3.2,-0.8,F,2.4]],Shaper.INDUSTRIAL_PAINT,wall)
 	_pane(s,Vector3(-21,0.95,-26),Vector3(-6,2.7,-26),Vector3.BACK,true)
@@ -100,7 +98,7 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 		for q in [[-0.85,-0.85,0.85,-0.77],[-0.85,0.77,0.85,0.85],[-0.85,-0.85,-0.77,0.85],[0.77,-0.85,0.85,0.85]]: s.box(b.x+q[0],F+0.008,b.z+q[1],b.x+q[2],F+0.016,b.z+q[3],Shaper.PLAIN,WARN)
 	# 车间桁架改为真实梁柱，车间的发光灯管在厂子.gd 随电闸控制。
 	Space.trusses(s,make,tint)
-	for x: float in [-17,-10,-2,5.5,16]: Parts.lit(s,x-0.6,3.2,-23.2,x+0.6,3.24,-22.8,Color("fff4e0"),1.6)
+	for x: float in [-17,-10,-2,5.5,16]: Parts.lit(lamps,x-0.6,3.2,-23.2,x+0.6,3.24,-22.8,Color("fff4e0"),1.6)
 	# 更衣室：柜子、长凳、洗手池
 	for i in 9:
 		var x := 1.4+i*0.66
@@ -148,10 +146,10 @@ static func rooms(s: Shaper, tint: Color, make := "") -> void:
 	Space.staff(s,tint)
 
 ## 流水线和各家的大件
-static func line(s: Shaper, p: Dictionary) -> void:
+static func line(s: Shaper, lamps: Shaper, p: Dictionary) -> void:
 	var tint: Color = p.tint
 	var y := F+TOP
-	s.box(-19,y-0.09,LINE-0.36,5,y,LINE+0.36,Shaper.PLAIN,Color("2a2c30") if p.make in ["砌块","轴","木板"] else Color("dfe6e4"))
+	s.box(-19,y-0.09,LINE-0.36,5,y-0.012,LINE+0.36,Shaper.PLAIN,Color("2a2c30") if p.make in ["砌块","轴","木板"] else Color("dfe6e4"))
 	for z: float in [-0.44,0.36]: s.box(-19,y-0.16,LINE+z,5,y+0.05,LINE+z+0.08,Shaper.CHROME,STEEL)
 	for i in 13:
 		var x := -18.7+i*1.95
@@ -166,18 +164,19 @@ static func line(s: Shaper, p: Dictionary) -> void:
 	s.box(-14.32,F+2.2,LINE+0.8,-10.48,F+2.45,LINE+0.82,Shaper.PLAIN,PALE)
 	s.lathe(Vector3(-12.4,F+2.75,LINE),[[0.5,0],[0.5,0.7],[0.3,0.95],[0.08,1.0],[0.08,2.4]],18,Shaper.CHROME,STEEL)
 	s.box(-14.2,F+1.35,LINE-0.78,-10.6,F+1.9,LINE-0.74,Shaper.FROST,Color("dfe9ec"))
+	Parts.lit(lamps,-13.42,3.25,-29.69,-11.38,3.28,-29.47,Color("f6f9ff"),1.9)
 	# 控制台
 	s.solid_box(PANEL.x-0.35,F,PANEL.z-0.2,PANEL.x+0.35,F+0.95,PANEL.z+0.15,Shaper.INDUSTRIAL_PAINT,PALE)
 	s.box(PANEL.x-0.35,F+0.95,PANEL.z-0.2,PANEL.x+0.35,F+1.85,PANEL.z-0.1,Shaper.INDUSTRIAL_PAINT,PALE)
 	# 检验台的灯、线尾的接货台
 	for x: float in [-7.6,1.6]: s.box(x,F,LINE-0.62,x+0.06,F+2.2,LINE-0.56,Shaper.CHROME,STEEL)
 	s.box(-7.6,F+2.14,LINE-0.62,1.66,F+2.2,LINE-0.2,Shaper.CHROME,STEEL)
-	Parts.lit(s,-7.4,F+2.1,LINE-0.45,1.5,F+2.14,LINE-0.3,Color("f6f9ff"),2.2)
+	Parts.lit(lamps,-7.4,F+2.1,LINE-0.45,1.5,F+2.14,LINE-0.3,Color("f6f9ff"),2.2)
 	s.solid_box(5.1,F,LINE-0.5,6.4,F+0.75,LINE+0.5,Shaper.CHROME,STEEL)
 	s.solid_box(-3.4,F,LINE+0.62,-2.6,F+0.6,LINE+1.2,Shaper.PLAIN,Color("b8362c"))   # 次品筐
 	s.box(-3.34,F+0.4,LINE+0.68,-2.66,F+0.605,LINE+1.14,Shaper.PLAIN,Color("5e1d18"))
 	# 三台机台的床子
-	for x: float in BENCHES: bench(s,x,BENCH_Z,tint)
+	for x: float in BENCHES: bench(s,lamps,x,BENCH_Z,tint)
 	# 刷喷的台子
 	if p.has("coat"):
 		var t := TABLE
@@ -186,12 +185,12 @@ static func line(s: Shaper, p: Dictionary) -> void:
 			for z: float in [t.position.y+0.1,t.end.y-0.2]: s.box(x,F,z,x+0.1,F+0.72,z+0.1,Shaper.METAL,DARK)
 	_big(s,p.make,tint)
 
-static func bench(s: Shaper, x: float, z: float, tint: Color) -> void:
+static func bench(s: Shaper, lamps: Shaper, x: float, z: float, tint: Color) -> void:
 	s.solid_box(x-0.9,F,z-0.4,x+0.9,F+0.9,z+0.4,Shaper.INDUSTRIAL_PAINT,PALE)
 	s.box(x-0.95,F+0.9,z-0.45,x+0.95,F+0.95,z+0.45,Shaper.INDUSTRIAL_STEEL,STEEL)
 	s.box(x-0.9,F+0.3,z+0.4,x+0.9,F+0.4,z+0.405,Shaper.PLAIN,tint)
 	s.solid_box(x-0.95,F+0.95,z-0.75,x+0.95,F+2.0,z-0.45,Shaper.INDUSTRIAL_PAINT,tint)
-	Parts.lit(s,x-0.6,F+1.95,z-0.42,x+0.6,F+1.99,z-0.3,Color("fff4dc"),2.0)
+	Parts.lit(lamps,x-0.6,F+1.95,z-0.42,x+0.6,F+1.99,z-0.3,Color("fff4dc"),2.0)
 
 static func _big(s: Shaper, make: String, tint: Color) -> void:
 	match make:
