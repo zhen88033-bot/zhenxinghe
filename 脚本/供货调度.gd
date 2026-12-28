@@ -140,14 +140,14 @@ func dispatch_state(leg: String) -> Dictionary:
 	var qty:=mini(stock,l[4])
 	var pending:=0
 	var queued:=0
-	var blocked:=false
+	var blocked:=""
 	for row in Book.shipments(player.life):
 		if row.leg!=leg or row.stage not in ["reserved","loaded","transit","arrived"]:continue
 		pending+=row.qty
 		queued+=1
-		if active.has(row.id) and active[row.id].phase=="卸货受阻":blocked=true
+		if active.has(row.id) and active[row.id].phase in ["卸货受阻","装货受阻"]:blocked=active[row.id].phase
 	var reason:="现货待派"
-	if blocked:reason="卸货受阻"
+	if not blocked.is_empty():reason=blocked
 	elif queued>0:reason="原运单待完成"
 	elif qty<l[3]:reason="缺货"
 	elif active.size()>=MAX_ACTIVE or site_busy(leg):reason="车辆/站点忙"
@@ -275,9 +275,12 @@ func restore_job(row: Dictionary,plan: Dictionary) -> bool:
 	var person := Actor.new()
 	person.grown("物流员",false,874+row.id,35,false)
 	add_child(person)
-	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0}
+	var j := {id=row.id,leg=row.leg,truck=t,cargo=cargo,worker=person,plan=plan,phase="等装车",timer=0.0,path=[],cursor=0,finder=null,goal=Vector3.ZERO,pose=0.0,labels=[],drop=null,manual=null,reroute=0.0,load_failures=0,loader=null}
 	active[row.id]=j
-	j.manual=Carry.handle(person,Vector3(0,0,-.22),Vector3(.9,1.8,.9),func(): return "接过实物货单 #%d 亲自搬到收发点"%j.id if j.phase in ["搬入收发点","卸货受阻"] and not is_instance_valid(player.spare) else "",func(): take_from_worker(j))
+	j.manual=Carry.handle(person,Vector3(0,0,-.22),Vector3(.9,1.8,.9),func(): return cargo_prompt(j),func(): take_from_worker(j))
+	if row.leg=="milk_out":
+		j.loader=Carry.handle(t.ride,Vector3(t.ride.wide+.9,0,t.ride.half+.6),Vector3(1.2,1.6,1.2),func():return "把手中的乳品货单装上这辆货车" if j.phase=="玩家装货" else "",func():load_at_truck(j))
+		j.loader.collision_layer=0
 	j.drop=Carry.handle(self,Vector3.ZERO,Vector3(.2,.2,.2),func(): return "把供货货单还给货员",func(): return_to_worker(j))
 	j.drop.collision_layer=0
 	if row.stage in ["reserved","loaded"]:
@@ -412,24 +415,50 @@ func begin_unload(j: Dictionary) -> void:
 	j.labels=[]
 	begin_path(j,rack_front(l[1]),"搬入收发点")
 
+func cargo_prompt(j: Dictionary) -> String:
+	if is_instance_valid(player.spare):return ""
+	if j.phase in ["搬入收发点","卸货受阻"]:return "接过实物货单 #%d 亲自搬到收发点"%j.id
+	if j.leg=="milk_out" and j.phase in ["实际装货","装货受阻"]:return "接过乳品货单 #%d 亲自搬到货车尾"%j.id
+	return ""
+
 func take_from_worker(j: Dictionary) -> bool:
-	if j.phase not in ["搬入收发点","卸货受阻"] or is_instance_valid(player.spare) or player.held or player.locked or player.riding or player.flying or player.baby: return false
+	if cargo_prompt(j).is_empty() or player.held or player.locked or player.riding or player.flying or player.baby: return false
+	var loading:bool=j.phase in ["实际装货","装货受阻"]
 	if here().distance_to(j.worker.position)>2.5 or j.cargo.get_parent()!=j.worker: return false
 	j.cargo.reparent(player.cam,false)
 	j.cargo.position=Vector3(0,-.59,-.66)
 	j.cargo.rotation=Vector3.ZERO
-	j.phase="玩家搬运"
+	j.phase="玩家装货" if loading else "玩家搬运"
 	j.finder=null
 	j.path=[]
 	player.spare=j.drop
-	say("把这张货单亲自搬到 "+Book.SITES[Book.LEGS[j.leg][1]]+" 供货收发台验收。")
+	if loading:say("把同一张乳品货单搬到停在街边的供货车尾。")
+	else:say("把这张货单亲自搬到 "+Book.SITES[Book.LEGS[j.leg][1]]+" 供货收发台验收。")
 	return true
 
 func return_to_worker(j: Dictionary) -> void:
-	if j.phase!="玩家搬运": return
+	if j.phase not in ["玩家搬运","玩家装货"]: return
+	var loading:bool=j.phase=="玩家装货"
 	if player.spare==j.drop: player.spare=null
 	cargo_on_worker(j)
-	begin_path(j,rack_front(Book.LEGS[j.leg][1]),"搬入收发点")
+	if loading:begin_path(j,truck_rear(j),"实际装货")
+	else:begin_path(j,rack_front(Book.LEGS[j.leg][1]),"搬入收发点")
+
+func depart_loaded(j: Dictionary) -> bool:
+	var row:=Book.get_shipment(player.life,j.id)
+	if row.stage=="reserved" and not Book.loaded(player.life,j.id):fail_before_depart(j);return false
+	if not Book.depart(player.life,j.id,now(),now()+maxi(1,ceili(j.plan.meters/28000.0))):fail_before_depart(j);return false
+	load_visual(j)
+	j.phase="在途"
+	j.timer=0.0
+	j.truck.supply_resume()
+	return true
+
+func load_at_truck(j: Dictionary) -> bool:
+	if j.phase!="玩家装货" or player.spare!=j.drop or player.riding or player.flying or player.locked:return false
+	if here().distance_to(truck_rear(j))>3.4 or j.cargo.get_parent()!=player.cam:return false
+	player.spare=null
+	return depart_loaded(j)
 
 func unload_to_rack(j: Dictionary) -> bool:
 	var l: Array=Book.LEGS[j.leg]
@@ -464,6 +493,7 @@ func clear_job(j: Dictionary) -> void:
 	active.erase(j.id)
 	if player.spare==j.drop: player.spare=null
 	if is_instance_valid(j.drop): j.drop.queue_free()
+	if is_instance_valid(j.loader): j.loader.queue_free()
 	if is_instance_valid(j.cargo): j.cargo.queue_free()
 	if is_instance_valid(j.worker): j.worker.queue_free()
 	if is_instance_valid(j.truck):
@@ -482,7 +512,8 @@ func tick_job(j: Dictionary,dt: float) -> void:
 	var row:=Book.get_shipment(player.life,j.id)
 	if row.is_empty(): clear_job(j);return
 	j.timer+=dt
-	j.manual.collision_layer=2 if j.phase in ["搬入收发点","卸货受阻"] else 0
+	j.manual.collision_layer=2 if not cargo_prompt(j).is_empty() else 0
+	if is_instance_valid(j.loader):j.loader.collision_layer=2 if j.phase=="玩家装货" else 0
 	match j.phase:
 		"等装车":
 			if j.timer>=2.0:
@@ -490,14 +521,18 @@ func tick_job(j: Dictionary,dt: float) -> void:
 				begin_path(j,truck_rear(j),"实际装货",l[5]=="rural")
 		"实际装货":
 			var done := path_tick(j,dt)
-			if done<0: fail_before_depart(j);return
+			if done<0:
+				# C1 requires a long industrial footpath to a connected street. Try the same real cargo again,
+				# or let the player walk it to the truck. Other legacy routes keep their existing cancellation.
+				if j.leg!="milk_out" or j.load_failures>=3:fail_before_depart(j);return
+				j.load_failures+=1
+				j.phase="装货受阻";j.timer=0.0;return
 			if done!=1: return
-			if row.stage=="reserved" and not Book.loaded(player.life,j.id): fail_before_depart(j);return
-			if not Book.depart(player.life,j.id,now(),now()+maxi(1,ceili(j.plan.meters/28000.0))): fail_before_depart(j);return
-			load_visual(j)
-			j.phase="在途"
-			j.timer=0.0
-			j.truck.supply_resume()
+			depart_loaded(j)
+		"装货受阻":
+			if j.timer>=12:begin_path(j,truck_rear(j),"实际装货")
+		"玩家装货":
+			if player.spare!=j.drop or player.locked or player.flying or player.riding:return_to_worker(j)
 		"在途":
 			if j.truck.arrived:
 				if absf(j.truck.at-j.plan.route.goal)>8.0: return

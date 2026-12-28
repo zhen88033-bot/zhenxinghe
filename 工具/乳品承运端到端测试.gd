@@ -8,6 +8,27 @@ func desk_position()->void:
 	p.velocity=Vector3.ZERO
 	world._surround(true)
 	await frames(10)
+func load_actual(j:Dictionary)->bool:
+	if j.leg!="milk_out":return await advance_job(j,"在途",1800)
+	# On a blocked industrial footpath, the player can take the real load explicitly.
+	# Preserve the genuine cargo, vehicle, source reservation and actual physical proximity.
+	s.set_physics_process(false);j.truck.set_physics_process(false)
+	for i in 1800:
+		if not s.active.has(j.id) or j.phase in ["在途","装货受阻"]:break
+		s.tick_job(j,.2)
+		if i%8==0:await physics_frame
+	if not s.active.has(j.id):return false
+	if j.phase=="装货受阻":
+		print("C1实际步行动线受阻，使用实体人工接驳，不伪造NPC运输")
+		await place(j.worker.position+Vector3(0,.12,1.1))
+		if not s.take_from_worker(j):return false
+		check(not s.load_at_truck(j),"远处不能把手中货单装车")
+		await place(s.truck_rear(j)+Vector3(0,.1,1.0))
+		if not s.load_at_truck(j):return false
+		check(j.cargo.get_parent()==j.truck.ride,"实际车尾人工接驳同一实体")
+	else:check(j.phase=="在途","C1 NPC已完成实际装车")
+	s.set_physics_process(true);j.truck.set_physics_process(true)
+	return j.phase=="在途"
 func haul(leg:String,qty:int)->bool:
 	var spec:Array=Book.LEGS[leg]
 	await desk_position()
@@ -23,7 +44,7 @@ func haul(leg:String,qty:int)->bool:
 	check(s.dispatch_state(leg).pending==qty and s.dispatch_state(leg).claimable==0 and not s.start(leg),leg+" 积压不可重复接单")
 	check(not company.accepted(id) and not s.accept_job(j,spec[1]),leg+" 未到站拒绝结算")
 	await place(s.stations[spec[0]].point+Vector3(8,.12,9.0))
-	if not await advance_job(j,"在途",1800):check(false,leg+" 装车失败");return false
+	if not await load_actual(j):check(false,leg+" 装车失败");return false
 	check(j.cargo.get_parent()==j.truck.ride and identity==j.cargo.get_instance_id(),leg+" 同一实物货单装车")
 	var at:float=j.truck.at
 	if not await advance_job(j,"搬入收发点",10000):check(false,leg+" 实际线路未到");return false
