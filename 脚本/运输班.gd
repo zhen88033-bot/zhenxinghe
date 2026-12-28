@@ -29,7 +29,7 @@ class Delivery extends "res://脚本/活计.gd":
 			"外卖骑手":
 				if post.player.life.data.job!="": return post.player.global_position
 			"货车司机":
-				if f.job: return f.depot.van.global_position
+				if f.job: return f.delivery_van().global_position
 			"快递员":
 				if f.errand: return post.player.global_position
 		return u.global_position

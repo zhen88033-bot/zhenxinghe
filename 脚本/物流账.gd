@@ -23,6 +23,7 @@ static func fresh() -> Dictionary: return {parcels=[],serial=0,sorted=0,sent=0,h
 static func valid(d: Variant) -> bool:
 	if not d is Dictionary: return false
 	if d.is_empty(): return true
+	if d.has("driver") and not load("res://脚本/司机经营账.gd").valid(d.driver): return false
 	for k in ["serial","sorted","sent","home"]:
 		if not d.get(k) is int or d[k]<-1 or d[k]>1000000000: return false
 	if not d.get("parcels") is Array or d.parcels.size()>MOST+2: return false

@@ -368,7 +368,7 @@ func _vehicles() -> void:
 	van.transform = Transform3D(Basis(Vector3.UP,-PI/2),VAN)
 	van.initial_transform = van.transform
 	Carry.handle(van.get_node("车架"),Vector3(-3.05,0.6,0),Vector3(0.7,1.9,2.0),
-		func() -> String: return system._van_words() if system else "",func() -> void: system._van())
+		func() -> String: return system._van_words(van) if system else "",func() -> void: system._van(van))
 	for side: float in [-1,1]: Carry.text(van.get_node("车架"),"枕星物流",Vector3(-1.0,2.12,side*1.07),0.46,NAVY,0.0 if side>0 else PI,90)
 	# 叉车：在院子里来回倒栈板
 	fork = StaticBody3D.new()

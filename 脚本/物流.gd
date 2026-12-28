@@ -25,6 +25,9 @@ var player: Player
 var hud
 var street: Node3D
 var supply: Node3D
+var driver_business: Node3D
+const DriverBook := preload("res://脚本/司机经营账.gd")
+const DriverProgress := preload("res://脚本/代表职业账.gd")
 var depot: Node3D
 var post: Node3D
 var crew                       ## 街头急事.gd，借它的人和走路
@@ -82,6 +85,9 @@ func setup(travel: Travel, ui, shops: Node3D) -> void:
 	player.life.restored.connect(reset)
 	supply = preload("res://脚本/供货调度.gd").new()
 	supply.setup(self)
+	driver_business=preload("res://脚本/司机经营.gd").new()
+	driver_business.setup(self)
+	supply.driver_business=driver_business
 	# 独立总览牌合入后出现；货物的装卸及签收不依赖它。
 	if ResourceLoader.exists("res://脚本/供货链看板.gd"):
 		var board = load("res://脚本/供货链看板.gd").new()
@@ -477,6 +483,16 @@ func unbox() -> void:
 	say(words,5)
 
 # ───────── 自己开车送货 ─────────
+func delivery_van() -> Node3D:
+	return job.get("van",depot.van)
+
+func _dispatch_van() -> Node3D:
+	# 自营车必须本人开回；否则继续原公司车服务，不瞬移自有资产。
+	if is_instance_valid(driver_business) and driver_business.owns():
+		var owned: Node3D=driver_business.truck
+		if owned.position.distance_to(Depot.VAN)<24 and owned.speed<.5 and not owned.rider:return owned
+	return depot.van
+
 func dispatcher_words() -> String:
 	if job: return "交还送货单"
 	return "领送货单，开车给店铺送货"
@@ -489,7 +505,8 @@ func ask_dispatcher() -> void:
 	var why := may_work()
 	if why=="" and not player.can_drive: why = "满十八岁有驾照才能开货车。分拣线那边缺人手"
 	if why=="" and carry.held: why = "先把手里的%s放下" % carry.held.title
-	if why=="" and depot.van.position.distance_to(Depot.VAN)>14:
+	var van:=_dispatch_van()
+	if why=="" and van==depot.van and depot.van.position.distance_to(Depot.VAN)>14:
 		if player.riding!=depot.van: depot.van.park(depot.van.initial_transform)
 	if why:
 		say("调度员："+why,4)
@@ -503,7 +520,9 @@ func ask_dispatcher() -> void:
 	if ids.is_empty():
 		say("调度员：眼下各家店货都是满的，过会儿再来。分拣线随时缺人",5)
 		return
-	job = {left={},pallet=[],aboard=[],paid=0}
+	var b:=DriverBook.row(player.life)
+	b.serial+=1
+	job = {left={},pallet=[],aboard=[],paid=0,van=van,serial=b.serial,loaded={},journey=0.0,previous=at_(van),source=at_(van)}
 	for id in ids:
 		shop(id).mine = true
 		job.left[id] = PER
@@ -531,7 +550,7 @@ func _show_pallet() -> void:
 		_cartons.append(c)
 	for i in job.aboard.size():
 		var c := Carry.carton(title(job.aboard[i]))
-		depot.van.get_node("车架").add_child(c)
+		delivery_van().get_node("车架").add_child(c)
 		c.position = Vector3(-3.18,0.52+0.325*(i/2),-0.25+0.5*(i%2))
 		c.rotation.y = PI/2
 		_cartons.append(c)
@@ -553,8 +572,8 @@ func _from_pallet() -> void:
 		if carry.held.get("kind","")=="送货": job.pallet.pop_back()
 	_show_pallet()
 
-func _van_words() -> String:
-	if job.is_empty() or player.riding: return ""
+func _van_words(van:Node3D=null) -> String:
+	if job.is_empty() or player.riding or (van!=null and van!=delivery_van()): return ""
 	if carry.held.get("kind","")=="送货": return "装上车"
 	return "卸下一箱  ·  送往"+title(_nearest_load()) if job.aboard else ""
 
@@ -564,10 +583,14 @@ func _nearest_load() -> String:
 	for id in job.aboard: if crew.far(at_(street,door(id)),here())<crew.far(at_(street,door(best)),here()): best = id
 	return best
 
-func _van() -> void:
-	if job.is_empty(): return
+func _van(van:Node3D=null) -> void:
+	if job.is_empty() or (van!=null and van!=delivery_van()): return
 	if carry.held.get("kind","")=="送货":
-		job.aboard.append(carry.clear().id)
+		var id_loaded:String=carry.clear().id
+		job.aboard.append(id_loaded)
+		if job.has("loaded") and not job.loaded.has(id_loaded) and job.aboard.count(id_loaded)==PER and at_(depot,Depot.PALLET).distance_to(at_(delivery_van()))<20:
+			job.loaded[id_loaded]=job.journey
+			DriverProgress.mark(player.life,"司机","装车",world.day_night.date,"送货%d:%s"%[job.serial,id_loaded])
 		Foley.play(player,Foley.CARTON,-8.0,0.85)
 		if job.pallet.is_empty():
 			var id := _nearest_load()
@@ -591,6 +614,12 @@ func _unload(id: String) -> void:
 		say("%s：还差 %d 箱" % [title(id),job.left[id]],3)
 		return
 	job.left.erase(id)
+	# 原任务照常运行；职业证据只承认真正装车、驾驶路程及店门实物送达。
+	if job.get("loaded",{}).has(id) and shop(id).has("way"):
+		var dest:=at_(street,door(id))
+		var direct:=flat(job.source).distance_to(flat(dest))
+		if player.global_position.distance_to(street.to_global(door(id)))<4.0 and flat(at_(delivery_van())).distance_to(flat(dest))<45 and job.journey-float(job.loaded[id])>=maxf(12,direct*.7):
+			DriverProgress.mark(player.life,"司机","真实送达",world.day_night.date,"送货%d:%s"%[job.serial,id])
 	deliver(id)
 	book.sent += 1
 	job.paid += HAUL
@@ -717,8 +746,17 @@ func _hour(now: int) -> void:
 		break
 	refresh()
 
+func _track_delivery(dt: float) -> void:
+	if not job.has("journey"):return
+	var van=delivery_van()
+	var pos:=at_(van)
+	var meters:=flat(pos).distance_to(flat(job.previous))
+	if player.riding==van and absf(van.speed)>.4 and meters<=maxf(.7,van.max_speed*dt*1.8):job.journey+=meters
+	job.previous=pos
+
 func _physics_process(dt: float) -> void:
 	if not world: return
+	_track_delivery(dt)
 	if position!=-world.origin(): position = -world.origin()
 	var awake := world.dream.state==Dream.AWAKE
 	visible = awake and world.in_city

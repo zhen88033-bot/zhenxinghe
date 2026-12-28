@@ -13,6 +13,7 @@ var player: Player
 var hud
 var street
 var yard
+var driver_business
 var city_origin := Vector3.ZERO
 var planner: Node
 var stations := {}
@@ -285,6 +286,9 @@ func load_visual(j: Dictionary) -> void:
 	var l: Array=Book.LEGS[j.leg]
 	for side in [-1,1]:
 		j.labels.append(Carry.text(t.ride,"供货 #%d · %s %d%s"%[j.id,Book.GOODS[l[2]][0],row.qty,Book.GOODS[l[2]][1]],Vector3(side*1.07,1.75,.8),.19,Color("154e66"),side*PI/2,110))
+		if is_instance_valid(driver_business):
+			var carrier:String=driver_business.carrier_name(j.id)
+			if not carrier.is_empty():j.labels.append(Carry.text(t.ride,carrier,Vector3(side*1.07,2.04,.8),.18,Color("315f5d"),side*PI/2,110))
 
 func truck_rear(j: Dictionary) -> Vector3:
 	var t = j.truck
@@ -410,6 +414,7 @@ func accept_job(j: Dictionary,id: String) -> bool:
 	if j.phase!="待验收" or Book.LEGS[j.leg][1]!=id: return false
 	if j.cargo.position.distance_to(stations[id].point+Vector3(0,.57,0))>1.5: return false
 	if not Book.accept(player.life,j.id,id,now()): return false
+	if is_instance_valid(driver_business):driver_business.accepted(j.id)
 	j.phase="签收完成"
 	j.timer=0.0
 	if here().distance_to(stations[id].point)<35: say("供货 #%d 已实际验收入库 · %s"%[j.id,Book.SITES[id]])
@@ -428,6 +433,7 @@ func clear_job(j: Dictionary) -> void:
 func fail_before_depart(j: Dictionary) -> void:
 	# 装运失败仍未发车，原始库存完整退回，不把路阻当作供货完成。
 	Book.cancel(player.life,j.id,now())
+	if is_instance_valid(driver_business):driver_business.cancelled(j.id)
 	retry[j.leg]=now()+1
 	clear_job(j)
 
