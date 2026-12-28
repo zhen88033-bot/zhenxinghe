@@ -45,6 +45,13 @@ func run()->void:
 	var plaza:=Node3D.new()
 	plaza.name="星华广场"
 	mark.add_child(plaza)
+	var real:=Node3D.new()
+	if "广场实景" in OS.get_cmdline_user_args():
+		real=preload("res://脚本/新华广场.gd").new()
+		real.rotation.y=.36
+		city.add_child(real)
+		real.build()
+	else:real.free()
 	var p:Player=preload("res://场景/玩家.tscn").instantiate()
 	host.add_child(p)
 	p.set_physics_process(false)
@@ -93,6 +100,20 @@ func run()->void:
 	row.zone="plaza"
 	row.spot.collision_layer=2
 	party.build()
+	if "广场实景" in OS.get_cmdline_user_args():
+		await frames(4)
+		for at in [Vector3(0,.06,.70),Vector3(0,.06,-.20),Vector3(.72,.06,-1.60),Vector3(2.0,.06,.70)]:
+			var q:Vector3=party.venue.to_global(at)
+			var hit:=p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*.6,q-Vector3.UP*.5,1))
+			check(not hit.is_empty() and absf((hit.position as Vector3).y-q.y)<.40,"实际广场石材铺装 "+str(at))
+			var b:=BoxShape3D.new()
+			b.size=Vector3(.60,1.55,.60)
+			var query:=PhysicsShapeQueryParameters3D.new()
+			query.shape=b
+			query.transform=Transform3D(Basis.IDENTITY,q+Vector3.UP*.83)
+			query.collision_mask=1
+			query.exclude=[p.get_rid()]
+			check(p.get_world_3d().direct_space_state.intersect_shape(query).is_empty(),"真实宽通道无障碍 "+str(at))
 	await face(p,party.board_spot,party.venue.to_global(Vector3(-2.13,.04,2.1)))
 	check(p.target==party.board_spot,"真实邀约牌射线")
 	if p.target==party.board_spot:p.target.use()
@@ -103,7 +124,7 @@ func run()->void:
 	check(party.stage==2 and family.members.partner.actor==actor and row.goal==party.goal and row.route.size()>0,"本人同意后原角色实际路径，无分身")
 	check(not p.locked and p.life.data.cash==123,"自愿活动不锁移动、不扣钱")
 	var count:int=l.s.memories.size()
-	await face(p,party.sources[0],party.venue.to_global(Vector3(-2.01,.03,.66)))
+	await face(p,party.sources[0],party.venue.to_global(Vector3(-2.01,.03,.95)))
 	check(p.target==party.sources[0],"真实第一束花可对准")
 	if p.target==party.sources[0]:p.target.use()
 	check(party.held==0 and party.carry.thing==party.flowers[0],"确实拿起原鲜花")
@@ -115,13 +136,13 @@ func run()->void:
 	await face(p,row.spot,actor.global_position+Vector3(0,.01,1.2))
 	if p.target==row.spot:p.target.use()
 	for i in 2:
-		var source:Vector3=party.venue.to_global(Vector3(party.source_at[i].x,0,.66))
+		var source:Vector3=party.venue.to_global(Vector3(party.source_at[i].x,0,.95))
 		await face(p,party.sources[i],source)
 		check(p.target==party.sources[i],"真花束准星 "+str(i))
 		if p.target==party.sources[i]:p.target.use()
 		party.place_flower(1-i)
 		check(not party.prepared[1-i] or i==1,"错花盆不提前完成")
-		var target:Vector3=party.venue.to_global(Vector3(party.stand_at[i].x,0,-.05))
+		var target:Vector3=party.venue.to_global(Vector3(-.35,0,-.55) if i==0 else Vector3(1.35,0,-.05))
 		await face(p,party.stands[i],target)
 		check(p.target==party.stands[i],"真实花盆准星 "+str(i))
 		if p.target==party.stands[i]:p.target.use()

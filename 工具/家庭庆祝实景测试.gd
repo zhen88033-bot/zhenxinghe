@@ -55,7 +55,7 @@ func run()->void:
 	# 实际场地地面与中央可通行宽度（不干扰原广场道路）。
 	for at in [Vector3(0,.06,.70),Vector3(0,.06,-.20),Vector3(.72,.06,-1.60),Vector3(2.0,.06,.70)]:
 		var q:Vector3=party.venue.to_global(at)
-		var hit:=p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*.6,q-Vector3.UP*.5,1))
+		var hit:=p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(q+Vector3.UP*.6,q-Vector3.UP*.5,1,[p.get_rid()]))
 		check(not hit.is_empty() and absf((hit.position as Vector3).y-q.y)<.40,"真实铺装有承重地面 "+str(at))
 		var b:=BoxShape3D.new()
 		b.size=Vector3(.60,1.55,.60)
@@ -78,14 +78,16 @@ func run()->void:
 	check(party.stage==2 and family.members.partner.actor==actor,"同一真实伴侣应邀，未新增角色")
 	var base:int=story.memories.size()
 	for i in 2:
-		var source:Vector3=party.venue.to_global(Vector3(party.source_at[i].x,.06,.66))
+		var source:Vector3=party.venue.to_global(Vector3(party.source_at[i].x,.06,.95))
 		check(await aim_from(party.sources[i],source),"实际准星拿鲜花 "+str(i))
 		if p.target==party.sources[i]:p.target.use()
 		check(party.held==i and party.carry.thing==party.flowers[i],"原鲜花抱在手中 "+str(i))
 		await capture("家庭庆祝-拿花"+str(i))
-		var goal:Vector3=party.venue.to_global(Vector3(party.stand_at[i].x,.06,-.05))
+		var goal:Vector3=party.venue.to_global(Vector3(-.35,.06,-.55) if i==0 else Vector3(1.35,.06,-.05))
+		var aisle:Vector3=party.venue.to_global(Vector3(-.35,.06,1.0))
 		# 实际按W沿桌边走到花框，若阻碍则记录失败而不是传送代替。
-		check(await move_city(travel.city.to_local(goal),.43,15),"抱花实际步行到指定花框 "+str(i))
+		check(await move_city(travel.city.to_local(aisle),.18,10),"抱花走出桌边至中央通道 "+str(i))
+		check(await move_city(travel.city.to_local(goal),.30,15),"抱花实际步行到指定花框 "+str(i))
 		check(await aim_from(party.stands[i],p.global_position),"实际准星花框 "+str(i))
 		if p.target==party.stands[i]:p.target.use()
 		check(party.prepared[i] and party.held==-1 and not p.locked,"花束真实归位 "+str(i))

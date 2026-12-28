@@ -26,6 +26,8 @@ var invite_hour:=0.0
 var who:=""
 var goal:=Vector3.ZERO
 var clock:=0.0
+var lights:Array[OmniLight3D]=[]
+var linger:=0.0
 
 func setup(owner:Node3D)->void:
 	family=owner
@@ -123,6 +125,19 @@ func build()->void:
 		place.words=func():return "把第%d束花放入花盆"%(i+1) if stage==2 and not prepared[i] else ""
 		stands.append(place)
 		text(venue,["左花盆","右花盆"][i],stand_at[i]+Vector3.UP*.60,.07)
+		var lantern:=Shaper.quick()
+		lantern.ell(Vector3(0,0,0),Vector3(.079,.10,.079),12,8,Shaper.GLOSS,Color("e6bc8b"))
+		lantern.tube(Vector3(0,.08,0),Vector3(0,.15,0),.01,.01,7,Shaper.METAL,Color("99774f"))
+		var shell:=lantern.build("花框暖灯")
+		venue.add_child(shell)
+		shell.position=stand_at[i]+Vector3(0,.79,-.20)
+		var lamp:=OmniLight3D.new()
+		lamp.position=shell.position
+		lamp.light_color=Color("ffe1b1")
+		lamp.omni_range=1.9
+		lamp.light_energy=.6
+		venue.add_child(lamp)
+		lights.append(lamp)
 	goal=family.to_local(venue.to_global(Vector3(.72,0,-1.60)))
 	refresh()
 
@@ -160,7 +175,7 @@ func begin()->void:
 	if not family.members.has("partner"):return
 	var row:Dictionary=family.members.partner
 	if row.zone!="plaza" or not row.actor.visible or row.exiting or row.actor.global_position.distance_to(venue.global_position)>25:
-		life.hud.say("去伴侣通常在广场散步的时段，再一起商量。",5);return
+		life.hud.say("周末十五到十八点、平日十七点后，或退休者上午到广场，遇到伴侣再一起商量。",5);return
 	who=Npc.partner_id(life.s)
 	day=life.day.date
 	invite_hour=life.day.hour
@@ -169,6 +184,8 @@ func begin()->void:
 	refresh()
 
 func owns_partner()->bool:
+	if stage==4:
+		return linger>0 and daily() and current().get("alive",false) and who==Npc.partner_id(life.s) and life.day.date==day and near(venue.global_position,5.5)
 	return stage in [2,3] and eligible() and who==Npc.partner_id(life.s) and life.day.date==day
 
 func talked()->bool:
@@ -195,6 +212,9 @@ func talked()->bool:
 	if not Book.record(life.s,day,current(),who,Npc.player_id(life.player.life)):
 		life.hud.say("今天的庆祝尚未记下，可以稍后再来。",4);return true
 	stage=4
+	linger=6.0
+	var toward:Vector3=family.to_local(life.player.global_position)-row.actor.position
+	row.actor.pose(atan2(-toward.x,-toward.z),0,0,false,false)
 	life.hud.say("%s：谢谢你亲手准备的花，我们会记得今天的。"%life.s.partner,6)
 	refresh()
 	return true
@@ -249,6 +269,8 @@ func reset()->void:
 	board_spot=null
 	cancel_spot=null
 	flowers.clear()
+	lights.clear()
+	linger=0.0
 	sources.clear()
 	stands.clear()
 
@@ -260,6 +282,7 @@ func refresh()->void:
 		if i!=held:
 			flowers[i].position=stand_at[i] if prepared[i] else source_at[i]
 		flowers[i].visible=stage in [2,3,4]
+		lights[i].visible=prepared[i]
 		sources[i].collision_layer=2 if stage==2 and held<0 and not prepared[i] else 0
 		stands[i].collision_layer=2 if stage==2 and not prepared[i] else 0
 
@@ -279,6 +302,7 @@ func tick(dt:float)->void:
 		elif stage in [2,3] and not row.route.is_empty() and row.goal.distance_to(goal)>.1:
 			row.goal=goal
 			row.route=family._path("plaza",row.actor.position,goal)
+	if stage==4:linger=maxf(0.0,linger-dt)
 	if stage==4 and not close:
 		# 完成后撤去临时物件；完成记录在原家庭账中保留。
 		reset()

@@ -234,6 +234,8 @@ func _process(dt:float)->void:
 			if s.married:
 				if hour>=18 or hour<8:zone="home"
 				elif age>=60 and hour>=9 and hour<11.5:zone="plaza"
+				# 成家后也保留周末或下班后散步的自己的时间，不瞬移召来伴侣。
+				elif (weekend and hour>=15 and hour<18) or (hour>=17 and hour<18):zone="plaza"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
 			var partner_profile:=Npc.family_member(life.player.life,s,day,"partner")
 			var partner_sex:String=partner_profile.get("sex","未知")
