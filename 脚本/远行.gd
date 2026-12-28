@@ -282,16 +282,24 @@ func _physics_process(dt: float) -> void:
 		_look_t = 0.5
 		_tell()
 
+# 北山进入后才放宽移动半径，规划路线时则按终点所在区域判断。
+func _awake_radius(town: Vector2) -> float:
+	if town.y < -8700 and town.x > -6000 and town.x < 20000:
+		return 46000.0
+	return 40000.0
+
+func can_navigate_to(p: Vector2) -> bool:
+	if dream.state != Dream.AWAKE:
+		return p.distance_to(player.center + _flat(origin())) <= player.max_radius
+	var town := _flat(_city_at)
+	return p.distance_to(town * 0.5) <= _awake_radius(p - town)
+
 # 人能走到多远
 func _bound() -> void:
 	var asleep := dream.state != Dream.AWAKE
 	player.center = _village_circle[0] if asleep else (_flat(_city_at) * -0.5 - _flat(_base) if in_city else _flat(_city_at) * 0.5)
-	player.max_radius = _village_circle[1] if asleep else 40000.0
-	# 五处北山远郊行业位于已存在的旷野，原圆边界挡住最北几个地点。
-	# 只在醒着、从市区进入北山连续区域时给出足够的步行/驾车半径，世界地形不扩建。
 	var town_pos := player.global_position+_base if in_city else Vector3.ZERO
-	if not asleep and in_city and town_pos.z < -8700 and town_pos.x > -6000 and town_pos.x < 20000:
-		player.max_radius = 46000.0
+	player.max_radius = _village_circle[1] if asleep else _awake_radius(_flat(town_pos))
 	player.max_height = _village_circle[2] if asleep else 4000.0
 
 ## 存档用：人在城里还是村里，回村落在哪

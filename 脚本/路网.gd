@@ -9,6 +9,7 @@ var widths: PackedFloat32Array = DATA.get_meta("widths")
 var roofs: PackedVector2Array = DATA.get_meta("roofs")
 var tiles := {}
 var graph := AStar2D.new()
+var _main_points: AStar2D
 var lanes := []          # 后修的路：[从哪, 到哪, 宽]
 
 # 市区场景和路网资源保留原始站名，地图、地铁和区域提示共用游戏里的名字。
@@ -29,8 +30,8 @@ func _init() -> void:
 		tiles.get_or_add(Vector2i((points[a]/TILE).floor()),[]).append(i)
 
 # 从投影点沿所在路段的两端择近接入，避免走到最近顶点再折返。
-func _snap(p: Vector2) -> Array:
-	var a := graph.get_closest_point(p)
+func _snap(p: Vector2, index := graph) -> Array:
+	var a := index.get_closest_point(p)
 	var here := graph.get_point_position(a)
 	var best := here
 	var b := a
@@ -44,6 +45,7 @@ func _snap(p: Vector2) -> Array:
 ## 后修的路：从 from 接到最近的老路上，直通到 to。只进导航图和 lanes（地图照着画），
 ## points、edges、widths、tiles 不动：车流、公交按它们的序号另记着账
 func lay(from: Vector2, to: Vector2, width: float) -> void:
+	_main_points = null
 	var s := _snap(from)
 	var last := graph.get_available_point_id()
 	graph.add_point(last,s[0])
@@ -57,9 +59,30 @@ func lay(from: Vector2, to: Vector2, width: float) -> void:
 	lanes.append([s[0],to,width])
 
 func route(start: Vector2, goal: Vector2) -> PackedVector2Array:
+	# 长途允许多走一段接驳路，短途仍避免绕远上公路。
+	var reach := maxf(500, start.distance_to(goal)*0.1)
 	var a := _snap(start)
 	var b := _snap(goal)
-	if start.distance_to(a[0]) > 500 or goal.distance_to(b[0]) > 500: return []
+	if start.distance_to(a[0]) > reach or goal.distance_to(b[0]) > reach: return []
+	var path := _between(a,b)
+	if not path.is_empty(): return path
+	# 最近的可能是孤立小路。首次失败时索引与村口连通的点，保留原图供本地寻路。
+	if _main_points == null:
+		_main_points = AStar2D.new()
+		_main_points.reserve_space(graph.get_point_count())
+		var todo := [graph.get_closest_point(Vector2.ZERO)]
+		while not todo.is_empty():
+			var id: int = todo.pop_back()
+			if _main_points.has_point(id): continue
+			_main_points.add_point(id,graph.get_point_position(id))
+			for j in graph.get_point_connections(id):
+				if not _main_points.has_point(j): todo.append(j)
+	if not _main_points.has_point(a[1]): a = _snap(start,_main_points)
+	if not _main_points.has_point(b[1]): b = _snap(goal,_main_points)
+	if start.distance_to(a[0]) > reach or goal.distance_to(b[0]) > reach: return []
+	return _between(a,b)
+
+func _between(a: Array, b: Array) -> PackedVector2Array:
 	var s := graph.get_available_point_id()
 	graph.add_point(s,a[0])
 	var e := graph.get_available_point_id()

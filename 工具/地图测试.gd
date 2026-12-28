@@ -67,6 +67,21 @@ func run():
 	check(m.visible and m.size == Vector2(248,248),"小地图")
 	await capture("mini")
 	hud.set_process(false)
+	var mine: Vector2 = m._city + Vector2(1750,-17500)
+	for site in preload("res://脚本/远郊行业表.gd").SITES:
+		if site[0] not in ["B4","B5","B6","B7"]: continue
+		var goal: Vector2 = m._city + site[4]
+		m.navigate(goal,site[1])
+		check(m.target == goal and m.path.size()>100 and m.path[-1].distance_to(goal)<500,"村里直导航到"+site[1])
+	m.navigate(mine+Vector2(1000,0),"离路超过五百米的标点")
+	check(m.path.size()>100 and m.path[-1].distance_to(m.target)>500,"长途保留公路和末段接驳")
+	m.navigate(m._city+Vector2(-3220,6300),"孤立路段")
+	check(m.path.size()>100 and m.path[-1].distance_to(m.target)<1000,"孤立路段改接主路网")
+	m.navigate(m._city+Vector2(-10000,-17500),"北山以外")
+	check(not m._warning.is_empty(),"北山以外仍受原边界限制")
+	m.navigate(m._city+Vector2(1750,-22000),"北山以北")
+	check(not m._warning.is_empty(),"超出北山范围仍拒绝")
+	m.clear()
 	var saved_origin: Vector2 = m.origin
 	var saved_zoom: float = m.zoom
 	m.origin = m.stops["望山路"]
@@ -166,6 +181,11 @@ func run():
 	t.arrange(true)
 	m.update_map(1,true)
 	check(t.where().distance_to(before)<0.01 and m.path.size()>100,"切换坐标")
+	var old_goal: Vector2 = m.target
+	var old_name: String = m.destination
+	m.navigate(mine,"深沟金铜矿展巷")
+	check(m.target == mine and m.path.size()>100,"切换原点仍能导航到北山")
+	m.navigate(old_goal,old_name)
 	t.player.global_position = Vector3.ZERO
 	m.update_map(1,true)
 	check(m.target.is_finite(),"到路口还未到广场")

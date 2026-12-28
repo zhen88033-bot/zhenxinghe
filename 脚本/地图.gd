@@ -192,9 +192,7 @@ func clear() -> void:
 	queue_redraw()
 
 func navigate(p: Vector2, label: String) -> void:
-	var player := travel.player
-	var center := player.center+flat(travel.origin())
-	if p.distance_to(center) > player.max_radius:
+	if not travel.can_navigate_to(p):
 		_warning = "梦里只能在村内导航" if travel.dream.state != Dream.AWAKE else "目标超出活动范围"
 		queue_redraw()
 		return
