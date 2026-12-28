@@ -38,6 +38,7 @@ func run()->void:
 	check(Book.eat(b,"家") and b.data.needs[1]>old and not Book.eat(b,"家"),"取食一次恢复饱腹")
 	check(Book.clean(b,"家") and Book.row(b,"家").dirt==2,"清扫减少一处")
 	if "轻量" in OS.get_cmdline_user_args():
+		await fixture()
 		quit(1 if failures else 0)
 		return
 	change_scene_to_file("res://场景/主场景.tscn")
@@ -71,3 +72,49 @@ func run()->void:
 	check(Book.row(p.life,"老家").stage==0 and p.life.data.needs[1]>20.0,"真实世界完整烹饪到取食")
 	print("家庭日常失败 ",failures)
 	quit(1 if failures else 0)
+
+func fixture()->void:
+	var host:=Node3D.new()
+	root.add_child(host)
+	var p:Player=preload("res://场景/玩家.tscn").instantiate()
+	host.add_child(p)
+	p.set_physics_process(false)
+	var h=preload("res://脚本/家庭日常.gd").new()
+	host.add_child(h)
+	h.set_physics_process(false)
+	h.p=p
+	h.body=p.life
+	h.world=Travel.new()
+	h.world.day_night=DayNight.new()
+	h.carry.player=p
+	h.add_child(h.carry)
+	h.carry.build()
+	h.add_home("夹具",host,{"领菜":Vector3(1,.8,0),"备菜":Vector3(3,.8,0),"灶":Vector3(5,.8,0),"餐":Vector3(7,.8,0),"扫帚":Vector3(9,.2,0),"污":Vector3(11,.02,0),"洗":Vector3(13,.8,0)})
+	p.life.data.pantry={"鸡蛋":{"liang":10,"fresh":.8}}
+	p.life.data.needs[1]=20.0
+	p.life.data.needs[4]=10.0
+	h.refresh("夹具")
+	var home:Dictionary=h.homes["夹具"]
+	for t in ["领菜","备菜","灶","餐","扫帚","污","洗"]:
+		var s:StaticBody3D=home.spots[t]
+		await face(p,s,Vector3(s.global_position.x,0,1.1))
+		check(p.target==s,"轻量真实准星 "+t)
+		if p.target!=s:continue
+		s.use()
+		check(not p.locked,"不锁玩家 "+t)
+		if t=="领菜":check(h.held==home.models[t] and p.spare==h.carry,"真正拿起原实体")
+		elif t=="备菜":
+			p.position+=Vector3(.9,0,0)
+			h.tick_active(.1)
+			check(Book.row(p.life,"夹具").stage==1,"打断备菜不结算")
+			await face(p,s,Vector3(s.global_position.x,0,1.1))
+			s.use()
+		for i in 45:h.tick_active(.1)
+	check(Book.row(p.life,"夹具").stage==0 and p.life.data.needs[1]>20,"实物链完成取食")
+	check(Book.row(p.life,"夹具").dirt==2,"手拿扫帚清除一个污迹")
+	check(p.life.data.needs[4]>=75,"近身洗漱恢复卫生")
+	h.drop()
+	h.world.day_night.free()
+	h.world.free()
+	host.queue_free()
+	await frames(2)

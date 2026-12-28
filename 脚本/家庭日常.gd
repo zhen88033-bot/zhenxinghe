@@ -317,6 +317,9 @@ func _physics_process(dt:float)->void:
 			legacy.collision_layer=0 if on else 1
 			homes[k].spots["灶"].collision_layer=2 if on else 0
 	if held and (not homes.has(held_key) or p.global_position.distance_to(homes[held_key].root.global_position)>40):drop()
+	tick_active(dt)
+
+func tick_active(dt:float)->void:
 	if not is_instance_valid(active):
 		if task!="":stop()
 		return
