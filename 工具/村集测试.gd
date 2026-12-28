@@ -1,4 +1,6 @@
 extends SceneTree
+const Npc:=preload("res://脚本/NPC人生接入.gd")
+const NPCBook:=preload("res://脚本/NPC人生账.gd")
 const Market:=preload("res://脚本/村集账.gd")
 const Stall:=preload("res://脚本/村集.gd")
 const FarmBook:=preload("res://脚本/农场账.gd")
@@ -53,7 +55,15 @@ func run()->void:
 	check(q.n==3 and p.life.data.cash==before,"称货未确认不扣")
 	check(await hit(market.cancel),"实际准星取消")
 	check(q.n==3 and p.life.data.cash==before,"取消不扣库存现金")
+	check(Npc.get_(p.life,Stall.VENDOR_ID).is_empty(),"仅称重取消不造记忆")
 	check(await hit(market.scale_spot) and await hit(market.confirm),"实际准星称货确认")
+	var profile:=Npc.get_(p.life,Stall.VENDOR_ID)
+	var player_id:=Npc.player_id(p.life)
+	var impression:=NPCBook.impression(profile,player_id) if not profile.is_empty() else {}
+	check(market.vendor.get_meta("npc_id")==Stall.VENDOR_ID and profile.get("name")=="张婶" and profile.get("sex")=="女" and NPCBook.age_at(profile,monday)==53,"真实演员与固定NPC身份一致")
+	check(Stall.VENDOR_GROUP in profile.get("groups",[]) and profile.get("home","")=="" and profile.get("links",{}).is_empty(),"真实经营组，无虚构住所亲属")
+	check(profile.get("income",-1)==0 and profile.get("savings",-1)==0,"不复制摊位款或虚构日薪")
+	check(impression.get("memory",[]).size()==1 and impression.memory[0].detail.contains("卖给张婶一份番茄"),"实际成功售出才记录具体交往记忆")
 	var price:=Market.offer("番茄")
 	check(q.n==2 and p.life.data.cash==before+price,"原筐单份减、玩家货款一次")
 	var r:=Market.row(f.book(),monday)
@@ -65,6 +75,9 @@ func run()->void:
 	check(await hit(market.confirm),"实际付款台购买")
 	check(p.life.data.pantry["番茄"].liang==FarmBook.GOODS["番茄"][0] and p.life.data.cash==before-1 and r.stock.is_empty(),"货钱总量和家庭菜篮一致")
 	check(Market.valid(r) and FarmBook.valid(f.book()) and Supply.data(p.life,false).is_empty(),"独立账守恒、存档合法、无工业库存")
+	var after:=NPCBook.impression(profile,player_id)
+	check(after.memory.size()==1 and after.familiarity==impression.familiarity and after.roles.is_empty(),"同日买卖不重复刷印象或建立虚构关系")
+	check(profile.savings==0 and profile.income==0 and NPCBook.validate(Npc.book(p.life,false)),"交易后NPC和摊位账独立且合法")
 	f.hand={"q":q}
 	check(not Market.sell(p.life,f.book(),{"what":"番茄","n":1,"at":"手"},monday,9,2),"非真实在账筐不得卖")
 	q.at="地"
@@ -91,6 +104,12 @@ func run()->void:
 	Market.row(f.book(),monday+7)
 	check(r.stock.is_empty() and r.spoiled==before_spoil+1 and Market.valid(r),"隔周剩菜处理，不生成新库存")
 	check(not Market.sell(p.life,f.book(),q,monday,9,2),"倒拨时钟不能复活旧周集")
+	f.day.date=monday+7
+	market.refresh()
+	check(await hit(market.scale_spot) and await hit(market.confirm),"下次周集实际新交易")
+	var saved:=Npc.get_(p.life,Stall.VENDOR_ID)
+	check(is_same(saved,profile) and Npc.book(p.life,false).people.size()==1,"固定摊主不重复注册")
+	check(NPCBook.impression(saved,player_id).memory.size()==2 and saved.savings==0 and saved.income==0,"下周真实新回忆，个人现金无变动")
 	print("村集测试 ",n," 项，失败 ",fails)
 	f.day.free()
 	quit(1 if fails else 0)
