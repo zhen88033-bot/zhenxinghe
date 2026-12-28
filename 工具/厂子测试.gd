@@ -6,7 +6,7 @@ const Life := preload("res://脚本/生存.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const F := Hall.F
-const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","合装","制造细节","花样","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
+const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","合装","制造细节","花样","下班","发车","供货","挡车","各厂","班组","收搭","手作","存档","手机"]
 var failed := 0
 var p: Player
 var ui
@@ -333,6 +333,8 @@ func _刷() -> void:
 		check(p.spare==null,"家伙放回去了")
 
 func _码() -> void:
+	unit.stack = 0
+	unit._fill(unit.pallet,0)
 	var job = await give("码")
 	for i in 4:
 		await put(Vector3(6.9,F,-31.9))
@@ -851,3 +853,146 @@ func _手机() -> void:
 	for title in ["农场大棚","奶牛牧场"]:
 		check(ui.phone.rows.any(func(r): return r.get("code","")=="去"+title) and ui.atlas.places.has(title),"城里也能从求职页导航到%s"%title)
 	ui.phone.close()
+
+## NPC 实际走路、生产库存、停机恢复、玩家实体交接与放弃还箱。
+func _班组() -> void:
+	const Crew := preload("res://脚本/制造班组.gd")
+	for title in unit.Table.PLANTS:
+		await start(title)
+		await put(Vector3(-2,F,-23.2))
+		var c = unit.crew
+		c.setup()
+		c.raw = 3
+		c.wip = 0
+		c.passed = 0
+		c.boxes = 0
+		c.reserved = 0
+		unit.stack = 0
+		unit._fill(unit.pallet,0)
+		for i in unit.workers.size():
+			unit.workers[i][0].position = unit.workers[i][1]
+			var from: Vector3 = unit.workers[i][1]
+			for v: Vector3 in c.path(i,Crew.ROLES[i]):
+				var query := PhysicsRayQueryParameters3D.create(unit.to_global(from+Vector3.UP*0.75),unit.to_global(v+Vector3.UP*0.75),1)
+				var hit: Dictionary = unit.get_world_3d().direct_space_state.intersect_ray(query)
+				check(hit.is_empty(),"%s %s实走路径不穿墙（%s）"%[title,Crew.ROLES[i],str(hit.get("collider","空"))])
+				from = v
+		var from: Vector3 = unit.workers[1][1]
+		for v: Vector3 in c.path(1,"复核"):
+			var query := PhysicsRayQueryParameters3D.create(unit.to_global(from+Vector3.UP*0.75),unit.to_global(v+Vector3.UP*0.75),1)
+			var hit: Dictionary = unit.get_world_3d().direct_space_state.intersect_ray(query)
+			check(hit.is_empty(),"%s 次品转运路线通畅（%s）"%[title,str(hit.get("collider","空"))])
+			from = v
+		from = unit.workers[3][1]
+		for v: Vector3 in c.path(3,"入库"):
+			var query := PhysicsRayQueryParameters3D.create(unit.to_global(from+Vector3.UP*0.75),unit.to_global(v+Vector3.UP*0.75),1)
+			var hit: Dictionary = unit.get_world_3d().direct_space_state.intersect_ray(query)
+			check(hit.is_empty(),"%s 码垛搬运路线通畅（%s）"%[title,str(hit.get("collider","空"))])
+			from = v
+		await frames(144)
+		check(unit.workers[0][0].position.distance_to(unit.workers[0][1])>0.5,"%s 备料工真的离开原站位"%title)
+		var before: Vector3 = unit.workers[0][0].position
+		unit.power(false)
+		await frames(100)
+		check(unit.workers[0][0].position.is_equal_approx(before),"%s 停机后暂停带料动作"%title)
+		check(c.words(0,unit).contains("跳闸"),"%s 工人反馈当前故障"%title)
+		unit.power(true)
+		await frames(90)
+		check(unit.workers[0][0].position.distance_to(before)>0.4,"%s 来电后继续原来的动作"%title)
+		check(unit.workers[0][3] is MeshInstance3D,"%s 有手中实际搬运实体"%title)
+	await start("水岸乳品厂")
+	await put(Vector3(-2,F,-23.2))
+	var c = unit.crew
+	c.setup()
+	c.raw = 3
+	c.wip = 0
+	c.passed = 0
+	c.boxes = 0
+	c.reserved = 0
+	c.delivered = 0
+	unit.stack = 0
+	unit._fill(unit.pallet,0)
+	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
+	check(await until(func(): return c.delivered>0,110),"无人上班时，备料、加工、质检、装箱并实际送到栈板")
+	check(unit.stack>0 and unit.pallet.get_child(1).visible and c.inspected>0,"NPC 的运货真正增加实体栈板库存")
+	# 把真实 NPC 待交接库存补到两箱，验证玩家专属预留。
+	c.boxes = 2
+	unit.stack = 0
+	unit._fill(unit.pallet,0)
+	var job = await give("交接")
+	check(c.reserved==2 and c.boxes<=1,"两箱预留，NPC 不可重复领取")
+	await put(Vector3(6.9,F,-31.9))
+	await use(job.carton,"接班组成品箱")
+	check(job.carrying(),"玩家拿到了实体纸箱")
+	await put(Vector3(4.6,F,-40.9))
+	await use(job.target,"未核对批号就送箱")
+	check(job.delivered==0 and job.carrying(),"没核过批号不能提交")
+	await put(Vector3(-3.8,F,-45.2))
+	await use(job.checker,"核对批号台")
+	check(job.checked,"实际核对成功")
+	await put(Vector3(4.6,F,-40.9))
+	await use(job.target,"确认后码上栈板")
+	check(job.delivered==1 and c.reserved==1 and unit.stack==1,"一箱交接成功，预留和栈板同步")
+	var remaining: int = c.boxes
+	post._put_down()
+	await frames(3)
+	check(c.reserved==0 and c.boxes>=remaining+1,"中途走开未交的箱退回，已交的保留")
+	check(p.spare==null and unit.stack==1,"交接放弃不丢道具和已交库存")
+	c.boxes = 2
+	var paid: int = post.row().owed
+	job = await give("交接")
+	for i in 2:
+		await put(Vector3(6.9,F,-31.9))
+		await use(job.carton,"第二次接箱")
+		await put(Vector3(-3.8,F,-45.2))
+		await use(job.checker,"后排核对批号")
+		await put(Vector3(4.6,F,-40.9))
+		await use(job.target,"核对后码垛")
+	check(await wait_done(job,4) and c.reserved==0 and unit.stack==3,"两箱交接完成，库存守恒")
+	check(post.row().owed>paid and c.player_delivered>=3,"完成才结计件工资，且记录玩家贡献")
+	post.reset()
+	var stock: int = c.boxes+c.raw+c.wip+c.passed+c.npc_box
+	ui.day_night.hour = 23.5
+	await frames(60)
+	check(not unit.workers[0][0].visible,"收工不在车间继续移动")
+	check(c.boxes+c.raw+c.wip+c.passed+c.npc_box==stock,"夜间不凭空生成或消耗库存")
+	ui.day_night.hour = 14.0
+	await frames(180)
+	check(unit.workers[0][0].visible,"下一班回来继续工作")
+	c.setup()
+	c.raw = 0
+	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
+	# 玩家站在正前方时，工友让路；没有强制推动或穿过玩家。
+	await put(Vector3(-16.4,F,-29.1))
+	await frames(100)
+	check(c.crew[0].wait and unit.workers[0][0].position.distance_to(unit.workers[0][1])<0.25,"玩家挡着搬运路径，工友停等")
+	await put(Vector3(-2,F,-23.2))
+	await frames(120)
+	check(not c.crew[0].wait and unit.workers[0][0].position.distance_to(unit.workers[0][1])>0.5,"玩家让开，工友恢复搬运")
+	c.setup()
+	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
+	ui.day_night.hour = 12.06
+	await frames(150)
+	check(c.crew[0].mode=="休息" and c.crew[1].mode!="休息","午间按工位错峰休息，不是全员同时停产")
+	ui.day_night.hour = 14.0
+	await frames(180)
+	check(c.crew[0].mode=="休息" or c.crew[0].mode=="备料" or c.crew[0].phase==0,"休息结束，回到原岗位再接活")
+	unit.stack = unit.FULL
+	unit._fill(unit.pallet,unit.stack)
+	c.boxes = c.LIMIT
+	c.passed = c.LIMIT
+	c.wip = c.LIMIT
+	c.raw = c.LIMIT
+	c.setup()
+	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
+	await frames(300)
+	check(c.boxes==c.LIMIT and c.raw==c.LIMIT and c.passed==c.LIMIT and c.wip==c.LIMIT and unit.stack==unit.FULL,"满板和上游满仓时真实背压，NPC 停止凭空产货")
+	c.setup()
+	c.wip = 1
+	c.passed = 0
+	c.inspected = 6
+	var before_reject: int = c.rejected
+	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
+	check(await until(func(): return c.crew[1].held and c.crew[1].mode=="复核",12),"不合格件由质检工亲自搬去复核筐")
+	check(unit.workers[1][3].mesh==Hall.piece(unit.info.make,1),"同事手中实际是不合格件模型")
+	check(await until(func(): return c.rejected>before_reject,25),"红筐交付后才计入复核库存")
