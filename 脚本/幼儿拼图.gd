@@ -38,7 +38,7 @@ var play_enabled := false
 func shape(parent:Node3D,at:Vector3,i:int,color:String,size:=.17)->MeshInstance3D:
 	var m:=MeshInstance3D.new()
 	match i:
-		0: 
+		0:
 			var mesh:=CylinderMesh.new()
 			mesh.top_radius=size*.52;mesh.bottom_radius=size*.52;mesh.height=.06
 			m.mesh=mesh
