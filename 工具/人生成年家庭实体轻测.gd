@@ -78,6 +78,26 @@ func run():
 	for i in 55:ad.read_tick(.1)
 	check(g.days==1 and ad.held==null and p.spare==null,"共读连续五秒才计一次真实祖孙陪伴")
 	check(Story.valid(s) and preload("res://脚本/生存.gd").valid(p.life.data),"全家庭及实际生存数据存档合法")
+	# 实体同行状态的受控轻测，另有整座城市实际按键步行专项检查真实地面和阻碍。
+	var partner:=Actor.new();partner.gear=false;partner.grown("退休居民",true,21,65,false);u.add_child(partner)
+	partner.position=u.plaza()+Vector3(4,.1,-4.7)
+	u.members.partner={actor=partner,zone="plaza",goal=Vector3.ZERO,route=PackedVector3Array()}
+	s.partner="林清禾";p.position=u.plaza()+Vector3(4,.1,-3.4);ad.tick(.3)
+	ad.begin_walk()
+	check(ad.walk_key=="partner","实际家人路线实体开始")
+	p.position=u.plaza()+Vector3(24,0,24)
+	for i in 60:ad.walk_tick(.1)
+	check(ad.walk_key.is_empty() and F.adult(s,d).outing_count==0,"走开不计同行")
+	p.position=u.plaza()+Vector3(4,.1,-3.4);ad.begin_walk()
+	for i in 800:
+		if ad.walk_key.is_empty():break
+		var r:Dictionary=u.members.partner
+		if not r.route.is_empty():
+			partner.position=partner.position.move_toward(r.route[0],.11)
+			if partner.position.distance_to(r.route[0])<.08:r.route=PackedVector3Array()
+		p.position=p.position.move_toward(partner.position+Vector3(0,0,1.8),.21)
+		ad.walk_tick(.1)
+	check(ad.walk_key.is_empty() and F.adult(s,d).outing_count==1,"实际两角色受控推进满足路线、距离与时长约束才记一次")
 	print("ADULT ENTITY ",total," assertions failures ",failures)
 	u.queue_free();await process_frame
 	quit(0 if failures==0 else 1)
