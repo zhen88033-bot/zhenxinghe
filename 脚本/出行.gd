@@ -11,6 +11,7 @@ var world: Travel
 var atlas
 var flow
 var models := Models.new()
+var airport_service
 var bikes := []
 var list := VBoxContainer.new()
 var scroll := ScrollContainer.new()
@@ -50,7 +51,10 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	models.name = "交通设施"
 	world.city.clear_site(Transform3D(Basis.IDENTITY,GARAGE),Vector2(33,32))
 	models.garage(models,GARAGE)
-	models.airport(models,AIR)
+	world.city.clear_site(Transform3D(Basis.IDENTITY,AIR+Vector3(18,0,-22)),Vector2(95,43))
+	var port := models.airport(models,AIR)
+	airport_service = preload("res://脚本/素塔机场.gd").new()
+	airport_service.setup(world,atlas,port)
 	for title in HUBS:
 		atlas.places[title+" · 出行"] = base+flat(HUBS[title])
 		if title != "星华停车楼": models.signpost(models,HUBS[title]+Vector3(-12,0,-4),title,"航站楼" if title=="素塔机场" else "铁路",open)
@@ -507,6 +511,11 @@ func make_path() -> PackedVector3Array:
 	return points
 
 func start(mode: String, title: String, itinerary: Array) -> void:
+	# 航班不再通过面板跳过现场流程，保留出行入口作实体机场导航。
+	if mode == "飞机":
+		close()
+		airport_service.guide()
+		return
 	kind = mode
 	line = title
 	stops = itinerary
