@@ -21,6 +21,9 @@ var _career_note:Label3D
 var _career_due:=0.0
 var _review_spot:StaticBody3D
 var _contract_spot:StaticBody3D
+var _fert_bags:Array[MeshInstance3D]=[]
+var _fert_label:Label3D
+var _fert_mesh:Mesh
 
 func build() -> void:
 	reach = 22
@@ -108,11 +111,29 @@ func build() -> void:
 	panel.box(.07,.84,.07,.57,1.01,.13,Shaper.PAINT,Color("6a9690"))
 	var ob:=panel.build("家庭农场经营板")
 	add_child(ob);ob.position=BOARD
-	_career_note=Carry.text(ob,"家庭农场",Vector3(0,1.44,.084),.12,Color("ffefd0"),0,25)
+	_career_note=Carry.text(ob,"家庭农场",Vector3(0,1.44,.084),.095,Color("ffefd0"),0,25)
 	Carry.text(ob,"经营复核",Vector3(-.32,.92,.14),.10,Color("fff0d0"),0,18)
 	Carry.text(ob,"签收购单",Vector3(.32,.92,.14),.10,Color("fff0d0"),0,18)
 	_review_spot=spot(Vector3(-.32,.82,.12),Vector3(.51,.22,.14),func():return "核对租地契、货款和职业发展",_review,ob)
 	_contract_spot=spot(Vector3(.32,.82,.12),Vector3(.51,.22,.14),_contract_words,_contract,ob)
+	# 种子台旁独立实体肥料货架，每日实际可售袋数，拿到手才能施肥。
+	var fm:=Shaper.quick(928)
+	fm.box(-.17,-.19,-.08,.17,.19,.08,Shaper.CLOTH,Color("c5a979"))
+	fm.ell(Vector3(0,.16,0),Vector3(.16,.05,.074),10,6,Shaper.CLOTH,Color("ba9862"))
+	fm.box(-.15,-.045,.081,.15,.09,.088,Shaper.PAINT,Color("467c4d"))
+	_fert_mesh=fm.mesh()
+	var rack:=Shaper.quick(929)
+	rack.solid_box(-.64,0,-.24,.64,.41,.24,Shaper.WOOD,Color("8f7b5c"))
+	var stand:=rack.build("有限肥料库存")
+	add_child(stand);stand.position=Vector3(-5.0,0,.45)
+	for i in Book.Biz.FERT_STOCK:
+		var m:=Art.show(_fert_mesh)
+		stand.add_child(m)
+		m.position=Vector3(-.45+(i%2)*.6,.6+(i/2)*.38,0)
+		_fert_bags.append(m)
+	_fert_label=Carry.text(stand,"肥料",Vector3(0,1.45,.10),.12,Color("f5e9cb"),0,18)
+	spot(Vector3(0,.4,.12),Vector3(1.25,.85,.38),_fert_words,_fert_buy,stand)
+	_fert_refresh()
 
 func staff() -> void:
 	boss = person("老田",false,"开五金店的",52,Vector3(1.8,0.03,0.6),PI,func() -> String:
@@ -144,6 +165,24 @@ func _seed(i: int) -> void:
 	if farm.take({kind="种子",title="%s种（%d 窝）"%[c[0],Book.HANDFUL],mesh=Art.load_mesh("种子"),two=true,crop=i,n=Book.HANDFUL}):
 		player.life.data.cash -= c[1]
 		Book.Biz.seed_paid(book(),c[1])
+
+func _fert_words()->String:
+	if not farm.empty():return ""
+	if Book.Biz.fertilizer_stock(book(),farm.day.date)<=0:return "肥料售完，等次日补货"
+	return "买肥料袋 ¥%d · %d次游戏用量"%[Book.Biz.FERT_COST,Book.Biz.FERT_USES]
+func _fert_refresh()->void:
+	var left:=Book.Biz.fertilizer_stock(book(),farm.day.date)
+	for i in _fert_bags.size():_fert_bags[i].visible=i<left
+	if is_instance_valid(_fert_label):_fert_label.text="肥料 ¥%d · 剩%d袋"%[Book.Biz.FERT_COST,left]
+func _fert_buy()->void:
+	if not farm.empty() or Book.Biz.fertilizer_stock(book(),farm.day.date)<=0:return
+	if player.life.data.cash<Book.Biz.FERT_COST:return farm.say("钱不够买肥料。")
+	if not farm.take({kind="肥料",title="肥料袋（%d次）"%Book.Biz.FERT_USES,mesh=_fert_mesh,two=true,n=Book.Biz.FERT_USES}):return
+	if not Book.Biz.fertilizer_paid(book(),farm.day.date):
+		farm.clear()
+		return
+	player.life.data.cash-=Book.Biz.FERT_COST
+	_fert_refresh()
 
 func _tool() -> void:
 	if farm.empty(): farm.take_tool("锄头")
@@ -273,6 +312,7 @@ func always(dt: float) -> void:
 	if _career_due<=0 and is_instance_valid(_career_note) and global_position.distance_to(player.global_position)<28:
 		_career_due=.6
 		_career_note.text=Book.Biz.note(player.life,book(),farm.day.date)
+		_fert_refresh()
 	_bed.collision_layer = 2 if _bed_words()!="" else 0
 	var open := stall_open()
 	if open and _buyers[0].actor==null and _buyers[0].task<0 and _sold==0:

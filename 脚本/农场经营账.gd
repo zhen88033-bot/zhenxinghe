@@ -6,8 +6,11 @@ const Career:=preload("res://脚本/人生职业账.gd")
 const PLOTS:={"地":80,"棚":56}
 const CROPS:=["大白菜","土豆","大葱","番茄","茄子","辣椒","玉米"]
 const LIMIT:=1000000000
+const FERT_COST:=12
+const FERT_USES:=6
+const FERT_STOCK:=4
 static func fresh()->Dictionary:
-	return {"seq":0,"cycles":{},"rent":0,"seed":0,"wholesale":0,"retail":0,"owned_units":0,"sales":0,"last_sale":0,"reviewed":0,"review_day":-1,"contracts":0,"contract":{}}
+	return {"seq":0,"cycles":{},"rent":0,"seed":0,"fertilizer":0,"fert_day":-1,"fert_left":FERT_STOCK,"fertilized":[],"wholesale":0,"retail":0,"owned_units":0,"sales":0,"last_sale":0,"reviewed":0,"review_day":-1,"contracts":0,"contract":{}}
 static func view(b:Dictionary)->Dictionary: return fresh().merged(b.get("经营",{}),true)
 static func state(b:Dictionary)->Dictionary:
 	var r:Dictionary=b.get_or_add("经营",fresh())
@@ -28,16 +31,40 @@ static func lease(life,b:Dictionary,key:String,day:int,cost:int)->void:
 	if not PLOTS.has(key) or cost<=0 or not active(b,day,key):return
 	var r:=state(b)
 	r.rent=mini(LIMIT,r.rent+cost)
-	mark(life,"租地",day,key)
+	mark(life,"租地",day,"星兜沟农场/"+key)
 static func seed_paid(b:Dictionary,cost:int)->void:
 	if cost<=0:return
 	var r:=state(b)
 	r.seed=mini(LIMIT,r.seed+cost)
+static func fertilizer_stock(b:Dictionary,day:int)->int:
+	var r:=view(b)
+	return FERT_STOCK if day>r.fert_day else r.fert_left if day==r.fert_day else 0
+static func fertilizer_paid(b:Dictionary,day:int)->bool:
+	if fertilizer_stock(b,day)<=0:return false
+	var r:=state(b)
+	if day>r.fert_day:
+		r.fert_day=day
+		r.fert_left=FERT_STOCK
+	r.fert_left-=1
+	r.fertilizer=mini(LIMIT,r.fertilizer+FERT_COST)
+	return true
+static func fertilized(b:Dictionary,key:String,i:int)->bool:
+	var r:=view(b)
+	return r.cycles.get(_cell(key,i),0) in r.fertilized
+static func fertilize(life,b:Dictionary,key:String,i:int,day:int)->bool:
+	if not active(b,day,key) or i<0 or i>=PLOTS.get(key,0):return false
+	var id:=cycle(b,key,i)
+	var r:=state(b)
+	if id<=0 or id in r.fertilized:return false
+	r.fertilized.append(id)
+	mark(life,"养护",day,"fert:%d"%id)
+	return true
 static func plant(life,b:Dictionary,key:String,i:int,day:int)->int:
 	if not active(b,day,key) or i<0 or i>=PLOTS.get(key,0):return 0
 	var r:=state(b)
 	var id:=_next(r)
 	if id>0:
+		r.fertilized.erase(r.cycles.get(_cell(key,i),0))
 		r.cycles[_cell(key,i)]=id
 		mark(life,"播种",day,"crop:%d"%id)
 	return id
@@ -56,6 +83,7 @@ static func harvest(life,b:Dictionary,key:String,i:int,day:int,id:int)->void:
 	var r:=state(b)
 	if id<=0 or r.cycles.get(_cell(key,i),0)!=id:return
 	r.cycles.erase(_cell(key,i))
+	r.fertilized.erase(id)
 	mark(life,"收割",day,"crop:%d"%id)
 ## 所有筐的来源数组与n一致。旧档无来源视作0，绝不伪造自己的田。
 static func origins(q:Dictionary)->Array:
@@ -129,7 +157,7 @@ static func sell(life,b:Dictionary,q:Dictionary,n:int,base:int,retail:bool,day:i
 static func review(life,b:Dictionary,day:int)->String:
 	if not active(b,day):return "先在地头签一份仍有效的租地契。"
 	for key in PLOTS:
-		if active(b,day,key):mark(life,"租地",day,key)
+		if active(b,day,key):mark(life,"租地",day,"星兜沟农场/"+key)
 	var r:=state(b)
 	var rank:int=Progress.row(life,"农民").rank
 	var reviewed:=false
@@ -140,8 +168,8 @@ static func review(life,b:Dictionary,day:int)->String:
 			reviewed=true
 	if Progress.eligible(life,"农民"):
 		if rank==1 and r.sales<2:return "还得拿本人田里真实收成，完成两次销售。"
-		if rank==2 and (r.contracts<1 or r.seed<=0 or r.wholesale+r.retail<=r.rent+r.seed):
-			return "要当农场经营人，先完成实际收购合同，并让已记录的种植收入超过租地和种子投入。"
+		if rank==2 and (r.contracts<1 or r.seed<=0 or r.wholesale+r.retail<=r.rent+r.seed+r.fertilizer):
+			return "要当农场经营人，先完成实际收购合同，并让已记录的种植收入超过租地、种子和肥料投入。"
 		if Progress.advance(life,"农民",day,true):return "老田核验了实际作业和契约：现在是"+Progress.rank_name(life,"农民")+"。"
 	if reviewed:return "本次真实销售已复核。下次须有新销售、另一天来。"
 	return Progress.status(life,"农民")
@@ -154,15 +182,16 @@ static func note(life,b:Dictionary,day:int)->String:
 	elif Progress.row(life,"农民").rank>=2:
 		var o:=offer(day);order="今日订单 %s %d份 · 4天交货"%[o.crop,o.qty]
 	else:order="承包经营者可签真实收购订单"
-	return "%s\n租地¥%d 种子¥%d\n批发¥%d 零售¥%d\n收支差¥%d · 自有卖出%d份\n%s"%[Progress.rank_name(life,"农民"),r.rent,r.seed,r.wholesale,r.retail,r.wholesale+r.retail-r.rent-r.seed,r.owned_units,order]
+	return "%s\n租地¥%d 种子¥%d 肥料¥%d\n批发¥%d 零售¥%d\n收支差¥%d · 自有卖出%d份\n%s"%[Progress.rank_name(life,"农民"),r.rent,r.seed,r.fertilizer,r.wholesale,r.retail,r.wholesale+r.retail-r.rent-r.seed-r.fertilizer,r.owned_units,order]
 static func _num(v:Variant,lower:=0,upper:=LIMIT)->bool:return v is int and v>=lower and v<=upper
 static func valid(b:Dictionary)->bool:
 	var raw:Variant=b.get("经营",{})
 	if not raw is Dictionary:return false
 	var r:=fresh().merged(raw,true)
-	for k in ["seq","rent","seed","wholesale","retail","owned_units","sales","last_sale","reviewed","contracts"]:
+	for k in ["seq","rent","seed","fertilizer","wholesale","retail","owned_units","sales","last_sale","reviewed","contracts"]:
 		if not _num(r[k]):return false
-	if not _num(r.review_day,-1) or r.reviewed>r.last_sale or r.last_sale>r.seq:return false
+	if not _num(r.review_day,-1) or r.reviewed>r.last_sale or r.last_sale>r.seq or r.sales>r.owned_units or r.contracts>r.sales:return false
+	if not _num(r.fert_day,-1,1000000) or not _num(r.fert_left,0,FERT_STOCK) or not r.fertilized is Array or r.fertilized.size()>136:return false
 	if not r.cycles is Dictionary or r.cycles.size()>136:return false
 	var seen: Array=[]
 	for key in r.cycles:
@@ -172,6 +201,10 @@ static func valid(b:Dictionary)->bool:
 		var id:Variant=r.cycles[key]
 		if not _num(id,1,r.seq) or id in seen:return false
 		seen.append(id)
+	var fertilized_seen:Array=[]
+	for id in r.fertilized:
+		if not id is int or id not in seen or id in fertilized_seen:return false
+		fertilized_seen.append(id)
 	for q in b.get("baskets",[]):
 		if not q.has("origins"):continue
 		if not q.origins is Array or q.origins.size()!=q.n:return false

@@ -85,6 +85,19 @@ func _initialize()->void:
 	ck(Biz.review(life,b,day+9).contains("农场经营人") and P.row(life,"农民").rank==3,"真实销售、盈利、合同、在租复核才晋升经营人")
 	ck(B.valid(b) and P.valid(life.data.career_development),"农场经营、职业等真实持久字段合法")
 	ck(life.data.story.career.jobs["星兜沟农场·家庭种植"].received>0,"实际承包售出收入记人生职业不另发钱")
+	var fert_day:=day+10
+	var prior:=Biz.fertilizer_stock(b,fert_day)
+	for i in Biz.FERT_STOCK:ck(Biz.fertilizer_paid(b,fert_day),"实际售出第%d袋有限库存"%[i+1])
+	ck(prior==Biz.FERT_STOCK and Biz.fertilizer_stock(b,fert_day)==0 and not Biz.fertilizer_paid(b,fert_day),"同日已售完不可再买")
+	ck(Biz.fertilizer_stock(b,fert_day+1)==Biz.FERT_STOCK and Biz.view(b).fertilizer==Biz.FERT_STOCK*Biz.FERT_COST,"次日补货有限，肥料投入累计")
+	var id:=Biz.plant(life,b,"地",70,fert_day)
+	Biz.care(life,b,"地",70,fert_day)
+	var care_before:int=P.row(life,"农民").counts.get("养护",0)
+	ck(Biz.fertilize(life,b,"地",70,fert_day) and P.row(life,"农民").counts["养护"]==care_before+1,"施肥与灌溉各自一次真实凭证")
+	ck(not Biz.fertilize(life,b,"地",70,fert_day+1),"跨日同一株仍不可重复")
+	var fert_q:={"what":"番茄","n":0,"at":"地","pos":Vector3.ZERO}
+	Biz.append(fert_q,id);b.baskets.append(fert_q);Biz.harvest(life,b,"地",70,fert_day,id)
+	ck(not Biz.fertilized(b,"地",70) and B.valid(b),"真实收割结束该施肥周期")
 	var forged:Dictionary=b.duplicate(true)
 	forged.baskets[0]["origins"]=[999999999]
 	ck(not B.valid(forged),"拒绝错位或无效来源")
