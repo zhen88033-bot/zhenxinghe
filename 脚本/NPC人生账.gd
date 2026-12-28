@@ -11,6 +11,7 @@ const TRAITS:=["外向","随和","谨慎","勤勉","敏感"]
 const SKILLS:=["学习","手艺","沟通","体能","艺术"]
 const HOBBIES:=["散步","种花","读书","音乐","运动","烹饪","摄影","棋类","手工","旅行","看电影","养宠物","绘画","篮球","漫画","口琴"]
 const BACKGROUNDS:=["普通家庭","务农家庭","工薪家庭","个体经营家庭","多代同住家庭"]
+const HOMETOWNS:=["枕川城区","星兜沟","枕川近郊","朔原其他县城","朔原乡村"]
 const EDUCATION:=["学龄前","小学","初中","高中","中专","大专","本科","硕士","博士","未知"]
 const HOUSE:=["家庭同住","租住","自有","宿舍","未知"]
 const ROLES:=["父母","子女","伴侣","兄弟姐妹","朋友","同学","同事","邻居","教师","学生","同住家人"]
@@ -38,7 +39,8 @@ static func _goal(age:int,job:String,interests:Array)->String:
 	if age<18:return "完成学业，发展"+String(interests[0])
 	if age>=65:return "保持健康，与亲友常见面"
 	if job in ["学生","无业","未确认"]:return "改善生活，找到适合自己的方向"
-	return "认真工作，逐步改善家庭生活"
+	var personal:Dictionary={"种花":"把家里收拾成喜欢的样子","摄影":"攒一点钱，周末记录家乡","读书":"学更多东西，争取自己喜欢的工作","烹饪":"照顾家人，研究拿手菜","运动":"照顾身体，养成长期运动习惯","旅行":"存下旅费，去想去的地方","手工":"磨练自己的手艺，认真工作","音乐":"工作之余学喜欢的乐器","养宠物":"安顿好住处，照顾身边的小动物"}
+	return personal.get(interests[0],"认真工作，逐步改善家庭生活")
 static func _education(age:int,job:String,rng:RandomNumberGenerator)->String:
 	if age<6:return "学龄前"
 	if age<12:return "小学"
@@ -79,7 +81,7 @@ static func create(id:String,meta:Dictionary,day:int)->Dictionary:
 	var confirmed:Array=[]
 	for field in ["name","age","born","hometown","background","education","job","income","savings","housing","home"]:
 		if meta.has(field) and field not in meta.get("inferred",[]):confirmed.append(field)
-	var hometown:=String(meta.get("hometown","枕川周边")).left(80)
+	var hometown:=String(meta.get("hometown",HOMETOWNS[posmod(hash([id,"籍贯"]),HOMETOWNS.size())])).left(80)
 	return {"id":id,"name":name,"born":born,"hometown":hometown,"background":background,
 		"traits":traits,"interests":interests,"skills":skills,"goal":_goal(actual_age,job,interests),"education":education,"job":job,
 		"income":income,"savings":clampi(int(meta.get("savings",rng.randi_range(0,maxi(100,income*80)))),0,MAX_BALANCE),"housing":housing,"home":home,"properties":properties,
@@ -102,9 +104,10 @@ static func observe(p:Dictionary,meta:Dictionary,day:int)->void:
 	if meta.get("sex","") in ["男","女"]:p.sex=meta.sex
 	if meta.get("appearance_seed") is int:p.appearance_seed=meta.appearance_seed
 	for k in ["job","hometown","background","home"]:
+		if k in meta.get("inferred",[]) and k in p.confirmed:continue
 		if meta.has(k) and _text(meta[k],120,false):
 			p[k]=meta[k]
-			if k not in p.confirmed:p.confirmed.append(k)
+			if k not in p.confirmed and k not in meta.get("inferred",[]):p.confirmed.append(k)
 	if meta.get("education") in EDUCATION:p.education=meta.education;if "education" not in p.confirmed:p.confirmed.append("education")
 	if meta.get("housing") in HOUSE:
 		p.housing=meta.housing

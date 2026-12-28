@@ -137,7 +137,7 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 		var direction := Vector2.DOWN
 		var action: String = event.action
 		# 身体状态和个人兴趣改变非必要的休闲节奏，不改变固定上学/工作/过街路线。
-		var leisure_walk:bool=action=="跑步" and not npc_profile.is_empty() and (npc_profile.health<55 or npc_profile.mood<25)
+		var leisure_walk:bool=action in ["跑步","晨练"] and not npc_profile.is_empty() and (npc_profile.health<55 or npc_profile.mood<25)
 		if leisure_walk:action="散步"
 		var moving := false
 		var fade := 0.0
@@ -169,7 +169,9 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 			if not moving: action = "等红灯"
 		elif event.finish != Vector2.INF:
 			var length := p.distance_to(event.finish)
-			var pace:=0.55 if leisure_walk else (1.08 if not npc_profile.is_empty() and "运动" in npc_profile.interests and action in ["跑步","散步","晨练"] else 1.0)
+			var pace:=1.0
+			if not npc_profile.is_empty() and action in ["跑步","散步","晨练","遛弯"]:
+				pace=0.55 if leisure_walk else (0.86+.045*float(npc_profile.habits.exercise)+(0.08 if "运动" in npc_profile.interests else 0.0))
 			var distance: float = (seconds+event.delay)*float(event.speed)*pace
 			var t := pingpong(distance,length)
 			if event.one_way:

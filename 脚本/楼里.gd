@@ -1328,7 +1328,14 @@ func _npc_contacts(d:Dictionary,profile:Dictionary,date:int)->void:
 		for m in hh.people:
 			if m.id==d.id:continue
 			var other:=_npc_profile(m,date)
-			if not other.is_empty():Npc.link(life,profile.id,other.id,"同住家人",date)
+			if not other.is_empty():
+				Npc.link(life,profile.id,other.id,"同住家人",date)
+				# 原户籍确实是一家同住；不假定房屋产权或婚姻。
+				var background:String=hh.st.get("family","普通家庭")
+				for member in [profile,other]:
+					var meta:Dictionary={"background":background,"inferred":["background"]}
+					if member.housing=="未知":meta.housing="家庭同住"
+					Npc.Book.observe(member,meta,date)
 	if d.has("tower"):
 		var team: Array=Folk.roster(city,d.tower).staff[d.storey]
 		for w in team:
