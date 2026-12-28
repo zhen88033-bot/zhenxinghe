@@ -613,7 +613,7 @@ func refresh() -> void:
 			if a.guest>=0:
 				head("%s等你去%s"%[CityLife.PEOPLE[a.guest],a.date])
 				nav(a.date)
-				button("一起吃饭  ¥28" if a.date=="望山路" else "一起郊游","赴约",city.friend_near(a.guest))
+				say_row(city.meetups.waiting_words()+" · 到现场按 E 操作")
 				button("取消邀约","爽约",true,Screen.RED)
 			head("去哪儿找他们")
 			for i in 3: nav(CityLife.MEET[i])
@@ -1004,10 +1004,10 @@ func execute(code: String) -> void:
 			_chat("最近在忙什么？" if value=="近况" else "周末去哪儿？",a.chat[person])
 			hours = .15
 		"约":
-			a.guest = person
-			a.date = value
-			_chat("去望山路吃点？" if value=="望山路" else "去河畔营地转转？","好呀，那就在%s见，我先过去等你。"%value)
-			city.sync()
+			if city.meetups.invite(person,value):
+				_chat("去望山路吃点？" if value=="望山路" else "去河畔营地转转？","好呀，%s见，%s。"%[value,"晚上18点" if value=="望山路" else "上午9点"])
+			else:note="现在不适合再约。"
+
 		"考":
 			a.exam = int(value=="星华广场")
 			note = "考试通过！可以办理毕业。" if a.exam else "未通过，复习交通课后再试。"
@@ -1060,25 +1060,12 @@ func execute(code: String) -> void:
 						money(floori(Profile.GOODS[item[0]]*.5),"回售")
 						a.items.remove_at(selected)
 					city.sync()
-				"赴约","爽约":
-					if a.guest<0:return
-					if code=="赴约":
-						if not city.friend_near(a.guest):
-							note="请先走到朋友身边。"
-							return
-						if a.date=="望山路":
-							if not money(-28,"约饭"): return
-							life.change(1,65)
-							life.change(2,50)
-						a.contacts[a.guest] = mini(100,a.contacts[a.guest]+10)
-						life.change(5,40)
-						hours = 1
-						note = CityLife.PEOPLE[a.guest]+"：今天很开心，下次再约！  好感 +10"
-						city.friend_event(a.guest,a.date,"一起赴约","合作")
-					else:city.friend_event(a.guest,a.date,"取消邀约","失约")
-					a.guest = -1
-					a.date = ""
-					city.sync()
+				"赴约":
+					note="请到现场与朋友见面，在实体聚会地点行动。"
+				"爽约":
+					city.meetups.cancel()
+					note="已取消约定。"
+
 				"入学": a.course = 0
 				"上课":
 					note = LESSONS[a.course]

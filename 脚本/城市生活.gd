@@ -14,6 +14,7 @@ var festival := Node3D.new()
 var tent := Node3D.new()
 var market := Node3D.new()
 var friends := []
+var meetups := preload("res://脚本/朋友聚会.gd").new()
 var leased := false
 var stride := 0.0
 var walking := false
@@ -78,6 +79,7 @@ func setup(map: Control) -> void:
 		actor.set_meta("npc_index",i)
 		Spot.make(actor,Vector3.ZERO,Vector3(.7,1.8,.7),"和%s打招呼"%PEOPLE[i],friend_meet.bind(i))
 		friend_profile(i)
+	meetups.setup(self)
 	sync()
 
 func friend_profile(i:int)->Dictionary:
@@ -85,13 +87,14 @@ func friend_profile(i:int)->Dictionary:
 	return Npc.ensure(world.player.life,"城市熟人:%d"%i,{"name":PEOPLE[i],"age":24+i,"job":["会计","程序员","大学老师"][i],"group":MEET[i]},world.day_night.date)
 
 func friend_near(i:int)->bool:
-	return i>=0 and i<friends.size() and world.in_city and not world.player.riding and friends[i].global_position.distance_to(world.player.global_position)<3.2
+	return i>=0 and i<friends.size() and world.in_city and not world.player.riding and friends[i].visible and friends[i].global_position.distance_to(world.player.global_position)<3.2
 
 func friend_event(i:int,place:String,act:String,event:="聊天")->bool:
 	return Npc.encounter(world.player.life,friend_profile(i),world.day_night.date,place,act,"朋友" if a.contacts[i]>0 else "",event)
 
 func friend_meet(i:int)->void:
 	if not friend_near(i):return
+	if meetups.meet(i):return
 	var p:=friend_profile(i)
 	if friend_event(i,MEET[i],"当面问候"):
 		a.contacts[i]=mini(100,a.contacts[i]+1)
@@ -121,9 +124,18 @@ func sync() -> void:
 	if leased:
 		for item in a.items: _furniture(item)
 	for i in friends.size():
-		var title: String = a.date if a.guest == i else MEET[i]
-		var pt: Vector2 = point(title) - atlas._city
+		if a.guest==i and meetups.dinner:
+			# 保留在场朋友的实际移动位置，其他经济/住宅同步不会把人重置到起点。
+			var at: Vector3=meetups.entry()
+			if friends[i].global_position.distance_to(at)>35:
+				friends[i].global_position=at
+			friends[i].visible=true
+			continue
+		var pt: Vector2 = point(MEET[i]) - atlas._city
 		friends[i].position = Vector3(pt.x+3,.12,pt.y+2)
+		friends[i].visible=true
+		for ch in friends[i].get_children():
+			if ch is StaticBody3D:ch.collision_layer=2
 		friends[i].pose(0,0,0,false,false)
 	walking = false
 
@@ -132,19 +144,7 @@ func update_market() -> void:
 
 func _process(dt: float) -> void:
 	update_market()
-	if a.date != "河畔营地" or not world.in_city: return
-	var actor: Actor = friends[a.guest]
-	var diff := world.player.global_position - actor.global_position
-	diff.y = 0
-	if not world.player.riding and not world.player.flying and near(a.date,45) and diff.length() > 1.7:
-		var step := minf(diff.length()-1.7,dt*4.3)
-		actor.global_position += diff.normalized()*step
-		stride += step*4.0
-		actor.pose(atan2(-diff.x,-diff.z),0,stride,false,false,false,false,false,Vector3.FORWARD*1.6)
-		walking = true
-	elif walking:
-		actor.pose(actor.rotation.y,0,0,false,false)
-		walking = false
+	if meetups.dinner:meetups.update(dt)
 
 func _box(parent: Node3D, at: Vector3, extent: Vector3, tint: String, glow := false) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
