@@ -26,6 +26,7 @@ var status:Label3D
 var paid_item:MeshInstance3D
 var day_seen:=-1000001
 var seen:Dictionary={}
+const DAILY_CUSTOMERS:=3
 const KINDS:=["milk","drink"]
 const TITLES:=["真实牛奶","普通饮料"]
 
@@ -137,15 +138,40 @@ func leave_customer()->void:
 	customer_id=""
 	route_step=0
 
+func local_candidate(id:String,data:Dictionary,day:int)->bool:
+	# 只接受当前城市已有户籍住址中、步行可达的住户ID；不调用远方
+	# 同学、家人、工作单位负责人或未确认地址的匿名人。
+	if not id.begins_with("居民:住_") or String(data.get("home","")).is_empty():return false
+	var parts:=id.trim_prefix("居民:住_").split("_")
+	if parts.size()<5 or not parts[0].is_valid_int() or not parts[1].is_valid_int():return false
+	var site:=Vector2(global_position.x,global_position.z)
+	var world=shop.street.daily.world
+	if world is Travel and is_instance_valid(world.city):
+		var at:Vector3=world.city.to_local(global_position)
+		site=Vector2(at.x,at.z)
+		if world.city.tenants._has(id.trim_prefix("居民:")):return false
+	if Vector2(float(parts[0]),float(parts[1])).distance_to(site)>650:return false
+	var hour:float=shop.street.clock.hour
+	var habits:Dictionary=data.get("habits",{})
+	if hour<maxf(9,float(habits.get("rise",7))) or hour>=minf(21,float(habits.get("sleep",22))):return false
+	if data.get("job","") in ["学生","大学生","小学生","初中生","高中生"]:return false
+	var rest_day:=Shop.weekday(day)>=6
+	if data.get("phase","")=="就业" and not rest_day and hour<17.5:return false
+	return true
+
 func begin_customer(day:int)->void:
+	var token:="npc-retail:%d"%day
+	var visits:=0
+	for k in p.life.data.trade.milk_market.attempts:
+		if String(k).ends_with(token):visits+=1
+	if visits>=DAILY_CUSTOMERS:return
 	var all:Dictionary=p.life.data.get("npc_lives",{}).get("people",{})
 	var ids:Array=all.keys()
 	ids.sort()
 	for id in ids:
 		var data:Dictionary=all[id]
-		if not data.get("alive",false) or data.get("name","")=="" or day-int(data.get("born",day))<18*365 or seen.has(id):continue
+		if not data.get("alive",false) or data.get("name","")=="" or day-int(data.get("born",day))<18*365 or seen.has(id) or not local_candidate(String(id),data,day):continue
 		seen[id]=true
-		var token:="npc-retail:%d"%day
 		var key:=str(String(id).length())+":"+String(id)+token
 		if p.life.data.trade.milk_market.attempts.has(key):continue
 		customer_id=id
@@ -159,6 +185,10 @@ func begin_customer(day:int)->void:
 		return
 
 func move_customer(dt:float)->void:
+	var data:Dictionary=p.life.data.get("npc_lives",{}).get("people",{}).get(customer_id,{})
+	if data.is_empty() or not data.get("alive",false) or not local_candidate(customer_id,data,shop.street.clock.date):
+		leave_customer()
+		return
 	var route:=[Vector3(1.45,0,3.65),Vector3(2.70,0,3.2),Vector3(2.45,0,2.45),Vector3(1.45,0,3.65),Vector3(.1,0,4.9)]
 	var dest:Vector3=route[route_step]
 	var d:Vector3=dest-customer.position
