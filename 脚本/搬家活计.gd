@@ -15,6 +15,12 @@ var aboard := []
 var heading := ""
 var unloading := false
 var tags := ["书","餐具"]
+var fragile := false
+var cushioned := false
+var packing_prop: Node3D
+var resident: Node3D
+var resident_home: Node3D
+var resident_goal := Vector3.ZERO
 
 func begin() -> void:
 	u = post.unit
@@ -22,6 +28,7 @@ func begin() -> void:
 	hand = u.hud.freight.carry
 	title = "搬家"
 	tags = [["书","餐具"],["衣物","被褥"],["相册","茶具"]][(post.today()+post.row().count)%3]
+	fragile = tags[1] in ["餐具","茶具"]
 	minutes = 4
 	if homes.is_empty(): choose()
 	if homes.size()!=2:
@@ -67,6 +74,25 @@ func arrange(home: Node3D) -> void:
 	if is_instance_valid(room) and room==home: return
 	room = home
 	boxes.clear()
+	if not is_instance_valid(resident) or resident_home!=home:
+		if is_instance_valid(resident): resident.queue_free()
+		resident = preload("res://脚本/旅人.gd").new()
+		resident.grown("会计",true,38,57,false)
+		home.entry.add_child(resident)
+		resident.position = Vector3(1.15,0,-.78)
+		resident.pose(-PI/2,0,0,false,false)
+		resident_home = home
+		resident_goal = resident.position
+	if fragile and not unloading and not cushioned and not is_instance_valid(packing_prop):
+		packing_prop = Node3D.new()
+		home.entry.add_child(packing_prop)
+		packing_prop.position = Vector3(-1.0,0,-.7)
+		var art := Shaper.quick()
+		art.box(-.25,0,-.2,.25,.36,.2,Shaper.WOOD,Color("8f6844"))
+		for i in 4: art.box(-.23,.36+i*.025,-.18,.23,.387+i*.025,.18,Shaper.INDUSTRIAL_POLYMER,Color("eee6d6"))
+		packing_prop.add_child(art.build("易碎箱护垫"))
+		Carry.text(packing_prop,"易碎护垫",Vector3(0,.62,0),.12,Color.WHITE).billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		Carry.handle(packing_prop,Vector3.ZERO,Vector3(.57,.65,.48),func() -> String: return "给"+tags[1]+"箱加护垫" if not cushioned and held()<0 else "",protect)
 	for i in 2:
 		if not unloading and (i in aboard or held()==i): continue
 		var node := Node3D.new()
@@ -85,7 +111,7 @@ func held() -> int: return hand.held.get("slot",-1) if hand.held.get("kind")=="�
 
 func words(i: int) -> String:
 	if unloading: return "" if i in placed else "摆放"+tags[i]
-	return "抱起"+tags[i] if i in packed else "打包"+tags[i]
+	return "抱起"+tags[i] if i in packed else "打包"+tags[i]+(" · 先加护垫" if i==1 and fragile and not cushioned else "")
 
 func take(i: int) -> bool:
 	var why: String = hand.take({kind="搬家",slot=i,title=tags[i],tag=tags[i],down_words="放回原处",down=put_back})
@@ -105,6 +131,14 @@ func rebuild() -> void:
 	boxes.clear()
 	room = null
 
+func protect() -> void:
+	if not fragile or unloading or cushioned or held()>=0: return
+	cushioned = true
+	if is_instance_valid(packing_prop): packing_prop.queue_free()
+	packing_prop = null
+	if is_instance_valid(resident): resident.reach(0,Vector3(-.3,1.04,-.38))
+	post.say("住户：这箱易碎，护垫加好再封箱。谢谢。",4)
+
 func touch(i: int) -> void:
 	if over: return
 	if unloading:
@@ -117,12 +151,17 @@ func touch(i: int) -> void:
 			if not old is StaticBody3D: old.queue_free()
 		boxes[i].add_child(Carry.carton(tags[i]))
 		if placed.size()==2:
+			if fragile and cushioned: minutes += .35
 			for n in boxes.values():
 				for child in n.get_children():
 					if child is StaticBody3D: child.queue_free()
 			boxes.clear()
 			finish()
 	elif not i in packed:
+		if i==1 and fragile and not cushioned:
+			post.say("这箱是易碎物，先拿边上的实体护垫，再封箱。",3)
+			return
+		if is_instance_valid(resident): resident.reach(1,Vector3(.3,1.02,-.38))
 		packed.append(i)
 		rebuild()
 	elif take(i): rebuild()
@@ -161,12 +200,18 @@ func transfer() -> void:
 	load_box(i)
 	cargo[i].position.z = .48*(1 if side>=0 else -1)
 	if aboard.size()==2:
+		if is_instance_valid(packing_prop): packing_prop.queue_free()
+		packing_prop = null
 		unloading = true
 		rebuild()
 		navigate()
 		post.say(step(),7)
 
 func clear() -> void:
+	if is_instance_valid(resident): resident.queue_free()
+	if is_instance_valid(packing_prop): packing_prop.queue_free()
+	resident = null
+	packing_prop = null
 	if held()>=0: hand.clear()
 	if is_instance_valid(port): port.queue_free()
 	for c in cargo.values(): c.queue_free()

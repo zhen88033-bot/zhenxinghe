@@ -13,6 +13,7 @@ const Mine := preload("res://脚本/矿区陈设.gd")
 const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
+const MiningCrew := preload("res://脚本/矿区班组.gd")
 const NAME := "枕钢热电厂煤场"
 const TAKES := "苍穹物流园"                 # 占的是哪块地
 const SITE := Transform3D(Basis(Vector3.UP,0.530149+PI),Vector3(-5550,0,692))
@@ -57,6 +58,7 @@ var _steam: CPUParticles3D
 var _beacons: Array[MeshInstance3D] = []
 var _lumps := MultiMeshInstance3D.new()
 var _engine := AudioStreamPlayer3D.new()
+var mine_crew := MiningCrew.new()
 var help := Help.new()                    # 能搭把手的活
 var book := {}                             # 大宗货.gd 的账
 var _solid: CollisionShape3D
@@ -88,6 +90,7 @@ func build() -> void:
 	_bulldozer()
 	_belt()
 	_crew()
+	mine_crew.setup(self,"B2",Vector3(12.0,G,47.0))
 	_place_name(HALF)
 	get_parent().add_child(train)
 	train.build(PackedVector2Array(TRACK),Vector2(SITE.origin.x,SITE.origin.z)+Vector2((SITE.basis*Vector3(0,0,RAIL)).x,(SITE.basis*Vector3(0,0,RAIL)).z))
@@ -131,6 +134,7 @@ func link(travel: Travel, owner_hud) -> void:
 	hud.atlas.places[NAME] = hud.atlas._city+door()
 	add_child(help)
 	help.setup(self)
+	mine_crew.link(player)
 
 # ───────── 场地 ─────────
 func _ground() -> void:
@@ -561,6 +565,7 @@ func _physics_process(dt: float) -> void:
 			_engine.stop()
 			_work(0,false)
 			help.drop_all()
+	mine_crew.tick(dt,near)
 	if not near: return
 	help.tick(dt)
 	var on: bool = train.at()>=0

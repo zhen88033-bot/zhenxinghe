@@ -11,11 +11,14 @@ class Task extends Piece:
 	var unit
 	var kind := ""
 	var loss := 0.0
+	var contribution := Vector2i.ZERO
 	var props: Array[Node] = []     # 收摊时一起拿走的
 	func where() -> Vector3: return unit.to_global(Vector3(0,0,-36))
 	func set_up() -> void: pass
 	func begin() -> void: set_up()
 	func finish() -> void:
+		if over: return
+		if "crew" in unit and is_instance_valid(unit.crew): unit.crew.player_work(kind,contribution.x,contribution.y)
 		minutes *= clampf(1-loss,0.4,1)
 		super()
 	func clear() -> void:
@@ -79,7 +82,10 @@ class Feed extends Task:
 		fed += 1
 		if fed<MANY: post.say("哗啦一声倒进去了，还差 %d 趟"%(MANY-fed),2.5)
 	func step() -> String: return "%s在西墙根，倒进线头那个斗，还差 %d 趟"%[unit.info.feed[0],MANY-fed]
-	func tick(_dt: float) -> void: if fed>=MANY: finish()
+	func tick(_dt: float) -> void:
+		if fed>=MANY:
+			contribution = Vector2i(fed,0)
+			finish()
 
 ## 挑次品：站在皮带边上，看见不对的按 E 拿下来
 class Sort extends Task:
@@ -150,7 +156,9 @@ class Sort extends Task:
 				missed += 1
 				loss += 0.15
 				post.say("装箱的工友举起来喊：哎，这个是坏的，看着点！",3)
-		if sent>=MANY and items.is_empty(): finish()
+		if sent>=MANY and items.is_empty():
+			contribution = Vector2i(MANY-bad.size(),bad.size())
+			finish()
 
 ## 盯机：表针偏了按停，找出堵的那个嘴冲通，再开
 class Gauge extends Task:
@@ -256,7 +264,9 @@ class Bench extends Task:
 		if _t<=0: return
 		_t -= dt
 		if _t>0: return
-		if done_>=MANY: finish()
+		if done_>=MANY:
+			contribution = Vector2i(done_-spoiled,spoiled)
+			finish()
 		else: _next()
 
 ## 刷喷熨焊：拿着家伙把台子上八件挨个弄匀
@@ -326,12 +336,15 @@ class Coat extends Task:
 			patches[0][2] = 0.2
 			_show(patches[0])
 			post.say("穿堂风一吹，头一块又发白了，补一下",3.5)
-		if left()==0: finish()
+		if left()==0:
+			contribution = Vector2i(MANY,0)
+			finish()
 
 ## 码箱：线尾抱下来，码到栈板上
 class Pack extends Task:
 	const MANY := 4
 	var put_ := 0
+	var target_count := MANY
 	var _box: StaticBody3D
 	func set_up() -> void:
 		title = "码箱"
@@ -340,10 +353,11 @@ class Pack extends Task:
 			var i: int = unit.next_bay()
 			if i>=0: unit.store(i)
 			else: unit.stack = 0
-		brief = "线尾下来的%s，抱到门洞跟前那块栈板上码好，四箱"%unit.info.pack[0]
+		target_count = mini(MANY,unit.FULL-unit.stack)
+		brief = "线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%[unit.info.pack[0],target_count]
 		unit._fill(unit.pallet,unit.stack)
 		var s := Spot.make(unit._inner,Hall.PALLET,Vector3(1.3,1.3,1.3),"",_stack)
-		s.words = func() -> String: return "码上去（%d / %d）"%[put_,MANY] if carrying() else "栈板　已经码了 %d 箱"%unit.stack
+		s.words = func() -> String: return "码上去（%d / %d）"%[put_,target_count] if carrying() else "栈板　已经码了 %d 箱"%unit.stack
 		props.append(s)
 		_feed()
 	func _feed() -> void: _box = thing(Hall.carton(unit.info.tint),Hall.OUTLET,"抱起这箱",Vector3(0.7,0.5,0.6))
@@ -353,9 +367,9 @@ class Pack extends Task:
 		put_ += 1
 		unit.stack = mini(unit.FULL,unit.stack+1)
 		unit._fill(unit.pallet,unit.stack)
-		if put_<MANY: _feed()
-	func step() -> String: return "线尾的台子上有箱子，码到门洞跟前的栈板上，还差 %d 箱"%(MANY-put_)
-	func tick(_dt: float) -> void: if put_>=MANY: finish()
+		if put_<target_count: _feed()
+	func step() -> String: return "线尾的台子上有箱子，码到门洞跟前的栈板上，还差 %d 箱"%(target_count-put_)
+	func tick(_dt: float) -> void: if put_>=target_count: finish()
 
 ## 叉车：把码满的一板送进库房，对准黄框放下
 class Drive extends Task:
@@ -584,6 +598,7 @@ class Inspect extends Task:
 		if phase!=2 or not carrying(): return
 		var good := reading>=float(spec[3]) and reading<=float(spec[4])
 		hand_in()
+		contribution += Vector2i(1,0) if good else Vector2i(0,1)
 		if accept==good:
 			correct += 1
 			if accept: unit.qc_passed += 1
@@ -727,6 +742,7 @@ class Assembly extends Task:
 		if phase!=2 or not carrying() or unit.tool.thing!=final_piece: return
 		hand_in()
 		unit._cell_finished(wanted)
+		contribution = Vector2i(1,0)
 		post.say("成品已摆上出件格，班长确认并记件。",3)
 		finish()
 	func tidy() -> void:
@@ -736,3 +752,59 @@ class Assembly extends Task:
 			0: return "到西侧合装区，取%s的%s（%d/3）"%[recipe.names[wanted],recipe.parts[stage],stage+1]
 			1: return "按住 E %s，可暂停、可走开。"%recipe.finish
 			_: return "抱起%s送到右侧出件格"%recipe.product
+
+## 成品交接：实际接收班组已装好的两箱，核对批号后送上栈板。
+## 预留库存不会被 NPC 抢走；中途下班未交的退回，无重复计件。
+class Handoff extends Task:
+	const Art := preload("res://脚本/制造业美术.gd")
+	var amount := 0
+	var delivered := 0
+	var checked := false
+	var carton: StaticBody3D
+	var checker: StaticBody3D
+	var target: StaticBody3D
+	var label: Label3D
+	var batch := ""
+	func set_up() -> void:
+		title = "成品交接"
+		minutes = 1.1
+		amount = unit.crew.reserve(2)
+		batch = "%s-%04d-%02d"%[unit.info.id,posmod(unit.world.day_night.date,10000),posmod(unit.crew.delivered,100)]
+		brief = "线尾接过已封箱成品，拿到后排抽检台核对批号，再抱去栈板码齐；别漏核。"
+		checker = Spot.make(unit._inner,Art.CHECK+Vector3(0,0.04,0.12),Vector3(0.8,0.7,0.6),"",_check)
+		checker.words = func() -> String: return "核对本箱批号" if carrying() and not checked else "交接批号核对台"
+		props.append(checker)
+		label = unit._word("交接批号  "+batch,Art.CHECK+Vector3(0,0.62,-0.18),0.075,Color("b5f6d9"),0,unit._inner)
+		props.append(label)
+		target = Spot.make(unit._inner,Hall.PALLET,Vector3(1.3,1.4,1.3),"",_deliver)
+		target.words = func() -> String: return "放上已核对的箱" if carrying() and checked else "栈板 · 先核对批号"
+		props.append(target)
+		if amount>0: _spawn()
+	func _spawn() -> void:
+		checked = false
+		carton = thing(Hall.carton(unit.info.tint),Hall.OUTLET,"接过成品箱 "+batch,Vector3(0.70,0.52,0.65))
+	func _check() -> void:
+		if unit.outage or not carrying(): return
+		checked = true
+		label.text = "批号 "+batch+"  已核对"
+		post.say("批号一致，抱去栈板。",3)
+	func _deliver() -> void:
+		if not carrying(): return
+		if not checked:
+			post.say("这箱还没核对批号，去后排抽检台。",3)
+			return
+		if unit.stack>=unit.FULL:
+			post.say("栈板满了，请先留给叉车工处理。",3)
+			return
+		hand_in()
+		unit.stack += 1
+		unit._fill(unit.pallet,unit.stack)
+		unit.crew.handed()
+		delivered += 1
+		if delivered>=amount: finish()
+		else: _spawn()
+	func step() -> String:
+		if not carrying(): return "线尾接封好的成品箱（%d/%d）"%[delivered,amount]
+		return "已核对，送到栈板上" if checked else "后排抽检仪核对批号 "+batch
+	func tidy() -> void:
+		unit.crew.release(amount-delivered)

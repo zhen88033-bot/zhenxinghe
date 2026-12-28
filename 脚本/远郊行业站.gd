@@ -9,6 +9,7 @@ const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
 const Samples := preload("res://脚本/矿用样件.gd")
+const MiningCrew := preload("res://脚本/矿区班组.gd")
 const NO_TRIAL := "师傅已经下班，白天再来"
 const PITCH := "安全工作面可参观，也能在岗领实物、到现场处理、最后验收按件结钱。"
 const ASK := ["想来帮忙？以前干过吗？","好，注意现场牌子。","可以跟着任务说明练习。","先在工具台领一件实物，走到相应工作面操作，再去交接架验收；底薪45，另算计件。试一件？"]
@@ -32,6 +33,7 @@ var state_labels: Array[Label3D] = []
 var lights: Array[OmniLight3D] = []
 var completed: Array[bool] = []
 var carry := Carry.new()
+var mine_crew
 var provisional_index := -1
 var chief_lamp: OmniLight3D
 var ramp_end := Vector3.ZERO
@@ -72,6 +74,7 @@ func setup(i: int) -> void:
 	site_index = i
 	var spec: Array = Data.SITES[i]
 	code = spec[0]
+	if code.begins_with("B"): mine_crew = MiningCrew.new()
 	name = spec[1]
 	job = spec[2]
 	boss = spec[3]
@@ -89,6 +92,7 @@ func setup(i: int) -> void:
 func link(t: Travel,owner_hud) -> void:
 	link_post(job,t,owner_hud)
 	carry.setup(player)
+	if code.begins_with("B"): mine_crew.link(player)
 
 # 实际地形三角面取样。轻量夹具没有烘焙山地时用地面高度。
 func _sample(at: Vector3) -> float:
@@ -272,6 +276,7 @@ func build() -> void:
 		_spring_trickle = Scenery.spring_trickle(self)
 	var area_lamp := Scenery.remote_lamp(self,code)
 	if area_lamp: _mine_lamps.append(area_lamp)
+	if code.begins_with("B"): mine_crew.setup(self,code,Vector3(4.45,0,5.45))
 	_word("自由通行 · 入口",Vector3(0,0.16,7.74),0.1,WHITE)
 	_changed()
 
@@ -501,6 +506,7 @@ func accept(i: int) -> void:
 	_return_sample()
 	_idle_mine_records()
 	delivery_label.text = "已验收 · 工钱入账"
+	if code.begins_with("B"): mine_crew.record_player(i)
 	if code=="N5" and i==1 and visitor.actor:
 		_visitor_depart = true
 		post.say("游客收到导览卡，沿入口走向老街。")
@@ -538,6 +544,7 @@ func _physics_process(dt: float) -> void:
 		reset_feedback(_working)
 		if post.piece: post.piece.progress = 0.0
 		_held = null
+	if code.begins_with("B"): mine_crew.tick(dt,_awake)
 	if _awake:
 		_tick_chief(dt)
 		chief_lamp.visible = world.day_night.hour<7.3 or world.day_night.hour>17.8

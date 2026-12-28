@@ -531,3 +531,17 @@ func _born() -> void:
 	_birth = {}
 	farm.owe("乌兰","小牛站起来了，晃晃悠悠找奶吃",1.8,1.6)
 	refresh()
+
+func coop_need() -> bool:
+	return not farm.on("牧场") and cows.any(func(c): return c.stall<0 and c.road.is_empty() and YARD.has_point(c.at))
+
+func coop_perform(_assisted: bool) -> bool:
+	if not coop_need(): return false
+	# 饲草是在运动场的外侧饲喂位送到，不影响玩家正在奶厅赶牛、挤奶。
+	for i in cows.size():
+		var c := cows[i]
+		if c.stall>=0 or not c.road.is_empty() or not YARD.has_point(c.at): continue
+		c.goal = Vector2(-10.0+float(i%2)*2.1,-28.2-float(i/2)*2.1)
+		c.wait = 12.0
+	Foley.play(self,Foley.CLOTH,-10.0,0.9,Vector3(-12.2,0,-29.4))
+	return true

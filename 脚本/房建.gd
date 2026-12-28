@@ -98,6 +98,7 @@ func construct() -> void:
 	signal_spot = Spot.make(worker2,Vector3.ZERO,Vector3(0.8,1.8,0.8),"问吊装指挥",chat)
 	phone = Art.part(worker.actor,"电话",Vector3(0.16,1.55,-0.12),Vector3(0.08,0.15,0.025),DARK)
 	cards = Node3D.new()
+	preload("res://脚本/建筑协作样板.gd").install(self,yard,Vector3(-10.0,.02,8),0)
 	add_child(cards)
 	for i in 6:
 		var card := Art.part(cards,"牌",desk+Vector3(-0.36+i*0.14,0.78,0.71+0.1*(i%2)),Vector3(0.1,0.01,0.16),WHITE)

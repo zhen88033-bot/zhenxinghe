@@ -136,6 +136,8 @@ func inside(s: Shaper) -> void:
 	s.col(LAB.x-0.9,F,LAB.z-3.6,LAB.x+0.6,F+1.9,LAB.z-3.0)
 
 func furnish() -> void:
+	var service = preload("res://脚本/公用业务.gd").new()
+	service.setup(self,"D4")
 	for i in 2:
 		var q: Rect2 = POOLS[i]
 		var p := Pool.new()

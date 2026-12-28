@@ -421,3 +421,19 @@ func _bin(e: int) -> void:
 	Foley.play(self,Foley.CLOTH,-12.0,1.2,TABLE)
 	if not right: farm.say("段姨在边上咳了一声：这个放错啦",2)
 	_next()
+
+func coop_need() -> bool:
+	return not farm.on("大棚") and not farm.holding(_winch)
+
+func coop_perform(assisted: bool) -> bool:
+	if not coop_need(): return false
+	var due := _due()
+	if assisted and not due.is_empty():
+		var up := due=="卷起来"
+		today()["卷" if up else "放"] = true
+		mats = float(up)
+	else: mats = float(_up())
+	_crank.rotation.z -= TAU
+	_place_mats()
+	Foley.play(self,Foley.LADDER,-11.0,0.8,_winch.position)
+	return true

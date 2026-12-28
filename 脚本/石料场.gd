@@ -14,6 +14,7 @@ const Mine := preload("res://脚本/矿区陈设.gd")
 const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
+const MiningCrew := preload("res://脚本/矿区班组.gd")
 const NAME := "苍岚山石料场"
 const G := 0.12                            # 院里铺平的地方
 const YELLOW := Color("e8b21f")
@@ -62,6 +63,7 @@ var hauls: Array[Haul] = []
 var weighing                   # 正在过磅的那件活
 var blasting := false
 var mates := []
+var mine_crew := MiningCrew.new()
 var _stone := MeshInstance3D.new()
 var _spoil: Array[Node3D] = []
 var _cells := PackedFloat32Array()   # 0 干，1 透
@@ -124,6 +126,7 @@ func build() -> void:
 	add_child(gun)
 	gun.build()
 	_people()
+	mine_crew.setup(self,"B1",Vector3(22.0,G,46.0))
 	_marks()
 	_dusts()
 	_sounds()
@@ -545,6 +548,11 @@ func _tick_mates(dt: float) -> void:
 		w.yaw = lerp_angle(w.yaw,yaw,1-exp(-dt*4))
 		_pose(w)
 		if m[1][0]=="老郑" and blasting: w.actor.reach(1,Vector3(0.1,0.85,-0.45))
+		if m[1][0]=="姚姐" and not blasting and here.distance_to(w.at)>2.6:
+			# 原磅房工友关注车流和记录，但不替玩家放行。
+			var watching: bool = hauls.any(func(h): return h.stage=="等磅")
+			w.actor.head.rotation.x = -0.30 if watching else 0.0
+			w.actor.reach(1,Vector3(0.15,1.05+0.04*sin(Time.get_ticks_msec()*0.003),-0.40))
 
 # ───────── 要对准按的地方 ─────────
 func _marks() -> void:
@@ -593,6 +601,7 @@ func board(words: String) -> void:
 func link(travel: Travel, owner_hud) -> void:
 	flow = travel.get_node("街上")
 	link_post("石料场工",travel,owner_hud)
+	mine_crew.link(player)
 
 func geared(on: bool) -> void:
 	if on: return
@@ -1089,6 +1098,7 @@ func _physics_process(dt: float) -> void:
 	if _slow<=0:
 		_slow = 0.5
 		_refresh(here)
+	mine_crew.tick(dt,near)
 	if not near:
 		for h in hauls: h.body.hum(false)
 		return

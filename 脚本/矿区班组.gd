@@ -1,0 +1,463 @@
+extends RefCounted
+## 七处矿业公共样件班组。动作只发生在隔离交接区；不控制现实矿机、轨道、危险工序。
+const Book := preload("res://脚本/矿区班组账.gd")
+const Carry := preload("res://脚本/搬货.gd")
+const Art := preload("res://脚本/远郊行业陈设.gd")
+const Samples := preload("res://脚本/矿用样件.gd")
+const Errands := preload("res://脚本/派出所差事.gd")
+const WHITE := Color("f0e9dc")
+const GREEN := Color("436f59")
+const AMBER := Color("aa783d")
+const TITLES := {
+	"B1":["石料批样交接","小顾","石料样块"],
+	"B2":["煤样接卸登记","赵工","库存煤样"],
+	"B3":["隔离样签复核","阿宁","模拟封样"],
+	"B4":["铁矿样块复核","小金","矿石样块"],
+	"B5":["展巷样本归档","小乔","矿物样件"],
+	"B6":["岩心样段归档","小杭","模拟岩心"],
+	"B7":["泉水样件交接","小刘","泉水观察样件"]
+}
+var unit
+var player: Player
+var code := ""
+var anchor := Vector3.ZERO
+var worker := Errands.Walker.new()
+var prompt: StaticBody3D
+var carry := Carry.new()
+var built := false
+var linked := false
+var awake := false
+var phase := "待命"
+var mode := ""
+var npc_id := -1
+var held_id := -1
+var held_day := -1
+var checked := false
+var carrying := false
+var waiting := false
+var day := -1
+var time := 1.2
+var chat := 0.0
+var routes: Array[Vector3] = []
+var slot_spots: Array[StaticBody3D] = []
+var slot_models: Array[MeshInstance3D] = []
+var slot_labels: Array[Label3D] = []
+var raw_model: MeshInstance3D
+var cargo: MeshInstance3D
+var inspected_model: MeshInstance3D
+var board: Label3D
+var readout: Label3D
+var good_label: Label3D
+var review_label: Label3D
+var check_spot: StaticBody3D
+var good_spot: StaticBody3D
+var review_spot: StaticBody3D
+var tray_models: Array[MeshInstance3D] = []
+var meshes := {}
+var _slow := 0.0
+
+func at(x: float,z: float) -> Vector3: return anchor+Vector3(x,0,z)
+func home() -> Vector3: return at(-1.78,0.0)
+func raw_at() -> Vector3: return at(-0.88,-1.25)
+func ready_at(i: int) -> Vector3: return at(0.01+0.49*i,-1.25)
+func check_at() -> Vector3: return at(-0.88,1.25)
+func tray_at(review: bool) -> Vector3: return at(1.00 if review else 0.12,1.25)
+
+func setup(owner,site: String,where_: Vector3) -> void:
+	unit = owner
+	code = site
+	anchor = where_
+	built = true
+	var s := Shaper.quick()
+	for z in [-1.25,1.25]:
+		s.at(anchor.x,anchor.y,anchor.z+z)
+		Art.table(s,Color("768d86"),1.35)
+		s.pop()
+	# 两只分类档案盒，独立于原料斗、车道、正式工作台。
+	for review in [false,true]:
+		var p := tray_at(review)+Vector3.UP*0.83
+		s.box(p.x-0.25,p.y,p.z-0.25,p.x+0.25,p.y+0.085,p.z+0.25,Shaper.INDUSTRIAL_PAINT,AMBER if review else GREEN)
+		for x in [-0.25,0.24]: s.box(p.x+x,p.y+0.08,p.z-0.25,p.x+x+0.025,p.y+0.17,p.z+0.25,Shaper.METAL,AMBER if review else GREEN)
+	# 背板和班组牌，视线朝向两桌之间，不拦开放步道。
+	var b := at(0.0,1.66)
+	s.box(b.x-1.35,b.y+1.08,b.z-0.065,b.x+1.35,b.y+1.85,b.z+0.025,Shaper.INDUSTRIAL_PAINT,Color("394f4b"))
+	unit._done(s,"公共样件复核与档案台")
+	board = unit._word(TITLES[code][0],b+Vector3(0,1.48,-0.075),0.14,WHITE,PI)
+	readout = unit._word("班组检查 · 等待样件",at(-0.90,1.58)+Vector3.UP*0.99,0.099,WHITE,PI)
+	good_label = unit._word("合格归档 0",tray_at(false)+Vector3(0,0.95,-0.27),0.095,Color("d0eed4"),PI)
+	review_label = unit._word("待复核 0",tray_at(true)+Vector3(0,0.95,-0.27),0.095,Color("ffe5ad"),PI)
+	unit._word("待检样件",raw_at()+Vector3(0,1.05,0.38),0.096,WHITE)
+	unit._word("已检 · 领一件去核对",at(0.64,-1.25)+Vector3(0,1.13,0.37),0.091,WHITE)
+	raw_model = MeshInstance3D.new()
+	raw_model.position = raw_at()+Vector3.UP*0.83
+	unit.add_child(raw_model)
+	inspected_model = MeshInstance3D.new()
+	inspected_model.position = check_at()+Vector3(0,0.83,0.10)
+	inspected_model.hide()
+	unit.add_child(inspected_model)
+	for i in Book.CAPACITY:
+		var m := MeshInstance3D.new()
+		m.position = ready_at(i)+Vector3.UP*0.83
+		m.hide()
+		unit.add_child(m)
+		slot_models.append(m)
+		var label: Label3D = unit._word("",m.position+Vector3(0,0.02,0.26),0.075,WHITE)
+		label.outline_size = 4
+		slot_labels.append(label)
+		slot_spots.append(Carry.handle(unit,m.position,Vector3(0.46,0.54,0.46),_slot_words.bind(i),_pick.bind(i)))
+	for review in [false,true]:
+		var m := MeshInstance3D.new()
+		m.position = tray_at(review)+Vector3.UP*0.92
+		m.hide()
+		unit.add_child(m)
+		tray_models.append(m)
+	check_spot = Carry.handle(unit,check_at()+Vector3.UP*0.83,Vector3(0.72,0.56,0.82),_check_words,_check)
+	good_spot = Carry.handle(unit,tray_at(false)+Vector3.UP*0.83,Vector3(0.64,0.56,0.82),_tray_words.bind(false),_deliver.bind(false))
+	review_spot = Carry.handle(unit,tray_at(true)+Vector3.UP*0.83,Vector3(0.64,0.56,0.82),_tray_words.bind(true),_deliver.bind(true))
+	worker.actor = unit._person(code in ["B3","B5","B7"],"煤场工" if code=="B2" else "石料场工",32+Book.SITES.find(code)*3,9210+Book.SITES.find(code))
+	worker.at = home()
+	worker.actor.position = worker.at
+	worker.actor.hide()
+	cargo = MeshInstance3D.new()
+	cargo.position = Vector3(0,0.89,-0.43)
+	cargo.scale = Vector3.ONE*0.84
+	worker.actor.add_child(cargo)
+	cargo.hide()
+	prompt = Carry.handle(worker.actor,Vector3(0,0.15,0),Vector3(0.72,1.60,0.72),_talk_words,_talk)
+	prompt.collision_layer = 0
+	unit.add_child(carry)
+	_try_link()
+
+func link(p: Player) -> void:
+	player = p
+	_try_link()
+
+func _try_link() -> void:
+	if linked or not built or not player: return
+	linked = true
+	carry.setup(player)
+	player.life.restored.connect(reset)
+
+func row() -> Dictionary: return Book.row(player.life,code,unit.world.day_night.date)
+
+func batch(id: int) -> String: return "%s-%02d"%[code,id+1]
+
+func detail(id: int) -> String:
+	if code in Samples.RECORDS:
+		var variants: Array = Samples.RECORDS[code][_task(id)]
+		return variants[posmod(day+id,variants.size())]
+	return ("石料样盒" if _task(id)==0 else "放行记录") if code=="B1" else ("煤样盒" if _task(id)==0 else "验车记录")
+
+func _task(id: int) -> int:
+	var r := row()
+	return r.tasks[id] if id<r.tasks.size() else id%2
+
+func _sample(id: int) -> Mesh:
+	var task := _task(id)
+	var key := "%s/%d/%d/%d"%[code,id,posmod(day,3),task]
+	if meshes.has(key): return meshes[key]
+	var s := Shaper.quick(9250+id)
+	# 公开样件是盒装或模拟标签，分类标签贴在实体托盘。
+	s.box(-0.215,0,-0.17,0.215,0.11,0.17,Shaper.INDUSTRIAL_POLYMER,Color("727f7f"))
+	s.box(-0.20,0.11,-0.156,0.20,0.13,0.156,Shaper.PAINT,Color("d7d1bf"))
+	if code in Samples.RECORDS:
+		s.at(0,0.13,0)
+		Samples.model(s,code,task,posmod(day+id,3))
+		s.pop()
+	elif task==1:
+		s.at(0,0.13,0)
+		Art.sample(s,"巡检单",Color("a1b6b0"))
+		s.pop()
+	else:
+		for i in 3:
+			Art.stone(s,Vector3(-0.12+0.12*i,0.13,0),Color("333b40") if code=="B2" else Color("9b9282"),0.09,9250+id*3+i)
+	s.box(-0.17,0.02,0.172,0.17,0.087,0.177,Shaper.PLAIN,Color("eee9dc"))
+	meshes[key] = s.mesh()
+	return meshes[key]
+
+func _open() -> bool:
+	var h: float = unit.world.day_night.hour
+	return h>=7.0 and h<(18.0 if code=="B1" else 19.0)
+
+func safe_now() -> bool:
+	if code=="B1": return not unit.blasting
+	if code=="B2": return not unit.train.phase in ["来","走"]
+	return true
+
+func _free_player() -> bool:
+	if not player.can_drive or player.baby: return false
+	# 煤场是搭手工区，原本就没有招聘岗位对象。
+	if code=="B2": return not unit.help.checking and not unit.help.pushing
+	return is_instance_valid(unit.post) and not unit.post.duty and not unit.post.trying and unit.post.piece==null
+
+func _visible_ids() -> Array:
+	return row().ready.filter(func(id): return id!=held_id and not (mode=="归档" and id==npc_id))
+
+func _slot_words(slot: int) -> String:
+	if not linked or not awake or not _open() or not safe_now() or not _free_player() or carry.held: return ""
+	var ids: Array = row().ready
+	if slot>=ids.size(): return ""
+	var id: int = ids[slot]
+	if id==held_id or (mode=="归档" and id==npc_id): return ""
+	return "领取 %s · 帮班组复核交接"%batch(id)
+
+func _pick(slot: int) -> void:
+	var ids: Array = row().ready
+	if slot>=ids.size() or _slot_words(slot).is_empty(): return
+	var id: int = ids[slot]
+	var why := carry.take({"title":"样件 "+batch(id),"tag":batch(id),"down_words":"放回本单样件","down":reset_held})
+	if why!="":
+		unit.hud.say(why)
+		return
+	held_id = id
+	held_day = row().day
+	checked = false
+	carry._node.mesh = _sample(id)
+	unit.hud.say("把 "+batch(id)+" 拿到复核台，核对记录后放进对应档案盒。")
+	_refresh()
+
+func _check_words() -> String:
+	if not awake or held_id<0 or not carry.held or not safe_now() or not _open(): return ""
+	return "复核 "+batch(held_id) if not checked else "检测记录已核对"
+func _check() -> void:
+	if _check_words().is_empty(): return
+	checked = true
+	var review := Book.needs_review(code,held_day,held_id)
+	unit.hud.say("%s · %s。%s"%[batch(held_id),detail(held_id),"待复核，送橙色档案盒" if review else "合格，送绿色档案盒"],4)
+	_refresh()
+
+func _tray_words(review: bool) -> String:
+	if not awake or not carry.held or held_id<0 or not safe_now() or not _open(): return ""
+	return "放入"+("待复核盒" if review else "合格档案盒")
+
+func _deliver(review: bool) -> void:
+	if _tray_words(review).is_empty(): return
+	if not checked:
+		unit.hud.say("还没核对这批样件，去复核台。")
+		return
+	var r := row()
+	if held_day!=r.day or not held_id in r.ready:
+		reset_held()
+		return
+	if review!=Book.needs_review(code,r.day,held_id):
+		unit.hud.say("分类不一致，回看本单复核结果。样件没有扣除。")
+		return
+	r.ready.erase(held_id)
+	r["review" if review else "archive"].append(held_id)
+	r.player += 1
+	player.life.data.cash += 8
+	reset_held()
+	unit.hud.say("交接入档，班组付你 ¥8。",4)
+
+func reset_held() -> void:
+	if carry.held: carry.clear()
+	held_id = -1
+	held_day = -1
+	checked = false
+	if linked and awake: _refresh()
+
+func _talk_words() -> String:
+	return "跟%s说话 · %s"%[TITLES[code][1],"前头有人，等一下" if waiting else phase]
+func _context() -> String:
+	if code=="B1": return "磅房外公共样件区；不进车辆作业面"
+	if code=="B2": return "门卫旁公共样件区；不进入铁路"
+	return "隔离展示样件 · 不控制实际设备"
+
+func _talk() -> void:
+	chat = 2.0
+	var r := row()
+	var words := "已检 %d 批，待归档 %d 批。可帮我拿已检样件去复核台，分到两个盒里。"%[r.made,r.ready.size()]
+	if not safe_now(): words = "现在暂停样件周转，等现场安全状态恢复。"
+	unit.hud.say(TITLES[code][1]+"："+words+"　"+_context(),5)
+
+func _refresh() -> void:
+	if not linked: return
+	var r := row()
+	var ids: Array = r.ready
+	raw_model.visible = r.made<Book.MAX and not (mode=="检验" and carrying)
+	if raw_model.visible: raw_model.mesh = _sample(r.made)
+	for i in slot_models.size():
+		var visible_: bool = i<ids.size() and ids[i]!=held_id and not (mode=="归档" and carrying and ids[i]==npc_id)
+		slot_models[i].visible = visible_
+		slot_labels[i].visible = visible_
+		if visible_:
+			slot_models[i].mesh = _sample(ids[i])
+			slot_labels[i].text = batch(ids[i])
+	for j in 2:
+		var a: Array = r.review if j==1 else r.archive
+		tray_models[j].visible = not a.is_empty()
+		if not a.is_empty(): tray_models[j].mesh = _sample(a.back())
+	good_label.text = "合格归档 %d"%r.archive.size()
+	review_label.text = "待复核 %d"%r.review.size()
+	board.text = "%s\n已检 %d/%d · 待归档 %d\n%s"%[TITLES[code][0],r.made,Book.MAX,r.ready.size(),"现场暂停" if not safe_now() else "%s · 玩家交接 %d"%[phase,r.player]]
+	if held_id>=0 and checked:
+		readout.text = "%s · %s"%[batch(held_id),"待复核" if Book.needs_review(code,r.day,held_id) else "合格"]
+	elif phase=="核对记录" and npc_id>=0:
+		readout.text = "班组复核 %s · %s"%[batch(npc_id),"待复核" if Book.needs_review(code,r.day,npc_id) else "合格"]
+	else: readout.text = "先核对样件"
+
+func _path(goal: Vector3,stage: String) -> void:
+	phase = stage
+	routes.assign([goal])
+	waiting = false
+
+func _walk(dt: float) -> bool:
+	if routes.is_empty(): return true
+	var goal: Vector3 = routes[0]
+	var d: Vector3 = goal-worker.at
+	var p: Vector3 = unit.to_local(player.global_position)
+	var gap := p-worker.at
+	waiting = absf(gap.y)<1.5 and Vector2(gap.x,gap.z).length()<0.85 and gap.dot(d)>0
+	if waiting:
+		worker.speed = 0
+		unit._pose(worker)
+		return false
+	if unit._go(worker,goal,1.05,dt):
+		routes.pop_front()
+		return routes.is_empty()
+	return false
+
+func _approach(p: Vector3,raw_side: bool) -> Vector3:
+	return p+Vector3(0,0,0.88 if raw_side else -0.88)
+
+func _choose(r: Dictionary) -> void:
+	var ids := _visible_ids()
+	if not ids.is_empty() and (r.ready.size()>=Book.CAPACITY or unit.world.day_night.hour>=16.5 or (r.made>=Book.MAX and ids.size()>1)):
+		mode = "归档"
+		npc_id = ids[0]
+		_path(_approach(ready_at(r.ready.find(npc_id)),true),"去取已检样件")
+	elif r.made<Book.MAX and r.ready.size()<Book.CAPACITY:
+		mode = "检验"
+		npc_id = r.made
+		_path(_approach(raw_at(),true),"去取待检样件")
+	else: time = 0.8
+
+func _draw() -> void:
+	var a: Node3D = worker.actor
+	if not a.visible:
+		cargo.hide()
+		inspected_model.hide()
+		prompt.collision_layer = 0
+		return
+	inspected_model.visible = carrying and npc_id>=0 and phase=="核对记录"
+	if inspected_model.visible: inspected_model.mesh = _sample(npc_id)
+	cargo.visible = carrying and npc_id>=0 and not inspected_model.visible
+	if cargo.visible:
+		cargo.mesh = _sample(npc_id)
+		a.reach(0,Vector3(-0.19,1.03,-0.43))
+		a.reach(1,Vector3(0.19,1.03,-0.43))
+	elif phase=="核对记录":
+		a.head.rotation.x = -0.32
+		a.reach(1,Vector3(0.16,1.05,-0.46))
+	prompt.collision_layer = 0 if is_instance_valid(player.spare) else 2
+
+func tick(dt: float,near: bool) -> void:
+	if not linked: return
+	if not near:
+		if awake or carry.held: reset()
+		awake = false
+		return
+	awake = true
+	var r := row()
+	if day!=r.day:
+		day = r.day
+		meshes.clear()
+		reset_held()
+		_pause()
+	var on := _open()
+	worker.actor.visible = on
+	if not on:
+		if phase!="待命" or carrying: _pause()
+		if carry.held: reset_held()
+		_draw()
+		return
+	_slow -= dt
+	if _slow<=0:
+		_slow = 0.35
+		_refresh()
+	if not safe_now():
+		worker.speed = 0
+		unit._pose(worker)
+		_draw()
+		return
+	chat = maxf(0.0,chat-dt)
+	if chat>0:
+		var p: Vector3 = unit.to_local(player.global_position)-worker.at
+		worker.yaw = atan2(-p.x,-p.z)
+		worker.speed = 0
+		unit._pose(worker)
+		_draw()
+		return
+	match phase:
+		"待命":
+			time -= dt
+			if time<=0: _choose(r)
+		"去取待检样件","去取已检样件":
+			if mode=="归档" and npc_id in r.ready: routes.assign([_approach(ready_at(r.ready.find(npc_id)),true)])
+			if _walk(dt):
+				carrying = true
+				_path(_approach(check_at(),false),"送复核台")
+		"送复核台":
+			if _walk(dt):
+				worker.yaw = PI
+				worker.speed = 0
+				phase = "核对记录"
+				time = 2.6
+		"核对记录":
+			time -= dt
+			if time<=0:
+				if mode=="检验": _path(_approach(ready_at(mini(r.ready.size(),2)),true),"送交接架")
+				else: _path(_approach(tray_at(Book.needs_review(code,day,npc_id)),false),"送档案盒")
+		"送交接架","送档案盒":
+			if mode=="检验": routes.assign([_approach(ready_at(mini(r.ready.size(),2)),true)])
+			if _walk(dt):
+				if mode=="检验" and r.made==npc_id and r.ready.size()<Book.CAPACITY:
+					r.tasks.append(npc_id%2)
+					r.made += 1
+					r.ready.append(npc_id)
+				elif mode=="归档" and npc_id in r.ready:
+					r.ready.erase(npc_id)
+					r["review" if Book.needs_review(code,day,npc_id) else "archive"].append(npc_id)
+				carrying = false
+				mode = ""
+				npc_id = -1
+				_path(home(),"返回")
+				_refresh()
+		"返回":
+			if _walk(dt):
+				phase = "待命"
+				mode = ""
+				time = 2.0
+	unit._pose(worker)
+	_draw()
+
+func _pause() -> void:
+	phase = "待命"
+	mode = ""
+	npc_id = -1
+	routes.clear()
+	carrying = false
+	waiting = false
+	time = 1.2
+	worker.at = home()
+	worker.speed = 0
+	worker.yaw = 0.0
+	cargo.hide()
+	inspected_model.hide()
+
+func reset() -> void:
+	reset_held()
+	_pause()
+	worker.actor.hide()
+	prompt.collision_layer = 0
+
+## 原岗位完成实物工单后，空位中的样件也可进入公共档案流转；不重复派原工序。
+func record_player(task: int) -> void:
+	if not linked or not awake or mode=="检验": return
+	var r := row()
+	if r.made>=Book.MAX or r.ready.size()>=Book.CAPACITY: return
+	var id: int = r.made
+	r.tasks.append(clampi(task,0,1))
+	r.made += 1
+	r.ready.append(id)
+	_refresh()

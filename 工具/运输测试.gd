@@ -130,6 +130,13 @@ func run() -> void:
 					piece.service()
 					piece.tick(.8)
 					check(car._visual.doors[0].position.x>1.28,"停站后打开道路公交滑门")
+					if not piece.boarding_ready():
+						piece.service()
+						check(piece.stage==2,"候车人尚未完成上下车时不关门")
+					for j in 1200:
+						if piece.boarding_ready(): break
+						piece.tick(1.0/60.0)
+					check(piece.boarding_ready(),"实际上下车完成")
 					piece.service()
 			check(piece.over and post.row().on,"完成"+job)
 			car.release()
@@ -174,6 +181,11 @@ func moving(piece) -> void:
 		check(piece.boxes.size()==2,"住户两处取放位")
 		for i in 2:
 			if not k:
+				if i==1 and piece.fragile:
+					piece.touch(i)
+					check(not i in piece.packed,"易碎箱缺护垫不能封箱")
+					piece.protect()
+					check(piece.cushioned,"实物护垫确认")
 				piece.touch(i)
 				piece.arrange(home)
 				piece.touch(i)

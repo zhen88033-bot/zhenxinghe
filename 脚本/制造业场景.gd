@@ -1,5 +1,6 @@
 extends RefCounted
 ## 制造业第三轮纯场景美术。沿用厂房、门洞、操作点及原碰撞范围；不创建交互，不改任务或数值。
+const Space := preload("res://脚本/制造业空间.gd")
 const Entity := preload("res://脚本/制造业实体.gd")
 const Art := preload("res://脚本/制造业美术.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
@@ -109,6 +110,7 @@ static func _vent(s: Shaper, at: Vector3, rad: float, tall: float, c: Color) -> 
 
 static func facade(s: Shaper, p: Dictionary) -> void:
 	_yard_ground(s,p)
+	Space.facade(s,p,profile(p.make))
 	var d := profile(p.make)
 	var tint: Color = p.tint
 	# 基座按门洞切断；墙面竖向接缝在窗与门之间，保留原厂房撞墙和进出关系。
@@ -222,6 +224,9 @@ static func interior(s: Shaper, p: Dictionary) -> void:
 	Entity.stations(s,make,tint)
 	Entity.main_machine(s,make,tint)
 	Entity.shelf_goods(s,make,tint)
+	Space.zones(s,make,d)
+	Space.processing(s,make,tint)
+	Space.storage(s,make,tint)
 
 static func _machine_skin(s: Shaper, make: String, tint: Color) -> void:
 	# 主机上半部的实际罩壳、铆钉、视窗和检修栅；不盖表盘、按钮或下方四个交互嘴。
@@ -341,6 +346,7 @@ static func craft(s: Shaper) -> void:
 	for x: float in [-3.4,0,3.4]:
 		for ax: float in [-1.19,1.19]: _b(s,Vector3(x+ax,1.82,-5.74),Vector3(0.09,0.99,0.08),Shaper.WOOD,dark)
 		for yy: float in [1.31,2.31]: _b(s,Vector3(x,yy,-5.74),Vector3(2.46,0.09,0.08),Shaper.WOOD,dark)
+	Space.craft(s)
 
 ## 厂院空地的材料分区与车棚环境。只在原有车道上贴地画线，不新增路口/车辆/交互。
 static func _yard_ground(s: Shaper, p: Dictionary) -> void:
@@ -447,12 +453,11 @@ static func _rear_station(s: Shaper, p: Dictionary) -> void:
 	s.col(-21.32,F,-49.15,-19.2,2.48,-46.80)
 
 # 与门洞、叉车和上料点错开，吊牌只占上方净空。
-const ZONES := [[-17.5,"01   上料"],[-9.2,"02   生产"],[-1.2,"03   分拣"]]
+const ZONES := [-17.5,-9.2,-1.2]
 
 static func _fit_out(s: Shaper, tint: Color) -> void:
 	var enamel := DARK.lerp(tint,0.32)
-	for zone in ZONES:
-		var x: float = zone[0]
+	for x: float in ZONES:
 		for dx: float in [-1.22,1.22]:
 			_tube(s,Vector3(x+dx,4.51,-33.82),Vector3(x+dx,7.4,-33.82),0.022,DARK)
 		Entity.bevel(s,Vector3(x,4.12,-33.82),Vector3(3.24,0.87,0.16),0.05,Shaper.INDUSTRIAL_PAINT,enamel)
@@ -506,7 +511,7 @@ static func _surface(root: Node3D, title: String, at: Vector3, size: Vector2, sh
 static func surfaces(root: Node3D, make: String, line: float, top: float) -> ShaderMaterial:
 	var d := profile(make)
 	var floor_mat := _surface(root,"分区地坪",Vector3(0,F+0.008,-38),Vector2(43.8,23.8),preload("res://着色器/制造业地坪.gdshader"))
-	floor_mat.set_shader_parameter("base",d.ground)
+	floor_mat.set_shader_parameter("base",d.ground.darkened(0.15 if Space.heavy(make) else 0.10))
 	floor_mat.set_shader_parameter("tiled",d.floor==Shaper.FLOOR_TILE)
 	floor_mat.set_shader_parameter("lane",Color("346a65").lerp(d.skirt,0.27))
 	var belt := _surface(root,"输送带面",Vector3(-7,top,line),Vector2(24,0.72),preload("res://着色器/制造业输送带.gdshader"))
@@ -516,6 +521,7 @@ static func surfaces(root: Node3D, make: String, line: float, top: float) -> Sha
 # 直接沿发车路径铺路，转角用相邻法向的角平分线拼接。末端在院墙内收口。
 static func freight_lane(s: Shaper, route: Array, tint: Color) -> void:
 	var points: Array[Vector3] = []
+	points.append(Vector3(23.0,F+0.027,-42))
 	for at: Vector3 in route:
 		points.append(Vector3(at.x,F+0.027,minf(at.z,-1.25)))
 	var edges: Array[Vector3] = []
@@ -529,7 +535,7 @@ static func freight_lane(s: Shaper, route: Array, tint: Color) -> void:
 		var b := points[i+1]
 		for band in [[-2.86,2.86,Color("626a6d")],[-2.73,-2.60,WARN],[2.60,2.73,WARN],[-1.04,-0.72,Color("555d60")],[0.72,1.04,Color("555d60")]]:
 			var lift := Vector3.UP*(0.0 if band[0]==-2.86 else 0.006)
-			s.quad(a+edges[i]*band[0]+lift,b+edges[i+1]*band[0]+lift,b+edges[i+1]*band[1]+lift,a+edges[i]*band[1]+lift,Vector3.UP,Shaper.CONCRETE,band[2])
+			s.quad(a+edges[i]*band[0]+lift,b+edges[i+1]*band[0]+lift,b+edges[i+1]*band[1]+lift,a+edges[i]*band[1]+lift,Vector3.UP,Shaper.INDUSTRIAL_ASPHALT if band[0]==-2.86 else Shaper.INDUSTRIAL_PAINT,band[2])
 		var count := floori(a.distance_to(b)/7.0)
 		for j in count:
 			var ahead := a.direction_to(b)
@@ -545,7 +551,6 @@ static func freight_lane(s: Shaper, route: Array, tint: Color) -> void:
 		_b(s,Vector3(22.38,y,-42),Vector3(0.07,0.09,7.08),Shaper.INDUSTRIAL_PAINT,WARN)
 	for z: float in [-44.48,-39.52]:
 		_b(s,Vector3(22.27,1.88,z),Vector3(0.27,3.6,0.32),Shaper.METAL,DARK)
-		_tube(s,Vector3(22.22,5.02,z),Vector3(24.86,3.83,z),0.065)
 		for i in 5:
 			_b(s,Vector3(22.42,0.34+i*0.48,z),Vector3(0.05,0.24,0.32),Shaper.INDUSTRIAL_PAINT,WARN)
 	_b(s,Vector3(25.02,3.75,-42),Vector3(0.14,0.32,5.24),Shaper.METAL,DARK)
