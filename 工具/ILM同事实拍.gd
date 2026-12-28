@@ -6,7 +6,7 @@ func shot(u,eye_at: Vector3,look: Vector3,name_: String,crew_name: String,phase:
 	p.velocity=Vector3.ZERO
 	var v: Vector3=(u.to_global(look)-p.eye()).normalized()
 	p.look_to(atan2(-v.x,-v.z),asin(v.y))
-	var n:=300
+	var n:=1800 if crew_name in u else 60
 	for i in n:
 		await physics_frame
 		p.global_position=u.to_global(eye_at)-Vector3.UP*p._cam_y
@@ -41,7 +41,7 @@ func run() -> void:
 		while not tower._later.is_empty():tower._process(0)
 		await frames(4)
 		for u in tower.office_jobs:
-			if u.role=="程序员":await shot(u,Vector3(.1,2.05,2.8),Vector3(.0,1.0,-.10),"I1程序员同事","ilm_crew",2,dir)
+			if u.role=="程序员":await shot(u,Vector3(.1,2.05,2.8),Vector3(.0,1.0,-.10),"I1程序员同事","ilm_crew",4,dir)
 		break
 	for u in world.city.units:
 		if String(u.name)=="星华共享骑行维护站":
