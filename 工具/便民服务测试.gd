@@ -1,5 +1,6 @@
 extends SceneTree
 ## DREAM_TEST=1 XDG_DATA_HOME="$PWD/.godot/test/gap/data" godot --headless --fixed-fps 60 --script res://工具/便民服务测试.gd -- 轻量
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Unit := preload("res://脚本/便民服务班.gd")
 const Work := preload("res://脚本/便民服务活计.gd")
 const Carry := preload("res://脚本/搬货.gd")
@@ -75,6 +76,7 @@ func run():
 		for k in range(1 if u.id==1 else 2):
 			p.global_position = u.to_global(Vector3(0,.22,4))
 			p.velocity = Vector3.ZERO
+			var previous := Orders.read(p.life,String(u.name))
 			var w := Work.new()
 			if light:
 				var f := Fake.new()
@@ -149,6 +151,10 @@ func run():
 					check(i in w.finished and w.objects[i].visible,"对应号位实物交接")
 				w.tick(1.2)
 			check(w.over and not h.held,"完成结算清手")
+			var settled := Orders.read(p.life,String(u.name))
+			check(settled.completed==previous.completed+1 and settled.gross==previous.gross+Orders.PRICE[u.id][0],"完成实体服务才有真实营业额")
+			check(settled.player==previous.player+1 and settled.materials==previous.materials+Orders.PRICE[u.id][1],"该单玩家服务与实际耗材独立统计")
+			check(not Orders.settle(p.life,String(u.name),w.service_order,"完成"),"同一实体工单不能重复营业结算")
 			if light: w.queue_free()
 			else:
 				check(u.post.row().on and u.post.row().owed>0,"录用入账")
