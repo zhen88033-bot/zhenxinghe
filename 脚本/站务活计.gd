@@ -44,9 +44,12 @@ func place() -> void:
 		var goal := p+Vector3(.65,0,0)
 		if item.position.x>1.5 and goal.z<13: goal = Vector3(1.35,0,13.2)
 		var to := goal-item.position
-		if item.position.distance_to(p)<3.5 and to.length()>.15:
-			item.position += to.limit_length(2.1*get_process_delta_time())
-			item.pose(atan2(-to.x,-to.z),0,spent*4,false,false,false,true,false,Vector3(0,0,-1))
+		if item.position.distance_to(p)<2.6 and to.length()>.15:
+			item.position += to.limit_length(.95*get_process_delta_time())
+			item.pose(atan2(-to.x,-to.z),0,spent*3.4,false,false,false,true,false,Vector3(0,0,-.8))
+		else:
+			item.pose(atan2(-to.x,-to.z),0,0,false,false,false,true)
+			if item.position.distance_to(p)>2.6: item.reach(1,Vector3(.3,1.35,-.35))
 
 func spawn() -> void:
 	var parent: Node3D = car.carriage if kind==2 else car.hall
@@ -72,7 +75,7 @@ func prompt() -> String:
 	var at: Vector3 = car.camera.position
 	at.y = 0
 	if kind==1 and phase==1:
-		if at.distance_to(item.position)>3: return "回头等一等老人"
+		if at.distance_to(item.position)>2.6: return "回头等老人，她走得慢"
 		if item.position.distance_to(poses[1][1])>2: return "慢走，扶到安检口"
 		return "E 交给安检员"
 	if at.distance_to(item.position)>2.15: return step()

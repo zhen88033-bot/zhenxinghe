@@ -19,6 +19,14 @@ var link_bar: Node3D
 var broken: Node3D
 var meters := 0.0
 var idle := 0.0
+var ticket_text: Label3D
+var served := 0
+var ticket_bad := false
+var guest_goal := Vector3.ZERO
+var guest_way: Array[Vector3] = []
+var clerk: Node3D
+var clerk_goal := Vector3.ZERO
+var clerk_home := Vector3(-10.9,0,20.8)
 
 static func install(city,ui) -> void:
 	for title in Hub.HUBS:
@@ -70,7 +78,7 @@ func station() -> void:
 	guest.reach(1,Vector3(.35,1.05,-.38))
 	Carry.text(guest,site+" 出发",Vector3.UP*1.95,.12,Color.WHITE)
 	ticket = box(Vector3(-.34,1.06,.9),Vector3(.23,.12,.01),"f7e8cb")
-	Carry.text(ticket,site,Vector3(0,0,.008),.044,Color("235371"))
+	ticket_text = Carry.text(ticket,site+" 本日",Vector3(0,0,.008),.033,Color("235371"))
 	handle(guest.position,"接过旅客车票",0,check_ticket)
 	handle(Vector3(-1,0,0),"刷票核对始发站",1,scan_ticket)
 	bag = Carry.carton("行李")
@@ -80,32 +88,52 @@ func station() -> void:
 	box(Vector3(-5,.36,-3),Vector3(2,.72,.86),"24618b")
 	sign_at(Vector3(-5,1.04,-3.3),"行李托运")
 	handle(Vector3(-5,0,-3),"交给托运员",3,handoff)
+	# 非当日票的旅客走独立问询，不误送行李。
+	box(Vector3(3.3,.48,-2.8),Vector3(1.2,.96,.72),"376d74")
+	box(Vector3(3.32,1.01,-2.8),Vector3(1.3,.1,.8),"bdccd0")
+	sign_at(Vector3(3.3,1.55,-3.2),"改签问询")
+	handle(Vector3(3.3,0,-2.8),"带未到期旅客到问询台",4,redirect_ticket)
 
 func check_ticket() -> void:
 	ticket.position = Vector3(-1,1.08,.12)
 	ticket.rotation.x = -PI/2
-	advance("在左边绿灯验票机上刷票")
+	advance("车票已接过：%s。到左边绿灯机核对。"%("次日票" if ticket_bad else "本日票"))
 
 func scan_ticket() -> void:
+	if state!=1: return
 	ticket.hide()
+	if ticket_bad:
+		state = 4
+		f.say("验票机：这张是次日票，不准放行。请带旅客去右侧改签问询台。",6)
+		return
 	advance("验票通过，帮她把行李送到蓝色托运台")
+
+func redirect_ticket() -> void:
+	if state!=4 or not ticket_bad: return
+	guest_goal = Vector3(3.1,0,-1.7)
+	guest_way.assign([Vector3(.1,0,-1.25),guest_goal])
+	pay(7)
+	f.say("旅客：谢谢，我去问询台改签，不进站了。",5)
 
 func advance(words: String) -> void:
 	state += 1
 	f.say(words)
 
 func pick() -> void:
+	if state!=2: return
 	var why: String = f.carry.take({kind=site,title="行李",tag="行李",down_words="退还行李",down=reset})
 	if why: return f.say(why)
 	bag.hide()
 	advance("托运台在左前方")
 
 func handoff() -> void:
+	if state!=3: return
 	if f.carry.held.get("kind")!=site: return
 	f.carry.clear()
 	bag.position = Vector3(-5,.74,-2.9)
 	bag.show()
-	guest.hide()
+	guest_goal = Vector3(-5.0,0,-1.85)
+	guest_way.assign([Vector3(.1,0,-1.25),guest_goal])
 	pay(15)
 
 func airport(model: Node3D) -> void:
@@ -155,6 +183,12 @@ func garage() -> void:
 	box(Vector3(-7,.02,20),Vector3(6,.04,.18),"ffcf56")
 	sign_at(Vector3(-10,1.3,20),"救援交接区")
 	handle(Vector3(-10,0,20),"摘钩交车",5,release_car)
+	clerk = preload("res://脚本/旅人.gd").new()
+	clerk.grown("物流员",false,45,63,false)
+	add_child(clerk)
+	clerk.position = clerk_home
+	clerk.pose(0,0,0,false,false)
+	Carry.text(clerk,"交接接待员",Vector3(0,1.97,0),.13,Color.WHITE).billboard = BaseMaterial3D.BILLBOARD_ENABLED
 
 func stop_car() -> void:
 	if absf(sedan.position.z+1)>.65:
@@ -228,9 +262,11 @@ func release_car() -> void:
 	if is_instance_valid(link_bar): link_bar.queue_free()
 	towed.reparent(self)
 	if f.hud.atlas.destination=="救援交接区": f.hud.atlas.clear()
+	clerk_goal = to_local(towed.global_position)+Vector3(-1.65,0,0)
 	pay(58 if is_instance_valid(broken) else 38)
 
 func pay(amount: int) -> void:
+	served += 1
 	f.player.life.data.cash += amount
 	f.say("%s搭手费 +¥%d"%[site,amount])
 	cooldown = 60
@@ -244,6 +280,11 @@ func reset() -> void:
 	meters = 0
 	if bag:
 		guest.show()
+		guest.position = Vector3(.1,0,.5)
+		guest_goal = Vector3.ZERO
+		guest_way.clear()
+		ticket_bad = served%3==1
+		if ticket_text: ticket_text.text = site+(" 次日" if ticket_bad else " 本日")
 		ticket.position = Vector3(-.34,1.06,.9)
 		ticket.rotation = Vector3.ZERO
 		ticket.show()
@@ -253,6 +294,9 @@ func reset() -> void:
 		plane.position.z = -8
 		for s in signals: s.rotation.z = 0
 	if sedan:
+		if is_instance_valid(clerk):
+			clerk.position = clerk_home
+			clerk_goal = Vector3.ZERO
 		if is_instance_valid(broken): broken.queue_free()
 		broken = null
 		if f.hud.atlas.destination=="救援交接区": f.hud.atlas.clear()
@@ -268,6 +312,12 @@ func reset() -> void:
 func _physics_process(dt: float) -> void:
 	if not state: return
 	if cooldown>0:
+		# 已验票旅客 / 已签收车辆接待员走到本次真正的交接点，不瞬间消失。
+		if guest and not guest_way.is_empty():
+			walk_partner(guest,guest_way[0],dt)
+			if guest.position.distance_to(guest_way[0])<.1: guest_way.pop_front()
+		if clerk and clerk_goal!=Vector3.ZERO:
+			walk_partner(clerk,clerk_goal,dt)
 		cooldown -= dt
 		if cooldown<=0: reset()
 		return
@@ -286,3 +336,15 @@ func _physics_process(dt: float) -> void:
 			sedan.position.z = 3
 			state = 0
 			f.say("倒过头了，回入口再来")
+
+func walk_partner(a: Node3D, goal: Vector3, dt: float) -> void:
+	if not is_instance_valid(a): return
+	if a.position.distance_to(goal)<.1:
+		a.pose(a.rotation.y,0,0,false,false)
+		return
+	var d := goal-a.position
+	var next := a.position.move_toward(goal,dt*1.25)
+	var player_at: Vector3 = to_local(f.player.global_position)
+	if absf(next.y-player_at.y)<1.4 and next.distance_to(player_at)<.6 and (player_at-a.position).dot(d)>0: return
+	a.position = next
+	a.pose(atan2(-d.x,-d.z),0,cooldown*7,false,false,false,false,false,Vector3(0,0,-1))
