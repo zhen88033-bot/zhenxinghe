@@ -1,6 +1,7 @@
 extends SceneTree
 const Book:=preload("res://脚本/行业账.gd")
 const Rank:=preload("res://脚本/岗位资历.gd")
+const H:=preload("res://脚本/餐旅营业账.gd")
 const O:=preload("res://脚本/居民服务订单账.gd")
 const ILM:=preload("res://脚本/ILM服务账.gd")
 const JKN:=preload("res://脚本/服务预约账.gd")
@@ -29,9 +30,16 @@ func run()->void:
 	check(ILM.reject(life,"实际办公室",job) and ILM.close(life,"实际办公室",job,103,true),"ILM order rejected then actual recheck completed")
 	var q:=JKN.offer(row,103,10,8,2,3)
 	check(not q.pending.is_empty() and JKN.finish(row,q.pending[0].id,"npc"),"JKN queue closed by NPC handoff")
+	var h:=H.row(life,"实际早餐铺",5,true)
+	var ticket:Dictionary={"price":12,"served":true}
+	check(H.use(h) and H.paid(h,ticket) and H.completed(h,ticket,false),"H actual served order consumes stock and records sale")
+	H.wage(h,5)
+	check(h.stock==7 and h.sales==12 and h.wages==5 and H.profit(h)==7,"H service expense and wage ledger")
 	var restored:Dictionary=bytes_to_var(var_to_bytes(life.data.trade))
 	check(Book.valid(restored),"combined service-industry save loads")
-	var bad:=restored.duplicate(true);bad.service_orders["实际理发店"].gross=-1
+	var bad:=restored.duplicate(true);bad.hospitality["实际早餐铺"].stock=17
+	check(not Book.valid(bad),"invalid H inventory rejected")
+	bad=restored.duplicate(true);bad.service_orders["实际理发店"].gross=-1
 	check(not Book.valid(bad),"invalid O economics rejected")
 	bad=restored.duplicate(true);bad.ilm_service["实际办公室"].next=-2
 	check(not Book.valid(bad),"invalid ILM data rejected")
