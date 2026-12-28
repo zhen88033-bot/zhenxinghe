@@ -8,6 +8,8 @@ func check(ok:bool,words:String)->void:
 func _initialize()->void:
 	var s={"skills":{"数学":20.0,"语文":20.0,"社交":20.0,"手艺":20.0,"理科":20.0}}
 	check(B.valid({}) and not s.has("early_play"),"旧档空字段合法")
+	var partial:Dictionary={"early_play":{}}
+	check(B.record(partial,"感官",20600) and B.read(partial).counts.get("感官",0)==1,"显式空可选账迁移")
 	for k in B.KINDS:
 		check(B.record(s,k,20600,"球球"),"首次实际事件 "+k)
 		check(not B.record(s,k,20600,"球球"),"同日拒绝重复 "+k)
