@@ -99,5 +99,8 @@ static func valid(b:Variant)->bool:
 				if not key is String or key.length()>128 or a.count(key)!=1:return false
 				var event:=String(key).split("|",true,1)[0]
 				if event not in events(role) or not r.counts.has(event) or (spec[0]=="assets" and event not in LIFETIME):return false
+		for event in LIFETIME:
+			var registered:int=r.assets.filter(func(key):return String(key).begins_with(event+"|")).size()
+			if registered!=int(r.counts.get(event,0)):return false
 		if not _requirements(role,r,r.rank):return false
 	return true
