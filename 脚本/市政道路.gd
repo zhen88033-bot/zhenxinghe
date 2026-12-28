@@ -48,6 +48,7 @@ func construct() -> void:
 		for i in 5: Art.part(board,"警示",Vector3(0,0,i*0.5-1),Vector3(0.14,0.6,0.24),DARK).rotation.x = 0.28
 	roller = Art.roller()
 	lane.add_child(roller)
+	preload("res://脚本/建筑协作样板.gd").install(self,self,Vector3(11.8,.02,-12.0),1)
 	reset_lane()
 
 func reset_lane() -> void:
