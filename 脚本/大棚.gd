@@ -108,10 +108,10 @@ func _shell(z: float, i: int) -> void:
 	var film := MeshInstance3D.new()
 	film.mesh = st.commit()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.86,0.93,0.95,0.2)
+	mat.albedo_color = Color(0.81,0.91,0.88,0.26)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.18
+	mat.roughness = 0.34
 	mat.metallic_specular = 0.7
 	film.material_override = mat
 	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -163,6 +163,15 @@ func _inside() -> void:
 	for i in 3:
 		s.box(-12.6+i*0.5,1.42,-3.34,-12.57+i*0.5,1.5,-3.22,Shaper.METAL,Art.IRON)
 		s.box(-12.78+i*0.5,0.75,-3.33,-12.4+i*0.5,1.46,-3.2,Shaper.CLOTH,Color("5c7a56"))
+	# 预留东西两端卸货区和朝南的通行走道。
+	s.box(-13.7,0,2.51,13.65,0.044,3.3,Shaper.SLAB,Color("a29a81"),{ny=null})
+	s.box(8.2,0,-1.9,12.5,0.053,2.52,Shaper.FLOOR_TILE,Color("a9ae99"),{ny=null})
+	Dress.drain(s,Vector3(8.28,0.051,2.19),4.06)
+	for r in ROWS:
+		var x := -10.6+r*2.0
+		s.path([Vector3(x-0.24,0.18,-2.7),Vector3(x-0.24,0.18,2.48),Vector3(x-0.24,0.07,2.59)],0.021,7,Shaper.PLAIN,Color("333839"))
+	for x in [-10.5,-3.5,3.5,10.0]:
+		Dress.lamp(self,Vector3(x,2.48,-0.84),4.8,0.62)
 	var m := s.build("棚里")
 	m.mesh = Art.indoor(m.mesh)
 	m.visibility_range_end = 60

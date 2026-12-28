@@ -24,6 +24,10 @@ var _state := []             # 每格现在摆的是什么，变了才换
 var _ground: StaticBody3D
 var _furrows: Array[MeshInstance3D] = []
 var _gate: MeshInstance3D
+var _split := 0
+var _split_lever: Node3D
+var _split_labels: Array[Label3D] = []
+const BRANCHES := ["全田","西半","东半"]
 var _paper: Node3D
 
 func setup(owner_area, title: String, inside: bool) -> void:
@@ -56,6 +60,23 @@ func setup(owner_area, title: String, inside: bool) -> void:
 	add_child(_gate)
 	_gate.position = Vector3(-0.66,0.04,-0.71)
 	area.spot(Vector3(-0.66,0.25,-0.71),Vector3(0.55,1.0,0.75),func() -> String: return "" if not mine() else "落闸，把水关了" if front>=0 else "提闸放水",_valve,self)
+	# 支渠闸沿用原主闸供水，可在开水前只选要浇的一半。
+	var split := Shaper.quick(923)
+	split.box(-0.35,0,-0.29,0.35,0.16,0.29,Shaper.CONCRETE,Art.CONC)
+	split.box(-0.27,0.16,-0.14,0.27,0.58,0.14,Shaper.PAINT,Color("406462"))
+	split.box(-0.32,0.55,-0.16,0.32,0.62,0.17,Shaper.METAL,Art.IRON)
+	var controller := split.build("分水闸")
+	add_child(controller)
+	controller.position = Vector3(w*0.5,0.05,-0.72)
+	for side: float in [-1,1]:
+		_split_labels.append(Carry.text(controller,BRANCHES[0],Vector3(0,0.38,side*0.15),0.12,Color("f2e7cf"),PI if side<0 else 0,18))
+	var lever := Shaper.quick(924)
+	lever.tube(Vector3.ZERO,Vector3(0,0.25,0),0.018,0.018,8,Shaper.METAL,Art.IRON,true)
+	lever.ell(Vector3(0,0.26,0),Vector3(0.05,0.044,0.04),8,5,Shaper.PAINT,Color("a66d37"))
+	_split_lever = lever.build("分水手柄")
+	controller.add_child(_split_lever)
+	_split_lever.position = Vector3(0,0.61,0.04)
+	area.spot(Vector3(0,0.21,0.08),Vector3(0.75,0.92,0.51),_split_words,_split_use,controller)
 	# 垄
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -211,6 +232,18 @@ func _reap(i: int) -> void:
 	draw(i)
 
 # ───────── 水 ─────────
+func _split_words() -> String:
+	if not mine() or not farm.empty(): return ""
+	if front>=0: return "分水闸：%s　落主闸后再拨"%BRANCHES[_split]
+	return "分水闸：%s　拨到%s"%[BRANCHES[_split],BRANCHES[(_split+1)%BRANCHES.size()]]
+
+func _split_use() -> void:
+	if not mine() or not farm.empty() or front>=0: return
+	_split = (_split+1)%BRANCHES.size()
+	for label in _split_labels: label.text = BRANCHES[_split]
+	_split_lever.rotation.z = 0.0 if _split==0 else 0.62 if _split==1 else -0.62
+	Foley.play(self,Foley.WRENCH,-10.0,1.05,_split_lever.get_parent().position)
+
 func _valve() -> void:
 	Foley.play(self,Foley.WRENCH,-8.0,1.0,_gate.position)
 	if front>=0:
@@ -220,7 +253,7 @@ func _valve() -> void:
 	if why: return farm.say(why,5)
 	front = 0
 	_over = 0
-	farm.say("水下来了　顺着垄沟往南头淌")
+	farm.say("%s放水　顺着垄沟往南头淌"%BRANCHES[_split])
 
 func shut() -> void:
 	front = -1
@@ -233,7 +266,10 @@ func tick(dt: float) -> void:
 	var old := floori(front)
 	front = minf(front+dt*FLOW,n.y)
 	_furrows[-1].show()
-	for i in n.x+1:
+	var middle_col := n.x/2
+	var first := middle_col if _split==2 else 0
+	var last := middle_col if _split==1 else n.x
+	for i in range(first,last+1):
 		var q := _furrows[i]
 		var len := clampf(front-0.25*absf(sin(i*7.3)),0.01,n.y)*PZ
 		q.show()
@@ -242,9 +278,9 @@ func tick(dt: float) -> void:
 	if floori(front)!=old:
 		Foley.play(player,Foley.WATER,-14.0)
 		var a := cells()
-		for x in n.x: a[(old*n.x+x)*4+3] = Book.WATERED
+		for x in range(first,last): a[(old*n.x+x)*4+3] = Book.WATERED
 		book()[1] = a
-		for x in n.x: draw(old*n.x+x)
+		for x in range(first,last): draw(old*n.x+x)
 	if front>=n.y:
 		if _over==0: farm.say("浇透了，把闸落下来")
 		_over += dt

@@ -27,6 +27,13 @@ func build() -> void:
 	s.box(-1.3,0,1.2,1.3,0.024,49,Shaper.SOIL,Color("9c8763"),{ny=null})
 	s.box(-30,0,1.2,14,0.022,5.4,Shaper.SOIL,Color("94805e"),{ny=null})
 	s.box(-1.3,0,-9,1.3,0.022,1.2,Shaper.SOIL,Color("94805e"),{ny=null})
+	Dress.headland(s,Rect2(-13,1.6,22,3.78),0.038,Color("a18c69"))
+	for x in [-12.8,8.8]:
+		Dress.marker(s,Vector3(x,0,5.24),Color("577650"))
+	# 拖斗装货面用枕木压住松土，进出方向靠外沿的木桩标示。
+	for i in 7:
+		var z := 2.0+i*0.47
+		s.box(2.08,0,z,5.14,0.049,z+0.23,Shaper.GREY_WOOD,s.vary(Color("82735c"),0.12))
 	# 停在地头的拖斗
 	s.at(CART.x,0,CART.z)
 	s.solid_box(-0.95,0.62,-1.7,0.95,0.7,1.7,Shaper.METAL,Color("3f6f8a"))
@@ -43,6 +50,11 @@ func build() -> void:
 		_basket(s,"",0)
 		s.pop()
 	put(s,"大田",0)
+	plaque("玉米地",Vector3(-11.5,1.06,4.85),0.19,0.94,Color("536945"))
+	plaque("油葵地",Vector3(8.4,1.06,4.85),0.19,0.94,Color("706436"))
+	var signs := Shaper.quick()
+	for x in [-11.5,8.4]: signs.solid_box(x-0.055,0,4.77,x+0.055,1.3,4.87,Shaper.GREY_WOOD,Art.WOOD)
+	put(signs,"作物牌桩",55)
 	_load = MeshInstance3D.new()
 	_load.visibility_range_end = 80
 	add_child(_load)

@@ -1,6 +1,7 @@
 extends Node3D
 ## 农场里一片地方的底子：菜地、大棚、羊圈、牧场、苗圃、鱼塘都从这儿来。管事的人怎么坐班、怎么走路，按得动的地方怎么摆。
 ## 各片自己写 build（搭东西）、staff（谁在这儿）、tick（跟前有人时每步推进）、refresh（读档、过夜后照账重摆）。
+const Dress := preload("res://脚本/农场陈设.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Book := preload("res://脚本/农场账.gd")
 const Art := preload("res://脚本/农场造型.gd")

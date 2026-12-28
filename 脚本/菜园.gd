@@ -14,6 +14,7 @@ var yard: Node3D
 var plants := []             # [节点, 哪样, 原来怎么摆, 院子坐标]
 var _bed: StaticBody3D
 var _well: StaticBody3D
+var _damp: Array[MeshInstance3D] = []
 
 func build() -> void:
 	reach = 9
@@ -22,6 +23,14 @@ func build() -> void:
 	transform = farm.global_transform.affine_inverse()*yard.global_transform*Transform3D(Basis.IDENTITY,HERE)
 	for n in yard.get_node("东墙菜园").get_children():
 		for k in KINDS: if String(n.name).begins_with(k): plants.append([n,k,n.transform,n.position])
+	var mud := Art.kept("院里湿泥",func(s: Shaper) -> void:
+		s.ell(Vector3.ZERO,Vector3(0.31,0.04,0.32),11,5,Shaper.SOIL,Color("594537"),0.06))
+	for q in plants:
+		var patch := Art.show(mud,22)
+		add_child(patch)
+		patch.position = q[3]-HERE
+		patch.position.y = maxf(0.025,patch.position.y*0.1)
+		_damp.append(patch)
 	_bed = spot(Vector3(0,0,0),Vector3(2.6,0.3,14.6),_words,_use)
 	_bed.set_meta("田",true)
 	_well = spot(WELL-HERE,Vector3(0.9,1.15,0.9),_well_words,_well_use)
@@ -140,6 +149,9 @@ func refresh() -> void: for i in plants.size(): draw(i)
 
 func draw(i: int) -> void:
 	var q: Array = plants[i]
-	var g := cells()[i*2]
+	var a := cells()
+	var g := a[i*2]
+	_damp[i].visible = a[i*2+1]>0
+	_damp[i].transparency = 0.7*(1.0-clampf(a[i*2+1]/Book.WATERED,0,1))
 	q[0].visible = g>=0
 	if g>=0: q[0].transform = Transform3D(q[2].basis*Basis.from_scale(Vector3.ONE*lerpf(0.16,1.0,g)),q[2].origin)

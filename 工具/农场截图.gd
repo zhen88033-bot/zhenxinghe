@@ -67,11 +67,13 @@ func come(a) -> void:
 		await physics_frame
 
 func run() -> void:
-	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
+	if DisplayServer.get_name()=="headless" or not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		print("请把 APPDATA 指向 .godot/test/ 再跑")
 		quit(2)
 		return
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
 	args = OS.get_cmdline_user_args()
+	seed(7)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/农场/"))
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -100,7 +102,27 @@ func run() -> void:
 		p.global_position = at
 		cam.look_at_from_position(n.to_global(v[1]),n.to_global(v[2]))
 		if v[0]: await come(n)
-		await shot(title,45)
+		await shot(title,100 if title=="俯瞰" else 45)
+	if want("分水闸") or want("水车"):
+		await season(1)
+		travel.day_night.hour = 10.0
+		if want("分水闸"):
+			var a: Node3D = f.areas["菜地"]
+			var patch = a.patch
+			p.global_position = a.to_global(Vector3(0,0.1,0))
+			cam.look_at_from_position(a.to_global(Vector3(4.4,2.7,-1.5)),a.to_global(Vector3(-0.6,0.25,3.35)))
+			patch._split_use()
+			patch._valve()
+			await frames(400)
+			await shot("分水闸")
+			patch.shut()
+		if want("水车"):
+			var a: Node3D = f.areas["鱼塘"]
+			p.global_position = a.to_global(Vector3(15,0.7,-11.6))
+			cam.look_at_from_position(a.to_global(Vector3(16.0,2.4,-12.9)),a.to_global(Vector3(11.8,0.65,-8.5)))
+			a._toggle_aerator()
+			await shot("水车",38)
+			a._toggle_aerator()
 	p.set_physics_process(true)
 	p.cam.current = true
 	ui.show()

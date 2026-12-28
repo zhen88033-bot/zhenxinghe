@@ -60,6 +60,15 @@ func build() -> void:
 	for x: float in [-12.3,12.3]: s.gable_end(x,0.26,-2.8,3.3,-10.5,5.2,-18.2,3.3,3.35,-17.6,-3.4,Color("e6e4da"))
 	for x: float in [-8,-4,4,8]: s.solid_box(x-0.09,0,-17.7,x+0.09,3.4,-17.5,Shaper.METAL,Color("8a9498"))
 	for k in 4: s.box(-10+k*6,2.95,-10.1,-8.4+k*6,3.0,-9.9,Shaper.GLOW,Color("fff4e2"))
+	# 洗净的操作面、带坡的通行地和排水格栅。
+	s.box(-11.95,0,-11.8,11.95,0.048,-7.15,Shaper.FLOOR_TILE,Color("a8afa5"),{ny=null})
+	s.box(-11.95,0,-6.4,11.95,0.047,-4.05,Shaper.SLAB,Color("8f9e97"),{ny=null})
+	Dress.drain(s,Vector3(-11.79,0.047,-11.95),23.58)
+	for x in STALLS:
+		for side: float in [-1.0,1.0]:
+			s.box(x+side*1.08-0.035,0.049,-10.8,x+side*1.08+0.035,0.051,-7.3,Shaper.PAINT,Dress.CREAM,{ny=null})
+		Dress.lamp(self,Vector3(x,2.88,-9.9),5.9,1.20,Color("e5f2eb"))
+	Dress.lamp(self,PEN+Vector3(0,2.42,0),4.1,0.72)
 	# 四个牛位：两边栏杆、颈枷、食槽
 	for x: float in STALLS:
 		for e: float in [-0.95,0.95]:
@@ -172,7 +181,24 @@ func _stall(i: int) -> void:
 		s.path([Vector3(0,0.19,0),Vector3(0.5,0.1,-0.1),Vector3(1.05,0.3,-0.3),Vector3(1.28,0.88,-0.42)],0.016,7,Shaper.PLAIN,Color("1d1f22"))),30)
 	cups.hide()
 	add_child(cups)
-	var q := {cow=null,step=0,t=0.0,over=0.0,fill=fill,cups=cups,kick=false}
+	var lamp_s := Shaper.quick(953)
+	lamp_s.box(-0.14,-0.14,-0.055,0.14,0.14,0.055,Shaper.METAL,Dress.STEEL)
+	var lamp_at := Vector3(x+1.3,1.91,STALL_Z-0.75)
+	put(lamp_s,"奶位信号盒",48).position = lamp_at
+	var signal_mesh := SphereMesh.new()
+	signal_mesh.radius = 0.075
+	signal_mesh.height = 0.15
+	var signal_node := MeshInstance3D.new()
+	signal_node.mesh = signal_mesh
+	var signal_mat := StandardMaterial3D.new()
+	signal_mat.roughness = 0.48
+	signal_mat.emission_enabled = true
+	signal_mat.emission_energy_multiplier = 0.6
+	signal_node.material_override = signal_mat
+	add_child(signal_node)
+	signal_node.position = lamp_at+Vector3(0,0,0.075)
+	var q := {cow=null,step=0,t=0.0,over=0.0,fill=fill,cups=cups,kick=false,signal_mat=signal_mat,signal_state=-1}
+	_stall_signal(q)
 	q.handle = spot(Vector3(x+0.55,0.3,STALL_Z-0.3),Vector3(0.75,0.85,1.1),_milk_words.bind(i),_milk_use.bind(i))
 	stalls.append(q)
 
@@ -245,8 +271,18 @@ func _release(i: int) -> void:
 	q.fill.hide()
 	want_open = true
 
+func _stall_signal(q: Dictionary) -> void:
+	# 黄：待擦洗/套杯。蓝：正在集奶。绿：可摘杯或解枷。
+	var stage: int = 4 if q.step==3 and q.t>=FLOW else q.step
+	if stage==q.signal_state: return
+	q.signal_state = stage
+	var color := [Color("3a413e"),Color("ecaf54"),Color("ecaf54"),Color("54a6d1"),Color("77bc72")][stage] as Color
+	q.signal_mat.albedo_color = color
+	q.signal_mat.emission = color if stage>0 else Color.BLACK
+
 func _tick_stall(i: int, dt: float) -> void:
 	var q: Dictionary = stalls[i]
+	_stall_signal(q)
 	if q.step==3:
 		q.t = minf(q.t+dt,FLOW)
 		q.fill.show()

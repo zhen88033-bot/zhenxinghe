@@ -12,6 +12,10 @@ const FULL := 45.0           ## 在草滩上吃多少秒算饱
 const COOP := Vector3(-16.5,0,-2)
 const NESTS := 8
 const SHOTS := 3
+const WATER := Vector3(5.87,0,1.8)
+var _trough_water: MeshInstance3D
+var _trough_spot: StaticBody3D
+var _trough_stream: MeshInstance3D
 
 class Sheep:
 	var node: Node3D
@@ -57,7 +61,14 @@ func build() -> void:
 	s.slope(Vector3(-7.1,2.1,-4.2),Vector3(14.2,0,0),Vector3(0,0.65,-3.4),Color("8a5846"),0.1,Shaper.FLAT_TILE)
 	Art.trough(s,Vector3(-6.5,0,-4.0),Vector3(-5.85,0.45,2.8),Shaper.WOOD,Color("8a6a48"))   # 靠西墙根，中间让出来好赶羊
 	Art.trough(s,Vector3(5.2,0,1.0),Vector3(6.6,0.4,2.6))
-	s.quad(Vector3(5.27,0.33,1.07),Vector3(6.53,0.33,1.07),Vector3(6.53,0.33,2.53),Vector3(5.27,0.33,2.53),Vector3.UP,Shaper.GLOSS,Color("4f6a70"))
+	s.path([WATER+Vector3(0,0,0.94),WATER+Vector3(0,0.88,0.94),WATER+Vector3(0,0.88,0.49),WATER+Vector3(0,0.74,0.49)],0.033,10,Shaper.SATIN_STEEL,Art.IRON)
+	s.box(WATER.x-0.12,0.8,WATER.z+0.64,WATER.x+0.12,0.85,WATER.z+0.69,Shaper.PAINT,Color("8b5140"))
+	# 雨篷下是卧料，水槽边铺耐踩的石砾，中央赶羊通道留空。
+	s.box(-6.4,0,-7.1,6.4,0.04,-4.55,Shaper.STRAW,Color("a18d59"),{ny=null})
+	Dress.headland(s,Rect2(4.6,0.4,2.2,2.9),0.047)
+	Dress.headland(s,Rect2(-1.3,3.98,2.6,3.44),0.045,Color("988262"))
+	Dress.lamp(self,Vector3(0,2.1,-5.13),6.0,0.72)
+	Dress.lamp(self,COOP+Vector3(0,1.92,-0.7),4.3,0.6)
 	# 草垛
 	for i in 10:
 		s.push(Transform3D(Basis(Vector3.UP,0.05*(i%3)),Vector3(9.4+0.78*(i%4),0.37*(i/4),-3.0)))
@@ -72,6 +83,14 @@ func build() -> void:
 	s.solid_box(-2.6,0.45,-2.4,2.6,2.1,-0.9,Shaper.PLANK,Color("9a6a42"))
 	for x: float in [-2.5,2.5]: for z: float in [-2.3,-1.0]: s.box(x-0.06,0,z-0.06,x+0.06,0.45,z+0.06,Shaper.WOOD,Art.WOOD)
 	s.slope(Vector3(-2.8,2.05,-0.6),Vector3(5.6,0,0),Vector3(0,0.55,-2.1),Color("6d7a86"),0.06,Shaper.CORRUGATED)
+	# 前檐通风格、滴水边及斜坡鸡梯。
+	for x in [-2.35,1.47]:
+		s.box(x,1.52,-0.897,x+0.88,1.78,-0.88,Shaper.PLAIN,Color("39332b"))
+		for i in 4: s.box(x-0.035,1.53+i*0.065,-0.88,x+0.915,1.554+i*0.065,-0.85,Shaper.GREY_WOOD,Art.WOOD)
+	for i in 6:
+		var z := -0.68+i*0.16
+		var y := 0.43-i*0.077
+		s.box(-2.52,y,z,-1.9,y+0.04,z+0.18,Shaper.GREY_WOOD,Color("73543c"))
 	for i in NESTS:
 		var x := -2.4+i*0.62
 		s.box(x,0.62,-0.9,x+0.56,0.66,-0.42,Shaper.WOOD,Art.WOOD)
@@ -103,6 +122,16 @@ func build() -> void:
 		if farm.empty(): farm.take_load("草","一捆草")
 		else: farm.clear())
 	spot(TROUGH,Vector3(0.8,0.7,6.8),_trough_words,_feed)
+	_trough_water = Art.show(Art.kept("羊饮水面",func(w: Shaper) -> void:
+		w.quad(Vector3(-0.62,0,-0.71),Vector3(0.62,0,-0.71),Vector3(0.62,0,0.71),Vector3(-0.62,0,0.71),Vector3.UP,Shaper.GLOSS,Color("557975"))),36)
+	add_child(_trough_water)
+	_trough_water.position = WATER+Vector3.UP*0.12
+	_trough_stream = Art.show(Art.kept("羊饮水流",func(w: Shaper) -> void:
+		w.tube(Vector3.DOWN*0.53,Vector3.ZERO,0.026,0.021,8,Shaper.GLOSS,Color("799b9b"))),28)
+	add_child(_trough_stream)
+	_trough_stream.position = WATER+Vector3(0,0.74,0.49)
+	_trough_stream.hide()
+	_trough_spot = spot(WATER+Vector3(0,0.47,0.76),Vector3(0.57,0.77,0.59),_water_words,_water_use)
 	for i in HAY:
 		var h := Art.show(Art.load_mesh("草"),50)
 		add_child(h)
@@ -189,6 +218,18 @@ func _talk() -> void:
 	else: farm.say("石大爷：鸡窝里的蛋帮我捡了。想养羊？栏里那几只羔子能挑，¥%d 一只"%Book.LAMB,5)
 
 # ───────── 添草、捡蛋、买羊 ─────────
+func _water_words() -> String:
+	if not farm.empty(): return ""
+	if farm.frozen(): return "饮水管冻住了"
+	if today().get("饮水",false): return "饮水槽已添满"
+	return farm.bar("给羊添饮水") if farm.holding(_trough_spot) else "按住　开阀给羊添饮水"
+
+func _water_use() -> void:
+	if not farm.empty() or farm.frozen() or today().get("饮水",false): return
+	farm.hold(_trough_spot,2.5,func() -> void:
+		today()["饮水"] = true
+		farm.owe("石大爷","给羊添满饮水",0.4),func(_i: int) -> void: Foley.play(self,Foley.WATER,-11.0,1.0,WATER),0.8)
+
 func _trough_words() -> String:
 	if not farm.holds("草"): return ""
 	return "把草添进槽里" if today().get("草",0)<HAY else "槽满了"
@@ -342,6 +383,11 @@ func _tick_sheep(i: int, dt: float) -> void:
 
 func tick(dt: float) -> void:
 	if _day!=farm.day.date: refresh()
+	var filling: bool = farm.holding(_trough_spot) and not farm.frozen() and farm.pressing() and player.target==_trough_spot
+	var fill: float = 1.0 if today().get("饮水",false) else farm._press.t/2.5 if filling else 0.0
+	_trough_water.position.y = lerpf(0.12,0.33,fill)
+	_trough_stream.visible = filling
+	_trough_stream.scale.y = (0.74-_trough_water.position.y)/0.53
 	_open = move_toward(_open,float(want_open),dt*1.6)
 	_gate.rotation.y = -_open*1.8
 	for i in flock.size(): _tick_sheep(i,dt)
@@ -423,6 +469,7 @@ func refresh() -> void:
 	_show_hay()
 
 func leave() -> void:
+	_trough_stream.hide()
 	want_open = false
 	out = false
 	remove_meta("饱")
