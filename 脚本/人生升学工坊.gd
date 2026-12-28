@@ -107,6 +107,9 @@ func _build()->void:
 		for x in [-6.0,6.0]:
 			for z in [-2.7,1.45]:s.box(x-.065,0,z-.065,x+.065,2.7,z+.065,Shaper.INDUSTRIAL_STEEL,Color("65767b"))
 		s.box(4.85,0,-3.0,6.1,2.5,-2.9,Shaper.WOOD,Color("9a988a"))
+		s.box(4.78,0,-2.9,4.85,2.35,-1.03,Shaper.WOOD,Color("a9a69b"))
+		_body(Vector3(4.815,1.18,-1.97),Vector3(.07,2.35,1.86))
+		s.box(5.18,.75,-2.88,5.98,.81,-2.67,Shaper.WOOD,Color("ad9877"))
 		s.box(5.15,.22,-2.68,6.05,.48,-.88,Shaper.WOOD,Color("b39a78"))
 		s.box(5.19,.48,-2.63,6.01,.63,-.93,Shaper.CLOTH,Color("ced6dc"))
 		s.box(5.22,.63,-2.56,5.98,.70,-2.19,Shaper.CLOTH,Color("f0ece0"))
@@ -146,7 +149,7 @@ func _build()->void:
 		admit_spot=_hit(Vector3(4.72,.79,-.19),Vector3(.45,.24,.30),"高考出分后现场递交志愿",_admit)
 		dorm_spot=_hit(Vector3(3.05,.78,-.20),Vector3(.46,.24,.30),"领取住宿床位钥匙",_checkin)
 		_model(_card_mesh(Color("ba8c4d"),.22),Vector3(3.05,.83,-.17),"住宿钥匙牌")
-		bed_spot=_hit(Vector3(5.61,.48,-1.78),Vector3(.90,.56,1.7),"到自己的宿舍床边休息",_rest)
+		bed_spot=_hit(Vector3(5.61,.69,-1.78),Vector3(.90,.48,1.7),"到自己的宿舍床边休息",_rest)
 		_label("住宿床位",Vector3(5.55,1.2,-2.77),.13)
 	else:
 		for i in Ledger.MAJORS.size():
@@ -167,7 +170,7 @@ func _build()->void:
 			_label(["英语证","计算机证","考研"][i],at+Vector3(0,.10,.14),.085)
 			exam_spots.append(_hit(at-Vector3.UP*.03,Vector3(.55,.23,.34),"领取"+(Ledger.CERTS[i] if i<2 else "考研模拟卷"),_start_exam.bind(Ledger.CERTS[i] if i<2 else "考研模拟")))
 		for i in 3:
-			var at:=Vector3(2.82+i*.65,.83,-.02)
+			var at:=Vector3(4.40+i*.45,.83,-.02)
 			_model(_card_mesh(TINTS[i],.43),at,"真实职业委托卡")
 			_label(["兼职","实习","撤回"][i],at+Vector3(0,.095,.13),.08)
 			placement_spots.append(_hit(at-Vector3.UP*.03,Vector3(.44,.23,.24),["寻找真实兼职","寻找专业实习","取消未完成委托"][i],_refer.bind(i)))
@@ -328,7 +331,7 @@ func _bench()->void:
 		carry.free_hands();specimen.position=BENCH;specimen.rotation=Vector3.ZERO
 		if job=="exam":
 			phase=1;remaining=100.0;_question()
-		elif picked==correct:
+		elif Ledger.project_check(prepared_major,picked,correct):
 			phase=2;prompt_board.text="模拟量规／样例核对通过\n取回实际部件，向导师验收"
 		else:
 			_tell("核对不符，退回材料重新选择；没有交付或学业记录")
@@ -391,7 +394,10 @@ func _map_site(title:String)->void:
 			if String(u.name)==title:atlas.navigate(atlas._city+atlas.flat(life.world.city.to_local(u.global_position)),title);break
 	_tell("已标记真实岗位 "+title+"。到现场试工、工作并领原单位工资；完成后回校核验。")
 func _setup_mate()->void:
-	if high or Story.age(life.s,life.day.date)<18 or life.s.get("married",false):return
+	if high or Story.age(life.s,life.day.date)<18 or life.s.get("married",false):
+		if is_instance_valid(mate_actor):mate_actor.hide()
+		if is_instance_valid(mate_spot):mate_spot.collision_layer=0
+		return
 	var saved:String=Ledger.data(life.s,false).get("mate_key","")
 	var current:Dictionary={}
 	for m in life.s.mates:

@@ -107,5 +107,23 @@ func run()->void:
 	use_at(uni,uni.confess_spot)
 	verify(s.partner==uni.mate_info.n and s.family_play.candidate==s.partner and s.family_play.partner_npc_id==uni.mate_key and not s.married,"自愿成功后同一真实同学接续成年伴侣候选，未自动成家")
 	verify(Ledger.valid(s.study_path) and Story.valid(s),"全部实体流程产生合法存档")
+	uni.queue_free();await frames(2)
+	for major_index in [1,2]:
+		var other:=Story.born(321+major_index,day0-20*366)
+		other.track="大学";other.track_start=day0-366;other.edu="高中"
+		Story.new_class(other,rng,false,17)
+		p.life.data.story=other
+		world.day_night.date=day0
+		var h:=Hub.new();h.setup(life,false,world.city,Vector3(250,0,420));h.set_process(false)
+		use_at(h,h.major_spots[major_index]);use_at(h,h.choice_spot)
+		var good:int=posmod(day0+int(other.seed),3) if major_index==1 else 1
+		verify(h.parts[good].mesh!=null and h.part_labels[good].text.contains(["a+b","a-b","a*b"][good] if major_index==1 else "80/60"),Ledger.MAJORS[major_index]+" 独立专业实体及不同检验内容")
+		use_at(h,h.project_spots[(good+1)%3]);use_at(h,h.bench_spot)
+		verify(other.study_path.projects.is_empty(),Ledger.MAJORS[major_index]+" 实物核验错件退回")
+		use_at(h,h.project_spots[good]);use_at(h,h.bench_spot);use_at(h,h.bench_spot);use_at(h,h.submit_spot)
+		verify(other.study_path.projects.get(Ledger.MAJORS[major_index],0)==1,Ledger.MAJORS[major_index]+" 实际送验项目完成")
+		if major_index==1:
+			exam(h,1);verify(other.study_path.certs==["校内计算机实训证"],"计算机证书独立题组通过才发游戏证")
+		h.queue_free();await frames(2)
 	print("升学实体：",n,"通过，",fails,"失败")
 	quit(0 if fails==0 else 1)

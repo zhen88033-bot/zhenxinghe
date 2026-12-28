@@ -21,5 +21,7 @@ func _initialize()->void:
 		var questions:=Q.make(kind,["物理","化学","生物"],"机械工程",2026)
 		check(questions.size()==(6 if kind=="模考" else 4),kind+" 实际独立题组")
 		check(questions.all(func(q):return q.options.size()==3 and q.answer>=0 and q.answer<3),kind+" 题目有唯一可核对选项")
+	for major in B.MAJORS:
+		check(B.project_check(major,1,1) and not B.project_check(major,0,1),major+" 独立实际核验逻辑")
 	print("升学基础：",passed,"通过，",failed,"失败")
 	quit(0 if failed==0 else 1)
