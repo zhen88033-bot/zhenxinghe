@@ -5,6 +5,7 @@ extends "res://脚本/单位.gd"
 const Table := preload("res://脚本/厂子表.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Art := preload("res://脚本/制造业美术.gd")
+const Cell := preload("res://脚本/制造合装.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
@@ -38,6 +39,11 @@ var level := 0.5           # 主机表针，0 到 1
 var stuck := -1            # 哪个嘴堵了
 var stack := 0             # 正在码的那板有几箱
 var bays := [false,false,false]
+var cell_done := 0
+var cell_mistakes := 0
+var cell_variant := -1
+var _cell_panel: Label3D
+var _cell_product: MeshInstance3D
 var qc_passed := 0
 var qc_rejected := 0
 var qc_errors := 0
@@ -103,17 +109,21 @@ func build() -> void:
 	var s := Shaper.quick()
 	Hall.shell(s,info.tint)
 	Art.outer(s,info)
+	Cell.yard(s,info)
 	_done(s,"厂房")
 	var words := Parts.letters(info.sign,1.5,Color("fff6df"),700)
 	words.position = Vector3(8,Hall.H+0.42,-19.46)
 	add_child(words)
 	_word("办公室",Vector3(12.65,2.75,-19.86),0.26,DARK)
+	_word(Cell.data(info.make).yard,Vector3(27.8,2.68,-19.39),0.24,WHITE)
 	_word("车间入口　参观请走左手边",Vector3(-2,2.8,-19.86),0.24,DARK)
 	_red_paper(Transform3D(Basis.IDENTITY,Vector3(10.9,1.6,-19.86)),"招 "+info.job,"早七点到晚十一点\n底薪 45　一件 20 来块\n满十八　管教　当天结\n进办公室找"+boss)
 	Spot.make(self,Vector3(10.9,1.1,-19.85),Vector3(1.2,1.1,0.16),"",func() -> void: post.say("红纸上写着：招%s。%s"%[info.job,PITCH],6)).words = func() -> String: return "看看招工的红纸" if post.hiring() else "墙上留着红纸的浆糊印"
 	var l := _lamp(Vector3(-2,2.8,-18.6),9,1.6)
 	l.distance_fade_begin = 90
 	_lamp(Vector3(11.5,3.6,-18.4),9,1.6)
+	var shed_light := _lamp(Vector3(27.8,2.47,-22.05),6,0.85)
+	shed_light.light_color = Color("e2edf0")
 	_parked = StaticBody3D.new()
 	var m := MeshInstance3D.new()
 	Freight.paint(m)
@@ -161,6 +171,7 @@ func _begin() -> void:
 		Hall.rooms(d.rooms,info.tint)
 		Hall.line(d.line,info)
 		Art.hall(d.line,info)
+		Cell.room(d.line,info)
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
 
 func _arrive() -> void:
@@ -175,6 +186,7 @@ func _arrive() -> void:
 	_marks()
 	_moving()
 	_industrial_motion()
+	_cell_setup()
 	_drawn = {}
 	ready_ = true
 	_refresh()
@@ -197,6 +209,8 @@ func _fold() -> void:
 	_inside.clear()
 	_rotors.clear()
 	_status_lamps.clear()
+	_cell_panel = null
+	_cell_product = null
 	chief.actor = null
 	_inner.remove_child(_hum)
 	_inner.queue_free()
@@ -367,6 +381,33 @@ func _moving() -> void:
 	_hum.position = Vector3(-12,2,Hall.LINE)
 	_inner.add_child(_hum)
 
+func _cell_setup() -> void:
+	var spec := Cell.data(info.make)
+	_word(spec.cell,Vector3(-18.46,3.15,-43.344),0.24,WHITE,0,_inner)
+	_cell_panel = _word("",Vector3(-19.85,2.23,-43.55),0.14,Color("e0f6eb"),0,_inner)
+	for q in [[Cell.LEFT,spec.names[0]],[Cell.RIGHT,spec.names[1]],[Cell.JIG,"合装台"],[Cell.OUT,"出件格"]]:
+		_word(q[1],Vector3(q[0].x,F+0.81,-42.479),0.13,WHITE,0,_inner)
+	_word("成品交接",Vector3(-16.08,1.88,-43.60),0.18,WHITE,0,_inner)
+	_cell_product = MeshInstance3D.new()
+	_cell_product.position = Cell.OUT+Vector3(0,0.05,0)
+	_inner.add_child(_cell_product)
+	if cell_variant>=0: _cell_product.mesh = Cell.mesh(info.make,-1,cell_variant)
+	else: _cell_product.hide()
+	_light(Vector3(-18.2,2.75,-42.42),5.4,0.7)
+	_cell_idle()
+
+func _cell_idle() -> void:
+	if is_instance_valid(_cell_panel):
+		_cell_panel.text = "%s\n累计出件 %d  退料 %d"%[Cell.data(info.make).cell,cell_done,cell_mistakes]
+
+func _cell_finished(variant: int) -> void:
+	cell_done += 1
+	cell_variant = variant
+	if is_instance_valid(_cell_product):
+		_cell_product.mesh = Cell.mesh(info.make,-1,variant)
+		_cell_product.show()
+	_cell_idle()
+
 func _industrial_motion() -> void:
 	for q in [Vector3(-18,6.35,-39),Vector3(-4,6.35,-39),Vector3(15,6.35,-35)]:
 		var s := Shaper.quick()
@@ -457,7 +498,7 @@ func geared(on: bool) -> void:
 	if fork.rider: fork.release()
 
 func _make(kind: String) -> Work.Task:
-	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank,"抽检":Work.Inspect}[kind].new()
+	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank,"抽检":Work.Inspect,"合装":Work.Assembly}[kind].new()
 	p.unit = self
 	p.kind = kind
 	return p

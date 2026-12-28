@@ -6,7 +6,7 @@ const Life := preload("res://脚本/生存.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const F := Hall.F
-const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","制造细节","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
+const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","合装","制造细节","花样","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
 var failed := 0
 var p: Player
 var ui
@@ -470,6 +470,107 @@ func _抽检() -> void:
 			await frames(3)
 			check(p.spare==null and unit.tool.thing==null,"半路离岗时手中道具收好")
 		post.reset()
+
+func _合装() -> void:
+	const Cell := preload("res://脚本/制造合装.gd")
+	for title in unit.Table.PLANTS:
+		await start(title)
+		var job = await give("合装")
+		check(unit._cell_panel.text.contains(job.recipe.names[job.wanted]),"%s：实体订单显示正确型号"%title)
+		# 首厂故意拿错，验证真实退料并扣薪，而非自动跳过。
+		if title=="水岸乳品厂":
+			var wrong: Node3D = job.inputs[1-job.wanted]
+			await put(Vector3(wrong.position.x,F,-41.33))
+			await use(wrong,"错型号备件")
+			await put(Vector3(Cell.JIG.x,F,-41.33))
+			await use(job.fixture,"尝试合装错型号")
+			check(job.stage==0 and not job.carrying() and job.mistakes==1 and job.loss>0,"错型号原位退回，实际扣薪")
+		for i in 3:
+			var wanted: Node3D = job.inputs[job.wanted]
+			await put(Vector3(wanted.position.x,F,-41.33))
+			if not await use(wanted,"拿取订单对应备件"): break
+			check(job.carrying(),"实际抱起配件")
+			check(await walk([Vector3(Cell.JIG.x,0,-41.33)]),"抱着配件沿工位正面自由走动")
+			if not await use(job.fixture,"放入合装台"): break
+			check(job.stage==i+1 and job.fitted.size()==i+1,"实际部件模型逐件出现")
+		check(job.phase==1,"三件到位后进入手动收尾")
+		if job.phase!=1:
+			post._put_down()
+			continue
+		check(await face(job.fixture),"对准收尾操作位")
+		await press(true)
+		await frames(24)
+		await press(false)
+		var partial: float = job.held_time
+		check(partial>0 and partial<job.recipe.seconds,"按住才有操作进度")
+		if title=="水岸乳品厂":
+			unit.power(false)
+			await press(true)
+			await frames(30)
+			await press(false)
+			check(is_equal_approx(partial,job.held_time),"停电时手动设备不再推进")
+			unit.power(true)
+			await frames(3)
+		await put(Vector3(-14.8,F,-39.4))
+		await frames(30)
+		check(is_equal_approx(partial,job.held_time),"中途离开不会自动完成")
+		await put(Vector3(Cell.JIG.x,F,-41.33))
+		check(await face(job.fixture),"返回继续操作")
+		await press(true)
+		check(await until(func(): return job.phase==2,6),"继续到完成，成品实体出现")
+		await press(false)
+		if job.phase!=2:
+			post._put_down()
+			continue
+		if await use(job.final_piece,"抱起合装成品"):
+			check(job.carrying(),"真实成品在手中")
+			await put(Vector3(Cell.OUT.x,F,-41.33))
+			await use(job.out_spot,"送到出件格")
+		var expected: int = 1 if title=="水岸乳品厂" else 0
+		check(done(job) and post.row().done==1,"%s：整件合装记工钱"%title)
+		check(unit.cell_done==1 and unit.cell_mistakes==expected and unit._cell_product.visible,"出件实体与累计板相符")
+		if post.piece: post._put_down()
+		job = await give("合装")
+		var item: Node3D = job.inputs[0]
+		await put(Vector3(item.position.x,F,-41.33))
+		if await use(item,"再拿配件后离岗"):
+			post._put_down()
+			await frames(3)
+			check(p.spare==null and unit.tool.thing==null,"离岗不会残留手中部件")
+		post.reset()
+
+func _花样() -> void:
+	const Book := preload("res://脚本/行业账.gd")
+	unit = travel.city.crafts
+	p.global_position = at(Vector3(0,1,4))
+	await until(func(): return unit.masters.size()==3,20)
+	for title in ["银镯子","皮画","奶豆腐"]:
+		var sample_spot: Node3D = unit._sample_spots[title][1]
+		await put(Vector3(3.05,F,sample_spot.position.z))
+		if not await use(sample_spot,"实物花样 "+title): continue
+		check(unit._style[title]==1,"花样选择通过实体陈列架")
+		var m = unit.benches[title]
+		await put(Vector3(m.position.x,F,-1.9))
+		if not await use(m.spot,"按选中花样制作"): continue
+		await tap(KEY_1)
+		check(unit.making[title].style==1,"工序得到选中的样式")
+		await _stroke(m)
+		check(unit._progress[title].mesh==unit._ware(title,1) and unit._progress[title].visible,"半成品模型使用所选款式")
+		await _stroke(m)
+		await _stroke(m)
+		check(ui.asks.asking(),"三道工序后可留或出售")
+		if title=="奶豆腐": p.life.data.food=8
+		await tap(KEY_1)
+		check(unit.kept(title)==1 and unit._shelf[title][0].mesh==unit._ware(title,1),"保留款式真实显示在作品架")
+		check(p.life.data.trade.craft_patterns[title]==[1],"保留款式写入存档")
+	check(Book.valid(p.life.data.trade) and Book.valid({}),"新版与旧存档均通过校验")
+	check(not Book.valid({"crafts":{"皮画":1},"craft_patterns":{"皮画":[7]}}),"拒绝非法样式值")
+	var packed: Dictionary = bytes_to_var(var_to_bytes(p.life.data.duplicate(true)))
+	check(Life.valid(packed),"完整人生存档二进制往返后能校验")
+	p.life.restore({"life":packed})
+	await frames(4)
+	for title in ["银镯子","皮画","奶豆腐"]:
+		check(unit.kept(title)==1 and unit._shelf[title][0].mesh==unit._ware(title,1),"读取存档后 %s 仍是所选款式"%title)
 
 func _制造细节() -> void:
 	await start("牧歌制药厂")

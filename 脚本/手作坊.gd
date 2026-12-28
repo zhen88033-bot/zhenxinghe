@@ -21,6 +21,15 @@ const STAGES := {
 	"皮画":["描轮廓","刻细纹","压平边框"],
 	"奶豆腐":["铺料压坯","压出花样","修整四边"]
 }
+const PATTERNS := {
+	"银镯子":["素圈","花珠"],
+	"皮画":["马纹","山纹"],
+	"奶豆腐":["方模","圆模"]
+}
+static var _ware_cache := {}
+var _style := {}
+var _sample_spots := {}
+var _sample_labels := {}
 var _progress: Dictionary = {}
 var _stage_sign: Dictionary = {}
 var benches := {}          # 名字 -> 机台
@@ -139,7 +148,54 @@ func build() -> void:
 			row.append(mi)
 		_shelf[title] = row
 		i += 1
+	_build_samples()
 	_place_name(Vector2(5.4,6))
+
+## 用走过去、看实物、按 E 的方式选择样式，不弹选项菜单。
+func _build_samples() -> void:
+	var s := Shaper.quick()
+	s.solid_box(4.10,F,0.68,4.67,F+0.48,2.23,Shaper.WOOD,WOOD)
+	for y: float in [0.62,1.10,1.58]:
+		s.box(4.10,F+y,0.68,4.67,F+y+0.055,2.23,Shaper.PLANK,WOOD.lightened(0.25))
+		for z: float in [1.02,1.80]: s.box(4.06,F+y-0.018,z-0.26,4.10,F+y+0.10,z+0.26,Shaper.WOOD,WOOD.darkened(0.38))
+	for z: float in [0.68,2.18]: s.solid_box(4.59,F,z,4.67,F+2.03,z+0.05,Shaper.WOOD,WOOD)
+	s.box(4.58,F+1.99,0.68,4.68,F+2.11,2.23,Shaper.WOOD,WOOD)
+	_done(s,"花样陈列架")
+	_word("花 样 选 择",Vector3(4.485,F+2.15,1.46),0.16,Color("f0c878"),-PI/2)
+	var row := 0
+	for title in CRAFTS:
+		_style[title] = 0
+		var spots: Array = []
+		var labels: Array = []
+		for i in 2:
+			var at := Vector3(4.35,F+0.70+row*0.48,1.02+i*0.78)
+			var item := MeshInstance3D.new()
+			item.mesh = _ware(title,i)
+			item.position = at
+			item.rotation.y = -PI/2
+			item.scale = Vector3.ONE*1.35
+			add_child(item)
+			var sp := Spot.make(self,at,Vector3(0.45,0.30,0.46),"选"+title+" "+PATTERNS[title][i],_select_style.bind(title,i))
+			spots.append(sp)
+			var l := _word("",Vector3(4.055,at.y-0.035,at.z),0.082,Color("fff0cc"),-PI/2)
+			labels.append(l)
+		_sample_spots[title] = spots
+		_sample_labels[title] = labels
+		_mark_style(title)
+		row += 1
+
+func _select_style(title: String, style: int) -> void:
+	if making.has(title):
+		_say(title,"手上还在做一件，做好这件再换样式")
+		return
+	_style[title] = style
+	_mark_style(title)
+	_stage_sign[title].text = "已选 "+PATTERNS[title][style]
+	_say(title,"选好了%s，回案子上开始制作吧"%PATTERNS[title][style],3)
+
+func _mark_style(title: String) -> void:
+	for i in 2:
+		_sample_labels[title][i].text = ("✓ " if _style[title]==i else "") + PATTERNS[title][i]
 
 func link(travel: Travel, owner_hud) -> void:
 	world = travel
@@ -151,6 +207,8 @@ func link(travel: Travel, owner_hud) -> void:
 		for m in benches.values(): m.stop()
 		for title in _progress:
 			_progress[title].hide()
+			_style[title] = 0
+			_mark_style(title)
 			_stage_sign[title].text = "备料"
 		_show())
 	_show()
@@ -172,7 +230,9 @@ func _tool(title: String) -> Mesh:
 		_: s.box(-0.07,0.05,-0.15,0.07,0.16,0.15,Shaper.WOOD,Color("b07c48"))
 	return s.mesh()
 
-static func _ware(title: String) -> Mesh:
+static func _ware(title: String, style := 0) -> Mesh:
+	var key := "%s/%d"%[title,style]
+	if _ware_cache.has(key): return _ware_cache[key]
 	var s := Shaper.quick()
 	match title:
 		"银镯子":
@@ -180,14 +240,30 @@ static func _ware(title: String) -> Mesh:
 			var ring := []
 			for k in 17: ring.append(Vector3(cos(0.4+k*0.34)*0.06,0,sin(0.4+k*0.34)*0.06))
 			s.path(ring,0.01,8,Shaper.CHROME,Color("e6eaec"))
+			if style==1:
+				for k in 7:
+					var a := 0.6+k*0.58
+					s.ell(Vector3(cos(a)*0.06,0.012,sin(a)*0.06),Vector3(0.017,0.012,0.017),10,6,Shaper.CHROME,Color("f3e6cb"))
 			s.pop()
 		"皮画":
 			s.box(-0.17,0,-0.01,0.17,0.26,0.01,Shaper.WOOD,WOOD)
-			s.box(-0.15,0.02,0.01,0.15,0.24,0.014,Shaper.CLOTH,Color("a8683a"))
-			for k in 3: s.ell(Vector3(-0.07+k*0.07,0.1+0.02*(k%2),0.016),Vector3(0.03,0.02,0.004),10,5,Shaper.PLAIN,Color("4a2712"))
+			var ink := Color("472a1c") if style==0 else Color("d8cead")
+			s.box(-0.15,0.02,0.01,0.15,0.24,0.014,Shaper.CLOTH,Color("a8683a") if style==0 else Color("516778"))
+			if style==0:
+				s.ell(Vector3(-0.025,0.135,0.017),Vector3(0.067,0.034,0.005),12,6,Shaper.PLAIN,ink)
+				s.ell(Vector3(0.067,0.17,0.017),Vector3(0.027,0.045,0.005),10,6,Shaper.PLAIN,ink)
+				for x: float in [-0.065,0.015]: s.tube(Vector3(x,0.123,0.019),Vector3(x-0.016,0.07,0.019),0.008,0.006,6,Shaper.PLAIN,ink,true)
+				s.path([Vector3(-0.085,0.145,0.02),Vector3(-0.12,0.16,0.02),Vector3(-0.13,0.122,0.02)],0.006,6,Shaper.PLAIN,ink)
+			else:
+				for i in 3: s.path([Vector3(-0.14+i*0.085,0.07,0.019),Vector3(-0.06+i*0.085,0.205-i*0.028,0.019),Vector3(0.01+i*0.065,0.07,0.019)],0.006,6,Shaper.PLAIN,ink)
+				s.ell(Vector3(0.075,0.198,0.019),Vector3(0.023,0.023,0.004),10,5,Shaper.PLAIN,Color("e7bd76"))
 		_:
-			for k in 3: s.box(-0.13+k*0.09,0,-0.05,-0.05+k*0.09,0.045,0.05,Shaper.PLAIN,Color("fbf4dc"))
-	return s.mesh()
+			if style==0:
+				for k in 3: s.box(-0.13+k*0.09,0,-0.05,-0.05+k*0.09,0.045,0.05,Shaper.PLAIN,Color("fbf4dc"))
+			else:
+				for k in 3: s.lathe(Vector3(-0.105+k*0.105,0,0),[[0.045,0],[0.049,0.01],[0.049,0.04],[0.043,0.05],[0,0.05]],16,Shaper.PLAIN,Color("fff3d4"))
+	_ware_cache[key] = s.mesh()
+	return _ware_cache[key]
 
 # ───────── 做 ─────────
 func open_now() -> bool: return world.day_night.hour>=OPEN.x and world.day_night.hour<OPEN.y
@@ -203,13 +279,14 @@ func _sit(title: String) -> void:
 	if not open_now():
 		hud.say("师傅都回去了，九点开门")
 		return
-	hud.asks.ask(q[5],"料钱 ¥%d，%s三遍，成品归你。手别抖，到红线就停。"%[q[0],q[2]],["做一个","先看看"],func(i: int) -> void:
+	hud.asks.ask(q[5],"料钱 ¥%d，样式：%s，%s三遍，成品归你。到红线就停。"%[q[0],PATTERNS[title][_style[title]],q[2]],["做一个","先看看"],func(i: int) -> void:
 		if i: return
 		if player.life.data.cash<q[0]:
 			_say(title,"钱不够不要紧，坐那儿看我做也行")
 			return
 		player.life.data.cash -= q[0]
-		making[title] = {n=0,good=0}
+		making[title] = {n=0,good=0,style=_style[title]}
+		_progress[title].mesh = _ware(title,int(_style[title]))
 		_next(title),_near.bind(title))
 
 func _next(title: String) -> void:
@@ -231,6 +308,7 @@ func _stroke(good: bool, title: String) -> void:
 	else: _finish(title,r.good)
 
 func _finish(title: String, good: int) -> void:
+	var style: int = making[title].get("style",0)
 	making.erase(title)
 	_progress[title].hide()
 	_stage_sign[title].text = "成品：%d/3 道到位"%good
@@ -245,7 +323,13 @@ func _finish(title: String, good: int) -> void:
 			hud.say("奶豆腐包好揣进了包里，够吃两顿")
 			return
 		var c: Dictionary = player.life.data.get_or_add("trade",{}).get_or_add("crafts",{})
-		c[title] = mini(int(c.get(title,0))+1,999)
+		var prior: int = int(c.get(title,0))
+		c[title] = mini(prior+1,999)
+		if prior<6:
+			var patterns: Dictionary = player.life.data.get_or_add("trade",{}).get_or_add("craft_patterns",{})
+			var row: Array = patterns.get_or_add(title,[])
+			while row.size()<prior: row.append(0)
+			if row.size()==prior: row.append(style)
 		_show()
 		hud.say("%s摆上了进门那个架子，写着你的名字"%title)
 	hud.asks.ask(CRAFTS[title][5],"%s。自己留着，还是卖给我？"%how,["自己留着","卖了，¥%d"%price],func(i: int) -> void:
@@ -259,8 +343,12 @@ func _finish(title: String, good: int) -> void:
 		return here)
 
 func _show() -> void:
+	var styles: Dictionary = player.life.data.get("trade",{}).get("craft_patterns",{})
 	for title in _shelf:
-		for k in _shelf[title].size(): _shelf[title][k].visible = k<kept(title)
+		var row: Array = styles.get(title,[])
+		for k in _shelf[title].size():
+			_shelf[title][k].visible = k<kept(title)
+			if _shelf[title][k].visible: _shelf[title][k].mesh = _ware(title,int(row[k]) if k<row.size() else 0)
 
 # ───────── 每一步 ─────────
 func _physics_process(dt: float) -> void:

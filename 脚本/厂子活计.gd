@@ -1,5 +1,5 @@
 extends RefCounted
-## 厂子里的八样活，各家挑几样用，见 厂子表.gd 的 work。机器、人、库位都在 厂子.gd。
+## 厂子里的十样活，各家挑几样用，见 厂子表.gd 的 work。机器、人、库位都在 厂子.gd。
 ## 干得糙的地方记在 loss 里：漏一个、废一件，这件活的工钱就少一截，最多扣掉六成。
 const Farm := preload("res://脚本/农场账.gd")
 const Piece := preload("res://脚本/活计.gd")
@@ -610,3 +610,129 @@ class Inspect extends Task:
 			0: return "待测托盘取样并放上仪表（%d/%d）"%[index+1,MANY]
 			1: return "读取仪表：%.2f %s，范围 %.2f~%.2f；取回样件"%[reading,spec[2],spec[3],spec[4]]
 			_: return "拿着已测样件，放进合格区或待复核区"
+
+## 合装：看实体工单，从两种真实型号中选料，抱上夹具，三次合装。
+## 工序完成后需要玩家持续按住操作并亲手送到成品格；离开、停电均停止推进。
+class Assembly extends Task:
+	const Cell := preload("res://脚本/制造合装.gd")
+	var recipe: Dictionary
+	var wanted := 0
+	var stage := 0
+	var phase := 0 # 0 配料，1 手动收尾，2 转运成品
+	var held_time := 0.0
+	var mistakes := 0
+	var inputs: Array[StaticBody3D] = []
+	var fitted: Array[MeshInstance3D] = []
+	var fixture: StaticBody3D
+	var out_spot: StaticBody3D
+	var final_piece: StaticBody3D
+	var signal_lamp: MeshInstance3D
+	var _was_outage := false
+	func set_up() -> void:
+		recipe = Cell.data(unit.info.make)
+		title = recipe.cell
+		minutes = 1.3
+		wanted = posmod(int(post.row().count)+int(unit.world.day_night.date)+hash(String(unit.name)),2)
+		brief = "西侧%s：按实体工单选三件同型号配件，拿到合装台，按住完成收尾，成品送到右侧出件格。"%recipe.cell
+		fixture = Spot.make(unit._inner,Cell.JIG+Vector3(0,0.055,0),Vector3(1.04,0.65,0.80),"",_at_jig)
+		fixture.words = func() -> String:
+			if phase==0: return "将%s放入合装台"%recipe.parts[stage] if carrying() else "合装台：缺%s"%recipe.parts[stage]
+			return "按住 E %s（%d%%）"%[recipe.finish,roundi(100*held_time/float(recipe.seconds))] if phase==1 else "成品已合装"
+		props.append(fixture)
+		out_spot = Spot.make(unit._inner,Cell.OUT+Vector3(0,0.055,0),Vector3(1.04,0.6,0.80),"",_deliver)
+		out_spot.words = func() -> String: return "将成品放入出件格" if phase==2 and carrying() else "出件格"
+		props.append(out_spot)
+		signal_lamp = unit._ball(Cell.JIG+Vector3(0.45,1.27,-0.46),0.07)
+		props.append(signal_lamp)
+		_spawn_inputs()
+	func where() -> Vector3: return unit.to_global(Cell.CENTER)
+	func _spawn_inputs() -> void:
+		phase = 0
+		for i in 2:
+			var at: Vector3 = Cell.LEFT if i==0 else Cell.RIGHT
+			var b := thing(Cell.mesh(unit.info.make,stage,i),at+Vector3(0,0.075,0),"拿取%s %s"%[recipe.names[i],recipe.parts[stage]],Vector3(0.99,0.56,0.76))
+			b.set_meta("variant",i)
+			inputs.append(b)
+		_show()
+	func _show() -> void:
+		var words: String = ""
+		match phase:
+			0: words = "工单  %s\n%d/3  %s\n对型号后抱去合装"%[recipe.names[wanted],stage+1,recipe.parts[stage]]
+			1: words = "配件齐全  %s\n按住 %s\n%d%%"%[recipe.names[wanted],recipe.finish,roundi(100*held_time/float(recipe.seconds))]
+			2: words = "%s\n工序完成\n取成品送右侧"%recipe.product
+		if is_instance_valid(unit._cell_panel): unit._cell_panel.text = words
+		if is_instance_valid(signal_lamp):
+			var c: Color = Color("ecc854") if phase==0 else Color("689bc9") if phase==1 else Color("72da91")
+			unit._tone(signal_lamp,c,1.6 if not unit.outage else 0.0)
+	func _at_jig() -> void:
+		if phase==1:
+			if not unit.outage and not unit.hands_full(): unit._held = fixture
+			return
+		if phase!=0 or not carrying() or not inputs.has(unit.tool.thing): return
+		var carried: StaticBody3D = unit.tool.thing
+		var variant: int = carried.get_meta("variant")
+		if variant!=wanted:
+			mistakes += 1
+			loss = minf(0.6,loss+0.08)
+			unit.cell_mistakes += 1
+			unit.tool.free_hands()
+			var at: Vector3 = Cell.LEFT if variant==0 else Cell.RIGHT
+			carried.transform = Transform3D(Basis.IDENTITY,at+Vector3(0,0.075,0))
+			carried.collision_layer = 2
+			post.say("型号不符，已退回备料格。工单要求%s。"%recipe.names[wanted],3)
+			return
+		hand_in()
+		for b in inputs:
+			if b==carried or not is_instance_valid(b): continue
+			b.collision_layer = 0
+			props.erase(b)
+			b.queue_free()
+		inputs.clear()
+		var installed := MeshInstance3D.new()
+		installed.mesh = Cell.mesh(unit.info.make,stage,wanted,true)
+		installed.position = Cell.JIG+Vector3(0,0.04,0)
+		unit._inner.add_child(installed)
+		props.append(installed)
+		fitted.append(installed)
+		stage += 1
+		if stage<3:
+			post.say("配件已到位，准备下一件。",2)
+			_spawn_inputs()
+		else:
+			phase = 1
+			_show()
+			post.say("三个配件已经装好。按住合装台完成%s，再把成品抱到右侧托位。"%recipe.finish,4)
+	func tick(dt: float) -> void:
+		if _was_outage!=unit.outage:
+			_was_outage = unit.outage
+			_show()
+		if phase!=1 or unit.outage or not unit.open_now(): return
+		if not unit.holding(fixture): return
+		held_time = minf(held_time+dt,float(recipe.seconds))
+		_show()
+		if held_time>=float(recipe.seconds): _finish_shape()
+	func _finish_shape() -> void:
+		if phase!=1: return
+		unit._held = null
+		for v in fitted:
+			props.erase(v)
+			v.queue_free()
+		fitted.clear()
+		fixture.collision_layer = 0
+		final_piece = thing(Cell.mesh(unit.info.make,-1,wanted),Cell.JIG+Vector3(0,0.06,0),"抱起"+recipe.product,Vector3(1.03,0.66,0.77))
+		phase = 2
+		_show()
+		post.say("完成%s。抱起来送到出件格。"%recipe.product,3)
+	func _deliver() -> void:
+		if phase!=2 or not carrying() or unit.tool.thing!=final_piece: return
+		hand_in()
+		unit._cell_finished(wanted)
+		post.say("成品已摆上出件格，班长确认并记件。",3)
+		finish()
+	func tidy() -> void:
+		unit._cell_idle()
+	func step() -> String:
+		match phase:
+			0: return "到西侧合装区，取%s的%s（%d/3）"%[recipe.names[wanted],recipe.parts[stage],stage+1]
+			1: return "按住 E %s，可暂停、可走开。"%recipe.finish
+			_: return "抱起%s送到右侧出件格"%recipe.product
