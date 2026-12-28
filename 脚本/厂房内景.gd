@@ -4,6 +4,7 @@ extends RefCounted
 ##   临街一溜 z -26 到 -20：参观廊 x -22 到 -5、门厅 -5 到 1、更衣室 1 到 10、办公室 10 到 22
 ##   车间 x -22 到 8，库房 x 8 到 22，都在 z -50 到 -26；装车口在库房东墙，院子从东边绕过去
 const Parts := preload("res://脚本/楼房细部.gd")
+const SceneArt := preload("res://脚本/制造业场景.gd")
 const F := 0.06
 const H := 7.4
 const LINE := -31.0        # 流水线当中
@@ -27,19 +28,20 @@ const BAYS := [Vector3(18.4,F,-47.4),Vector3(18.4,F,-42.2),Vector3(18.4,F,-37.0)
 const OUTLET := Vector3(5.7,F+0.75,LINE)
 
 ## 老远就看得见的那一层，开场就搭
-static func shell(s: Shaper, tint: Color) -> void:
+static func shell(s: Shaper, tint: Color, make := "") -> void:
+	var theme := SceneArt.profile(make)
 	s.solid_box(-26,-0.3,-56,40,F,-1.2,Shaper.CONCRETE,Color("8c8b85"))
 	s.box(-4,-0.3,-1.2,4,F-0.02,1.0,Shaper.CONCRETE,Color("7f7e78"))
 	for q in [[26.5,-46.4,34.5,-46.3],[26.5,-37.8,34.5,-37.7]]: s.box(q[0],F,q[1],q[2],F+0.006,q[3],Shaper.PLAIN,WARN)
 	for x: float in [-3.8,3.7]: s.box(x,F,-19,x+0.1,F+0.006,-1.4,Shaper.PLAIN,WARN)
-	var mat := Shaper.CORRUGATED
+	var mat: int = theme.wall
 	var up := []   # 高窗
 	for k in 9: up.append([-20.6+k*4.7,-17.6+k*4.7,4.5,6.2])
-	s.wall_x(-22,22,-20,0.24,F,3.9,[[-20,-7,1.0,2.6],[-3.2,-0.8,F,2.6],[12,13.3,F,2.4],[14.6,18.8,1.0,2.4]],mat,PALE)   # 门窗和高窗左右交错，分两截砌
-	s.wall_x(-22,22,-20,0.24,3.9,H,up,mat,PALE)
-	s.wall_x(-22,22,-50,0.24,F,H,up,mat,PALE)
-	s.wall_z(-50,-20,-22,0.24,F,H,[[-47,-41,4.5,6.2],[-38,-32,4.5,6.2]],mat,PALE)
-	s.wall_z(-50,-20,22,0.24,F,H,[[DOCK.x,DOCK.y,F,3.3],[-36,-30,4.5,6.2]],mat,PALE)
+	s.wall_x(-22,22,-20,0.24,F,3.9,[[-20,-7,1.0,2.6],[-3.2,-0.8,F,2.6],[12,13.3,F,2.4],[14.6,18.8,1.0,2.4]],mat,theme.low)   # 门窗和高窗左右交错，分两截砌
+	s.wall_x(-22,22,-20,0.24,3.9,H,up,theme.upper,theme.high)
+	s.wall_x(-22,22,-50,0.24,F,H,up,theme.upper,theme.high)
+	s.wall_z(-50,-20,-22,0.24,F,H,[[-47,-41,4.5,6.2],[-38,-32,4.5,6.2]],mat,theme.low)
+	s.wall_z(-50,-20,22,0.24,F,H,[[DOCK.x,DOCK.y,F,3.3],[-36,-30,4.5,6.2]],mat,theme.low)
 	for q in up:
 		for z: float in [-20,-50]: _pane(s,Vector3(q[0],q[2],z),Vector3(q[1],q[3],z),Vector3(0,0,1 if z>-30 else -1))
 	for q in [[-20,-7,1.0,2.6],[14.6,18.8,1.0,2.4]]: _pane(s,Vector3(q[0],q[2],-20),Vector3(q[1],q[3],-20),Vector3.BACK,true)
@@ -48,11 +50,9 @@ static func shell(s: Shaper, tint: Color) -> void:
 	# 腰线、檐口、屋顶
 	for q in [[-22.16,-20,22.16,-19.84],[-22.16,-50.16,22.16,-50]]: s.box(q[0],3.5,q[1],q[2],4.1,q[3],Shaper.PAINT,tint)
 	for x: float in [-22.16,22]: s.box(x,3.5,-50.1,x+0.16,4.1,-19.9,Shaper.PAINT,tint)
-	s.solid_box(-22.3,H,-50.3,22.3,H+0.25,-19.7,Shaper.CORRUGATED,Color("a9b0b3"))
+	s.solid_box(-22.3,H,-50.3,22.3,H+0.25,-19.7,Shaper.CORRUGATED,theme.roof_color)
 	s.box(-22.4,H-0.1,-19.75,22.4,H+0.95,-19.5,Shaper.PAINT,tint)
-	for k in 6:   # 屋顶的风机、采光带
-		s.box(-19+k*7,H+0.25,-46,-16.6+k*7,H+0.4,-26,Shaper.FROST,Color("dfe9ec"))
-		s.lathe(Vector3(-14.5+k*7,H+0.25,-36),[[0.5,0],[0.42,0.4],[0.62,0.55],[0.55,0.95],[0,1.05]],14,Shaper.METAL,STEEL)
+	SceneArt.roof(s,make,tint)
 	# 门廊、装车口雨棚、车挡
 	s.box(-4.4,3.0,-19.9,0.4,3.2,-17.6,Shaper.PAINT,tint)
 	for x: float in [-4.2,0.1]: s.solid_box(x,F,-17.9,x+0.12,3.0,-17.78,Shaper.METAL,STEEL)
@@ -77,10 +77,11 @@ static func _side(s: Shaper, x: float, z0: float, z1: float, y0: float, y1: floa
 	for i in 5: s.box(x-0.06,y0,lerpf(z0,z1-0.06,i/4.0),x+0.06,y1,lerpf(z0,z1-0.06,i/4.0)+0.06,Shaper.CHROME,STEEL)
 
 ## 走近了才搭：隔墙、地面、灯带、更衣柜、办公桌
-static func rooms(s: Shaper, tint: Color) -> void:
-	var wall := Color("eef0ec")
-	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,Shaper.GLOSS,Color("6f9a86"))         # 环氧地坪
-	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.GLOSS,Color("9aa0a0"))
+static func rooms(s: Shaper, tint: Color, make := "") -> void:
+	var theme := SceneArt.profile(make)
+	var wall: Color = theme.inside
+	s.box(-21.9,F,-49.9,7.9,F+0.008,-26,theme.floor,theme.ground)         # 环氧地坪
+	s.box(8.1,F,-49.9,21.9,F+0.008,-26,Shaper.CONCRETE,Color("9ba3a1"))
 	s.box(-21.9,F,-26,21.9,F+0.01,-20.1,Shaper.FLOOR_TILE,Color("d8d6cc"))
 	s.wall_x(-22,22,-26,0.2,F,H,[[-21,-6,0.95,2.7],[-3.2,-0.8,F,2.4]],Shaper.PAINT,wall)
 	_pane(s,Vector3(-21,0.95,-26),Vector3(-6,2.7,-26),Vector3.BACK,true)

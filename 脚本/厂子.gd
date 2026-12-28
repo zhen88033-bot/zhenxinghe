@@ -6,6 +6,7 @@ const Table := preload("res://脚本/厂子表.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Art := preload("res://脚本/制造业美术.gd")
 const Cell := preload("res://脚本/制造合装.gd")
+const SceneArt := preload("res://脚本/制造业场景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
@@ -73,6 +74,7 @@ var _bulb: MeshInstance3D
 var _drip: MeshInstance3D
 var _board: Label3D
 var _inside: Array[Light3D] = []
+var _daylights: Array[Light3D] = []
 var _shutter: Node3D
 var _hum := AudioStreamPlayer3D.new()
 
@@ -107,9 +109,10 @@ func build() -> void:
 	process_physics_priority = 5
 	get_parent().clear_site(lot(),Vector2(34,28.5))
 	var s := Shaper.quick()
-	Hall.shell(s,info.tint)
+	Hall.shell(s,info.tint,info.make)
 	Art.outer(s,info)
 	Cell.yard(s,info)
+	SceneArt.facade(s,info)
 	_done(s,"厂房")
 	var words := Parts.letters(info.sign,1.5,Color("fff6df"),700)
 	words.position = Vector3(8,Hall.H+0.42,-19.46)
@@ -168,10 +171,11 @@ func _begin() -> void:
 		for i in POSTS.size(): _drawn.folk.append(Looks.look(i%2,uni,1,i,24+(i*11+info.boss[3])%31,info.boss[3]+i+1))
 	var d := _drawn
 	_job = WorkerThreadPool.add_task(func() -> void:
-		Hall.rooms(d.rooms,info.tint)
+		Hall.rooms(d.rooms,info.tint,info.make)
 		Hall.line(d.line,info)
 		Art.hall(d.line,info)
 		Cell.room(d.line,info)
+		SceneArt.interior(d.line,info)
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
 
 func _arrive() -> void:
@@ -187,6 +191,7 @@ func _arrive() -> void:
 	_moving()
 	_industrial_motion()
 	_cell_setup()
+	_window_fill()
 	_drawn = {}
 	ready_ = true
 	_refresh()
@@ -207,6 +212,7 @@ func _fold() -> void:
 	_leaves.clear()
 	_bay_boards.clear()
 	_inside.clear()
+	_daylights.clear()
 	_rotors.clear()
 	_status_lamps.clear()
 	_cell_panel = null
@@ -253,7 +259,7 @@ func _marks() -> void:
 	_word("换好工服　洗手　再进车间",Vector3(-2,2.75,-25.88),0.2,DARK,0,_inner)
 	_word("次品",Vector3(-3,F+0.35,Hall.LINE+1.21),0.2,WHITE,0,_inner)
 	_word("一垛一格　码齐",Vector3(15,4.4,-49.7),0.4,DARK,0,_inner)
-	_word(Art.palette(info.make)[7],Vector3(-12.4,2.62,Hall.LINE+0.96),0.18,WHITE,0,_inner)
+	_word(Art.palette(info.make)[7],Vector3(-12.4,2.71,Hall.LINE+1.16),0.17,WHITE,0,_inner)
 	_word("抽 样 检 验",Vector3(-3.35,2.35,-47.66),0.24,info.tint,0,_inner)
 	for q in [[Art.SAMPLE,"待测"],[Art.CHECK,"读数"],[Art.PASS,"合格"],[Art.REJECT,"待复核"]]:
 		_word(q[1],q[0]+Vector3(0,0.37,0.32),0.13,DARK,0,_inner)
@@ -426,11 +432,28 @@ func _industrial_motion() -> void:
 	_light(Vector3(-3.35,2.45,-45.9),5.2,0.78)
 	_light(Vector3(-12,2.9,-44.8),6.0,0.7)
 
+## 高窗日光是独立美术补光，不参加电闸、岗位或任务状态。
+func _window_fill() -> void:
+	var theme := SceneArt.profile(info.make)
+	for q in [Vector3(-20.2,5.35,-43.6),Vector3(-8.0,5.25,-48.2),Vector3(15.5,5.35,-47.5)]:
+		var l := OmniLight3D.new()
+		l.position = q
+		l.omni_range = 10.0
+		l.omni_attenuation = 1.3
+		l.light_color = theme.day
+		l.light_energy = 0.48
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 65
+		l.distance_fade_length = 15
+		_inner.add_child(l)
+		_daylights.append(l)
+
 func _light(at: Vector3, reach: float, power_: float) -> void:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.omni_range = reach
-	l.light_energy = power_
+	l.light_energy = power_*0.88 if reach>=10 else power_
+	l.omni_attenuation = 1.12
 	l.light_color = Art.palette(info.make)[6]
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 70
@@ -657,6 +680,10 @@ func _refresh() -> void:
 		w[0].visible = on and i!=kin
 		w[0].get_child(-1).collision_layer = 2 if w[0].visible else 0
 	for l in _inside: l.visible = on and not outage
+	var sun := maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0))
+	for l in _daylights:
+		l.visible = sun>0.02
+		l.light_energy = 0.18+0.56*sun
 	_shutter.visible = _on_road>0
 	for mi in _status_lamps: _tone(mi,Color("49c785") if running and not outage else Color("dd6347"),1.7 if on and not outage else 0.0)
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)

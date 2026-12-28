@@ -2,6 +2,7 @@ extends "res://脚本/单位.gd"
 ## 月下老街的手作坊：银器、皮画、奶豆腐，三张案子。不用应聘，付了料钱就能坐下自己做，成品留着或者当场卖给师傅。
 ## 占老街北排「铜器」那一间，见 街区.gd 的 _old_town。坐标是铺子自己的：+Z 朝街，铺面在 z 5，x -5.4 到 5.4、z -6 到 5。
 const Machine := preload("res://脚本/手上动作/机台.gd")
+const SceneArt := preload("res://脚本/制造业场景.gd")
 const Guests := preload("res://脚本/客人.gd")
 const NAME := "月下老街手作坊"
 const SITE := Transform3D(Basis(Vector3.UP,0.16),Vector3(-1349,0,2536))
@@ -88,6 +89,7 @@ func build() -> void:
 			s.box(x,F+0.04,z,x+0.12,F+2.0,z+0.12,Shaper.WOOD,WOOD.darkened(0.24))
 	for i in 5:
 		s.box(-1.65+i*0.66,F+0.008,2.15,-1.12+i*0.66,F+0.015,3.6,Shaper.RUG,Color("987050").darkened(0.05*(i%2)))
+	SceneArt.craft(s)
 	_done(s,"手作坊",260)
 	for x: float in [-4,4]: _lamp(Vector3(x,2.9,6.5),5,1.2)
 	_word("手 作 坊",Vector3(0,3.75,5.25),0.6,Color("f0c878"))
@@ -135,8 +137,8 @@ func build() -> void:
 		_progress[title] = workpiece
 		_stage_sign[title] = _word("备料",Vector3(x,2.0,-5.72),0.14,Color("fff1cb"))
 		_word(title,Vector3(x,2.5,-5.85),0.34,Color("f0c878"))
-		var l := _lamp(Vector3(x,2.9,-2.6),6,1.5)
-		l.light_color = Color("ffd9a0")
+		var l := _lamp(Vector3(x,2.62,-2.75),5.0,1.32)
+		l.light_color = Color("ffd3a0")
 		var row: Array[Node3D] = []
 		for k in 6:
 			var mi := MeshInstance3D.new()
