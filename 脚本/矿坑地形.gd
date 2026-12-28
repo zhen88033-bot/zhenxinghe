@@ -11,7 +11,7 @@ const LEVEL := 0.07                       # 坑底比零高这么多，跟城里
 const BENCH := 9.0                        # 一层台阶多高
 const RUN := 3.2                          # 立面往后退多少
 const LEDGE := 7.0                        # 台面多宽
-const ROCK := [Color("a39a8b"),Color("8f877b"),Color("b3a994"),Color("9b8d78")]
+const ROCK := [Color("9f8c76"),Color("857368"),Color("b2a18b"),Color("9b8068")]
 const DUST := Color("b0a48e")
 ## 山脚那条公路的中线，市区坐标；半边留多宽、边坡多陡
 const ROAD := [Vector2(75,-7715),Vector2(12.7,-7685.1),Vector2(-13,-7680),Vector2(-36.4,-7682.9),Vector2(-122,-7716.5),Vector2(-139.6,-7712.1),Vector2(-197.4,-7666.8),Vector2(-249.4,-7588.1),Vector2(-273.5,-7561.8),Vector2(-300.6,-7545.8),Vector2(-457.3,-7530.5),Vector2(-547.3,-7529.7),Vector2(-705.4,-7542.1),Vector2(-750.8,-7550.9),Vector2(-819.6,-7569.1),Vector2(-845.9,-7574.2),Vector2(-873,-7567.7),Vector2(-1005.5,-7560.4),Vector2(-1019.4,-7552.3),Vector2(-1026,-7538.5),Vector2(-1017.2,-7437.1),Vector2(-1014.3,-7416.7),Vector2(-1024.5,-7400.6),Vector2(-1045.4,-7391),Vector2(-1072.7,-7382.7),Vector2(-1199.3,-7350.8),Vector2(-1273.4,-7347.6)]
@@ -120,7 +120,9 @@ static func carve(arrays: Array, heights: Dictionary) -> Array:
 		var n := (c-a).cross(b-a).normalized()
 		var mid := (a+b+c)/3
 		var grain := noise.get_noise_2d(mid.x*2.3,mid.z*2.3+mid.y*4.0)
-		var tone: Color = ROCK[posmod(floori(mid.y/2.3+grain*2.0),4)]
+		var band := mid.y+sin(mid.x*0.073)*0.62+grain*0.75
+		var tone: Color = ROCK[posmod(floori(band/1.45),4)]
+		if fposmod(band,1.45)<0.19: tone = tone.darkened(0.24)
 		if n.y>0.8: tone = tone.lerp(DUST,0.75)
 		tone = tone.darkened(clampf(-grain,0,1)*0.22).lightened(clampf(grain,0,1)*0.1)
 		for v in [a,b,c]:
@@ -134,7 +136,18 @@ static func carve(arrays: Array, heights: Dictionary) -> Array:
 	out[Mesh.ARRAY_COLOR] = cs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,out)
-	mesh.surface_set_material(0,skin())
+	var wall := skin()
+	var bumps := NoiseTexture2D.new()
+	bumps.width = 256
+	bumps.height = 256
+	bumps.seamless = true
+	bumps.as_normal_map = true
+	bumps.bump_strength = 4
+	bumps.noise = wall.albedo_texture.noise
+	wall.normal_enabled = true
+	wall.normal_scale = 0.58
+	wall.normal_texture = bumps
+	mesh.surface_set_material(0,wall)
 	return [arrays,mesh,p]
 
 ## 石头、石子路、煤堆共用的粗糙面，颜色从顶点来，细纹按世界坐标贴

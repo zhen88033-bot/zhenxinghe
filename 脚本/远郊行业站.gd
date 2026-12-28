@@ -4,6 +4,7 @@ const Data := preload("res://脚本/远郊行业表.gd")
 const Art := preload("res://脚本/远郊行业陈设.gd")
 const Work := preload("res://脚本/远郊行业活计.gd")
 const Carry := preload("res://脚本/搬货.gd")
+const Mine := preload("res://脚本/矿区陈设.gd")
 const NO_TRIAL := "师傅已经下班，白天再来"
 const PITCH := "安全工作面可参观，也能在岗领实物、到现场处理、最后验收按件结钱。"
 const ASK := ["想来帮忙？以前干过吗？","好，注意现场牌子。","可以跟着任务说明练习。","先在工具台领一件实物，走到相应工作面操作，再去交接架验收；底薪45，另算计件。试一件？"]
@@ -36,6 +37,10 @@ var _terrain_meshes := []
 var _working := -1
 var visitor := Errands.Walker.new()
 var _visitor_depart := false
+var mine_checks: Array[StaticBody3D] = []
+var _check_status: Array[Label3D] = []
+var _mine_lamps: Array[OmniLight3D] = []
+var _water_jet: CPUParticles3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -142,6 +147,9 @@ func build() -> void:
 	var s := Shaper.quick()
 	Art.hut(s,tint,code.begins_with("N"))
 	Art.scenic(s,code,tint)
+	if Mine.CHECKS.has(code):
+		Mine.site(s,code,tint)
+		_build_mine_checks(s)
 	_done(s,"独立工区与值班房")
 	_word(String(name),Vector3(-4.7,2.205,5.72),0.185,DARK)
 	_word("安全工作面 · 非生产控制" if code.begins_with("B") else "公共作业 · 保持通行",Vector3(-4.7,2.535,5.83),0.12,WHITE)
@@ -181,7 +189,10 @@ func build() -> void:
 		# B5 首个实物位于展巷内，展巷前后仍可步行。
 		var n := Node3D.new()
 		add_child(n)
-		n.position = Vector3(x,0,-4.7)
+		var z := -4.7
+		if code=="B4" and i==1 or code=="B7" and i==0: z = -4.15
+		if code=="B6" and i==0: z = -5.28
+		n.position = Vector3(x,0,z)
 		targets.append(n)
 		var height := 2.45 if code=="N4" and i==0 else 1.68
 		if code=="N4" and i==1 or code=="N5" and i==0 or code=="N3" and i==0 or code=="B6" and i==1: height = 0.72
@@ -236,11 +247,54 @@ func build() -> void:
 		var greet := Spot.make(visitor.actor,Vector3(0,0.25,0),Vector3(0.68,1.4,0.68),"游客 · 问去老街的路",func(): post.say("我想沿老街去大昙寺，麻烦确认导览牌方向。"))
 		visitor.actor.set_meta("visitor_spot",greet)
 	if code=="B5":
-		for z: float in [-4.0,-6.8]:
-			var lamp := _lamp(Vector3(-3.8,2.24,z),3.4,0.7)
+		for z: float in [-3.1,-5.9,-7.5]:
+			var lamp := _lamp(Vector3(-3.8,2.18,z),3.8,1.25)
 			lamp.light_color = Color("efd9ac")
+	if code=="B7": _build_water_jet()
 	_word("自由通行 · 入口",Vector3(0,0.16,7.74),0.1,WHITE)
 	_changed()
+
+func _build_mine_checks(s: Shaper) -> void:
+	for x: float in [-6.65,6.65]:
+		var lamp := _lamp(Vector3(x,3.15,-0.06),8.5,2.6)
+		lamp.hide()
+		_mine_lamps.append(lamp)
+	for i in Mine.CHECKS[code].size():
+		var at := Vector3(-5.67 if i==0 else 5.67,0,-2.65 if i==0 else -3.08)
+		Mine.check_marker(s,at,i)
+		var words: String = Mine.CHECKS[code][i]
+		_word(words,at+Vector3(0,1.172,0.071),0.105,WHITE)
+		var status := _word(Mine.READINGS[code][i],at+Vector3(0,1.002,0.071),0.084,Color("f2d285"))
+		_check_status.append(status)
+		var spot := Spot.make(self,at+Vector3(0,0.82,0.07),Vector3(1.16,0.51,0.17),words,_read_mine_check.bind(i))
+		mine_checks.append(spot)
+
+func _read_mine_check(i: int) -> void:
+	var words: String = Mine.CHECKS[code][i]
+	if not post.piece: return post.say(words+" · "+Mine.READINGS[code][i])
+	post.piece.read_check(i)
+
+func _build_water_jet() -> void:
+	_water_jet = CPUParticles3D.new()
+	_water_jet.position = targets[0].position+Vector3(0,1.18,0)
+	_water_jet.emitting = false
+	_water_jet.amount = 26
+	_water_jet.lifetime = 0.24
+	_water_jet.direction = Vector3.DOWN
+	_water_jet.spread = 6.0
+	_water_jet.initial_velocity_min = 0.35
+	_water_jet.initial_velocity_max = 0.55
+	var drop := SphereMesh.new()
+	drop.radius = 0.013
+	drop.height = 0.052
+	drop.radial_segments = 6
+	drop.rings = 3
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("97d3df")
+	material.roughness = 0.16
+	drop.material = material
+	_water_jet.mesh = drop
+	add_child(_water_jet)
 
 func geared(_on: bool) -> void: pass
 func trial(): return order(0) if boss_in() else null
@@ -304,6 +358,7 @@ func drop_item() -> void:
 		var i: int = post.piece.index
 		reset_feedback(i)
 		post.piece.stage = 0
+		post.piece.checked = false
 		post.piece.progress = 0.0
 		_show_item(i)
 		update_instruction()
@@ -320,16 +375,19 @@ func _deliver() -> void:
 func _prompt(i: int) -> String:
 	if not post.piece: return str(Data.TASKS[code][i][3])+" · "+str(state_labels[i].text)
 	if post.piece.index!=i: return "不是这单的对象"
-	return "按住 E "+str(post.piece.spec[2]) if post.piece.stage==1 else post.piece.step()
+	return "按住 E "+str(post.piece.spec[2]) if post.piece.can_operate() else post.piece.step()
 
 func update_instruction() -> void:
 	if not post.piece: return
 	board.text = post.piece.step()
 	source_label.text = "待领 "+str(post.piece.spec[1]) if post.piece.stage==0 else "工具已领"
 	delivery_label.text = "待验收 "+str(post.piece.spec[4]) if post.piece.stage==2 else "未交接"
+	for i in _check_status.size():
+		_check_status[i].modulate = Color("a3e1a0") if i==post.piece.index and post.piece.checked else Color("f2d285")
 
 func feedback(i: int,t: float) -> void:
 	_working = i
+	if _water_jet and i==0: _water_jet.emitting = true
 	board.text = "%s %d%%"%[post.piece.spec[2],int(t*100)]
 	state_labels[i].text = "处理中 %d%%"%int(t*100)
 	if t>0.70:
@@ -339,9 +397,11 @@ func feedback(i: int,t: float) -> void:
 
 func reset_feedback(i: int) -> void:
 	if not completed[i] and provisional_index!=i: set_state(i,false)
+	if _water_jet: _water_jet.emitting = false
 	_working = -1
 
 func provisional(i: int) -> void:
+	if _water_jet: _water_jet.emitting = false
 	_working = -1
 	provisional_index = i
 	active_parts[i].visible = false
@@ -369,6 +429,7 @@ func clear_order() -> void:
 	provisional_index = -1
 	if _working>=0: reset_feedback(_working)
 	_working = -1
+	for label in _check_status: label.modulate = Color("f2d285")
 	_show_item()
 	_held = null
 	if board: board.text = "等下一单 · 领钱找领班"
@@ -380,6 +441,8 @@ func _physics_process(dt: float) -> void:
 		_slow=0.4
 		_awake=world.in_city and global_position.distance_to(player.global_position)<180.0
 		visible = _awake
+		var dark := world.day_night.hour<7.3 or world.day_night.hour>17.8
+		for lamp in _mine_lamps: lamp.visible = _awake and dark
 		if not _awake and post.duty and not post.piece: post.leave()
 		if _awake: post.remind()
 	if _working>=0 and (not _awake or player.global_position.distance_to(targets[_working].global_position)>4.0):

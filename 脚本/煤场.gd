@@ -9,6 +9,7 @@ const Fire := preload("res://脚本/火场.gd")
 const Dozer := preload("res://脚本/推土机.gd")
 const Help := preload("res://脚本/煤场搭手.gd")
 const Bulk := preload("res://脚本/大宗货.gd")
+const Mine := preload("res://脚本/矿区陈设.gd")
 const NAME := "枕钢热电厂煤场"
 const TAKES := "苍穹物流园"                 # 占的是哪块地
 const SITE := Transform3D(Basis(Vector3.UP,0.530149+PI),Vector3(-5550,0,692))
@@ -60,6 +61,8 @@ var _gauge: Label3D
 var _slow := 0.0
 var _walk := 1.0
 var _tap := 0.0
+var _rail_status: Label3D
+var _coal_dust: CPUParticles3D
 
 func _init() -> void:
 	name = NAME
@@ -75,12 +78,34 @@ func build() -> void:
 	_plant()
 	_stockpile()
 	_unloader()
+	_rail_walkway()
 	_bulldozer()
 	_belt()
 	_crew()
 	_place_name(HALF)
 	get_parent().add_child(train)
 	train.build(PackedVector2Array(TRACK),Vector2(SITE.origin.x,SITE.origin.z)+Vector2((SITE.basis*Vector3(0,0,RAIL)).x,(SITE.basis*Vector3(0,0,RAIL)).z))
+
+func _rail_walkway() -> void:
+	var s := Shaper.quick()
+	Mine.walkway(s,Vector3(43,G,40),Vector3(43,G,-56),2.15,Color("626b6f"))
+	Mine.walkway(s,Vector3(43,G,-56),Vector3(15,G,-56),2.15,Color("626b6f"))
+	Mine.walkway(s,Vector3(15,G,-56),Vector3(15,G,-60),2.15,Color("626b6f"))
+	Mine.walkway(s,Vector3(15,0.086,-60),Vector3(15,0.086,-71.2),2.15,Color("626b6f"))
+	Mine.rail(s,Vector3(17,0.09,-65.5),Vector3(48,0.09,-65.5))
+	Mine.rail(s,Vector3(-34,0.09,-65.5),Vector3(12.8,0.09,-65.5))
+	for at: Vector3 in [Vector3(17,G,-56.8),Vector3(43,G,-36)]:
+		Mine.mast(s,at,5.18,Color("e7e8d0"))
+		var lamp := _lamp(at+Vector3(0,4.99,0.53),16,4.0)
+		lamp.light_color = Color("e7e8d0")
+		lamp.distance_fade_begin = 90
+	for x: float in [17.4,21.6]:
+		s.solid_box(x-0.06,0.08,-60.7,x+0.06,2.63,-60.57,Shaper.METAL,STEEL)
+	s.box(17.31,1.26,-60.69,21.69,2.58,-60.53,Shaper.CORRUGATED,Color("263d47"))
+	s.box(17.31,1.25,-60.52,21.69,1.36,-60.50,Shaper.PAINT,YELLOW)
+	_done(s,"铁路接卸人行廊与状态牌",250)
+	_word("接卸线  ·  验车找小苗",Vector3(19.5,2.22,-60.50),0.27)
+	_rail_status = _word("等待来车",Vector3(19.5,1.70,-60.49),0.20)
 
 func link(travel: Travel, owner_hud) -> void:
 	world = travel
@@ -247,6 +272,10 @@ func _unloader() -> void:
 	for z: float in [-86,-54.5]: s.box(-3.5,12.4,z,3.5,13.4,z+0.5,Shaper.METAL,YELLOW)
 	for z: float in [-83.5,-62.5]: s.box(-4,3.0,z-0.12,4,3.3,z+0.12,Shaper.METAL,YELLOW)
 	s.box(-2.6,10.2,-66,-0.8,12.3,-64,Shaper.PAINT,WALL)
+	for x: float in [-3.2,3.2]:
+		for j in 6:
+			var z := -83.3+j*4.4
+			s.path([Vector3(x,12.42,z),Vector3(x,13.23,z+2.2),Vector3(x,12.42,z+4.4)],0.10,6,Shaper.METAL,Color("a58036"))
 	s.box(-2.62,10.8,-65.8,-0.78,11.8,-66.02,Shaper.PLAIN,Color("2f4652"))
 	_crane.add_child(s.build("吊架"))
 	add_child(_crane)
@@ -289,6 +318,8 @@ func _unloader() -> void:
 	_fall.initial_velocity_max = 1.5
 	_fall.emitting = false
 	_grab.add_child(_fall)
+	_coal_dust = Mine.dust(Vector3(0,-0.45,0),Color("665e57"))
+	_grab.add_child(_coal_dust)
 	_work(0,false)
 
 ## 一抓一放十三秒：下斗、合拢、提起来、走到场边、松开
@@ -307,6 +338,7 @@ func _work(t: float, on: bool) -> void:
 	for i in 2: _jaws[i].rotation.x = (i*2-1)*-0.75*clampf(open,0,1)
 	_bite.visible = on and u>0.17 and u<0.61
 	_fall.emitting = on and u>0.58 and u<0.7
+	_coal_dust.emitting = _fall.emitting
 
 # ───────── 推土机 ─────────
 func _bulldozer() -> void:
@@ -478,6 +510,16 @@ func _physics_process(dt: float) -> void:
 		for b in _beacons: b.visible = dark
 		_smoke.emitting = world.in_city and far<3500
 		_steam.emitting = _smoke.emitting
+		if far<AWAKE:
+			var status := "等待来车 · 1 点 / 9 点 / 17 点"
+			match train.phase:
+				"来": status = "列车进场 · 人员退离轨道"
+				"卸": status = "正在接卸 · 第 %d 节"%maxi(1,train.at()+1)
+				"走": status = "空车正在出场"
+			if help.checking:
+				var left := help.wheels.filter(func(w): return not w[2]).size()
+				status = "验车 · %d 个轮子待敲检"%left if left else "敲检完成 · 找小苗交接"
+			if _rail_status.text!=status: _rail_status.text = status
 	if world.in_city and (player.global_position.distance_to(train.cars[0].global_position)<2800 or far<2800):
 		train.tick(world.day_night.hour,dt)
 	var near := world.in_city and far<AWAKE
@@ -487,6 +529,7 @@ func _physics_process(dt: float) -> void:
 		if near: _engine.play()
 		else:
 			_engine.stop()
+			_work(0,false)
 			help.drop_all()
 	if not near: return
 	help.tick(dt)

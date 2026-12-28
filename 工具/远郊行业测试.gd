@@ -178,6 +178,13 @@ func work(u,i: int,complete := true) -> void:
 	check(u.post.row().count==count,"跳过现场不验收")
 	await point(u,u.source)
 	check(task.stage==1 and u.carry.held and not u.source_items[i].visible and p.spare!=null,"工具实体从架上进入手中")
+	if not u.mine_checks.is_empty():
+		u.points[i].use()
+		check(u._held==null,"未核对现场记录不能操作设备")
+		u.mine_checks[(i+1)%u.mine_checks.size()].use()
+		check(not task.checked,"错查验点不推进工单")
+		await point(u,u.mine_checks[i],Vector3(0,0,1.54))
+		check(task.checked,"对应现场记录已核对")
 	u.points[(i+1)%u.points.size()].use()
 	check(u._held==null,"错误设备拒绝")
 	var at: Vector3 = u.to_local(u.points[i].get_child(0).global_position)

@@ -10,6 +10,7 @@ const Hose := preload("res://脚本/水枪.gd")
 const Fire := preload("res://脚本/火场.gd")
 const Street := preload("res://脚本/街上.gd")
 const Sound := preload("res://脚本/东院生气.gd")
+const Mine := preload("res://脚本/矿区陈设.gd")
 const NAME := "苍岚山石料场"
 const G := 0.12                            # 院里铺平的地方
 const YELLOW := Color("e8b21f")
@@ -82,6 +83,9 @@ var _step := 0.0
 var _told := ""
 var _warned := -99.0
 var _shake := 0.0
+var _crusher_dust: CPUParticles3D
+var _crusher_status: Label3D
+var _route_lamp: OmniLight3D
 
 func _init() -> void:
 	name = NAME
@@ -98,6 +102,7 @@ func build() -> void:
 	_yard()
 	_house()
 	_plant()
+	_work_routes()
 	_piles()
 	_cordon_posts()
 	loader = Loader.make()
@@ -117,6 +122,28 @@ func build() -> void:
 	_dusts()
 	_sounds()
 	if world: _changed()
+
+func _work_routes() -> void:
+	var s := Shaper.quick()
+	Mine.walkway(s,Vector3(12.8,0.076,55.1),Vector3(12.8,0.076,40.3),1.45,Color("676f65"))
+	Mine.walkway(s,Vector3(12.8,0.076,40.3),Vector3(16.5,0.076,40.3),1.45,Color("676f65"))
+	Mine.walkway(s,Vector3(52.9,0.075,24),Vector3(52.9,0.075,-28),1.7,Color("686f66"))
+	Mine.rail(s,Vector3(51.55,0.07,-28),Vector3(51.55,0.07,12))
+	Mine.mast(s,Vector3(50,0.07,21),6.6,Color("ffe0af"))
+	_route_lamp = _lamp(Vector3(50,6.4,21.54),23,6.5)
+	_route_lamp.distance_fade_begin = 95
+	_route_lamp.hide()
+	_lamps.erase(_route_lamp)
+	s.solid_box(19.5,0.07,10.9,19.7,2.0,11.09,Shaper.METAL,STEEL)
+	s.solid_box(22.9,0.07,10.9,23.1,2.0,11.09,Shaper.METAL,STEEL)
+	s.box(19.43,1.32,10.96,23.17,2.6,11.10,Shaper.CORRUGATED,Color("314e48"))
+	s.box(19.43,1.32,11.10,23.17,1.41,11.13,Shaper.PAINT,YELLOW)
+	_done(s,"磅房人行引导与破碎工区")
+	_word("破碎 · 筛分 · 装车",Vector3(21.3,2.29,11.14),0.28)
+	_crusher_status = _word("设备待机",Vector3(21.3,1.77,11.14),0.20)
+	_crusher_dust = Mine.dust(Vector3(43.1,7.1,-34.2),Color("c6b9a4"))
+	_crusher_dust.visibility_range_end = 125
+	add_child(_crusher_dust)
 
 func _yard() -> void:
 	var s := Shaper.quick()
@@ -236,6 +263,16 @@ func _plant() -> void:
 		for z: float in [-2.4,2.4]: s.solid_box(CHUTE.x+x-0.15,0,CHUTE.z+z-0.15,CHUTE.x+x+0.15,5.4,CHUTE.z+z+0.15,Shaper.METAL,frame)
 	s.hexa([Vector3(CHUTE.x-0.6,4.1,-0.6),Vector3(CHUTE.x+0.6,4.1,-0.6),Vector3(CHUTE.x+0.6,4.1,0.6),Vector3(CHUTE.x-0.6,4.1,0.6),Vector3(CHUTE.x-2.8,6.6,-2.6),Vector3(CHUTE.x+2.8,6.6,-2.6),Vector3(CHUTE.x+2.8,6.6,2.6),Vector3(CHUTE.x-2.8,6.6,2.6)],Shaper.METAL,rust)
 	s.solid_box(CHUTE.x-2.8,6.6,-2.6,CHUTE.x+2.8,8.2,2.6,Shaper.METAL,rust)
+	for x: float in [-2.6,2.6]:
+		for z: float in [-2.4,2.4]:
+			var p := CHUTE+Vector3(x,0,z)
+			s.box(p.x-0.34,0.02,p.z-0.34,p.x+0.34,0.21,p.z+0.34,Shaper.CONCRETE,Color("948674"))
+			s.tube(p+Vector3(0,3.15,0),p+Vector3(0,5.55,-z*0.77),0.074,0.074,8,Shaper.METAL,frame)
+		for j in 7:
+			var z := -2.37+j*0.79
+			s.box(CHUTE.x+x-0.22,6.63,z-0.04,CHUTE.x+x+0.22,8.18,z+0.04,Shaper.PAINT,rust.darkened(0.28))
+	for x: float in [-1.7,-0.85,0,0.85,1.7]:
+		s.box(CHUTE.x+x-0.28,7.04,2.603,CHUTE.x+x+0.28,7.27,2.616,Shaper.PAINT,YELLOW)
 	_belt_frame(s,Vector3(42.5,3.2,-31),Vector3(CHUTE.x+1,8.9,-1),frame)
 	_belt_frame(s,Vector3(46.5,3.2,-31),Vector3(50,7.6,-14),frame)
 	_done(s,"破碎机")
@@ -263,6 +300,9 @@ func _belt_frame(s: Shaper, a: Vector3, b: Vector3, tint: Color) -> void:
 	s.box(-0.5,0,0,0.5,0.06,long,Shaper.PLAIN,Color("26282a"))
 	for x: float in [-0.62,0.54]:
 		s.box(x,-0.3,0,x+0.08,0.12,long,Shaper.METAL,tint)
+		for j in range(1,floori(long/2.1)):
+			var z := j*2.1
+			s.path([Vector3(x,-0.27,z-0.85),Vector3(x,0.09,z),Vector3(x,-0.27,z+0.85)],0.035,6,Shaper.METAL,tint.lightened(0.26))
 	s.pop()
 	var n := int(flat/8)
 	for k in range(1,n+1):
@@ -1054,7 +1094,15 @@ func _refresh(here: Vector3) -> void:
 	post.remind()
 	var h: float = world.day_night.hour
 	for l in _lamps: l.visible = h<7.5 or h>17.3 and h<19.0
+	_route_lamp.visible = _awake and (h<7.5 or h>17.3)
 	var run := _awake and h>=7 and h<18 and not blasting
+	_crusher_dust.emitting = run and not _soaked() and here.distance_to(_crusher_dust.position)<105
+	if _awake:
+		var loading := hauls.any(func(haul): return haul.stage=="装料")
+		var status := "警戒停机" if blasting else ("料斗装车中" if loading else ("皮带运转" if run else "设备待机"))
+		if status!=_crusher_status.text:
+			_crusher_status.text = status
+			_crusher_status.modulate = Color("efb867") if blasting or loading else Color("b8dec4")
 	if run!=_noise["碎石"].playing:
 		if run: _noise["碎石"].play()
 		else: _noise["碎石"].stop()
