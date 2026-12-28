@@ -73,7 +73,7 @@ func run():
 		quit(1);return
 	var weight:int=bin.pieces[j].liang
 	var picked:String=bin.pieces[j].tomato
-	var target_ok:=p.target!=null and p.target.has_method("prompt") and p.target.prompt().contains("星兜沟")
+	var target_ok:bool=p.target!=null and p.target.has_method("prompt") and p.target.prompt().contains("星兜沟")
 	check(target_ok,"货台实体视线交互")
 	if target_ok:p.target.use()
 	else:seller._bin_use(stall,bin)
