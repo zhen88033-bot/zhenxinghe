@@ -11,6 +11,7 @@ const Cell := preload("res://脚本/制造合装.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Crew := preload("res://脚本/制造班组.gd")
+const Orders := preload("res://脚本/制造订单.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
 const Lift := preload("res://脚本/叉车.gd")
@@ -62,6 +63,7 @@ var shipped := 0           # 今天拉走几车
 var pallet: Node3D
 var workers := []          # [人, 岗位位置, 朝向, 搬运实体]
 var crew := Crew.new()
+var orders := Orders.new()
 var _crew_panel: Label3D
 var _crew_stock: Array[MeshInstance3D] = []
 var _crew_order: StaticBody3D
@@ -173,6 +175,7 @@ func link(travel: Travel, owner_hud) -> void:
 	player = travel.player
 	tool.player = player
 	link_post(info.job,travel,owner_hud)
+	orders.link(self)
 
 # ───────── 走近了才搭 ─────────
 func _begin() -> void:
@@ -181,6 +184,7 @@ func _begin() -> void:
 		var uni: String = post.info().uniform
 		_drawn.folk.append(Looks.look(int(info.boss[1]),uni,1,0,info.boss[2],info.boss[3]))
 		for i in POSTS.size(): _drawn.folk.append(Looks.look(i%2,uni,1,i,24+(i*11+info.boss[3])%31,info.boss[3]+i+1))
+		_drawn.folk.append(Looks.look(1,uni,1,2,33,info.boss[3]+17))
 	var d := _drawn
 	_job = WorkerThreadPool.add_task(func() -> void:
 		Hall.rooms(d.rooms,info.tint,info.make)
@@ -200,6 +204,7 @@ func _arrive() -> void:
 	_inner.add_child(_drawn.line.build("流水线"))
 	_people()
 	crew.setup()
+	orders.setup(_inner,_dress(5))
 	_marks()
 	_moving()
 	_industrial_motion()
@@ -216,6 +221,7 @@ func finish_now() -> void:
 	_arrive()
 
 func _fold() -> void:
+	orders.fold()
 	ready_ = false
 	if _cash.get_parent(): _cash.get_parent().remove_child(_cash)
 	tool.free_hands()
@@ -862,6 +868,7 @@ func _physics_process(dt: float) -> void:
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	crew.tick(self,dt,t)
+	orders.tick(dt,t)
 
 func _refresh() -> void:
 	var on := open_now()

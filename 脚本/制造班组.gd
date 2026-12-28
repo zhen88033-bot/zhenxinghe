@@ -11,6 +11,7 @@ var wip := 0
 var passed := 0
 var boxes := 0
 var reserved := 0
+var order_reserved := 0 # 定制单同时预留合格品及一格成品容量
 var npc_box := 0  # 已被同事抱起，送达或退回前不算可领库存
 var inspected := 0
 var rejected := 0
@@ -49,6 +50,26 @@ func handed() -> void:
 	player_delivered += 1
 	delivered += 1
 
+func can_order() -> bool:
+	return passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT
+
+func reserve_order() -> bool:
+	if not can_order(): return false
+	passed -= 1
+	order_reserved += 1
+	return true
+
+func release_order() -> void:
+	if order_reserved<=0: return
+	order_reserved -= 1
+	passed = mini(LIMIT,passed+1)
+
+func accept_order() -> bool:
+	if order_reserved<=0 or boxes+reserved+npc_box>=LIMIT: return false
+	order_reserved -= 1
+	boxes += 1
+	return true
+
 func can_handoff(unit) -> bool:
 	return boxes>=2 and unit.stack<=unit.FULL-2 and unit.open_now() and not unit.outage
 
@@ -57,7 +78,7 @@ func player_work(kind: String, good: int, bad: int) -> void:
 	match kind:
 		"上料": raw = mini(LIMIT,raw+good)
 		"机台","合装","刷": wip = mini(LIMIT,wip+good)
-		"挑","抽检": passed = mini(LIMIT,passed+good)
+		"挑","抽检": passed = mini(LIMIT-order_reserved,passed+good)
 	rejected += bad
 
 func status() -> String:
@@ -92,12 +113,12 @@ func _choose(i: int,unit) -> String:
 	match i:
 		0: return "备料" if raw<=LIMIT-3 else ""
 		1:
-			if wip<=0 or passed>=LIMIT: return ""
+			if wip<=0 or passed+order_reserved>=LIMIT: return ""
 			return "复核" if (inspected+1)%7==0 else "质检"
 		2: return "加工" if raw>0 and wip<LIMIT else ""
 		3:
 			if boxes>0 and _transport_allowed(unit): return "入库"
-			return "装箱" if passed>0 and boxes+reserved+npc_box<LIMIT else ""
+			return "装箱" if passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT else ""
 	return ""
 
 # 路线都是厂房自己的坐标，绕开主机、合装台、抽检台和停着的叉车。
@@ -123,14 +144,14 @@ func _commit(mode: String,unit) -> void:
 				raw -= 1
 				wip += 1
 		"质检","复核":
-			if wip>0 and passed<LIMIT:
+			if wip>0 and passed+order_reserved<LIMIT:
 				wip -= 1
 				inspected += 1
 				# 固定复核节奏，结果可复现；坏件实物走不同路线，不进合格库存。
 				if mode=="复核": rejected += 1
 				else: passed += 1
 		"装箱":
-			if passed>0 and boxes+reserved+npc_box<LIMIT:
+			if passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT:
 				passed -= 1
 				boxes += 1
 		"入库":
