@@ -127,8 +127,25 @@ func _move(row:Dictionary,dt:float)->void:
 	var flat:=Vector2(delta.x,delta.z)
 	if flat.length()<.08:
 		queue.remove_at(0);row.route=queue;return
-	var next:=a.position.move_toward(target,dt*1.1)
-	if to_global(next).distance_to(life.player.global_position)<.63:return
+	var companion_walk:bool=is_instance_valid(adult_play) and not adult_play.walk_key.is_empty() and members.has(adult_play.walk_key) and members[adult_play.walk_key].actor==a
+	var pace:=1.1
+	if companion_walk:
+		# 同行不是追赶比赛：老人慢一些，家人会在前方等候。
+		if a.global_position.distance_to(life.player.global_position)>6.5:return
+		pace=minf(pace,maxf(.38,life.player.walk_speed*.8))
+	var next:=a.position.move_toward(target,dt*pace)
+	if to_global(next).distance_to(life.player.global_position)<.63:
+		if companion_walk and flat.length()>.12:
+			# 广场开阔处主动绕开站在前面的玩家，而不是永远卡在同一条线。
+			var player_at:=to_local(life.player.global_position)
+			var aside:=Vector3(-flat.y,0,flat.x).normalized()
+			var away:=a.position-player_at;away.y=0.0
+			if aside.dot(away)<0:aside=-aside
+			var detour:=a.position+aside*1.10+away.normalized()*.25
+			detour.y=a.position.y
+			if to_global(detour).distance_to(life.player.global_position)>.95:
+				queue.insert(0,detour);row.route=queue
+		return
 	a.position=next;row.walk+=dt*6.0
 	a.pose(atan2(-delta.x,-delta.z),0,row.walk,false,false,false,false,false,Vector3(0,0,-1))
 func _talk(key:String)->void:
