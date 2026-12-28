@@ -11,8 +11,8 @@ func check(ok: bool, label: String):
 	if not ok:fail+=1;print("FAIL ",label)
 func receive(leg: String,qty: int) -> int:
 	var r:Array=S.LEGS[leg]
-	check(S.deposit(life,r[0],r[2],qty,"src"+leg,T),"production "+leg)
-	var id:=S.reserve(life,leg,qty,"ship"+leg,T)
+	check(S.deposit(life,r[0],r[2],qty,"src"+leg+str(S.data(life,false).get("next",1)),T),"production "+leg)
+	var id:=S.reserve(life,leg,qty,"ship"+leg+str(S.data(life,false).get("next",1)),T)
 	check(id>0 and S.loaded(life,id) and S.depart(life,id,T,T+1) and S.arrive(life,id,r[1],T,true) and S.accept(life,id,r[1],T),"physical receipt "+leg)
 	return id
 func _initialize():
@@ -21,8 +21,12 @@ func _initialize():
 	var food:=receive("food_shop",5)
 	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==0 and S.receipts(life,"f3","milk_box").size()==1,"full stock does not claim")
 	var r:Dictionary=book.stores.x01
-	r.stock["饮料"]-=6;r.stock["零食"]-=5
-	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==11,"old store bridge once")
+	r.stock["饮料"]-=2
+	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==2 and S.receipts(life,"f3","milk_box")[0].qty==4,"收货架只有2个空位先领2")
+	check(r.chain_stock.milk_box==2 and not S.get_shipment(life,milk).claimed,"半单认领只标2")
+	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==0,"满位不会重复半单")
+	r.stock["饮料"]-=4;r.stock["零食"]-=5
+	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==9,"remaining store bridge once")
 	check(r.chain_stock.milk_box==6 and r.chain_stock.food==5 and S.claim(life,milk,"f3")==0 and S.claim(life,food,"f3")==0,"double claim refused")
 	check(C.bridge(life,book,"x01",E.SHOPS.x01.goods,T)==0 and C.valid_store(r,"x01"),"reloaded receipt remains valid")
 	check(C.actual_served(life,book,"x01","milk_box",T,5) and S.available(life,"f3","milk_box")==5 and r.chain_stock.milk_box==5 and r.stock["饮料"]==34,"physical cashier decrements both views")
@@ -46,6 +50,11 @@ func _initialize():
 	check(C.clothes_bridge(life,shop)==7 and shop.stock==7 and shop.chain_stock==7,"transfer public stock exactly once to owned")
 	check(C.clothes_bridge(life,shop)==0,"owned stock no duplicate")
 	check(C.clothes_sale(life,shop,T,2) and shop.chain_stock==5 and S.available(life,"f4","clothes")==5,"owned clothing sale consumes shared stock")
+	check(C.clothes_sale(life,shop,T,5) and S.available(life,"f4","clothes")==0,"旧批服装全部实际卖完")
+	receive("clothes_shop",8)
+	var fill:Dictionary={"stock":22}
+	check(C.clothes_bridge(life,fill)==2 and fill.stock==24 and S.receipts(life,"f4","clothes")[0].qty==6,"服装满柜允许少量认领")
+	check(C.clothes_bridge(life,fill)==0,"满柜不会重复认领")
 	check(S.valid(S.data(life,false)),"chain save")
 	print("SUPPLY TERMINALS ",total," assertions, failures ",fail)
 	quit(1 if fail else 0)
