@@ -174,12 +174,12 @@ static func child_activity(s:Dictionary,i:int,day:int)->bool:
 	if a.child_count[i]==1:_record(s,day,"和孩子"+f.children[i].name+"亲手读书或玩玩具")
 	return true
 
-static func outing(s:Dictionary,day:int)->bool:
+static func outing(s:Dictionary,day:int,with_partner:=true)->bool:
 	var a:=adult(s,day)
 	if day<=a.outing_day or day-s.born<18*365:return false
 	a.outing_day=day;a.outing_count=mini(1000000000,a.outing_count+1)
 	if a.outing_count==1:_record(s,day,"和家人在广场散步，亲自走完了路线")
-	if not s.partner.is_empty():
+	if with_partner and not s.partner.is_empty():
 		var f:=ensure(s,day);f.bond=mini(100,f.bond+4)
 	return true
 
