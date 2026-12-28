@@ -60,6 +60,10 @@ func run()->void:
 	# 真实大棚原试工与计件工作，另记职业经历，原现金只交一次。
 	p.life.data.story=Story.born(19,travel.day_night.date-25*365)
 	p.life.data.story.track="待业"
+	p.life.data.story.last=travel.day_night.date-1
+	Story.remember(p.life.data.story,travel.day_night.date,"成年农民职业测试")
+	ui.life_story._restored()
+	await frames(2)
 	var cash0:=money()
 	await house()
 	var j=post("大棚")
