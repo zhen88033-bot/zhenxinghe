@@ -56,5 +56,16 @@ func run()->void:
 	check(seen.size()==S.LEGS.size(),"all configured legs exercised")
 	check(S.data(life,false).stock.is_empty(),"all finite inputs/outputs reconciled")
 	check(S.valid(S.data(life,false).duplicate(true)),"ten chain combined save valid")
+	var real_life=preload("res://脚本/生存.gd").new()
+	real_life.data.trade=life.data.trade.duplicate(true)
+	real_life.data.trade.railway={"origin":0,"track":0,"fare":16,"state":"paid"}
+	real_life.data.trade.airport={"state":1,"service":1,"seat":-1,"paid":28,"completed":0}
+	var serialized:Dictionary=preload("res://脚本/旧地名.gd").fix(bytes_to_var(var_to_bytes(real_life.data)))
+	check(real_life.valid(serialized),"real life serializer preserves all ten chains and both passenger ticket records")
+	real_life.restore({"life":serialized})
+	check(real_life.data.trade.supply==life.data.trade.supply,"restored cargo quantities, integer shipment IDs and events unchanged")
+	var tampered:=serialized.duplicate(true)
+	tampered.trade.supply.ships[1].qty=-100
+	check(not real_life.valid(tampered),"real game save rejects corrupt quantity")
 	print("十链账综合专项：",passed," passed, ",failed," failed")
 	quit(0 if failed==0 else 1)
