@@ -1,6 +1,7 @@
 extends "res://脚本/单位.gd"
 const Art := preload("res://脚本/批零陈设.gd")
 const Order := preload("res://脚本/批零活计.gd")
+const LiveBusiness := preload("res://脚本/批零业务.gd")
 const Ledger := preload("res://脚本/铺面账.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const SITES := [
@@ -35,6 +36,7 @@ var _stock := []
 var truck_spot: StaticBody3D
 var field := {}
 var field_nodes := []
+var business := LiveBusiness.new()
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -153,6 +155,7 @@ func build() -> void:
 		Spot.make(self,Vector3(0,2.05,0.68),Vector3(3.3,0.43,0.2),"拉开或收起雨篷",func(): shelter.visible = not shelter.visible)
 	_lamp(Vector3(0,2.06,1.58),5,2.1)
 	display(Order.ORDERS[id][0][1].split(" "))
+	business.setup(self)
 	_changed_if_ready()
 
 func link(travel: Travel,owner_hud) -> void:
@@ -160,6 +163,7 @@ func link(travel: Travel,owner_hud) -> void:
 	link_post(SITES[id][1],travel,owner_hud)
 	carry.setup(player)
 	player.life.restored.connect(_restore)
+	player.life.restored.connect(business.restore)
 	_restore()
 
 func _restore() -> void:
@@ -190,6 +194,7 @@ func geared(_on: bool) -> void: pass
 func trial(): return order(0) if boss_in() else null
 func next_piece():
 	if not boss_in(): return null
+	if business.ready_for_player() and post.row().done%2==1: return business.new_job(false)
 	var n: int = post.row().done+post.today()
 	if id==1: n = 1 if post.row().done%2==0 and player.life.data.trade.get("produce",0)<=72 else 0
 	if id==6 and world.day_night.hour>=20: n = 1
@@ -250,6 +255,7 @@ func _station(i: int,at: Vector3,text: String,kind: String) -> void:
 	field[i] = spot
 
 func _prompt(i: int) -> String:
+	if post.piece is LiveBusiness.Job: return post.piece.step()
 	if id==1 and i==0 and post.piece and post.piece.index==0: return "去左边货车车尾卸货"
 	if not post.piece: return labels[i].text+" · "+board.text
 	if field.has(i): return post.piece.step()
@@ -257,6 +263,7 @@ func _prompt(i: int) -> String:
 	return "按住 E "+post.piece.verb(i) if i==post.piece.target() else post.piece.step()
 
 func _use(i: int) -> void:
+	if post.piece is LiveBusiness.Job: return post.say(post.piece.step())
 	if post.piece: post.piece.use(i)
 	else: post.say(board.text)
 
@@ -289,7 +296,9 @@ func _physics_process(dt: float) -> void:
 		_awake = near
 		visible = near
 		if not near and not post.piece and post.duty: post.leave()
-		if not near: return
+		if not near:
+			business.tick(dt,false)
+			return
 		var opened := boss_in()
 		if not opened and _was_open:
 			if post.duty: post.leave()
@@ -301,14 +310,15 @@ func _physics_process(dt: float) -> void:
 			Ledger.advance(_shop,post.today())
 			_refresh_shop()
 		helper.visible = opened and (not owned() or _shop.staff)
-		buyer.actor.visible = opened and post.piece!=null
+		buyer.actor.visible = opened and post.piece!=null and not post.piece is LiveBusiness.Job
 		post.remind()
 	if not _awake: return
 	_tick_chief(dt)
-	if buyer.actor.visible:
+	if post.piece and not post.piece is LiveBusiness.Job and buyer.actor.visible:
 		_go(buyer,Vector3(1.64,0,0.86),1.2,dt)
 		_pose(buyer)
-	else: buyer.at = Vector3(2.6,0,0.86)
+	elif not business.active: buyer.at = Vector3(2.6,0,0.86)
+	business.tick(dt,true)
 
 # 货车、装车点和可骑的三轮
 func _depot() -> void:
