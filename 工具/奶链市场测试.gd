@@ -41,8 +41,12 @@ func run()->void:
 	check(S.convert(life,"c1","milk_raw",60,"milk_box",5,"milk-batch",51),"乳品厂原料真实转换成品")
 	check(transit(life,"milk_out",5,52) and transit(life,"milk_shop",5,54),"两段实际物流签收")
 	check(M.milk_available(life)==0,"尚未上架不允许销售")
+	var before_supply:int=shop.cash
 	check(C.bridge(life,life.data.shops,"x01",Shops.SHOPS.x01.goods,56)==5 and M.milk_available(life)==5,"同一批真实货上架")
 	check(C.bridge(life,life.data.shops,"x01",Shops.SHOPS.x01.goods,56)==0,"重复桥接不补货")
+	check(M.finances(life,"farm").received==5 and M.finances(life,"factory").paid==5 and M.finances(life,"factory").received==10 and M.finances(life,"hub").paid==10,"真实上下游验收后双向货款")
+	check(shop.cash==before_supply-15 and M.finances(life,"hub").received==15,"门店真实收货扣进价一次，物流企业收同额款")
+	check(M.finances(life,"farm").balance+M.finances(life,"factory").balance+M.finances(life,"hub").balance==8515,"三家企业资金总量仅增加真实门店付款")
 	check(M.ordinary_available(life)==3,"独立普通饮料数量")
 	var old_cash:int=shop.cash
 	a=M.purchase(life,2,56,"player","buy-a","milk")

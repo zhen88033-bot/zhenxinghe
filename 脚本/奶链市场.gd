@@ -9,6 +9,8 @@ const BASE := 4
 const DRINK_PRICE := 3
 const COUNTERS := ["demand","milk","substitute","drink","missed","revenue","shortage","price_refused"]
 const OBSERVED := ["raw","made","shipped","delivered"]
+const CAPITAL := {"farm":500,"factory":5000,"hub":3000}
+const FIN_FIELDS := ["received","paid","wage","freight","goods_in","goods_out"]
 static func active(life)->bool:
 	return life!=null and life.data.get("trade",{}).has("milk_market")
 static func _store(life)->Dictionary:
@@ -27,6 +29,48 @@ static func _observed(life)->Dictionary:
 		"delivered":Supply.totals(life,"f3","milk_box").accepted}
 static func state(life)->Dictionary:
 	return life.data.get("trade",{}).get("milk_market",{})
+static func _finance(life)->Dictionary:
+	if not active(life):return {}
+	var r:=state(life)
+	if not r.has("finance"):
+		var account:Dictionary={}
+		for site in CAPITAL:
+			account[site]={"received":0,"paid":0,"wage":0,"freight":0,"goods_in":0,"goods_out":0}
+		r.finance=account
+	return r.finance
+static func _fin_bump(row:Dictionary,k:String,n:int)->void:
+	row[k]=mini(MAX_VALUE,int(row[k])+n)
+## 真实供货验收才发生企业间货款。允许信用欠款（负余额），不会抹去已经履行的工资或货物。
+## 期初企业资本是独立市场模拟资金，不能提入玩家钱包。旧档不追溯虚拟账。
+static func accept_paid(life,leg:String,qty:int)->void:
+	if not active(life) or qty<=0:return
+	var f:=_finance(life)
+	var buyer:String;var seller:String;var price:int
+	match leg:
+		"milk_raw":buyer="factory";seller="farm";price=ceili(qty/12.0)
+		"milk_out":buyer="hub";seller="factory";price=qty*2
+		_:return
+	_fin_bump(f[buyer],"paid",price);_fin_bump(f[buyer],"goods_in",price)
+	_fin_bump(f[seller],"received",price);_fin_bump(f[seller],"goods_out",price)
+## 零售原桥接已经实际扣店铺货款；这里仅登记收货款的物流企业，绝不再扣卖场。
+static func shelf_paid(life,qty:int,price:int)->void:
+	if not active(life) or qty<=0 or price!=3:return
+	var f:=_finance(life)
+	_fin_bump(f.hub,"received",qty*price);_fin_bump(f.hub,"goods_out",qty*price)
+## 仅从已经实际结算的工资/运费调用。不发玩家奖励、不修改原有工资公式。
+static func external_pay(life,site:String,sum:int,kind:String)->void:
+	if not active(life) or site not in CAPITAL or kind not in ["wage","freight"] or sum<=0:return
+	var f:=_finance(life)
+	_fin_bump(f[site],"paid",sum);_fin_bump(f[site],kind,sum)
+static func finances(life,site:String)->Dictionary:
+	if not active(life) or site not in CAPITAL:return {}
+	var f:=_finance(life)
+	var r:Dictionary=f[site].duplicate()
+	r.capital=CAPITAL[site];r.balance=r.capital+r.received-r.paid
+	return r
+static func finance_summary(life,site:String)->String:
+	var f:=finances(life,site)
+	return "" if f.is_empty() else "经营 ¥%d · 收 ¥%d / 支 ¥%d"%[f.balance,f.received,f.paid]
 static func tick(life,day:int)->Dictionary:
 	if life==null or absi(day)>1000000 or _store(life).is_empty():return {}
 	var trade:Dictionary=life.data.get_or_add("trade",{})
@@ -122,6 +166,15 @@ static func valid(r:Variant)->bool:
 		for field in fields:
 			if field in ["shortage","price_refused"] and not row.has(field):continue
 			if not row.get(field) is int or row[field]<0 or row[field]>MAX_VALUE:return false
+	if r.has("finance"):
+		var f:Variant=r.finance
+		if not f is Dictionary or f.size()!=CAPITAL.size():return false
+		for site in CAPITAL:
+			var row:Variant=f.get(site)
+			if not row is Dictionary or row.size()!=FIN_FIELDS.size():return false
+			for k in FIN_FIELDS:
+				if not row.get(k) is int or row[k]<0 or row[k]>MAX_VALUE:return false
+			if row.received!=row.goods_out or row.paid!=mini(MAX_VALUE,row.goods_in+row.wage+row.freight):return false
 	var attempts:Variant=r.get("attempts")
 	if not attempts is Dictionary or attempts.size()>MAX_ATTEMPTS:return false
 	for key in attempts:

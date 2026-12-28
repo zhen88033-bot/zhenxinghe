@@ -48,8 +48,11 @@ static func bridge(life,book: Dictionary,id: String,goods: Dictionary,tick:=1000
 			mark[sku]=mark.get(sku,0)+qty
 			r.stock[item]+=qty
 			# 正常进货按原进价入账，绝不再叫旧物流 E.receive 加一次。
-			r.supply+=qty*goods[item][0]
-			r.cash-=qty*goods[item][0]
+			var m=market(life) if sku=="milk_box" else null
+			var price:int=3 if m else goods[item][0]
+			r.supply+=qty*price
+			r.cash-=qty*price
+			if m:m.shelf_paid(life,qty,price)
 			room-=qty;n+=qty
 	return n
 ## sale 前计算真实物资子集，兼容旧商品库存，先核全部 canonical 数量才扣。

@@ -180,6 +180,8 @@ static func accept(life,id: int,site: String,now: int) -> bool:
 	r.stage="accepted";r.done=now
 	_stock_set(d,site,l[2],available(life,site,l[2])+qty)
 	_stat(d,site,l[2],"accepted",qty)
+	if r.leg in ["milk_raw","milk_out"] and life.data.get("trade",{}).has("milk_market"):
+		load("res://脚本/奶链市场.gd").accept_paid(life,r.leg,qty)
 	return true
 ## 回收未出发预约，实际发车后不能凭空退回源。已出发货留在运输单，恢复后继续。
 static func cancel(life,id: int,now: int) -> bool:
