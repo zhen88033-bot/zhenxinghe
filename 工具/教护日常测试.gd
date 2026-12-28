@@ -1,4 +1,6 @@
 extends "res://工具/教护轻测.gd"
+const TeacherProgress:=preload("res://脚本/代表职业账.gd")
+const TeacherBook:=preload("res://脚本/教师教务账.gd")
 ## 实体原教室/体检室夹具，原角色、实际碰撞网格和玩家持物；不加载全城。
 func move_until(a,goal: String,n:=1200) -> bool:
 	var before: String=a.phase
@@ -63,6 +65,7 @@ func run() -> void:
 		if not care: check(a.exercise_checked and "✓" in u.facts[a.active_pupil].text and str(a.exercise[2]) in u.facts[a.active_pupil].text,"真实学生错题本得到正确订正")
 		if care: check(a.visitor.get_instance_id()==visitor and a.visitor.position.distance_to(a.visitor_door)<.8,"来访者原对象实际步行退出室内")
 		check(p.life.data.cash==money and u.post.row().count==row,"NPC工作不增加玩家工资或职业件数")
+		if not care:check(TeacherProgress.row(p.life,"教师").counts.is_empty() and TeacherBook.data(u.post.row()).lesson_n==0,"独立NPC自主课堂不计玩家教师代表职业证据")
 		check(await move_until(a,"待取册"),"下一份实际日常材料可选协作")
 		p.global_position=u.to_global(a.worker.position)
 		a.pickup.use()
@@ -76,6 +79,7 @@ func run() -> void:
 		a.delivery.use()
 		p.global_position=u.to_global(Vector3(0,.1,3.5))
 		check(await move_until(a,"完成") and a.total==2 and a.helped==1,"玩家实物交接后NPC收回登记，仅计一次协作")
+		if not care:check(TeacherProgress.row(p.life,"教师").counts.is_empty(),"可选发练习册协作不冒充完整教师工序")
 		check(await move_until(a,"待取册"),"正式职业任务前日常仍在工作")
 		p.global_position=u.to_global(a.worker.position)
 		a.pickup.use()
