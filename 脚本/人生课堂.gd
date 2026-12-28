@@ -6,6 +6,8 @@ extends Node3D
 ## 老师会下来巡视；放学前各科留作业，讲台上摞起作业本。期末、中考那天教室当考场，课桌上摆着卷子。
 ## 星河中学的坐标和 十九中.gd 一致：一层楼板在 (0, 1.51, -59)，教室在其中 (15, 0, -12)，转了半圈。
 ## 星河小学的教室是 校园.gd 的 _room，原点在走廊侧墙中点，黑板在局部 -X。
+const Growth := preload("res://脚本/校园成长账.gd")
+const Extra := preload("res://脚本/校园成长现场.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Npc := preload("res://脚本/NPC人生接入.gd")
 const Actor := preload("res://脚本/旅人.gd")
@@ -120,6 +122,7 @@ var chart: Label3D         # 后墙上的座位表
 var _chart_paper: MeshInstance3D
 var _crush_near := false
 var _caught_day := -1
+var growth_extra := Extra.new()
 
 func setup(owner_life: Control, primary := false, senior := false) -> void:
 	life = owner_life
@@ -163,6 +166,7 @@ func refresh() -> void:
 	seat_spot.collision_layer = 2 if on and not seated else 0
 	_relabel(on)
 	if not on:
+		if not high: growth_extra.clear()
 		if seated: stand_up()
 		_dismiss()
 		_built_for = ""
@@ -177,6 +181,7 @@ func refresh() -> void:
 		rng.seed = s.seed + 12
 		Story.new_class(s, rng, not small,31 if high else 17)
 	if small: life.schoolday.roster()
+	if not high: growth_extra.setup(self)
 	# 初中按班主任排的座位坐；小学和老存档坐中间或后排，看得见前面的同学
 	my_seat = posmod(int(s.seat), seats.size()) if s.has("seat") and not small else 6 + posmod(s.seed, seats.size() - 6)
 	if small: my_seat = 10 + posmod(s.seed,40)
@@ -436,10 +441,14 @@ func _chat(i: int) -> void:
 		life.schoolday.talk(info)
 		return
 	var s := story()
+	if not high: growth_extra.chat(info)
 	if _chatted.has(i):
 		life.hud.say("%s：快上课了，回头再聊" % info.n)
 		return
 	_chatted[i] = true
+	if not high and not Growth.once(s,life.day.date,"初中聊天:"+str(info.k)):
+		life.hud.say("%s：回头再一起聊。"%info.n)
+		return
 	info.f = clampi(info.f + 4 + int(s.skills["社交"] / 25), 0, 100)
 	s.skills["社交"] = minf(100, s.skills["社交"] + 0.3)
 	life.player.life.change(5, 4)
@@ -904,6 +913,7 @@ func _finish() -> void:
 
 func _process(dt: float) -> void:
 	if not enabled or get_tree().paused: return
+	if not high: growth_extra.tick(dt)
 	var close := near()
 	var h: float = life.day.hour
 	if _exam_date != life.day.date:
@@ -922,6 +932,7 @@ func _process(dt: float) -> void:
 	var present := school_time()
 	for m in mates:
 		var away:bool=small and life.schoolday.sites.peer.get("k",-1)==m[1].k
+		if not small and not high and is_instance_valid(growth_extra.peer_actor) and growth_extra.peer.get("k",-1)==m[1].k: away=true
 		m[0].visible=present and not away
 		m[3].collision_layer=2 if present and period<0 and not away else 0
 	if teacher: teacher.visible = period >= 0
@@ -1283,6 +1294,11 @@ func _answer(i: int) -> void:
 	if i == question.answer:
 		if small and not life.schoolday.reward("答题%d-%s"%[period,question.text]):
 			_tell("答对了，试试下一道。")
+			question={}
+			hand_t=0
+			return
+		if not small and not high and not Growth.once(s,life.day.date,"初中课堂:%d:%s"%[period,question.text]):
+			_tell("今天这道题已经答过，继续学习。")
 			question={}
 			hand_t=0
 			return
