@@ -54,12 +54,12 @@ func setup(f)->void:
 	Carry.text(desk,"购车 / 晋升",Vector3(-1.05,1.075,.78),.115,Color("305057"))
 	Carry.text(desk,"经营派单",Vector3(0,1.075,.78),.115,Color("305057"))
 	Carry.text(desk,"车辆结算",Vector3(1.05,1.075,.78),.115,Color("305057"))
-	# 实际四种货源/客户委托单，只能调度眼前有库存、可达线路，玩家可主动选择。
+	# 实际货源/客户委托单，只能调度眼前有库存、可达线路，玩家可主动选择。
 	for i in Book.LEGS.size():
 		var leg:String=Book.LEGS[i]
-		var x:float=-1.14+i*.76
+		var x:float=(i-(Book.LEGS.size()-1)/2.0)*.60
 		manifests.append(Carry.text(desk,"",Vector3(x,.68,.735),.102,Color("2d5856")))
-		Carry.handle(desk,Vector3(x,.35,.76),Vector3(.65,.55,.18),func():return manifest_words(leg),func():delegate(leg))
+		Carry.handle(desk,Vector3(x,.35,.76),Vector3(.56,.55,.18),func():return manifest_words(leg),func():delegate(leg))
 	player.life.restored.connect(reset)
 	# City can be constructed detached during the main UI's _ready. DriveVehicle's onready
 	# frame, wheels and initial_transform only exist after the actual vehicle enters the tree.
@@ -114,7 +114,8 @@ func career_owner()->String:
 func manifest_words(leg:String)->String:
 	if not owns() or rank()<1:return ""
 	var l:Array=Supply.LEGS[leg]
-	return "承运 %s → %s"%[Supply.GOODS[l[2]][0],Supply.SITES[l[1]]]
+	var state:Dictionary=route_feedback(leg)
+	return "%s → %s · %s · %d箱"%[Supply.GOODS[l[2]][0],Supply.SITES[l[1]],state.reason,state.qty] if leg in ["milk_out","milk_shop"] else "承运 %s → %s"%[Supply.GOODS[l[2]][0],Supply.SITES[l[1]]]
 func delegate(only_leg:="")->void:
 	if not present() or not owns() or rank()<1:return
 	var f=logistics.supply
@@ -126,6 +127,7 @@ func delegate(only_leg:="")->void:
 		if not only_leg.is_empty() and leg!=only_leg:continue
 		var l:Array=Supply.LEGS[leg]
 		var qty:=mini(Supply.available(player.life,l[0],l[2]),l[4])
+		if leg in ["milk_out","milk_shop"]:qty=int(f.dispatch_state(leg).claimable)
 		if qty<l[3]:continue
 		var fee:=8+qty
 		if player.life.data.cash<fee:logistics.say("承运成本 ¥%d，资金不足。"%fee);return
@@ -134,12 +136,16 @@ func delegate(only_leg:="")->void:
 		# 真正保留的原货单、现有路线和装车NPC才成为合同，不重复生成货或车。
 		var row:=Supply.get_shipment(player.life,id)
 		if row.is_empty() or not f.active.has(id) or row.leg!=leg:return
+		fee=8+int(row.qty)
 		player.life.data.cash-=fee;book.spent+=fee
 		book.orders[id]={"leg":leg,"qty":row.qty,"fee":fee,"stage":"承运中","earned":0,"owner":career_owner()}
 		Progress.mark(player.life,"司机","经营委托",day(),"供货#%d"%id)
 		logistics.say("合同 #%d · %s→%s · 成本 ¥%d，实际签收后结算。"%[id,Supply.SITES[l[0]],Supply.SITES[l[1]],fee],6)
 		refresh();return
-	logistics.say("没有可承运的现货或路线/车辆目前忙。先等真实到货。")
+	if only_leg in ["milk_out","milk_shop"]:
+		var state:Dictionary=f.dispatch_state(only_leg)
+		logistics.say("乳品承运：%s · 源库%d箱，已有运单%d箱。"%[state.reason,state.stock,state.pending])
+	else:logistics.say("没有可承运的现货或路线/车辆目前忙。先等真实到货。")
 func accepted(id:int)->bool:
 	if not owns() or not book.orders.has(id):return false
 	var o:Dictionary=book.orders[id]
@@ -149,6 +155,10 @@ func accepted(id:int)->bool:
 	o.stage="已签收";o.earned=fee
 	book.done+=1;book.revenue+=fee
 	player.life.data.cash+=fee
+	# Optional shared economy records the company's outgoing payment, not a second player credit.
+	if o.leg in ["milk_out","milk_shop"] and ResourceLoader.exists("res://脚本/奶链市场.gd"):
+		var market=load("res://脚本/奶链市场.gd")
+		if market.active(player.life):market.external_pay(player.life,"hub",fee,"freight")
 	if rank()>=1 and o.get("owner","")==career_owner():Progress.mark(player.life,"司机","团队交付",day(),"供货#%d"%id)
 	refresh();return true
 func cancelled(id:int)->void:
@@ -158,15 +168,29 @@ func cancelled(id:int)->void:
 	o.stage="已撤销"
 	# 原库存由供货调度取消事件返回；费用是已派车成本，不重复退款。
 	refresh()
+func route_feedback(leg:String)->Dictionary:
+	if is_instance_valid(logistics.supply):return logistics.supply.dispatch_state(leg)
+	return {"stock":0,"qty":0,"pending":0,"claimable":0,"reason":"尚未开调度"}
+
 func refresh()->void:
 	brand.text=Book.NAME if book.company else "货运经营登记"
 	panel.text="%s\n实车001：%s | 收入¥%d 成本¥%d\n承运完单 %d"%[Progress.rank_name(player.life,"司机"),"已拥有" if owns() else "待售 ¥%d"%Book.PRICE,book.revenue,book.spent,book.done]
 	for i in manifests.size():
 		var l:Array=Supply.LEGS[Book.LEGS[i]]
 		var qty:=mini(Supply.available(player.life,l[0],l[2]),l[4])
-		manifests[i].text="%s\n现货%d"%[Supply.GOODS[l[2]][0],qty]
+		var leg:String=Book.LEGS[i]
+		if leg in ["milk_out","milk_shop"]:
+			var st:Dictionary=route_feedback(leg)
+			manifests[i].text="%s\n%d / 待%d\n%s"%["厂→园" if leg=="milk_out" else "园→店",st.qty,st.pending,"费%d"% (18+2*st.claimable) if st.claimable>0 else st.reason]
+		else:manifests[i].text="%s\n现货%d"%[Supply.GOODS[l[2]][0],qty]
 func reset()->void:
 	if not is_instance_valid(truck) or not truck.is_node_ready():return
+	# A saved accepted/cancelled manifest is authoritative; replay incomplete callback only once.
+	for id in book.orders:
+		if book.orders[id].stage!="承运中":continue
+		var row:=Supply.get_shipment(player.life,id)
+		if row.get("stage")=="accepted":accepted(id)
+		elif row.get("stage")=="cancelled":cancelled(id)
 	if not owns():
 		if truck.rider:truck.release()
 		truck.park(truck.initial_transform)
