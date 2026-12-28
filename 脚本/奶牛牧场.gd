@@ -17,6 +17,11 @@ const GAUGE := Vector3(12.72,0,-6.18)
 var _tank_column: MeshInstance3D
 var _tank_readout: Label3D
 var _tank_kg := -1
+var _care_board: Label3D
+var _clean_spot: StaticBody3D
+var _water_spot: StaticBody3D
+var _feed_prop: MeshInstance3D
+var _feed_trough: MeshInstance3D
 
 class Cow:
 	var node: Node3D
@@ -176,6 +181,7 @@ func build() -> void:
 	_calf_spot = spot(PEN+Vector3(0.0,0.1,1.2),Vector3(1.6,1.0,1.4),_birth_words,_birth_use)
 	truck.setup(self)
 	_tank_gauge()
+	_care_station()
 	refresh()
 
 func _tank_gauge() -> void:
@@ -306,8 +312,9 @@ func _unhook(i: int) -> void:
 	if not t.has(_round()): t[_round()] = []
 	if k in t[_round()]: return
 	t[_round()].append(k)
-	book().milk.tank += Book.COW
-	farm.owe("乌兰","挤完一头，十四公斤" if not q.kick else "杯挂久了，牛烦得踢了一脚，这头算一半",0.55*(0.5 if q.kick else 1.0),1.3)
+	var kg:=Book.DairyCare.collect(book(),farm.day.date)
+	book().milk.tank += kg
+	farm.owe("乌兰","挤完一头，%d公斤"%kg if not q.kick else "杯挂久了，牛烦得踢了一脚，这头算一半",0.55*(0.5 if q.kick else 1.0),1.3)
 
 func _release(i: int) -> void:
 	var q: Dictionary = stalls[i]
@@ -423,6 +430,7 @@ func _free(p: Vector2) -> bool:
 
 func tick(dt: float) -> void:
 	_update_tank_gauge()
+	_update_care_board()
 	open = move_toward(open,float(want_open),dt*1.4)
 	_gate.rotation.y = open*1.75
 	for i in cows.size(): _tick_cow(i,dt)
@@ -534,15 +542,70 @@ func _born() -> void:
 	refresh()
 
 func coop_need() -> bool:
-	return not farm.on("牧场") and cows.any(func(c): return c.stall<0 and c.road.is_empty() and YARD.has_point(c.at))
+	return Book.DairyCare.status(book(),farm.day.date).feed<2 and not farm.on("牧场") and cows.any(func(c): return c.stall<0 and c.road.is_empty() and YARD.has_point(c.at))
 
 func coop_perform(_assisted: bool) -> bool:
 	if not coop_need(): return false
 	# 饲草是在运动场的外侧饲喂位送到，不影响玩家正在奶厅赶牛、挤奶。
+	_feed_cows()
+	return Book.DairyCare.record(book(),farm.day.date,"feed")
+
+func _feed_cows()->void:
 	for i in cows.size():
 		var c := cows[i]
 		if c.stall>=0 or not c.road.is_empty() or not YARD.has_point(c.at): continue
 		c.goal = Vector2(-10.0+float(i%2)*2.1,-28.2-float(i/2)*2.1)
 		c.wait = 12.0
 	Foley.play(self,Foley.CLOTH,-10.0,0.9,Vector3(-12.2,0,-29.4))
-	return true
+
+# 实景养护：付费饲草搬到料槽、运动场水槽、奶厅排水口清洁。
+func _care_station() -> void:
+	var s:=Shaper.quick()
+	s.box(14.0,0,-16.8,15.2,.2,-15.8,Shaper.WOOD,Art.WOOD)
+	s.box(13.9,.2,-16.7,15.3,1.7,-16.5,Shaper.WOOD,Art.WOOD)
+	Art.trough(s,Vector3(-11.3,0,-29.6),Vector3(-9.7,.5,-28.5))
+	put(s,"牧场饲料架",43)
+	_feed_prop=Art.show(Art.load_mesh("草"),40)
+	add_child(_feed_prop);_feed_prop.position=Vector3(14.6,.2,-16.1)
+	_feed_trough=Art.show(Art.load_mesh("草"),40)
+	add_child(_feed_trough);_feed_trough.position=Vector3(-10.5,.33,-29.05);_feed_trough.scale=Vector3(1.5,.5,1.5)
+	_care_board=sign_("",Vector3(14.6,1.4,-16.44),.11,Color("fff0ca"),0,40)
+	spot(Vector3(14.6,.2,-16.1),Vector3(1.15,1.0,.75),_feed_words,_buy_feed)
+	spot(Vector3(-10.5,.1,-28.9),Vector3(1.1,.65,1.1),func()->String:return "把饲草放进料槽" if farm.holds("牧场饲草") else "",_feed_use)
+	_water_spot=spot(Vector3(-4.5,.2,-35.4),Vector3(1.4,.75,.4),func()->String:return farm.bar("添满水槽") if farm.holding(_water_spot) else "按住　添满水槽" if farm.empty() and not Book.DairyCare.status(book(),farm.day.date).water else "",func()->void:
+		farm.hold(_water_spot,2.0,func()->void:_care_done("water"),func(_k:int)->void:Foley.play(self,Foley.SPLASH),.5))
+	_clean_spot=spot(Vector3(10.9,.1,-12),Vector3(.8,.65,.45),func()->String:return farm.bar("清理奶厅排水沟") if farm.holding(_clean_spot) else "按住　清理奶厅排水沟" if farm.empty() and not Book.DairyCare.status(book(),farm.day.date).clean else "",func()->void:
+		farm.hold(_clean_spot,2.5,func()->void:_care_done("clean"),func(_k:int)->void:Foley.play(self,Foley.SWEEP),.5))
+	_update_care_board()
+
+func _feed_words()->String:
+	var r:=Book.DairyCare.status(book(),farm.day.date)
+	if not farm.empty():return ""
+	if r.paid:return "今日自费草料已领"
+	if r.feed>=2:return "今日饲草已足"
+	return "购买一袋饲草 ¥%d"%Book.DairyCare.FEED_COST
+
+func _buy_feed()->void:
+	var r:=Book.DairyCare.status(book(),farm.day.date)
+	if not farm.empty() or r.paid or r.feed>=2 or player.life.data.cash<Book.DairyCare.FEED_COST:return
+	if not farm.take({kind="牧场饲草",title="自费牧场饲草",mesh=Art.load_mesh("草"),two=true,feed_day=farm.day.date}):return
+	if not Book.DairyCare.buy(book(),farm.day.date,player.life):farm.clear()
+
+func _feed_use()->void:
+	if not farm.holds("牧场饲草"):return
+	if farm.hand.get("feed_day",-1)!=farm.day.date or not Book.DairyCare.record(book(),farm.day.date,"feed"):
+		farm.clear();farm.say("已过期或饲槽已满，不能追加养护。");return
+	farm.clear()
+	_feed_cows()
+	farm.say("饲料已添，下一头实际挤奶按恢复后的牛群状态产奶。")
+
+func _care_done(what:String)->void:
+	if Book.DairyCare.record(book(),farm.day.date,what):farm.say("照料完成，牛群状态已有恢复。")
+
+func _update_care_board()->void:
+	if not _care_board:return
+	var r:=Book.DairyCare.status(book(),farm.day.date)
+	_feed_prop.visible=not r.paid and r.feed<2
+	_feed_trough.visible=r.feed>0
+	var words:="牧场养护 %d%%　每头 %dkg\n饲草 %d/2　清洁 %s　饮水 %s\n累计投入 ¥%d　产奶 %dkg"%[r.health,Book.DairyCare.yield_kg(book(),farm.day.date),r.feed,"已做" if r.clean else "待做","已做" if r.water else "待做",r.spent,r.produced]
+	if _care_board.text!=words:_care_board.text=words
