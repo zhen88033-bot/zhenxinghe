@@ -556,12 +556,13 @@ func _camera(on: Control) -> void:
 	for i in [1,2]:
 		on.draw_line(Vector2(W*i/3,VIEW.position.y),Vector2(W*i/3,VIEW.end.y),Color(1,1,1,0.22),1)
 		on.draw_line(Vector2(0,VIEW.position.y+VIEW.size.y*i/3),Vector2(W,VIEW.position.y+VIEW.size.y*i/3),Color(1,1,1,0.22),1)
-	for i in 3:
+	var stops: Array = phone.lenses()
+	for i in stops.size():
 		var at := Vector2(W/2+(i-1)*48,VIEW.end.y-28)
-		var on_it: bool = is_equal_approx(phone.zoom,[1.0,2.0,4.0][i])
+		var on_it: bool = is_equal_approx(phone.zoom,stops[i])
 		on.draw_circle(at,18,Color(0,0,0,0.5),true,-1,true)
-		words(on,at.x-18,at.y+5,"%d×"%[1,2,4][i],13,Color("ffd84a") if on_it else Color.WHITE,true,36,HORIZONTAL_ALIGNMENT_CENTER)
-		_add_hit(on,Rect2(at-Vector2.ONE*22,Vector2.ONE*44),"倍%d"%[1,2,4][i])
+		words(on,at.x-18,at.y+5,"%d×"%stops[i],13,Color("ffd84a") if on_it else Color.WHITE,true,36,HORIZONTAL_ALIGNMENT_CENTER)
+		_add_hit(on,Rect2(at-Vector2.ONE*22,Vector2.ONE*44),"倍%d"%stops[i])
 	words(on,0,VIEW.end.y+32,"照片",14,Color("ffd84a"),true,W,HORIZONTAL_ALIGNMENT_CENTER)
 	var at := Vector2(W/2,VIEW.end.y+94)
 	on.draw_arc(at,37,0,TAU,64,Color.WHITE,4,true)
