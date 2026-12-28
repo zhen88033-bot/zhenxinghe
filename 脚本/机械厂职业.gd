@@ -23,6 +23,8 @@ var sign_spot:StaticBody3D
 var cancel_spot:StaticBody3D
 var slip:Node3D
 var slip_mesh:MeshInstance3D
+var slip_stamp:MeshInstance3D
+var slip_text:Label3D
 var chosen:=-1
 var phase:=0 # 0 无单，1 实际领单，2 交到订单工友，3 工友真交货，4 持签收联待核验
 var local_day:=-1
@@ -42,6 +44,8 @@ func valid_site()->bool:return unit!=null and unit.info.id=="C6"
 func day()->int:return unit.world.day_night.date
 func rank()->int:return Progress.row(unit.player.life,"工人").rank
 func mark(event:String,token:String)->bool:return Progress.mark(unit.player.life,"工人",event,day(),token)
+func calibrated()->bool:
+	return valid_site() and "设备调整|C6:校验:%d"%day() in Progress.row(unit.player.life,"工人").today and Progress.row(unit.player.life,"工人").last==day()
 func _tell(s:String)->void:unit.post.say(s,5)
 func _working()->bool:return valid_site() and unit.ready_ and unit.world.in_city and unit.open_now() and unit.post.duty and not unit.post.trying and not unit.player.flying and not unit.player.riding and not unit.player.locked and not unit.outage and unit.running
 func _near(n:Node3D)->bool:return _working() and is_instance_valid(n) and unit.player.global_position.distance_to(n.global_position)<2.9
@@ -74,7 +78,8 @@ func setup()->void:
 	s=Shaper.quick();s.solid_box(11.3,F+.76,-25.62,14.53,F+.84,-25.02,Shaper.WOOD,Color("b39773"))
 	for x in [11.4,14.4]:s.solid_box(x-.05,F,-25.53,x+.05,F+.76,-25.12,Shaper.METAL,Color("49686a"))
 	root.add_child(s.build("真实生产值班文件台"))
-	report=_label(DESK+Vector3(0,1.55,-.22),"",.108)
+	_mesh(DESK+Vector3(0,1.12,-.20),Vector3(3.15,.43,.045),Color("31494a"))
+	report=_label(DESK+Vector3(0,1.12,-.171),"",.079)
 	for i in 2:
 		var p:=DESK+Vector3(-.90+1.2*i,.84,.12)
 		_mesh(p+Vector3.UP*.04,Vector3(.48,.06,.30),Color("d0a567") if i==0 else Color("85a6bd"))
@@ -95,7 +100,10 @@ func setup()->void:
 	_mesh(RECEIPT+Vector3.UP*.025,Vector3(.39,.05,.20),Color("8eb1a6"))
 	slip=Node3D.new();slip.name="真实协作与签收文件";root.add_child(slip)
 	var m:=BoxMesh.new();m.size=Vector3(.34,.035,.25);var mat:=StandardMaterial3D.new();mat.albedo_color=Color("ece8d5");m.material=mat
-	slip_mesh=MeshInstance3D.new();slip_mesh.mesh=m;slip.add_child(slip_mesh);slip.hide()
+	slip_mesh=MeshInstance3D.new();slip_mesh.mesh=m;slip.add_child(slip_mesh)
+	slip_stamp=_mesh(Vector3(0,.024,-.068),Vector3(.24,.018,.044),Color("b6a478"));slip_stamp.reparent(slip,false)
+	slip_text=unit._word("",Vector3(0,.036,.035),.035,Color("264046"),0,slip);slip_text.rotation.x=-PI/2
+	slip.hide()
 	local_day=-1;tick(.5)
 func _calibrate(i:int)->void:
 	if i<0 or i>=cal_spots.size() or not _near(cal_spots[i]) or not _free():return
@@ -104,7 +112,7 @@ func _calibrate(i:int)->void:
 	elif not measured or pointer!=target:
 		_tell("先对照模拟仪表参考标记，用实体按钮调整至同格，再确认；不影响真实产量。")
 	elif mark("设备调整","C6:校验:%d"%day()):
-		_tell("游戏模拟仪表已确认；记录今天实际设备调整。")
+		_tell("模拟车床零位已确认；本日普通件游戏进给速度会更稳定，仍须本人操作到标记。")
 	else:_tell("今日设备核验已记录。")
 	_update()
 func _take_order(i:int)->void:
@@ -118,6 +126,9 @@ func _take_order(i:int)->void:
 	_tell("抱着实体协作卡去真实订单工作岛；工友接单并实际完工后才能领取回执。")
 	_update()
 func _carry(receipt:bool)->void:
+	var stamp:=slip_stamp.mesh.material as StandardMaterial3D
+	stamp.albedo_color=unit.orders.colors[received_variant] if receipt else Color("d0a567") if chosen==0 else Color("85a6bd")
+	slip_text.text=("%s #%d"%[unit.orders.glyphs[received_variant],expected_seq]) if receipt else ["急单派工","常单派工"][chosen]
 	unit.tool.hold=Vector3(0,-.62,.60);unit.tool.turn=0;unit.tool.grip=.19
 	unit.tool.take(slip,func()->String:return "放弃本次"+("回执" if receipt else "协作卡"),reset,reset)
 func _dispatch()->void:
@@ -148,7 +159,7 @@ func _review(i:int)->void:
 	if phase!=4 or unit.tool.thing!=slip or not _near(choice_spots[i]):return
 	selected_variant=i;_tell("已选择核对标识，交验前可随时更正。");_update()
 func _approve()->void:
-	if not _near(approve_spot):return
+	if not _near(approve_spot) or not unit.boss_near() or not unit.boss_in():return
 	if phase==4 and unit.tool.thing==slip:
 		if selected_variant!=received_variant:
 			_tell("签收联环色不符，不能确认。请按真实标签核对。");return
@@ -172,7 +183,7 @@ func reset()->void:
 		slip.hide()
 	chosen=-1;phase=0;expected_seq=0;received_variant=-1;selected_variant=-1;plan=false;assigned=false
 func fold()->void:
-	reset();root=null;face=null;report=null;slip=null;dial=null;cal_spots.clear();orders_spots.clear();choice_spots.clear()
+	reset();root=null;face=null;report=null;slip=null;slip_stamp=null;slip_text=null;dial=null;cal_spots.clear();orders_spots.clear();choice_spots.clear()
 	local_day=-1
 func tick(dt:float)->void:
 	if not is_instance_valid(root):return
@@ -184,7 +195,7 @@ func tick(dt:float)->void:
 	if slow<=0:slow=.5;_update()
 func _update()->void:
 	if not is_instance_valid(root):return
-	face.text="游戏模拟零位\n当前 %d  参考 %d"%[pointer,target]
+	face.text="游戏模拟零位\n当前 %d  参考 %d"%[pointer,target]+("\n已校验 · 进给稳定" if calibrated() else "")
 	dial.position.x=CAL.x+pointer*.084
 	var status:=Progress.status(unit.player.life,"工人")
 	var row:Dictionary=unit.orders.row()
