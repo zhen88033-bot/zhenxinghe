@@ -160,13 +160,17 @@ func _locker(parent: Node3D, at: Vector3, title: String) -> Spot:
 	_label(spot,"星河外卖  ·  "+title,Vector3(0,1.74,.29),.0034)
 	return spot
 
+func _market_open()->bool:
+	return city!=null and (world.day_night.hour>=18 or world.day_night.hour<4)
+
 func _sync_market() -> void:
-	var layer := 1 if city != null and city.market.visible else 0
+	if city:city.update_market()
+	var layer:=1 if _market_open() else 0
 	for stall in stall_spots:
 		if stall.collision_layer != layer: stall.collision_layer = layer
 
-func _process(_dt: float) -> void:
-	if city: _sync_market()
+func _physics_process(_dt: float) -> void:
+	if city:_sync_market()
 
 func _free() -> bool:
 	var p := world.player
@@ -204,6 +208,9 @@ func use(spot: Spot) -> void:
 	var p := world.player
 	var d := life.data
 	if not _free(): return
+	if spot.kind=="夜市" and not _market_open():
+		p.notice.emit("夜市已收摊，请晚上再来。")
+		return
 	if not d.enabled:
 		p.notice.emit("按 I 开启生存玩法后使用")
 		return
