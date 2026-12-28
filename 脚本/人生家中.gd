@@ -171,7 +171,7 @@ func refresh() -> void:
 	var on: bool = _attach() and s().alive and Story.age(s(), life.now()) >= 6
 	visible = on
 	var hearth: bool = get_parent() != null and s().alive and life.years() >= 3 and get_parent().spots.has("灶台")
-	stove_spot.collision_layer = 2 if hearth else 0
+	stove_spot.collision_layer = 0 if hearth and life.years()>=10 else (2 if hearth else 0)
 	if hearth: stove_spot.position = transform.affine_inverse() * (get_parent().spots["灶台"].look + Vector3(0, -0.1, 0))
 	var hw: Array = s().get("hw", []) if on else []
 	if busy != "作业":
