@@ -35,6 +35,7 @@ static func valid(d: Variant) -> bool:
 	for unit in work:
 		var row: Variant = work[unit]
 		if not unit is String or not row is Dictionary: return false
+		if row.has("qualification") and not preload("res://脚本/岗位资历.gd").valid(row.qualification): return false
 		if unit in ["春晖新居工地","春晖装修队"]:
 			for field in BUILD_LIMITS:
 				var value: Variant = row.get(field,0)

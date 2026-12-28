@@ -7,6 +7,7 @@ extends Node
 const Table := preload("res://脚本/行业表.gd")
 const Book := preload("res://脚本/行业账.gd")
 const Career := preload("res://脚本/人生职业账.gd")
+const Qualification := preload("res://脚本/岗位资历.gd")
 const Piece := preload("res://脚本/活计.gd")
 const AWAY := 70.0         # 离干活的地方这么远算走开了
 const QUIT_DAYS := 3       # 几天没来，工服收走
@@ -25,6 +26,7 @@ var trying := false        # 正在试工
 var _next := 0.0           # 再过几秒派下一件
 var _gone := 0.0
 var _hours := 0.0          # 今天上了几个钟头，只用来算底薪
+var _assessment := 0       # 本件实体活是否由主管派为考核，离岗 / 读档不记成绩
 
 func link(owner_unit: Node3D, title: String, travel: Travel, owner_hud) -> void:
 	unit = owner_unit
@@ -68,7 +70,9 @@ func meet() -> void:
 			changed.emit())
 	elif r.owed>0:
 		_settle(r)
-	elif r.on: boss_says("衣服在屋里柜子，换上就算上岗。想啥时候走跟我说一声就行")
+	elif r.on:
+		if _career_supported() and (Qualification.eligible(r) or Qualification.ready(r)): _qualification_talk(r)
+		else: boss_says("衣服在屋里柜子，换上就算上岗。想啥时候走跟我说一声就行"+(_qualification_line(r) if _career_supported() else ""))
 	else: _interview(r)
 
 func _interview(r: Dictionary) -> void:
@@ -106,19 +110,42 @@ func _try() -> void:
 	trying = true
 	_start(p)
 
+func _career_supported() -> bool: return Qualification.supports(info().get("trade", ""))
+
+func _qualification_line(r: Dictionary) -> String:
+	return "\n"+Qualification.status(r)
+
+func _qualification_talk(r: Dictionary) -> void:
+	if not _career_supported() or not unit.boss_near() or not unit.boss_in(): return
+	if Qualification.ready(r):
+		_talk(Qualification.status(r)+" 我核一下你交的实际工单，确认这次评定？",["当面交接考核", "先不评"],func(i: int) -> void:
+			if i==0 and unit.boss_near() and Qualification.certify(row(true)):
+				boss_says("核对完了，今后是%s。实际完成的工单按新职级计件。"%Qualification.name_for(row()),6)
+				changed.emit())
+	elif Qualification.eligible(r):
+		_talk(Qualification.status(r)+" 想尝试下一级考核吗？下份新派的真实工单会作为考核，不完成不能升级。",["申请考核", "以后再说"],func(i: int) -> void:
+			if i==0 and unit.boss_near() and Qualification.request(row(true)):
+				boss_says("先把考核工单亲手做完，再回来找我核对。",5)
+				changed.emit())
+
 func _on_shift(r: Dictionary) -> void:
 	var words := "今天干了%d件，工钱记了 ¥%d。"%[r.done,r.owed]
 	if r.done>=info().full: words += "够一天的量了，想接着干也行。"
-	_talk(words,["现在该干啥？","结账，今天先到这儿","没事"],func(i: int) -> void:
+	var advancement := _career_supported() and (Qualification.eligible(r) or Qualification.ready(r))
+	if _career_supported(): words+=_qualification_line(r)
+	_talk(words,["现在该干啥？","结账，今天先到这儿","岗位考核" if advancement else "没事"],func(i: int) -> void:
 		if i==0: boss_says(piece.step() if piece else "歇口气，马上给你派")
 		elif i==1:
 			leave()
-			_settle(r))
+			_settle(r)
+		elif i==2 and advancement: _qualification_talk(row(true)))
 
 func _settle(r: Dictionary) -> void:
 	if r.owed<=0: return
 	var sum: int = r.owed
 	r.owed = 0
+	# 单位若维护真实营业账，只在玩家实际领取一次时记实际薪金；NPC 日工资和收入不动。
+	if unit.has_method("worker_paid"): unit.worker_paid(sum)
 	player.life.data.cash += sum
 	Career.paid(player.life,String(unit.name),today(),sum)
 	if player.life.data.enabled: player.life.change(5,6)
@@ -195,15 +222,17 @@ func reset() -> void:
 func _start(p: Piece) -> void:
 	if piece: _put_down()
 	piece = p
+	_assessment = Qualification.next_assessment(row()) if duty and not trying and _career_supported() else 0
 	piece.post = self
 	_gone = 0
 	add_child(p)
 	p.begin()
-	boss_says(p.brief,6)
+	boss_says(("岗位考核单 · " if _assessment>0 else "")+p.brief,6)
 
 func _put_down() -> void:
 	var p := piece
 	piece = null
+	_assessment = 0
 	p.drop()
 	p.queue_free()
 
@@ -214,6 +243,10 @@ func finished(p: Piece) -> void:
 	p.queue_free()
 	var r := row(true)
 	var pay: int = Table.pay(job,p.minutes,r.count)
+	if _career_supported():
+		pay = roundi(pay*Qualification.multiplier(r))
+		Qualification.completed(r,today(),_assessment)
+	_assessment = 0
 	if unit.has_method("wage_factor"): pay = roundi(pay*unit.wage_factor())
 	r.owed = mini(r.owed+pay,1000000)
 	r.count = mini(r.count+1,1000000)
@@ -235,7 +268,7 @@ func finished(p: Piece) -> void:
 		r.owed += Table.BONUS
 	r.done += 1
 	_next = 4.0
-	boss_says("%s行了，¥%d 记上了"%[p.title,pay]+("。够一天的量了，回来结账，想接着干也行" if r.done==info().full else ""))
+	boss_says("%s行了，¥%d 记上了"%[p.title,pay]+("。够一天的量了，回来结账，想接着干也行" if r.done==info().full else "")+("。考核实物单已齐，回来找我交接" if _career_supported() and Qualification.ready(r) else ""))
 
 func _physics_process(dt: float) -> void:
 	if not world: return
