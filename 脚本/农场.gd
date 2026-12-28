@@ -16,7 +16,7 @@ const AREAS := [["场部","res://脚本/农场场部.gd",Vector3(-112,0,-17)],["
 	["大田","res://脚本/大田.gd",Vector3(-56,0,-52)],["菜园","res://脚本/菜园.gd",Vector3(-240,0,185)]]   # 菜园在村里东院，位置它自己摆
 const NEAR := 230.0
 ## 这几块地上的野草要拔掉，农场坐标
-const CLEAR := [Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-136,3,54,40),Rect2(-48,3,30,28),Rect2(46,14,56,42),
+const CLEAR := [Rect2(-179,5,20,12),Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-136,3,54,40),Rect2(-48,3,30,28),Rect2(46,14,56,42),
 	Rect2(-93,-77,36,26),Rect2(-55,-81,72,22),Rect2(-90,-54,50,7),Rect2(-58,-50,4,48)]
 
 class Down extends Node3D:
@@ -75,6 +75,12 @@ func setup(travel: Travel, owner_hud) -> void:
 		a.build()
 		a.staff()
 	cooperation.setup(self)
+	var market=load("res://脚本/村集.gd").new()
+	market.name="星兜沟周一集"
+	market.position=Vector3(-169,0,10)
+	add_child(market)
+	market.setup(self)
+	hud.atlas.places["星兜沟周一集"]=Vector2(AT.x-169,AT.z+10)
 	for fixture in find_children("作业灯*", "OmniLight3D", true, false):
 		_work_lamps.append(fixture)
 		fixture.hide()
