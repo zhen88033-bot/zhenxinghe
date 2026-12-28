@@ -29,6 +29,8 @@ func face(table:Node3D,at:Vector3,look:Vector3)->void:
 func run()->void:
 	if "轻量" in OS.get_cmdline_user_args():
 		await light()
+	elif "展台" in OS.get_cmdline_user_args():
+		await showroom()
 	else:await main_world()
 	print("台球测试 ",checks," 项，失败 ",fails)
 	quit(1 if fails else 0)
@@ -78,6 +80,16 @@ func light()->void:
 	t.charging=true
 	p.global_position=t.to_global(Vector3(0,0,-2.05))
 	check(not t.strike(Vector2.UP,1.0) and t.strokes==0,"不可站在白球前方反向遥击")
+	t.rack()
+	t.active=true
+	for i in range(1,8):
+		var hole:Vector2=Pool.HOLES[(i-1)%6]
+		t.balls[i].p=hole*.98
+		t.balls[i].v=hole.normalized()*.5
+	t.tick(.1)
+	check(t.complete and t.pockets==7,"七个实体彩球全部落袋才清台")
+	t.tick(.1)
+	check(t.pockets==7,"已进袋球不重复计分")
 	host.queue_free()
 	await frames(2)
 func gameplay(t:Node3D)->void:
@@ -140,3 +152,51 @@ func main_world()->void:
 	travel.arrange(false)
 	unload_current_scene()
 	await frames(5)
+
+func showroom()->void:
+	var stream=preload("res://脚本/沿街内景.gd").new()
+	stream.art.warm()
+	var mall=stream.mall
+	mall.stock=stream.art
+	mall.warm()
+	var host:=Node3D.new()
+	root.add_child(host)
+	var b:Dictionary={key=Vector3.ZERO,face=Transform3D.IDENTITY,seed_id=20313,w=118.0,depth=66.0,height=26.0,title="真实展台"}
+	stream.current=b
+	mall.start(host,b)
+	while mall.jobs.size():mall.step()
+	check(mall.marks.has("台球"),"真实宽商场中央放置台球桌")
+	p=preload("res://场景/玩家.tscn").instantiate()
+	host.add_child(p)
+	p.set_physics_process(false)
+	var t:=Pool.new()
+	host.add_child(t)
+	t.position=mall.marks["台球"]
+	t.setup(p)
+	t.set_physics_process(false)
+	await frames(5)
+	await gameplay(t)
+	for at in [Vector3(1.75,.1,0),Vector3(-1.75,.1,0),Vector3(0,.1,2.3),Vector3(0,.1,-2.3)]:
+		var glob:Vector3=t.to_global(at)
+		var down:=PhysicsRayQueryParameters3D.create(glob+Vector3.UP*.5,glob-Vector3.UP*.5,1)
+		var hit:=t.get_world_3d().direct_space_state.intersect_ray(down)
+		check(not hit.is_empty() and absf((hit.position as Vector3).y-glob.y)<.25,"真实四侧地面 "+str(at))
+		var shape:=BoxShape3D.new()
+		shape.size=Vector3(.65,1.6,.65)
+		var q:=PhysicsShapeQueryParameters3D.new()
+		q.shape=shape
+		q.transform=Transform3D(Basis.IDENTITY,t.to_global(at+Vector3.UP*.85))
+		q.collision_mask=1
+		q.exclude=[p.get_rid()]
+		check(t.get_world_3d().direct_space_state.intersect_shape(q).is_empty(),"真实四侧站人不碰原设施 "+str(at))
+	host.queue_free()
+	await frames(3)
+	var narrow:=Node3D.new()
+	root.add_child(narrow)
+	b.w=39.24
+	b.depth=39.6
+	mall.start(narrow,b)
+	while mall.jobs.size():mall.step()
+	check(not mall.marks.has("台球"),"进深不足时不阻占窄商场")
+	narrow.queue_free()
+	await frames(2)
