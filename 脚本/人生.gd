@@ -1046,7 +1046,7 @@ func allows(app: String) -> bool:
 	if not active(): return true
 	var a := years()
 	match app:
-		"求职": return a >= 16
+		"求职","职业生涯": return a >= 16
 		"出车": return a >= 18
 		"住房与车辆","装修": return a >= 18
 		"学业": return false

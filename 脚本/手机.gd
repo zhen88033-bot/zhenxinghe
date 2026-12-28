@@ -4,6 +4,7 @@ extends Control
 const CityLife := preload("res://脚本/城市生活.gd")
 const Profile := preload("res://脚本/市民档案.gd")
 const Npc := preload("res://脚本/NPC人生接入.gd")
+const Progress := preload("res://脚本/代表职业账.gd")
 const Body := preload("res://脚本/手机机身.gd")
 const Screen := preload("res://脚本/手机屏.gd")
 const Map := preload("res://脚本/手机地图.gd")
@@ -574,7 +575,7 @@ func title() -> String:
 	return SHORT.get(page,page)
 
 func foot() -> float: return 0.0
-func live() -> bool: return page in ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","网购","点外卖","天气","地图"]
+func live() -> bool: return page in ["求职","职业生涯","出车","住房与车辆","装修","朋友","学业","休闲","过年","网购","点外卖","天气","地图"]
 
 # ───────── 每个应用里有什么 ─────────
 func say_row(words: String, tone := "454a54") -> void: rows.append({k="字",text=hud.touch.words(words) if hud.touch else words,tone=tone})
@@ -597,6 +598,7 @@ func refresh() -> void:
 	codes = {}
 	match page:
 		"求职": _jobs()
+		"职业生涯": _career_paths()
 		"出车": _drive()
 		"住房与车辆": _house()
 		"装修": _decor()
@@ -765,6 +767,7 @@ func _npc_details() -> void:
 
 func _jobs() -> void:
 	say_row("红纸贴在下面几处门口，进门找管事的当面谈。干一件算一件，当面领现钱。")
+	add("五条代表职业生涯","页职业生涯",can_open("职业生涯"),{icon="求职",sub="看实际职业进展，导航到对应工作地点"})
 	head("招工的地方")
 	_units("")
 	head("商务外勤与公共服务")
@@ -805,6 +808,24 @@ func _jobs() -> void:
 	_units("公共设施")
 	head("工厂，早七点到晚十一点")
 	_units("工厂")
+
+## 只读导航和真实证据，不提供线上晋升、造货、发钱或替玩家购置资产。
+func _career_paths() -> void:
+	say_row("五个职业有不同的实际工作与长期发展。只记录亲身完成的成果；晋升、租地、买车、开店、教务都要到实体地点办理。")
+	var roles:Dictionary={"农民":["大棚工"],"工人":["车工","装配工"],"司机":["货车司机"],"店员":["广场店员","夜班店员"],"教师":["教学助理"]}
+	for role in roles:
+		head(role+" · "+" → ".join(Progress.TRACKS[role].ranks))
+		say_row(Progress.status(world.player.life,role))
+		var found:=false
+		for job in roles[role]:
+			for u in world.city.units+world.outside:
+				if not is_instance_valid(u) or not u.post or u.post.job!=job:continue
+				var title:=String(u.name)
+				if not city.atlas.places.has(title):continue
+				add("前往 "+title,"去"+title,true,{icon="定位",sub=job})
+				found=true;break
+			if found:break
+		if not found:say_row("可以到求职列表中查找对应真实单位。")
 
 ## 归在 trade 那一类的单位，见 单位.gd
 func _units(trade: String) -> void:
