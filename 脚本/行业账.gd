@@ -30,11 +30,14 @@ static func valid(d: Variant) -> bool:
 	if not crates is int or crates<0 or crates>96: return false
 	if d.has("supply") and not preload("res://脚本/供货链账.gd").valid(d.supply): return false
 	if d.has("factory_supply") and not preload("res://脚本/制造供货状态.gd").valid(d.factory_supply): return false
+	if d.has("service_orders") and not preload("res://脚本/居民服务订单账.gd").valid(d.service_orders): return false
+	if d.has("ilm_service") and not preload("res://脚本/ILM服务账.gd").valid(d.ilm_service): return false
 	var work: Variant = d.get("work",{})
 	if not work is Dictionary or work.size()>200: return false
 	for unit in work:
 		var row: Variant = work[unit]
 		if not unit is String or not row is Dictionary: return false
+		if (row.has("jkn_service") or row.has("jkn_faults")) and not preload("res://脚本/服务预约账.gd").valid(row): return false
 		if row.has("qualification") and not preload("res://脚本/岗位资历.gd").valid(row.qualification): return false
 		if unit in ["春晖新居工地","春晖装修队"]:
 			for field in BUILD_LIMITS:
