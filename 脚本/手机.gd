@@ -722,8 +722,8 @@ func _jobs() -> void:
 	_units("楼宇岗位")
 	for rec in _office_records():
 		add(rec.title,"去"+rec.title,true,{icon="求职",sub=rec.job+("  ·  在职" if rec.row.get("on",false) else "")+("  ·  ¥%d 没领"%rec.row.owed if rec.row.get("owed",0)>0 else ""),right=city.atlas.distance_text(city.atlas.flat(world.where()).distance_to(city.point(rec.title)))})
-	head("居民服务、修理")
-	_units("居民服务")
+	head("科学、教育、公益服务")
+	_units("科教公益")
 	head("文化体育与公共服务")
 	_units("文体公益")
 	head("矿业和公共设施")
