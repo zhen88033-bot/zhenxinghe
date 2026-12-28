@@ -1,0 +1,338 @@
+extends Node
+const Book:=preload("res://脚本/家庭日常账.gd")
+const Spot:=preload("res://脚本/人生互动.gd")
+const Carry:=preload("res://脚本/手上动作/搬.gd")
+var acts:Node
+var p:Player
+var body
+var world:Travel
+var homes:Dictionary={}
+var living_home:Node3D
+var carry:=Carry.new()
+var held:Node3D
+var held_key:=""
+var held_type:=""
+var active:StaticBody3D
+var task:=""
+var key:=""
+var elapsed:=0.0
+var origin:=Vector3.ZERO
+var refresh_clock:=0.0
+
+func setup(a:Node)->void:
+	acts=a
+	world=a.world
+	p=world.player
+	body=p.life
+	add_child(carry)
+	carry.player=p
+	carry.build()
+	var flat:Node3D=world.house.get_node("家")
+	add_home("公寓",flat,{"领菜":Vector3(10.70,.85,.36),"备菜":Vector3(11.03,.85,.35),"灶":Vector3(11.275,.86,1.515),"餐":Vector3(10.36,.76,2.16),"洗":Vector3(7.94,.79,1.46),"床":Vector3(1.35,.48,.24),"扫帚":Vector3(10.92,.2,2.26),"污":Vector3(9.75,.025,1.55)})
+	var yard:Node3D=world.get_parent().get_node("东院")
+	add_home("老家",yard,{"领菜":Vector3(6.12,1.02,-13.57),"备菜":Vector3(5.56,1.02,-13.57),"灶":Vector3(7.91,1.01,-12.84),"餐":Vector3(7.95,1.07,-9.7),"洗":Vector3(5.46,.80,-11.44),"床":Vector3(2.51,.85,-9.1),"扫帚":Vector3(5.46,.25,-10.1),"污":Vector3(6.5,.205,-10.7)})
+	# 现有灶台仍用于无食材的旧生活演出；有真实菜或进行中批次走实体链。
+	body.restored.connect(reset)
+
+func reset()->void:
+	stop()
+	drop()
+	refresh_all()
+
+func home_key(home:Node3D)->String:
+	var info:Dictionary=home.info
+	return "人生/%s/%s"%[str(info.get("seed",0)),str(home.position)]
+
+func attach_life()->void:
+	if is_instance_valid(living_home) and living_home==world.birth_home:return
+	if not is_instance_valid(living_home) and not is_instance_valid(world.birth_home):
+		for k in homes.keys():
+			if k.begins_with("人生/"):homes.erase(k)
+		return
+	for k in homes.keys():
+		if not k.begins_with("人生/"):continue
+		if held_key==k:drop()
+		if is_instance_valid(homes[k].root):homes[k].root.queue_free()
+		homes.erase(k)
+	living_home=world.birth_home
+	if not is_instance_valid(living_home):return
+	var h:=living_home
+	var points:Dictionary={}
+	var spots:Dictionary=h.spots
+	if spots.has("灶台"):
+		var stove:Vector3=spots["灶台"].look
+		points["灶"]=stove
+		var sink:Vector3=spots.get("水池",spots["灶台"]).look
+		var along:Vector3=(sink-stove).normalized()
+		if absf(along.y)>.1 or along.length()<.1:along=Vector3.RIGHT
+		points["领菜"]=sink+along*.13+Vector3.UP*.08
+		points["备菜"]=stove+along*.28+Vector3.UP*.04
+	if spots.has("饭桌0"):points["餐"]=spots["饭桌0"].look
+	if not points.has("灶") and points.has("餐"):
+		# 无独立厨房的小户型只提供已有饭桌上的准备/简易料理托盘。
+		var table:Vector3=points["餐"]
+		points["领菜"]=table+Vector3(-.22,0,.12)
+		points["备菜"]=table+Vector3(.22,0,.12)
+		points["灶"]=table+Vector3(.18,0,-.18)
+	if spots.has("洗手"):points["洗"]=spots["洗手"].look
+	points["床"]=h.bed.position
+	var walkway:Vector3=spots.get("饭桌0",spots.get("洗手",{"at":h.rug.position})).at
+	points["污"]=walkway+Vector3.UP*.025
+	points["扫帚"]=walkway+Vector3(.35,.12,.2)
+	add_home(home_key(h),h,points)
+
+func box(parent:Node3D,at:Vector3,size:Vector3,color:Color)->MeshInstance3D:
+	var m:=MeshInstance3D.new()
+	var shape:=BoxMesh.new()
+	shape.size=size
+	m.mesh=shape
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=color
+	mat.roughness=.65
+	m.material_override=mat
+	parent.add_child(m)
+	m.position=at
+	return m
+
+func plate(parent:Node3D,at:Vector3,color:Color)->Node3D:
+	var n:=Node3D.new()
+	parent.add_child(n)
+	n.position=at
+	var m:=MeshInstance3D.new()
+	var c:=CylinderMesh.new()
+	c.top_radius=.16
+	c.bottom_radius=.12
+	c.height=.035
+	c.radial_segments=24
+	m.mesh=c
+	var mat:=StandardMaterial3D.new()
+	mat.albedo_color=Color("e6e7dd")
+	mat.roughness=.3
+	m.material_override=mat
+	n.add_child(m)
+	for i in 7:
+		var a:float=i*TAU/7
+		var bit:=box(n,Vector3(cos(a)*.085,.035,sin(a)*.085),Vector3(.065,.045,.05),color if i%2==0 else Color("dba65d"))
+		bit.rotation.y=a
+	return n
+
+func add_home(k:String,host:Node3D,points:Dictionary)->void:
+	var root:=Node3D.new()
+	root.name="家庭日常实体"
+	host.add_child(root)
+	var record:Dictionary={"root":root,"host":host,"spots":{},"models":{}}
+	homes[k]=record
+	for t:String in points:
+		var at:Vector3=points[t]
+		if at==Vector3.ZERO:continue
+		var e:=Vector3(.21,.22,.21)
+		if t=="床":e=Vector3(.65,.25,.55)
+		if t=="污":e=Vector3(.5,.08,.45)
+		if t=="扫帚":e=Vector3(.15,.75,.15)
+		var s:StaticBody3D=Spot.make(root,at-Vector3.UP*e.y*.35,e,"",func():use(k,t))
+		s.words=func():return prompt(k,t)
+		record.spots[t]=s
+		match t:
+			"领菜","备菜","灶","餐":
+				var m:=plate(root,at+Vector3.UP*.055,Color("7ea24b") if t in ["领菜","备菜"] else Color("9a5436"))
+				record.models[t]=m
+				if t=="灶":
+					var steam:=Node3D.new()
+					m.add_child(steam)
+					steam.name="热汽"
+					for i in 5:
+						var puff:=MeshInstance3D.new()
+						var ball:=SphereMesh.new()
+						ball.radius=.035
+						ball.height=.065
+						puff.mesh=ball
+						var vapor:=StandardMaterial3D.new()
+						vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+						vapor.albedo_color=Color(0.88,.91,.94,.19)
+						puff.material_override=vapor
+						steam.add_child(puff)
+				if t=="备菜":box(root,at-Vector3.UP*.012,Vector3(.35,.025,.25),Color("bd8c51"))
+			"洗":
+				var m:=box(root,at+Vector3(0,.11,0),Vector3(.025,.19,.025),Color("72bfd5"))
+				record.models[t]=m
+			"扫帚":
+				var broom:=Node3D.new()
+				root.add_child(broom)
+				broom.position=at
+				box(broom,Vector3(0,.4,0),Vector3(.025,.9,.025),Color("936240"))
+				box(broom,Vector3(0,-.04,0),Vector3(.20,.14,.065),Color("ad934e"))
+				record.models[t]=broom
+			"污":
+				var n:=Node3D.new()
+				root.add_child(n)
+				n.position=at
+				for i in 3:
+					var mark:=box(n,Vector3((i-1)*.14,0,sin(i*2.1)*.12),Vector3(.10,.007,.07),Color("80735c"))
+					mark.rotation.y=i*1.4
+				record.models[t]=n
+	record["rest"]={}
+	for t in record.models:record.rest[t]=record.models[t].transform
+	refresh(k)
+
+func prompt(k:String,t:String)->String:
+	var r:=Book.row(body,k)
+	if active==homes[k].spots.get(t):return "%s · %d%%（走开或再按E取消）"%[task,roundi(elapsed/duration(t)*100)]
+	match t:
+		"领菜":return "取食材 · "+(r.dish if r.stage==1 else "菜篮")
+		"备菜":return "备菜 · "+(r.dish if r.stage==1 else "先取食材")
+		"灶":return "开火 · "+(r.dish if r.stage==2 else "先备菜")
+		"餐":return "吃 "+r.dish if r.stage==3 else "餐盘 · 尚无成菜"
+		"洗":return "洗漱 · 恢复卫生"
+		"床":return "休息 · 随时起身"
+		"扫帚":return "拿扫帚" if held_type!="扫帚" else "放回扫帚"
+		"污":return "扫去污迹 · 剩%d处"%r.dirt if r.dirt else "地面干净"
+	return ""
+
+func duration(t:String)->float:
+	return {"备菜":1.7,"灶":3.5,"餐":1.5,"洗":2.2,"床":8.0,"污":1.4}.get(t,1.0)
+
+func near(s:StaticBody3D)->bool:
+	return is_instance_valid(s) and p.eye().distance_to(s.global_position)<2.5 and not p.locked and not p.riding and not p.flying and body.data.enabled
+
+func age_ok(k:String,t:String)->bool:
+	if not k.begins_with("人生/"):return true
+	var story=acts.panel.get_parent().get("life_story")
+	if story==null or not story.active():return true
+	return story.years()>=10 if t in ["领菜","备菜","灶"] else story.years()>=3
+
+func use(k:String,t:String)->void:
+	if not homes.has(k):return
+	var s:StaticBody3D=homes[k].spots[t]
+	if not near(s) or not age_ok(k,t):return
+	if active==s:
+		stop()
+		return
+	stop()
+	var r:=Book.row(body,k)
+	if t=="领菜":
+		if held_type!="" or p.spare!=null or p.held:return
+		if r.stage==0 and not Book.withdraw(body,k):
+			p.notice.emit("没有能做菜的食材，先去菜市场")
+			return
+		if r.stage!=1:return
+		pick(k,t)
+	elif t=="扫帚":
+		if held_type=="扫帚" and held_key==k:drop()
+		elif held_type=="" and p.spare==null and not p.held:pick(k,t)
+	elif t=="备菜" and (r.stage!=1 or held_key!=k or held_type!="领菜"):p.notice.emit("先取菜篮")
+	elif t=="灶" and r.stage!=2:p.notice.emit("先把食材备好")
+	elif t=="餐" and r.stage!=3:p.notice.emit("餐桌上还没有饭菜")
+	elif t=="污" and (r.dirt==0 or held_key!=k or held_type!="扫帚"):p.notice.emit("先拿扫帚，或地面已经干净")
+	else:
+		active=s
+		task=t
+		key=k
+		origin=p.global_position
+	refresh(k)
+
+func pick(k:String,t:String)->void:
+	held=homes[k].models[t]
+	held_key=k
+	held_type=t
+	held.show()
+	carry.take(held,func():return "放下"+held_type,drop,drop)
+
+func drop()->void:
+	if not is_instance_valid(held):
+		carry.free_hands()
+		held=null
+		held_type=""
+		held_key=""
+		return
+	carry.free_hands()
+	var k:=held_key
+	var t:=held_type
+	if homes.has(k) and is_instance_valid(homes[k].root):held.transform=homes[k].rest[t]
+	held=null
+	held_key=""
+	held_type=""
+	if homes.has(k):refresh(k)
+
+func stop()->void:
+	var k:=key
+	active=null
+	task=""
+	key=""
+	elapsed=0.0
+	if homes.has(k):refresh(k)
+
+func finish()->void:
+	var t:=task
+	var k:=key
+	stop()
+	match t:
+		"备菜":
+			if Book.prepare(body,k):drop()
+		"灶":
+			if Book.cook(body,k):world.day_night.advance_time(.25)
+		"餐":Book.eat(body,k)
+		"洗":
+			body.change(4,65)
+			body.change(5,5)
+		"床":body.change(3,10)
+		"污":Book.clean(body,k)
+	refresh(k)
+
+func refresh_all()->void:
+	for k in homes:refresh(k)
+
+func refresh(k:String)->void:
+	if not homes.has(k):return
+	var r:=Book.row(body,k)
+	var record:Dictionary=homes[k]
+	if not is_instance_valid(record.root):return
+	if k.begins_with("人生/"):
+		for t in record.spots:
+			record.spots[t].collision_layer=2 if age_ok(k,t) else 0
+	if r.day!=world.day_night.date:
+		if r.day>=0:r.dirt=mini(3,r.dirt+1)
+		r.day=world.day_night.date
+	for t in record.models:
+		var m:Node3D=record.models[t]
+		if m==held:continue
+		match t:
+			"领菜":m.visible=r.stage==1 or (r.stage==0 and not body.dish().is_empty())
+			"备菜":m.visible=r.stage==2
+			"灶":m.visible=active==record.spots.get("灶")
+			"餐":m.visible=r.stage==3
+			"洗":m.visible=active==record.spots.get("洗")
+			"污":
+				for i in m.get_child_count():m.get_child(i).visible=i<r.dirt
+
+func _physics_process(dt:float)->void:
+	attach_life()
+	refresh_clock+=dt
+	if refresh_clock>.4:
+		refresh_clock=0.0
+		refresh_all()
+		for k in ["老家","公寓"]:
+			var r:=Book.row(body,k)
+			var legacy:StaticBody3D=acts.stoves[0 if k=="老家" else 1]
+			var on:bool=r.stage!=0 or not body.dish().is_empty()
+			legacy.collision_layer=0 if on else 1
+			homes[k].spots["灶"].collision_layer=2 if on else 0
+	if held and (not homes.has(held_key) or p.global_position.distance_to(homes[held_key].root.global_position)>40):drop()
+	if not is_instance_valid(active):
+		if task!="":stop()
+		return
+	if not near(active) or p.target!=active or origin.distance_to(p.global_position)>.65:
+		stop()
+		return
+	elapsed+=dt
+	if task=="灶":
+		var steam:Node3D=homes[key].models["灶"].get_node("热汽")
+		for i in steam.get_child_count():
+			var u:=fposmod(elapsed*.7+i*.2,1.0)
+			var puff:Node3D=steam.get_child(i)
+			puff.position=Vector3(sin(i+u*3)*.06,.08+u*.45,cos(i*2+u)*.06)
+			puff.scale=Vector3.ONE*(.65+u*1.4)
+	if task=="床" and floori(elapsed)>floori(elapsed-dt):
+		acts.panel.sleeping=true
+		world.day_night.advance_time(1.0)
+		acts.panel.sleeping=false
+	if elapsed>=duration(task):finish()

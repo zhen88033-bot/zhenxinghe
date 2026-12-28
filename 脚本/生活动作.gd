@@ -28,6 +28,7 @@ var stoves: Array[Spot] = []
 var fishing_spot: Spot
 var stall_spots: Array[Spot] = []
 var materials := {}
+var home_daily:Node
 
 func setup(daily: Control) -> void:
 	panel = daily
@@ -39,6 +40,9 @@ func setup(daily: Control) -> void:
 	# 北房后厨的双锅灶、城里 13 层的电灶。盒子比原有碰撞稍大，准星先落在这里。
 	_stove(yard,Vector3(7.91,.71,-12.84),Vector3(.95,1.1,1.86))
 	_stove(world.house.get_node("家"),Vector3(11.275,.96,1.515),Vector3(.47,.3,.73))
+	home_daily=preload("res://脚本/家庭日常.gd").new()
+	add_child(home_daily)
+	home_daily.setup(self)
 
 ## 地铁口建好以后才能摆外卖柜：在那之前查到的接单点是车站坐标，落在路口正中。
 func place_lockers() -> void:
