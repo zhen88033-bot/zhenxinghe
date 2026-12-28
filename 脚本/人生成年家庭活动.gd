@@ -13,6 +13,8 @@ var station:Node3D
 var tray:=Carry.new()
 var held:MeshInstance3D
 var held_kind:=""
+var reading_key:=""
+var reading_time:=0.0
 var supplies:Dictionary={}
 var receivers:Dictionary={}
 var fund_label:Label3D
@@ -111,6 +113,7 @@ func pickup(kind:String)->void:
 	held.reparent(self,true)
 	tray.take(held,func():return "把手里的家庭物品归回",func():drop_item(),func():drop_item(),.88)
 func drop_item(replace_:=true)->void:
+	reading_key="";reading_time=0
 	if not is_instance_valid(held):
 		if life and life.player.spare==tray:tray.free_hands()
 		held=null;held_kind="";return
@@ -133,7 +136,7 @@ func actor_for(key:String)->Node3D:
 		return life.family[i]
 	return family.members[key].actor if family.members.has(key) else null
 func available(key:String)->bool:
-	if not is_instance_valid(held) or not at_home():return false
+	if not is_instance_valid(held) or not at_home() or not reading_key.is_empty():return false
 	var actor:=actor_for(key)
 	if not is_instance_valid(actor) or not actor.is_visible_in_tree() or not near(actor.global_position):return false
 	var day:int=life.day.date
@@ -157,6 +160,13 @@ func receiver(key:String)->void:
 	h.collision_layer=0;receivers[key]={actor=actor,spot=h}
 func deliver(key:String)->void:
 	if not available(key):return
+	if key.begins_with("c") or key.begins_with("g"):
+		var person:=actor_for(key)
+		if tray.thing==held:tray.free_hands()
+		held.reparent(person,false);held.position=Vector3(0,.82,-.40);held.rotation=Vector3(-.45,0,0)
+		reading_key=key;reading_time=0
+		life.hud.say("一起读一会儿绘本。可以随时走开，离开不会计陪伴。",5)
+		return
 	var day:int=life.day.date;var s:Dictionary=life.s;var i:=int(key.substr(1))
 	var ok:=false;var profile:Dictionary={}
 	if key.begins_with("p"):
@@ -164,16 +174,31 @@ func deliver(key:String)->void:
 		if ok:
 			var people:=Npc.family(life.player.life,s,day,[0,1]);profile=people.get(i,{})
 			life.household.attend(i,3.0)
-	elif key.begins_with("c"):
-		ok=Book.child_activity(s,i,day);profile=Npc.family_member(life.player.life,s,day,key)
-	elif key.begins_with("g"):
-		ok=Book.grand_activity(s,i,day);profile=family.grand_profile(i,day)
 	if not ok:return
 	if not profile.is_empty():
-		Npc.encounter(life.player.life,profile,day,"家里","亲手送食水" if key.begins_with("p") else "一起读绘本","子女" if key.begins_with("p") else ("祖父母" if key.begins_with("g") else "父母"),"帮助")
+		Npc.encounter(life.player.life,profile,day,"家里","亲手送食水","子女","帮助")
 		profile.mood=mini(100,int(profile.mood)+3)
 	life.player.life.change(5,4)
 	life.hud.say("亲手照料完成，今天这一份已记录；可继续自由活动。",5)
+	drop_item()
+func read_tick(dt:float)->void:
+	if reading_key.is_empty():return
+	var person:=actor_for(reading_key)
+	if not is_instance_valid(held) or not is_instance_valid(person) or not person.is_visible_in_tree() or not at_home() or not near(person.global_position,3.2):
+		drop_item();life.hud.say("这次绘本先收起来了，下次再读。",3);return
+	var aim_:Vector3=life.player.global_position-person.global_position
+	person.pose(atan2(-aim_.x,-aim_.z),-.20,0,false,false)
+	for k in 2:person.reach(k,Vector3((k*2-1)*.17,.88,-.43))
+	reading_time+=dt
+	if reading_time<5.0:return
+	var day:int=life.day.date
+	var i:=int(reading_key.substr(1));var key:=reading_key
+	var grand:=key.begins_with("g")
+	var ok:=Book.grand_activity(life.s,i,day) if grand else Book.child_activity(life.s,i,day)
+	if ok:
+		var profile:Dictionary=family.grand_profile(i,day) if grand else Npc.family_member(life.player.life,life.s,day,key)
+		if not profile.is_empty():Npc.encounter(life.player.life,profile,day,"家里","一起读绘本","祖父母" if grand else "父母","帮助");profile.mood=mini(100,int(profile.mood)+3)
+		life.player.life.change(5,4);life.hud.say("读完这一小段绘本，今天的实际陪伴已经记录。",4)
 	drop_item()
 func build_plaza()->void:
 	if is_instance_valid(plaza_node):return
@@ -236,6 +261,7 @@ func tick(dt:float)->void:
 	if life.world.birth_home!=home:build_home()
 	if not is_instance_valid(plaza_node):build_plaza()
 	walk_tick(dt)
+	read_tick(dt)
 	slow-=dt
 	if slow>0:return
 	slow=.25
