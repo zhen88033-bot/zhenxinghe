@@ -73,14 +73,18 @@ func _clean() -> void:
 	worker=null;carried=null;load=null;step="";timer=0
 func _destination() -> Vector3:
 	return unit.world.city.to_global(unit.destination)
+static func route_ok(driver,path: Dictionary,from: Vector3,to: Vector3) -> bool:
+	return not path.get("pts",[]).is_empty() and driver.place(path,path.stop).distance_to(from)<=80 and driver.place(path,path.goal).distance_to(to)<=80
 func _spawn_route(id: int) -> bool:
 	if not is_instance_valid(truck):
 		truck=Freight.new();unit.world.add_child(truck);truck.prepare(unit.world,unit.hud)
-	var from:Vector3=unit.global_position
-	var to:Vector3=_destination()
+	# Freight 的路网使用村庄绝对坐标，City 本体会随原点移动。
+	var from:Vector3=unit.world.city.to_local(unit.global_position)+unit.world._city_at
+	var to:Vector3=unit.destination+unit.world._city_at
 	if not truck.dispatch("货车",Vector2(from.x,from.z),Vector2(to.x,to.z)):return false
 	var path:Dictionary=truck._routes.get("去",{})
-	if path.get("pts",[]).is_empty() or path.pts.front().distance_to(from)>80 or path.pts.back().distance_to(to)>80:
+	# pts 两端还含供平滑转角用的前后道路；这里只查真正的停靠点。
+	if not route_ok(truck,path,from,to):
 		truck._drop();return false
 	load=Carry.carton("东篱蔬菜")
 	truck.ride.add_child(load);load.position=Vector3(0,1.0,1.0);load.scale=Vector3.ONE*1.6
@@ -115,7 +119,7 @@ func _begin_unload(from: Vector3) -> void:
 	carried=Carry.carton("蔬菜")
 	worker.add_child(carried);carried.position=Vector3(0,.89,-.44)
 	step="验收";timer=0
-func tick(dt: float,near: bool) -> void:
+func tick(dt: float,_near: bool) -> void:
 	if not unit.world:return
 	if is_instance_valid(note):note.text="农场已到 %d 份 · 实发 %d 份"%[Supply.available(unit.player.life,"f1","veg"),Supply.totals(unit.player.life,"f1","veg").sent]
 	if step=="运输" and is_instance_valid(truck) and truck.arrived:
@@ -137,7 +141,7 @@ func tick(dt: float,near: bool) -> void:
 				var seller=unit.world.city._details.interiors.sellers
 				if seller:seller.refill()
 				_clean();npc_id=-1
-	if npc_id<0 and near:
+	if npc_id<0 and unit.world.dream.state==Dream.AWAKE:
 		last+=dt
 		if last>12:
 			last=0;_start()
