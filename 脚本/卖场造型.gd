@@ -173,7 +173,16 @@ func furniture(shop: Node,room: Node3D,id: String,tint: String) -> void:
 			b.box(monitor,Vector3.ZERO,Vector3(.93,.59,.11),INK)
 			b.box(monitor,Vector3(0,0,.06),Vector3(.86,.5,.02),"20658e")
 			b.sign_text(monitor,Vector3(0,0,.079),"上网 ¥3" if side<0 else "游戏 ¥6",.0033)
+			table.set_meta("display",preload("res://脚本/电脑桌面.gd").surface(monitor,Vector3(0,0,.09),.86))
+			b.box(table,Vector3(0,.49,-.21),Vector3(.12,.18,.09),INK)
+			b.box(table,Vector3(0,.44,-.21),Vector3(.35,.025,.23),INK)
 			b.box(table,Vector3(0,.452,.21),Vector3(.61,.035,.19),INK)
+			for row in 5:
+				for col in 15:
+					b.box(table,Vector3((col-7)*.039,.474,.14+row*.034),Vector3(.034,.012,.029),"49576a")
+			b.box(table,Vector3(.47,.435,.22),Vector3(.26,.012,.32),INK)
+			b.box(table,Vector3(.47,.465,.22),Vector3(.083,.048,.13),"66778a")
+			b.box(table,Vector3(.47,.49,.19),Vector3(.008,.009,.038),INK)
 		else:
 			b.box(table,Vector3(.61,.55,-.23),Vector3(.23,.25,.09),tint)
 			b.sign_text(table,Vector3(.61,.55,-.175),"¥16",.0017)

@@ -341,7 +341,25 @@ func sit(a: String) -> String:
 	else: meal="迎客"
 	return meal_hint()
 
+var computer: Node2D
+
+func start_pc(game: bool) -> void:
+	computer = preload("res://脚本/电脑桌面.gd").new()
+	p.locked = true
+	if game: computer.app = "点灯"
+	computer.mount(tables[seat].get_meta("display"), street.daily.get_parent(), _logout, null, 60 if game else 30)
+
+func _logout() -> void:
+	var elapsed_minutes: int = (60 if seat == "机位1" else 30) - maxi(0,computer.deadline - computer.minute)
+	p.life.change(5,clampi(elapsed_minutes,0,60) * (45.0/60 if seat == "机位1" else 20.0/30))
+	computer = null
+	p.locked = false
+	stand()
+
 func stand() -> void:
+	if is_instance_valid(computer):
+		computer.close()
+		return
 	if seat!="":
 		p.remove_collision_exception_with(tables[seat].get_meta("chair"))
 		if plates.has(seat): plates[seat].hide()
@@ -542,7 +560,7 @@ func _process(dt: float) -> void:
 			bag.scale = Vector3.ONE*(.86 if p.third_person else .5)
 	if seat!="":
 		var at: Vector3 = tables[seat].get_meta("chair").global_position
-		if not p.life.data.enabled or p.global_position.distance_to(at)>.52 or Vector2(p.velocity.x,p.velocity.z).length()>.4 or p.locked or p.flying or p.riding or not present(seat_id()): stand()
+		if not p.life.data.enabled or p.global_position.distance_to(at)>.52 or Vector2(p.velocity.x,p.velocity.z).length()>.4 or (p.locked and not is_instance_valid(computer)) or p.flying or p.riding or not present(seat_id()): stand()
 	if store_id!="":
 		var pos := room(store_id).to_local(p.global_position)
 		if not present(store_id) or not p.life.data.enabled: clear_order()

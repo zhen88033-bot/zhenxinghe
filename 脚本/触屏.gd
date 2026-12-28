@@ -45,7 +45,7 @@ func _reset() -> void:
 	queue_redraw()
 
 func _active() -> bool:
-	return not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible or _acting() or _seat() != "")
+	return not is_instance_valid(hud.computer) and not get_tree().paused and hud.metro.phase != hud.metro.Phase.CHOOSE and (not player.locked or hud.metro.visible or _acting() or _seat() != "")
 
 func _life():
 	return hud.life_story if hud.life_story and hud.life_story.active() else null

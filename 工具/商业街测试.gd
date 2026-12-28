@@ -278,6 +278,15 @@ func run() -> void:
 	check(p.shop_seated,"在机位坐下")
 	pc.use()
 	check(d.cash==balance-3,"机位上网")
+	check(p.locked and q.computer.camera.current and q.computer.deadline-q.computer.minute==30,"上网按游戏时钟计费")
+	ui.day_night.advance_time(.51)
+	for i in 3: await process_frame
+	check(not p.locked and not p.shop_seated and q.computer==null and p.cam.current,"到时自动下机")
+	q.sit("机位1")
+	s.transact("游戏")
+	check(q.computer.app=="点灯" and d.cash==balance-9,"游戏机位扣六元并开局")
+	q.computer.close()
+	check(not p.locked and q.seat=="","可以提前下机")
 	var former: String = q.staff.x01.title
 	ui.day_night.hour=14
 	for i in 4: await physics_frame
@@ -303,6 +312,8 @@ func run() -> void:
 	s.transact("装修")
 	s.transact("存钱")
 	s.transact("买票")
+	# 睡觉跳过八小时，存档前让大宗货账和读档时一样同步到当前时刻。
+	preload("res://脚本/大宗货.gd").now(p.life,ui.day_night)
 	check(Saves.save_game(current_scene,ui.dream,travel),"保存")
 	var saved := d.duplicate(true)
 	p.life.restore({})
