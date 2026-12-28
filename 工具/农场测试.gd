@@ -1,6 +1,6 @@
 extends SceneTree
 ## 农、林、牧、渔：包地种菜收菜、修水泵、过秤、三轮车摆摊、大棚、奶牛、羊和鸡、栽树、拉网、冬天的活、存档。都用真的按键走一遍。
-##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档]
+##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档 现场反馈]
 const Book := preload("res://脚本/农场账.gd")
 var failed := 0
 var p: Player
@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -487,9 +487,8 @@ func trees() -> void:
 	await until(func(): return absf(a._lean(0))>0.25,5)
 	await use("扶直")
 	check(t[0]==2,"歪着按不算")
-	await until(func(): return absf(a._lean(0))<0.05,5)
-	await use("扶直")
-	check(t[0]==3,"扶直了")
+	await until(func(): return absf(a._lean(0))>0.25,5)
+	check(await use("扶直",func(): return t[0]==3,3),"歪苗可按住扶稳")
 	f.take_tool("铁锹")
 	check(await at(a,by,"填土",func(): return t[0]==4,5),"填土")
 	await drop()
@@ -775,3 +774,48 @@ func saves() -> void:
 	await frames(5)
 	check(f.is_inside_tree() and f.crates.size()==1 and f.duty=="" and p._avatar.duty=="","进城再回来，农场照旧，工装脱了")
 	f.take_off("")
+
+func work_feedback() -> void:
+	var veg = f.areas["菜地"]
+	await season(1)
+	var patch = veg.patch
+	var plot: Array = f.book().plots["地"]
+	plot[0] = f.day.date+2
+	var dry := PackedFloat32Array()
+	dry.resize(patch.n.x*patch.n.y*4)
+	plot[1] = dry
+	f.book().pump = [0,0]
+	var pump_at := Vector3(-9.65,0.1,-8.92)
+	check(await at(veg,pump_at,"短时试转水泵"),"可站在检修面试转水泵")
+	await frames(60)
+	check(veg._needle.rotation.z<0 and f.book().pump==[0,0] and patch.front<0,"试转有压力且不消耗灌溉次数")
+	var selector := Vector3(5.75,0.1,0.55)
+	check(await at(patch,selector,"拨到西半"),"能对准实物把分水闸拨到西半")
+	check(await at(patch,Vector3(-1.12,0.1,0.62),"提闸放水"),"分水后提主闸")
+	check(await until(func(): return patch.front>=1.05,4),"西半水头通过第一格")
+	var wet: PackedFloat32Array = plot[1]
+	check(wet[3]>0 and wet[(patch.n.x-1)*4+3]==0 and not patch._furrows[patch.n.x].visible,"只滋润选中的半幅，另一半没有水")
+	check(await use("落闸"),"落闸停止分水")
+
+	var sheep_area = f.areas["羊圈"]
+	var tap_at := Vector3(5.5,0.1,3.64)
+	check(await at(sheep_area,tap_at,"开阀给羊添饮水"),"羊圈能操作饮水阀")
+	check(not sheep_area.today().get("饮水",false) and not sheep_area._trough_stream.visible,"松手立即停水")
+	check(await at(sheep_area,tap_at,"开阀给羊添饮水",func(): return sheep_area.today().get("饮水",false),4),"按住到水槽添满")
+	var paid: int = f.book().owed.get("石大爷",0)
+	await use("饮水槽已添满")
+	check(f.book().owed.get("石大爷",0)==paid and sheep_area._trough_water.position.y>0.3,"水位抬升并且当天不重复计件")
+
+	var fish = f.areas["鱼塘"]
+	var shore := Vector3(13.65,0.2,-13.0)
+	check(await at(fish,shore,"启动增氧水车"),"鱼塘控制箱能开启水车")
+	await frames(45)
+	var rotor: float = fish._paddles.rotation.x
+	check(absf(rotor)>0.1,"水车叶片转动")
+	check(await use("停下增氧水车"),"控制箱能停水车")
+	var stopped: float = fish._paddles.rotation.x
+	await frames(25)
+	check(is_equal_approx(fish._paddles.rotation.x,stopped),"关闭后叶片停下")
+	check(Book.valid(f.book()),"新增日常状态符合存档校验")
+	await season(3)
+	check(await at(fish,shore,"塘面结冰") and not fish.today().get("增氧",false),"冬塘结冰时开关不会启动")

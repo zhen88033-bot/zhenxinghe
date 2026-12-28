@@ -35,6 +35,15 @@ func build() -> void:
 	s.solid_box(3.2,0,-2.8,4.6,1.9,-2.3,Shaper.PAINT,Color("6f8a86"))
 	s.box(-2.8,0.78,-1.8,-2.2,0.8,-1.4,Shaper.PLAIN,Color("e6dfc8"))
 	s.pop()
+	# 卸筐区接场部前的硬地，称台与三轮车之间留出通行面。
+	Dress.headland(s,Rect2(1.2,-0.64,6.7,3.95),0.045,Color("9b896e"))
+	for z in [0.28,2.82]:
+		s.box(2.35,0.046,z,4.72,0.05,z+0.047,Shaper.PAINT,Dress.CREAM,{ny=null})
+	for x in [-9,-3]:
+		Dress.lamp(self,Vector3(x,2.64,-4.67),6.8,1.45)
+	s.solid_box(4.85,0,-1.52,5.03,3.34,-1.34,Shaper.GREY_WOOD,Color("675744"))
+	s.tube(Vector3(4.94,3.19,-1.45),Vector3(4.94,3.23,-0.87),0.035,0.035,8,Shaper.METAL,Dress.STEEL)
+	Dress.lamp(self,Vector3(4.94,3.14,-0.87),8.2,1.75)
 	# 磅秤
 	s.solid_box(SCALE.x-0.6,0,SCALE.z-0.5,SCALE.x+0.6,0.12,SCALE.z+0.5,Shaper.METAL,Color("3f6f8a"))
 	s.solid_box(SCALE.x-0.05,0.12,SCALE.z-0.5,SCALE.x+0.05,1.25,SCALE.z-0.42,Shaper.METAL,Color("3f6f8a"))

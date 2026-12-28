@@ -3,6 +3,7 @@ extends Node3D
 ## 坐标是农场自己的：x 向东，z 向南，农场路在 z=0。路北是场部、菜地、大棚、牧场，路南是林带苗圃、羊圈、鱼塘。
 ## 这里管共用的：手里拿着什么、一下一下按住干活、一筐筐的货、工钱、换工装、过了几个钟头。各片地的活在自己的脚本里。
 const Book := preload("res://脚本/农场账.gd")
+const Dress := preload("res://脚本/农场陈设.gd")
 const Art := preload("res://脚本/农场造型.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const NAME := "星兜沟农场"
@@ -39,6 +40,16 @@ var _stale := false        # 刚读了档，还没照账摆
 var jobs := {}             # 招人的两处：大棚、牧场 -> 农场招工.gd
 var _pay_who := ""
 var _step := 0.0
+var _work_lamps: Array[OmniLight3D] = []
+var _meadow := ShaderMaterial.new()
+var _roadside_grass: MeshInstance3D
+const MEADOW_TINTS := [
+	[Color("5d6b43"),Color("84765c")],
+	[Color("5c6b3e"),Color("877960")],
+	[Color("796f4b"),Color("97856a")],
+	[Color("bcbcb2"),Color("a79c87")],
+]
+var _light_check := 0.0
 
 func setup(travel: Travel, owner_hud) -> void:
 	world = travel
@@ -60,6 +71,9 @@ func setup(travel: Travel, owner_hud) -> void:
 		areas[q[0]] = a
 		a.build()
 		a.staff()
+	for fixture in find_children("作业灯*", "OmniLight3D", true, false):
+		_work_lamps.append(fixture)
+		fixture.hide()
 	_weed()
 	_zone(NAME,Vector3(-20,0,-2),Vector3(260,10,110))
 	hud.atlas.network.lay(Vector2(AT.x+GATE.x,AT.z),Vector2(AT.x+138,AT.z),5.2)
@@ -88,18 +102,58 @@ func _zone(title: String, at: Vector3, size: Vector3) -> void:
 
 # ───────── 地面和景 ─────────
 func _ground() -> void:
+	_meadow.shader = preload("res://着色器/农场草场.gdshader")
+	# 各工区的草土过渡带。地面略低于硬地、苗床和塘埂。
+	for rect in [Rect2(-139,2.7,61,41),Rect2(-59,2.7,58,62),Rect2(43,2.7,63,55),
+			Rect2(-93,-44,36,40),Rect2(-52,-50,67,45),Rect2(32,-57,65,54)]:
+		var ground := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = rect.size
+		plane.material = _meadow
+		ground.mesh = plane
+		ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ground.set_instance_shader_parameter("patch_size",rect.size)
+		add_child(ground)
+		ground.position = Vector3(rect.get_center().x,0.011,rect.get_center().y)
 	var s := Shaper.new(901)
 	s.box(GATE.x-6,0.0,-2.6,140,0.035,2.6,Shaper.CONCRETE,Color("a09c92"),{ny=null})
 	for e: float in [-1,1]: s.box(GATE.x-4,0.0,e*3.1-0.5,140,0.02,e*3.1+0.5,Shaper.SOIL,Color("8a7454"),{ny=null})
 	# 场部和各片门前的硬地
 	for q in [[-126,-32,-97,-3.4],[-46,-9.5,4,-3.4],[40,-13,86,-3.4],[-44,3.4,-24,12],[48,3.4,66,16]]:
 		s.box(q[0],0.0,q[1],q[2],0.022,q[3],Shaper.SOIL,Color("9c8763"),{ny=null})
+	# 主路外沿的路肩和分岔。装车和赶牲畜的入口保持通行。
+	for x in range(-184,139,17):
+		for z: float in [-3.04,3.04]:
+			Dress.headland(s,Rect2(x,z-0.28,15.2,0.56),0.031,Color("88785d"))
+	for q in [Rect2(-80,-12,3.8,9.3),Rect2(-132,2.8,4.1,13.1),
+			Rect2(-43,2.8,3.4,12.8),Rect2(52,2.8,4.2,16.5),Rect2(52,17,12.0,2.35)]:
+		Dress.headland(s,q,0.038)
+	for x in [-185,-146,-121,-79,-41,-10,44,91,124]:
+		Dress.marker(s,Vector3(x,0,-3.57),Color("8c6537"))
+	for x in [-127,-42,50]:
+		Dress.marker(s,Vector3(x+1.8,0,3.68),Color("4c7354"))
 	# 路口的门架和牌子
 	for z: float in [-4.6,4.6]:
 		s.solid_box(-190.4,0,z-0.35,-189.7,4.6,z+0.35,Shaper.BRICK,Shaper.C.brick)
 		s.box(-190.5,4.6,z-0.45,-189.6,4.75,z+0.45,Shaper.CONCRETE,Shaper.C.conc)
 	s.box(-190.25,4.75,-5.2,-189.85,5.9,5.2,Shaper.PAINT,Color("b3352a"))
+	for x in [-119,-43,44,53]:
+		var z := 3.8 if x==53 else -3.8
+		s.solid_box(x-0.09,0,z-0.09,x+0.09,3.45,z+0.09,Shaper.GREY_WOOD,Color("6c5e4e"))
+		s.box(x-0.06,3.31,z-0.6,x+0.06,3.44,z+0.6,Shaper.METAL,Dress.STEEL)
+		Dress.lamp(self,Vector3(x,3.24,z-signf(z)*0.53),9.2,1.15)
 	add_child(s.build("农场路"))
+	var verges := Shaper.quick(905)
+	for segment in [Vector2(-180,-131),Vector2(-113,-85),Vector2(-73,-60),Vector2(-7,32),Vector2(101,137)]:
+		for i in int((segment.y-segment.x)*5):
+			var x := verges.rnd(segment.x,segment.y)
+			var z := verges.rnd(3.05,4.1)*(1.0 if i%2==0 else -1.0)
+			for j in 3:
+				var at := Vector3(x+verges.rnd(-0.11,0.11),0.027,z+verges.rnd(-0.14,0.14))
+				verges.blade(at,verges.rnd(0,TAU),verges.rnd(0.11,0.26),0.011,0.9,0.35,verges.vary(Color("6e793e"),0.19),0.34,2)
+	_roadside_grass = verges.build("路肩草")
+	_roadside_grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_roadside_grass)
 	for side: float in [-1,1]: Carry.text(self,"星 兜 沟 农 场",Vector3(-190.05+side*0.22,5.32,0),0.78,Color("ffe9b0"),side*PI/2,160)
 	# 每片地一块指路的木牌，朝着来的方向
 	for q in [[-121,-3.9,"场部　过秤收菜"],[-79,-3.9,"菜地　可包"],[-41,-3.9,"大棚"],[44,-3.9,"奶牛牧场"],[-128,3.9,"林带苗圃"],[-42,3.9,"羊圈鸡舍"],[50,3.9,"鱼塘"]]:
@@ -118,6 +172,9 @@ func _dress_season() -> void:
 	if day.preview>=0: q = [0,0,1,1,1,2,3,3][day.preview]
 	if q==_season: return
 	_season = q
+	_roadside_grass.visible = q!=3
+	_meadow.set_shader_parameter("grass_color",MEADOW_TINTS[q][0])
+	_meadow.set_shader_parameter("soil_color",MEADOW_TINTS[q][1])
 	for a in areas.values(): a.refresh()
 
 ## 冬天地冻着
@@ -443,6 +500,13 @@ func _physics_process(dt: float) -> void:
 	_dress_season()
 	_pass()
 	var at := to_local(player.global_position)
+	_light_check -= dt
+	if _light_check<=0:
+		_light_check = 0.24
+		var power := Dress.night(day.hour)
+		for light in _work_lamps:
+			light.visible = power>0.02 and to_local(light.global_position).distance_squared_to(at)<75.0*75.0
+			if light.visible: light.light_energy = float(light.get_meta("亮度"))*power
 	var far := Vector2(at.x+20,at.z).length()
 	var home: Node3D = areas["菜园"]
 	var on: bool = (far<NEAR or at.distance_to(home.position)<home.reach+45) and at.y<60 and world.dream.state==Dream.AWAKE

@@ -11,6 +11,7 @@ var _belt: MeshInstance3D
 var _wheel: MeshInstance3D
 var _box: StaticBody3D
 var _run := 0.0
+var _needle: MeshInstance3D
 
 func build() -> void:
 	reach = 20
@@ -34,8 +35,30 @@ func build() -> void:
 	s.path([Vector3(0.5,1.2,0),Vector3(0.9,1.3,0.1),Vector3(2.4,0.7,1.9),Vector3(3.3,0.42,10.9)],0.08,10,Shaper.METAL,Art.IRON)
 	s.col(-0.8,0.2,-0.3,0.8,0.8,0.3)
 	s.pop()
+	# 泵与田之间保留检修通道和可辨认的管路、压力表及备件。
+	Dress.headland(s,Rect2(-12.1,-11.7,3.9,3.65),0.037)
+	Dress.headland(s,Rect2(-8.3,-2,15.5,2.12),0.04)
+	s.tube(Vector3(-9.9,0.98,-10.6),Vector3(-9.9,1.23,-10.6),0.028,0.028,8,Shaper.SATIN_STEEL,Art.IRON)
+	s.tube(Vector3(-9.9,1.18,-10.59),Vector3(-9.9,1.18,-10.51),0.105,0.105,20,Shaper.METAL,Dress.STEEL,true)
+	s.tube(Vector3(-9.9,1.18,-10.506),Vector3(-9.9,1.18,-10.501),0.085,0.085,20,Shaper.GLOSS,Color("e1dfca"),true)
+	Dress.lamp(self,Vector3(-12.03,2.47,-10.95),5.4,0.68)
+	# 油壶和备用皮带挂在不挡检修通道的靠墙架上。
+	s.box(-12.98,0.79,-10.92,-12.28,0.87,-10.55,Shaper.GREY_WOOD,Art.WOOD)
+	s.tube(Vector3(-12.78,0.86,-10.71),Vector3(-12.78,1.12,-10.71),0.11,0.092,14,Shaper.PAINT,Color("9c6b38"),true)
+	s.tube(Vector3(-12.78,1.12,-10.71),Vector3(-12.69,1.25,-10.72),0.023,0.019,8,Shaper.METAL,Art.IRON,true)
+	var spare := []
+	for i in 21:
+		var t := i*TAU/20
+		spare.append(Vector3(-12.45+cos(t)*0.11,1.10+sin(t)*0.19,-10.73))
+	s.path(spare,0.018,7,Shaper.PLAIN,Color("383231"))
 	# 靠机井的主渠，从井口接到地北头
 	put(s,"抽水机",120)
+	var pointer := Shaper.quick(933)
+	pointer.box(-0.007,0,-0.003,0.007,0.069,0.003,Shaper.PAINT,Color("9f3f36"))
+	_needle = put(pointer,"泵压指针",24)
+	_needle.position = Vector3(-9.9,1.18,-10.497)
+	_needle.rotation.z = 0.87
+	plaque("机井　检修位",Vector3(-12.2,1.4,-10.37),0.19,1.56,Color("425e61"))
 	_wheel = Art.show(Art.kept("皮带轮",func(w: Shaper) -> void:
 		w.tube(Vector3(0,0,-0.03),Vector3(0,0,0.03),0.17,0.17,18,Shaper.METAL,Art.IRON,true)
 		w.box(-0.012,0.03,0.031,0.012,0.15,0.036,Shaper.PLAIN,Color("c8a030"))),40)
@@ -82,7 +105,10 @@ func pass_time(h: float) -> void:
 
 func tick(dt: float) -> void:
 	patch.tick(dt)
-	if patch.front>=0 or _run>0:
+	var running: bool = not broken() and (patch.front>=0 or _run>0)
+	var gauge: float = -0.67+0.035*sin(farm.clock*25.0) if running else 0.87
+	_needle.rotation.z = move_toward(_needle.rotation.z,gauge,dt*3.5)
+	if running:
 		_run = maxf(0,_run-dt)
 		_wheel.rotation.z -= dt*14
 
@@ -103,14 +129,19 @@ func _draw_water() -> String:
 
 func _pump_words() -> String:
 	var step: int = book().pump[1]
-	if step==0: return "水泵转得好好的" if patch.front>=0 else ""
+	if step==0:
+		if patch.front>=0 or _run>0: return "水泵运行中　压力稳定"
+		return "短时试转水泵" if farm.empty() else ""
 	if step==5: return farm.bar("套上新皮带") if farm.holding(_box) else "按住　套上新皮带"
 	if not farm.holds("扳手"): return "皮带断了　要拿扳手拆护罩"
 	return farm.bar("拧螺母") if farm.holding(_box) else "按住　拧第 %d 颗螺母"%step
 
 func _pump_use() -> void:
 	var p: Array = book().pump
-	if p[1]==5:
+	if p[1]==0 and farm.empty() and patch.front<0 and _run<=0:
+		_run = 3.0
+		Foley.play(self,Foley.PUMP,-7.0,1.0,_box.position)
+	elif p[1]==5:
 		farm.hold(_box,2.2,func() -> void:
 			book().pump = [0,0]
 			_run = 6

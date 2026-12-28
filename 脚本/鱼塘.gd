@@ -9,6 +9,11 @@ const END := 16.0
 const FEEDS := 5
 const HOLES := 5
 const HAUL := 8
+const AERATOR := Vector3(12.7,0.81,-D+0.22)
+var _paddles: MeshInstance3D
+var _aerator_handle: StaticBody3D
+var _aerator_label: Label3D
+var _spray_in := 0.0
 
 var boss: Person
 var net := ""                # 空、"拉"、"捞"
@@ -68,10 +73,25 @@ func build() -> void:
 		var u := g.rnd(-1,1)
 		var o := Vector3(u*(W+1.4),TOP-0.02,(D+0.55)*(1 if side==0 else -1)) if side<2 else Vector3((W+0.55)*(1 if side==2 else -1),TOP-0.02,u*(D+1.2))
 		for k in 3: g.blade(o+Vector3(g.rnd(-0.1,0.1),0,g.rnd(-0.1,0.1)),g.rnd(0,TAU),g.rnd(0.2,0.55),0.013,1.2,0.4,g.vary(Color("7f8f4a"),0.2),0.4,2)
-	put(g,"塘边草",60,false)
+	# 蒲草只布在内坡的几个草丛，空出木台、拉网线与捞鱼口。
+	for patch in [Vector2(-14,-8.9),Vector2(-7,-9.1),Vector2(6,-9.2),Vector2(-9,9.18),Vector2(2,9.12),Vector2(20.45,-2.9)]:
+		for i in 28:
+			var at := Vector3(patch.x+g.rnd(-1.4,1.4),LEVEL-0.12,patch.y+g.rnd(-0.35,0.35))
+			var tall := g.rnd(0.5,0.98)
+			for j in 3: g.blade(at,g.rnd(0,TAU),tall,0.021,0.65,0.43,g.vary(Color("77864a"),0.19),0.31,3)
+			if i%4==0:
+				g.tube(at,at+Vector3.UP*tall,0.01,0.009,5,Shaper.LEAF,Color("697244"))
+				g.tube(at+Vector3.UP*tall,at+Vector3.UP*(tall+0.17),0.027,0.023,7,Shaper.WOOD,Color("664b2d"),true)
+	put(g,"蒲草与岸草",60,false)
 	var p := Shaper.new(983)
 	for i in 14: p.solid_box(-1.0,TOP+0.02,-D-2.2+i*0.42,1.0,TOP+0.08,-D-1.82+i*0.42,Shaper.GREY_WOOD,p.vary(Color("8a7458"),0.12))
 	for x: float in [-0.9,0.9]: for z: float in [-D-0.4,-D+1.4,-D+3.4]: p.tube(Vector3(x,0,z),Vector3(x,TOP+0.5,z),0.06,0.055,8,Shaper.GREY_WOOD,Color("7a6448"),true)
+	for side: float in [-1,1]: Dress.dock_edge(p,-D-1.96,side)
+	for x in [-9.7,-7.6]:
+		Dress.headland(p,Rect2(x-0.85,-D-6.9,1.69,3.07),0.048)
+	for i in 7:
+		var x := -10.0+i*0.49
+		p.box(x,0,-D-4.05,x+0.36,0.04,-D-3.28,Shaper.SLAB,p.vary(Color("a19c85"),0.1),{ny=null})
 	p.at(-12,0,-D-6.6)
 	p.wall_x(-2.2,2.2,1.6,0.2,0,2.4,[[-0.5,0.5,0,2.0]],Shaper.BRICK,Shaper.C.brick2)
 	p.wall_x(-2.2,2.2,-1.6,0.2,0,2.4,[],Shaper.BRICK,Shaper.C.brick2)
@@ -88,6 +108,8 @@ func build() -> void:
 	p.tube(Vector3(W-1.5,0.7,-D-5.0),Vector3(W-1.5,0.78,-D-5.0),0.88,0.88,24,Shaper.GLOSS,Color("4f7480"),true)
 	p.col(W-2.35,0,-D-5.85,W-0.65,1.0,-D-4.15)
 	put(p,"塘边",0)
+	Dress.lamp(self,Vector3(-12,2.31,-D-4.35),5.35,0.86)
+	_build_aerator()
 	plaque("水深危险",Vector3(-10.75,1.55,-D-4.84),0.26,1.25,Color("a83226"))
 	spot(Vector3(-8.3,0,-D-5.0),Vector3(1.7,0.7,0.8),func() -> String: return "提一桶鱼食" if farm.empty() and not farm.frozen() else "把桶放回去" if farm.holds("食桶") else "",func() -> void:
 		if farm.empty(): farm.take_load("食桶","鱼食")
@@ -148,6 +170,44 @@ func build() -> void:
 		_holes.append([m,flag,null])
 		_holes[i][2] = spot(at-Vector3(0,0.05,0),Vector3(1.0,0.5,1.0),_hole_words.bind(i),_hole_use.bind(i))
 	refresh()
+
+func _build_aerator() -> void:
+	var s := Shaper.quick(986)
+	s.at(AERATOR.x,0,AERATOR.z)
+	for x: float in [-0.76,0.76]:
+		s.tube(Vector3(x,0.43,-0.69),Vector3(x,0.43,0.66),0.18,0.18,14,Shaper.PAINT,Color("537c83"),true)
+		s.box(x-0.055,0.55,-0.05,x+0.055,0.86,0.05,Shaper.SATIN_STEEL,Art.IRON)
+	s.tube(Vector3(-0.86,0.81,0),Vector3(0.86,0.81,0),0.045,0.045,12,Shaper.SATIN_STEEL,Art.IRON,true)
+	s.box(0.62,0.75,-0.13,0.89,1.0,0.13,Shaper.PAINT,Color("3e6471"))
+	s.pop()
+	var panel := Vector3(AERATOR.x+0.9,TOP,AERATOR.z-1.95)
+	s.at(panel.x,panel.y,panel.z)
+	s.solid_box(-0.06,0,-0.06,0.06,1.03,0.06,Shaper.GREY_WOOD,Art.WOOD)
+	s.box(-0.25,0.66,-0.125,0.25,1.2,0.125,Shaper.PAINT,Color("486664"))
+	s.box(-0.27,1.2,-0.145,0.27,1.24,0.145,Shaper.METAL,Dress.STEEL)
+	s.pop()
+	put(s,"鱼塘增氧水车",75)
+	_aerator_label = sign_("水车停",panel+Vector3(0,0.96,-0.133),0.112,Color("f1dfb2"),PI,20)
+	_aerator_handle = spot(panel+Vector3(0,0.55,-0.13),Vector3(0.65,0.85,0.36),_aerator_words,_toggle_aerator)
+	var paddles := Shaper.quick(987)
+	for i in 8:
+		paddles.push(Transform3D(Basis(Vector3.RIGHT,i*TAU/8),Vector3.ZERO))
+		for x: float in [-0.48,0.48]:
+			paddles.tube(Vector3(x,0,0),Vector3(x,0.47,0),0.024,0.019,7,Shaper.SATIN_STEEL,Art.IRON)
+		paddles.box(-0.56,0.43,-0.016,0.56,0.58,0.018,Shaper.PAINT,Color("3e766c"))
+		paddles.pop()
+	_paddles = put(paddles,"水车叶片",64)
+	_paddles.position = AERATOR
+
+func _aerator_words() -> String:
+	if not farm.empty(): return ""
+	if farm.frozen(): return "塘面结冰　水车停用"
+	return "停下增氧水车" if today().get("增氧",false) else "启动增氧水车"
+
+func _toggle_aerator() -> void:
+	if not farm.empty() or farm.frozen(): return
+	today()["增氧"] = not today().get("增氧",false)
+	Foley.play(self,Foley.WRENCH,-8.0,1.0,_aerator_handle.position)
 
 func staff() -> void:
 	boss = person("于叔",false,"卖羊肉的",50,Vector3(-3.0,0.02,-D-5.0),0,func() -> String: return boss_words("于叔"),func() -> void:
@@ -307,6 +367,14 @@ func leave() -> void:
 
 func tick(dt: float) -> void:
 	_feed_t = maxf(0,_feed_t-dt)
+	var aerating: bool = not farm.frozen() and today().get("增氧",false)
+	_aerator_label.text = "水车转" if aerating else "水车停"
+	if aerating:
+		_paddles.rotation.x -= dt*3.8
+		_spray_in -= dt
+		if _spray_in<=0:
+			_spray_in = 0.24
+			_splash(Vector3(AERATOR.x+randf_range(-0.6,0.6),LEVEL,AERATOR.z+randf_range(0.5,1.45)),false)
 	_tick_net(dt)
 	for r in _rings:
 		var t: float = r.get_meta("t")+dt

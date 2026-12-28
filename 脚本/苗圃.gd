@@ -13,10 +13,15 @@ func build() -> void:
 	reach = 34
 	var s := Shaper.new(971)
 	s.box(-21,0,-14.5,21,0.02,-6,Shaper.SOIL,Color("8a7454"),{ny=null})
+	Dress.headland(s,Rect2(-21,-5.2,43,2.0),0.035)
+	Dress.headland(s,Rect2(14.6,-2.8,2.5,14.3),0.034)
+	Dress.headland(s,Rect2(-17.5,0,32,1.1),0.033)
 	# 苗床：一畦一畦的小杨树
 	for r in 4:
 		var z := 2.0+r*2.6
 		s.box(-14,0,z-0.6,14,0.14,z+0.6,Shaper.SOIL,Color("6d5239"),{ny=null})
+		Dress.raised_bed(s,Vector3(0,0,z),14.04,0.63)
+		Dress.marker(s,Vector3(14.35,0,z),Color("54724a"))
 	var trees := Shaper.new(972)
 	for r in 4: for i in 22: Art._sapling(trees,Vector3(-13.4+i*1.27,0.12,2.0+r*2.6+trees.rnd(-0.1,0.1)),trees.rnd(0.9,1.5))
 	put(trees,"树苗床",70)
@@ -40,7 +45,14 @@ func build() -> void:
 	for x: float in [-19.0,-15.6]: for z: float in [1.0,3.6]: s.solid_box(x-0.06,0,z-0.06,x+0.06,2.3,z+0.06,Shaper.WOOD,Art.WOOD)
 	s.solid_box(-19.3,2.3,0.7,-15.3,2.38,3.9,Shaper.STRAW,Art.STRAW)
 	s.solid_box(-18.6,0,2.6,-16.4,0.45,3.0,Shaper.WOOD,Art.WOOD)
+	for z in [1.25,2.1,3.12]:
+		s.tube(Vector3(-19.25,2.39,z),Vector3(-15.42,2.39,z),0.029,0.029,7,Shaper.GREY_WOOD,Art.WOOD)
+	var bench := Vector3(-17.5,0,2.78)
+	for i in 4:
+		s.tube(bench+Vector3(i*0.35-0.55,0.45,0),bench+Vector3(i*0.35-0.55,0.67,0),0.12,0.15,12,Shaper.SOIL,s.vary(Color("71593f"),0.12),true)
 	put(s,"苗圃")
+	plaque("林带补植",Vector3(-18.45,1.27,-4.68),0.2,1.24,Color("4a6747"))
+	plaque("杨树苗床",Vector3(-17.3,2.03,3.65),0.2,1.38,Color("4a6747"))
 	spot(Vector3(18,0,-2.9),Vector3(1.6,1.6,1.2),func() -> String: return "抱一棵带土球的杨树苗" if farm.empty() else "把树苗放回去" if farm.holds("树苗") else "",func() -> void:
 		if farm.empty(): farm.take_load("树苗")
 		else: farm.clear())
@@ -97,7 +109,9 @@ func _pit_words(i: int) -> String:
 			if not farm.holds("铁锹"): return "树坑桩　拿铁锹来挖" if t[0]==0 else "扶正了　拿铁锹填土"
 			return farm.bar(["挖坑","","","填土"][t[0]]) if farm.holding(pits[i][1]) else WORDS[t[0]]
 		1: return WORDS[1] if farm.holds("树苗") else "坑挖好了　去东头抱棵树苗"
-		2: return "扶直　看准不歪的时候按"
+		2:
+			if not farm.empty(): return "腾出两只手来扶"
+			return farm.bar("扶稳树苗") if farm.holding(pits[i][1]) else "扶直　苗歪时按住扶稳"
 		4: return WORDS[4] if farm.holds("桶") else "土填好了　去打桶水来浇"
 	return ""
 
@@ -118,8 +132,8 @@ func _pit_use(i: int) -> void:
 		2:
 			if not farm.empty(): return farm.say("腾出两只手来扶")
 			t[2] = clampf(_lean(i),-1,1)
-			if absf(t[2])>0.1: return farm.say("林师傅：歪着呢，站正了再撒手" if boss.present() else "还歪着，再扶一把")
-			_step(i)
+			if absf(t[2])<=0.1: _steady(i)
+			else: farm.hold(h,1.25,_steady.bind(i))
 		3:
 			if farm.holds("铁锹"): farm.hold(h,2.0,_step.bind(i),dig,0.65)
 		4:
@@ -130,6 +144,10 @@ func _pit_use(i: int) -> void:
 			_step(i)
 			farm.owe("林师傅","栽活一棵杨树",1.5)
 
+func _steady(i: int) -> void:
+	book().trees[i][2] = 0.0
+	_step(i)
+
 func _step(i: int) -> void:
 	book().trees[i][0] += 1
 	_show(i)
@@ -137,7 +155,10 @@ func _step(i: int) -> void:
 func tick(_dt: float) -> void:
 	for i in pits.size():
 		var p: Array = pits[i]
-		if p[2]==2: p[0].get_node("苗").rotation.z = _lean(i)
+		if p[2]==2:
+			var sapling: Node3D = p[0].get_node("苗")
+			var target := 0.0 if farm.holding(p[1]) else _lean(i)
+			sapling.rotation.z = move_toward(sapling.rotation.z,target,_dt*1.25)
 
 func refresh() -> void:
 	for i in pits.size(): _show(i)
@@ -154,6 +175,7 @@ func _show(i: int) -> void:
 	if p[2]==t[0] and t[0]<5: return
 	if p[2]==t[0] and n.has_node("树"):
 		n.get_node("树").scale = Vector3.ONE*lerpf(0.2,0.8,big)
+		if n.has_node("支杆"): n.get_node("支杆").visible = big<0.5
 		return
 	p[2] = t[0]
 	for c in n.get_children():
@@ -171,6 +193,12 @@ func _show(i: int) -> void:
 			s.ell(Vector3(0.75,0.06,0.2),Vector3(0.28,0.2,0.24),10,6,Shaper.SOIL,Color("6e543a"),0.03)
 		else:
 			s.ell(Vector3.ZERO,Vector3(0.48,0.1,0.48),14,6,Shaper.SOIL,Color("5d452f" if st>=5 else "6e543a"),0.02)),70))
+	if st>=3 and big<0.5:
+		n.add_child(Art.show(Art.kept("幼树支杆",func(s: Shaper) -> void:
+			for side: float in [-1,1]:
+				s.tube(Vector3(side*0.48,0,0.08),Vector3(side*0.12,0.72,0.08),0.035,0.025,8,Shaper.GREY_WOOD,Art.WOOD,true)
+				s.tube(Vector3(side*0.16,0.65,0.08),Vector3(0,0.68,0.01),0.019,0.019,7,Shaper.STRAW,Dress.CREAM)),55))
+		n.get_child(n.get_child_count()-1).name = "支杆"
 	if st in [2,3,4]:
 		var m := Art.show(Art.load_mesh("树苗"),90)
 		m.name = "苗"
