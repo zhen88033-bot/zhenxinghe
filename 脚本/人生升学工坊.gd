@@ -125,7 +125,10 @@ func _build()->void:
 	specimen=_model(paper_mesh,BENCH,"实际卷纸或项目部件");specimen.hide()
 	add_child(carry);carry.player=life.player;carry.build();carry.hold=Vector3(0,-.63,.68);carry.grip=.15
 	bench_spot=_hit(Vector3(0,.78,.05),Vector3(.66,.25,.31),"实际操作台：放置/取回材料",_bench)
-	submit_spot=_hit(PUT-Vector3(0,.06,-.14),Vector3(.55,.30,.32),"向导师交验实物／核对真实兼职",_submit)
+	# 大学三张卷纸在台后排，交验盘放到前沿，避免准星先击中较高的交验区。
+	var submit_at:=PUT-Vector3(0,.06,-.14) if high else Vector3(3.75,.79,.055)
+	submit_spot=_hit(submit_at,Vector3(.55,.23,.24),"向导师交验实物／核对真实兼职",_submit)
+	_model(_card_mesh(Color("7e9e88"),.50),submit_at+Vector3.UP*.04,"导师交验盘")
 	for i in 3:
 		var x:float=-.77+i*.77
 		_model(_card_mesh(Color("436c78"),.45),Vector3(x,.83,-.67),"可选择的实际答题片")
