@@ -32,7 +32,9 @@ func plaza()->Vector3:
 func guide()->void:
 	var map=life.hud.atlas
 	map.navigate(map._city+map.flat(plaza()),"星华广场 · 家庭见面")
-	life.hud.say("伴侣或新认识的人有自己的作息。下午到星华广场走走，也可以去别处。",5)
+	if life.years()>=60:life.hud.say("上午到星华广场看家人同行牌；周末孙辈可能来访，客厅照料台可以拿绘本和管理养老备用金。",6)
+	elif life.years()>=35:life.hud.say("回住宅客厅边几照料父母、陪孩子读绘本、存取家庭备用金；下午广场也可同行。",6)
+	else:life.hud.say("朋友有独立作息。下午到星华广场见面、一起步行；家中可实际存取家庭备用金。",6)
 func near(key:String)->bool:
 	if not members.has(key) or not life.world.in_city:return false
 	var a:Node3D=members[key].actor
