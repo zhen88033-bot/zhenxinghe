@@ -44,6 +44,7 @@ var seat_sign: Label3D
 var verdict_timer := 0.0
 var court_people: Array[Node3D] = []
 var court_phase := 0
+var public_flow: Node3D
 var preview: MeshInstance3D
 
 static func settle(city: City, plaza: Transform3D) -> Array[Node3D]:
@@ -226,6 +227,9 @@ func build() -> void:
 	token_spot.collision_layer = 0
 	_refresh()
 	_place_name(Vector2(3.5,2.6) if not compact else Vector2(1,1))
+	if id in [0,1,2,3,4,6]:
+		public_flow=preload("res://脚本/文体公服人流.gd").new()
+		public_flow.setup(self,id)
 
 func _art(p: Node3D,k: int,tint: Color) -> void:
 	var s := Shaper.quick()
@@ -463,6 +467,7 @@ func _advance() -> void:
 	if phase==2 and id==1: props[1].position.y += .035
 	if phase==2 and id==3: props[2].rotation.y = .12
 	if phase>=3:
+		if public_flow: public_flow.player_finished()
 		_release()
 		post.piece.finish()
 	else:
@@ -577,6 +582,7 @@ func _physics_process(dt: float) -> void:
 			if not opened and post.duty: post.leave()
 			if not _awake and not post.piece and post.duty: post.leave()
 			if _awake: post.remind()
+	if public_flow: public_flow.tick(dt,_awake and boss_in(),post.piece!=null)
 	if not _awake: return
 	if id==7:
 		verdict_timer += dt
