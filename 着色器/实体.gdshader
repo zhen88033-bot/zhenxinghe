@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform float lamp_real;
+uniform sampler2D industrial_detail : repeat_enable, filter_linear_mipmap;
 global uniform float town_light;
 global uniform vec4 climate;  // 碗、缸这类薄壁要看得见里面
 #include "res://着色器/材质.gdshaderinc"
@@ -56,6 +57,7 @@ void fragment(){vec3 a,em;float g;vec2 h;
 	if(v_mat==36) base_mat=9;
 	if(v_mat==37) base_mat=22;
 	if(v_mat>=38 && v_mat<=40) base_mat=0;
+	if(v_mat>=49 && v_mat<=56) base_mat=0;
 	surface(base_mat,COLOR.rgb,UV,length(VERTEX),a,h,g,em);
 	if(v_mat==36){
 		vec2 p=v_local.xz;
@@ -109,34 +111,52 @@ void fragment(){vec3 a,em;float g;vec2 h;
 		a=mix(a,vec3(.71,.79,.87),climate.w*.86*smoothstep(.2,.8,v_lnormal.y));
 		a*=1.-climate.y*.24;
 	}
-	// 49–53 only used on the industrial objects. Fine grain fades in the distance:
-	// no coarse stucco-like bumps on coated equipment, polymers or polished metal.
-	if(v_mat>=49 && v_mat<=53){
+	// Industrial data texture: R albedo grain, G roughness variation, B directional brushing.
+	// This branch is only selected on manufacturing surfaces; existing world material IDs are unchanged.
+	if(v_mat>=49 && v_mat<=56){
 		vec3 an=abs(v_lnormal);
 		vec2 pp=an.y>.6?v_local.xz:(an.x>an.z?v_local.zy:v_local.xy);
 		float dd=max(length(dFdx(pp)),length(dFdy(pp)));
-		float near_detail=1.-smoothstep(.004,.055,dd);
-		vec4 fine=texture(noise_tex,pp*vec2(1.85,1.85)+.31);
-		vec4 broad=texture(noise_tex,pp*.034+.17);
-		vec4 brush=texture(noise_tex,pp*vec2(0.12,4.2)+.27);
-		float rough=.48, metal=0., spec=.36;
+		float near_detail=1.-smoothstep(.002,.035,dd);
+		vec3 fine=texture(industrial_detail,pp*1.65+.31).rgb;
+		vec3 broad=texture(industrial_detail,pp*.085+.17).rgb;
+		float brush=texture(industrial_detail,pp*vec2(.22,2.85)+.27).b;
+		float rough=.48,metal=0.,spec=.36;
 		a=COLOR.rgb;em=vec3(0.);h=vec2(0.);
-		if(v_mat==49){ // baked enamel / powdercoat: slight sheen, very fine grain
-			a=mix(a,vec3(dot(a,vec3(.22,.70,.08))),.07);a*=.94+.11*broad.x+near_detail*(fine.x-.5)*.035;
-			rough=.45+.09*(fine.y-.5);spec=.34;
+		if(v_mat==49){ // baked enamel / powdercoat
+			a=mix(a,vec3(dot(a,vec3(.22,.70,.08))),.09);
+			a*=.97+.085*(broad.r-.5)+near_detail*(fine.r-.5)*.095;
+			rough=.43+.14*(fine.g-.5);spec=.34;
 		}else if(v_mat==50){ // moulded polymer
-			a*=.92+.13*broad.y+near_detail*(fine.y-.5)*.035;
-			rough=.36+.06*(fine.x-.5);spec=.41;
-		}else if(v_mat==51){ // brushed metal
-			a*=.78+.20*broad.x+near_detail*(brush.g-.5)*.18;
-			rough=.42+.09*brush.g;metal=.74;spec=.42;
-		}else if(v_mat==52){ // sealed industrial floor, subtle traffic patina
-			float wear=smoothstep(.38,.72,broad.r*.76+fine.g*.24);
-			a*=.975+.065*broad.y-.065*wear;
-			rough=.47+.22*wear;spec=.26;h=(fine.xy-.5)*.016*near_detail;
-		}else{ // cardboard, paper and baked organic surface
-			a*=.96+.085*broad.x+near_detail*(fine.g-.5)*.045;
-			rough=.80;spec=.17;h=(fine.xy-.5)*.025*near_detail;
+			a*=.98+.07*(broad.r-.5)+near_detail*(fine.r-.5)*.035;
+			rough=.36+.12*(fine.g-.5);spec=.40;
+		}else if(v_mat==51){ // brushed steel
+			a*=.92+.13*(broad.r-.5)+near_detail*(brush-.5)*.21;
+			rough=.36+.22*brush;metal=.80;spec=.42;
+		}else if(v_mat==52 || v_mat==54){ // concrete and smooth, painted epoxy work lanes
+			float wear=smoothstep(.36,.70,broad.r);
+			float grit=texture(industrial_detail,pp*.45+.63).r;
+			a*=.94+.13*grit-.085*wear;
+			rough=(v_mat==52?.57:.43)+.13*wear;spec=v_mat==52?.25:.33;
+			if(v_mat==52 && an.y>.6){
+				// Small recessed expansion seams on the 4.8m concrete bays, filtered at distance.
+				vec2 cell=fract((pp+vec2(.31,.19))/4.8);
+				float seam=min(min(cell.x,1.-cell.x),min(cell.y,1.-cell.y))*4.8;
+				float joint=1.-smoothstep(.007,.020+dd,seam);
+				a*=1.-.18*joint;
+			}
+			h=(fine.rg-.5)*.008*near_detail;
+		}else if(v_mat==56){ // rough asphalt on the yard's existing transport route
+			a*=.91+.22*texture(industrial_detail,pp*.55).r-.08*smoothstep(.35,.7,broad.r);
+			rough=.87;spec=.19;h=(fine.rg-.5)*.012*near_detail;
+		}else if(v_mat==55){ // factory cladding, narrow realistic panel seams
+			float seam=min(fract(pp.x/1.20),1.-fract(pp.x/1.20))*1.20;
+			float line=1.-smoothstep(.003,.018+dd,seam);
+			a*=.98+.09*(broad.r-.5)-.17*line;
+			rough=.49+.08*fine.g;spec=.34;
+		}else{ // cardboard, paper and organic surfaces
+			a*=.98+.15*(broad.r-.5)+near_detail*(fine.r-.5)*.06;
+			rough=.77+.12*(fine.g-.5);spec=.17;h=vec2(0.);
 		}
 		ALBEDO=a;EMISSION=em;ROUGHNESS=rough;METALLIC=metal;SPECULAR=spec;
 		NORMAL=bump(normalize(NORMAL),VERTEX,h.x,h.y);

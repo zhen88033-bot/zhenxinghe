@@ -4,10 +4,13 @@
 [ext_resource type="Texture2D" path="res://资源/贴图/噪声.res" id="2_jtveq"]
 [ext_resource type="Texture2D" path="res://资源/贴图/村庄图.res" id="3_eg7mn"]
 
+[ext_resource type="Texture2D" path="res://资源/贴图/制造业表面数据.png" id="4_industrial"]
+
 [resource]
 render_priority = 0
 shader = ExtResource("1_v8dn8")
 shader_parameter/noise_tex = ExtResource("2_jtveq")
+shader_parameter/industrial_detail = ExtResource("4_industrial")
 shader_parameter/village_mask = ExtResource("3_eg7mn")
 shader_parameter/village_rect = Vector4(-600, -620, 1400, 1400)
 shader_parameter/home_at = Vector4(40.29, 0, 0.99552906, 0.09445582)

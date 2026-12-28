@@ -1,5 +1,6 @@
 extends RefCounted
 ## 制造业第三轮纯场景美术。沿用厂房、门洞、操作点及原碰撞范围；不创建交互，不改任务或数值。
+const Space := preload("res://脚本/制造业空间.gd")
 const Entity := preload("res://脚本/制造业实体.gd")
 const Art := preload("res://脚本/制造业美术.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
@@ -109,6 +110,7 @@ static func _vent(s: Shaper, at: Vector3, rad: float, tall: float, c: Color) -> 
 
 static func facade(s: Shaper, p: Dictionary) -> void:
 	_yard_ground(s,p)
+	Space.facade(s,p,profile(p.make))
 	var d := profile(p.make)
 	var tint: Color = p.tint
 	# 基座按门洞切断；墙面竖向接缝在窗与门之间，保留原厂房撞墙和进出关系。
@@ -221,6 +223,9 @@ static func interior(s: Shaper, p: Dictionary) -> void:
 	Entity.stations(s,make,tint)
 	Entity.main_machine(s,make,tint)
 	Entity.shelf_goods(s,make,tint)
+	Space.zones(s,make,d)
+	Space.processing(s,make,tint)
+	Space.storage(s,make,tint)
 
 static func _machine_skin(s: Shaper, make: String, tint: Color) -> void:
 	# 主机上半部的实际罩壳、铆钉、视窗和检修栅；不盖表盘、按钮或下方四个交互嘴。
@@ -340,6 +345,7 @@ static func craft(s: Shaper) -> void:
 	for x: float in [-3.4,0,3.4]:
 		for ax: float in [-1.19,1.19]: _b(s,Vector3(x+ax,1.82,-5.74),Vector3(0.09,0.99,0.08),Shaper.WOOD,dark)
 		for yy: float in [1.31,2.31]: _b(s,Vector3(x,yy,-5.74),Vector3(2.46,0.09,0.08),Shaper.WOOD,dark)
+	Space.craft(s)
 
 ## 厂院空地的材料分区与车棚环境。只在原有车道上贴地画线，不新增路口/车辆/交互。
 static func _yard_ground(s: Shaper, p: Dictionary) -> void:
