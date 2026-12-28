@@ -74,10 +74,15 @@ func confirm()->void:
 		player.life.vehicle(truck.model)
 		Progress.mark(player.life,"司机","购车",day(),Book.CAR_ID)
 		logistics.say("实车001已登记到你的名下。可以驾驶、维护并在车尾装卸。")
-	elif Progress.advance(player.life,"司机",day(),is_instance_valid(truck) and owns() and (rank()!=1 or completed_contracts()>=3)):
-		if rank()==2:book.company=true
-		logistics.say("负责人确认："+Progress.rank_name(player.life,"司机"))
-	else:logistics.say(Progress.status(player.life,"司机"),7)
+	else:
+		# 真实已购/继承车辆仍在场。新一代的个人资历重新核验实车产权，绝不重复付车款。
+		var verified:bool=is_instance_valid(truck) and owns() and truck.get_parent()==logistics.depot
+		if verified and Progress.mark(player.life,"司机","购车",day(),Book.CAR_ID):
+			logistics.say("负责人已核验现有自营货车001的产权，不重复购车或扣款。")
+		if Progress.advance(player.life,"司机",day(),verified and (rank()!=1 or completed_contracts()>=3)):
+			if rank()==2:book.company=true
+			logistics.say("负责人确认："+Progress.rank_name(player.life,"司机"))
+		else:logistics.say(Progress.status(player.life,"司机"),7)
 	refresh()
 func carrier_name(id:int)->String:
 	if not Book.row(player.life,false).orders.has(id):return ""
@@ -96,6 +101,9 @@ func service()->void:
 	state.fuel=truck.fuel;state.condition=truck.condition
 	logistics.say("已在车场实际补给保养 · -¥%d"%fee)
 	refresh()
+func career_owner()->String:
+	var story:Dictionary=player.life.data.get("story",{})
+	return "自由人生" if story.is_empty() else "%d:%d"%[story.seed,story.born]
 func manifest_words(leg:String)->String:
 	if not owns() or rank()<1:return ""
 	var l:Array=Supply.LEGS[leg]
@@ -120,7 +128,7 @@ func delegate(only_leg:="")->void:
 		var row:=Supply.get_shipment(player.life,id)
 		if row.is_empty() or not f.active.has(id) or row.leg!=leg:return
 		player.life.data.cash-=fee;book.spent+=fee
-		book.orders[id]={"leg":leg,"qty":row.qty,"fee":fee,"stage":"承运中","earned":0}
+		book.orders[id]={"leg":leg,"qty":row.qty,"fee":fee,"stage":"承运中","earned":0,"owner":career_owner()}
 		Progress.mark(player.life,"司机","经营委托",day(),"供货#%d"%id)
 		logistics.say("合同 #%d · %s→%s · 成本 ¥%d，实际签收后结算。"%[id,Supply.SITES[l[0]],Supply.SITES[l[1]],fee],6)
 		refresh();return
@@ -134,7 +142,7 @@ func accepted(id:int)->bool:
 	o.stage="已签收";o.earned=fee
 	book.done+=1;book.revenue+=fee
 	player.life.data.cash+=fee
-	Progress.mark(player.life,"司机","团队交付",day(),"供货#%d"%id)
+	if rank()>=1 and o.get("owner","")==career_owner():Progress.mark(player.life,"司机","团队交付",day(),"供货#%d"%id)
 	refresh();return true
 func cancelled(id:int)->void:
 	if not book.orders.has(id):return

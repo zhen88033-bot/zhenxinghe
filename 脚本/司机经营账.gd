@@ -27,6 +27,7 @@ static func valid(raw:Variant)->bool:
 		var o:Dictionary=raw.orders[id]
 		if o.get("leg","") not in LEGS:return false
 		if not integer(o.get("qty"),1,SUPPLY.LEGS[o.leg][4]) or not integer(o.get("fee"),1,200):return false
+		if o.has("owner") and (not o.owner is String or o.owner.is_empty() or o.owner.length()>64):return false
 		if o.get("stage","") not in ["承运中","已签收","已撤销"]:return false
 		if not integer(o.get("earned"),0,300) or (o.stage!="已签收" and o.earned!=0):return false
 	return true
