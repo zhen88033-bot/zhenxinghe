@@ -1,5 +1,7 @@
 extends "res://脚本/单位.gd"
 ## J2/K1/K3/L3/L5/L6 独立真实场所，原地图岗位不动；J3 观察另由观察脚本。
+const JknBook := preload("res://脚本/服务预约账.gd")
+const JknVisit := preload("res://脚本/商务预约现场.gd")
 const Art := preload("res://脚本/商务外勤造型.gd")
 const Work := preload("res://脚本/商务外勤活计.gd")
 const Bikes := preload("res://脚本/街边造型.gd")
@@ -44,6 +46,8 @@ var evidence: Array[Vector3] = []
 var photographed := [false,false]
 var points: Array[Vector3] = []
 var photo_signal := 0
+var jkn_visit := JknVisit.new()
+var jkn_active := -1
 
 class Shift extends "res://脚本/岗位.gd":
 	func _refuse() -> String:
@@ -259,8 +263,16 @@ func _cycling() -> void:
 	parts.push = _handle(bike_home+Vector3(0,.70,0),Vector3(1.25,.62,.48),"推着车辆去空架",4)
 	_handle(Vector3(-3.2,0,5.0),Vector3(1.83,1.15,.92),"停入空车架",5)
 
-func trial(): return order(0) if boss_in() else null
-func next_piece(): return order(post.row().count) if boss_in() else null
+func trial(): return jkn_order(0) if boss_in() else null
+func next_piece(): return jkn_order(post.row().count) if boss_in() and (kind>2 or not JknBook.peek(post.row()).is_empty()) else null
+func jkn_order(n: int) -> Node:
+	var w = order(n)
+	if kind<=2:
+		var req := JknBook.peek(post.row())
+		if not req.is_empty():
+			w.correct=req.kind
+			w.jkn_appointment=req.id
+	return w
 func order(n: int) -> Node:
 	var w := Work.new()
 	w.setup(ORDERS[kind],kind,n)
@@ -285,6 +297,9 @@ func _changed() -> void:
 
 func start_work(w) -> void:
 	clear_work()
+	if kind<=2:
+		jkn_visit.cancel(self)
+		jkn_active=w.jkn_appointment
 	# 带看前关门；闲置、下班或读档始终保留敞开门洞，不能锁住玩家。
 	if door_leaf:
 		var here: Vector3 = to_local(player.global_position)
@@ -456,6 +471,9 @@ func work_tick(w,dt: float) -> void:
 		parts.push.position = bike_mesh.position+Vector3.UP*.7
 
 func clear_work(completed := false) -> void:
+	if kind<=2:
+		if completed: JknBook.finish(post.row(true),jkn_active,"player")
+		jkn_active=-1
 	if player and kind==5 and parts.has("push") and player.spare==parts.push: player.spare=null
 	carrying_bike = false
 	carrying_battery = false
@@ -488,5 +506,8 @@ func _physics_process(dt: float) -> void:
 			if post.duty: post.leave()
 			elif post.trying: post._abandon()
 		for a in task_spots: a.collision_layer=2 if near and _allowed(int(a.get_meta("step",8))) and not (kind==5 and carrying_bike and a==parts.push) else 0
+		if kind<=2 and boss_in(): JknBook.offer(post.row(true),post.today(),world.day_night.hour,8,2,3 if kind==2 else 2 if kind==1 else 1)
+		if kind<=2 and not _awake: jkn_visit.tick(self,.3)
 		if near and boss_in(): post.remind()
+	if kind<=2 and _awake: jkn_visit.tick(self,dt)
 	if _awake: _tick_chief(dt)

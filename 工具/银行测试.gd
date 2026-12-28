@@ -215,6 +215,35 @@ func run() -> void:
 	await place(unit.to_global(Vector3(0,.25,35)))
 	await frames(20)
 	check(not unit._awake and unit.visible and not unit.receipt.visible,"远离银行25米停止动态，静态场景保留")
+	# 真实营业厅重新开启，玩家不上岗。自主顾客办理与工资隔离。
+	ui.day_night.date=DayNight.day_of(2026,10,19)
+	ui.day_night.hour=11
+	var r: Dictionary=post.row(true)
+	r.erase("jkn_service")
+	var money: int=p.life.data.cash
+	var old_bank: int=p.life.data.bank
+	var old_owed: int=r.owed
+	await place(room.to_global(Vector3(0,.25,3.3)))
+	await frames(65)
+	check(unit._npc_booking>=0 and unit.customer.actor.visible and unit._npc_teller.visible,"NPC预约自动在营业厅等候，玩家未应聘时也可受理")
+	var req: Dictionary=unit.Appointments.peek(r)
+	await frames(600)
+	check(r.jkn_service.npc==1 and unit.Appointments.peek(r).is_empty(),"同事叫号后顾客实际走到柜台、核验并完成唯一预约")
+	check(r.owed==old_owed and p.life.data.cash==money and p.life.data.bank==old_bank,"NPC业务不改变玩家工资余额")
+	ui.day_night.hour=13
+	await frames(35)
+	var waiting: Dictionary=unit.Appointments.peek(r)
+	check(not waiting.is_empty() and waiting.id!=req.id,"下一个时段产生新业务，不重复旧预约")
+	post.locker()
+	var appointment_task = unit._appointment(0)
+	post._start(appointment_task)
+	check(appointment_task.appointment==waiting.id and unit._npc_booking==-1,"玩家实际接手同一客户，NPC释放，不重复")
+	post.reset()
+	check(unit.Appointments.peek(r).id==waiting.id,"中途离岗保留未完成预约")
+	check(unit.Appointments.valid(bytes_to_var(var_to_bytes(r))),"预约账存档往返")
+	await place(unit.to_global(Vector3(0,.25,35)))
+	await frames(710)
+	check(not unit._awake and r.jkn_service.npc==2 and unit.Appointments.peek(r).is_empty(),"玩家走出银行后同事低频推进实际业务，不等玩家回去")
 	print("银行测试失败数 ",fails)
 	quit(1 if fails else 0)
 

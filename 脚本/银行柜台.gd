@@ -1,5 +1,6 @@
 extends "res://脚本/单位.gd"
 ## 星华里原有银行内的业务柜台。存取款仍在原窗口，工作只处理 NPC 模拟业务。
+const Appointments := preload("res://脚本/服务预约账.gd")
 const Work := preload("res://脚本/银行活计.gd")
 const Economy := preload("res://脚本/店铺经营.gd")
 const Art := preload("res://脚本/银行陈设.gd")
@@ -51,6 +52,10 @@ var _queue_text := ""
 var slip_board: Label3D
 var customer_spot: StaticBody3D
 var slip: Node3D
+var _npc_booking := -1
+var _npc_clock := 0.0
+var _npc_phase := 0
+var _npc_teller: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -94,15 +99,105 @@ func boss_in() -> bool:
 	return world!=null and Economy.opened(Economy.SHOPS.x05,world.day_night.date,floori(world.day_night.hour))
 
 func trial():
-	return order(0) if boss_in() else null
+	return _appointment(0) if boss_in() else null
 
 func next_piece():
-	return order(post.row().count) if boss_in() else null
+	return _appointment(post.row().count) if boss_in() and not Appointments.peek(post.row()).is_empty() else null
 
 func order(n: int) -> Node:
 	var p := Work.new()
 	p.setup(n,post.today())
 	return p
+
+func _appointment(n: int) -> Node:
+	var req := Appointments.peek(post.row())
+	var w = order(n)
+	if not req.is_empty():
+		w.setup(req.kind-post.today(),post.today())
+		w.appointment=req.id
+	return w
+
+func _cancel_npc() -> void:
+	if _npc_booking<0: return
+	_npc_booking=-1
+	_npc_phase=0
+	_npc_clock=0
+	if _npc_teller: _npc_teller.hide()
+	clear_task()
+
+# 在原等候区出现顾客，柜员自行叫号、到台、核验模拟业务、领纸离开。
+# 不动玩家银行存款，不走玩家工资接口。
+func _npc_tick(dt: float) -> void:
+	if post.piece or post.duty or post.trying or not boss_in():
+		_cancel_npc()
+		return
+	if _leaving: return
+	var req := Appointments.peek(post.row())
+	if _npc_booking>=0 and req.get("id",-1)!=_npc_booking: _cancel_npc()
+	if _npc_booking<0:
+		if req.is_empty(): return
+		_npc_booking=req.id
+		_npc_phase=0
+		_npc_clock=0
+		var spec: Array = Work.CASES[req.kind]
+		_choose_customer(spec[0])
+		customer.at=WAITING
+		customer.actor.position=WAITING
+		customer.actor.show()
+		customer_sign.text="等候 "+spec[0]
+		if not _npc_teller:
+			_npc_teller=_person(true,"银行职员",32,3085)
+			_npc_teller.position=Vector3(-.1,0,-1.3)
+		_npc_teller.show()
+		_npc_teller.pose(PI,0,0,false,false)
+		_queue("等待 · %03d号"%posmod(_npc_booking,900))
+		board.text="同事受理 · "+spec[0]
+	if _npc_phase==0:
+		_npc_clock+=dt
+		if _npc_clock>=1.2:
+			_npc_phase=1
+			_npc_clock=0
+			customer_sign.text="到柜台办理"
+			_coming=true
+			_arrived=false
+			ticket_board.text="请 %03d 号到 4 号台"%posmod(_npc_booking,900)
+			_queue("%03d 号 → 04"%posmod(_npc_booking,900))
+	elif _npc_phase==1 and _arrived:
+		_npc_phase=2
+		_npc_clock=0
+		_npc_teller.reach(1,Vector3(.18,1.10,.35))
+		var spec: Array=Work.CASES[req.kind]
+		_build_note_trays(spec[1])
+		slip_board.text="%s\n柜面业务单"%spec[0]
+	elif _npc_phase==2:
+		_npc_clock+=dt
+		board.text="同事逐叠点钞"
+		var count: Array=Work.CASES[req.kind][1]
+		var reached:=0
+		for i in 3:
+			var f:=clampf(_npc_clock/1.3-i,0.0,1.0)
+			progress_notes(i,f)
+			reached+=floori(count[i]*f)*100
+		readout.text="%d 元"%reached
+		if _npc_clock>=3.9:
+			_npc_phase=3
+			_npc_clock=0
+	elif _npc_phase==3:
+		_npc_clock+=dt
+		board.text="同事核验 · "+Work.CASES[req.kind][0]
+		if Work.CASES[req.kind][0]=="缴费汇款" and _npc_clock<.8:
+			board.text="同事与客户核对更正单据"
+			customer_sign.text="我确认重填业务单"
+		scan_progress(_npc_clock/2.0)
+		if _npc_clock>=2.0:
+			var review: bool=Work.CASES[req.kind][3]
+			if Appointments.finish(post.row(true),_npc_booking,"npc"):
+				resolved(review,Work.CASES[req.kind][0])
+			_npc_booking=-1
+			_npc_phase=0
+			_npc_teller.hide()
+			_clear_notes()
+			board.text="同事已办理 · 等候新预约"
 
 func geared(_on: bool) -> void:
 	pass
@@ -329,6 +424,7 @@ func _changed() -> void:
 	if not post.piece and board: board.text = "请更衣上岗" if post.row().on else "找陈经理应聘"
 
 func prepare(w) -> void:
+	_cancel_npc()
 	receipt_time = 0.0
 	receipt.hide()
 	_leaving = false
@@ -340,19 +436,23 @@ func prepare(w) -> void:
 	customer.actor.position = WAITING
 	customer.actor.show()
 	customer.actor.pose(-PI/2,0,0,false,false)
-	for i in w.spec[1].size():
+	_build_note_trays(w.spec[1])
+	refresh_task(w)
+
+func _build_note_trays(amounts: Array) -> void:
+	_clear_notes()
+	for i in amounts.size():
 		var tray := Node3D.new()
 		tray.name = "逐张模拟钞票"
 		add_child(tray)
 		tray.position = Vector3(-.69+i*.5,1.052,.15)
-		for j in w.spec[1][i]:
+		for j in amounts[i]:
 			var bill := MeshInstance3D.new()
 			bill.name = "游戏模拟钞票"
 			bill.mesh = Art.note_mesh(i+j)
 			tray.add_child(bill)
 			bill.position.y = float(j)*.012
 		notes.append(tray)
-	refresh_task(w)
 
 func called(n: int) -> void:
 	_coming = true
@@ -384,6 +484,7 @@ func refresh_task(w) -> void:
 		post.say(w.result(),6)
 
 func resolved(escalated: bool, title_: String) -> void:
+	if post.piece and post.piece.appointment>=0: Appointments.finish(post.row(true),post.piece.appointment,"player")
 	_leaving = true
 	_response = 1.95
 	receipt_time = 2.8
@@ -433,6 +534,7 @@ func _physics_process(dt: float) -> void:
 		if not _in_bank() or not boss_in():
 			if post.duty: post.leave("离开营业厅或已打烊，工服交还；工钱照记")
 			elif post.trying: post._abandon()
+		if boss_in(): Appointments.offer(post.row(true),post.today(),world.day_night.hour,9,2,6)
 		var opened := near and boss_in()
 		if opened!=_open_light: _lamp_status(opened)
 		chief.actor.visible = opened
@@ -441,16 +543,18 @@ func _physics_process(dt: float) -> void:
 			_clock()
 			post.remind()
 		else:
-			# 远处停止待机、纸票、客人和领钱演出；静态银行仍在 90m 显示。
+			# 离屏仅每 0.25 秒推进同一来客/同事实际路程，停止高频演出与HUD。
 			receipt_time = 0.0
 			receipt.hide()
 			_paying = 0.0
 			_cash.hide()
 			_look = -1.0
-			if _leaving:
-				_leaving = false
-				customer.actor.hide()
+			if world.in_city:
+				_npc_tick(.25)
+				_customer_move(.25)
+			else: _cancel_npc()
 	if not _awake: return
+	_npc_tick(dt)
 	if receipt_time>0:
 		receipt_time = maxf(0.0,receipt_time-dt)
 		receipt.position.z = -.24+clampf((2.8-receipt_time)*.21,0.0,.13)
@@ -464,6 +568,9 @@ func _physics_process(dt: float) -> void:
 	# 经理闲坐时不反复重算骨骼；谈话、交钱、转回固定坐姿时才更新。
 	if _look>=0 or _paying>0 or _cash.visible or hud.asks.visible and hud.asks.who==boss or absf(angle_difference(chief.yaw,chief_yaw))>.008:
 		_tick_chief(dt)
+	_customer_move(dt)
+
+func _customer_move(dt: float) -> void:
 	if _coming and _go(customer,AT_DESK,1.1,dt):
 		_arrived = true
 		_coming = false
@@ -476,4 +583,4 @@ func _physics_process(dt: float) -> void:
 		elif _go(customer,WAITING,1.15,dt):
 			_leaving = false
 			customer.actor.hide()
-	if customer.actor.visible and (_coming or _leaving): _pose(customer)
+	if customer.actor.visible and (_coming or _leaving) and _awake: _pose(customer)

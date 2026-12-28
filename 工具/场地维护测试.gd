@@ -112,7 +112,7 @@ func run() -> void:
 			await frames(3)
 		else: post._try()
 		check(post.piece!=null and post.trying,"试工")
-		await work(u,0)
+		await work(u,post.piece.index)
 		check(post.row().on and post.row().owed>0,"试工录用并记工资")
 		post.locker()
 		check(post.duty and travel.city.at_work()==u,"换工作服")
@@ -142,6 +142,31 @@ func run() -> void:
 		post._physics_process(46.0)
 		check(not post.piece and not u.held and p.spare==null and post.row().count==count,"自由走远后同事接手，不算完成")
 		post.reset()
+		if not photos:
+			var r: Dictionary=post.row(true)
+			r.erase("jkn_service")
+			var owed0: int=r.owed
+			await place(u,Vector3(0,.35,2.6),Vector3(0,1.25,0))
+			await frames(35)
+			var request: Dictionary=u.Service.peek(r)
+			check(not request.is_empty() and u._service_worker.actor.visible,"居民设施/园林报修触发NPC在单位内走动")
+			for j in 160:
+				u._service_tick(.5)
+				if r.jkn_service.npc>0: break
+			var i: int=request.get("kind",0)
+			check(r.jkn_service.npc==1 and u.completed[i] and u.repaired_parts[i].visible and not u.active_parts[i].visible,"同事实际走到受理设备并复核恢复实体")
+			check(r.owed==owed0 and not r.jkn_faults[i] and u.Service.valid(bytes_to_var(var_to_bytes(r))),"维修状态与账存档，NPC不领玩家工资")
+			check(not u.Service.finish(r,request.id,"npc"),"旧报修不重复验收")
+			travel.day_night.hour=13.2
+			await place(u,Vector3(0,.35,130),Vector3(0,1.25,0))
+			await frames(35)
+			var req2: Dictionary=u.Service.peek(r)
+			check(not u._awake and not req2.is_empty(),"离屏时真实维护请求仍在排队")
+			for j in 160:
+				u._service_tick(.5)
+				if r.jkn_service.npc>=2: break
+			check(r.jkn_service.npc==2 and not r.jkn_faults[req2.kind],"同事离屏仍循实际点位路线维修并验收，状态不重置")
+			travel.day_night.hour=10.2
 		if photos:
 			await place(u,Vector3(0,0.35,2.6),Vector3(0,1.25,-0.7))
 			await shot(u,"维护后")

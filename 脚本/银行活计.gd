@@ -9,6 +9,7 @@ const CASES := [
 	["陌生来电催缴", [1,2,4], "来电要求保密，催促马上汇款", true]]
 var spec: Array
 var ticket := 0
+var appointment := -1
 var declared_amount := 0
 var slip_checked := false
 var stage := 0          # 0 叫号 1 等客人来 2 点钞 3 检查 4 办结或复核
