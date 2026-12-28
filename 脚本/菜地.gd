@@ -182,3 +182,17 @@ func _show_pump() -> void:
 	_belt.visible = step!=5 
 	_belt.rotation.z = 0.0 if step==0 else 0.35
 	_belt.scale.y = 1.0 if step==0 else 0.4
+
+func coop_need() -> bool:
+	return not farm.frozen() and not farm.holding(_box) and not farm.holds("扳手") and book().pump[1]<=1
+
+func coop_perform(assisted: bool) -> bool:
+	if not coop_need(): return false
+	if book().pump[1]==1:
+		if not assisted and farm.day.hour<17.0: return false
+		# 只接手未拆开的故障，绝不收走玩家拆到一半的泵。
+		book().pump = [0,0]
+		_show_pump()
+	_run = 5.0
+	Foley.play(self,Foley.PUMP,-10.0,1.0,_box.position)
+	return true

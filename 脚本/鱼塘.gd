@@ -381,14 +381,18 @@ func _can_net() -> bool: return not farm.frozen() and not today().get("网",fals
 func _feed() -> void:
 	var t := today()
 	if not farm.holds("食桶") or t.get("喂",0)>=FEEDS or _feed_t>0: return
+	_scatter_feed()
+	if t["喂"]==FEEDS:
+		farm.clear()
+		farm.owe("于叔","喂完鱼",0.9)
+
+func _scatter_feed() -> void:
+	var t := today()
 	t["喂"] = t.get("喂",0)+1
 	_feed_t = 1.0
 	var at := Vector3(randf_range(-2.5,2.5),LEVEL,-D+randf_range(5,7.5))
 	for i in 5: _splash(at+Vector3(randf_range(-1.3,1.3),0,randf_range(-1.3,1.3)),i<3,i*0.18)
 	Foley.play(self,Foley.SPLASH,-6.0,1.0,at)
-	if t["喂"]==FEEDS:
-		farm.clear()
-		farm.owe("于叔","喂完鱼",0.9)
 
 func _splash(at: Vector3, fish: bool, late := 0.0) -> void:
 	var r := _rings[_ring]
@@ -578,3 +582,11 @@ func tick(dt: float) -> void:
 	if wet and Vector2(player.velocity.x,player.velocity.z).length()>0.5 and fmod(farm.clock,0.55)<dt:
 		_splash(Vector3(p.x,LEVEL,p.z),false)
 		Foley.play(player,Foley.SPLASH,-13.0,1.2)
+
+func coop_need() -> bool:
+	return not farm.frozen() and not farm.holds("食桶") and net=="" and today().get("喂",0)<FEEDS and _feed_t<=0
+
+func coop_perform(_assisted: bool) -> bool:
+	if not coop_need(): return false
+	_scatter_feed()
+	return true

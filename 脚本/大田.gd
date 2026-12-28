@@ -15,6 +15,8 @@ const JOB := ["点种","锄草","秋收","歇地"]
 
 var lands := {}              # 名字 -> {box, nx, nz, rows（垄数）, n（一垄几片）, mm, spots, weeds, base, spot}
 var crew: Array[Person] = []
+var orders: Array[Dictionary] = []
+var _crew_stamp := -1
 var _load: MeshInstance3D
 
 func build() -> void:
@@ -130,6 +132,7 @@ func staff() -> void:
 			p.actor.head.rotation.x = -0.5
 			for k in 2: p.actor.reach(k,Vector3((k*2-1)*0.13,0.85+0.16*sin(t*2.2+k*0.5+i),-0.42))
 		crew.append(q)
+		orders.append({"stage":"待命","key":"","id":-1,"time":0.0,"load":0,"prop":null,"wait":false})
 
 func hint() -> String:
 	return ["架子上有点播器，顺着垄一窝窝点，点完四棵自己就埋上土了","草比苗长得欢。架子上拿把锄头，见草就锄","背个背篓下地，掰满了倒进地头拖斗。葵盘一拧就下来","地歇着呢，开春再来"][farm.season()]
@@ -173,7 +176,12 @@ func pass_time(h: float) -> void:
 	if farm.season()<0: return
 	var f := field()
 	var hour: float = farm.day.hour
-	if farm.season()!=3 and (h>5 or hour>=7 and hour<18): _crew_work(f,h*Book.CREW/(24.0 if h>5 else 11.0))
+	if farm.season()!=3 and (h>5 or hour>=7 and hour<18):
+		var much := h*Book.CREW/(24.0 if h>5 else 11.0)
+		# 人走远或时间跳过数小时仍按账推进；在眼前则由工人走到那片、真的做完才记账。
+		if near and h<=5 and crew.any(func(q): return q.present()):
+			f.crew = minf(f.crew+much,100.0)
+		else: _crew_work(f,much)
 	if farm.awake: _draw_all()
 
 func refresh() -> void:
@@ -324,16 +332,147 @@ static func _basket(s: Shaper, what: String, n: int) -> void:
 			s.tube(Vector3(0,0.012,0),Vector3(0,0.018,0),0.08,0.078,12,Shaper.SOIL,Color("33281e"),true)
 			s.pop()
 
-# ───────── 马婶和小武 ─────────
+
+# ───────── 马婶和小武：锁定公用田片，亲自操作；秋收后抱篓送回拖斗 ─────────
+func _reserved() -> Array:
+	var cells := []
+	for o in orders:
+		if o.stage in ["去田片","干活"]: cells.append([o.key,o.id])
+	return cells
+
+func _crew_cell(f: Dictionary) -> Array:
+	var busy := _reserved()
+	for key in lands:
+		var cells: PackedByteArray = f[key]
+		for i in int(cells.size()*0.8):
+			if cells[i]!=0 or [key,i] in busy: continue
+			if farm.holding(lands[key].spot) and looking(key)==i: continue
+			return [key,i]
+	return []
+
+func _reset_order(i: int) -> void:
+	var o: Dictionary = orders[i]
+	o.stage = "待命"
+	o.id = -1
+	o.key = ""
+	o.load = 0
+	o.time = 0.5
+	o.wait = false
+	crew[i].speed = 0
+	if is_instance_valid(o.prop): o.prop.hide()
+
+func _crew_walk(q: Person,o: Dictionary,to: Vector3,dt: float) -> bool:
+	var gap := mine()-q.at
+	var toward := to-q.at
+	o.wait = absf(gap.y)<1.3 and Vector2(gap.x,gap.z).length()<0.85 and gap.dot(toward)>0
+	if o.wait:
+		q.speed = 0
+		pose(q)
+		return false
+	return walk(q,to,1.12,dt)
+
+func _crew_prop(q: Person,o: Dictionary) -> void:
+	if not q.actor: return
+	if not is_instance_valid(o.prop):
+		var m := MeshInstance3D.new()
+		q.actor.add_child(m)
+		m.position = Vector3(0.18,0.99,-0.42)
+		o.prop = m
+	var m: MeshInstance3D = o.prop
+	m.visible = q.present() and o.stage!="待命" and farm.season()!=3
+	if not m.visible:
+		q.handle.collision_layer = 2 if q.present() else 0
+		return
+	var mesh := pack(MODEL.get(o.key,["",""])[1] if o.load>0 else "",o.load) if farm.season()==2 else Art.tool_mesh(_tool_())
+	if m.mesh!=mesh: m.mesh = mesh
+	m.scale = Vector3.ONE*0.8
+	if farm.season()==2:
+		m.position = Vector3(0,0.84,-0.45)
+		m.rotation = Vector3.ZERO
+		q.actor.reach(0,Vector3(-0.19,1.0,-0.43))
+		q.actor.reach(1,Vector3(0.19,1.0,-0.43))
+	else:
+		m.position = Vector3(0.14,1.02,-0.34)
+		m.rotation.x = -0.38+0.27*sin(farm.clock*4.3) if o.stage=="干活" else -0.15
+		q.actor.reach(0,Vector3(-0.04,0.95,-0.34))
+		q.actor.reach(1,Vector3(0.18,1.14,-0.38))
+	if o.stage=="干活": q.actor.head.rotation.x = -0.45
+	q.handle.collision_layer = 0 if lands.has(o.key) and farm.holding(lands[o.key].spot) else 2
+
+func _crew_finish(f: Dictionary,q: Person,o: Dictionary) -> void:
+	if f.crew<1: return
+	var key: String = o.key
+	var id: int = o.id
+	var a: PackedByteArray = f[key]
+	if a[id]!=0 or (farm.holding(lands[key].spot) and looking(key)==id):
+		o.stage = "待命"
+		o.time = 0.4
+		return
+	f.crew -= 1.0
+	a[id] = 1 if farm.season()==0 else 2
+	f[key] = a
+	draw(key,id,a[id])
+	if farm.season()==2:
+		o.load = 2
+		f["crew_haul"] = f.get("crew_haul",0)+2
+		o.stage = "送拖斗"
+	else:
+		o.stage = "待命"
+		o.time = 0.6
+
+func reset_crew() -> void:
+	for i in orders.size(): _reset_order(i)
+
+func _deposit_crew(n: int) -> void:
+	var ledger: Dictionary = book().field
+	var delivered := mini(n,ledger.get("crew_haul",0))
+	if delivered<=0: return
+	ledger["crew_haul"] = ledger.get("crew_haul",0)-delivered
+	today()["斗"] = mini(today().get("斗",0)+delivered,100000)
+	_show_load()
+
+func leave() -> void:
+	# 离开视野或读档重建时，已摘未入斗的公用货物按账接续，不消失、不重复计件。
+	_deposit_crew(int(book().field.get("crew_haul",0)))
+	for i in orders.size(): _reset_order(i)
+	_show_load()
+
 func tick(dt: float) -> void:
+	var f := field()
+	if f.stamp!=_crew_stamp:
+		_crew_stamp = f.stamp
+		for i in orders.size(): _reset_order(i)
 	if farm.season()==3: return
-	var at := next_cell(field())
 	for i in crew.size():
 		var q := crew[i]
+		var o: Dictionary = orders[i]
 		if not q.present(): continue
-		var to := Vector3(-4+i*8,0.03,0.6)
-		if at:
-			var land: Dictionary = lands[at[0]]
-			var cell: int = at[1]/land.n*land.n+(int(farm.clock/9.0)+i*land.n/2)%land.n    # 顺着这一垄来回，两个人隔着半垄
-			to = middle(at[0],cell)+Vector3(land.dx*(0.5+i),0,0)
-		if walk(q,to,1.0,dt): q.face = PI/2
+		if o.stage in ["去田片","干活"] and (f[o.key][o.id]!=0 or (farm.holding(lands[o.key].spot) and looking(o.key)==o.id)):
+			_reset_order(i)
+		match o.stage:
+			"待命":
+				o.time -= dt
+				if o.time<=0 and f.crew>=_reserved().size()+1:
+					var a := _crew_cell(f)
+					if a.size()==2:
+						o.key = a[0]
+						o.id = a[1]
+						o.stage = "去田片"
+			"去田片":
+				var target: Vector3 = middle(o.key,o.id)+Vector3(lands[o.key].dx*0.48,0,0)
+				if _crew_walk(q,o,target,dt):
+					o.stage = "干活"
+					o.time = 2.1
+					q.face = PI/2
+					q.yaw = q.face
+					pose(q)
+			"干活":
+				o.time -= dt
+				if o.time<=0:
+					_crew_finish(f,q,o)
+			"送拖斗":
+				if _crew_walk(q,o,CART+Vector3(-1.65,0.03,0),dt):
+					_deposit_crew(int(o.load))
+					Foley.play(self,Foley.BLOCKS,-11.0,0.8,CART)
+					_reset_order(i)
+		_crew_prop(q,o)

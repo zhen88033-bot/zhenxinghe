@@ -12,6 +12,7 @@ var pits := []               # [节点, 按得着的地方, 现在摆的样子]
 var _white := []             # [白灰那截, 按得着的地方]
 var _cistern_water: MeshInstance3D
 var _bucket_ripple := 8.0
+var _coop_tree := -1
 
 func build() -> void:
 	reach = 34
@@ -354,3 +355,28 @@ func _white_use(i: int) -> void:
 		if not t.has("刷"): t["刷"] = []
 		t["刷"].append(i)
 		farm.owe("林师傅","刷白一棵树",0.55),func(_k: int) -> void: Foley.play(player,Foley.SWEEP,-12.0,1.5),0.55)
+
+func coop_need() -> bool:
+	if farm.frozen() or farm.holds("覆盖料") or farm.holds("桶"): return false
+	for i in pits.size(): if _can_mulch(i): return true
+	return false
+
+func coop_path(path: Array) -> Array:
+	_coop_tree = -1
+	if not coop_need(): return path.duplicate()
+	# 走地头通道到最近的待养护幼树，沿树盘边侧进出，避开相邻树坑。
+	for i in range(pits.size()-1,-1,-1):
+		if not _can_mulch(i): continue
+		_coop_tree = i
+		var at := _pit(i)
+		var x := at.x+1.0
+		return [Vector3(16.5,0.03,-4.25),Vector3(x,0.03,-4.25),Vector3(x,0.03,at.z+0.7)]
+	return path.duplicate()
+
+func coop_perform(_assisted: bool) -> bool:
+	if not coop_need() or _coop_tree<0 or not _can_mulch(_coop_tree): return false
+	book()["树盘覆盖"] = int(book()["树盘覆盖"]) | (1<<_coop_tree)
+	_show(_coop_tree)
+	Foley.play(self,Foley.SWEEP,-10.0,1.1,_pit(_coop_tree))
+	_bucket_ripple = 0
+	return true

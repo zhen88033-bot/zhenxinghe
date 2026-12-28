@@ -6,6 +6,7 @@ const Book := preload("res://脚本/农场账.gd")
 const Dress := preload("res://脚本/农场陈设.gd")
 const Art := preload("res://脚本/农场造型.gd")
 const Carry := preload("res://脚本/搬货.gd")
+const Cooperation := preload("res://脚本/农场班组.gd")
 const NAME := "星兜沟农场"
 const AT := Vector3(300,0,-185.6)     ## 路口正好从大路边两棵杨树中间穿出去
 const GATE := Vector3(-198,0,0)       ## 农场路接大路的口
@@ -27,6 +28,7 @@ var player: Player
 var hud
 var day: DayNight
 var areas := {}            # 名字 -> 那片地
+var cooperation := Cooperation.new()
 var hand := {}             # {kind, title, node, two, q（筐里的货）, n, crop}
 var drops := []            # 搁在地上的农具：[info, 节点, 按得着的地方]
 var crates := []           # 摆着的筐：[账上那条, 节点, 按得着的地方]
@@ -71,6 +73,7 @@ func setup(travel: Travel, owner_hud) -> void:
 		areas[q[0]] = a
 		a.build()
 		a.staff()
+	cooperation.setup(self)
 	for fixture in find_children("作业灯*", "OmniLight3D", true, false):
 		_work_lamps.append(fixture)
 		fixture.hide()
@@ -84,6 +87,9 @@ func setup(travel: Travel, owner_hud) -> void:
 	player.life.restored.connect(reset)
 	world.moved.connect(func(to_city: bool) -> void:    # 一进城农场就不在场景里了，工装得先脱
 		if not to_city: return
+		if holds("班组物资"): clear()
+		cooperation.reset()
+		areas["大田"].leave()
 		areas["牧场"].truck.leave()
 		for j in jobs.values(): j.post.gone())
 
@@ -455,6 +461,8 @@ func _crate_use(q: Dictionary) -> void: lift(q)
 func reset() -> void:
 	_press = {}
 	clear()
+	cooperation.reset()
+	areas["大田"].reset_crew()
 	areas["牧场"].truck.reset()
 	for d in drops.duplicate(): _drop_gone(d)
 	_stale = true
@@ -515,6 +523,7 @@ func _physics_process(dt: float) -> void:
 		awake = on
 		for a in areas.values(): if not on:
 			a.leave()
+			cooperation.pause(String(a.name))
 			a.near = false
 	if hand:
 		if hand.has("q"): hand.q.pos = front()
@@ -529,11 +538,14 @@ func _physics_process(dt: float) -> void:
 	_tick_press(dt)
 	for a in areas.values():
 		var near: bool = (at-a.position).length()<a.reach+45
-		if a.near and not near: a.leave()
+		if a.near and not near:
+			a.leave()
+			cooperation.pause(String(a.name))
 		a.near = near
 		if near:
 			a.tick_people(dt)
 			a.tick(dt)
+			cooperation.tick(String(a.name),dt)
 	_pose()
 
 func _exit_tree() -> void:

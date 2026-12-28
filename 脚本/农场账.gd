@@ -39,7 +39,7 @@ const WATERED := 24.0        ## 浇一回水管多少个钟头
 
 ## 后来加的几项，老存档里没有就补上
 const FIELD := {"玉米":480,"油葵":462}   ## 大田每块地分几片，见 大田.gd 的 LANDS
-static func later() -> Dictionary: return {"milk":{"tank":0.0,"last":-1,"runs":[]},"field":{},"garden":PackedFloat32Array(),"树盘覆盖":0}
+static func later() -> Dictionary: return {"milk":{"tank":0.0,"last":-1,"runs":[]},"field":{},"garden":PackedFloat32Array(),"树盘覆盖":0,"cooperation":{"date":-1,"zones":{}}}
 
 static func fresh() -> Dictionary:
 	var trees := []
@@ -56,7 +56,7 @@ static func blank(key: String) -> PackedFloat32Array:
 static func book(life) -> Dictionary:
 	if not life.data.get("farm",{}) is Dictionary or life.data.get("farm",{}).is_empty(): life.data.farm = fresh()
 	var d: Dictionary = life.data.farm
-	if not d.has_all(["milk","field","garden","树盘覆盖"]): d.merge(later())
+	if not d.has_all(["milk","field","garden","树盘覆盖","cooperation"]): d.merge(later())
 	return d
 
 ## 已经到了乳品厂、还没接下来的那车奶：[几点到, 多少公斤, 是不是你装的]，没有就是空的
@@ -106,7 +106,7 @@ static func _later(d: Dictionary) -> bool:
 	var f: Variant = d.get("field",{})
 	if not f is Dictionary or f.size()>8: return false
 	if f.is_empty(): return true
-	if not _int(f.get("stamp"),-1,10000000) or not _num(f.get("crew"),0,1000) or not _int(f.get("day",-1),-1,10000000): return false
+	if not _int(f.get("stamp"),-1,10000000) or not _num(f.get("crew"),0,1000) or not _int(f.get("day",-1),-1,10000000) or not _int(f.get("crew_haul",0),0,4): return false
 	for key in FIELD:
 		if not f.get(key) is PackedByteArray or f[key].size()!=FIELD[key]: return false
 		for v in f[key]: if v>2: return false
@@ -135,6 +135,13 @@ static func valid(d: Variant) -> bool:
 	for s in d.sheep: if not s is Array or s.size()!=2 or not _num(s[0],0,1e9) or not _int(s[1],0,1000000): return false
 	if not d.get("pump") is Array or d.pump.size()!=2 or not _int(d.pump[0],0,1000) or not _int(d.pump[1],0,5): return false
 	if not _later(d): return false
+	var c: Variant = d.get("cooperation",later().cooperation)
+	if not c is Dictionary or not _int(c.get("date"),-1,10000000) or not c.get("zones") is Dictionary or c.zones.size()>6: return false
+	for key in c.zones:
+		if key not in ["菜地","大棚","牧场","羊圈","苗圃","鱼塘"]: return false
+		var r: Variant = c.zones[key]
+		if not r is Dictionary or not _int(r.get("ready"),0,2) or not _int(r.get("delivered"),0,2) or not _int(r.get("done"),0,4) or not _int(r.get("auto"),0,2): return false
+		if r.ready+r.done!=r.delivered+r.auto: return false
 	var t: Variant = d.get("today")
 	if not t is Dictionary or not _int(t.get("date"),-1,10000000) or t.size()>24: return false
 	for k in t:

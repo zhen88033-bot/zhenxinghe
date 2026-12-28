@@ -170,3 +170,8 @@ func settle(q: Person) -> bool:
 	q.paying = 2.4
 	farm.say("%s：拿好，¥%d，你点点"%[q.title,owed],4)
 	return true
+
+## 班组独立保养公共设施和动物，不动玩家租来的地与私人菜园。
+func coop_need() -> bool: return false
+func coop_perform(_assisted: bool) -> bool: return false
+func coop_path(path: Array) -> Array: return path.duplicate()

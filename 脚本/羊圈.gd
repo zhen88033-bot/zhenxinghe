@@ -594,3 +594,16 @@ func leave() -> void:
 		q.fed = 0
 		q.goal = Vector2.INF
 		if not _inside(q): q.at = Vector2(-5+(i%6)*2.0,-3.2+4.6*(i/6))
+
+func coop_need() -> bool:
+	return today().get("草",0)<HAY and not farm.holds("草")
+
+func coop_perform(_assisted: bool) -> bool:
+	if not coop_need(): return false
+	var t := today()
+	t["草"] = t.get("草",0)+1
+	if t["草"]==HAY:
+		for s in book().sheep: s[1] = mini(s[1]+1,1000000)
+	_show_hay()
+	Foley.play(self,Foley.CLOTH,-10.0,0.9,TROUGH)
+	return true

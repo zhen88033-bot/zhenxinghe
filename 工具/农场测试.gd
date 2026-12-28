@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work],["班组",cooperation]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -891,3 +891,128 @@ func new_work() -> void:
 	var catch_pay: int = f.book().owed.get("于叔",0)
 	await use("活鱼已经入桶")
 	check(f.book().owed.get("于叔",0)==catch_pay,"暂养交接当天只记一次工")
+
+## 六片协作与大田真实工序：真按键、真拿物、有限日账、NPC 实走及留给玩家原有工作。
+func cooperation() -> void:
+	await season(1)
+	f.day.hour = 10.0
+	var c = f.cooperation
+	check(c.sites.size()==6,"农林牧渔六片公共工位各有独立协作人员")
+	for key in c.sites:
+		var s: Dictionary = c.sites[key]
+		var a = s.area
+		f.clear()
+		f.take_off()
+		f.day.hour = 10.0
+		match key:
+			"菜地": f.book().pump = [5,1]
+			"大棚":
+				f.day.hour = 8.0
+				f.today().erase("卷")
+			"羊圈": f.today()["草"] = 0
+			"苗圃":
+				f.book().trees[21] = [5,f.now(),0.0]
+				f.book()["树盘覆盖"] = 0
+				a._show(21)
+			"鱼塘":
+				f.today()["喂"] = 0
+				a._feed_t = 0
+		await put(a,s.home+Vector3(1.5,0.1,2.1))
+		await come(a)
+		c.pause(key)
+		var r: Dictionary = c.record(key)
+		r.ready = 0
+		r.delivered = 0
+		r.done = 0
+		r.auto = 0
+		check(s.worker.present(),"%s协作工友真的在场"%key)
+		# 从实际工作点路径中间做碰撞射线检查，躲开其他棋子式操作点。
+		var start: Vector3 = s.data.drop+Vector3(0,0.03,0.9)
+		for p_: Vector3 in a.coop_path(s.data.path):
+			var query := PhysicsRayQueryParameters3D.create(a.to_global(start+Vector3.UP*0.65),a.to_global(p_+Vector3.UP*0.65),1)
+			var hit: Dictionary = a.get_world_3d().direct_space_state.intersect_ray(query)
+			check(hit.is_empty(),"%s协作路线通畅（%s）"%[key,str(hit.get("collider","空"))])
+			start = p_
+		var before: int = f.book().owed.get(s.data.boss,0)
+		check(await at(a,s.data.src+Vector3(0,0.1,1.45),"搬一份",func(): return f.holds("班组物资")),"%s从实体备料托盘接货"%key)
+		check(f.hand.get("coop_area","")==key and c.held==key and r.delivered==0,"%s物资预留，未交付先不计件"%key)
+		check(await at(a,s.data.drop+Vector3(0.85,0.1,1.45),"把物资放在交接托盘",func(): return f.empty()),"%s实际搬到交接托盘"%key)
+		check(r.delivered==1 and r.ready==1 and f.book().owed.get(s.data.boss,0)>before,"%s交付后进有限库存，记工钱"%key)
+		await put(a,s.home+Vector3(2.1,0.1,2.0))
+		check(await until(func(): return s.carrying and s.mode=="接力",45),"%s工友从交接点实际领取玩家送来的物资"%key)
+		check(s.prop!=null and s.prop.visible,"%s搬运真实手中模型可见"%key)
+		check(await until(func(): return r.done==1,65),"%s到作业点才把实际农事做完"%key)
+		check(r.ready==0 and r.delivered==1 and r.done==1,"%s供应与消耗守恒，没有重复计件"%key)
+		match key:
+			"菜地": check(f.book().pump[1]==0,"水泵共同维修后真实恢复")
+			"大棚": check(f.today().get("卷",false) and a.mats>=0.95,"协作完成草帘真实卷起")
+			"牧场": check(a.cows.any(func(q): return q.goal.is_finite() or q.wait>8),"饲草让运动场奶牛靠近饲喂位")
+			"羊圈": check(f.today().get("草",0)==1 and a._hay[0].visible,"羊圈实际出现一捆饲草")
+			"苗圃": check(a._mulched(21),"已种幼树的树盘真实铺好覆盖")
+			"鱼塘": check(f.today().get("喂",0)==1,"实际投料进度增加")
+		check(Book.valid(f.book()),"%s新协作账能通过存档校验"%key)
+	# 玩家可随时放回未交物资，不扣日额度、不虚增工钱。
+	var s: Dictionary = c.sites["羊圈"]
+	var a = s.area
+	await put(a,s.home+Vector3(2,0.1,2))
+	var r: Dictionary = c.record("羊圈")
+	check(await at(a,s.data.src+Vector3(0,0.1,1.45),"搬一份",func(): return f.holds("班组物资")),"再接一份物资")
+	f.put_down()
+	await frames(4)
+	check(c.held=="" and f.empty() and r.delivered==1,"中途放回，剩余协作机会仍保留")
+	# 傍晚仍缺草时，工友自己取料完成，不给玩家重复发工资。
+	f.day.hour = 17.1
+	c.pause("羊圈")
+	var before: int = f.book().owed.get("石大爷",0)
+	var had_auto: int = r.auto
+	await put(a,s.home+Vector3(2,0.1,2))
+	check(await until(func(): return r.auto>had_auto,80),"傍晚 NPC 自主取草，完成实际补给")
+	check(f.book().owed.get("石大爷",0)==before,"NPC 完成不算玩家工资")
+	c.pause("羊圈")
+	await put(a,s.home+Vector3(2,0.1,2))
+	check(await until(func(): return s.phase=="领物资",12),"工友准备继续下一趟")
+	if not s.route.is_empty():
+		var q = s.worker
+		var to: Vector3 = s.route[0]
+		var v: Vector3 = (to-q.at).normalized()
+		var old_at: Vector3 = q.at
+		await put(a,old_at+v*0.55)
+		await frames(28)
+		check(s.waiting and q.at.distance_to(old_at)<0.28,"玩家挡路，工友停等不推玩家")
+		await put(a,s.home+Vector3(2,0.1,2))
+		await frames(85)
+		check(not s.waiting and q.at.distance_to(old_at)>0.5,"让路后继续搬运")
+	var old_book: Dictionary = f.book().duplicate(true)
+	old_book.erase("cooperation")
+	check(Book.valid(old_book),"没有新账的旧存档仍合法")
+	var bad_book: Dictionary = f.book().duplicate(true)
+	bad_book.cooperation.zones["羊圈"].ready = 8
+	check(not Book.valid(bad_book),"拒绝不合法的协作库存")
+	# 大田工友使用真实田片和配额，秋收后实物送回拖斗。
+	await season(2)
+	var field = f.areas["大田"]
+	f.day.hour = 10.0
+	await put(field,Vector3(-3,0.1,6))
+	await come(field)
+	field.reset_crew()
+	var ledger: Dictionary = field.field()
+	ledger.crew = 1.0
+	var cell_: Array = field.next_cell(ledger)
+	check(cell_.size()==2,"大田有公共待收田片")
+	if cell_.size()==2:
+		var pos: Vector3 = field.middle(cell_[0],cell_[1])
+		field.crew[0].at = pos+Vector3(0.8,0,1.0)
+		field.crew[1].at = Vector3(10,0.03,5)
+		check(await until(func(): return field.orders[0].stage=="干活" or field.orders[0].stage=="送拖斗",20),"工人真的到田片亲手收割")
+		check(await until(func(): return ledger[cell_[0]][cell_[1]]>0,10),"现场农事完成才改变真实田片")
+		var loaded: int = f.today().get("斗",0)
+		check(await until(func(): return field.orders[0].stage=="送拖斗",5),"秋收后抱起实际作物背篓")
+		check(ledger.get("crew_haul",0)==2,"工友在途作物已经写入存档账")
+		check(await until(func(): return f.today().get("斗",0)>loaded,75),"工人亲自走回地头，作物进原有拖斗")
+		check(ledger.get("crew_haul",0)==0,"送达后在途账清空，不能重复送")
+		var saved_load: int = f.today().get("斗",0)
+		ledger["crew_haul"] = 2
+		field.reset_crew()
+		field.leave()
+		check(f.today().get("斗",0)==saved_load+2 and ledger.crew_haul==0,"读档重建能接续收好的在途货，不丢不重")
+	check(Book.valid(f.book()),"含协作进度的存档合法")
