@@ -988,6 +988,7 @@ static func inherit_child(old:Dictionary,index:int,day:int)->Dictionary:
 	if old.get("home") is Dictionary and not old.home.is_empty():s.home=old.home.duplicate(true)
 	s.skills["社交"]=clampf(float(s.skills["社交"])+float(child.bond)*.05,0,100)
 	remember(s,day,"承接"+old.name+"的一生；回到熟悉的家，接下来走自己的路")
+	FamilyLife.inherit_household(old,s,index,day)
 	return s
 
 static func valid(s: Variant) -> bool:

@@ -56,7 +56,11 @@ static func parent_id(s:Dictionary,i:int)->String:
 	if ids.size()==2 and i<2 and ids[i] is String and not ids[i].is_empty():return ids[i]
 	return "%s:家人:%d"%[person_id(s.seed,s.born),i]
 static func partner_id(s:Dictionary)->String:
-	return "%s:伴侣:%s"%[person_id(s.seed,s.born),s.get("partner",s.get("family_play",{}).get("candidate",""))]
+	var previous:String=s.get("family_play",{}).get("partner_npc_id","")
+	if not previous.is_empty():return previous
+	var label:String=s.get("partner","")
+	if label.is_empty():label=s.get("family_play",{}).get("candidate","")
+	return "%s:伴侣:%s"%[person_id(s.seed,s.born),label]
 static func _ancestor_name(s:Dictionary,i:int)->String:
 	var rng:=RandomNumberGenerator.new();rng.seed=hash([s.seed,"祖辈",i])
 	var name_:String=Story.person_name(rng,i==3)
@@ -91,7 +95,7 @@ static func family_member(life,s:Dictionary,day:int,key:String)->Dictionary:
 	if key=="partner":
 		var label:String=s.partner if not s.partner.is_empty() else f.get("candidate","")
 		if label.is_empty():return {}
-		var id:="%s:伴侣:%s"%[player_id(life),label]
+		var id:=partner_id(s)
 		var prior:=get_(life,id)
 		var ages:=maxi(22,int(Story.age(s,day))-1)
 		var meta:Dictionary={"name":label,"age":ages,"job":"未确认","inferred":["age"]}

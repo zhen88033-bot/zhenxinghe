@@ -793,7 +793,7 @@ func _continue_child(index:int)->void:
 	if Flow.explicit(old):Flow.choose(next,Flow.mode(old),int(old.time_flow.span))
 	# 保留同一世界中的人物身份和关系；继承为子女不是把上代的个人印象、职级复制给新玩家。
 	var former:=Npc.player_id(player.life)
-	var old_meta:Dictionary={"name":old.name,"born":old.born,"job":old.job if old.job!="" else "未确认","education":old.edu if old.edu!="无" else "未知","home":Npc.profile_home(old),"savings":int(player.life.data.cash)+int(player.life.data.bank),"alive":false}
+	var old_meta:Dictionary={"name":old.name,"born":old.born,"job":old.job if old.job!="" else "未确认","education":old.edu if old.edu!="无" else "未知","home":Npc.profile_home(old),"savings":int(player.life.data.get("purse",player.life.data.cash))+int(player.life.data.bank)+FamilyLife.estate(old),"alive":false}
 	var deceased:=Npc.Book.person(Npc.book(player.life),former,old_meta,day.date) if Npc.get_(player.life,former).is_empty() else Npc.get_(player.life,former)
 	if not deceased.is_empty():
 		deceased.alive=false;deceased.last_day=day.date;deceased.savings=mini(Npc.Book.MAX_BALANCE,int(old_meta.savings))
@@ -805,7 +805,7 @@ func _continue_child(index:int)->void:
 	next.npc_parent_ids=[former,mate.get("id","")] if old.sex=="男" else [mate.get("id",""),former]
 	var share:=maxi(1,int(old.kids))
 	var d:Dictionary=player.life.data.duplicate(true)
-	d.story=next;d.cash=maxi(0,int(d.get("purse",d.get("cash",0)))/share);d.bank=maxi(0,int(d.get("bank",0))/share)
+	d.story=next;d.cash=maxi(0,(int(d.get("purse",d.get("cash",0)))+FamilyLife.estate(old))/share);d.bank=maxi(0,int(d.get("bank",0))/share)
 	d.erase("purse");d.needs=Survival.INITIAL.needs.duplicate()
 	d.food=2;d.water=3;d.medicine=0;d.city=Survival.INITIAL.city.duplicate(true)
 	for key in ["phone","visit","station","firehouse"]:d.erase(key)
