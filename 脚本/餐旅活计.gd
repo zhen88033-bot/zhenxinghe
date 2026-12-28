@@ -8,6 +8,16 @@ const RECIPES := {
 	4:[["取干净餐盘","pick","餐盘","take",0.0],["在窗口打饭盛菜","prep","菜盘","put",0.0],["取装好的饭菜","cook","饭菜","take",0.0],["把饭端到桌上","serve","桌上托盘","put",0.0],["收回空盘","serve","餐盘","take",0.0],["送回清洗台","clean","清洗盆","put",0.0]],
 	14:[["登记住客房号","pick","登记册","work",0.0],["从钥匙架取房卡","prep","房卡","take",0.0],["把房卡交到接待处","serve","登记册","put",0.0],["取干净布草","clean","布草","take",0.0],["进客房铺床","bed","床单","put",0.0],["收好待洗布草","bed","布草","take",0.0],["送回前台洗涤交接","cook","洗衣筐","put",0.0],["核对退房记录","pick","登记册","work",0.0]]
 }
+const HOTEL_CHECKIN := [["登记住客房号","pick","登记册","work",0.0],["从钥匙架取房卡","prep","房卡","take",0.0],["把房卡交到接待处","serve","登记册","put",0.0]]
+const HOTEL_CLEAN := [["核对退房记录","pick","登记册","work",0.0],["取干净布草","clean","布草","take",0.0],["进客房铺床","bed","床单","put",0.0],["收好待洗布草","bed","布草","take",0.0],["送回洗涤交接","cook","洗衣筐","put",0.0]]
+static func rows_for(kind:int,venue:String,clean:=false)->Array:
+	var r:Array=(HOTEL_CLEAN if clean else HOTEL_CHECKIN).duplicate(true) if kind==14 else RECIPES[kind].duplicate(true)
+	if kind==5 and "面" in venue:
+		r[1][0]="揉面拉条";r[2][0]="下锅煮面";r[2][2]="铁锅";r[3][0]="看火候，盛出汤面";r[3][2]="面碗"
+	if kind==6 and "咖啡" in venue:
+		r[1][0]="量杯接咖啡";r[2][0]="萃取、打奶泡";r[3][0]="取咖啡";r[3][2]="咖啡"
+	return r
+var ticket:Dictionary={}
 var rows: Array = []
 var stage := 0
 var elapsed := 0.0
@@ -23,19 +33,13 @@ var change_due := 0
 
 func begin() -> void:
 	var u = post.unit
-	rows = RECIPES[u.kind].duplicate(true)
-	if u.kind==5 and "面" in u.venue_title:
-		rows[1][0]="揉面拉条"
-		rows[2][0]="下锅煮面"
-		rows[2][2]="铁锅"
-		rows[3][0]="看火候，盛出汤面"
-		rows[3][2]="面碗"
-	if u.kind==6 and "咖啡" in u.venue_title:
-		rows[1][0]="量杯接咖啡"
-		rows[2][0]="萃取、打奶泡"
-		rows[3][0]="取咖啡"
-		rows[3][2]="咖啡"
+	ticket=u.service.claim_player()
+	if ticket.is_empty():
+		drop();return
+	rows=ticket.rows
 	title = {5:"早点单",7:"热菜单",6:"饮品单",4:"食堂餐盘",14:"宾馆接待"}[u.kind]
+	if ticket.clean:title="客房退房保洁"
+	else:title=ticket.item
 	minutes = 2.0
 	brief = "手里这份"+title+"，顺着工位的提示亲手完成；随时可以走。"
 	if not is_instance_valid(u.room):
@@ -65,13 +69,14 @@ func _show_step() -> void:
 	u.room.add_child(prop)
 	prop.layers = 1<<13 if u.kind==4 else 1<<11
 	prop.position = at
+	if q[2] in ["烧麦","熟肉","饭菜","奶茶","咖啡","面碗"]:prop.scale=Vector3.ONE*float(ticket.get("size",1.0))
 	var extent := Vector3(.42,.28,.36)
 	target = Handles.handle(u.room,at,extent,_prompt,_use)
 	flag = Handles.text(prop,step(),Vector3(0,.29,.03),.085,Color("ffedbf"))
 	flag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	if q[3]=="cash":
 		target.collision_layer=0
-		change_due=20-[8,11,12,14][post.row().count%4]
+		change_due=20-int(ticket.price)
 		var amounts: Array[int] = [change_due-1,change_due,change_due+2]
 		amounts.shuffle()
 		for i in 3:
@@ -97,6 +102,7 @@ func _cash_pick(amount: int) -> void:
 	if amount!=change_due:
 		post.say("找零算错了，核对客人实付和餐费")
 		return
+	if not post.unit.service.step_done(ticket,rows[stage],stage):return
 	_advance()
 
 func _use() -> void:
@@ -104,11 +110,14 @@ func _use() -> void:
 	if _prompt()=="": return
 	var q: Array = rows[stage]
 	if q[3]=="cash": return
+	if not u.service.can_step(ticket):return post.say("原料不足，等同事补货")
 	if elapsed<float(q[4]):
 		post.say("再等一会儿，不能提前收。")
 		return
 	if q[3]=="take" and float(q[4])>0 and u.kind in [5,7] and elapsed>float(q[4])+14:
-		post.say("火候过了，重新做一份。")
+		if not u.service.burnt(ticket):return post.say("没有可重做的原料，先交同事")
+		ticket.stage-=1
+		post.say("火候过了，真实耗掉一份原料，重新做一份。")
 		_clear_target()
 		stage-=1
 		_show_step()
@@ -142,6 +151,7 @@ func _use() -> void:
 		delivered.layers = 1<<13 if u.kind==4 else 1<<11
 		u.room.add_child(delivered)
 		delivered.position = u.positions.serve+Vector3(.12,.015,.11)
+		delivered.scale=Vector3.ONE*float(ticket.get("size",1.0))
 	if q[1]=="bed" and q[3]=="put":
 		placed_linen = _model("铺好的床单")
 		placed_linen.layers = 1<<11
@@ -150,13 +160,14 @@ func _use() -> void:
 	if q[1]=="serve" and q[3]=="take" and is_instance_valid(delivered):
 		delivered.queue_free()
 		delivered = null
+	if not u.service.step_done(ticket,q,stage):return
 	_advance()
 
 func _advance() -> void:
 	_clear_target()
 	stage += 1
 	if stage>=rows.size():
-		finish()
+		if post.unit.service.finish_ticket(ticket,true):finish()
 	else:
 		_show_step()
 		post.say(step())
@@ -179,6 +190,7 @@ func _clear_target() -> void:
 	flag = null
 
 func clear() -> void:
+	if is_instance_valid(post.unit.service):post.unit.service.handed(ticket)
 	post.unit.employee_mode(false)
 	_clear_target()
 	if post.unit.player.spare==post.unit.kit: post.unit.kit.free_hands()

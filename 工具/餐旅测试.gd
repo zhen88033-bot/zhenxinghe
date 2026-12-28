@@ -1,6 +1,7 @@
 extends "res://工具/物流测试.gd"
 ## DREAM_TEST=1 APPDATA=.godot/test/hospitality godot --headless --fixed-fps 60 --script res://工具/餐旅测试.gd
 const Hos := preload("res://脚本/餐旅岗位.gd")
+const Ops := preload("res://脚本/餐旅营业账.gd")
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		quit(2)
@@ -41,12 +42,17 @@ func run() -> void:
 		check(is_instance_valid(u.post.piece) and u.post.trying,"试工 "+str(k))
 		if k==4: check(u.customer_spot.collision_layer==0,"员工工位让出原打饭交互")
 		await complete(u)
+		check(u.service.ledger.player_done==1 and u.service.ledger.served==1 and u.service.ledger.sales>0,"真实交付后营业入账 "+str(k))
 		check(u.post.row().on and u.post.row().owed>0 and u.post.row().count==1,"试工计件录用 "+str(k))
 		if k==4: check(u.customer_spot.collision_layer==2,"完工恢复顾客买饭")
 		u.post.locker()
 		check(p._avatar.duty==u.post.info().uniform and not p._avatar.look.is_empty(),"工服切换 "+str(k))
 		check(u.post.duty and travel.city.at_work()==u,"上岗 "+str(k))
-		u.post._start(u.next_piece())
+		await next_order(u,k==14)
+		var next = u.next_piece()
+		check(next!=null,"下一张实单 "+str(k))
+		if not next: continue
+		u.post._start(next)
 		await complete(u)
 		check(u.post.row().done==1 and u.post.row().count==2,"当班计件 "+str(k))
 		var cash: int = p.life.data.cash
@@ -55,7 +61,10 @@ func run() -> void:
 		u.post._settle(u.post.row(true))
 		check(p.life.data.cash==cash+owed and u.post.row().owed==0,"领薪不重复 "+str(k))
 		u.post.locker()
-		u.post._start(u.next_piece())
+		await next_order(u,false)
+		next=u.next_piece()
+		check(next!=null,"第三张实单 "+str(k))
+		if next:u.post._start(next)
 		u.unmount()
 		check(not u.post.duty and u.post.piece==null and p.spare==null and u.post.row().count==2,"随时离开不奖未完成单 "+str(k))
 		await frames(1)
@@ -63,11 +72,61 @@ func run() -> void:
 		if k==4: again=Hos.canteen(travel,{node=base,d=8.0,w=6.0},"测试医院")
 		else: again=Hos.shop(travel,{root=base,open=true,b={title="测试"+str(k),layout=k,door=0.0,w=4.2,variant=0}})
 		check(again==u and again.post.row().on,"重新进店保留录用 "+str(k))
+		check(again.service.ledger.player_done==2 and Ops.valid(Ops.data(p.life,false)),"重进保存营业账 "+str(k))
+		p.global_position=again.room.to_global(Vector3(1.7,.02,-.5))
+		var count:int=again.service.ledger.npc_done
+		var sales:int=again.service.ledger.sales
+		check(again.service.make_ticket(),"无人接单时生成真实顾客 "+str(k))
+		for q in 320:
+			again.service.tick(.2)
+			if again.service.ledger.npc_done>count:break
+		check(again.service.ledger.npc_done==count+1 and again.service.ledger.sales>sales,"NPC走动加工交付收银 "+str(k))
+		check(again.post.row().count==2,"NPC工单不给玩家冒记计件 "+str(k))
+		if k==7:
+			await next_order(again,false)
+			again.post.locker()
+			next=again.next_piece()
+			if next:
+				again.post._start(next)
+				var real=again.post.piece
+				var old_stock:int=again.service.ledger.stock
+				p.global_position=real.target.global_position+Vector3(0,-1.1,1)
+				real._use()
+				check(again.service.ledger.stock==old_stock-1 and real.stage==1,"玩家真实领取一次原料")
+				again.post.leave()
+				p.global_position=again.room.to_global(Vector3(1.7,.02,-.5))
+				count=again.service.ledger.npc_done
+				for q in 320:
+					again.service.tick(.2)
+					if again.service.ledger.npc_done>count:break
+				check(again.service.ledger.npc_done==count+1 and again.service.ledger.stock==old_stock-1,"交同事继续剩余工序不二次扣料")
+				check(again.post.row().count==2,"放弃单不能领玩家计件工资")
+			else:check(false,"交接测试真实工单")
 		u.unmount()
 		base.queue_free()
 		await frames(1)
 	print("餐旅测试失败数 ",failed)
 	quit(1 if failed else 0)
+
+func next_order(u,hotel_checkout:bool) -> void:
+	# 在真实场景的服务组件推进实际顾客脚步，而非跳过营业账。
+	p.global_position=u.room.to_global(Vector3(1.7,.02,-.5))
+	if hotel_checkout:
+		check(u.service.ledger.room=="入住" and u.next_piece()==null,"住客入住时不派铺床抢房")
+		for i in 250:
+			u.service.guest_tick(.1)
+			if u.service.guest_mode=="客房":break
+		travel.day_night.hour+=6
+		for i in 250:
+			u.service.guest_tick(.1)
+			if u.service.ledger.room=="待清理":break
+		check(u.service.ledger.room=="待清理","真实住客离店后才可清理")
+		travel.day_night.hour=12
+	else:
+		for i in 250:
+			u.service.guest_tick(.1)
+			if not is_instance_valid(u.service.guest):break
+	await process_frame
 
 func complete(u) -> void:
 	var piece = u.post.piece
