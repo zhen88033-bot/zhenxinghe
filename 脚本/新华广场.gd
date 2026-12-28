@@ -670,12 +670,21 @@ func _television() -> void:
 	var glass := Color("2d3b45")
 	s.at(AX,0,-178,-0.082)
 	# 裙楼：白墙，顶上一圈砖红竖条，底层深色玻璃
-	s.solid_box(-54,0,-11,54,15.5,11,Shaper.PAINT,white)
+	# 东侧底层新闻采编室：留出实体入口和可走的首层室内。
+	s.solid_box(-54,0,-11,26,15.5,11,Shaper.PAINT,white)
+	s.solid_box(36,0,-11,54,15.5,11,Shaper.PAINT,white)
+	s.solid_box(26,0,-11,36,15.5,4.5,Shaper.PAINT,white)
+	s.solid_box(26,3.4,4.5,36,15.5,11,Shaper.PAINT,white)
 	for z: float in [11.0,-11.0]:
 		var o := 0.0 if z>0 else -0.12
-		s.box(-52,0.4,z+o,52,3.9,z+o+0.12,Shaper.GLOSS,glass)
+		if z>0:
+			s.box(-52,0.4,z+o,26,3.9,z+o+0.12,Shaper.GLOSS,glass)
+			s.box(36,0.4,z+o,52,3.9,z+o+0.12,Shaper.GLOSS,glass)
+		else: s.box(-52,0.4,z+o,52,3.9,z+o+0.12,Shaper.GLOSS,glass)
 		for y: float in [6.0,8.8]: s.box(-52,y,z+o,52,y+1.7,z+o+0.1,Shaper.GLOSS,glass)
-		for i in 53: s.box(-52+i*2-0.18,0.4,z+o*3.2,-52+i*2+0.18,10.6,z+o*3.2+0.32,Shaper.PAINT,white)
+		for i in 53:
+			var x := -52+i*2
+			s.box(x-0.18,3.4 if z>0 and x>=26 and x<=36 else .4,z+o*3.2,x+0.18,10.6,z+o*3.2+0.32,Shaper.PAINT,white)
 		for i in 60: s.box(-53.2+i*1.8,11.6,z+o*1.6,-52.3+i*1.8,15.0,z+o*1.6+0.18,Shaper.PAINT,rust)
 	s.box(-54.4,15.5,-11.4,54.4,16.0,11.4,Shaper.PAINT,white)
 	s.solid_box(-13,3.9,11,13,4.5,15,Shaper.PAINT,white)

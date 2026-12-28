@@ -60,6 +60,8 @@ func _ready() -> void:
 		asks.setup(self)
 		add_child(asks)
 		for u in travel.city.units: u.link(travel,self)
+		var court := travel.city.get_node_or_null("星华法院·公开庭审")
+		if court: court.link(travel,self)
 		travel.city.crafts.link(travel,self)
 		freight.setup(travel,self,shops)
 		travel.city.coal.link(travel,self)

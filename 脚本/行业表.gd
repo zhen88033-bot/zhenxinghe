@@ -74,6 +74,13 @@ const JOBS := {
 	"护理助理": {"trade":"Q1", "grade":1.3, "base":45, "full":3, "age":18, "uniform":"护理助理", "from":8.0, "to":18.0},
 	"游乐场务员": {"trade":"R5", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"游乐场务员", "from":9.0, "to":22.0},
 	"志愿服务员": {"trade":"S8", "grade":1.0, "base":25, "full":4, "age":18, "uniform":"志愿服务员", "from":8.0, "to":19.0},
+	"采编助理": {"trade":"R1","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
+	"博物图书管理员": {"trade":"R3","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
+	"体育场务员": {"trade":"R4","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
+	"网咖机务员": {"trade":"R6","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":0.0,"to":24.0},
+	"街头表演者": {"trade":"R7","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
+	"交通协勤员": {"trade":"S3","grade":1.0,"base":45,"full":3,"age":18,"uniform":"交警","from":8.0,"to":20.0},
+	"社区工作者": {"trade":"S5","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
 	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
 const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
 const PER_MINUTE := 20.0   # 一件活预计要几分钟（现实时间），一分钟给多少

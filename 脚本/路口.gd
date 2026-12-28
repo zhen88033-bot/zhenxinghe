@@ -577,6 +577,14 @@ func _clock(j: Junction, group: int) -> float:
 ## [0 绿 1 黄 2 红, 还剩几秒]
 func light(j: Junction, group: int, left := false) -> Array:
 	if j.fault: return _by_hand(j,group)
+	if j.has_meta("玩家协勤"):
+		# 协勤只控制直行组；大路口独立左转相位不同时开放。
+		if left and j.big: return [2,maxf(1,j.hand_for-(elapsed-j.hand_at))]
+		return _by_hand(j,group)
+	if j.has_meta("协勤清空至"):
+		var wait: float = j.get_meta("协勤清空至")-elapsed
+		if wait>0: return [2,wait]
+		j.remove_meta("协勤清空至")
 	var t := _clock(j,group)
 	var from := 28.0 if left and j.big else 0.0
 	var green := (8.0 if left else 24.0) if j.big else 21.0
