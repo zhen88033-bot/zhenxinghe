@@ -89,7 +89,7 @@ func refresh()->void:
 		if item[0]!="地毯" and placement_reason(item[0],item[1],item[2],i,false)=="":h.collision_layer=3
 
 func _words(i:int)->String:
-	if not available() or active() or is_instance_valid(player.spare) or i>=city.a.items.size():return ""
+	if not available() or active() or is_instance_valid(player.spare) or i<0 or i>=city.a.items.size():return ""
 	return "拿起"+city.a.items[i][0]+"，重新摆放"
 
 func begin(i:int)->bool:
