@@ -650,7 +650,12 @@ func _发车() -> void:
 			unit._trip = []
 			await frames(3)
 		await put(Vector3(-15,F,-9))   # 别站在车道上，车会等人
-		for i in 3: unit.store(i)
+		unit.bays = [false,false,false]
+		unit._bay_real = [0,0,0]
+		unit.crew.commercial.stack = 0
+		for i in 3:
+			unit.stack = unit.FULL
+			unit.store(i)
 		check(unit._leaving>0,"%s 三板齐了，准备装车"%title)
 		check(await until(func(): return unit._on_road>0,10),"　货车动了")
 		check(unit.bays==[false,false,false],"　库位腾空")
@@ -691,13 +696,23 @@ func _供货() -> void:
 	for title in ["水岸乳品厂","光明食品厂","星月家具厂"]:
 		await start(title)
 		await put(Vector3(-15,F,-9))
-		for i in 3: unit.store(i)
+		unit.bays = [false,false,false]
+		unit._bay_real = [0,0,0]
+		unit.crew.commercial.stack = 0
+		for i in 3:
+			unit.stack = unit.FULL
+			unit.store(i)
 		check(await until(func(): return unit._on_road>0,10),"%s发车"%title)
 	var shop = log.street.shopping
 	var street = shop.street
 	var r: Dictionary = shop.record("x01")
 	var item := "饮料"
-	check(r.get("depot",{}).size()==2 and r.depot[item][0][0]==24,"奶和月饼在物流园等着，家具不进便利店 %s"%[r.get("depot")])
+	check(r.get("depot",{}).is_empty(),"练习栈板货车不虚构饮料或零食供货")
+	# 老档历史到货仍能配送上架；新实际成品由制造供货测试及跨行业运输检查覆盖。
+	E.ship(p.life.data.shops,"x01","饮料",24,ui.day_night.date*24+14)
+	E.ship(p.life.data.shops,"x01","零食",24,ui.day_night.date*24+14)
+	r = shop.record("x01")
+	check(r.get("depot",{}).size()==2 and r.depot[item][0][0]==24,"老档奶和月饼仍在物流园等着，家具不进便利店 %s"%[r.get("depot")])
 	check(E.count(E.made(r,item))==0 and not shop.cards[item].visible,"车刚走，架上还没有")
 	# 当天已经下的单不带这批：几点能装车看钟点
 	var cut: Dictionary = p.life.data.shops.duplicate(true)
@@ -867,6 +882,7 @@ func _班组() -> void:
 		c.passed = 0
 		c.boxes = 0
 		c.reserved = 0
+		for key in c.commercial: c.commercial[key] = 0
 		unit.stack = 0
 		unit._fill(unit.pallet,0)
 		for i in unit.workers.size():
