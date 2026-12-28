@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Growth := preload("res://脚本/校园成长账.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const GOODS := {"卡牌":1,"贴纸":1,"漫画":5,"玩具":4,"零食":2,"铅笔":1}
@@ -389,7 +390,7 @@ func use(name:String) -> void:
 			if day.reward(name): collect("纪念品")
 			words="教学楼后面藏着一枚校徽。"
 		"找到伙伴":
-			finish()
+			if playing=="捉迷藏" and n.visible and n.global_position.distance_to(life.player.global_position)<3: finish()
 			return
 	if name in ["饭菜","洗漱","穿衣","整理书包","阅读","复习","预习","观察昆虫","失物招领","漂亮石头"]: gesture(name)
 	if name!="电视":
@@ -493,7 +494,8 @@ func key(code:int) -> bool:
 			if p.money>=amount and p.get("savings",0)+amount>=0:
 				p.money-=amount
 				p.savings=p.get("savings",0)+amount
-			life.hud.say("口袋 %s 元　存钱盒 %d 元"%[preload("res://脚本/生存.gd").yuan(p.money),p.get("savings",0)])
+			var level:=Growth.saves(life.s)
+			life.hud.say("口袋 %s 元　存钱盒 %d 元 · 累计存钱目标 %d/3（5/15/30元）"%[preload("res://脚本/生存.gd").yuan(p.money),p.get("savings",0),level])
 		return true
 	for m in life.classroom.mates:
 		if target==m[3]:
@@ -575,6 +577,7 @@ func finish() -> void:
 	var club:bool=playing in day.CLUBS
 	if club and playing not in life.s.pupil.clubs: life.s.pupil.clubs.append(playing)
 	if day.reward(playing):
+		Growth.record(life.s,life.day.date,"小学社团·"+playing if club else "小学游戏",":"+playing)
 		day.gain("手艺" if club else "运动",.45 if club and day.grade()==3 else .2)
 		life.player.life.change(5,5)
 		if peer: day.bond(peer,playing)
@@ -584,7 +587,8 @@ func finish() -> void:
 		if club:
 			for m in life.s.mates:
 				if m.interest==playing: day.bond(m,playing+"社")
-	life.hud.say(playing+"完成！")
+	var growth: String = " · 参加%d次"%Growth.count(life.s,"小学社团·"+playing) if club else " · 游戏累计%d次"%Growth.count(life.s,"小学游戏")
+	life.hud.say(playing+"完成！"+growth)
 	cancel()
 
 func press(button:int) -> void:

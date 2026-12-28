@@ -1,4 +1,5 @@
 extends RefCounted
+const Growth := preload("res://脚本/校园成长账.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Network := preload("res://脚本/路网.gd")
 const Course := preload("res://脚本/小学课程.gd")
@@ -62,7 +63,7 @@ func permitted(action:String) -> bool:
 
 func reward(action:String,amount:int=0) -> bool:
 	var d:=today()
-	if action in d.done: return false
+	if action in d.done or not Growth.once(life.s,life.day.date,"小学:"+action): return false
 	if d.done.size()>=120: d.done.pop_front()
 	d.done.append(action)
 	var p:Dictionary=life.s.pupil
@@ -93,12 +94,12 @@ func family(who:String) -> void:
 	var cal:=Time.get_date_dict_from_unix_time(life.day.date*86400)
 	var week:=floori((life.day.date+3)/7.0)
 	var words:= "今天在学校交到新朋友了吗？" if grade()<6 else "长大时身体会有变化，有烦恼随时跟我聊。"
-	if p.week!=week:
+	if p.week<week:
 		p.week=week
 		var money:int=5+life.s.wealth*3
 		p.money+=money
 		words+=" 这周给你%d元。"%money
-	if cal.month in [1,2] and not Story.school_day(life.day.date) and p.spring!=cal.year and ((cal.month==1 and cal.day>=20) or cal.month==2):
+	if cal.month in [1,2] and not Story.school_day(life.day.date) and p.spring<cal.year and ((cal.month==1 and cal.day>=20) or cal.month==2):
 		p.spring=cal.year
 		p.money+=20
 		words+=" 春节红包收好！"
@@ -173,7 +174,7 @@ func lines() -> Array[String]:
 	return [life.classroom.class_title()+" · "+THEMES[grade()-1]+"　"+life.day.clock(),
 		" / ".join(names),"08:00 上课　09:30 操场做操　11:20 午休　14:40 户外　16:30 放学",
 		"零花钱 %s 元　家人信任 %d　%s"%[preload("res://脚本/生存.gd").yuan(p.money),p.trust," ".join(rights)],
-		"收藏："+"、".join(p.items.keys()),"对准物件按 E，课间找同学聊天。校门西侧有小卖铺。"]
+		"收藏："+"、".join(p.items.keys()),"班务："+Growth.role(life.s)+" · 存钱目标 %d/3"%Growth.data(life.s).savings_goal,"对准物件按 E，课间找同学聊天。校门西侧有小卖铺。"]
 
 func menu() -> void:
 	life.add("导航到本班教室","学导航")
