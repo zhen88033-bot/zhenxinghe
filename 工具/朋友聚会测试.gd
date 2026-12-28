@@ -75,6 +75,12 @@ func run() -> void:
 		root.get_texture().get_image().save_png("res://.godot/朋友聚会实拍/双份餐.png")
 	meetup.order()
 	check(d.cash==72,"重复点餐不扣款")
+	var prev:=p.global_position
+	aim(prev+Vector3(-4,1.6,0))
+	p.touch_keys[KEY_W]=1.0
+	await frames(32)
+	p.touch_keys.erase(KEY_W)
+	check(p.global_position.distance_to(prev)>.65,"聚会中可自由实际步行")
 	# 离开实际场所，不能提前获得共同活动收益。
 	await put(meetup.entry()+Vector3(-18,.2,0))
 	var before:int=city.a.contacts[0]
