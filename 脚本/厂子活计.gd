@@ -494,3 +494,119 @@ class Tank extends Task:
 		var s := Shaper.quick()
 		s.path(pts,0.05,8,Shaper.GLOSS,Color("e9ecea"))
 		_pipe.mesh = s.mesh()
+
+## 抽检三件：从实物托盘抱样、在独立量检仪读数、按样件质量分流。
+## 模拟数值只服务于游戏，不代表真实工艺或药品放行。
+class Inspect extends Task:
+	const Art := preload("res://脚本/制造业美术.gd")
+	const MANY := 3
+	var index := 0
+	var phase := 0
+	var correct := 0
+	var reading := 0.0
+	var flaw := 0
+	var sample: StaticBody3D
+	var measured: MeshInstance3D
+	var screen: Label3D
+	var reader: StaticBody3D
+	var take_spot: StaticBody3D
+	var trays := {}
+	var spec: Array
+	var order: Array = []
+	func set_up() -> void:
+		spec = Art.palette(unit.info.make)
+		title = "抽样检验"
+		minutes = 1.1
+		brief = "后排抽检台：抱样件放到读数仪，按仪表上的批次范围判定，再将样件分进合格或待复核区。"
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([unit.name,unit.world.day_night.date,post.row().count,"抽检"])
+		var lo: float = spec[3]
+		var hi: float = spec[4]
+		var gap := hi-lo
+		order = [[lerpf(lo,hi,0.35+rng.randf()*0.3),0],[hi+gap*0.3,1],[lerpf(lo,hi,0.65),0]]
+		# 下限非零时可出现不足；零下限的样件只出现上限异常。
+		if lo>0 and (unit.info.make=="电路板" or rng.randf()<0.5): order[1][0] = maxf(0,lo-gap*0.4)
+		var swap := rng.randi_range(0,2)
+		var temp = order[1]
+		order[1] = order[swap]
+		order[swap] = temp
+		screen = unit._word("",Art.CHECK+Vector3(0,0.49,-0.19),0.065,Color("b5f6d9"),0,unit._inner)
+		props.append(screen)
+		reader = Spot.make(unit._inner,Art.CHECK+Vector3(0,0.06,0),Vector3(0.8,0.71,0.6),"",_measure)
+		reader.words = func() -> String: return "放入样件并读取模拟检验值" if carrying() and phase==0 else "检验读数仪"
+		props.append(reader)
+		for q in [[Art.PASS,true],[Art.REJECT,false]]:
+			var tray := Spot.make(unit._inner,q[0]+Vector3(0,0.06,0),Vector3(0.83,0.55,0.57),"",_deliver.bind(q[1]))
+			var ok: bool = q[1]
+			tray.words = func() -> String:
+				return ("合格区" if ok else "待复核区") + ("：放下样件" if phase==2 and carrying() else "")
+			props.append(tray)
+			trays[ok] = tray
+		_spawn_sample()
+	func _spawn_sample() -> void:
+		phase = 0
+		reader.collision_layer = 2
+		reading = order[index][0]
+		flaw = order[index][1]
+		sample = thing(Hall.piece(unit.info.make,flaw),Art.SAMPLE+Vector3(0,0.13,0),"拿起"+spec[0],Vector3(0.74,0.42,0.58))
+		sample.get_child(1).scale = Vector3.ONE*1.65
+		screen.text = "%s\n待测 %d/%d\n%.2f~%.2f %s"%[spec[1],index+1,MANY,spec[3],spec[4],spec[2]]
+	func _measure() -> void:
+		if phase!=0 or not carrying(): return
+		hand_in()
+		phase = 1
+		reader.collision_layer = 0
+		measured = MeshInstance3D.new()
+		measured.mesh = Hall.piece(unit.info.make,flaw)
+		measured.scale = Vector3.ONE*1.65
+		measured.position = Art.CHECK+Vector3(0,0.15,0)
+		unit._inner.add_child(measured)
+		props.append(measured)
+		screen.text = "%s\n%.2f %s\n%.2f~%.2f"%[spec[1],reading,spec[2],spec[3],spec[4]]
+		# 读完必须再把可见的实物拿走，而不是弹一个菜单。
+		take_spot = Spot.make(unit._inner,Art.CHECK+Vector3(0,0.16,0),Vector3(0.75,0.48,0.55),"取回已测样件",_take_measured)
+		take_spot.name = "取回抽检样件"
+		props.append(take_spot)
+		post.say("读数 %.2f %s；范围 %.2f 至 %.2f。取回样件，再放进对应托盘。"%[reading,spec[2],spec[3],spec[4]],4)
+	func _take_measured() -> void:
+		if phase!=1 or unit.hands_full(): return
+		props.erase(measured)
+		measured.queue_free()
+		if is_instance_valid(take_spot):
+			take_spot.collision_layer = 0
+			props.erase(take_spot)
+			take_spot.queue_free()
+		sample = thing(Hall.piece(unit.info.make,flaw),Art.CHECK+Vector3(0,0.15,0),"已测样件",Vector3(0.74,0.42,0.58))
+		sample.get_child(1).scale = Vector3.ONE*1.65
+		phase = 2
+		lift(sample)
+	func _deliver(accept: bool) -> void:
+		if phase!=2 or not carrying(): return
+		var good := reading>=float(spec[3]) and reading<=float(spec[4])
+		hand_in()
+		if accept==good:
+			correct += 1
+			if accept: unit.qc_passed += 1
+			else: unit.qc_rejected += 1
+			post.say("分流正确。",2)
+		else:
+			loss += 0.2
+			unit.qc_errors += 1
+			post.say("班长复核后更正了错分样件，本件工钱会扣一点。",3)
+		var result := MeshInstance3D.new()
+		result.mesh = Hall.piece(unit.info.make,flaw)
+		result.scale = Vector3.ONE*1.25
+		result.position = (Art.PASS if good else Art.REJECT)+Vector3((index-1)*0.22,0.16,0)
+		unit._inner.add_child(result)
+		props.append(result)
+		index += 1
+		if index<MANY: _spawn_sample()
+		else:
+			post.say("抽检结束，%d/%d 件分流正确。"%[correct,MANY],3)
+			finish()
+	func where() -> Vector3: return unit.to_global(Art.QC)
+	func step() -> String:
+		match phase:
+			0: return "待测托盘取样并放上仪表（%d/%d）"%[index+1,MANY]
+			1: return "读取仪表：%.2f %s，范围 %.2f~%.2f；取回样件"%[reading,spec[2],spec[3],spec[4]]
+			_: return "拿着已测样件，放进合格区或待复核区"

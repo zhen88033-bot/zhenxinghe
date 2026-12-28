@@ -26,6 +26,10 @@ const VIEWS := {
 	"电子": ["丁香电子厂",Vector3(-4,1.62,-29.5),Vector3(-5.5,0.95,-31),10.5,"挑"],
 	"手作坊": ["手作坊",Vector3(2.5,1.7,10.5),Vector3(0,2.0,0),10.5,""],
 	"手作坊里": ["手作坊",Vector3(1.2,1.7,1.5),Vector3(-2.0,0.9,-4),10.5,""],
+	"机械抽检": ["枕钢机械厂",Vector3(-3.7,1.7,-44.8),Vector3(-3.7,1.35,-47.1),10.5,"抽检"],
+	"电子抽检": ["丁香电子厂",Vector3(-4.4,2.0,-44.6),Vector3(-3.5,1.3,-47.1),10.5,"抽检"],
+	"机械设备岛": ["枕钢机械厂",Vector3(-2.5,2.2,-36.9),Vector3(-6.1,1.15,-39.1),10.5,""],
+	"制药洁净区": ["牧歌制药厂",Vector3(4.2,2.0,-43.7),Vector3(4,1.6,-48.4),10.5,""],
 }
 var p: Player
 var travel: Travel
@@ -84,6 +88,9 @@ func run() -> void:
 				var job = unit._make(v[4])
 				if "dark" in job: job.dark = false
 				post._start(job)
+				if title=="机械抽检":
+					job.lift(job.sample)
+					job._measure()
 		last = v[0]
 		for i in (60*13 if v[4]=="挑" else 60*9 if v[4]=="盯机" else 40):
 			p.velocity = Vector3.ZERO

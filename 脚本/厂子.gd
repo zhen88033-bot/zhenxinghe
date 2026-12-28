@@ -4,6 +4,7 @@ extends "res://脚本/单位.gd"
 ## 办公室、参观廊谁都能进；车间要换了工服（或者正在试工）才过得了风淋门。
 const Table := preload("res://脚本/厂子表.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
+const Art := preload("res://脚本/制造业美术.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
@@ -37,6 +38,11 @@ var level := 0.5           # 主机表针，0 到 1
 var stuck := -1            # 哪个嘴堵了
 var stack := 0             # 正在码的那板有几箱
 var bays := [false,false,false]
+var qc_passed := 0
+var qc_rejected := 0
+var qc_errors := 0
+var _rotors: Array[Node3D] = []
+var _status_lamps: Array[MeshInstance3D] = []
 var shipped := 0           # 今天拉走几车
 var pallet: Node3D
 var workers := []          # [人, 位置, 朝向, 名字]
@@ -96,6 +102,7 @@ func build() -> void:
 	get_parent().clear_site(lot(),Vector2(34,28.5))
 	var s := Shaper.quick()
 	Hall.shell(s,info.tint)
+	Art.outer(s,info)
 	_done(s,"厂房")
 	var words := Parts.letters(info.sign,1.5,Color("fff6df"),700)
 	words.position = Vector3(8,Hall.H+0.42,-19.46)
@@ -153,6 +160,7 @@ func _begin() -> void:
 	_job = WorkerThreadPool.add_task(func() -> void:
 		Hall.rooms(d.rooms,info.tint)
 		Hall.line(d.line,info)
+		Art.hall(d.line,info)
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
 
 func _arrive() -> void:
@@ -166,6 +174,7 @@ func _arrive() -> void:
 	_people()
 	_marks()
 	_moving()
+	_industrial_motion()
 	_drawn = {}
 	ready_ = true
 	_refresh()
@@ -186,6 +195,8 @@ func _fold() -> void:
 	_leaves.clear()
 	_bay_boards.clear()
 	_inside.clear()
+	_rotors.clear()
+	_status_lamps.clear()
 	chief.actor = null
 	_inner.remove_child(_hum)
 	_inner.queue_free()
@@ -228,6 +239,13 @@ func _marks() -> void:
 	_word("换好工服　洗手　再进车间",Vector3(-2,2.75,-25.88),0.2,DARK,0,_inner)
 	_word("次品",Vector3(-3,F+0.35,Hall.LINE+1.21),0.2,WHITE,0,_inner)
 	_word("一垛一格　码齐",Vector3(15,4.4,-49.7),0.4,DARK,0,_inner)
+	_word(Art.palette(info.make)[7],Vector3(-12.4,2.62,Hall.LINE+0.96),0.18,WHITE,0,_inner)
+	_word("抽 样 检 验",Vector3(-3.35,2.35,-47.66),0.24,info.tint,0,_inner)
+	for q in [[Art.SAMPLE,"待测"],[Art.CHECK,"读数"],[Art.PASS,"合格"],[Art.REJECT,"待复核"]]:
+		_word(q[1],q[0]+Vector3(0,0.37,0.32),0.13,DARK,0,_inner)
+	_word("操作区　请勿堆料",Vector3(-17,3.2,-26.14),0.30,info.tint,PI,_inner)
+	if info.make=="药板":
+		_word("洁净区域　隔窗观察",Vector3(3.75,3.28,-46.58),0.21,info.tint,0,_inner)
 	_board = _word("",Vector3(12.9,1.98,-25.85),0.17,DARK,0,_inner)
 	var locker := Spot.make(_inner,Vector3(4.4,F,-25.6),Vector3(6,1.9,0.6),"",post.locker)
 	locker.words = post.locker_words
@@ -349,12 +367,30 @@ func _moving() -> void:
 	_hum.position = Vector3(-12,2,Hall.LINE)
 	_inner.add_child(_hum)
 
+func _industrial_motion() -> void:
+	for q in [Vector3(-18,6.35,-39),Vector3(-4,6.35,-39),Vector3(15,6.35,-35)]:
+		var s := Shaper.quick()
+		s.lathe(Vector3.ZERO,[[0.18,-0.1],[0.18,0.15],[0,0.15]],18,Shaper.METAL,DARK)
+		for i in 4:
+			s.push(Transform3D(Basis(Vector3.UP,i*PI/2.0),Vector3.ZERO))
+			s.box(0.13,-0.04,-0.11,0.86,0.018,0.13,Shaper.SATIN_STEEL,STEEL)
+			s.pop()
+		var fan := s.build("运转风扇")
+		_inner.add_child(fan)
+		fan.position = q
+		_rotors.append(fan)
+	for q in [Vector3(-14.5,3.0,Hall.LINE+0.84),Vector3(-3.9,2.24,-47.67)]:
+		_status_lamps.append(_ball(q,0.075))
+	_light(Vector3(-12,2.7,Hall.LINE+1.2),5.0,0.65)
+	_light(Vector3(-3.35,2.45,-45.9),5.2,0.78)
+	_light(Vector3(-12,2.9,-44.8),6.0,0.7)
+
 func _light(at: Vector3, reach: float, power_: float) -> void:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.omni_range = reach
 	l.light_energy = power_
-	l.light_color = Color("fff6e8")
+	l.light_color = Art.palette(info.make)[6]
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 70
 	l.distance_fade_length = 20
@@ -421,7 +457,7 @@ func geared(on: bool) -> void:
 	if fork.rider: fork.release()
 
 func _make(kind: String) -> Work.Task:
-	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank}[kind].new()
+	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank,"抽检":Work.Inspect}[kind].new()
 	p.unit = self
 	p.kind = kind
 	return p
@@ -556,6 +592,8 @@ func _physics_process(dt: float) -> void:
 	_drip.visible = stuck>=0
 	if stuck>=0: _drip.position = Vector3(Hall.NOZZLES[stuck],F+1.48-0.5*fposmod(Time.get_ticks_msec()*0.0014,1.0),Hall.LINE)
 	machine.run(dt)
+	if running and open_now() and not outage:
+		for i in _rotors.size(): _rotors[i].rotate_y(dt*(2.2+i*0.3))
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	for i in workers.size(): _tick_worker(workers[i],i,t)
@@ -579,7 +617,8 @@ func _refresh() -> void:
 		w[0].get_child(-1).collision_layer = 2 if w[0].visible else 0
 	for l in _inside: l.visible = on and not outage
 	_shutter.visible = _on_road>0
+	for mi in _status_lamps: _tone(mi,Color("49c785") if running and not outage else Color("dd6347"),1.7 if on and not outage else 0.0)
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)
-	_board.text = "今天\n入库　%d 板\n发车　%d 趟\n%s"%[bays.count(true),shipped,info.slogan]
+	_board.text = "今天\n入库　%d 板　发车 %d 趟\n抽检　合格 %d　待复核 %d\n错分 %d　%s"%[bays.count(true),shipped,qc_passed,qc_rejected,qc_errors,info.slogan]
 	if on and running and not outage and not _hum.playing: _hum.play()
 	elif _hum.playing and not (on and running and not outage): _hum.stop()
