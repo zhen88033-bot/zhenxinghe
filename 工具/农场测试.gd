@@ -392,9 +392,10 @@ func dairy() -> void:
 	check(await at(a,side,"温毛巾",func(): return a.stalls[i].step==2,4),"擦洗")
 	check(await at(a,side,"套上奶杯"),"套杯")
 	check(await until(func(): return a.stalls[i].t>=a.FLOW,40),"奶柱涨满")
+	var real_kg:=Book.DairyCare.yield_kg(f.book(),travel.day_night.date)
 	check(await at(a,side,"摘杯"),"摘杯")
 	check(a.stalls[i].step==4 and j.row().on and j.row().owed>0,"试工过了，记了工钱")
-	check(f.book().milk.tank==Book.COW,"奶进了罐")
+	check(f.book().milk.tank==real_kg,"真实当前养护产量进罐")
 	check(await at(a,side,"解开颈枷"),"放牛回去")
 	check(await until(func(): return a.cows.any(func(c): return c.stall<0 and a._milked(a.cows.find(c)) and a.YARD.has_point(c.at)),40),"牛自己走回运动场")
 	check(await at(a,Vector3(-2.8,0.1,-5.4),"换上工服") and f.duty=="牧场","换上牧场工装")
@@ -582,10 +583,12 @@ func haul() -> void:
 	var r: Dictionary = j.row(true)
 	r.on = true
 	t.reset()
-	f.book().milk.tank = 28.0
+	f.book().milk.tank = 0.0
 	f.book().milk.runs.clear()
 	if travel.day_night.date%4==0: travel.day_night.date += 1
-	f.today()["早奶"] = [0,1] # 原罐28公斤的两头实际来源。
+	f.today().erase("早奶")
+	var round_kg:=Book.DairyCare.yield_kg(f.book(),travel.day_night.date)*6
+	Book.crew_milk(p.life,travel.day_night.date,"早奶",6,[2,3,4,5]) # 两头实际有限产出。
 	travel.day_night.hour = 10.1
 	# 前几段跳过了几个季节，运奶从当天在岗的工人开始。
 	r.last = j.today()
@@ -602,7 +605,7 @@ func haul() -> void:
 	var before_supply: Dictionary = Book.Supply.data(p.life).duplicate(true)
 	t.leave()
 	var sent: Array = f.book().milk.runs
-	check(sent.size()==1 and sent[0][1]==Book.COW*6 and sent[0][2]==0,"车还在路上就离开，乌兰装走整罐奶")
+	check(sent.size()==1 and sent[0][1]==round_kg and sent[0][2]==0,"车还在路上就离开，乌兰装走整罐奶")
 	f.book().milk = before
 	f.book().today = before_today
 	p.life.data.trade.supply = before_supply
@@ -635,7 +638,7 @@ func haul() -> void:
 	check(await at(a,Vector3(15.4,0.1,-4.6),"把管头挂回去"),"挂管")
 	check(j.row().owed>was and t.state=="走","记了钱，车开走")
 	var runs: Array = f.book().milk.runs
-	check(runs.size()==1 and runs[0][1]==Book.COW*6 and runs[0][2]==1 and f.book().milk.tank==0,"这车 %s 公斤是我装的"%[runs[0][1] if runs else 0])
+	check(runs.size()==1 and runs[0][1]==round_kg and runs[0][2]==1 and f.book().milk.tank==0,"这车 %s 公斤是我装的"%[runs[0][1] if runs else 0])
 	if not runs.is_empty(): check(Book.Supply.get_shipment(p.life,runs[0][3]).stage=="loaded","挂管完成是装车，不是瞬移到厂")
 	check(await until(func(): return t.state=="",90),"车开出了农场")
 	if not runs.is_empty(): check(Book.Supply.get_shipment(p.life,runs[0][3]).stage=="transit","驶出真实道路后才起运")
@@ -645,7 +648,7 @@ func haul() -> void:
 	check(at_gate.size()==4,"两个钟头后真实运单到了乳品厂")
 	if not at_gate.is_empty():
 		var dest := Book.Supply.available(p.life,"c1","milk_raw")
-		check(Book.milk_taken(p.life,at_gate,f.now()) and Book.Supply.available(p.life,"c1","milk_raw")==dest+84,"接奶一次才入厂库存")
+		check(Book.milk_taken(p.life,at_gate,f.now()) and Book.Supply.available(p.life,"c1","milk_raw")==dest+round_kg,"接奶一次才入厂库存")
 		check(not Book.milk_taken(p.life,at_gate,f.now()),"重复接同一车失败")
 	f.take_off()
 	# 没人在跟前，到点自己装走
