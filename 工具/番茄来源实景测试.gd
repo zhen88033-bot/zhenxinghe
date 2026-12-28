@@ -3,6 +3,22 @@ const Farm:=preload("res://脚本/农场账.gd")
 func aim(p: Player,at:Vector3):
 	var d: Vector3=(at-p.eye()).normalized()
 	p.look_to(atan2(-d.x,-d.z),asin(d.y))
+func veg_snapshot(life)->Dictionary:
+	var out:Dictionary={"ordinary_stock":0,"ordinary_pending":0,"known":0,"weight":0,"made":0,"used":0}
+	for site in ["farm_veg","f1","f2","h"]:
+		out.ordinary_stock+=S.ordinary_veg(life,site)
+		var tagged:=S.tomatoes(life,site)
+		out.known+=tagged.size()
+		for row in tagged:out.weight+=row.liang
+		var totals:=S.totals(life,site,"veg")
+		out.made+=totals.made;out.used+=totals.used
+	for row in S.shipments(life):
+		if row.leg not in ["veg_farm","veg_market","veg_meal"] or row.stage not in ["reserved","loaded","transit","arrived"]:continue
+		var tagged:Array=row.get("tomatoes",[])
+		out.ordinary_pending+=row.qty-tagged.size()
+		out.known+=tagged.size()
+		for tag in tagged:out.weight+=tag.liang
+	return out
 func run():
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -20,6 +36,7 @@ func run():
 	w._surround(true)
 	await frames(25)
 	var tick:=C.now(hud.day_night)
+	var initial:=veg_snapshot(p.life)
 	check(Farm.publish_tomatoes(p.life,[3,5,3],"棚","greenhouse_sort",tick) and Farm.publish_tomatoes(p.life,[16],"私田","scale",tick),"两类真实来源生产事件")
 	var first:=S.reserve(p.life,"veg_farm",4,"first-to-F1",tick)
 	check(S.loaded(p.life,first) and S.depart(p.life,first,tick,tick) and S.arrive(p.life,first,"f1",tick,true) and S.accept(p.life,first,"f1",tick),"第一腿账签收")
@@ -108,7 +125,15 @@ func run():
 	seller._clerk_use(stall)
 	check(p.life.data.cash==100-cost and p.life.data.pantry["番茄"].liang==weight,"既有现金与家用菜篮收到准确重量")
 	check(S.tomatoes(p.life,"f2").size()==3 and not S.tomatoes(p.life,"f2").any(func(q):return q.id==picked),"同一身份只售一次")
-	check(S.ordinary_veg(p.life,"f2")==8 and S.valid(S.data(p.life,false)),"普通菜未变成番茄，完整保存可验证")
+	var final:=veg_snapshot(p.life)
+	var ordinary_new:int=final.made-initial.made-4
+	var ordinary_used:int=final.used-initial.used-1
+	var initial_ordinary:int=initial.ordinary_stock+initial.ordinary_pending
+	print("普通菜守恒：原库存 ",initial.ordinary_stock," 原在途 ",initial.ordinary_pending," 新实际产量 ",ordinary_new," 当前库存 ",final.ordinary_stock," 当前在途 ",final.ordinary_pending," 当前消耗 ",ordinary_used," 东篱未标来源 ",S.ordinary_veg(p.life,"f2"))
+	check(ordinary_new>=8 and ordinary_used>=0 and initial_ordinary+ordinary_new==final.ordinary_stock+final.ordinary_pending+ordinary_used,"普通菜在库+在途+消耗守恒，不变成番茄")
+	print("来源番茄：实际原份数 ",initial.known+4," 现有份数 ",final.known," 原重量 ",initial.weight+27," 已支付重量 ",weight," 现有重量 ",final.weight)
+	check(final.known==initial.known+3 and final.weight+weight==initial.weight+27,"番茄身份及全链两数守恒")
+	check(S.valid(S.data(p.life,false)),"独立统一供货存档验证")
 	if "实拍" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
 		aim(p,stall.node.to_global(Vector3(-1.38,1.05,-.45)))
 		for i in 3:await RenderingServer.frame_post_draw
