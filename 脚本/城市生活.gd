@@ -7,15 +7,12 @@ var world: Travel
 var atlas: Control
 var cars := {}
 var crews := {}
-var bus_doors := []
-var bus_sign: Label3D
 var decor := Node3D.new()
 var festival := Node3D.new()
 var tent := Node3D.new()
 var market := Node3D.new()
 var friends := []
 var leased := false
-var passengers := []
 var stride := 0.0
 var walking := false
 var a: Dictionary:
@@ -29,25 +26,20 @@ func setup(map: Control) -> void:
 	atlas.places["河畔营地"] = atlas._city + Vector2(-1249,-15)
 	var base: Transform3D = world.city.get_node("广场皮卡").transform
 	for key in ["出租","公交","私家车"]:
-		var car: DriveVehicle = (preload("res://物件/跑车.tscn") if key == "私家车" else preload("res://物件/皮卡.tscn")).instantiate()
+		var car: DriveVehicle
+		match key:
+			"公交": car = preload("res://脚本/公交驾驶.gd").new()
+			"私家车": car = preload("res://物件/跑车.tscn").instantiate()
+			_: car = preload("res://物件/皮卡.tscn").instantiate()
 		car.name = "生活" + key
 		car.model = key + ("车" if key != "私家车" else "")
 		car.transform = base.translated_local(Vector3(0,0,-3.6*(cars.size()+1)))
-		if key == "公交": _bus(car)
 		if key == "出租":
 			_box(car.get_node("车架"),Vector3(0,1.99,0),Vector3(.48,.26,.92),"ffbc36")
 			_sign(car.get_node("车架"),"出租",Vector3(0,2.28,0))
 		world.city.add_child(car)
 		car.set_terrain(world.get_node("../村子/地面/碰撞"),world.wild.get_node("碰撞"),world.wild.get_node("公路碰撞"))
 		cars[key] = car
-		if key == "公交":
-			for i in 4:
-				var rider := Actor.new()
-				rider.grown(["会计","公务员","护士","大学老师"][i],i%2==0,31+i,26+i*9,false)
-				car.get_node("车架").add_child(rider)
-				rider.position = Vector3(i-2.2,.58,.56)
-				rider.pose(-PI/2,0,0,false,false)
-				passengers.append(rider)
 	world.house.add_child(decor)
 	world.get_node("../东院").add_child(festival)
 	for i in 7:
@@ -94,8 +86,8 @@ func housed() -> bool:
 	return a.owned or a.lease > 0
 
 func sync() -> void:
-	for i in passengers.size():
-		passengers[i].visible = a.route == "公交" and i < a.stage*2
+	if not crews.has("公交司机") or not crews["公交司机"].post.piece:
+		cars["公交"].show_passengers(a.stage*2 if a.route == "公交" else 0)
 	leased = housed()
 	cars["私家车"].visible = a.car
 	cars["私家车"].set_deferred("collision_layer",3 if a.car else 0)
@@ -135,7 +127,7 @@ func _box(parent: Node3D, at: Vector3, extent: Vector3, tint: String, glow := fa
 	var part := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = extent
-	# 家里的家具不积雪；街上的摊子、帐篷、大巴会
+	# 家里的家具不积雪；街上的摊子和帐篷会
 	var outdoor := not (decor and decor.is_ancestor_of(parent))
 	mesh.material = DetailMat.paint(tint,DetailMat.guess(tint,extent),outdoor,0.0,1.0 if glow else 0.0)
 	part.mesh = mesh
@@ -154,115 +146,6 @@ func _sign(parent: Node3D, words: String, at: Vector3) -> void:
 	label.visibility_range_end = 32
 	parent.add_child(label)
 	label.position = at
-
-func _bus(car: DriveVehicle) -> void:
-	car.max_speed = 19
-	car.acceleration = 2.8
-	var frame := car.get_node("车架")
-	frame.get_node("车身").hide()
-	frame.get_node("眼睛").position = Vector3(2,1.95,-.48)
-	frame.get_node("方向盘").position = Vector3(2.44,1.54,-.48)
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(6.2,2.6,2.15)
-	car.get_node("形状").shape = shape
-	car.get_node("形状").position.y = 1.6
-	car.lamp_position = Vector3(3.15,.85,0)
-	_box(frame,Vector3(0,.86,0),Vector3(6.2,1,2.15),"207d81")
-	_box(frame,Vector3(0,2.7,0),Vector3(6.2,.37,2.15),"ecede1")
-	_box(frame,Vector3(-3,1.94,0),Vector3(.16,1.2,2.15),"345165")
-	for side in [-1,1]:
-		for i in 6:
-			_box(frame,Vector3(i*1.2-3,1.94,side*1.02),Vector3(.1,1.2,.095),"253d50")
-		_box(frame,Vector3(0,1.27,side*1.08),Vector3(6.2,.11,.02),"ffbd53")
-		_box(frame,Vector3(3.11,.8,side*.75),Vector3(.05,.19,.38),"ffdf94",true)
-		for i in 4:
-			_box(frame,Vector3(i-2.45,1.57,side*.56),Vector3(.12,.74,.52),"446598")
-	_sign(frame,"星河 01   ·   万民会堂",Vector3(3.12,2.72,0))
-	bus_sign = frame.get_child(-1)
-	for x: float in [2.55,0.1]:
-		for side: float in [-1,1]:
-			var leaf := Shaper.quick()
-			leaf.box(-.19,0,-.018,.19,2,.018,Shaper.CHROME,Color("2d4a5c"))
-			leaf.box(-.19,0,.019,.19,.9,.022,Shaper.PAINT,Color("207d81"))
-			leaf.box(-.012,.88,.02,.012,1.6,.045,Shaper.METAL,Color("c9ced2"))
-			var door := leaf.build("滑门")
-			frame.add_child(door)
-			door.position = Vector3(x+side*.2,.42,1.109)
-			bus_doors.append([door,door.position.x,side])
-	var trim := MeshInstance3D.new()
-	trim.name = "车饰"
-	trim.mesh = _bus_detail()
-	trim.visibility_range_end = 150
-	frame.add_child(trim)
-
-## 公交的玻璃、门、雨刮、后视镜、轮拱、车牌，车里的司机座、仪表台、立柱扶手和顶灯。车头朝 +x，车门在 +z 侧
-func _bus_detail() -> ArrayMesh:
-	var K := preload("res://脚本/车饰.gd")
-	var s := Shaper.new(64)
-	var dark := Color("1d2a35")
-	var steel := Color("c9ced2")
-	var teal := Color("207d81")
-	# 风挡、侧窗、后窗
-	s.glass(Vector3(3.11,1.38,-1.0),Vector3(3.11,1.38,1.0),Vector3(3.11,2.5,1.0),Vector3(3.11,2.5,-1.0),Vector3.RIGHT)
-	for d: float in [-1,1]:
-		var n := Vector3(0,0,d)
-		s.glass(Vector3(-2.95,1.38,d*1.04),Vector3(2.95,1.38,d*1.04),Vector3(2.95,2.5,d*1.04),Vector3(-2.95,2.5,d*1.04),n)
-		K.box(s,Vector3(0,2.0,d*1.045),Vector3(5.9,.03,.02),Shaper.PAINT,dark)  # 推拉窗的横框
-		# 轮拱
-		for x: float in [-1.34,1.34]:
-			var arc := []
-			for i in 13: arc.append(Vector3(x + cos(PI*i/12)*.5,.36 + sin(PI*i/12)*.5,d*1.08))
-			s.path(arc,.035,6,Shaper.PLAIN,Color("15171a"))
-			K.panel(s,Vector3(x,.6,d*1.079),n,.9,.48,Color("101214"),Shaper.PLAIN,0.0)
-		# 侧面线路屏、示廓灯
-		K.box(s,Vector3(2.3,2.38,d*1.05),Vector3(.9,.18,.03),Shaper.PAINT,Color("101418"))
-		for i in 8: K.panel(s,Vector3(1.95 + i*.1,2.38,d*1.066),n,.07,.1,Color("ffb23a"),Shaper.SCREEN,.9 if i % 3 else .4)
-		for x: float in [-2.6,-1,.6,2.6]: K.panel(s,Vector3(x,1.3,d*1.079),n,.08,.03,Color("ffa21c"),Shaper.GLOW,.6)
-		# 兔耳后视镜
-		s.path([Vector3(3.08,2.45,d*.95),Vector3(3.35,2.5,d*1.1),Vector3(3.42,2.2,d*1.18)],.018,6,Shaper.PAINT,dark)
-		K.box(s,Vector3(3.42,2.05,d*1.18),Vector3(.06,.32,.2),Shaper.PAINT,dark)
-		K.box(s,Vector3(3.388,2.05,d*1.18),Vector3(.004,.28,.17),Shaper.CHROME,Color("9fb4c4"))
-		# 雨刮
-		s.tube(Vector3(3.13,1.42,d*.5),Vector3(3.13,2.1,d*.32),.012,.008,6,Shaper.PAINT,dark)
-		# 尾灯
-		K.panel(s,Vector3(-3.104,.9,d*.85),Vector3.LEFT,.2,.32,Color("ff2a1c"),Shaper.GLOW,.6)
-		K.panel(s,Vector3(-3.104,.68,d*.85),Vector3.LEFT,.2,.08,Color("ffa21c"),Shaper.GLOW,.5)
-	# 前门、中门：两扇玻璃门、门缝、踏步灯
-	for door: float in [2.55,.1]:
-		K.seam(s,Vector3(door + .39,.42,1.079),Vector3(door + .39,2.42,1.079),Vector3.BACK)
-		K.seam(s,Vector3(door - .41,2.42,1.079),Vector3(door + .39,2.42,1.079),Vector3.BACK)
-		K.panel(s,Vector3(door,.4,1.079),Vector3.BACK,.7,.03,Color("fff3d0"),Shaper.GLOW,.5)
-	# 保险杠、车牌、前脸
-	K.box(s,Vector3(3.13,.5,0),Vector3(.08,.28,2.12),Shaper.PAINT,Color("2a2f36"))
-	K.plate(s,Vector3(3.18,.52,0),1)
-	K.plate(s,Vector3(-3.13,.62,0),-1,K.PLATE_BLUE,true)
-	K.badge(s,Vector3(3.115,1.15,0),Vector3.RIGHT,.07,steel)
-	for i in 4: K.box(s,Vector3(3.112,.95 + i * .05,0),Vector3(.006,.02,1.0),Shaper.CHROME,steel)
-	# 车顶：天窗、顶灯
-	for x: float in [-1.6,1.4]: K.box(s,Vector3(x,2.92,0),Vector3(.7,.06,.7),Shaper.PAINT,Color("d8dcd8"))
-	# 车里：地板、司机座、仪表台、投币箱
-	K.box(s,Vector3(0,1.37,0),Vector3(6.1,.02,2.05),Shaper.PAINT,Color("4a4f52"))
-	K.box(s,Vector3(0,1.385,0),Vector3(5.6,.005,.5),Shaper.PAINT,Color("6b7276"))
-	K.seat(s,Vector3(1.9,1.58,-.48),.5,Color("2f3e52"),K.STITCH,false,.18,.44,.42)
-	K.box(s,Vector3(2.85,1.5,-.4),Vector3(.45,.28,1.2),Shaper.PAINT,Color("33373d"))
-	K.box(s,Vector3(2.75,1.66,-.48),Vector3(.24,.12,.5),Shaper.PAINT,Color("26292e"))
-	for z: float in [-.6,-.36]: K.gauge(s,Vector3(2.625,1.66,z),Vector3.LEFT,.05,.2)
-	K.column(s,Vector3(2.44,1.54,-.48))
-	K.pedals(s,2.7,1.38,-.48)
-	K.box(s,Vector3(2.45,1.62,.35),Vector3(.22,.5,.26),Shaper.PAINT,Color("c8a23a"))
-	K.box(s,Vector3(2.45,1.88,.35),Vector3(.12,.02,.04),Shaper.PAINT,Color("15171a"))
-	K.box(s,Vector3(2.3,1.85,-.15),Vector3(.04,.95,.04),Shaper.CHROME,steel)  # 司机隔挡
-	K.box(s,Vector3(2.3,1.6,-.4),Vector3(.02,.45,.5),Shaper.CHROME,Color("8aa0b0"))
-	# 立柱、顶部扶手杆、下车按钮、顶灯
-	for x: float in [-2.2,-1,.2,1.4]:
-		for z: float in [-.28,.28]:
-			s.tube(Vector3(x,1.38,z),Vector3(x,2.5,z),.02,.02,8,Shaper.CHROME,steel)
-			if x == .2: K.box(s,Vector3(x,1.75,z),Vector3(.05,.07,.05),Shaper.GLOW,Color("ff3a2a"))
-	for z: float in [-.3,.3]:
-		s.tube(Vector3(-2.8,2.42,z),Vector3(2.2,2.42,z),.018,.018,8,Shaper.CHROME,steel)
-		for i in 9: s.path([Vector3(-2.4 + i * .55,2.42,z),Vector3(-2.4 + i * .55,2.26,z),Vector3(-2.37 + i * .55,2.2,z)],.012,4,Shaper.PAINT,Color("2c8e95"))
-		K.panel(s,Vector3(0,2.505,z * 2.2),Vector3.DOWN,5.2,.1,Color("f4f7ff"),Shaper.SCREEN,.35)
-	return s.mesh()
 
 func _furniture(item: Array) -> void:
 	var unit := Node3D.new()

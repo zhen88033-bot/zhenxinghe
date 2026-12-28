@@ -9,7 +9,6 @@ const Body := preload("res://脚本/公交造型.gd")
 const Stops := preload("res://脚本/公交站台.gd")
 const Junctions := preload("res://脚本/路口.gd")
 const Spot := preload("res://脚本/人生互动.gd")
-const FONT := preload("res://资源/字体.tres")
 const Still := preload("res://脚本/定格.gd")
 const HALF := 5.6
 const CELL := 250.0
@@ -21,7 +20,6 @@ const MOST := 18
 const DWELL := 14.0
 const PITCH := {false:75.0, true:110.0}   # 发车间隔，秒。单数班次只在早晚高峰开。true 是乡下的补线
 const COATS := ["1d8a5a","2a6fb0","1d8a5a","c6452f","2f8f9c"]
-const AMBER := Color("ffb02e")
 
 signal boarded(line: Dictionary)
 signal called(platform: int)      ## 坐着的车停稳了，在哪个站台
@@ -264,7 +262,7 @@ func _launch(id: int, k: int, s: float) -> Bus:
 	b.traded = false
 	_put_at(b,s)
 	b.a.speed = _limit(b.line,s)*0.8
-	b.a.set_instance_shader_parameter("coat",_coat(b.line))
+	b.a.set_instance_shader_parameter("coat",coat_for(b.line))
 	b.a.set_instance_shader_parameter("plate",float(400+id*17+k))
 	_letters(b)
 	_fill(b)
@@ -273,7 +271,7 @@ func _launch(id: int, k: int, s: float) -> Bus:
 	actors.append(b.a)
 	return b
 
-func _coat(line: Dictionary) -> Color:
+static func coat_for(line: Dictionary) -> Color:
 	if line.n.begins_with("村村通"): return Color("d98a2b")
 	if line.n.ends_with("客运") or line.n.begins_with("观景台"): return Color("e4e6e2")
 	return Color(COATS[absi(hash(line.n))%COATS.size()])
@@ -314,55 +312,29 @@ func _retire(b: Bus, remember := true) -> void:
 
 func _build() -> Bus:
 	var b := Bus.new()
-	var kit := Body.kit()
 	b.a = flow.new_actor()
-	b.a.mesh = kit.body
 	b.a.kind = "bus"
 	b.a.half = HALF
 	b.a.wide = Body.WIDE
 	b.a.radius = Body.R
 	add_child(b.a)
 	b.a.hide()
-	b.wheels = MeshInstance3D.new()
-	b.wheels.mesh = kit.wheels
-	b.a.add_child(b.wheels)
-	for i in 4:
-		var leaf := MeshInstance3D.new()
-		leaf.mesh = kit.door
-		b.a.add_child(leaf)
-		b.doors.append(leaf)
-	for q: Array in [["front",Vector3(0,2.69,-5.485),PI,90.0],["side",Vector3(1.262,2.55,-3.3),PI/2,60.0],["back",Vector3(0,2.66,5.565),0.0,60.0],["next",Vector3(0,2.35,-3.91),0.0,16.0]]:
-		var label := Label3D.new()
-		label.font = FONT
-		label.font_size = 64
-		label.position = q[1]
-		label.rotation.y = q[2]
-		label.modulate = AMBER
-		label.outline_size = 0
-		label.double_sided = false
-		label.visibility_range_end = q[3]
-		b.a.add_child(label)
-		b.signs[q[0]] = label
+	var visual := Body.assemble(b.a)
+	b.wheels = visual.wheels
+	b.doors = visual.doors
+	b.signs = visual.signs
 	b.crowd = Node3D.new()   # 开到跟前才挂上，见 _show_crowd
 	return b
-
-func _write(label: Label3D, words: String, wide: float, tall: float) -> void:
-	if label.text==words: return
-	label.text = words
-	var w := FONT.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x
-	label.pixel_size = minf(tall/64.0,wide/maxf(w,1))
 
 ## 线路开往哪儿
 func bound(line: Dictionary) -> String: return names[line.stops[-1]]
 
 func _letters(b: Bus) -> void:
 	var goal := "回场" if b.final else bound(b.line)
-	_write(b.signs.front,"%s  %s"%[b.line.n,goal],1.95,0.3)
-	_write(b.signs.side,"%s  开往 %s"%[b.line.n,goal],2.2,0.2)
-	_write(b.signs.back,b.line.n,1.2,0.26)
+	Body.destination(b.signs,b.line.n,goal)
 	var words := "谢谢乘坐"
 	if b.next<b.line.stops.size(): words = ("%s 到了" if b.dwell>=0 else "下一站  %s")%names[b.line.stops[b.next]]
-	_write(b.signs.next,words,1.42,0.17)
+	Body.next_stop(b.signs,words)
 
 func _leave_junction(b: Bus) -> void:
 	if not b.a.turn.is_empty(): b.a.turn.j.inside.erase(b.a)
@@ -389,9 +361,7 @@ func _swing(b: Bus, dt: float, open: bool) -> void:
 	if was!=b.gate or b.doors[0].position==Vector3.ZERO: _hang(b)
 
 func _hang(b: Bus) -> void:
-	for i in 4:
-		var side := -1.0 if i%2==0 else 1.0
-		b.doors[i].position = Vector3(1.225+0.07*smoothstep(0,0.25,b.gate),Body.FLOOR,Body.DOORS[i/2]+side*(0.31+0.6*smoothstep(0.15,1,b.gate)))
+	Body.open_doors(b.doors,b.gate)
 	for shape in b.blocks: shape.disabled = b.gate>0.4
 	for shape in b.steps: shape.disabled = b.gate<=0.4
 

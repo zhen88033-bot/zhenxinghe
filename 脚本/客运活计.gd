@@ -48,9 +48,10 @@ func begin() -> void:
 		rider.position = road-u.world._city_at+ahead.normalized().cross(Vector3.UP)*3.1
 		rider.position.y = .17
 	else:
-		u.town.bus_sign.text = "%s  ·  %s"%[line.n,fleet.names[line.stops[-1]]]
+		car.set_route(line,fleet.bound(line))
 	minutes = 1.9 if not bus else maxf(2,line.at[-1]/570.0)
 	guide()
+	if bus: car.report("下一站  "+label)
 	brief = step()
 
 func where() -> Vector3: return car.global_position
@@ -99,8 +100,7 @@ func service() -> void:
 		guide()
 	elif stage==0:
 		stage = 1
-		u.town.bus_sign.text = label+" 到了"
-		fleet._bell.play()
+		car.report(label+" 到了",true)
 	elif stage==1:
 		stage = 2
 		car.speed = 0
@@ -114,12 +114,12 @@ func service() -> void:
 			finish()
 			return
 		guide()
-		u.town.bus_sign.text = "%s  下一站 %s"%[line.n,label]
+		car.report("下一站  "+label)
 	post.say(step(),6)
 
 func doors(v: float) -> void:
 	open = v
-	for d in u.town.bus_doors: d[0].position.x = d[1]+d[2]*v*.42
+	car.open_doors(v)
 
 func tick(dt: float) -> void:
 	if rider and stage==0 and rider.global_position.distance_to(post.player.global_position)<120:
@@ -129,7 +129,7 @@ func tick(dt: float) -> void:
 	if not rider:
 		if stage>0 and (absf(car.speed)>.5 or gap()>5): stage = 0
 		doors(move_toward(open,1.0 if stage==2 else 0.0,dt*1.8))
-		for i in u.town.passengers.size(): u.town.passengers[i].visible = i<mini(4,index+int(open>.65))
+		car.show_passengers(index+int(open>.65))
 	notice -= dt
 	if post.player.riding==car and notice<=0:
 		notice = 9
@@ -139,6 +139,6 @@ func clear() -> void:
 	if is_instance_valid(rider): rider.queue_free()
 	else:
 		doors(0)
-		u.town.bus_sign.text = "星河 01   ·   万民会堂"
-		for a in u.town.passengers: a.hide()
+		car.reset_route()
+		car.show_passengers(0)
 	if u.hud.atlas.destination==label: u.hud.atlas.clear()

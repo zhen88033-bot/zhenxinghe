@@ -43,6 +43,56 @@ static func kit() -> Dictionary:
 		_kit = {body=s._skin(),door=door._skin(),wheels=wheels._skin()}
 	return _kit
 
+## 道路公交和玩家开的公交共用车身、车轮、滑门和线路屏。
+static func assemble(body: MeshInstance3D) -> Dictionary:
+	var parts := kit()
+	body.mesh = parts.body
+	var wheels := MeshInstance3D.new()
+	wheels.mesh = parts.wheels
+	body.add_child(wheels)
+	var doors: Array[MeshInstance3D] = []
+	for i in 4:
+		var leaf := MeshInstance3D.new()
+		leaf.mesh = parts.door
+		body.add_child(leaf)
+		doors.append(leaf)
+	open_doors(doors,0)
+	var signs := {}
+	for q: Array in [["front",Vector3(0,2.69,-5.485),PI,90.0],["side",Vector3(1.262,2.55,-3.3),PI/2,60.0],["back",Vector3(0,2.66,5.565),0.0,60.0],["next",Vector3(0,2.35,-3.91),0.0,16.0]]:
+		var label := Label3D.new()
+		label.font = FONT
+		label.font_size = 64
+		label.position = q[1]
+		label.rotation.y = q[2]
+		label.modulate = Color("ffb02e")
+		label.outline_size = 0
+		label.double_sided = false
+		label.visibility_range_end = q[3]
+		body.add_child(label)
+		signs[q[0]] = label
+	return {wheels=wheels,doors=doors,signs=signs}
+
+static func open_doors(doors: Array[MeshInstance3D], amount: float) -> void:
+	var x := 1.225+0.07*smoothstep(0,0.25,amount)
+	var slide := 0.31+0.6*smoothstep(0.15,1,amount)
+	for i in doors.size():
+		var side := -1.0 if i%2==0 else 1.0
+		doors[i].position = Vector3(x,FLOOR,DOORS[i>>1]+side*slide)
+
+static func destination(signs: Dictionary, route: String, goal: String) -> void:
+	_write(signs.front,"%s  %s"%[route,goal] if route else goal,1.95,0.3)
+	_write(signs.side,"%s  开往 %s"%[route,goal] if route else goal,2.2,0.2)
+	_write(signs.back,route,1.2,0.26)
+
+static func next_stop(signs: Dictionary, words: String) -> void:
+	_write(signs.next,words,1.42,0.17)
+
+static func _write(label: Label3D, words: String, wide: float, tall: float) -> void:
+	if label.text==words: return
+	label.text = words
+	var w := FONT.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x
+	label.pixel_size = minf(tall/64.0,wide/maxf(w,1))
+
 func _skin() -> ArrayMesh:
 	var m: ArrayMesh = mesh()
 	for i in m.get_surface_count():

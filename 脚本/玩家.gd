@@ -598,7 +598,7 @@ func _sit_in() -> void:
 		return
 	_avatar.at_wheel(spot[0].y - spot[1])
 	_avatar.global_transform = frame.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2) * Basis.from_scale(Vector3.ONE * size), spot[0] + Vector3(-0.06, -0.79 * size, 0))
-	if riding.cabin.aside: return
+	if "cabin" in riding and riding.cabin and riding.cabin.aside: return
 	var hub: Node3D = spot[2]
 	var into := _avatar.global_transform.affine_inverse() * hub.global_transform
 	for i in 2:
