@@ -89,6 +89,16 @@ const JOBS := {
 	"街头表演者": {"trade":"R7","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
 	"交通协勤员": {"trade":"S3","grade":1.0,"base":45,"full":3,"age":18,"uniform":"交警","from":8.0,"to":20.0},
 	"社区工作者": {"trade":"S5","grade":1.0,"base":45,"full":3,"age":18,"uniform":"剧场助理","from":8.0,"to":20.0},
+	"检测助理": {"trade":"M2", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"车间白衣", "from":7.0, "to":20.0},
+	"观测助理": {"trade":"M3", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":20.0},
+	"幼教助理": {"trade":"P1", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"便利店店员", "from":7.0, "to":20.0},
+	"实训助理": {"trade":"P3", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":20.0},
+	"图书助理": {"trade":"P4", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"便利店店员", "from":7.0, "to":20.0},
+	"驾校场务助理": {"trade":"P5", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"物流员", "from":7.0, "to":20.0},
+	"托管助教": {"trade":"P6", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"便利店店员", "from":7.0, "to":20.0},
+	"社区登记助理": {"trade":"Q3", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"车间白衣", "from":7.0, "to":20.0},
+	"养老活动助理": {"trade":"Q4", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"便利店店员", "from":7.0, "to":20.0},
+	"献血志愿助理": {"trade":"Q5", "grade":1.0, "base":45, "full":4, "age":18, "uniform":"便利店店员", "from":7.0, "to":20.0},
 	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
 const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
 const PER_MINUTE := 20.0   # 一件活预计要几分钟（现实时间），一分钟给多少
