@@ -225,7 +225,8 @@ func begin_walk()->void:
 		life.hud.say("今天已经和家人亲自走过路线了",4);return
 	walk_key=key;walk_i=0;walk_count=0;walk_away=0;walk_prev=Vector3.INF;walk_day=life.day.date
 	var c:Vector3=family.plaza()
-	walk_route=PackedVector3Array([c+Vector3(4,.1,-4.7),c+Vector3(16,.1,-5),c+Vector3(16,.1,7),c+Vector3(4,.1,7),c+Vector3(4,.1,-4.7)])
+	# 与原退休实测沿广场北侧开敞铺装走，避开南侧中央陈设和下沉入口。
+	walk_route=PackedVector3Array([c+Vector3(4,.1,-4.7),c+Vector3(4,.1,-9),c+Vector3(18,.1,-9),c+Vector3(18,.1,-15),c+Vector3(-4,.1,-15),c+Vector3(-4,.1,-9)])
 	set_waypoint()
 	life.hud.say("跟着家人一起走一圈。如果想去别处，直接走开即可。",5)
 func set_waypoint()->void:
