@@ -32,6 +32,100 @@ func dispatch(kind: String, from: Vector2, to: Vector2, yard: Array = []) -> boo
 			break
 	if r.is_empty(): return false
 	if yard: r = _splice(r,yard,true)
+	return _install_dispatch(kind,r,_goal)
+
+## 供货专用：村口真实道路被地图细分成8米的小边，原 kerbs 只找长边不能停靠。
+## 农场有自己的硬地装卸点，因此允许从短边加入，仍严格使用机动车允许的有向边与真实路网。
+func _supply_starts(from: Vector2,rural: bool, yard:=false) -> Array:
+	var picks := []
+	var seen := {}
+	# 对真实街道靠站位先保留原有算法；工业园短分段另外从真实边严格取样。
+	if not rural:
+		for q in kerbs(from,45,2):
+			var gap: float = _spot_of(q).distance_to(from)
+			if gap<=340:
+				picks.append([gap,q])
+				seen[q[0]]=true
+	var tile := Vector2i((from/Street.Network.TILE).floor())
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for i in flow.net.tiles.get(tile+Vector2i(x,z),[]):
+				for e in [i*2,i*2+1]:
+					if seen.has(e) or not flow._allowed(e,false): continue
+					if maxf(flow.levels[e>>1].x,flow.levels[e>>1].y)>.25: continue
+					var p: Vector2 = flow._start(e)
+					var span: float = p.distance_to(flow._start(e^1))
+					if span<.5: continue
+					var along := clampf((from-p).dot(flow._direction(e)),.1,span-.1)
+					var gap: float = (p+flow._direction(e)*along).distance_to(from)
+					if gap>(45.0 if rural or yard else 340.0): continue
+					if not rural and not yard:
+						var found := false
+						for shift in [0.0,-2.0,2.0,-4.0,4.0,-8.0,8.0]:
+							var m: float = along+shift
+							if m<.2 or m>span-.2 or not flow.cross.usable(e,m,false): continue
+							along=m;found=true;break
+						if not found: continue
+					picks.append([(p+flow._direction(e)*along).distance_to(from),[e,along]])
+	picks.sort_custom(func(a,b):return a[0]<b[0])
+	var out := []
+	for i in mini(70,picks.size()): out.append(picks[i][1])
+	return out
+
+## 只验证和返回路线，不生成车、不扣货。不能把不通的路线接到几百米外假装连通。
+func supply_plan(from: Vector2,to: Vector2,rural:=false, yard_out: Array = [],yard_in: Array = []) -> Dictionary:
+	freight = "货车"
+	var starts := _supply_starts(from,rural,not yard_out.is_empty())
+	if starts.size()>12: starts.resize(12)
+	var ends := _supply_starts(to,false,not yard_in.is_empty())
+	for end in ends:
+		if _spot_of(end).distance_to(to)>(45.0 if yard_in else 340.0): continue
+		for start in starts:
+			if _spot_of(start).distance_to(from)>(45.0 if rural or yard_out else 340.0): continue
+			var r := _best_route([start],[end],to)
+			if r.is_empty(): continue
+			if yard_out:
+				if _sample(r,r.stop+11).distance_to(yard_out[-1])>45: continue
+				r = _splice(r,yard_out,true)
+			if yard_in:
+				if _sample(r,r.goal-11).distance_to(yard_in[0])>45: continue
+				r = _splice(r,yard_in,false)
+			if r.goal-r.stop<5: continue
+			return {route=r,goal=end,meters=r.goal-r.stop}
+	return {}
+
+func supply_spawn(plan: Dictionary) -> bool:
+	if plan.is_empty() or not plan.has("route"): return false
+	_drop()
+	return _install_dispatch("货车",plan.route,plan.goal)
+
+func supply_hold() -> void:
+	if ride:
+		state = "等"
+		ride.speed = 0.0
+		arrived = false
+		crewed(false)
+
+func supply_resume() -> void:
+	if ride:
+		state = "走"
+		arrived = false
+		_halt = false
+		ride.speed = 1.0
+		crewed(true)
+
+## 只给已发出的供货单离屏推进；调用者负责可见性与到货验收，不能凭空入库存。
+func supply_advance(meters: float) -> void:
+	if not ride or _routes.is_empty() or state!="走": return
+	var r: Dictionary = _routes["去"]
+	at = clampf(maxf(at,meters),r.stop,r.goal)
+	_pose(ride.half)
+	ride.reset_physics_interpolation()
+
+func _install_dispatch(kind: String,r: Dictionary,goal: Array) -> bool:
+	freight = kind
+	num = "120"
+	_goal = goal
 	_routes = {"去":r}
 	trip = "去"
 	by = "开车"
