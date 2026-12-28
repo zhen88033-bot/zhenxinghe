@@ -219,6 +219,8 @@ func walker()->String:
 		if r.zone=="plaza" and is_instance_valid(r.actor) and r.actor.visible and r.actor.global_position.distance_to(life.player.global_position)<10:return key
 	return ""
 func begin_walk()->void:
+	# 同一真实伴侣不能同时被家庭庆祝和同行两条路线控制。
+	if is_instance_valid(family.get("ceremony")) and family.ceremony.owns_partner():return
 	var key:=walker()
 	if key.is_empty() or not near(plaza_handle.global_position) or not walk_key.is_empty():return
 	if Book.adult(life.s,life.day.date).outing_day>=life.day.date:

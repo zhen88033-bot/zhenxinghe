@@ -15,12 +15,15 @@ var walk_last:=Vector3.INF
 var walk_date:=-1
 var identity:=-1
 var adult_play:Node3D
+var ceremony:Node3D
 func setup(owner_life)->void:
 	life=owner_life
 	name="真实成年家庭"
 	life.world.city.add_child(self)
 	adult_play=Adult.new();add_child(adult_play);adult_play.setup(self)
+	ceremony=preload("res://脚本/人生家庭庆祝.gd").new();add_child(ceremony);ceremony.setup(self)
 func reset()->void:
+	if is_instance_valid(ceremony):ceremony.reset()
 	if is_instance_valid(adult_play):adult_play.reset()
 	for row in members.values():
 		if is_instance_valid(row.actor):row.actor.queue_free()
@@ -92,6 +95,7 @@ func _hide(row:Dictionary)->void:
 	row.actor.hide();row.spot.collision_layer=0;row.zone="";row.route=PackedVector3Array();row.exiting=false;row.goal=Vector3.INF
 func _update_member(key:String,row:Dictionary,zone:String,hour:float)->void:
 	var a:Node3D=row.actor
+	if key=="partner" and zone=="plaza" and a.visible and is_instance_valid(ceremony) and ceremony.owns_partner():return
 	if is_instance_valid(adult_play) and adult_play.walk_key==key and zone=="plaza" and a.visible:return
 	if zone=="home" and not life.world.birth_home:zone=""
 	if zone=="" or not life.world.in_city:
@@ -152,6 +156,7 @@ func _talk(key:String)->void:
 	if not near(key) or not life.active() or not life.s.alive:return
 	var s:Dictionary=life.s
 	var day:int=life.day.date
+	if key=="partner" and is_instance_valid(ceremony) and ceremony.talked():return
 	if key.begins_with("v") or key.begins_with("g"):
 		var idx:=int(key.substr(1))
 		var person:=grand_profile(idx,day) if key.begins_with("g") else companion_profile(idx,day)
@@ -229,6 +234,8 @@ func _process(dt:float)->void:
 			if s.married:
 				if hour>=18 or hour<8:zone="home"
 				elif age>=60 and hour>=9 and hour<11.5:zone="plaza"
+				# 成家后也保留周末或下班后散步的自己的时间，不瞬移召来伴侣。
+				elif (weekend and hour>=15 and hour<18) or (hour>=17 and hour<18):zone="plaza"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
 			var partner_profile:=Npc.family_member(life.player.life,s,day,"partner")
 			var partner_sex:String=partner_profile.get("sex","未知")
@@ -271,6 +278,7 @@ func _process(dt:float)->void:
 				_update_member(key,row,zone,hour)
 				if row.actor.visible and row.actor.global_position.distance_to(life.player.global_position)<12:grand_profile(i,day)
 	if is_instance_valid(adult_play) and life.years()>=18:adult_play.tick(dt)
+	if is_instance_valid(ceremony):ceremony.tick(dt)
 	for row in members.values():_move(row,dt)
 	_retirement_walk(dt)
 
