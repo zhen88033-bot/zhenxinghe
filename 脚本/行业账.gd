@@ -14,6 +14,12 @@ static func valid(d: Variant) -> bool:
 	var crafts: Variant = d.get("crafts",{})   # 手作坊里自己留下的
 	if not crafts is Dictionary or crafts.size()>20: return false
 	for title in crafts: if not title is String or not (crafts[title] is int or crafts[title] is float) or crafts[title]<0 or crafts[title]>999: return false
+	var patterns: Variant = d.get("craft_patterns",{})
+	if not patterns is Dictionary or patterns.size()>3: return false
+	for title in patterns:
+		if title not in ["银镯子","皮画","奶豆腐"] or not patterns[title] is Array or patterns[title].size()>mini(6,int(crafts.get(title,0))): return false
+		for style in patterns[title]:
+			if not style is int or style not in [0,1]: return false
 	if d.has("bulk") and not preload("res://脚本/大宗货.gd").valid(d.bulk): return false
 	if not preload("res://脚本/铺面账.gd").valid(d.get("retail",{})): return false
 	var crates: Variant = d.get("produce",0)
