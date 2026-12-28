@@ -14,13 +14,6 @@ const CHECKS := {
 	"B6": ["岩心深度挂牌","排水刻度尺"],
 	"B7": ["泉眼水位尺","泉边温度计"],
 }
-const READINGS := {
-	"B3": ["停用封签 03","封样批次 27"],
-	"B4": ["赤铁矿 · 二层","北端止挡 · 03"],
-	"B5": ["铜矿 · 绿锈带","金色样层 · C2"],
-	"B6": ["岩心段 · 12–14 m","池面 · II 格"],
-	"B7": ["水位 · 第三格","泉温 · 19 ℃"],
-}
 
 static func walkway(s: Shaper, a: Vector3, b: Vector3, width: float, tint: Color) -> void:
 	var half := a.distance_to(b)*0.5

@@ -19,6 +19,7 @@ func run() -> void:
 		quit(2)
 		return
 	var args := OS.get_cmdline_user_args()
+	var close := "近景" in args
 	var out := "res://.godot/采矿对比/"+("本次" if args.is_empty() else args[0])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
@@ -48,6 +49,8 @@ func run() -> void:
 		if args.size()>1 and not code in args.slice(1): continue
 		var u: Node3D = sites[code]
 		var view: Array = VIEWS[code]
+		if close and code in ["B3","B4","B6","B7"]:
+			view = [Vector3(0,3.2,2.85),Vector3(0,0.95,-4.55),view[2]]
 		ui.day_night.hour = view[2]
 		travel.player.global_position = u.to_global(view[0])
 		travel._rebase(travel._base_for(u.position))

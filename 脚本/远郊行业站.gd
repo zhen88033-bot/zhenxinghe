@@ -5,6 +5,7 @@ const Art := preload("res://脚本/远郊行业陈设.gd")
 const Work := preload("res://脚本/远郊行业活计.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Samples := preload("res://脚本/矿用样件.gd")
 const NO_TRIAL := "师傅已经下班，白天再来"
 const PITCH := "安全工作面可参观，也能在岗领实物、到现场处理、最后验收按件结钱。"
 const ASK := ["想来帮忙？以前干过吗？","好，注意现场牌子。","可以跟着任务说明练习。","先在工具台领一件实物，走到相应工作面操作，再去交接架验收；底薪45，另算计件。试一件？"]
@@ -41,6 +42,10 @@ var mine_checks: Array[StaticBody3D] = []
 var _check_status: Array[Label3D] = []
 var _mine_lamps: Array[OmniLight3D] = []
 var _water_jet: CPUParticles3D
+var sample_spots: Array[Array] = []
+var _sample_models: Array[Array] = []
+var _sample_labels: Array[Array] = []
+var _borrowed_sample := Vector2i(-1,-1)
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -238,6 +243,7 @@ func build() -> void:
 		s = Shaper.quick()
 		Art.sample(s,specs[i][4],tint)
 		result_items.append(s.mesh())
+	if Samples.RECORDS.has(code): _build_sample_benches()
 	if code=="N5":
 		visitor.actor = _person(true,"会计",32,8450)
 		visitor.at = Vector3(1.9,0,-4.4)
@@ -264,15 +270,67 @@ func _build_mine_checks(s: Shaper) -> void:
 		Mine.check_marker(s,at,i)
 		var words: String = Mine.CHECKS[code][i]
 		_word(words,at+Vector3(0,1.172,0.071),0.105,WHITE)
-		var status := _word(Mine.READINGS[code][i],at+Vector3(0,1.002,0.071),0.084,Color("f2d285"))
+		var status := _word("本单记录",at+Vector3(0,1.002,0.071),0.084,Color("f2d285"))
 		_check_status.append(status)
 		var spot := Spot.make(self,at+Vector3(0,0.82,0.07),Vector3(1.16,0.51,0.17),words,_read_mine_check.bind(i))
 		mine_checks.append(spot)
 
 func _read_mine_check(i: int) -> void:
 	var words: String = Mine.CHECKS[code][i]
-	if not post.piece: return post.say(words+" · "+Mine.READINGS[code][i])
+	if not post.piece: return post.say(words+" · 上岗后查当班记录")
 	post.piece.read_check(i)
+
+func _build_sample_benches() -> void:
+	for i in targets.size():
+		var at := Vector3(-2.01 if i==0 else 2.01,0,targets[i].position.z+1.46)
+		if code=="B5" and i==0: at.z = -1.16
+		var s := Shaper.quick()
+		s.at(at.x,0,at.z)
+		Samples.bench(s,tint)
+		s.pop()
+		_done(s,"配对架 · "+str(Data.TASKS[code][i][3]),28)
+		_word("配对架",at+Vector3(0,0.965,-0.285),0.095,WHITE)
+		var spots := []
+		var models := []
+		var labels := []
+		for slot in Samples.RECORDS[code][i].size():
+			var p := at+Vector3((slot-1)*0.58,0.824,0.048)
+			s = Shaper.quick(6151+slot)
+			Samples.model(s,code,i,slot)
+			var model := _done(s,"候选样件",24)
+			model.position = p
+			models.append(model)
+			var words: String = Samples.RECORDS[code][i][slot]
+			labels.append(_word(words,p+Vector3(0,-0.038,0.31),0.085,WHITE))
+			var spot := Spot.make(self,p,Vector3(0.48,0.34,0.48),words,_take_sample.bind(i,slot))
+			spot.words = _sample_prompt.bind(i,slot)
+			spots.append(spot)
+		sample_spots.append(spots)
+		_sample_models.append(models)
+		_sample_labels.append(labels)
+
+func _sample_prompt(i: int,slot: int) -> String:
+	var words: String = Samples.RECORDS[code][i][slot]
+	if _borrowed_sample==Vector2i(i,slot): return words+" · 已取出"
+	return "取 "+words if post.piece and post.piece.index==i and post.piece.checked and not post.piece.sample_taken else words
+
+func _take_sample(i: int,slot: int) -> void:
+	if post.piece: post.piece.take_sample(i,slot)
+	else: post.say(_sample_prompt(i,slot))
+
+func borrow_sample(i: int,slot: int) -> void:
+	_borrowed_sample = Vector2i(i,slot)
+	var model: MeshInstance3D = _sample_models[i][slot]
+	model.hide()
+	carry._node.mesh = model.mesh
+	carry.held.title = Samples.RECORDS[code][i][slot]
+	_sample_labels[i][slot].modulate = Color("ade3ac")
+
+func _return_sample() -> void:
+	if _borrowed_sample.x<0: return
+	_sample_models[_borrowed_sample.x][_borrowed_sample.y].show()
+	_sample_labels[_borrowed_sample.x][_borrowed_sample.y].modulate = WHITE
+	_borrowed_sample = Vector2i(-1,-1)
 
 func _build_water_jet() -> void:
 	_water_jet = CPUParticles3D.new()
@@ -351,6 +409,7 @@ func take_item(i: int) -> bool:
 
 func drop_item() -> void:
 	if carry.held: carry.clear()
+	_return_sample()
 	if provisional_index>=0:
 		set_state(provisional_index,false)
 		provisional_index = -1
@@ -359,6 +418,7 @@ func drop_item() -> void:
 		reset_feedback(i)
 		post.piece.stage = 0
 		post.piece.checked = false
+		post.piece.sample_taken = false
 		post.piece.progress = 0.0
 		_show_item(i)
 		update_instruction()
@@ -383,7 +443,9 @@ func update_instruction() -> void:
 	source_label.text = "待领 "+str(post.piece.spec[1]) if post.piece.stage==0 else "工具已领"
 	delivery_label.text = "待验收 "+str(post.piece.spec[4]) if post.piece.stage==2 else "未交接"
 	for i in _check_status.size():
-		_check_status[i].modulate = Color("a3e1a0") if i==post.piece.index and post.piece.checked else Color("f2d285")
+		var is_current: bool = i==post.piece.index
+		_check_status[i].text = post.piece.check_reading if is_current else "本单记录"
+		_check_status[i].modulate = Color("a3e1a0") if is_current and post.piece.checked else Color("f2d285")
 
 func feedback(i: int,t: float) -> void:
 	_working = i
@@ -408,7 +470,9 @@ func provisional(i: int) -> void:
 	repaired_parts[i].visible = true
 	state_labels[i].text = "待验收"
 	if lights[i]: lights[i].visible = true
-	if carry.held: carry._node.mesh = result_items[i]
+	if carry.held:
+		carry._node.mesh = result_items[i]
+		carry.held.title = post.piece.spec[4]
 	_held = null
 
 func ready_for_delivery(i: int) -> bool:
@@ -418,6 +482,8 @@ func accept(i: int) -> void:
 	provisional_index = -1
 	set_state(i,true)
 	if carry.held: carry.clear()
+	_return_sample()
+	_idle_mine_records()
 	delivery_label.text = "已验收 · 工钱入账"
 	if code=="N5" and i==1 and visitor.actor:
 		_visitor_depart = true
@@ -425,14 +491,20 @@ func accept(i: int) -> void:
 
 func clear_order() -> void:
 	if carry.held: carry.clear()
+	_return_sample()
 	if provisional_index>=0: set_state(provisional_index,false)
 	provisional_index = -1
 	if _working>=0: reset_feedback(_working)
 	_working = -1
-	for label in _check_status: label.modulate = Color("f2d285")
+	_idle_mine_records()
 	_show_item()
 	_held = null
 	if board: board.text = "等下一单 · 领钱找领班"
+
+func _idle_mine_records() -> void:
+	for label in _check_status:
+		label.text = "本单记录"
+		label.modulate = Color("f2d285")
 
 func _physics_process(dt: float) -> void:
 	if not world or not board: return

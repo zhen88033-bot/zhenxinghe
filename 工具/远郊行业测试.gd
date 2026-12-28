@@ -185,6 +185,20 @@ func work(u,i: int,complete := true) -> void:
 		check(not task.checked,"错查验点不推进工单")
 		await point(u,u.mine_checks[i],Vector3(0,0,1.54))
 		check(task.checked,"对应现场记录已核对")
+		var selected: int = task.required_sample
+		check(u._check_status[i].text==task.check_reading and u.sample_spots[i][selected].label==task.check_reading,"现场读数对应实体铭牌")
+		u.points[i].use()
+		check(u._held==null,"核对记录后仍要先取实物")
+		u.sample_spots[i][(selected+1)%u.sample_spots[i].size()].use()
+		check(not task.sample_taken and u._borrowed_sample.x==-1,"错件仍留在架上")
+		await point(u,u.sample_spots[i][selected],Vector3(0,0,1.25))
+		check(task.sample_taken and not u._sample_models[i][selected].visible and u.carry._node.mesh==u._sample_models[i][selected].mesh,"配对件从架上进入手中")
+		if not complete:
+			u.drop_item()
+			check(not task.checked and not task.sample_taken and task.stage==0 and u._sample_models[i][selected].visible and not u.carry.held,"归还样件复原配对架")
+			await point(u,u.source)
+			await point(u,u.mine_checks[i],Vector3(0,0,1.54))
+			await point(u,u.sample_spots[i][selected],Vector3(0,0,1.25))
 	u.points[(i+1)%u.points.size()].use()
 	check(u._held==null,"错误设备拒绝")
 	var at: Vector3 = u.to_local(u.points[i].get_child(0).global_position)
@@ -207,6 +221,8 @@ func work(u,i: int,complete := true) -> void:
 	if not complete: return
 	await point(u,u.delivery)
 	check(not u.post.piece and u.completed[i] and u.repaired_parts[i].visible and u.post.row().count==count+1 and not u.carry.held and p.spare==null,"验收、计件现金记录和工具清理")
+	if not u.sample_spots.is_empty():
+		check(u._borrowed_sample.x==-1 and u._sample_models[i].all(func(m): return m.visible),"交接后配对架补齐")
 	if u.lights[i]: check(u.lights[i].visible,"已修公共灯真实发光")
 	if u.code=="N5" and i==1:
 		var from: Vector3 = u.visitor.at
