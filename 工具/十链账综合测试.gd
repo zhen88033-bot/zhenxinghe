@@ -60,6 +60,7 @@ func run()->void:
 	real_life.data.trade=life.data.trade.duplicate(true)
 	real_life.data.trade.railway={"origin":0,"track":0,"fare":16,"state":"paid"}
 	real_life.data.trade.airport={"state":1,"service":1,"seat":-1,"paid":28,"completed":0}
+	real_life.data.trade.factory_supply={"c2":{"raw":4,"wip":1,"passed":1,"boxes":2,"stack":1,"real":{"wip":1,"passed":1,"boxes":1,"stack":1},"bays":[false,true,false],"bay_real":[0,8,0]}}
 	var serialized:Dictionary=preload("res://脚本/旧地名.gd").fix(bytes_to_var(var_to_bytes(real_life.data)))
 	check(real_life.valid(serialized),"real life serializer preserves all ten chains and both passenger ticket records")
 	real_life.restore({"life":serialized})
@@ -67,5 +68,8 @@ func run()->void:
 	var tampered:=serialized.duplicate(true)
 	tampered.trade.supply.ships[1].qty=-100
 	check(not real_life.valid(tampered),"real game save rejects corrupt quantity")
+	tampered=serialized.duplicate(true)
+	tampered.trade.factory_supply.c2.real.stack=9
+	check(not real_life.valid(tampered),"real game save rejects corrupted in-process inventory")
 	print("十链账综合专项：",passed," passed, ",failed," failed")
 	quit(0 if failed==0 else 1)
