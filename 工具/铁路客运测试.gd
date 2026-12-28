@@ -101,11 +101,20 @@ func journey(index: int, track: int) -> void:
 	p.set_physics_process(true)
 	await frames(8)
 	check(train.station==1-index and train.doors_open and train.speed==0,"到达对端实体站台并开门")
+	check(rail.ticket().state=="used","抵达终点即核销，防止已乘票退费")
 	check(world.city.to_local(p.global_position).distance_to(travel_start)>8000 and rail.aboard==train and not p.locked,"同世界移动逾八公里、玩家仍在车厢")
 	train.dwell = 1000.0
 	check(await walk(station_at(train.passenger_car,Vector3(-5.4,.54,0)),16.0,.2),"走回门口")
 	check(await walk(station_at(rail.stations[1-index].platform,Vector3(-5.4,.9,0)),10.0,.2),"真实步行下车返回站台")
 	check(rail.aboard==null and rail.ticket().state=="used" and rail.safe_saved_position()==null,"行程完结、恢复自由")
+	var exit_station = rail.stations[1-index]
+	check(await walk(station_at(exit_station.platform,Vector3(-5.4,.9,1.1)),5.0,.18),"下车后步行至出站侧通道")
+	check(await walk(station_at(exit_station.platform,Vector3(13.5,.9,1.1)),18.0,.20),"出站侧通道沿站台步行")
+	check(await walk(station_at(exit_station.platform,Vector3(13.5,.9,0)),5.0,.15),"到出站坡道口")
+	var upper := await walk(station_at(exit_station.platform,Vector3(0,5.05,0)),16.0,.30)
+	check(upper and absf(p.global_position.y-5.05)<.35,"反向步行上天桥")
+	if not upper: return
+	check(await walk(station_at(exit_station,exit_station.gate+Vector3(0,.10,1.5)),35.0,.30) and absf(p.global_position.y-.08)<.20,"沿实际天桥回到对端候车厅")
 func run() -> void:
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed

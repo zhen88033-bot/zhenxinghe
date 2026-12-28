@@ -122,7 +122,7 @@ func leave() -> void:
 	if not aboard: return
 	stand(false)
 	var t := ticket()
-	if not t.is_empty() and aboard.station==t.origin:
+	if not t.is_empty() and t.state=="aboard" and aboard.station==t.origin:
 		t.state = "checked"
 		say("仍在始发站，可重新登车或退票。")
 	elif not t.is_empty():
@@ -133,12 +133,15 @@ func leave() -> void:
 
 func arrived(train) -> void:
 	if aboard==train:
+		var t := ticket()
+		if not t.is_empty() and train.station!=t.origin:
+			t.state = "used"
+			save_ticket(t)
 		say("%s 已到站，车门已开启，请自行走到站台。"%Route.NAMES[train.station])
 
 func safe_saved_position() -> Variant:
 	if not aboard: return null
-	var t := ticket()
-	var idx: int = aboard.station if aboard.station>=0 else (1-t.origin if not t.is_empty() else (1 if aboard.direction>0 else 0))
+	var idx: int = aboard.station if aboard.station>=0 else (1 if aboard.direction>0 else 0)
 	var station = stations[idx]
 	# 回到站厅入口内的平地，而不是停在运行中的轨道上；读档消化已乘车票。
 	return station.transform*Vector3(0,.20,station.depth-2.0)

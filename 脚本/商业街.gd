@@ -77,6 +77,7 @@ func sync() -> void:
 		update_stock(id)
 
 func unavailable(action: String) -> String:
+	if action in ["买票","候车","乘车","返程"]: return ""
 	if not services.has(action) or action in ["用餐","淋浴","睡觉","服药","医院导航"]: return ""
 	var spec: Dictionary = Economy.SHOPS[services[action]]
 	if not Economy.opened(spec,clock.date,floori(clock.hour)): return "已打烊 · "+Economy.schedule(spec)
@@ -227,7 +228,6 @@ func transact(action: String,take_away := false) -> String:
 	if action in ["零食","饮料","洗漱包","买药","选便当","选矿泉水","结账","推车","点菜","用餐"]: return "请在店内实物处操作"
 	if action in ["上网","游戏"] and shopping.seat!=("机位-1" if action=="上网" else "机位1"): return "请在对应机位坐下"
 	var cost: int = PRICE.get(action,0)
-	if action == "返程": cost = 8
 	if d.cash < cost: return "现金不足，还差 ¥%d" % (cost-d.cash)
 	if action in ["购物","美食街"]:
 		if action=="购物" and d.food>=9: return "背包已满"

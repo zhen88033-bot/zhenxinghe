@@ -142,13 +142,14 @@ func make_bridge() -> void:
 		for side in [-1,1]: box(s,Vector3(side*1.53,h+.6,z0-(i+.5)*.65),Vector3(.075,1.2,.66),STEEL,true)
 	var lo := minf(start,top)
 	var hi := maxf(start,top)
-	box(s,Vector3(0,y-.14,(lo-.75+hi)/2),Vector3(3.1,.28,hi-lo+.75),Color("a6adb0"),true)
+	box(s,Vector3(0,y-.14,(lo-.75+hi-2.0)/2),Vector3(3.1,.28,hi-lo-1.25),Color("a6adb0"),true)
 	for side in [-1,1]:
 		var edge := lo+2.0 if side>0 else lo-.75
 		box(s,Vector3(side*1.53,y+.6,(edge+hi+.75)/2),Vector3(.08,1.2,hi+.75-edge),STEEL,true)
 	add_child(s.build("跨线天桥和上行梯"))
 	# 连续坡面消除不同年龄玩家跨阶能力的差异，视觉下方保留结构踏带。
 	ramp(self,Vector3(0,.08,z0),Vector3(0,y+.34,z0-12.6),3.02,false)
+	ramp(self,Vector3(0,y+.34,z0-12.6),Vector3(0,y,z0-14.6),3.02,false)
 	# 天桥到站台的另一段，沿实际站台轴向。行走高度与列车门槛齐平。
 	var stair := Shaper.quick(271+index)
 	box(stair,Vector3(0,y-.14,0),Vector3(3.0,.28,2.75),Color("a6adb0"),true)
@@ -168,8 +169,8 @@ func ramp(parent: Node3D, a: Vector3, b: Vector3, width: float, along_x: bool) -
 	node.name = "连续坡面"
 	parent.add_child(node)
 	var length := a.distance_to(b)
-	var angle := atan2(absf(a.y-b.y),Vector2(a.x-b.x,a.z-b.z).length())
-	node.rotation = Vector3(angle,0,0) if not along_x else Vector3(0,0,-angle)
+	var angle := atan2(b.y-a.y,Vector2(a.x-b.x,a.z-b.z).length())
+	node.rotation = Vector3(angle,0,0) if not along_x else Vector3(0,0,angle)
 	node.position = (a+b)*.5-node.basis.y*.10
 	var size := Vector3(length+.10,.20,width) if along_x else Vector3(width,.20,length+.10)
 	var mesh := BoxMesh.new()
