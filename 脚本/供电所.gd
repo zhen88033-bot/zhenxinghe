@@ -346,6 +346,8 @@ func lit() -> void: _dark.w = 0
 
 # ───────── 里头 ─────────
 func furnish() -> void:
+	var service = preload("res://脚本/公用业务.gd").new()
+	service.setup(self,"D3")
 	travel = world
 	for i in BALLS:
 		var at := BALL+Vector3(i*1.6,0.7,0)
