@@ -1,5 +1,9 @@
 extends Node3D
 ## 进村农场路西段的小集，星期一上午才搭摊，不阻挡原路。
+const Npc:=preload("res://脚本/NPC人生接入.gd")
+const NPCBook:=preload("res://脚本/NPC人生账.gd")
+const VENDOR_ID:="村集:星兜沟周一集:张婶"
+const VENDOR_GROUP:="星兜沟周一集"
 const Market:=preload("res://脚本/村集账.gd")
 const FarmBook:=preload("res://脚本/农场账.gd")
 const Art:=preload("res://脚本/农场造型.gd")
@@ -78,6 +82,7 @@ func setup(f)->void:
 	Carry.text(stalls,"确认",PAY+Vector3(-.28,.7,.42),.11,Color("fff1cc"),0,25)
 	Carry.text(stalls,"取消",PAY+Vector3(.28,.7,.42),.11,Color("fff1cc"),0,25)
 	vendor=person("张婶",true,"菜市场摊贩",53,Vector3(-2.15,0,-.9))
+	vendor.set_meta("npc_id",VENDOR_ID)
 	guest=person("赶集乡亲",false,"退休",64,guest_points[0])
 	farm.player.life.restored.connect(reset)
 	refresh()
@@ -132,6 +137,8 @@ func choose_buy(i:int)->void:
 func settle()->void:
 	if not near_spot(confirm) or selected=="":return
 	var success:=false
+	var trade_what:=pending_what if selected=="sell" else selected
+	var seller:=selected=="sell"
 	if selected=="sell":
 		var q:Dictionary=farm.hand.get("q",{})
 		if is_same(q,pending_q) and q.n==pending_n and q.what==pending_what:
@@ -139,9 +146,20 @@ func settle()->void:
 			if success:farm.reload(q)
 	else:
 		if farm.empty():success=Market.buy(player.life,farm.book(),selected,farm.day.date,farm.day.hour,farm.day.weather_mode)
+	if success:remember_trade(trade_what,seller)
 	farm.say("张婶：货钱两清。" if success else "没有成交：缺货、零钱不足、筐已改变或菜篮已满。")
 	reset()
 	refresh()
+func remember_trade(what:String,player_sells:bool)->void:
+	# 仅在实际实体确认结算成功后登记该固定摊主。摊位经营款独立于个人；
+	# 无可核实的工资或个人存款，绝不从摊位账复制到NPC账。
+	var day:int=farm.day.date
+	var profile:=Npc.ensure(player.life,VENDOR_ID,{"name":"张婶","age":53,"sex":"女","job":"菜市场摊贩","group":VENDOR_GROUP,"appearance_seed":hash("张婶"),"income":0,"savings":0,"inferred":["savings"]},day)
+	if profile.is_empty() or not profile.alive:return
+	var verb:="卖给张婶一份" if player_sells else "向张婶买一份"
+	# 同一人同一日同类交易只记首件。不自动晋升朋友、不添加虚构社会关系。
+	NPCBook.interaction(profile,Npc.player_id(player.life),day,"合作",VENDOR_GROUP+" · "+verb+what,"%d:村集交易"%day)
+
 func reset()->void:
 	selected="";pending_q={};pending_n=0;pending_what=""
 	if is_instance_valid(readout):readout.text="0.0 斤"
