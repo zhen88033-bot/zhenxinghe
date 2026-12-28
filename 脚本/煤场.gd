@@ -10,6 +10,7 @@ const Dozer := preload("res://脚本/推土机.gd")
 const Help := preload("res://脚本/煤场搭手.gd")
 const Bulk := preload("res://脚本/大宗货.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
 const NAME := "枕钢热电厂煤场"
@@ -41,6 +42,7 @@ const CHAT := {
 
 var train := Train.new()
 var people := {}                          # 名字 -> Walker
+var _bridge_lamp: SpotLight3D
 var _crane := Node3D.new()
 var _trolley := Node3D.new()
 var _grab := Node3D.new()
@@ -293,6 +295,8 @@ func _unloader() -> void:
 			s.path([Vector3(x,12.42,z),Vector3(x,13.23,z+2.2),Vector3(x,12.42,z+4.4)],0.10,6,Shaper.METAL,Color("a58036"))
 	s.box(-2.62,10.8,-65.8,-0.78,11.8,-66.02,Shaper.PLAIN,Color("2f4652"))
 	Scenery.gantry(s)
+	Equipment.bridge(s)
+	_bridge_lamp = Scenery.flood(_crane,Vector3(2.9,11.62,-59.33),Vector3(0,0,-61.5),Color("ffdea8"),21,6.2)
 	_crane.add_child(s.build("吊架"))
 	add_child(_crane)
 	s = Shaper.quick()
@@ -531,6 +535,7 @@ func _physics_process(dt: float) -> void:
 		_raise()
 		_gauge.text = "存煤够烧 %.1f 天"%book.coal
 		for l in _lamps: l.visible = dark
+		_bridge_lamp.visible = dark and world.in_city and far<AWAKE
 		_shed_flood.visible = dark and world.in_city and far<90
 		for b in _beacons: b.visible = dark
 		_smoke.emitting = world.in_city and far<3500

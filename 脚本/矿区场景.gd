@@ -70,6 +70,7 @@ static func flood(owner: Node3D, at: Vector3, toward: Vector3, tint: Color, reac
 static func remote_lamp(owner: Node3D, code: String) -> SpotLight3D:
 	match code:
 		"B3": return flood(owner,Vector3(-2.94,2.28,-7.42),Vector3(0,0.42,-5.45),Color("d8e1d5"),9,2.1)
+		"B4": return flood(owner,Vector3(0,2.90,-6.54),Vector3(0,0.34,-4.12),Color("ffd398"),8,2.6)
 		"B6": return flood(owner,Vector3(-2.97,2.40,-6.39),Vector3(-3.55,0.1,-4.87),Color("e5ecdd"),8,2.7)
 		"B7": return flood(owner,Vector3(0,2.56,-5.53),Vector3(0,0.42,-6.58),Color("ffdbac"),7,2.4)
 	return null
@@ -303,7 +304,7 @@ static func _iron(s: Shaper) -> void:
 			s.ell(t,Vector3(s.rnd(0.14,0.29),s.rnd(0.09,0.23),s.rnd(0.11,0.24)),7,4,Shaper.EARTH,Color("835e4f"),0.25)
 		s.pop()
 
-static func rock_face(s: Shaper,p: Vector3,width: float,height: float,depth: float,seed_: int,colors: Array) -> void:
+static func rock_face(s: Shaper,p: Vector3,width: float,height: float,depth: float,seed_: int,colors: Array,ore := false) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_
 	var cols := maxi(3,ceili(width/0.59))
@@ -325,6 +326,27 @@ static func rock_face(s: Shaper,p: Vector3,width: float,height: float,depth: flo
 			var j := row*(cols+1)+col
 			var c: Color = colors[row]
 			_stone_quad(s,pt[j],pt[j+1],pt[j+cols+2],pt[j+cols+1],c.lightened(rng.randf_range(-0.14,0.13)))
+	if ore:
+		# 在同一排岩壁三角面上插值，保持矿脉贴着岩面起伏。
+		for col in cols:
+			var j := 2*(cols+1)+col
+			var a := pt[j]
+			var b := pt[j+1]
+			var c := pt[j+cols+2]
+			var d := pt[j+cols+1]
+			var t := 0.45+0.25*sin(col*1.73)
+			var u := 0.45+0.25*sin((col+1)*1.73)
+			var v := rng.randf_range(0.26,0.68)
+			var w := rng.randf_range(0.025,0.16)
+			var lift := Vector3.BACK*0.009
+			var seam := Color("42685a") if col%3 else Color("8e7449")
+			var low := a.lerp(c,v-w)+lift
+			var high := a.lerp(c,v+w)+lift
+			_stone_quad(s,a.lerp(d,t-w)+lift,low,high,a.lerp(d,t+w)+lift,seam)
+			_stone_quad(s,low,b.lerp(c,u-w)+lift,b.lerp(c,u+w)+lift,high,seam.lightened(0.08))
+			for k in 3:
+				var chip := low.lerp(high,rng.randf())
+				s.ell(chip,Vector3(0.053,0.024,0.018),5,3,Shaper.METAL,Color("aa8a4a"),0.47)
 	for col in cols:
 		var a := pt[rows*(cols+1)+col]
 		var b := pt[rows*(cols+1)+col+1]
@@ -348,7 +370,7 @@ static func _adit(s: Shaper) -> void:
 	rock_face(s,Vector3(-3.82,2.23,-3.62),4.95,1.33,0.74,383,layers)
 	for side: float in [-1,1]:
 		s.at(-3.8+side*1.27,0,-5.65,-side*PI/2)
-		rock_face(s,Vector3.ZERO,4.86,2.72,0.12,535,layers)
+		rock_face(s,Vector3.ZERO,4.86,2.72,0.12,535 if side<0 else 836,layers,true)
 		s.pop()
 	# 洞口木拱和通风管高于原有行走净空。
 	for side: float in [-1,1]:
