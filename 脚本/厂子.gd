@@ -17,6 +17,9 @@ const Machine := preload("res://脚本/手上动作/机台.gd")
 const Lift := preload("res://脚本/叉车.gd")
 const Freight := preload("res://脚本/货运车.gd")
 const Shops := preload("res://脚本/店铺经营.gd")
+const Farm := preload("res://脚本/农场账.gd")
+var _farm_api: Variant = Farm
+var _farm_supply := false
 const F := Hall.F
 const OPEN := Vector2(7,23)
 const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
@@ -44,6 +47,9 @@ var level := 0.5           # 主机表针，0 到 1
 var stuck := -1            # 哪个嘴堵了
 var stack := 0             # 正在码的那板有几箱
 var bays := [false,false,false]
+var _bay_real := [0,0,0]
+var _npc_bay := -1
+var _npc_wait := 0.0
 var cell_done := 0
 var cell_mistakes := 0
 var cell_variant := -1
@@ -176,6 +182,10 @@ func link(travel: Travel, owner_hud) -> void:
 	tool.player = player
 	link_post(info.job,travel,owner_hud)
 	orders.link(self)
+	crew.link(self)
+	if info.id=="C1":
+		for method in _farm_api.get_script_method_list():
+			if method.name=="milk_arrivals": _farm_supply = true
 
 # ───────── 走近了才搭 ─────────
 func _begin() -> void:
@@ -221,6 +231,7 @@ func finish_now() -> void:
 	_arrive()
 
 func _fold() -> void:
+	_cancel_npc_store()
 	orders.fold()
 	ready_ = false
 	if _cash.get_parent(): _cash.get_parent().remove_child(_cash)
@@ -314,7 +325,7 @@ func _marks() -> void:
 	board.box(14.73,1.16,-25.89,17.47,2.30,-25.855,Shaper.INDUSTRIAL_STEEL,Color("87969b"))
 	board.box(14.78,1.21,-25.854,17.42,2.25,-25.85,Shaper.INDUSTRIAL_POLYMER,Color("f2f4ed"))
 	_inner.add_child(board.build("班组交接看板"))
-	_crew_panel = _word("",Vector3(16.1,1.70,-25.83),0.135,DARK,0,_inner)
+	_crew_panel = _word("",Vector3(16.1,1.70,-25.83),0.108 if crew.managed() else 0.135,DARK,0,_inner)
 	_crew_order = Spot.make(_inner,Vector3(16.1,F+0.8,-25.62),Vector3(2.4,1.2,0.16),"",_request_handoff)
 	_crew_order.words = func() -> String:
 		if post.duty and post.piece==null and crew.can_handoff(self): return "接班组的成品交接活（两箱）"
@@ -723,6 +734,7 @@ func _request_handoff() -> void:
 		post._start(_make("交接"))
 
 func _make(kind: String) -> Work.Task:
+	_cancel_npc_store()
 	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank,"抽检":Work.Inspect,"合装":Work.Assembly,"交接":Work.Handoff}[kind].new()
 	p.unit = self
 	p.kind = kind
@@ -752,19 +764,77 @@ func _idle(a: Node3D, t: float) -> void:   # 翻生产单
 
 # ───────── 库位和装车 ─────────
 func next_bay() -> int:
+	if crew.managed() and not crew.can_store(): return -1
 	for i in 3: if not bays[i]: return i
 	return -1
 
-func store(i: int) -> void:
+func store(i: int) -> bool:
+	if i<0 or i>=3 or bays[i] or stack<FULL: return false
+	var n: int = crew.commercial.stack
+	if not crew.publish(world.day_night.date*24+floori(world.day_night.hour)): return false
+	_bay_real[i] = n
 	bays[i] = true
 	_bay_boards[i].show()
 	stack = 0
 	pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
 	_fill(pallet,0)
-	if next_bay()<0: _leaving = 6.0
+	if bays.count(true)==3 and (not crew.managed() or _bay_real==[0,0,0]): _leaving = 6.0
+	return true
+
+# 商业成品由供货车按已装运数量领取；原有任意目的地演示货车不发送同一批。
+func _release_supply_bays() -> void:
+	if not crew.managed(): return
+	var waiting: int = crew.waiting()
+	var staged := 0
+	for count in _bay_real: staged += int(count)
+	for i in 3:
+		if not bays[i]: continue
+		if _bay_real[i]>0 and waiting<=staged-int(_bay_real[i]):
+			staged -= int(_bay_real[i])
+			_bay_real[i] = 0
+			bays[i] = false
+			_bay_boards[i].hide()
+# 满板由工友沿原叉车通道运入仓。玩家当班、挡路或停线时等待/让行。
+func _cancel_npc_store() -> void:
+	if _npc_bay<0: return
+	_npc_bay = -1
+	_npc_wait = 0
+	if is_instance_valid(fork) and not fork.rider: fork.park(PARK)
+	if is_instance_valid(pallet): pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+func _npc_store(dt: float) -> void:
+	if not crew.managed(): return
+	if post.duty or post.trying or post.piece or fork.rider or outage or not running or not open_now():
+		_cancel_npc_store()
+		return
+	if stack<FULL or next_bay()<0 or (crew.commercial.stack==0 and not crew.raw_ready()):
+		_cancel_npc_store()
+		return
+	if _npc_bay<0:
+		_npc_bay = next_bay()
+		fork.park(Transform3D(Basis.IDENTITY,Hall.PALLET-Vector3(Lift.FORK,0,0)))
+		_npc_wait = 0.5
+		return
+	_npc_wait -= dt
+	if _npc_wait>0: return
+	var target: Vector3 = Hall.BAYS[_npc_bay]
+	# 先沿纵深为 -42.5 的主通道走至库区，再横向移到黄框。
+	var turn := Vector3(target.x, F, Hall.PALLET.z)
+	var goal := turn if pallet.position.x<target.x-0.06 else target
+	var me := to_local(player.global_position)
+	var next := pallet.position.move_toward(goal,dt*2.0)
+	if absf(me.y-F)<2.0 and (Vector2(me.x,me.z)-Vector2(next.x,next.z)).length()<2.0: return
+	pallet.position = next
+	pallet.position.y = F+0.02
+	fork.position = next-Vector3(Lift.FORK,0,0)
+	if pallet.position.distance_to(target)<0.07:
+		if store(_npc_bay): _cancel_npc_store()
 
 ## 三板齐了：装车，真的开上马路
 func _depart() -> void:
+	if crew.managed() and _bay_real!=[0,0,0]: return
+	if _on_road>0:
+		_leaving = 6.0
+		return
 	if not is_instance_valid(truck):
 		truck = Freight.new()
 		world.add_child(truck)
@@ -788,11 +858,11 @@ func _depart() -> void:
 	for b in _bay_boards: b.hide()
 	shipped += 1
 	var to_shop: Array = Table.SHOPS.get(name,[])
-	if to_shop:
+	if to_shop and not crew.managed():
 		player.life.sync_shops(world.day_night)
 		Shops.ship(player.life.data.shops,to_shop[0],to_shop[1],3*FULL,world.day_night.date*24+floori(world.day_night.hour))
 		post.say("装车口：三板齐了，发车！　这车%s先到物流园，便利店下回补货就跟着送去"%to_shop[2],6)
-	else: post.say("装车口：三板齐了，发车！　%s的货车开出了大门"%name)
+	else: post.say("装车口：三板齐了，发车！　%s的%s货车开出了大门"%[name,"练习" if crew.managed() else ""])
 
 func _tick_truck(dt: float) -> void:
 	if _leaving>0:
@@ -834,7 +904,12 @@ func _physics_process(dt: float) -> void:
 	if _slow<=0:
 		_slow = 0.5
 		post.remind()
-		if ready_: _refresh()
+		if _farm_supply:
+			var now: float = world.day_night.date*24.0+world.day_night.hour
+			_farm_api.milk_arrivals(player.life,now,not post.piece is Work.Tank)
+		if ready_:
+			_release_supply_bays()
+			_refresh()
 	if not ready_:
 		if _job>=0:
 			if WorkerThreadPool.is_task_completed(_job): _arrive()
@@ -868,6 +943,7 @@ func _physics_process(dt: float) -> void:
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	crew.tick(self,dt,t)
+	_npc_store(dt)
 	orders.tick(dt,t)
 
 func _refresh() -> void:

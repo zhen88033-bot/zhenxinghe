@@ -4,6 +4,61 @@ extends RefCounted
 const Hall := preload("res://脚本/厂房内景.gd")
 const F := Hall.F
 const LIMIT := 16
+const Supply := preload("res://脚本/供货链账.gd")
+# 游戏化每件单位：一箱乳品耗12公斤生奶、一箱成衣耗1份羊绒、一捆砌块耗24公斤石料。
+const RECIPES := {"c1":["milk_raw",12,"milk_box"],"c2":["",0,"food"],"c3":["wool",1,"clothes"],"c4":["",0,"furniture"],"c5":["stone",24,"block"],"c7":["",0,"books"],"c9":["",0,"display"]}
+# 演练与实际工序共用原有岗位、工资和实物；只追踪真实班组产出的合格商品。
+var commercial := {"wip":0,"passed":0,"boxes":0,"reserved":0,"order":0,"npc":0,"stack":0}
+var site := ""
+var life
+func link(unit) -> void:
+	site = String(unit.info.id).to_lower()
+	life = unit.player.life
+func managed() -> bool: return not life==null and RECIPES.has(site)
+func _recipe() -> Array: return RECIPES.get(site,[])
+func _move_real(from_: String,to: String,n: int) -> int:
+	var k := mini(n,int(commercial[from_]))
+	commercial[from_] -= k
+	commercial[to] += k
+	return k
+func _pending() -> int:
+	var total := 0
+	for n in commercial.values(): total += int(n)
+	return total
+func waiting() -> int:
+	if not managed(): return 0
+	var r := _recipe()
+	var n := Supply.available(life,site,r[2])
+	for ship in Supply.shipments(life):
+		var leg: Array = Supply.LEGS[ship.leg]
+		if leg[0]==site and leg[2]==r[2] and ship.stage in ["reserved","loaded"]: n += int(ship.qty)
+	return n
+func raw_ready() -> bool:
+	if not managed(): return false
+	var r := _recipe()
+	return r[0]=="" or Supply.available(life,site,r[0]) >= (_pending()+1)*int(r[1])
+func can_store() -> bool:
+	return not managed() or waiting()+int(commercial.stack)<=24
+func _event(sku: String,field: String) -> String:
+	return "manufacturing:%s:%s:%s:%d"%[site,sku,field,Supply.totals(life,site,sku)[field]]
+func publish(now: int) -> bool:
+	if not managed() or int(commercial.stack)==0: return true
+	if not can_store(): return false
+	var n: int = commercial.stack
+	var r := _recipe()
+	var ref := _event(r[2],"made")
+	var ok := Supply.deposit(life,site,r[2],n,ref,now) if r[0]=="" else Supply.convert(life,site,r[0],int(r[1])*n,r[2],n,ref,now)
+	if ok: commercial.stack = 0
+	return ok
+func _scrap(now: int) -> bool:
+	if not managed() or commercial.wip<=0: return true
+	var r := _recipe()
+	if r[0]!="" and not Supply.consume(life,site,r[0],r[1],_event(r[0],"used"),now): return false
+	commercial.wip -= 1
+	return true
+func _now(unit) -> int:
+	return unit.world.day_night.date*24+floori(unit.world.day_night.hour)
+
 const ROLES := ["备料","质检","加工","装箱"]
 const SECONDS := [2.5,2.2,3.8,2.6]
 var raw := 3
@@ -23,6 +78,7 @@ var opened := false
 
 func setup() -> void:
 	boxes += npc_box
+	_move_real("npc","boxes",npc_box)
 	npc_box = 0
 	crew.clear()
 	for i in 4:
@@ -37,16 +93,19 @@ func reserve(n: int) -> int:
 	var count := mini(n,boxes)
 	boxes -= count
 	reserved += count
+	_move_real("boxes","reserved",count)
 	return count
 
 func release(n: int) -> void:
 	var count := mini(n,reserved)
 	reserved -= count
 	boxes += count
+	_move_real("reserved","boxes",count)
 
 func handed() -> void:
 	if reserved<=0: return
 	reserved -= 1
+	_move_real("reserved","stack",1)
 	player_delivered += 1
 	delivered += 1
 
@@ -57,17 +116,20 @@ func reserve_order() -> bool:
 	if not can_order(): return false
 	passed -= 1
 	order_reserved += 1
+	_move_real("passed","order",1)
 	return true
 
 func release_order() -> void:
 	if order_reserved<=0: return
 	order_reserved -= 1
 	passed = mini(LIMIT,passed+1)
+	_move_real("order","passed",1)
 
 func accept_order() -> bool:
 	if order_reserved<=0 or boxes+reserved+npc_box>=LIMIT: return false
 	order_reserved -= 1
 	boxes += 1
+	_move_real("order","boxes",1)
 	return true
 
 func can_handoff(unit) -> bool:
@@ -82,7 +144,7 @@ func player_work(kind: String, good: int, bad: int) -> void:
 	rejected += bad
 
 func status() -> String:
-	return "班组备料 %d　待检 %d　合格未装 %d\n成品待交接 %d　运输中 %d　已交 %d\n本班复核 %d　你的交接 %d"%[raw,wip,passed,boxes,reserved+npc_box,delivered,rejected,player_delivered]
+	return "班组备料 %d　待检 %d　合格未装 %d\n成品待交接 %d　运输中 %d　已交 %d\n本班复核 %d　你的交接 %d"%[raw,wip,passed,boxes,reserved+npc_box,delivered,rejected,player_delivered]+("\n实货待检/合格/装箱/栈板 %d/%d/%d/%d　库待发 %d"%[commercial.wip,commercial.passed,commercial.boxes,commercial.stack,waiting()] if managed() else "")
 
 func words(i: int, unit) -> String:
 	if not unit.open_now(): return "已经收工了"
@@ -96,7 +158,9 @@ func words(i: int, unit) -> String:
 	match i:
 		0: return "正在备料，给加工位送下一批" if raw<LIMIT else "料架够了，等加工位消耗一些"
 		1: return "这批先核对%s，合格的才能装箱"%unit.info.sort[0] if wip>0 else "等加工位交来下一批样件"
-		2: return "现在有 %d 份料，干完送检"%raw if raw>0 else "等备料工送来原料"
+		2:
+			if managed() and not raw_ready(): return "缺真实来料，这批只能练习，不计商业发货"
+			return "现在有 %d 份料，干完送检"%raw if raw>0 else "等备料工送来原料"
 		3: return "等质检放行后装箱，现有 %d 箱等待交接"%boxes
 	return ""
 
@@ -143,20 +207,26 @@ func _commit(mode: String,unit) -> void:
 			if raw>0 and wip<LIMIT:
 				raw -= 1
 				wip += 1
+				if raw_ready(): commercial.wip += 1
 		"质检","复核":
 			if wip>0 and passed+order_reserved<LIMIT:
+				if mode=="复核" and not _scrap(_now(unit)): return
 				wip -= 1
 				inspected += 1
 				# 固定复核节奏，结果可复现；坏件实物走不同路线，不进合格库存。
 				if mode=="复核": rejected += 1
-				else: passed += 1
+				else:
+					passed += 1
+					_move_real("wip","passed",1)
 		"装箱":
 			if passed>0 and boxes+reserved+npc_box+order_reserved<LIMIT:
 				passed -= 1
 				boxes += 1
+				_move_real("passed","boxes",1)
 		"入库":
 			if _transport_allowed(unit) and npc_box>0:
 				npc_box -= 1
+				_move_real("npc","stack",1)
 				unit.stack += 1
 				delivered += 1
 				unit._fill(unit.pallet,unit.stack)
@@ -170,6 +240,7 @@ func _begin(c: Dictionary,i: int,mode: String) -> void:
 	if mode=="入库":
 		boxes -= 1
 		npc_box += 1
+		_move_real("boxes","npc",1)
 	c.wait = false
 	c.work_first = mode in ["质检","复核","加工","装箱"]
 	if c.work_first:
@@ -303,6 +374,7 @@ func tick(unit,dt: float,t: float) -> void:
 						if c.mode=="备料": _commit(c.mode,unit)
 						if c.mode=="入库" and npc_box>0:
 							boxes += npc_box
+							_move_real("npc","boxes",npc_box)
 							npc_box = 0
 						c.phase = 0
 						c.mode = ""
