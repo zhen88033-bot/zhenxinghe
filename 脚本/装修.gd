@@ -21,6 +21,8 @@ func construct() -> void:
 	var house := Art.house(3,3)
 	add_child(house)
 	house.position = ROOM
+	preload("res://脚本/建筑协作样板.gd").install(self,house,Vector3(4.8,.09,-3),2)
+	preload("res://脚本/建筑协作样板.gd").install(self,house,Vector3(-4.7,9.06,-6),3)
 	_word("春晖里  1 栋",ROOM+Vector3(0,2.64,0.25),0.26,DARK)
 	access(ROOM+Vector3(7.3,0,0.78),9.04,ROOM+Vector3(7.2,9.06,-0.7))
 	_word("屋面维修 ↑",ROOM+Vector3(6,0.48,0.2),0.19,DARK)
