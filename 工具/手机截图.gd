@@ -48,6 +48,8 @@ func run() -> void:
 	phone.open()
 	await shot("锁屏",9)
 	await shot("首页",70)
+	p.global_position=phone.city.friends[0].global_position+Vector3(0,.1,-1)
+	phone.city.friend_meet(0)
 	p.life.data.city.contacts[0] = 6
 	p.life.data.city.chat[0] = "你好呀，常联系！"
 	for title in ["求职","住房与车辆","朋友","网购","点外卖","钱包","天气","设置","电话","信息"]:
@@ -55,12 +57,16 @@ func run() -> void:
 		await shot(title)
 	app("朋友")
 	phone.tap("友0")
-	phone.tap("聊周末")
-	await shot("正在输入",20)
+	phone.tap("聊近况")
+	await shot("正在等回复",20)
 	phone.tap("约望山路")
 	await shot("聊天",120)
 	app("朋友")
 	await shot("已预约朋友聚会",60)
+	app("现实联系人")
+	await shot("现实联系人",60)
+	app("朋友圈")
+	await shot("朋友圈",60)
 	phone.route("望山路")
 	await shot("地图")
 	app("相机")

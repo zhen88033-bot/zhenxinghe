@@ -325,7 +325,7 @@ func _icon(on: Control, title: String, box: Rect2, named: bool) -> void:
 	if _held=="页"+title: box = box.grow(-3)
 	Icons.draw(on,title,box,1.0 if ok else 0.45)
 	if title=="手电筒" and phone.lit: on.draw_circle(box.position+Vector2(43,9),4,Color("ffe27a"),true,-1,true)
-	var n: int = Book.unread(phone.d) if title=="信息" else 0
+	var n: int = phone.news(1000).size() if title=="信息" else 0
 	if n>0:
 		on.draw_circle(box.position+Vector2(50,3),10,RED,true,-1,true)
 		words(on,box.position.x+38,box.position.y+8,str(mini(n,99)),12,Color.WHITE,true,24,HORIZONTAL_ALIGNMENT_CENTER)
@@ -459,6 +459,16 @@ func _row(on: Control, r: Dictionary, y: float, i: int) -> float:
 				words(on,32,y+78,"¥ "+preload("res://脚本/生存.gd").yuan(phone.d.cash),36,Color.WHITE,true)
 				words(on,32,y+108,"可用余额",12,Color(1,1,1,0.6))
 			return 140.0
+		"社图":
+			var photo:Texture2D=phone.thumb(r.path)
+			var h:=180.0
+			if on:
+				Icons.fill(on,Rect2(12,y,W-24,h),12,Color("e8eaef"))
+				if photo:
+					var factor:=minf((W-36)/photo.get_width(),(h-10)/photo.get_height())
+					var dimensions:=photo.get_size()*factor
+					on.draw_texture_rect(photo,Rect2(Vector2((W-dimensions.x)/2,y+(h-dimensions.y)/2),dimensions),false)
+			return h+8.0
 		"图":
 			var side := (W-6)/3
 			var n: int = r.list.size()
@@ -615,7 +625,7 @@ func _chrome(on: Control) -> void:
 	if banner and phone.page not in ["相机","通话"] and lock<=0:
 		var y: float = lerpf(-80,44,smoothstep(0,0.25,banner.t)*(1-smoothstep(4.7,5.0,banner.t)))
 		_note(on,banner,y)
-		_add_hit(on,Rect2(12,y,W-24,66),"信"+banner.who)
+		_add_hit(on,Rect2(12,y,W-24,66),"页朋友圈" if banner.get("feed",false) else "联"+banner.sid if banner.has("sid") else "信"+banner.who)
 	if toast_t>0 and toast:
 		var lines: PackedStringArray = folded(toast,W-90,14)
 		var h: float = lines.size()*20+18

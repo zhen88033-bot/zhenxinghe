@@ -71,9 +71,14 @@ func run() -> void:
 	var listed: Array = phone.codes.keys()
 	check(["星华广场便民店","万民会堂剧场","望山路环卫班"].all(func(n): return listed.has("去"+n)) and not listed.any(func(n): return n.begins_with("聘") or n in ["上班","工资"]),"求职只指路，不打卡")
 	phone.d.cash += 135   # 上班挣钱在 便民店测试、剧场测试 里测
+	# 相识后真实见面五天，而不是用手机刷好感。
+	p.global_position=phone.city.friends[0].global_position+Vector3(0,.1,-1)
+	for i in 5:
+		ui.day_night.date+=1
+		phone.city.friend_meet(0)
+	check(a.contacts[0]==5,"实际反复相处建立好感")
 	app("朋友")
 	tap("友0")
-	for i in 4: tap("聊周末")
 	ui.day_night.hour = 18
 	tap("约望山路")
 	var meet = phone.city.meetups

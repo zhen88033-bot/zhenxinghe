@@ -2,6 +2,7 @@ extends SceneTree
 ## 手里的手机：掏出来世界不停、能走路；鼠标真点在屏幕上；转头、返回、短信、地图、相机、电话、手电筒、存档都查。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/手机测试.gd
 const Book := preload("res://脚本/手机账.gd")
+const Social := preload("res://脚本/社交账.gd")
 var ui
 var phone
 var p: Player
@@ -166,14 +167,21 @@ func run() -> void:
 	check(not p.has_meta("foley_message"),"勿扰时短信静音")
 	phone.box().quiet = false
 	# 朋友
-	p.life.data.city.contacts[0] = 1
+	p.global_position=phone.city.friends[0].global_position+Vector3(0,.1,-1)
+	await frames(8)
+	phone.city.friend_meet(0)
+	var familiarity:int=p.life.data.city.contacts[0]
 	phone.main_page()
 	await click("页朋友")
 	await click("友0")
 	await click("聊近况")
-	check(phone.page=="聊天" and phone.screen.typing>0 and p.life.data.city.contacts[0]==2,"发一句，对面正在输入")
-	await frames(110)
-	check(phone.screen.typing<=0,"回过来了")
+	var social:=Social.of(p.life)
+	check(phone.page=="聊天" and social.pending.has("城市熟人:0") and p.life.data.city.contacts[0]==familiarity,"问候排队，不刷好感")
+	var due:int=social.pending.get("城市熟人:0",{}).get("due",phone.minutes()+60)
+	ui.day_night.date=floori(due/1440.0)
+	ui.day_night.hour=float(posmod(due,1440))/60.0+.02
+	await frames(8)
+	check(not social.pending.has("城市熟人:0") and social.msgs.any(func(q):return not q.me),"在合理游戏时间回复")
 	# 相机、手电筒
 	phone.main_page()
 	await click("页相机")
