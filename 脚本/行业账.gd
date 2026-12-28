@@ -28,6 +28,7 @@ static func valid(d: Variant) -> bool:
 	if not preload("res://脚本/铺面账.gd").valid(d.get("retail",{})): return false
 	var crates: Variant = d.get("produce",0)
 	if not crates is int or crates<0 or crates>96: return false
+	if d.has("milk_market") and not preload("res://脚本/奶链市场.gd").valid(d.milk_market): return false
 	if d.has("supply") and not preload("res://脚本/供货链账.gd").valid(d.supply): return false
 	if d.has("factory_supply") and not preload("res://脚本/制造供货状态.gd").valid(d.factory_supply): return false
 	if d.has("hospitality") and not preload("res://脚本/餐旅营业账.gd").valid(d.hospitality): return false

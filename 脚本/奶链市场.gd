@@ -1,0 +1,118 @@
+extends RefCounted
+## 牛奶社会经济试点。报价按游戏日稳定；只对已经实物验收/上架的牛奶成交。
+## 不生产商品、不制造运单、不发工资。所有数字来自既有供货链和真实付款。
+const Supply := preload("res://脚本/供货链账.gd")
+const Npc := preload("res://脚本/NPC人生账.gd")
+const MAX_ATTEMPTS := 512
+const MAX_VALUE := 1000000000
+const BASE := 4
+const DRINK_PRICE := 3
+const COUNTERS := ["demand","milk","substitute","drink","missed","revenue"]
+const OBSERVED := ["raw","made","shipped","delivered"]
+static func active(life)->bool:
+	return life!=null and life.data.get("trade",{}).has("milk_market")
+static func _store(life)->Dictionary:
+	return life.data.get("shops",{}).get("stores",{}).get("x01",{})
+static func milk_available(life)->int:
+	return maxi(0,mini(Supply.available(life,"f3","milk_box"),int(_store(life).get("chain_stock",{}).get("milk_box",0))))
+static func ordinary_available(life)->int:
+	var r:=_store(life)
+	return maxi(0,int(r.get("stock",{}).get("饮料",0))-int(r.get("chain_stock",{}).get("milk_box",0)))
+static func _counters()->Dictionary:
+	return {"demand":0,"milk":0,"substitute":0,"drink":0,"missed":0,"revenue":0}
+static func _observed(life)->Dictionary:
+	return {"raw":Supply.totals(life,"farm_milk","milk_raw").made,
+		"made":Supply.totals(life,"c1","milk_box").made,
+		"shipped":Supply.totals(life,"c1","milk_box").sent,
+		"delivered":Supply.totals(life,"f3","milk_box").accepted}
+static func state(life)->Dictionary:
+	return life.data.get("trade",{}).get("milk_market",{})
+static func tick(life,day:int)->Dictionary:
+	if life==null or absi(day)>1000000 or _store(life).is_empty():return {}
+	var trade:Dictionary=life.data.get_or_add("trade",{})
+	if not trade.has("milk_market"):
+		var first:=BASE if milk_available(life)>0 else BASE+1
+		trade.milk_market={"v":1,"day":day,"price":first,"today":_counters(),"previous":_counters(),"observed":_observed(life),"delta":{"raw":0,"made":0,"shipped":0,"delivered":0},"attempts":{}}
+	var r:Dictionary=trade.milk_market
+	if day<=r.day:return r
+	var yesterday:Dictionary=r.today if day==r.day+1 else _counters()
+	var stock:=milk_available(life)
+	# 满足实际需求才逐步回落，缺货与未满足需求会逐步上涨，但不会无界上涨。
+	var target:=BASE
+	if stock==0:target+=2
+	elif stock<=maxi(1,yesterday.demand-yesterday.substitute):target+=1
+	if yesterday.missed>0:target+=mini(3,yesterday.missed)
+	if stock>=maxi(3,yesterday.demand) and yesterday.missed==0:target=BASE
+	r.price=clampi(r.price+signi(target-r.price),BASE,9)
+	r.previous=yesterday.duplicate()
+	r.today=_counters()
+	var measured:=_observed(life)
+	for k in OBSERVED:r.delta[k]=maxi(0,int(measured[k])-int(r.observed[k]))
+	r.observed=measured
+	r.day=day
+	r.attempts={}
+	return r
+static func quote(life,day:int,kind:String)->int:
+	if kind=="drink":return DRINK_PRICE
+	if kind!="milk":return 0
+	var r:=tick(life,day)
+	return int(r.get("price",BASE))
+static func _result(ok:bool,item:String,price:int,substituted:bool,reason:String)->Dictionary:
+	return {"ok":ok,"item":item,"price":price,"substituted":substituted,"reason":reason}
+static func _bump(r:Dictionary,k:String,n:=1)->void:
+	r.today[k]=mini(MAX_VALUE,int(r.today[k])+n)
+## token 由实体柜台操作/到访提供；同一人同一天同一次行动只结算一次。玩家手动选普通饮料不会记成牛奶需求。
+static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:String,allow_substitute:=false)->Dictionary:
+	if life==null or tick_at<0 or tick_at>MAX_VALUE or floori(float(tick_at)/24.0)!=day or who.is_empty() or who.length()>140 or token.is_empty() or token.length()>150 or kind not in ["milk","drink"]:
+		return _result(false,"",0,false,"无效交易")
+	var r:=tick(life,day)
+	if r.is_empty() or r.day!=day:return _result(false,"",0,false,"柜台未营业")
+	var key:=str(who.length())+":"+who+token
+	if r.attempts.has(key):return _result(false,"",0,false,"本次交易已处理")
+	if r.attempts.size()>=MAX_ATTEMPTS:return _result(false,"",0,false,"今日收银记录已满")
+	var wallet:Dictionary=life.data if who=="player" else life.data.get("npc_lives",{}).get("people",{}).get(who,{})
+	if wallet.is_empty() or (who!="player" and not wallet.get("alive",false)):return _result(false,"",0,false,"顾客身份无效")
+	var money_key:="cash" if who=="player" else "savings"
+	var funds:=int(wallet.get(money_key,0))
+	var item:=kind
+	if kind=="milk":_bump(r,"demand")
+	# 只有NPC或自己明确授权替代的行动才会自动换普通饮品。
+	if kind=="milk" and (milk_available(life)<=0 or funds<r.price):
+		_bump(r,"missed")
+		if allow_substitute and ordinary_available(life)>0 and funds>=DRINK_PRICE:item="drink"
+		else:
+			r.attempts[key]=true
+			return _result(false,"",0,false,"牛奶缺货" if milk_available(life)<=0 else "余额不足")
+	var price:int=r.price if item=="milk" else DRINK_PRICE
+	var shop:=_store(life)
+	r.attempts[key]=true
+	if funds<price:return _result(false,"",0,false,"余额不足")
+	if item=="milk":
+		if not load("res://脚本/供货零售.gd").actual_served(life,life.data.shops,"x01","milk_box",tick_at,price):
+			_bump(r,"missed")
+			return _result(false,"",0,false,"牛奶尚未完成收货")
+	else:
+		if ordinary_available(life)<=0:return _result(false,"",0,false,"普通饮料缺货")
+		shop.stock["饮料"]-=1
+		shop.cash+=price
+		shop.sales+=price
+	wallet[money_key]-=price
+	if who!="player":wallet.spent=mini(Npc.MAX_BALANCE,int(wallet.get("spent",0))+price)
+	_bump(r,item)
+	_bump(r,"revenue",price)
+	if kind!=item:_bump(r,"substitute")
+	return _result(true,item,price,kind!=item,"已付款")
+static func valid(r:Variant)->bool:
+	if not r is Dictionary or r.get("v")!=1 or not r.get("day") is int or absi(r.day)>1000000 or not r.get("price") is int or r.price<BASE or r.price>9:return false
+	for group in ["today","previous","observed","delta"]:
+		var row:Variant=r.get(group)
+		if not row is Dictionary:return false
+		var fields:Array=COUNTERS if group in ["today","previous"] else OBSERVED
+		if row.size()!=fields.size():return false
+		for field in fields:
+			if not row.get(field) is int or row[field]<0 or row[field]>MAX_VALUE:return false
+	var attempts:Variant=r.get("attempts")
+	if not attempts is Dictionary or attempts.size()>MAX_ATTEMPTS:return false
+	for key in attempts:
+		if not key is String or key.length()>300 or attempts[key]!=true:return false
+	return true
