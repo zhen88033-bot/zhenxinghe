@@ -1,5 +1,7 @@
 extends RefCounted
 ## 九种批零业务：同一柜台有真实顾客，工作台和规则按行业变化。不是三次固定按键。
+const Career:=preload("res://脚本/店员职业.gd")
+const PublicShop:=preload("res://脚本/店铺经营.gd")
 const Art := preload("res://脚本/批零陈设.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Piece := preload("res://脚本/活计.gd")
@@ -226,7 +228,7 @@ func request() -> void:
 	if unit.post.piece: return unit.post.say("手上还有活，先做完或交回")
 	if stage!="等候": return unit.post.say("等下一位顾客到柜台")
 	if unit.owned():
-		if unit._shop.stock<=0 or unit.post._refuse()!="": return unit.post.say("有空且有货才能接客")
+		if unit._shop.stock<(3 if unit.id==3 else 1) or unit.post._refuse()!="": return unit.post.say("有空且有货才能接客")
 		unit.post._start(new_job(true))
 	elif unit.post.duty:
 		unit.post._start(new_job(false))
@@ -256,8 +258,12 @@ func cancel_player(j: Piece) -> void:
 
 func target_a() -> int: return 2+seed
 func target_b() -> int: return 1+seed%2
-func prices() -> Array: return [4+seed,5,3+seed%2]
-func tender() -> int: return 20
+func prices() -> Array:
+	if unit.id==3:
+		if unit.owned():return [unit._shop.price,unit._shop.price,unit._shop.price]
+		return [PublicShop.PRICE["饮料"],PublicShop.PRICE["零食"],PublicShop.PRICE["洗漱包"]]
+	return [4+seed,5,3+seed%2]
+func tender() -> int:return 50 if unit.id==3 and unit.owned() else 20
 func change_due() -> int: return tender()-prices()[0]-prices()[1]-prices()[2]
 func guide_side() -> int: return seed%2
 func item_bad() -> bool: return (serial+n+seed)%3==1
@@ -270,7 +276,7 @@ func instruction() -> String:
 	match unit.id:
 		1: return "分级验货 %d/3 · 看左边样品，完好进绿筐，磕伤进隔离筐"%n
 		2: return "客人要番茄%d份、土豆%d份 · 秤上%d+%d份"%[target_a(),target_b(),a,b]
-		3: return "扫描篮中三件商品，再找零" if not changed else "顾客递 ¥20 · 应找 ¥%d · 钱槽 ¥%d"%[change_due(),a]
+		3: return "扫描篮中三件商品，再找零" if not changed else "顾客递 ¥%d · 应找 ¥%d · 钱槽 ¥%d"%[tender(),change_due(),a]
 		4: return "顾客：%s / %d码 · 已试穿%s"%[COLORS[seed],37+(seed+1)%3," ✓" if measured else " 未确认"]
 		5: return "顾客指定花束顺序：%s · 已插 %d/3"%[" → ".join(recipe.map(func(i):return ["红","奶白","蓝"][i])),bouquet.size()]
 		6: return "顾客去%s；%s"%[["西侧服饰","东侧生活馆"][guide_side()],"请沿公共走廊同行、到定位柱确认" if guide_started else "在导览台接待再亲自带路"]
@@ -307,10 +313,10 @@ func rebuild() -> void:
 		3:
 			if not changed:
 				for i in 3:
-					prop(i,["牛奶","饮料","文具"][i])
+					prop(i,["牛奶","零食","洗漱包"][i])
 					sticker(i,"已扫" if scan[i] else "¥%d"%prices()[i],Vector3(0,.46,.07),GREEN if scan[i] else WHITE)
 				prop(3,"扫码器")
-				labels_text(["扫牛奶","扫饮料","扫文具","核销篮单"])
+				labels_text(["扫饮料","扫零食","扫洗漱包","核销篮单"])
 			else:
 				for i in 3:
 					var s := Shaper.quick()
@@ -514,17 +520,28 @@ func complete() -> void:
 	if stage not in ["亲自服务","同事处理"]: return
 	var j := job
 	var human: bool = j!=null and unit.post.piece==j
+	var quantity:=3 if unit.id==3 else 1
 	if unit.owned():
-		if unit._shop.stock<=0:
+		if unit._shop.stock<quantity:
 			if j: cancel_player(j)
 			else: restore()
 			return
 		if human:
-			if not unit.sell():return
+			if not unit.sell(quantity):return
 		else:
-			if not unit.sell_npc():return
+			if not unit.sell_npc(quantity):return
 	else:
-		unit.chain_service(NAMES[unit.id],a+b if unit.id==2 else 1)
+		if not unit.chain_service(NAMES[unit.id],a+b if unit.id==2 else 1):
+			if j:unit.post._put_down()
+			else:restore()
+			return
+	if human and unit.id==3:
+		if unit.owned():
+			Career.actual(unit,"收银","亲售%d"%unit._shop.personal_sales)
+			Career.actual(unit,"接待","亲售%d"%unit._shop.personal_sales)
+		else:
+			Career.job(unit,"收银","篮单实际结算")
+			Career.job(unit,"接待","本人交付篮单顾客")
 	passed += 1
 	if human: player_passed+=1
 	else: npc_passed+=1
@@ -564,7 +581,7 @@ func npc_action() -> int:
 			return 3 if grill==[3,3] else -1
 	return -1
 func available_npc() -> bool:
-	return not unit.owned() or (unit._shop.get("staff",false) and unit._shop.stock>0 and unit._shop.get("staff_live",0)<14-unit._shop.price)
+	return not unit.owned() or (unit._shop.get("staff",false) and unit._shop.stock>=(3 if unit.id==3 else 1) and unit._shop.get("staff_live",0)+(3 if unit.id==3 else 1)<=14-unit._shop.price)
 func buyer_go(to: Vector3,pace: float,dt: float) -> bool:
 	var d: Vector3 = to-unit.buyer.at
 	var next_at: Vector3 = unit.buyer.at.move_toward(to,pace*dt)

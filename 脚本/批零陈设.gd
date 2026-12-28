@@ -18,6 +18,14 @@ static func jar(s: Shaper,x: float,z: float,r: float,h: float,c: Color) -> void:
 static func item(kind: String) -> MeshInstance3D:
 	var s := Shaper.quick()
 	match kind:
+		"零食":
+			box(s,0,0,0,.24,.31,.10,Color("b1553c"))
+			box(s,0,.04,.054,.19,.22,.012,Color("e7b46b"))
+			for x in [-.05,0.0,.05]:box(s,x,.13,.062,.018,.06,.008,CREAM)
+		"洗漱包":
+			box(s,0,0,0,.30,.17,.20,Color("5d9d91"))
+			box(s,0,.015,.105,.25,.12,.014,CREAM)
+			box(s,0,.175,0,.27,.015,.024,INK)
 		"价签":
 			box(s,0,0,0,0.42,0.045,0.24,INK)
 			box(s,0,0.04,0,0.03,0.23,0.03,WOOD)

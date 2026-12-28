@@ -2,6 +2,7 @@ extends "res://脚本/单位.gd"
 ## 星华广场便民店：广场东边长椅里头一间小店，门朝中轴。
 ## 坐标是店自己的：+Z 朝中轴（广场的西边），x 往南；店占 x -6 到 6、z -4 到 4，z -2 以后是库房。
 ## 货架上的东西一件是一件：客人拿走就少一件，你码上去就多一件。应聘到领钱在 岗位.gd，三样活在 便民店活计.gd。
+const ShopCareer:=preload("res://脚本/店员职业.gd")
 const Work := preload("res://脚本/便民店活计.gd")
 const Guests := preload("res://脚本/客人.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
@@ -416,6 +417,7 @@ func _set_down() -> void:
 func _bin_box() -> void:
 	var b = tool.thing
 	if not b is Box or not b.flat: return
+	if post.piece is Work.Stock:ShopCareer.job(self,"理货",b.good)
 	tool.free_hands()
 	boxes.erase(b)
 	b.queue_free()
@@ -624,6 +626,7 @@ func _take_money() -> void:
 		_leave(c),near)
 
 func _leave(c: Shopper) -> void:
+	if post.piece is Work.Till and c.state=="付" and not c.got.is_empty():ShopCareer.job(self,"收银",str(post.piece.served))
 	c.state = "走"
 	c.paid = 0
 	c.way = [Vector3(1.2,0,2.7),Vector3(0,0,3.4),Vector3(0,0,5.5),Vector3(-6+randf()*12,0,HALF.y+26)]

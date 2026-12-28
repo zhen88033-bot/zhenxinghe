@@ -1,4 +1,5 @@
 extends "res://脚本/单位.gd"
+const ShopCareer:=preload("res://脚本/店员职业.gd")
 const Supply := preload("res://脚本/供货链账.gd")
 const Chain := preload("res://脚本/供货零售.gd")
 const Shop := preload("res://脚本/店铺经营.gd")
@@ -42,6 +43,7 @@ var field := {}
 var field_nodes := []
 var business := LiveBusiness.new()
 var chain_truck: VegTruck
+var career_counter: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -152,7 +154,10 @@ func build() -> void:
 		spots.append(spot)
 		labels.append(_word("",Vector3(x,0.78,0.405),0.095))
 	add_child(carry)
-	if id in OWNABLE: _contract()
+	if id in OWNABLE:
+		_contract()
+		career_counter=ShopCareer.new()
+		career_counter.setup(self)
 	if id==9:
 		var s := Shaper.quick()
 		Art.box(s,0,2.5,1.44,3.3,0.08,1.4,tint)
@@ -176,6 +181,7 @@ func link(travel: Travel,owner_hud) -> void:
 
 func _restore() -> void:
 	transform = home
+	if career_counter:career_counter.reset()
 	_shop = player.life.data.get("trade",{}).get("retail",{}).get(String(name),{})
 	if owned() and _shop.has("site"):
 		var a: Array = _shop.site
@@ -306,6 +312,7 @@ func _physics_process(dt: float) -> void:
 		_awake = near
 		visible = near
 		if not near and not post.piece and post.duty: post.leave()
+		if career_counter:career_counter.tick()
 		if not near:
 			business.tick(dt,false)
 			return
@@ -444,6 +451,7 @@ func _buy(i: int) -> void:
 	_shop.day = post.today()
 	_shop.site = [position.x,position.y,position.z,rotation.y]
 	shops[String(name)] = _shop
+	ShopCareer.ownership(player.life,String(name),_shop,post.today())
 	_changed()
 	post.say("签约了。柜台下左边进货，中间定价，右边翻账本")
 
@@ -498,36 +506,51 @@ func _release(i: int) -> void:
 	_shop = {}
 	_changed()
 
-func sell() -> bool:
-	if _shop.stock<=0: return false
-	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night)):return false
-	_shop.stock -= 1
-	Ledger.record(_shop,"亲售",_shop.price)
-	post.say("卖出一件，¥%d 进了钱箱"%_shop.price)
+func sell(qty:=1) -> bool:
+	if qty<=0 or _shop.stock<qty:return false
+	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night),qty):return false
+	_shop.stock-=qty
+	Ledger.record(_shop,"亲售",_shop.price*qty)
+	_shop.personal_sales=mini(1000000,_shop.get("personal_sales",0)+qty)
+	_shop.last_personal_day=post.today()
+	post.say("卖出%d件，¥%d 进了钱箱"%[qty,_shop.price*qty])
 	return true
 
-func chain_service(title: String,qty:=1) -> void:
-	if owned():return # 自营铺面与 x01 公共货架不可双加双卖
+func chain_service(title: String,qty:=1) -> bool:
+	if owned():return false # 自营铺面与 x01 公共货架不可双加双卖
 	var life=player.life
 	var tick:=Chain.now(world.day_night)
 	match id:
 		2:
 			if title in ["称菜","按客称菜"] and position.distance_to(home.origin)<14:Chain.veg_retail(life,qty,tick)
 		3:
-			if title not in ["收银","篮单结算"]:return
+			if title not in ["收银","篮单结算"]:return true
 			life.sync_shops(world.day_night)
-			Chain.bridge(life,life.data.shops,"x01",Shop.SHOPS.x01.goods,tick)
-			Chain.actual_served(life,life.data.shops,"x01","milk_box",tick,Shop.PRICE["饮料"])
-			if title=="篮单结算":Chain.actual_served(life,life.data.shops,"x01","food",tick,Shop.PRICE["零食"])
+			# 使用同一实际便利店库存/营业账，不再只扣canonical后另记旧货款。
+			var order:Dictionary={"饮料":1,"零食":1,"洗漱包":1} if title=="篮单结算" else {"饮料":1}
+			var price:int=0
+			for item in order:price+=Shop.PRICE[item]*order[item]
+			var err:=Shop.purchase(life.data.shops,"x01",post.today(),floori(world.day_night.hour),order,{"cash":price},life,boss_in())
+			if not err.is_empty():post.say(err);return false
 		4:
 			if title in ["试衣","搭配试穿"]:
 				Chain.clothes_bridge(life,{})
 				Chain.clothes_sale(life,{},tick)
-func sell_npc() -> bool:
-	if not owned() or _shop.stock<=0:return false
-	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night)):return false
-	_shop.stock-=1
-	_shop.staff_live=_shop.get("staff_live",0)+1
-	Ledger.record(_shop,"工友实售",_shop.price)
+	return true
+func sell_npc(qty:=1) -> bool:
+	if not owned() or qty<=0 or _shop.stock<qty or _shop.get("staff_live",0)+qty>8:return false
+	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night),qty):return false
+	_shop.stock-=qty
+	_shop.staff_live=_shop.get("staff_live",0)+qty
+	Ledger.record(_shop,"工友实售",_shop.price*qty)
 	_refresh_shop()
+	return true
+
+func career_restock()->bool:
+	if id!=3 or not player or owned():return false
+	player.life.sync_shops(world.day_night)
+	var r:Dictionary=player.life.data.shops.stores.x01
+	if r.stock.get("饮料",0)<=0:return false
+	Shop.order_goods(player.life.data.shops,"x01",1.0,Chain.now(world.day_night))
+	post.say("实际饮料货架 %d 件，已按真实空缺核价补货。"%r.stock["饮料"])
 	return true
