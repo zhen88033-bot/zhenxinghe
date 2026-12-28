@@ -29,7 +29,9 @@ var accumulator:=0.0
 var scratch:=false
 var complete:=false
 var sound:=Callable()
-var hit_pause:=0.0
+var stroke_anim:=0.0
+var shot_start:=Vector2.ZERO
+const TABLE_LAYER:=1<<19
 
 func mat(c:Color,rough:=.7)->StandardMaterial3D:
 	var m:=StandardMaterial3D.new()
@@ -43,6 +45,7 @@ func cube(parent:Node3D,at:Vector3,size:Vector3,m:Material)->MeshInstance3D:
 	b.size=size
 	q.mesh=b
 	q.material_override=m
+	q.layers=TABLE_LAYER
 	parent.add_child(q)
 	q.position=at
 	return q
@@ -56,6 +59,7 @@ func cylinder(parent:Node3D,at:Vector3,r:float,h:float,m:Material)->MeshInstance
 	b.radial_segments=24
 	q.mesh=b
 	q.material_override=m
+	q.layers=TABLE_LAYER
 	parent.add_child(q)
 	q.position=at
 	return q
@@ -71,6 +75,18 @@ func setup(p:Player,ring:=Callable())->void:
 	var metal:=mat(Color("b0a28f"),.3)
 	var black:=mat(Color("111419"),.9)
 	var ivory:=mat(Color("e7dbbf"),.4)
+	# 桌面独立暖光，不改变商场既有霓虹和其他设施照明。
+	for z in [-.68,.68]:
+		cylinder(self,Vector3(0,3.62,z),.014,2.05,metal)
+		cube(self,Vector3(0,2.57,z),Vector3(.55,.15,.43),edge)
+		cube(self,Vector3(0,2.49,z),Vector3(.46,.025,.34),ivory)
+		var light:=OmniLight3D.new()
+		light.position=Vector3(0,2.39,z)
+		light.omni_range=3.0
+		light.light_energy=.65
+		light.light_color=Color("fff0d3")
+		light.light_cull_mask=TABLE_LAYER
+		add_child(light)
 	for x in [-.53,.53]:
 		for z in [-1.08,1.08]:
 			cube(self,Vector3(x,.34,z),Vector3(.17,.68,.18),wood)
@@ -131,7 +147,7 @@ func setup(p:Player,ring:=Callable())->void:
 	board.pixel_size=.0035
 	board.modulate=Color("e4eadb")
 	board.outline_size=6
-	board.position=Vector3(0,1.43,-1.48)
+	board.position=Vector3(0,2.83,0)
 	board.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(board)
 	# 球帽颜色、质感和光点不同；球不是桌面贴图。
@@ -144,6 +160,7 @@ func setup(p:Player,ring:=Callable())->void:
 		q.rings=10
 		m.mesh=q
 		m.material_override=mat(Color(COLORS[i]),.24)
+		m.layers=TABLE_LAYER
 		add_child(m)
 		models.append(m)
 		if i>0:
@@ -172,6 +189,8 @@ func rack()->void:
 	scratches=0
 	scratch=false
 	complete=false
+	stroke_anim=0.0
+	for m in models:m.rotation=Vector3.ZERO
 	charging=false
 	power=0.0
 	update_models()
@@ -185,7 +204,7 @@ func prompt()->String:
 	if not active:return "台球 · 免费练习（E 开局）"
 	if moving():return "球滚动中 · 等球停稳"
 	if complete:return "七球清台！%d 杆 · E 重开"%strokes
-	if charging:return "第二次 E 击球 · 力度 %d%%"%roundi(power*100)
+	if charging:return ("第二次 E 击球 · 力度 %d%%"%roundi(power*100)) if behind(direction) else "绕到白球后侧再击球"
 	return "对准球或袋口 · E 蓄力 · %d/7 进袋"%pockets
 
 func interact()->void:
@@ -220,10 +239,18 @@ func update_aim()->bool:
 	direction=dir.normalized()
 	return true
 
+func behind(dir:Vector2)->bool:
+	if not is_instance_valid(player):return false
+	var at:=to_local(player.global_position)
+	var line:Vector2=balls[0].p-Vector2(at.x,at.z)
+	return line.dot(dir)>-.08
+
 func strike(dir:Vector2,force:float)->bool:
 	if not active or not charging or moving() or not near_player():return false
-	if dir.length()<.5:return false
+	if dir.length()<.5 or not behind(dir.normalized()):return false
 	direction=dir.normalized()
+	shot_start=balls[0].p
+	stroke_anim=.14
 	balls[0].v=direction*lerpf(.24,4.2,clampf(force,0,1))
 	charging=false
 	strokes+=1
@@ -245,6 +272,7 @@ func tick(dt:float)->void:
 		refresh()
 		return
 	if not active:return
+	stroke_anim=maxf(0.0,stroke_anim-dt)
 	if charging:
 		# 三角形往复力度条；可改变视线或随时走开，不冻结人物。
 		phase=fposmod(phase+dt*.72,2.0)
@@ -328,7 +356,12 @@ func update_models()->void:
 	for i in models.size():
 		var b:=balls[i]
 		models[i].visible=not b["in"]
-		models[i].position=Vector3(b.p.x,TABLE_Y+R,b.p.y)
+		var to:=Vector3(b.p.x,TABLE_Y+R,b.p.y)
+		var delta:=to-models[i].position
+		delta.y=0
+		if delta.length()>.0001 and delta.length()<.20:
+			models[i].rotate(Vector3.UP.cross(delta).normalized(),delta.length()/R)
+		models[i].position=to
 
 func refresh()->void:
 	if not is_instance_valid(board):return
@@ -340,8 +373,13 @@ func refresh()->void:
 	elif not active:board.text+="\n对准台面按 E"
 	else:board.text+="\nE 蓄力 / 再按 E 击球"
 	var show:=active and not moving() and not complete and not scratch
-	cue.visible=show
+	cue.visible=show or stroke_anim>0
 	for dot in guide:dot.hide()
+	if stroke_anim>0:
+		var offset:=lerpf(.012,.16,stroke_anim/.14)
+		cue.position=Vector3(shot_start.x-direction.x*offset,TABLE_Y+R,shot_start.y-direction.y*offset)
+		cue.rotation.y=atan2(-direction.x,-direction.y)
+		return
 	if not show:return
 	var at:Vector2=balls[0].p
 	var setback:=.045+power*.13 if charging else .045

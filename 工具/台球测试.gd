@@ -73,6 +73,11 @@ func light()->void:
 	t.balls[0].v=Vector2(.4,0)
 	for i in 1000:t.advance(1.0/240)
 	check(not t.moving(),"摩擦逐渐停止")
+	t.rack()
+	t.active=true
+	t.charging=true
+	p.global_position=t.to_global(Vector3(0,0,-2.05))
+	check(not t.strike(Vector2.UP,1.0) and t.strokes==0,"不可站在白球前方反向遥击")
 	host.queue_free()
 	await frames(2)
 func gameplay(t:Node3D)->void:
