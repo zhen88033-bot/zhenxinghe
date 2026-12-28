@@ -140,8 +140,12 @@ func run()->void:
 	await do_management()
 	check(B.data(u.post.row()).principal_n==1,"校长实际校务调度已归档")
 	var prior:int=u.post.row().count
+	var priority:String=B.data(u.post.row()).priority
 	new_day(travel_.day_night.date+1)
-	u.post._start(u.next_piece());await use_career("领教务册")
+	var assignment=u.next_piece()
+	check((not assignment.special) if priority=="课堂" else (assignment.special and assignment.kind==("教研" if priority=="教研" else "班级管理")),"校长实际调度改变次日首件正式业务")
+	u.post._start(assignment)
+	if assignment.special:await use_career("领教务册")
 	u.post.leave()
 	check(not desk.held and u.post.row().count==prior and player_.life.data.cash==old_cash,"离岗放下未完成实体，工资未重复支付")
 	var owed:int=u.post.row().owed

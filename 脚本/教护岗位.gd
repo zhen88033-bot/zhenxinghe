@@ -601,6 +601,10 @@ func _pose_people(dt: float,here: Vector3) -> void:
 	_pose_t=0.0
 	var t:=Time.get_ticks_msec()*.001
 	var piece=post.piece
+	var helper:=-1
+	if not care and not piece and teacher_desk:
+		var classes:=TeacherBook.data(post.row())
+		if classes.attendance_day==post.today():helper=int(classes.helper)
 	for i in pupils.size()+classmates.size():
 		var a:Node3D=pupils[i] if i<pupils.size() else classmates[i-pupils.size()]
 		if not a.visible: continue
@@ -608,6 +612,7 @@ func _pose_people(dt: float,here: Vector3) -> void:
 		if not care and piece and piece.get("special")==true and teacher_desk and teacher_desk.current=="班级管理" and i in teacher_desk._checked:raise=1
 		elif not care and piece and piece.get("special")!=true and piece.index==1 and feedback_running and i<pupils.size() and piece.elapsed>float(i)*.4+.35:raise=1
 		if not piece and daily_handoff and daily_handoff.should_raise(i): raise=1
+		elif not care and not piece and i==helper:raise=1
 		var lean:=.035+.055*maxf(0,sin(t*.9+i*1.7))
 		a.sit(PI/2,lean,raise)
 		if not piece and daily_handoff and daily_handoff.should_receive(i): a.reach(1,Vector3(.15,.97,-.46))
