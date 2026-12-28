@@ -158,6 +158,7 @@ static func place_square(city: City) -> void:
 	city.units.append(preload("res://脚本/银行柜台.gd").new())
 	city.units.append_array(preload("res://脚本/文体公益.gd").create(city.park.transform,target))
 	city.units.append_array(preload("res://脚本/政务与监管.gd").settle(city))
+	city.units.append_array(preload("res://脚本/商务外勤.gd").settle(target,gate("振远广场")[0]))
 	city.works = Works.new()
 	city.add_child(city.works)
 	city.crafts = Crafts.new()
