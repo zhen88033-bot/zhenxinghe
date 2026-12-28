@@ -35,6 +35,7 @@ var _milk_wait := 0.0
 var _milk_walk := 0.0
 var _milk_probe := 0.0
 var _milk_work_notice := ""
+var _milk_market:Script
 const F := Hall.F
 const OPEN := Vector2(7,23)
 const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
@@ -214,6 +215,7 @@ func link(travel: Travel, owner_hud) -> void:
 	crew.link(self)
 	_load_supply()
 	if info.id=="C1":
+		if ResourceLoader.exists("res://脚本/奶链市场.gd"):_milk_market=load("res://脚本/奶链市场.gd")
 		for method in _farm_api.get_script_method_list():
 			if method.name=="milk_arrivals": _farm_supply = true
 
@@ -907,6 +909,11 @@ func next_piece() -> Work.Task:
 		return _make(_last)
 	return null
 
+# 原 岗位._settle 实际领到的工资才记企业支出；原结薪仍唯一给玩家入账。
+func worker_paid(sum:int)->void:
+	if sum>0 and crew.milk_line() and _milk_market and _milk_market.active(player.life):
+		_milk_market.external_pay(player.life,"factory",sum,"wage")
+
 func boss_near() -> bool: return ready_ and is_instance_valid(chief.actor) and super()
 
 func _idle(a: Node3D, t: float) -> void:   # 翻生产单
@@ -1217,6 +1224,8 @@ func _refresh() -> void:
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)
 	_board.text = "今天\n入库　%d 板　发车 %d 趟\n抽检　合格 %d　待复核 %d\n错分 %d　%s"%[bays.count(true),shipped,qc_passed,qc_rejected,qc_errors,info.slogan]
 	_crew_panel.text = crew.status() if not crew.milk_line() else crew.milk_report()
+	if crew.milk_line() and _milk_market and _milk_market.active(player.life):
+		_crew_panel.text+="\n"+_milk_market.finance_summary(player.life,"factory")
 	for i in _crew_stock.size():
 		_crew_stock[i].visible = i<crew.available() and not post.piece is Work.Pack and not post.piece is Work.Handoff
 	if on and running and not outage and not _hum.playing: _hum.play()
