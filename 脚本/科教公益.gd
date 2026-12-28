@@ -7,6 +7,7 @@ const NO_TRIAL := "等开放时段再来"
 const PITCH := "来现场帮忙，按件记工钱，离开随时都行。"
 var ASK := []
 var id := 0
+var ilm_lab_crew
 var spec: Array
 var inside := false
 var lot_half := Vector2(4.5,4.8)
@@ -227,6 +228,7 @@ func build_track() -> void:
 
 func link(travel: Travel,owner_hud) -> void:
  link_post(spec[2],travel,owner_hud)
+ if id<=1: _ilm_link()
  carry.player = player
  if id==5:
   car = preload("res://脚本/街车驾驶.gd").of("轿车",Color("e9e6d5"),Color("d4aa45"),38)
@@ -252,6 +254,7 @@ func geared(on: bool) -> void:
 func trial(): return make_piece(0) if boss_in() else null
 func next_piece(): return make_piece(post.row().count) if boss_in() else null
 func make_piece(n: int):
+ if ilm_lab_crew: ilm_lab_crew.cancel()
  var w := Work.new()
  w.setup(id,n,post.today())
  return w
@@ -396,6 +399,7 @@ func _physics_process(dt: float) -> void:
    for j in kids.size(): kids[j].visible = active and boss_in() and j<count
   for l in _lamps: l.visible = active
   if active: post.remind()
+ if ilm_lab_crew: ilm_lab_crew.tick(dt,active)
  if not active: return
  _tick_chief(dt)
  if helper.visible:
@@ -405,3 +409,8 @@ func _physics_process(dt: float) -> void:
 func _notification(what: int) -> void:
  if what==NOTIFICATION_PREDELETE:
   if is_instance_valid(_cash) and not _cash.is_inside_tree() and not _cash.get_parent(): _cash.free()
+
+# M2/M3 检测、气象辅助同事；其他科教公益站使用自己的流程。
+func _ilm_link() -> void:
+ ilm_lab_crew = preload("res://脚本/ILM同事.gd").new()
+ ilm_lab_crew.setup(self,"lab")

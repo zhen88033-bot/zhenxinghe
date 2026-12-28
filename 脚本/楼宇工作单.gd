@@ -127,7 +127,7 @@ func step() -> String:
 		2: return "先拿工作台备件更换" if needs_part() and not replaced else "到右边的检测台验证"
 		3:
 			if recorded: return "已归档检测回执，按交付键"
-			return "把手持回执送到主管台右盘" if post.unit.holding_receipt() else "验证通过，取走打印出的回执"
+			return "把手持回执送到主管台右盘" if post and post.unit.holding_receipt() else "验证通过，取走打印出的回执"
 	return "工作单完成"
 
 func begin() -> void: post.unit.refresh_order()
@@ -168,18 +168,7 @@ func use(which: int) -> void:
 		return
 	if which == 4:
 		if stage != 2 or needs_part() and not replaced: return post.say(step())
-		var valid := option == correct
-		if role == "程序员":
-			var passed := 0
-			for pair in test_cases:
-				if _code(option,pair.x,pair.y)==_code(correct,pair.x,pair.y): passed+=1
-			valid=not test_cases.is_empty() and passed==test_cases.size()
-			proof="单元测试 %d / %d 通过"%[passed,test_cases.size()]
-		else:
-			proof = "检测通过 · " + alternatives[option] if valid else "核验失败 · 重新核对工单"
-		tested = valid
-		stage = 3 if valid else 1
-		if not valid: replaced = false
+		check_selection()
 		post.unit.refresh_order()
 		return
 	if which == 5:
@@ -187,6 +176,21 @@ func use(which: int) -> void:
 		if not recorded: return post.say("先到主管台右盘留存检测回执。")
 		delivered = true
 		finish()
+
+## 玩家和同事用同一核验，不由NPC捷径直接宣告通过。
+func check_selection() -> void:
+	var valid := option == correct
+	if role == "程序员":
+		var passed := 0
+		for pair in test_cases:
+			if _code(option,pair.x,pair.y)==_code(correct,pair.x,pair.y): passed+=1
+		valid=not test_cases.is_empty() and passed==test_cases.size()
+		proof="单元测试 %d / %d 通过"%[passed,test_cases.size()]
+	else:
+		proof = "检测通过 · " + alternatives[option] if valid else "核验失败 · 重新核对工单"
+	tested = valid
+	stage = 3 if valid else 1
+	if not valid: replaced = false
 
 func clear() -> void:
 	post.unit.clear_order(delivered)

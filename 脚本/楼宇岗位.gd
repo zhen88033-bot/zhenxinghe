@@ -6,6 +6,7 @@ const NO_TRIAL := "工作台这会儿没人，等开工再来。"
 const PITCH := "读工单、操作设备、验证、交付；你随时可以离开。"
 var ASK := ["来试一份工作单？", "做过就更好。", "没做过也没事，照工单核对。", "每件验收后算钱，底薪另计。试一件？"]
 var role := ""
+var ilm_crew := preload("res://脚本/ILM同事.gd").new()
 var entry := Vector2.ZERO
 var note: Label3D
 var board: Label3D
@@ -85,6 +86,7 @@ func set_up(job: String, tower: Node3D, at: Vector3) -> void:
 	link_post(role,tower.city.travel,tower.city.travel.get_node("../界面"))
 	world.city.units.append(self)
 	_registered = true
+	ilm_crew.setup(self,"office")
 
 func door() -> Vector2: return entry
 
@@ -643,8 +645,8 @@ func _use(i: int) -> void:
 	if not post.piece: return post.say("先找值班师傅试工。")
 	post.piece.use(i)
 
-func refresh_order() -> void:
-	var order = post.piece
+func refresh_order(npc_order = null) -> void:
+	var order = npc_order if npc_order!=null else post.piece
 	if not order: return
 	board.text = order.step()
 	note.text = order.displayed_ticket() if order.stage>0 else "工单已到 · 读左侧纸夹"
@@ -694,6 +696,7 @@ func clear_order(done: bool) -> void:
 
 func trial() -> Node: return next_piece() if boss_in() else null
 func next_piece() -> Node:
+	ilm_crew.cancel()
 	if not boss_in(): return null
 	var p := Order.new()
 	p.setup(role,serial+post.row().count,post.today())
@@ -703,6 +706,7 @@ func geared(on: bool) -> void:
 	if not on and not post.piece: _update_paperwork(null)
 
 func depart() -> void:
+	ilm_crew.cancel()
 	if _leaving: return
 	_leaving = true
 	if _registered:
@@ -713,6 +717,7 @@ func depart() -> void:
 		_registered = false
 
 func _exit_tree() -> void:
+	if ilm_crew.active(): ilm_crew.cancel()
 	if _receipt_held: _release_receipt()
 	if _registered and is_instance_valid(world) and is_instance_valid(world.city): world.city.units.erase(self)
 
@@ -734,6 +739,7 @@ func _physics_process(dt: float) -> void:
 		if _chief_refresh>=.5:
 			_tick_chief(_chief_refresh)
 			_chief_refresh=0.0
+	ilm_crew.tick(dt,player.global_position.distance_squared_to(global_position)<225)
 	_tick_visuals(dt)
 	if (post.duty or post.trying) and not boss_in():
 		if post.duty: post.leave()

@@ -23,6 +23,7 @@ const ORDERS := [
 	["公共场所便民服务","在值班台领取便民服务单","到广场入口检查通行","为等待的访客指路","到便民服务点核对访客到达","回到服务岗交班"],
 	["共享骑行整备","在维护牌领取一辆待整备车","扶起倒下的共享车","取备件电池","更换电池包","推车到空车位","把车停进车架"]]
 var kind := 0
+var ilm_field_crew
 var tint: Color
 var board: Label3D
 var task_spots: Array[StaticBody3D] = []
@@ -83,6 +84,7 @@ static func settle(plaza: Transform3D,mall: Transform3D) -> Array[Node3D]:
 
 func link(t: Travel,h) -> void:
 	link_post(SITES[kind][1],t,h)
+	if kind>=3: _ilm_link()
 
 func build() -> void:
 	var s := Shaper.quick()
@@ -262,6 +264,7 @@ func _cycling() -> void:
 func trial(): return order(0) if boss_in() else null
 func next_piece(): return order(post.row().count) if boss_in() else null
 func order(n: int) -> Node:
+	if ilm_field_crew: ilm_field_crew.cancel()
 	var w := Work.new()
 	w.setup(ORDERS[kind],kind,n)
 	return w
@@ -490,3 +493,9 @@ func _physics_process(dt: float) -> void:
 		for a in task_spots: a.collision_layer=2 if near and _allowed(int(a.get_meta("step",8))) and not (kind==5 and carrying_bike and a==parts.push) else 0
 		if near and boss_in(): post.remind()
 	if _awake: _tick_chief(dt)
+	if ilm_field_crew: ilm_field_crew.tick(dt,present())
+
+# L3/L5/L6 独立同事，不参与 J/K 的工单状态。
+func _ilm_link() -> void:
+	ilm_field_crew = preload("res://脚本/ILM同事.gd").new()
+	ilm_field_crew.setup(self,"field")
