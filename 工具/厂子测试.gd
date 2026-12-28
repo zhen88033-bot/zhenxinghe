@@ -435,18 +435,23 @@ func _抽检() -> void:
 		await put(Vector3(-5.3,F,-45.5))
 		check(unit._rotors.size()==3 and unit._status_lamps.size()==2,"%s：运行装置已经搭好"%title)
 		check(unit._drive_rotors.size()==3 and unit._inside.filter(func(l): return l is SpotLight3D).size()==4,"%s：实体驱动轮与四组定向灯已搭好"%title)
+		var phase: float = unit._belt_surface.get_shader_parameter("offset")
 		var wheel: Basis = unit._drive_rotors[0].basis
 		var before: float = unit._rotors[0].rotation.y
 		await frames(15)
 		check(not is_equal_approx(unit._rotors[0].rotation.y,before),"运转风扇有动态")
+		check(not is_equal_approx(phase,unit._belt) and is_equal_approx(unit._belt_surface.get_shader_parameter("offset"),unit._belt),"带面随货物同步移动")
+		phase = unit._belt
 		check(not unit._drive_rotors[0].basis.is_equal_approx(wheel),"皮带驱动轮随设备转动")
 		unit.power(false)
 		before = unit._rotors[0].rotation.y
 		wheel = unit._drive_rotors[0].basis
 		await frames(15)
+		check(not unit._tube_lights.visible and is_equal_approx(phase,unit._belt_surface.get_shader_parameter("offset")),"断电灭灯且带面停留原位")
 		check(is_equal_approx(unit._rotors[0].rotation.y,before),"停电不再运转")
 		check(unit._drive_rotors[0].basis.is_equal_approx(wheel) and unit._inside.all(func(l): return not l.visible),"停电驱动轮停且定向灯灭")
 		unit.power(true)
+		check(unit._tube_lights.visible,"复电后灯管点亮")
 		for i in 3:
 			await put(Vector3(Art.SAMPLE.x,F,-45.5))
 			if not await use(job.sample,"待检样件"): break
@@ -663,12 +668,14 @@ func _发车() -> void:
 				break
 		check(out,"　从大门开出去（走%s）"%ways[title])
 		check(top<1.0,"　一路没有跳着走（一步最多 %.2f 米）"%top)
-		check(await until(func(): return unit._shutter.visible,2),"　卷帘放下")
+		check(await until(func(): return unit._shutter.visible and is_zero_approx(unit._shutter.position.y),2),"　卷帘完全放下")
 		if own: check(await until(func(): return not unit._parked.visible,40),"　沿街开走了")
 		unit._on_road = 241
 		unit._trip = []
 		await frames(3)
 		check(unit._parked.visible and unit._parked.position.is_equal_approx(unit.TRUCK.origin),"　回头又停好一辆")
+		check(unit._shutter.position.y>0 and unit._shutter.position.y<3.3,"　回车时卷帘正在上升")
+		check(await until(func(): return not unit._shutter.visible,2),"　卷帘收回")
 
 ## 厂里发出的货：先到物流园，跟店里下一回补货上架；看得见、写着哪天产的，拿了付钱就少一件
 func _供货() -> void:

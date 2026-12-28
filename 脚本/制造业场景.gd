@@ -215,6 +215,7 @@ static func interior(s: Shaper, p: Dictionary) -> void:
 			for x: float in [-18,-10,-2,12,18]:
 				_tube(s,Vector3(x,6.86,-47.9),Vector3(x,5.8,-43.1),0.05,STEEL)
 	# 北面墙脚、楼架下的实物背景，靠背布置而非塞进叉车车道。
+	_fit_out(s,tint)
 	_machine_skin(s,make,tint)
 	_rear_station(s,p)
 	_warehouse_detail(s,p)
@@ -293,7 +294,7 @@ static func _warehouse_detail(s: Shaper, p: Dictionary) -> void:
 		for i in 4:
 			var x := 10.25+i*2.82
 			_b(s,Vector3(x,3.88,z+0.55),Vector3(2.36,0.38,0.08),Shaper.INDUSTRIAL_PAINT,tint.darkened(0.25))
-			_b(s,Vector3(x,3.88,z+0.60),Vector3(1.92,0.20,0.015),Shaper.PLAIN,Color("efeee5"))
+			_b(s,Vector3(x,3.88,z+0.55),Vector3(2.41,0.43,0.055),Shaper.METAL,DARK)
 			# 原货架的立柱上安全护脚、货位条，货叉路线保持原样。
 			_b(s,Vector3(x-1.12,0.42,z+0.04),Vector3(0.17,0.65,0.14),Shaper.INDUSTRIAL_PAINT,WARN)
 	# 装车口上方的安全门楣、卷帘导轨细部，不进入开口。
@@ -444,3 +445,121 @@ static func _rear_station(s: Shaper, p: Dictionary) -> void:
 						_b(s,Vector3(-0.60+i*0.6,y+0.20,-0.09+j*1.05),Vector3(0.27,0.09,0.025),Shaper.PLAIN,WHITE)
 	s.pop()
 	s.col(-21.32,F,-49.15,-19.2,2.48,-46.80)
+
+# 与门洞、叉车和上料点错开，吊牌只占上方净空。
+const ZONES := [[-17.5,"01   上料"],[-9.2,"02   生产"],[-1.2,"03   分拣"]]
+
+static func _fit_out(s: Shaper, tint: Color) -> void:
+	var enamel := DARK.lerp(tint,0.32)
+	for zone in ZONES:
+		var x: float = zone[0]
+		for dx: float in [-1.22,1.22]:
+			_tube(s,Vector3(x+dx,4.51,-33.82),Vector3(x+dx,7.4,-33.82),0.022,DARK)
+		Entity.bevel(s,Vector3(x,4.12,-33.82),Vector3(3.24,0.87,0.16),0.05,Shaper.INDUSTRIAL_PAINT,enamel)
+		_b(s,Vector3(x-1.46,4.12,-33.73),Vector3(0.09,0.70,0.02),Shaper.INDUSTRIAL_PAINT,WARN)
+	_b(s,Vector3(-7,3.25,-49.66),Vector3(7.4,1.07,0.15),Shaper.INDUSTRIAL_PAINT,enamel)
+	_b(s,Vector3(21.68,4.14,-42),Vector3(0.24,0.92,4.54),Shaper.INDUSTRIAL_PAINT,enamel)
+	# 高窗内侧压条、窗台和立梃。
+	for k in 9:
+		var x := -19.1+k*4.7
+		_b(s,Vector3(x,4.46,-49.76),Vector3(3.19,0.10,0.30),Shaper.INDUSTRIAL_STEEL,STEEL)
+		for dx: float in [-1.49,0,1.49]:
+			_b(s,Vector3(x+dx,5.36,-49.85),Vector3(0.068,1.76,0.12),Shaper.METAL,DARK)
+		_b(s,Vector3(x,5.75,-49.83),Vector3(3.03,0.058,0.12),Shaper.METAL,DARK)
+	# 主机前沿挑臂灯罩，避开控制器和喷嘴。
+	for x: float in [-13.33,-11.47]:
+		_tube(s,Vector3(x,2.76,-30.38),Vector3(x,3.34,-29.58),0.035,DARK)
+	_b(s,Vector3(-12.4,3.33,-29.58),Vector3(2.22,0.11,0.31),Shaper.INDUSTRIAL_PAINT,enamel)
+	# 铆接的侧梁和横撑，设备底脚留在原有线体宽度内。
+	for side: float in [-1,1]:
+		for i in 12:
+			var x := -18.0+i*2.0
+			Entity.bevel(s,Vector3(x,0.838,-31+side*0.444),Vector3(1.97,0.115,0.035),0.01,Shaper.INDUSTRIAL_PAINT,enamel)
+			for dx: float in [-0.86,0.86]:
+				_b(s,Vector3(x+dx,0.84,-31+side*0.467),Vector3(0.052,0.052,0.018),Shaper.INDUSTRIAL_STEEL,STEEL)
+		for i in 13:
+			var x := -18.7+i*1.95
+			var z := -31.04+side*0.36
+			_b(s,Vector3(x,0.11,z),Vector3(0.21,0.08,0.16),Shaper.METAL,DARK)
+			_b(s,Vector3(x,0.34,z),Vector3(0.105,0.38,0.1),Shaper.INDUSTRIAL_PAINT,tint)
+			_tube(s,Vector3(x,0.5,z),Vector3(x+(-0.29 if i==12 else 0.29),0.81,z),0.026)
+	# 装车口两侧防撞护条。
+	for z: float in [-44.25,-39.75]:
+		_b(s,Vector3(21.61,0.84,z),Vector3(0.18,1.52,0.35),Shaper.INDUSTRIAL_PAINT,DARK)
+		for i in 4:
+			_b(s,Vector3(21.51,0.26+i*0.37,z),Vector3(0.026,0.19,0.35),Shaper.INDUSTRIAL_PAINT,WARN)
+
+static func _surface(root: Node3D, title: String, at: Vector3, size: Vector2, shader: Shader) -> ShaderMaterial:
+	var mi := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = size
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	plane.material = mat
+	mi.mesh = plane
+	mi.name = title
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return mat
+
+static func surfaces(root: Node3D, make: String, line: float, top: float) -> ShaderMaterial:
+	var d := profile(make)
+	var floor_mat := _surface(root,"分区地坪",Vector3(0,F+0.008,-38),Vector2(43.8,23.8),preload("res://着色器/制造业地坪.gdshader"))
+	floor_mat.set_shader_parameter("base",d.ground)
+	floor_mat.set_shader_parameter("tiled",d.floor==Shaper.FLOOR_TILE)
+	floor_mat.set_shader_parameter("lane",Color("346a65").lerp(d.skirt,0.27))
+	var belt := _surface(root,"输送带面",Vector3(-7,top,line),Vector2(24,0.72),preload("res://着色器/制造业输送带.gdshader"))
+	belt.set_shader_parameter("rubber",Color("394549") if make in ["砌块","轴","木板"] else Color("508883").lerp(d.skirt,0.4))
+	return belt
+
+# 直接沿发车路径铺路，转角用相邻法向的角平分线拼接。末端在院墙内收口。
+static func freight_lane(s: Shaper, route: Array, tint: Color) -> void:
+	var points: Array[Vector3] = []
+	for at: Vector3 in route:
+		points.append(Vector3(at.x,F+0.027,minf(at.z,-1.25)))
+	var edges: Array[Vector3] = []
+	for i in points.size():
+		var incoming := points[maxi(0,i-1)].direction_to(points[i]).cross(Vector3.UP)
+		var outgoing := points[i].direction_to(points[mini(i+1,points.size()-1)]).cross(Vector3.UP)
+		var edge := (incoming+outgoing).normalized()
+		edges.append(edge/maxf(edge.dot(incoming),edge.dot(outgoing)))
+	for i in points.size()-1:
+		var a := points[i]
+		var b := points[i+1]
+		for band in [[-2.86,2.86,Color("626a6d")],[-2.73,-2.60,WARN],[2.60,2.73,WARN],[-1.04,-0.72,Color("555d60")],[0.72,1.04,Color("555d60")]]:
+			var lift := Vector3.UP*(0.0 if band[0]==-2.86 else 0.006)
+			s.quad(a+edges[i]*band[0]+lift,b+edges[i+1]*band[0]+lift,b+edges[i+1]*band[1]+lift,a+edges[i]*band[1]+lift,Vector3.UP,Shaper.CONCRETE,band[2])
+		var count := floori(a.distance_to(b)/7.0)
+		for j in count:
+			var ahead := a.direction_to(b)
+			var side := ahead.cross(Vector3.UP)
+			var mid := a.lerp(b,(j+0.5)/count)+Vector3.UP*0.012
+			for sign_: float in [-1,1]:
+				var wing := mid+side*sign_*0.85-ahead*0.52
+				s.quad(mid,wing,wing-ahead*0.24,mid-ahead*0.24,Vector3.UP,Shaper.INDUSTRIAL_PAINT,WHITE)
+	# 货台外侧立面，钢架斜撑全部在车厢上方。
+	var enamel := DARK.lerp(tint,0.52)
+	_b(s,Vector3(22.23,5.52,-42),Vector3(0.24,2.14,7.08),Shaper.INDUSTRIAL_PAINT,enamel)
+	for y: float in [4.49,6.55]:
+		_b(s,Vector3(22.38,y,-42),Vector3(0.07,0.09,7.08),Shaper.INDUSTRIAL_PAINT,WARN)
+	for z: float in [-44.48,-39.52]:
+		_b(s,Vector3(22.27,1.88,z),Vector3(0.27,3.6,0.32),Shaper.METAL,DARK)
+		_tube(s,Vector3(22.22,5.02,z),Vector3(24.86,3.83,z),0.065)
+		for i in 5:
+			_b(s,Vector3(22.42,0.34+i*0.48,z),Vector3(0.05,0.24,0.32),Shaper.INDUSTRIAL_PAINT,WARN)
+	_b(s,Vector3(25.02,3.75,-42),Vector3(0.14,0.32,5.24),Shaper.METAL,DARK)
+	for k in 9:
+		_b(s,Vector3(25.10,3.75,-44.32+k*0.58),Vector3(0.025,0.23,0.30),Shaper.INDUSTRIAL_PAINT,WARN)
+	# 门廊发光字底板、办公室小雨篷、沿墙的职工步道。
+	_b(s,Vector3(-2,3.22,-17.41),Vector3(4.94,0.71,0.19),Shaper.INDUSTRIAL_PAINT,enamel)
+	_b(s,Vector3(12.65,2.95,-19.18),Vector3(2.92,0.19,1.53),Shaper.INDUSTRIAL_PAINT,tint)
+	_b(s,Vector3(12.65,2.95,-18.4),Vector3(2.96,0.54,0.12),Shaper.INDUSTRIAL_PAINT,enamel)
+	for x: float in [11.42,13.88]:
+		_tube(s,Vector3(x,3.53,-19.85),Vector3(x,3.02,-18.56),0.033)
+	s.box(0.65,F+0.006,-19.64,20.86,F+0.015,-17.94,Shaper.PAVE,Color("9d9991"))
+	for i in 6:
+		var x := 2.1+i*1.33
+		_b(s,Vector3(x,1.98,-19.74),Vector3(1.22,1.61,0.12),Shaper.CORRUGATED,enamel)
+		for j in 7:
+			_b(s,Vector3(x,1.32+j*0.22,-19.61),Vector3(1.17,0.055,0.18),Shaper.INDUSTRIAL_STEEL,STEEL)
