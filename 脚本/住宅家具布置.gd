@@ -22,6 +22,7 @@ var yaw:=0
 var reason:="未选择"
 var at_floor:=false
 var _preview_t:=0.0
+var old_layer:=2
 
 func setup(h:Node3D,c)->void:
 	home=h;city=c;player=c.world.player;base=h.get_node("家")
@@ -102,6 +103,7 @@ func begin(i:int)->bool:
 			var part:MeshInstance3D=ch.duplicate()
 			ghost.add_child(part)
 	unit.hide()
+	old_layer=unit.get_node("家具交互").collision_layer
 	unit.get_node("家具交互").set_deferred("collision_layer",0)
 	mat=StandardMaterial3D.new();mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color(.9,.2,.2,.42)
@@ -137,7 +139,7 @@ func _aim_floor()->void:
 	# 准星不能穿墙取得另一房间的落点。
 	var query:=PhysicsRayQueryParameters3D.create(from,home.to_global(p+Vector3.UP*.06),1,[player.get_rid()])
 	var body=unit.get_node_or_null("家具交互")
-	if body is CollisionObject3D:query.exclude.append(body.get_rid())
+	if body is CollisionObject3D:query.exclude=[player.get_rid(),body.get_rid()]
 	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		at_floor=false;reason="请看向可达地面";ghost.hide();return
 	ghost.show()
@@ -179,7 +181,7 @@ func cancel()->void:
 	if is_instance_valid(unit):
 		unit.show()
 		var h=unit.get_node_or_null("家具交互")
-		if h:h.set_deferred("collision_layer",2 if source[0]=="地毯" or geometry_reason(source[0],source[1],source[2],index)!="" else 3)
+		if h:h.set_deferred("collision_layer",old_layer)
 	if is_instance_valid(ghost):ghost.queue_free()
 	if is_instance_valid(player) and player.spare==self:player.spare=null
 	index=-1;source=[];unit=null;ghost=null;marker=null;at_floor=false
