@@ -43,11 +43,14 @@ func run() -> void:
 		t.skip()
 		t._process(0.1)
 		t.open()
+	# 铁路/航空如今在实体站内购票与登车；旧出行入口仅导航，不能直接锁人、扣费或传送。
+	# 实际双站列车和航班流程分别由各自完整场景专项验证。
 	for mode in ["普速","高铁","飞机"]:
+		var before := p.global_position
+		var cash: int = p.life.data.cash
 		t.start(mode,mode,[[mode,t.AIR if mode=="飞机" else t.EAST]])
-		t.skip()
-		t._process(0.1)
-		check(not t.riding and not p.locked,mode)
+		check(not t.riding and not p.locked and p.global_position.distance_to(before)<.01 and p.life.data.cash==cash,mode+" 旧入口只引导到实体站")
+		if paused: t.close()
 		t.open()
 	t.close()
 	p.global_position = world.city.get_node("进城的地方").position

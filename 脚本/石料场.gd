@@ -5,6 +5,8 @@ extends "res://脚本/单位.gd"
 const Work := preload("res://脚本/石料场活计.gd")
 const Pit := preload("res://脚本/矿坑地形.gd")
 const Tipper := preload("res://脚本/自卸车.gd")
+const Bulk := preload("res://脚本/大宗货.gd")
+const Supply := preload("res://脚本/供货链账.gd")
 const Loader := preload("res://脚本/装载机.gd")
 const Hose := preload("res://脚本/水枪.gd")
 const Fire := preload("res://脚本/火场.gd")
@@ -55,6 +57,10 @@ class Haul:
 	var mine := false          # 是活里要用的，不走自动的那一套
 	var stuck := 0.0
 	var ghost                  # 上了公路，车流里的替身，街车看见了会让
+	var supply_ref := ""
+	var supply_id := -1
+	var supply_legal := false
+	var supply_departed := false
 
 var flow: Node3D              # 街上.gd，公路上的车流
 var loader: CharacterBody3D
@@ -602,6 +608,7 @@ func link(travel: Travel, owner_hud) -> void:
 	flow = travel.get_node("街上")
 	link_post("石料场工",travel,owner_hud)
 	mine_crew.link(player)
+	player.life.restored.connect(_restore_supply_hauls)
 
 func geared(on: bool) -> void:
 	if on: return
@@ -845,11 +852,40 @@ func _blocked(h: Haul) -> bool:
 func _busy_scale(but: Haul) -> bool:
 	return hauls.any(func(o): return o!=but and Vector2(o.body.position.x-SCALE.x,o.body.position.z-SCALE.z).length()<9.5)
 
-func _tick_hauls(dt: float) -> void:
+# 合格磅单对应同一辆实际装料车；还没驶上公路不记成在途。
+func authorize_haul(h: Haul,yours: bool) -> bool:
+	if h.body.load_t<=0.0 or h.body.load_t>h.body.limit+0.001: return false
+	h.supply_legal = true
+	if h.supply_ref=="": h.supply_ref = Bulk.stone_ref(player.life,world.day_night,yours)
+	if h.supply_id<0:
+		h.supply_id = Bulk.prepare_stone(player.life,world.day_night,roundi(h.body.load_t*1000),h.supply_ref)
+	return h.supply_id>=0
+
+func _restore_supply_hauls() -> void:
+	for old in hauls.duplicate(): _drop(old)
+	_resume_supply_hauls()
+
+func _resume_supply_hauls() -> void:
+	Bulk.now(player.life,world.day_night)
+	for r in Supply.shipments(player.life):
+		if r.leg!="stone_raw" or r.stage not in ["reserved","loaded"]: continue
+		if hauls.any(func(x): return x.supply_id==r.id): continue
+		var h := send_loaded(maxf(30.0,r.qty/1000.0),r.qty/1000.0)
+		h.mine = String(r.ref).ends_with(":p")
+		h.supply_ref = r.ref
+		h.supply_id = r.id
+		h.supply_legal = true
+		if r.stage=="reserved": Supply.loaded(player.life,r.id)
+		h.body.along = h.body.offset(SCALE)
+		h.body._place()
+		h.body.goal = h.body.length()
+		h.stage = "走"
+
+func _tick_hauls(dt: float, seen := true) -> void:
 	var h24: float = world.day_night.hour
 	var dry := 0.0 if _soaked() else 1.0
 	_next -= dt
-	if _next<=0 and h24>=7 and h24<17.5 and not blasting and not weighing and hauls.size()<2:
+	if _next<=0 and h24>=7 and h24<17.5 and not blasting and not weighing and hauls.size()<2 and Bulk.stone_need(player.life):
 		_next = 45.0
 		var h := _haul([30.0,25.0,20.0][_made%3],0,"料斗")
 		h.stage = "来"
@@ -865,12 +901,12 @@ func _tick_hauls(dt: float) -> void:
 			if h.stuck>13: h.stuck = 0.0
 		elif not t.held: h.stuck = maxf(0,h.stuck-dt*0.3)
 		t.roll(dt,3.2 if t.position.z<70 else 8.0)
-		t.hum(true,dry)
+		t.hum(seen,dry)
 		match h.stage:
 			"来":
 				if t.there() and t.speed==0: h.stage = "装料"
 			"装料":
-				_gravel.emitting = true
+				_gravel.emitting = seen
 				t.load_t += dt*2.1
 				if t.load_t>=t.limit-1.2:
 					h.stage = "去磅"
@@ -885,14 +921,28 @@ func _tick_hauls(dt: float) -> void:
 					if h.t>0.5 and _board.text=="" and h.t<1: board("净重 %.2f 吨"%t.load_t)
 					if h.t>4.5:
 						board("")
-						h.stage = "走"
+						if t.load_t>t.limit+0.001:
+							h.stage = "退"
+						else:
+							authorize_haul(h,h.mine)
+							h.stage = "走"
 			"等磅":
 				if t.there() and not _busy_scale(h):
 					h.stage = "磅"
 					t.goal = t.offset(SCALE)
 			"走":
+				if h.supply_legal and h.supply_id<0:
+					if not authorize_haul(h,h.mine):
+						t.goal = t.along
+						continue
 				t.goal = t.length()
-				if t.there(): _drop(h)
+				if h.supply_legal and not h.supply_departed and t.position.z>=104:
+					h.supply_departed = Bulk.depart_stone(player.life,world.day_night,h.supply_id)
+				if t.there():
+					if h.supply_legal and not h.supply_departed:
+						h.supply_departed = Bulk.depart_stone(player.life,world.day_night,h.supply_id)
+						if not h.supply_departed: continue
+					_drop(h)
 			"退":   # 掉头回堆场，绕过磅房东边进去
 				t.route([t.position,Vector3(8,0,47),Vector3(10,0,51),Vector3(18,0,52),Vector3(26,0,47),Vector3(28,0,36),Vector3(38,0,30),Vector3(47,0,17),Vector3(47,0,4)])
 				h.stage = "卸"
@@ -1092,18 +1142,19 @@ func _physics_process(dt: float) -> void:
 			driver_off()
 			chief.actor.hide()
 			for m in mates: m[0].actor.hide()
-			for h in hauls.duplicate(): if not h.mine: _drop(h)
 			_noise["碎石"].stop()
 	_slow -= dt
 	if _slow<=0:
 		_slow = 0.5
 		_refresh(here)
+		if world.in_city: _resume_supply_hauls()
 	mine_crew.tick(dt,near)
+	# 已有实体车在城内继续运行；离城后在途账由东篱接卸按已验证 ETA 恢复。
+	if world.in_city: _tick_hauls(dt,near)
 	if not near:
 		for h in hauls: h.body.hum(false)
 		return
 	_tick_hose(dt)
-	_tick_hauls(dt)
 	if _tape_held: _lay_tape()
 	_step += dt
 	if _step<0.015: return

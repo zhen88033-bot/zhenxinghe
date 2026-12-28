@@ -1,5 +1,8 @@
 extends "res://脚本/建筑班组.gd"
 const ROOM := Vector3(28,0,-18)
+const Supply := preload("res://脚本/供货链账.gd")
+const FURN_RECV := Vector3(24,0,-13)
+const FURN_ROOM := Vector3(-4.8,0,-3.2)
 const JOBS := ["刮腻子","刷墙","贴砖","装灯"]
 const PAINT := [Color("a1c6b9"),Color("e0ad7d")]
 var finishes := []
@@ -12,6 +15,10 @@ var home_spots := []
 var hired_time := 0.0
 var shown := -1
 var supplier: Node3D
+var furn_stock: Array[Node3D] = []
+var furn_board: Label3D
+var furn_kit_box: Node3D
+var furn_model: Node3D
 
 func _init() -> void:
 	setup("春晖装修队","装修工","陶师傅",Vector3(20,0,-9))
@@ -21,6 +28,7 @@ func construct() -> void:
 	var house := Art.house(3,3)
 	add_child(house)
 	house.position = ROOM
+	_build_furniture(house)
 	preload("res://脚本/建筑协作样板.gd").install(self,house,Vector3(4.8,.09,-3),2)
 	preload("res://脚本/建筑协作样板.gd").install(self,house,Vector3(-4.7,9.06,-6),3)
 	_word("春晖里  1 栋",ROOM+Vector3(0,2.64,0.25),0.26,DARK)
@@ -80,6 +88,59 @@ func construct() -> void:
 	supplier.pose(PI,0,0,false,false,false,false,false,Vector3.ZERO)
 	Spot.make(supplier,Vector3.ZERO,Vector3(0.85,1.8,0.85),"请师傅接一道工序 ¥12",hire)
 
+# 星月实际发来的家具板件箱在旧材料架背侧保留独立接收位；不挡雇工和入户通道。
+func _build_furniture(house: Node3D) -> void:
+	var s := Shaper.quick()
+	s.at(FURN_RECV.x,0,FURN_RECV.z)
+	Art.block(s,Vector3(0,.035,0),Vector3(3.0,.06,1.75),Color("8e8d82"))
+	for x in [-1.4,1.4]: Art.block(s,Vector3(x,.073,0),Vector3(.055,.018,1.75),Art.SUN)
+	for x in [-1.2,1.2]: Art.block(s,Vector3(x,1.0,-.78),Vector3(.07,1.8,.10),Art.DARK)
+	Art.block(s,Vector3(0,1.57,-.78),Vector3(2.5,.64,.10),Art.DARK)
+	s.pop()
+	_done(s,"星月家具验收料架",130)
+	furn_board = _word("",FURN_RECV+Vector3(0,1.57,-.72),.14,WHITE)
+	for i in 8:
+		var box := Art.part(self,"家具板件包",FURN_RECV+Vector3(-.9+.60*(i%4),.20+.30*(i/4),.04),Vector3(.56,.29,1.05),Color("b68e58"))
+		for z in [-.32,.32]: Art.part(box,"束带",Vector3(0,0,z),Vector3(.58,.31,.025),Color("dcc58c"))
+		furn_stock.append(box)
+	Spot.make(self,FURN_RECV+Vector3(0,.80,-.65),Vector3(2.5,1.0,.23),"查阅家具到货库存",func():
+		post.say("星月实际验收的家具包 %d 件；去原蓝架进料，才可签约安装。"%Supply.available(player.life,"e3","furniture"),5))
+	furn_kit_box = Art.part(house,"合同待装家具板件",FURN_ROOM+Vector3(0,.20,.15),Vector3(.72,.42,1.25),Color("b68e58"))
+	furn_model = Node3D.new()
+	house.add_child(furn_model)
+	furn_model.position = FURN_ROOM
+	s = Shaper.quick()
+	Art.block(s,Vector3(0,.76,0),Vector3(1.22,.10,.70),Color("a47e51"))
+	for x in [-.49,.49]:
+		for z in [-.25,.25]: Art.block(s,Vector3(x,.355,z),Vector3(.085,.71,.085),Color("694c34"))
+	for side in [-1,1]:
+		Art.block(s,Vector3(side*.91,.43,0),Vector3(.43,.14,.51),Color("bca681"))
+		Art.block(s,Vector3(side*1.10,.72,0),Vector3(.12,.55,.51),Color("ab926b"))
+		for x in [-.17,.17]:
+			for z in [-.18,.18]: Art.block(s,Vector3(side*.91+x,.195,z),Vector3(.07,.39,.07),Color("694c34"))
+	furn_model.add_child(s.build("已经安装的星月桌椅"))
+	furn_model.hide()
+	furn_kit_box.hide()
+
+func _seed_furniture(r: Dictionary) -> void:
+	if r.get("supply_furniture_seeded",false)==true: return
+	var t := Supply.totals(player.life,"e3","furniture")
+	# 原场地已有装修材料与旧合同，迁移一份已有备料，不让读旧档需要二次付款或二次扣货。
+	if Supply.available(player.life,"e3","furniture")==0 and t.made==0 and t.accepted==0 and t.used==0:
+		Supply.deposit(player.life,"e3","furniture",4,"migration:e3:existing-furniture",world.day_night.date*24+floori(world.day_night.hour))
+	if r.get("stock",false) or r.get("contract",0): r.furniture_kit = true
+	elif r.get("delivered",false): r.furniture_installed = true
+	r.supply_furniture_seeded = true
+
+func _show_furniture() -> void:
+	if not is_instance_valid(furn_board): return
+	var r := post.row()
+	var n := Supply.available(player.life,"e3","furniture")
+	for i in furn_stock.size(): furn_stock[i].visible = i<mini(n,furn_stock.size())
+	furn_board.text = "星月家具 · 已验收 %d 包\n%s"%[n,"等待家具货车" if n==0 else "蓝架领料"]
+	furn_kit_box.visible = r.get("furniture_kit",false) and (r.get("contract",0)>0 or r.get("stock",false))
+	furn_model.visible = r.get("furniture_installed",false)
+
 func link(t: Travel, ui) -> void:
 	super(t,ui)
 	var flat := world.house.get_node("家")
@@ -134,11 +195,26 @@ func proprietor() -> bool:
 func purchase(i: int) -> void:
 	if not proprietor(): return
 	var r := post.row(true)
-	if r.get("stock",false): post.say("已有一套材料")
-	elif pay(32):
-		r.stock = true
-		r.color = i
-		post.say("料齐了，翻黄牌定价，找屋里业主谈")
+	_seed_furniture(r)
+	if r.get("stock",false) or r.get("contract",0):
+		post.say("已有一套材料或正在履约")
+		return
+	if Supply.available(player.life,"e3","furniture")<1:
+		post.say("星月家具尚未验收入库；货到了再进料")
+		return
+	if player.life.data.cash<32:
+		post.say("现金还差 ¥%d"%(32-player.life.data.cash))
+		return
+	var seq := int(r.get("furniture_serial",0))+1
+	# 从真实已验收货架领一包变为合同专用实体套件；钱和货只有这一次转移。
+	if not Supply.consume(player.life,"e3","furniture",1,"e3:kit:%d:%d"%[post.today(),seq],world.day_night.date*24+floori(world.day_night.hour)): return
+	player.life.data.cash -= 32
+	r.furniture_serial = seq
+	r.stock = true
+	r.furniture_kit = true
+	r.color = i
+	_show_furniture()
+	post.say("家具包已领出备料，翻黄牌定价，找屋里业主谈")
 
 func price() -> void:
 	if not proprietor(): return
@@ -157,7 +233,9 @@ func quote() -> void:
 		r.stock = false
 		r.stage = 0
 		r.delivered = false
+		r.furniture_installed = false
 		show_room()
+		_show_furniture()
 		post.say("成交。亲自干或去蓝架请师傅。")
 		dispatch()
 
@@ -188,10 +266,20 @@ func next_piece() -> Task:
 		for k in 4:
 			var a: Vector3 = finishes[k*2+int(i==2)].position
 			steps.append([JOBS[i],ROOM+a+Vector3(0,0.21,0.18),str(k)])
-	else: steps = [["接灯座",ROOM+Vector3(0,2.45,-6),"0"],["装灯罩",ROOM+Vector3(0.56,2.45,-6),"1"]]
+	else:
+		steps = [["接灯座",ROOM+Vector3(0,2.45,-6),"0"],["装灯罩",ROOM+Vector3(0.56,2.45,-6),"1"]]
+		if post.row().get("contract",0):
+			steps.append(["将实际已备家具安置到屋内",ROOM+FURN_ROOM+Vector3(0,.68,.55),"家具"])
 	return Task.new(JOBS[i],steps,1.05)
 
 func perform(action: String) -> bool:
+	if action=="家具":
+		if not post.row().get("furniture_kit",false):
+			post.say("合同家具还没有实际备料")
+			return false
+		furn_kit_box.hide()
+		furn_model.show()
+		return true
 	var i: int = post.row().get("stage",0)
 	var k := int(action)
 	if i==2: finishes[2*k+1].show()
@@ -210,11 +298,19 @@ func complete(_title: String) -> void:
 	if r.stage==0:
 		r.delivered = true
 		if r.get("contract",0):
+			if not r.get("furniture_kit",false):
+				r.stage = 3
+				r.delivered = false
+				post.say("家具没有实际备料，不能交房")
+				return
+			r.furniture_kit = false
+			r.furniture_installed = true
 			player.life.data.cash += r.contract
 			post.say("交房，收到工程款 ¥%d"%r.contract)
 			r.contract = 0
 	else: r.delivered = false
 	show_room()
+	_show_furniture()
 
 func show_room() -> void:
 	var r := post.row()
@@ -229,7 +325,10 @@ func show_room() -> void:
 	lamp.visible = stage==4
 
 func update_day() -> void:
+	var row_ := post.row(true)
+	_seed_furniture(row_)
 	var r := post.row()
+	_show_furniture()
 	if r.get("roof_day",-1)!=post.today() and r.get("roof",0)==4: post.row(true).roof = 0
 	for i in 4:
 		roof[i][0].visible = i<r.get("roof",0)
@@ -247,12 +346,12 @@ func work(dt: float) -> void:
 	if post.row().get("hired",false):
 		var stage: int = post.row().get("stage",0)
 		var i := mini(3,floori(hired_time))
-		var target := ROOM+Vector3(-2.25+i*1.5,0.1,-9) if stage<2 else ROOM+Vector3(-1.5+i,0.1,-7) if stage==2 else ROOM+Vector3(0,0.1,-5.4)
+		var target := ROOM+Vector3(-2.25+i*1.5,0.1,-9) if stage<2 else ROOM+Vector3(-1.5+i,0.1,-7) if stage==2 else ROOM+FURN_ROOM+Vector3(0,0.1,.75) if i>=2 and post.row().get("contract",0) else ROOM+Vector3(0,0.1,-5.4)
 		if _go(worker,target,2.0,dt):
 			worker.yaw = 0
 			worker.actor.reach(1,Vector3(0.2,1.2,-0.4))
 			hired_time += dt
-			if hired_time>=i+1: perform(str(i))
+			if hired_time>=i+1: perform("家具" if stage==3 and i==3 and post.row().get("contract",0) else str(i))
 			if hired_time>=4:
 				post.row(true).hired = false
 				complete("代工")

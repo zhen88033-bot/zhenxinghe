@@ -4,6 +4,7 @@ extends "res://脚本/单位.gd"
 ## 坐标是厂子自己的（见 厂房内景.gd）：大门在原点，+Z 朝马路。料仓在前院西头，口朝东，北边是职工车棚。
 const Tipper := preload("res://脚本/自卸车.gd")
 const Bulk := preload("res://脚本/大宗货.gd")
+const Supply := preload("res://脚本/供货链账.gd")
 const Rock := preload("res://脚本/矿坑地形.gd")
 const PLANT := "东篱水泥制品厂"
 const F := 0.06
@@ -13,13 +14,14 @@ const TONES := [Color("a9a398"),Color("8f897e"),Color("bdb6a8")]
 const COME := [Vector3(-75,F,9),Vector3(-30,F,9),Vector3(-12,F,8.6),Vector3(-4.6,F,6.4),Vector3(-0.6,F,1.0),Vector3(1.2,F,-4.6),Vector3(6,F,-7.6),Vector3(13,F,-7.6)]
 const BACK := [Vector3(13,F,-7.6),Vector3(4,F,-7.1),Vector3(-6,F,-6.9),Vector3(-14.4,F,-6.9)]
 const LEAVE := [Vector3(-14.4,F,-6.9),Vector3(-7,F,-6.4),Vector3(-1.8,F,-3.2),Vector3(-0.2,F,2.0),Vector3(-4,F,7.0),Vector3(-12,F,9),Vector3(-75,F,9)]
-const CHAT := ["石子得过筛，大一点小一点，打出来的砖就不匀","苍岚山的石子硬，掺水泥里咬得住","车倒进来的时候别站后头，司机看不见你","下完雨石子带水，和料得少加两瓢","一天六车，厂里机器一开，眼看着往下矮"]
+const CHAT := ["石子得过筛，大一点小一点，打出来的砖就不匀","苍岚山的石子硬，掺水泥里咬得住","车倒进来的时候别站后头，司机看不见你","下完雨石子带水，和料得少加两瓢","看真实过磅单排来车，卸空才入仓；开机用料，石堆才会矮"]
 
 var truck                  # 自卸车.gd，来了才有
 var stage := ""            # 进、倒、卸、走
 var mine := false          # 这一车是你过的磅
-var _left := 0.0           # 车上还有几吨没算进堆里
-var _pending: Array = []   # 账上已到，前车还没出门
+var _left := 0.0           # 实际车上尚未卸空吨数
+var _shipment := -1       # 统一供货单，未卸空不计入仓库
+var _pending: Array = []   # ETA 已到或到站未签收的唯一供货单
 var _heap := MeshInstance3D.new()
 var _steps: Array[CollisionShape3D] = []
 var _pour: CPUParticles3D
@@ -29,7 +31,7 @@ var _man := Errands.Walker.new()
 var _said := 0
 var _wait := 0.0
 var plant: Node3D          # 厂子.gd
-var _seen := -1            # 上一车是几点那趟，见过就不再来一遍
+var _seen := -1            # 当前车的物理模型种子（供货单号）
 var _slow := 0.0
 var book := {}
 
@@ -130,16 +132,22 @@ func line(n: int) -> String:
 		if stage!="":
 			if mine: return "苍岚山来的，单子上过磅那一栏签的是你，你往边上站站"
 			if _pending: return "下一车在门外等着呢，这车走了就进来"
-			return "你往边上站站，下一车 %d 点到"%Bulk.next_truck(b)
+			return "你往边上站站，"+_eta(b)
 		if b.last and b.last[2] and b.hour-b.last[0]<20: return "%d 点那车 %.1f 吨，过磅单上签的是你吧？分量一两不差"%[posmod(b.last[0],24),b.last[1]]
 		if b.stone<40: return "石子快见底了，下一车再不到，机器就得停"
-		return "仓里还有 %d 吨，下一车 %d 点到"%[roundi(b.stone),Bulk.next_truck(b)]
+		return "仓里还有 %d 吨，%s"%[roundi(Supply.available(player.life,"c5","stone")/1000.0),_eta(b)]
 	if n==1 and b.caught>0: return "听说石料场放出来过超载的车，半道上叫交警拦了，那车料到现在没见着"
 	return CHAT[(n-1)%CHAT.size()]
 
 # ───────── 来车 ─────────
-func _arrive(tons: float, yours: bool) -> void:
+func _eta(b: Dictionary) -> String:
+	var t := Bulk.next_truck(b)
+	return "等待矿场真实发车" if t<0 else "下一车 %d 点到"%t
+
+func _arrive(id: int,tons: float,yours: bool) -> void:
 	_drop()
+	_shipment = id
+	_seen = id
 	mine = yours
 	truck = Tipper.make(posmod(_seen,4),30.0 if tons>25 else 25.0,"")
 	add_child(truck)
@@ -152,6 +160,7 @@ func _drop() -> void:
 	_wait = 0.0
 	if truck: truck.queue_free()
 	truck = null
+	_shipment = -1
 	stage = ""
 	_left = 0.0
 	if _pour:
@@ -189,6 +198,11 @@ func _tick_truck(dt: float) -> void:
 				stage = "倒"
 		"倒":
 			if still:
+				var r := Supply.get_shipment(player.life,_shipment)
+				if r.get("stage")=="transit": Supply.arrive(player.life,_shipment,"c5",Bulk.clock(world.day_night),true)
+				if Supply.get_shipment(player.life,_shipment).get("stage")!="arrived":
+					_drop()
+					return
 				truck.back = false
 				stage = "卸"
 		"卸":
@@ -202,6 +216,11 @@ func _tick_truck(dt: float) -> void:
 			_dust.emitting = run
 			if run: _pour.global_position = truck.tail()
 			if _left<=0:
+				# 实车已经卸空，唯一签收成功才把整批纳入真实可用仓；重复进入不再记货。
+				if Supply.get_shipment(player.life,_shipment).get("stage")!="accepted":
+					if not Bulk.acknowledge_stone(player.life,world.day_night,_shipment,true): return
+					book = Bulk.now(player.life,world.day_night)
+					_show()
 				truck.tilt -= dt*0.35
 				if truck.tilt<=0:
 					truck.route(LEAVE)
@@ -210,18 +229,18 @@ func _tick_truck(dt: float) -> void:
 			if still: _drop()
 
 func _show() -> void:
-	var waiting := _left
-	for q in _pending: waiting += q[1]
-	var tons := maxf(0,book.get("stone",0.0)-waiting)
-	var h := lerpf(0.35,3.1,sqrt(tons/Bulk.PIT))
-	var wide := lerpf(0.55,1.0,sqrt(tons/Bulk.PIT))
+	var tons := Supply.available(player.life,"c5","stone")/1000.0
+	var fill := sqrt(clampf(tons/Bulk.PIT,0,1))
+	var h := lerpf(0.35,3.1,fill)
+	var wide := lerpf(0.55,1.0,fill)
 	_heap.scale = Vector3(wide,h,wide)
 	for k in 3:
 		var u := (0.78-k*0.24)*wide
 		_steps[k].shape.size = Vector3(7.2*u,h/3,8.6*u)
 		_steps[k].position.y = h/3*(k+0.5)
-	var eta := "场外等候　%d 车"%_pending.size() if _pending else "下一车　%d 点"%Bulk.next_truck(book)
-	_board.text = "苍岚山石料场供\n存 %d 吨\n%s"%[roundi(tons),eta]
+	var eta := "场外等候　%d 车"%_pending.size() if _pending else _eta(book)
+	if _shipment>=0 and stage in ["进","倒","卸"]: eta = "批次 #%d · %s"%[_shipment,stage]+(" · 等%d车"%_pending.size() if _pending else "")
+	_board.text = "苍岚山石料场供\n已验收 %d 吨\n%s"%[roundi(tons),eta]
 
 func _physics_process(dt: float) -> void:
 	if not world or plant==null: return
@@ -232,24 +251,27 @@ func _physics_process(dt: float) -> void:
 			_drop()
 			_pending.clear()
 			_man.actor.hide()
-	if not near: return
 	_slow -= dt
 	if _slow<=0:
 		_slow = 0.5
 		book = Bulk.now(player.life,world.day_night)
-		if book.last and book.last[0]!=_seen:
-			var fresh: bool = book.last[0]==book.hour and _seen>=0
-			_seen = book.last[0]
-			if fresh: _pending.append(book.last)
-		elif _seen<0: _seen = 0
+		var shipments: Array = Supply.shipments(player.life).filter(func(r): return r.leg=="stone_raw" and r.stage in ["transit","arrived"])
+		if not near:
+			# 只有实际已发车且验证过的路线才有离屏卸货 ETA。未出发的预留货不能到仓。
+			for r in shipments:
+				if book.hour>=r.due+1: Bulk.acknowledge_stone(player.life,world.day_night,r.id,false)
+			return
+		_pending = shipments.filter(func(r): return r.id!=_shipment and book.hour>=r.due)
+		_pending.sort_custom(func(a,b): return a.due<b.due or (a.due==b.due and a.id<b.id))
 		if stage=="" and _pending:
-			var next: Array = _pending.pop_front()
-			_arrive(next[1],next[2])
+			var next: Dictionary = _pending.pop_front()
+			_arrive(next.id,next.qty/1000.0,String(next.ref).ends_with(":p"))
 		var h: float = world.day_night.hour
 		_man.actor.visible = h>=7 and h<23
 		_man.actor.get_node("搭话").collision_layer = 2 if _man.actor.visible else 0
 		for l in _lamps: l.visible = h<6.8 or h>18.5
 		_show()
+	if not near: return
 	_tick_truck(dt)
 	if not _man.actor.visible: return
 	var to := to_local(player.global_position)-_man.at

@@ -11,12 +11,28 @@ const Cell := preload("res://脚本/制造合装.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Crew := preload("res://脚本/制造班组.gd")
+const SupplyState := preload("res://脚本/制造供货状态.gd")
 const Orders := preload("res://脚本/制造订单.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
 const Lift := preload("res://脚本/叉车.gd")
 const Freight := preload("res://脚本/货运车.gd")
 const Shops := preload("res://脚本/店铺经营.gd")
+const Farm := preload("res://脚本/农场账.gd")
+var _farm_api: Variant = Farm
+var _farm_supply := false
+# 老奶车实物造型与接奶点复用；可见时工友必须走完接、灌、拔、挂才能验收。
+const MILK_WALL := Vector3(23.45,Hall.F,-34.1)
+const MILK_REAR := Vector3(24.4,Hall.F,-32.55)
+var _milk_receiver: Node3D
+var _milk_tanker: MeshInstance3D
+var _milk_panel: Node3D
+var _milk_hose: MeshInstance3D
+var _milk_run: Array = []
+var _milk_phase := 0
+var _milk_wait := 0.0
+var _milk_walk := 0.0
+var _milk_probe := 0.0
 const F := Hall.F
 const OPEN := Vector2(7,23)
 const NO_TRIAL := "这会儿没有合适的活给你试，过会儿再来"
@@ -44,6 +60,13 @@ var level := 0.5           # 主机表针，0 到 1
 var stuck := -1            # 哪个嘴堵了
 var stack := 0             # 正在码的那板有几箱
 var bays := [false,false,false]
+var _bay_real := [0,0,0]
+var _npc_bay := -1
+var _npc_stage := 0 # 对位、叉运、退回
+var _npc_wait := 0.0
+var _background_bay := -1
+var _background_wait := 0.0
+var _supply_trade: Variant
 var cell_done := 0
 var cell_mistakes := 0
 var cell_variant := -1
@@ -184,6 +207,11 @@ func link(travel: Travel, owner_hud) -> void:
 	tool.player = player
 	link_post(info.job,travel,owner_hud)
 	orders.link(self)
+	crew.link(self)
+	_load_supply()
+	if info.id=="C1":
+		for method in _farm_api.get_script_method_list():
+			if method.name=="milk_arrivals": _farm_supply = true
 
 # ───────── 走近了才搭 ─────────
 func _begin() -> void:
@@ -193,6 +221,7 @@ func _begin() -> void:
 		_drawn.folk.append(Looks.look(int(info.boss[1]),uni,1,0,info.boss[2],info.boss[3]))
 		for i in POSTS.size(): _drawn.folk.append(Looks.look(i%2,uni,1,i,24+(i*11+info.boss[3])%31,info.boss[3]+i+1))
 		_drawn.folk.append(Looks.look(1,uni,1,2,33,info.boss[3]+17))
+		if _farm_supply: _drawn.folk.append(Looks.look(0,uni,1,1,38,info.boss[3]+20))
 	var d := _drawn
 	_job = WorkerThreadPool.add_task(func() -> void:
 		Hall.rooms(d.rooms,d.lamps,info.tint,info.make)
@@ -203,6 +232,8 @@ func _begin() -> void:
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
 
 func _arrive() -> void:
+	_background_bay = -1
+	_background_wait = 0.0
 	WorkerThreadPool.wait_for_task_completion(_job)
 	_job = -1
 	_inner = Node3D.new()
@@ -215,6 +246,7 @@ func _arrive() -> void:
 	_belt_surface = SceneArt.surfaces(_inner,info.make,Hall.LINE,F+Hall.TOP)
 	_belt_surface.set_shader_parameter("offset",_belt)
 	_people()
+	if _farm_supply: _setup_milk_receiver()
 	crew.setup()
 	orders.setup(_inner,_dress(5))
 	_marks()
@@ -233,6 +265,9 @@ func finish_now() -> void:
 	_arrive()
 
 func _fold() -> void:
+	_cancel_milk_receiver()
+	_save_supply()
+	_cancel_npc_store()
 	orders.fold()
 	ready_ = false
 	if _cash.get_parent(): _cash.get_parent().remove_child(_cash)
@@ -264,6 +299,10 @@ func _fold() -> void:
 	_inner = null
 	machine = null
 	fork = null
+	_milk_receiver = null
+	_milk_tanker = null
+	_milk_panel = null
+	_milk_hose = null
 
 func _exit_tree() -> void:
 	if _job>=0: WorkerThreadPool.wait_for_task_completion(_job)
@@ -299,6 +338,90 @@ func _people() -> void:
 			post.say("工友（%s）：%s。%s"%[Crew.ROLES[i],words,info.chat[(_said+i)%info.chat.size()]],5.5))
 		talk.words = func() -> String: return "跟%s工友说话 · %s"%[Crew.ROLES[i],crew.words(i,self)]
 
+func _setup_milk_receiver() -> void:
+	_milk_receiver = _dress(6)
+	_milk_receiver.name = "接奶工友"
+	_milk_receiver.position = MILK_WALL
+	_milk_receiver.hide()
+	_milk_tanker = Hall.tanker()
+	_milk_tanker.position = Vector3(25.4,F,-27.1)
+	_inner.add_child(_milk_tanker)
+	_milk_tanker.hide()
+	# 与玩家接罐活相同的墙边接奶装置和柔性软管，在工友真正连接后显示。
+	var s := Shaper.quick()
+	s.box(0,0,-0.9,0.12,1.5,0.9,Shaper.PAINT,Color("e4e6e3"))
+	s.tube(Vector3(0.1,0.7,0),Vector3(0.22,0.7,0),0.14,0.14,18,Shaper.PAINT,Color("d2261c"),true)
+	_milk_panel = s.build("工友接奶口")
+	_milk_panel.position = Vector3(22.13,F+0.5,-33.4)
+	_inner.add_child(_milk_panel)
+	_milk_panel.hide()
+	s = Shaper.quick()
+	var pts := []
+	for k in 9:
+		var t := k/8.0
+		pts.append(Vector3(22.3,F+0.8,-33.9).lerp(Work.Tank.PORT,t)-Vector3.UP*sin(t*PI)*0.55)
+	s.path(pts,0.05,8,Shaper.GLOSS,Color("e9ecea"))
+	_milk_hose = MeshInstance3D.new()
+	_milk_hose.mesh = s.mesh()
+	_inner.add_child(_milk_hose)
+	_milk_hose.hide()
+
+func _cancel_milk_receiver() -> void:
+	_milk_run = []
+	_milk_phase = 0
+	_milk_wait = 0
+	_milk_probe = 0
+	for n in [_milk_receiver,_milk_tanker,_milk_panel,_milk_hose]:
+		if is_instance_valid(n): n.hide()
+
+func _tick_milk_receiver(dt: float) -> void:
+	if not _farm_supply or not is_instance_valid(_milk_receiver): return
+	if post.piece is Work.Tank or not open_now() or not running or outage:
+		_cancel_milk_receiver()
+		return
+	var now: float = world.day_night.date*24.0+world.day_night.hour
+	if _milk_run.is_empty():
+		_milk_probe -= dt
+		if _milk_probe>0: return
+		_milk_probe = 0.5
+		var run: Array = _farm_api.milk_at_gate(player.life,now)
+		# 老档三元记录仍由玩家处理；只处理真正已到站的统一账货车。
+		if run.size()!=4 or now<run[0]+0.2: return
+		_milk_run = run
+		_milk_phase = 0
+		_milk_wait = 0
+		_milk_receiver.position = MILK_WALL
+		for n in [_milk_receiver,_milk_tanker,_milk_panel]: n.show()
+	var goal := MILK_REAR if _milk_phase in [0,2] else MILK_WALL
+	var pos: Vector3 = _milk_receiver.position
+	var d := goal-pos
+	if d.length()>0.04:
+		var next := pos.move_toward(goal,dt*1.25)
+		var me := to_local(player.global_position)
+		if absf(me.y-F)<1.5 and next.distance_to(me)<0.80: return
+		_milk_receiver.position = next
+		_milk_walk += dt*7.6
+		_milk_receiver.pose(atan2(-d.x,-d.z),0,_milk_walk,false,false,false,false,false,Vector3(0,0,-1.25))
+		return
+	var action: Vector3 = Work.Tank.PORT if _milk_phase in [0,2] else Work.Tank.HOOK
+	d = action-pos
+	_milk_receiver.pose(atan2(-d.x,-d.z),0,_milk_walk,false,false,true)
+	var wiggle := sin(Time.get_ticks_msec()*0.005)*0.07
+	_milk_receiver.reach(0,Vector3(-0.22,1.02+wiggle,-0.44))
+	_milk_receiver.reach(1,Vector3(0.22,1.02-wiggle,-0.44))
+	_milk_wait += dt
+	# 工友必须在墙边停留完整模拟灌装时间，未完成走开/停机/玩家领活则无入账。
+	if _milk_wait < (12.0 if _milk_phase==1 else 1.1): return
+	_milk_wait = 0
+	match _milk_phase:
+		0: _milk_hose.show()
+		2: _milk_hose.hide()
+		3:
+			_farm_api.milk_taken(player.life,_milk_run,now)
+			_cancel_milk_receiver()
+			return
+	_milk_phase += 1
+
 func _marks() -> void:
 	var tint: Color = info.tint
 	_word(info.slogan,Vector3(-7,3.25,-49.54),0.57,WHITE,0,_inner).visibility_range_end = 60
@@ -332,7 +455,7 @@ func _marks() -> void:
 	board.box(14.73,1.16,-25.89,17.47,2.30,-25.855,Shaper.INDUSTRIAL_STEEL,Color("87969b"))
 	board.box(14.78,1.21,-25.854,17.42,2.25,-25.85,Shaper.INDUSTRIAL_POLYMER,Color("f2f4ed"))
 	_inner.add_child(board.build("班组交接看板"))
-	_crew_panel = _word("",Vector3(16.1,1.70,-25.83),0.135,DARK,0,_inner)
+	_crew_panel = _word("",Vector3(16.1,1.70,-25.83),0.108 if crew.managed() else 0.135,DARK,0,_inner)
 	_crew_order = Spot.make(_inner,Vector3(16.1,F+0.8,-25.62),Vector3(2.4,1.2,0.16),"",_request_handoff)
 	_crew_order.words = func() -> String:
 		if post.duty and post.piece==null and crew.can_handoff(self): return "接班组的成品交接活（两箱）"
@@ -742,6 +865,8 @@ func _request_handoff() -> void:
 		post._start(_make("交接"))
 
 func _make(kind: String) -> Work.Task:
+	_cancel_npc_store()
+	if kind=="接罐": _cancel_milk_receiver()
 	var p: Work.Task = {"上料":Work.Feed,"盯机":Work.Gauge,"挑":Work.Sort,"机台":Work.Bench,"刷":Work.Coat,"码":Work.Pack,"叉车":Work.Drive,"接罐":Work.Tank,"抽检":Work.Inspect,"合装":Work.Assembly,"交接":Work.Handoff}[kind].new()
 	p.unit = self
 	p.kind = kind
@@ -770,20 +895,157 @@ func _idle(a: Node3D, t: float) -> void:   # 翻生产单
 	a.reach(1,Vector3(0.12+0.05*sin(t*1.7),1.0,-0.42))
 
 # ───────── 库位和装车 ─────────
+func _save_supply() -> void:
+	if not crew.managed(): return
+	var r := {"raw":crew.raw,"wip":crew.wip,"passed":crew.passed+crew.order_reserved,"boxes":crew.boxes+crew.reserved+crew.npc_box,"stack":stack,
+		"real":{"wip":crew.commercial.wip,"passed":crew.commercial.passed+crew.commercial.order,"boxes":crew.commercial.boxes+crew.commercial.reserved+crew.commercial.npc,"stack":crew.commercial.stack},
+		"bays":bays.duplicate(),"bay_real":_bay_real.duplicate()}
+	if SupplyState.valid({crew.site:r}): player.life.data.get_or_add("trade",{}).get_or_add("factory_supply",{})[crew.site] = r
+func _load_supply() -> void:
+	if not crew.managed(): return
+	var trade_data: Dictionary = player.life.data.get_or_add("trade",{})
+	if is_same(_supply_trade,trade_data): return
+	var previous := _supply_trade!=null
+	_supply_trade = trade_data
+	var saved: Variant = trade_data.get("factory_supply",{})
+	if not SupplyState.valid(saved): return
+	var r: Dictionary = saved.get(crew.site,{})
+	if r.is_empty() and not previous: return
+	_cancel_npc_store()
+	_background_bay = -1
+	_background_wait = 0
+	if ready_:
+		if post.piece: post._put_down()
+		orders.reset()
+	crew.raw = r.get("raw",3)
+	crew.wip = r.get("wip",0)
+	crew.passed = r.get("passed",0)
+	crew.boxes = r.get("boxes",0)
+	crew.reserved = 0
+	crew.npc_box = 0
+	crew.order_reserved = 0
+	for k in crew.commercial: crew.commercial[k] = int(r.get("real",{}).get(k,0))
+	stack = r.get("stack",0)
+	bays = r.get("bays",[false,false,false]).duplicate()
+	_bay_real = r.get("bay_real",[0,0,0]).duplicate()
+	crew.setup()
+	if ready_:
+		for i in 3: _bay_boards[i].visible = bays[i]
+		_fill(pallet,stack)
+
 func next_bay() -> int:
+	if crew.managed() and not crew.can_store(): return -1
 	for i in 3: if not bays[i]: return i
 	return -1
 
-func store(i: int) -> void:
+func store(i: int) -> bool:
+	if i<0 or i>=3 or bays[i] or stack<FULL: return false
+	var n: int = crew.commercial.stack
+	if not crew.publish(world.day_night.date*24+floori(world.day_night.hour)): return false
+	_bay_real[i] = n
 	bays[i] = true
-	_bay_boards[i].show()
+	if ready_: _bay_boards[i].show()
 	stack = 0
-	pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
-	_fill(pallet,0)
-	if next_bay()<0: _leaving = 6.0
+	if ready_:
+		pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+		_fill(pallet,0)
+	if ready_ and bays.count(true)==3 and (not crew.managed() or _bay_real==[0,0,0]): _leaving = 6.0
+	if crew.managed(): _save_supply()
+	return true
+
+# 商业成品由供货车按已装运数量领取；原有任意目的地演示货车不发送同一批。
+func _release_supply_bays() -> void:
+	if not crew.managed(): return
+	var waiting: int = crew.waiting()
+	var staged := 0
+	for count in _bay_real: staged += int(count)
+	for i in 3:
+		if not bays[i]: continue
+		if _bay_real[i]>0 and waiting<=staged-int(_bay_real[i]):
+			staged -= int(_bay_real[i])
+			_bay_real[i] = 0
+			bays[i] = false
+			if ready_: _bay_boards[i].hide()
+		elif not ready_ and _bay_real[i]==0:
+			# 演练货在离屏收搭时撤下，不承诺商业仓库存。
+			bays[i] = false
+# 满板由工友沿原叉车通道运入仓。玩家当班、挡路或停线时等待/让行。
+func _cancel_npc_store() -> void:
+	if _npc_bay<0: return
+	_npc_bay = -1
+	_npc_stage = 0
+	_npc_wait = 0
+	if is_instance_valid(fork) and not fork.rider: fork.park(PARK)
+	if is_instance_valid(pallet): pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+func _background_store(dt: float) -> void:
+	if not world.day_night.running: return
+	if not open_now() or not running or outage or stack<FULL or not crew.can_store() or post.duty or post.piece:
+		_background_bay = -1
+		_background_wait = 0
+		return
+	if _background_bay<0:
+		_background_bay = next_bay()
+		if _background_bay<0: return
+		var dest: Vector3 = Hall.BAYS[_background_bay]
+		# 原叉车通道实际距离、装卸时间；工序未完成时没有成品账。
+		_background_wait = 1.0+(PARK.origin.distance_to(Hall.PALLET)+absf(dest.x-Hall.PALLET.x)+absf(dest.z-Hall.PALLET.z))/2.0
+		return
+	_background_wait -= dt
+	if _background_wait<=0:
+		store(_background_bay)
+		_background_bay = -1
+
+func _npc_clear(next: Vector3) -> bool:
+	var me := to_local(player.global_position)
+	return absf(me.y-F)>=2.0 or (Vector2(me.x,me.z)-Vector2(next.x,next.z)).length()>=2.0
+func _npc_store(dt: float) -> void:
+	if not crew.managed(): return
+	if post.duty or post.trying or post.piece or fork.rider or outage or not running or not open_now():
+		_cancel_npc_store()
+		return
+	if _npc_stage==3:
+		var turn := Vector3(fork.position.x,F,PARK.origin.z)
+		var goal := turn if absf(fork.position.z-PARK.origin.z)>0.06 else PARK.origin
+		var next: Vector3 = fork.position.move_toward(goal,dt*2.0)
+		if not _npc_clear(next): return
+		fork.position = next
+		if fork.position.distance_to(PARK.origin)<0.07: _cancel_npc_store()
+		return
+	if stack<FULL or next_bay()<0 or (crew.commercial.stack==0 and not crew.raw_ready()):
+		_cancel_npc_store()
+		return
+	if _npc_bay<0:
+		_npc_bay = next_bay()
+		_npc_stage = 1
+	if _npc_stage==1:
+		var at := Hall.PALLET-Vector3(Lift.FORK,0,0)
+		var next: Vector3 = fork.position.move_toward(at,dt*2.0)
+		if not _npc_clear(next): return
+		fork.position = next
+		if fork.position.distance_to(at)<0.07:
+			_npc_stage = 2
+			_npc_wait = 0.5
+		return
+	_npc_wait -= dt
+	if _npc_wait>0: return
+	var target: Vector3 = Hall.BAYS[_npc_bay]
+	# 先沿纵深为 -42.5 的主通道走至库区，再横向移到黄框。
+	var turn := Vector3(target.x,F,Hall.PALLET.z)
+	var goal := turn if pallet.position.x<target.x-0.06 else target
+	var next := pallet.position.move_toward(goal,dt*2.0)
+	if not _npc_clear(next) or not _npc_clear(next-Vector3(Lift.FORK,0,0)): return
+	pallet.position = next
+	pallet.position.y = F+0.02
+	fork.position = next-Vector3(Lift.FORK,0,0)
+	if pallet.position.distance_to(target)<0.07 and store(_npc_bay):
+		_npc_stage = 3
 
 ## 三板齐了：装车，真的开上马路
 func _depart() -> void:
+	if crew.managed() and _bay_real!=[0,0,0]: return
+	if _on_road>0:
+		_leaving = 6.0
+		return
 	if not is_instance_valid(truck):
 		truck = Freight.new()
 		world.add_child(truck)
@@ -807,11 +1069,11 @@ func _depart() -> void:
 	for b in _bay_boards: b.hide()
 	shipped += 1
 	var to_shop: Array = Table.SHOPS.get(name,[])
-	if to_shop:
+	if to_shop and not crew.managed():
 		player.life.sync_shops(world.day_night)
 		Shops.ship(player.life.data.shops,to_shop[0],to_shop[1],3*FULL,world.day_night.date*24+floori(world.day_night.hour))
 		post.say("装车口：三板齐了，发车！　这车%s先到物流园，便利店下回补货就跟着送去"%to_shop[2],6)
-	else: post.say("装车口：三板齐了，发车！　%s的货车开出了大门"%name)
+	else: post.say("装车口：三板齐了，发车！　%s的%s货车开出了大门"%[name,"练习" if crew.managed() else ""])
 
 func _tick_truck(dt: float) -> void:
 	if _leaving>0:
@@ -853,6 +1115,16 @@ func _physics_process(dt: float) -> void:
 	if _slow<=0:
 		_slow = 0.5
 		post.remind()
+		_load_supply()
+		if _farm_supply:
+			var now: float = world.day_night.date*24.0+world.day_night.hour
+			_farm_api.milk_arrivals(player.life,now,far>=AWAKE and not post.piece is Work.Tank)
+		if crew.managed():
+			_release_supply_bays()
+			if not ready_ and far>=AWAKE and _job<0 and world.day_night.running:
+				crew.background_tick(self,0.5)
+				_background_store(0.5)
+			if world.day_night.running: _save_supply()
 		if ready_: _refresh()
 	if not ready_:
 		if _job>=0:
@@ -871,6 +1143,7 @@ func _physics_process(dt: float) -> void:
 	if far>60 and post.piece is Work.Coat: post.piece.put_back()   # 一下子去了别处，岗位.gd 这时不叫 tick 了
 	if far>AWAKE: return
 	_tick_chief(dt)
+	_tick_milk_receiver(dt)
 	var ok := may_enter() and (open_now() or inside(here))
 	_gate_body.collision_layer = 0 if ok else 3
 	var gap := 0.62 if ok and here.distance_to(DOOR)<3.2 or kin_at.distance_to(DOOR)<2.6 else 0.0
@@ -893,6 +1166,7 @@ func _physics_process(dt: float) -> void:
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	crew.tick(self,dt,t)
+	_npc_store(dt)
 	orders.tick(dt,t)
 
 func _refresh() -> void:

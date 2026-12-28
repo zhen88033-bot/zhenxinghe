@@ -15,7 +15,10 @@ class Task extends Piece:
 	var props: Array[Node] = []     # 收摊时一起拿走的
 	func where() -> Vector3: return unit.to_global(Vector3(0,0,-36))
 	func set_up() -> void: pass
-	func begin() -> void: set_up()
+	func begin() -> void:
+		set_up()
+		if "crew" in unit and unit.crew.managed() and kind in ["上料","机台","刷","挑","抽检","合装"]:
+			brief += "（独立计件样件；商业供货须经班组实际合格成品交接。）"
 	func finish() -> void:
 		if over: return
 		if "crew" in unit and is_instance_valid(unit.crew): unit.crew.player_work(kind,contribution.x,contribution.y)
@@ -345,16 +348,21 @@ class Pack extends Task:
 	const MANY := 4
 	var put_ := 0
 	var target_count := MANY
+	var from_crew := 0
 	var _box: StaticBody3D
 	func set_up() -> void:
 		title = "码箱"
 		minutes = 1.0
 		if unit.stack>=unit.FULL:   # 没人叉走的话，工友已经拉进去了
 			var i: int = unit.next_bay()
-			if i>=0: unit.store(i)
-			else: unit.stack = 0
+			if i<0 or not unit.store(i):
+				target_count = 0
+				brief = "库位都满了，等发运后再码箱"
+				return
 		target_count = mini(MANY,unit.FULL-unit.stack)
-		brief = "线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%[unit.info.pack[0],target_count]
+		if "crew" in unit and unit.crew.managed() and post.duty and unit.crew.available()>=target_count:
+			from_crew = unit.crew.reserve(target_count)
+		brief = "%s线尾下来的%s，抱到门洞跟前那块栈板上码好，%d 箱"%["成品交接，其中真实供货%d箱。"%unit.crew.commercial.reserved if from_crew>0 else "练习码箱（不计商业供货）。",unit.info.pack[0],target_count]
 		unit._fill(unit.pallet,unit.stack)
 		var s := Spot.make(unit._inner,Hall.PALLET,Vector3(1.3,1.3,1.3),"",_stack)
 		s.words = func() -> String: return "码上去（%d / %d）"%[put_,target_count] if carrying() else "栈板　已经码了 %d 箱"%unit.stack
@@ -365,11 +373,14 @@ class Pack extends Task:
 		if not carrying(): return
 		hand_in()
 		put_ += 1
+		if from_crew>0: unit.crew.handed()
 		unit.stack = mini(unit.FULL,unit.stack+1)
 		unit._fill(unit.pallet,unit.stack)
 		if put_<target_count: _feed()
 	func step() -> String: return "线尾的台子上有箱子，码到门洞跟前的栈板上，还差 %d 箱"%(target_count-put_)
-	func tick(_dt: float) -> void: if put_>=target_count: finish()
+	func tick(_dt: float) -> void: if target_count>0 and put_>=target_count: finish()
+	func tidy() -> void:
+		if from_crew>put_: unit.crew.release(from_crew-put_)
 
 ## 叉车：把码满的一板送进库房，对准黄框放下
 class Drive extends Task:
@@ -380,8 +391,8 @@ class Drive extends Task:
 		minutes = 1.3
 		bay = maxi(0,unit.next_bay())
 		if unit.bays[bay]:
-			unit.bays[bay] = false
-			unit._bay_boards[bay].hide()
+			post.say("仓位都满了，先等货车运走。",4)
+			return
 		unit.stack = unit.FULL
 		unit._fill(unit.pallet,unit.FULL)
 		unit.pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
@@ -394,8 +405,10 @@ class Drive extends Task:
 		unit.pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
 	func finish() -> void:
 		var i := bay
+		if not unit.store(i):
+			post.say("库位或真实来料未确认，先等待。",3)
+			return
 		super()
-		unit.store(i)
 	func step() -> String:
 		if unit.fork.load_: return "进库房，%d 号黄框，按住 C 落到底"%(bay+1)
 		return "上叉车，叉子落到底，对正栈板往前开，插到头再按住 Q" if not loaded else "栈板没放进框里，再叉起来挪一挪"
@@ -437,6 +450,7 @@ class Tank extends Task:
 		var day: DayNight = unit.world.day_night
 		_run = Farm.milk_at_gate(unit.player.life,day.date*24.0+day.hour)
 		brief = "牧场的奶罐车到了，停在厂房东边。墙上的管子接到车尾，开阀，看着玻璃管到红线就关"
+		if not _run: brief = "没有真实奶车，本次仅练习接管，不增加商业原料。"+brief
 		if _run: brief = "星兜沟农场的奶罐车到了，%d 公斤%s，停在厂房东边。墙上的管子接到车尾，开阀，看着玻璃管到红线就关"%[roundi(_run[1]),"，单子上还签着你的名" if _run[2] else ""]
 		_car = Hall.tanker()
 		_car.position = Vector3(25.4,F,-27.1)
@@ -489,7 +503,18 @@ class Tank extends Task:
 			post.say("关严了，正好" if not _spilt else "关上了",2.5)
 		elif state=="挂" and carrying():
 			unit.tool.free_hands()
-			if _run: Farm.milk_taken(unit.player.life,_run)
+			if _run:
+				var day: DayNight = unit.world.day_night
+				if _run.size()>=4 or unit._farm_supply:
+					var farm_api: Variant = Farm
+					if not farm_api.milk_taken(unit.player.life,_run,day.date*24.0+day.hour):
+						post.say("此车已经签收或未到站，不能重复计件。",4)
+						if post.piece==self: post._put_down()
+						else: drop()
+						return
+				else:
+					# 老档三元奶运记录不制造新的统一供货库存。
+					Farm.milk_taken(unit.player.life,_run)
 			finish()
 	func tick(dt: float) -> void:
 		if state=="灌":
@@ -771,6 +796,7 @@ class Handoff extends Task:
 		amount = unit.crew.reserve(2)
 		batch = "%s-%04d-%02d"%[unit.info.id,posmod(unit.world.day_night.date,10000),posmod(unit.crew.delivered,100)]
 		brief = "线尾接过已封箱成品，拿到后排抽检台核对批号，再抱去栈板码齐；别漏核。"
+		if unit.crew.managed(): brief += " 其中真实供货%d箱。"%unit.crew.commercial.reserved
 		checker = Spot.make(unit._inner,Art.CHECK+Vector3(0,0.04,0.12),Vector3(0.8,0.7,0.6),"",_check)
 		checker.words = func() -> String: return "核对本箱批号" if carrying() and not checked else "交接批号核对台"
 		props.append(checker)

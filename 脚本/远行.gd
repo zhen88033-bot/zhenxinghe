@@ -357,6 +357,13 @@ func _rebase(to: Vector3) -> void:
 ## 存档记市区坐标，跟原点挪没挪过无关
 func saved_position() -> Vector3:
 	if in_city and city.park and city.park.ride: return city.park.safe_spot()
+	# 实际轨道列车/飞机自己负责返回最近或目的站的安全市区局部坐标。
+	# 普通步行、乘公交、驾车仍走旧保存坐标；为空或非有限坐标时绝不覆盖它。
+	if in_city:
+		for transit in get_tree().get_nodes_in_group("passenger_transit"):
+			if not is_instance_valid(transit) or not city.is_ancestor_of(transit) or not transit.has_method("safe_saved_position"): continue
+			var spot: Variant = transit.safe_saved_position()
+			if spot is Vector3 and spot.is_finite(): return spot
 	return player.global_position + _base + Vector3.UP * player.sunk
 
 # 换原点。只挪位置，速度和视线不变
