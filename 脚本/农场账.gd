@@ -174,6 +174,11 @@ static func price(q: Dictionary, retail := false) -> int:
 	if q.what=="": return 0
 	return maxi(1,roundi(jin(q)*GOODS[q.what][1]*(RETAIL if retail else 1.0)))
 
+## 仅实际场部收购，不改变村集零售、其他庄稼或原工资。价格和过秤均使用原实际重量。
+static func wholesale_price(life,q:Dictionary,tick:int)->int:
+	if q.what!="番茄":return price(q)
+	return maxi(1,roundi(jin(q)*Supply.tomato_quote(life,tick).buy/100.0))
+
 static func sheep_price(s: Array) -> int: return LAMB+20*mini(s[1],8)
 
 ## 庄稼过了 hours 个钟头。露地冬天不长，旱了也不长；下雨顶一回浇水
