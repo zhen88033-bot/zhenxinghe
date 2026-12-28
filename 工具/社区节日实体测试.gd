@@ -3,6 +3,8 @@ const Cal:=preload("res://脚本/社区节日历.gd")
 const Event:=preload("res://脚本/社区节日活动.gd")
 const Resident:=preload("res://脚本/居民.gd")
 const Story:=preload("res://脚本/人生档案.gd")
+const Street:=preload("res://脚本/街坊.gd")
+var street
 var n:=0
 var hub
 var host
@@ -18,7 +20,7 @@ func aimed(spot:StaticBody3D)->bool:
 	if p.target!=spot:print("实际准星未命中：",spot.prompt()," → ",p.target.prompt() if p.target else "空")
 	return p.target==spot
 func date(y:int,m:int,d:int,h:float,w:int)->void:
-	world.day_night.date=DayNight.day_of(y,m,d);world.day_night.hour=h;world.day_night.weather_mode=w;hub.tick(true)
+	world.day_night.date=DayNight.day_of(y,m,d);world.day_night.hour=h;world.day_night.weather_mode=w;street.tick(.1,p.global_position,true)
 func run()->void:
 	if not OS.get_user_data_dir().contains("/.godot/test/"):quit(2);return
 	light_setup();p.set_physics_process(false);p.can_drive=true
@@ -26,19 +28,26 @@ func run()->void:
 	p.life.data.story=Story.born(321,world.day_night.date-22*366)
 	host=Resident.new();host.setup(world,"韩姨","退休居民",1101,Color("b8424c"),.9);world.city.add_child(host)
 	host.register_npc(world.day_night.date)
-	hub=Event.new();world.city.add_child(hub);hub.setup(world,Transform3D.IDENTITY,host);host.global_position=hub.to_global(hub.HOST);host.show()
+	hub=Event.new();world.city.add_child(hub);hub.setup(world,Transform3D.IDENTITY,host)
+	# 实际街坊 tick 与原居民调度，不让测试凭手动摆主持位置通过。
+	street=Street.new();world.city.add_child(street);street.world=world
+	street.sites["星华广场"]=Transform3D.IDENTITY;street.residents.append(host);street.festival=hub
+	host.reparent(street);hub.reparent(street)
+	host.plan(18,23,"星华广场","广场舞",Vector2(-15,15))
+	var dance:=Node3D.new();dance.name="舞灯";street.add_child(dance)
+	p.global_position=Vector3(-25,0,9)
 	v(Cal.event(DayNight.day_of(2026,2,17))=="春节" and Cal.event(DayNight.day_of(2027,2,6))=="春节","实际2026、2027春节日期")
 	v(Cal.event(DayNight.day_of(2026,9,25))=="中秋" and Cal.event(DayNight.day_of(2026,9,24))=="","中秋真实农历缓存日期")
 	date(2026,2,16,12,7);v(not hub.visible and not hub.opened and hub.reader.collision_layer==0,"普通日不出现可交互节庆")
-	date(2026,2,17,12,7);v(hub.visible and hub.opened and hub.host_active(host),"春节实体棚和同一位真实主持居民")
+	date(2026,2,17,12,7);v(hub.visible and hub.opened and hub.host_active(host) and host.activity=="节日主持","春节实体棚和同一位真实主持居民")
 	v(await aimed(hub.reader),"春节活动牌实际准星")
 	for card in hub.cards:v(await aimed(card),"春节实体下联实际准星")
 	touch(hub.cards[hub._correct()]);v(hub.carry.thing==null,"未读上联不能直接领取")
 	touch(hub.reader);touch(hub.cards[(hub._correct()+1)%3]);v(hub.carry.thing==hub.paper,"手持实际下联道具")
 	touch(hub.stick);v(not hub.done and hub.carry.thing==null,"错误下联不完成，可以重新选")
-	touch(hub.cards[hub._correct()]);world.day_night.weather_mode=6;hub.tick(true)
+	touch(hub.cards[hub._correct()]);world.day_night.weather_mode=6;street.tick(.1,p.global_position,true)
 	v(not hub.opened and hub.carry.thing==null and not hub.done,"真实降雪暂停活动并退回未完成纸条")
-	world.day_night.weather_mode=7;hub.tick(true)
+	world.day_night.weather_mode=7;street.tick(.1,p.global_position,true)
 	touch(hub.reader);touch(hub.cards[hub._correct()]);v(await aimed(hub.stick),"持下联时实际准星可命中门框");touch(hub.stick)
 	v(hub.done and hub.lower.text==hub._pair()[1],"本人携带正确下联到真实门框张贴")
 	var mem:int=p.life.data.story.memories.size()
@@ -55,5 +64,5 @@ func run()->void:
 	v(hub.done and hub.lamps.all(func(l):return l.visible),"本人逐个操作三盏实际灯，不靠计时自动完成")
 	mem=p.life.data.story.memories.size();touch(hub.submit)
 	v(p.life.data.story.memories.size()==mem+1 and "中秋" in p.life.data.story.memories[-1][1],"第二节日同一实际主持人合作记忆")
-	date(2026,9,25,22,5);v(not hub.opened and not hub.host_active(host) and hub.submit.collision_layer==0,"收摊后原居民日程恢复，无幽灵交互")
+	date(2026,9,25,22,5);v(not hub.opened and not hub.host_active(host) and hub.submit.collision_layer==0 and host.activity=="广场舞" and host.schedule.size()==1,"收摊后原居民日程恢复，无幽灵交互")
 	print("节日实体：",n,"项通过，",fails,"项失败");quit(int(fails>0))

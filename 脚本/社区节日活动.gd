@@ -12,7 +12,7 @@ const HOST:=Vector3(3.2,0,-1.6)
 const RED:=Color("b83933")
 const GOLD:=Color("e7bb67")
 const PAIRS:=[["春风送暖百花开","瑞雪迎新万户欢","海上明月生","秋雨落梧桐"],["一院春光添喜气","千家笑语贺新年","青山入画屏","长街灯火夜"],["岁岁平安家家乐","年年如意户户欢","明月照窗前","风吹落叶黄"]]
-const RIDDLES:=[["红果圆圆，秋日挂枝。点红灯。","白白圆圆，夜空相伴。点白灯。","金黄圆圆，团圆饼香。点金灯。"],["团圆的月盘洁白。点白灯。","烤出月饼金黄。点金灯。","红灯笼照家门。点红灯。"]]
+const RIDDLES:=[["山楂果圆圆，秋日挂枝。寻它的颜色。","月盘圆圆如霜雪。寻它的颜色。","圆饼出炉，色似成熟秋穗。"],["团圆月盘，色如初霜。","刚出炉的月饼像秋穗。","辞旧迎新，颜色像熟石榴。"]]
 var world:Travel
 var host
 var kind:=""
@@ -133,7 +133,7 @@ func _light(i:int)->void:
 func _review()->void:
 	if not _near(submit) or not done or not is_instance_valid(host) or not host.visible or host.global_position.distance_to(world.player.global_position)>3.5:return
 	var life=world.player.life;var action:="春节亲手选贴春联并向"+String(host.name)+"拜年" if kind=="春节" else "中秋亲手点亮三盏灯并和"+String(host.name)+"猜灯谜"
-	if Npc.encounter(life,host.npc_profile,day,SITE,action,"","合作"):
+	if Npc.encounter(life,host.npc_profile,day,SITE+kind+"活动",action,"","合作"):
 		var s:Dictionary=life.data.get("story",{})
 		if not s.is_empty():Story.remember(s,day,action)
 		_tell(String(host.name)+"：过节好！今天这份活动真是你自己完成的。")
