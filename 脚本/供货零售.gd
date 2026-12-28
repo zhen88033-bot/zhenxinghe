@@ -29,8 +29,11 @@ static func bridge(life,book: Dictionary,id: String,goods: Dictionary,tick:=1000
 		var item: String=MAP[id][sku]
 		var room: int=goods[item][1]-r.stock[item]
 		for q in Supply.receipts(life,SITE[id],sku):
-			if q.done>tick or q.qty>room or q.qty>Supply.available(life,SITE[id],sku): continue
-			var qty := Supply.claim(life,q.id,SITE[id])
+			if q.done>tick:continue
+			if room<=0:break
+			var amount:=mini(room,mini(q.qty,Supply.available(life,SITE[id],sku)))
+			if amount<=0:continue
+			var qty := Supply.claim(life,q.id,SITE[id],amount)
 			if qty<=0: continue
 			var mark: Dictionary=r.get_or_add("chain_stock",{})
 			mark[sku]=mark.get(sku,0)+qty
@@ -94,8 +97,10 @@ static func clothes_bridge(life,owned: Dictionary) -> int:
 		if add>0:
 			owned.stock+=add;owned.chain_stock=owned.get("chain_stock",0)+add;room-=add;n+=add
 	for q in Supply.receipts(life,"f4","clothes"):
-		if q.qty>room or q.qty>Supply.available(life,"f4","clothes"):continue
-		var qty:=Supply.claim(life,q.id,"f4")
+		if room<=0:break
+		var amount:=mini(room,mini(q.qty,Supply.available(life,"f4","clothes")))
+		if amount<=0:continue
+		var qty:=Supply.claim(life,q.id,"f4",amount)
 		if qty<=0:continue
 		if not owned.is_empty(): owned.stock+=qty;owned.chain_stock=owned.get("chain_stock",0)+qty
 		room-=qty;n+=qty
