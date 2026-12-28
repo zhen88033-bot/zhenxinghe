@@ -156,7 +156,7 @@ func run() -> void:
 		folk.close(s)
 		room.queue_free()
 		await frames(2)
-	var garage = travel.city.units.filter(func(u): return u.trade=="居民服务" and u.kind==3)
+	var garage = travel.city.units.filter(func(u): return u is preload("res://脚本/居民服务岗位.gd") and u.kind==3)
 	check(garage.size()==1,"固定真实汽修店")
 	if garage.size(): await verify(garage[0])
 	check(Book.valid(p.life.data.trade),"行业账兼容")

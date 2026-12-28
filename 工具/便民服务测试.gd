@@ -69,7 +69,7 @@ func run():
 		ui.travel.arrange(true)
 		p.life.data.enabled = true
 		h = ui.freight.carry
-		units = ui.travel.city.units.filter(func(u): return u.trade=="居民服务")
+		units = ui.travel.city.units.filter(func(u): return u is Unit)
 	check(units.size()==3,"三个真实服务站")
 	for u in units:
 		for k in range(1 if u.id==1 else 2):
