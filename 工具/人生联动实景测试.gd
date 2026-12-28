@@ -104,6 +104,9 @@ func run()->void:
 	await draw_frames(8)
 	check(p.can_drive,"成年具备实际工作所需年龄条件")
 	await start()
+	# 该回归专测高考→试工→实际就业领薪，乳品短缺已另经完整奶链验收。
+	# 使用已有测试夹具标明原料在岗，以免无奶时合理停派被误判人生流程失败。
+	milk_raw_fixture(72)
 	await _应聘()
 	var c:=Career.data(s,false)
 	check(s.track=="工作" and not c.is_empty() and c.unit==String(unit.name) and c.jobs[c.unit].pieces>=1,"现有实体应聘试工真正写入人生职业")
