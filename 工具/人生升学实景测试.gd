@@ -78,6 +78,19 @@ func run()->void:
 	ui=current_scene.get_node("界面");p=ui.player;travel=ui.travel;life_story=ui.life_story
 	travel.arrange(true);ui.day_night.running=false
 	var d:=DayNight.day_of(2026,10,14);ui.day_night.date=d;ui.day_night.hour=10
+	# 定向快测：同一真实主场景内检查交验盘与三份考卷准星无遮挡。
+	if "大学快测" in args:
+		story=S.born(927,d-20*366);story.track="大学";story.track_start=d-366;story.edu="高中";story.last=d-1
+		p.life.data.story=story;p.life.data.enabled=true;life_story._restored();await gf(15)
+		var degree=life_story.study_hub.degree_hub
+		verify(degree.active,"真实大学工坊快测")
+		verify(await use_from(degree,degree.major_spots[0]),"选择机械专业")
+		verify(await use_from(degree,degree.choice_spot),"实际确认专业")
+		for i in [0,2]:await actual_exam(degree,i)
+		verify(B.grad_ready(story),"考研真实卷纸交验达成资格")
+		verify("校内英语水平证" in story.study_path.certs,"英语证卷纸仍能交验")
+		print("升学大学快测：",count_pass,"项通过，",failed,"项失败")
+		quit(0 if failed==0 else 1);return
 	story=S.born(927,d-17*366);story.track="高中";story.track_start=d-366;story.edu="初中";story.last=d-1
 	p.life.data.story=story;p.life.data.enabled=true;life_story._restored();await gf(15)
 	var h=life_story.study_hub.senior_hub
