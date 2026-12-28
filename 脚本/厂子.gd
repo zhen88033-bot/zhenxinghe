@@ -587,7 +587,7 @@ func _moving() -> void:
 	for i in 3:
 		var full := _new_pallet()
 		full.position = Hall.BAYS[i]
-		_fill(full,FULL)
+		_fill(full,_bay_real[i] if crew.milk_line() and _bay_real[i]>0 else FULL)
 		full.visible = bays[i]
 		_bay_boards.append(full)
 		_word("%d 号位"%(i+1),Hall.BAYS[i]+Vector3(1.4,0.02,0),0.4,Color("e9b93a"),-PI/2,_inner).rotation.x = -PI/2
@@ -886,7 +886,7 @@ func next_piece() -> Work.Task:
 	if not is_instance_valid(player.spare) or player.spare==tool:
 		if crew.milk_line():
 			var trained_milk:bool=post.row().count>=Table.LEARN
-			if stack>=FULL and trained_milk and next_bay()>=0:return _make("叉车")
+			if stageable() and trained_milk and next_bay()>=0:return _make("叉车")
 			if crew.can_handoff(self):return _make("交接")
 			if crew.commercial.boxes>0 and stack<FULL:return _make("码")
 			var now:float=world.day_night.date*24.+world.day_night.hour
@@ -952,7 +952,9 @@ func _load_supply() -> void:
 	_bay_real = r.get("bay_real",[0,0,0]).duplicate()
 	crew.setup()
 	if ready_:
-		for i in 3: _bay_boards[i].visible = bays[i]
+		for i in 3:
+			_bay_boards[i].visible = bays[i]
+			if crew.milk_line() and _bay_real[i]>0:_fill(_bay_boards[i],_bay_real[i])
 		_fill(pallet,stack)
 
 func next_bay() -> int:
@@ -960,13 +962,19 @@ func next_bay() -> int:
 	for i in 3: if not bays[i]: return i
 	return -1
 
+# 短缺后的尾批可以实际叉运小栈板；不会为了凑满八箱补假货。
+func stageable()->bool:
+	return stack>=FULL or (crew.milk_line() and stack>0 and crew.commercial.stack>0 and ((crew._pending()==crew.commercial.stack and not crew.milk_process_allowed()) or _npc_bay>=0 or _background_bay>=0 or post.piece is Work.Drive))
+
 func store(i: int) -> bool:
-	if i<0 or i>=3 or bays[i] or stack<FULL: return false
+	if i<0 or i>=3 or bays[i] or not stageable(): return false
 	var n: int = crew.commercial.stack
 	if not crew.publish(world.day_night.date*24+floori(world.day_night.hour)): return false
 	_bay_real[i] = n
 	bays[i] = true
-	if ready_: _bay_boards[i].show()
+	if ready_:
+		_fill(_bay_boards[i],stack)
+		_bay_boards[i].show()
 	stack = 0
 	if ready_:
 		pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
@@ -1001,7 +1009,7 @@ func _cancel_npc_store() -> void:
 	if is_instance_valid(pallet): pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
 func _background_store(dt: float) -> void:
 	if not world.day_night.running: return
-	if not open_now() or not running or outage or stack<FULL or not crew.can_store() or post.duty or post.piece:
+	if not open_now() or not running or outage or not stageable() or not crew.can_store() or post.duty or post.piece:
 		_background_bay = -1
 		_background_wait = 0
 		return
@@ -1033,7 +1041,7 @@ func _npc_store(dt: float) -> void:
 		fork.position = next
 		if fork.position.distance_to(PARK.origin)<0.07: _cancel_npc_store()
 		return
-	if stack<FULL or next_bay()<0 or (crew.commercial.stack==0 and not crew.raw_ready()):
+	if not stageable() or next_bay()<0 or (crew.commercial.stack==0 and not crew.raw_ready()):
 		_cancel_npc_store()
 		return
 	if _npc_bay<0:
