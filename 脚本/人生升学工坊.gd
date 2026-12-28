@@ -120,7 +120,7 @@ func _build()->void:
 	prompt_board=_label("",Vector3(0,1.79,-1.01),.107)
 	info=_label("",Vector3(3.65,1.77,-1.01),.100)
 	mentor=Actor.new();mentor.grown("中学老师" if high else "大学老师",true,918221 if high else 918222,35,false);mentor.gear=false
-	add_child(mentor);mentor.position=Vector3(3.65,0,-1.5);mentor.pose(PI,0,0,false,false)
+	add_child(mentor);mentor.position=Vector3(3.65,0,-1.5);mentor.rotation.y=PI
 	paper_mesh=_card_mesh(Color("e3ded0"),.40)
 	specimen=_model(paper_mesh,BENCH,"实际卷纸或项目部件");specimen.hide()
 	add_child(carry);carry.player=life.player;carry.build();carry.hold=Vector3(0,-.63,.68);carry.grip=.15
@@ -412,7 +412,7 @@ func _setup_mate()->void:
 		mate_actor=Actor.new();mate_actor.classmate(current,"");mate_actor.gear=false;add_child(mate_actor)
 		mate_actor.position=Vector3(4.6,0,1.9)
 		mate_spot=Spot.make(mate_actor,Vector3.ZERO,Vector3(.62,1.66,.62),"和"+current.n+"聊聊并结伴散步",_walk_start)
-		mate_actor.pose(PI,0,0,false,false)
+		mate_actor.rotation.y=PI
 	mate_info=current
 	mate_actor.show()
 	mate_spot.collision_layer=2
