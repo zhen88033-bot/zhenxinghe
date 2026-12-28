@@ -865,7 +865,7 @@ func _house() -> void:
 func _decor() -> void:
 	var indoors: bool = world.in_city and world.house.at_home(world.player.global_position)
 	if not city.housed() or not indoors:
-		say_row("到 13 层家里再买，家具送到就摆在脚下。")
+		say_row("到 13 层家里再买，家具送到附近可放置的地面。")
 		add("去看房","页住房与车辆",true,{icon="住房与车辆"})
 		return
 	if a.items:
@@ -873,12 +873,11 @@ func _decor() -> void:
 		var item: Array = a.items[selected]
 		head("选中  %d / %d   %s  ·  %s"%[selected+1,a.items.size(),item[0],["赤陶","青绿","麦黄","雾蓝"][item[3]]])
 		add("选下一件","下件")
-		add("移到脚下","移")
-		add("转 90°","转")
+		say_row("收起手机，对准房间里的家具按 E 拿起；看向地面，R 旋转、E 放下、Q 取消。")
 		add("换个颜色","色")
 		add("回售","卖",true,{right="+¥%d"%floori(Profile.GOODS[item[0]]*.5)})
-	head("家具，买了就摆在脚下")
-	for thing in Profile.GOODS: goods(thing,"当场送到",Profile.GOODS[thing],"购"+thing,a.items.size()<40,"家具")
+	head("家具，购买后送到附近空地")
+	for thing in Profile.GOODS: goods(thing,"附近有空位才扣款",Profile.GOODS[thing],"购"+thing,a.items.size()<40,"家具")
 
 func _school() -> void:
 	say_row("星河大学南校区  ·  城市研修班\n在北门附近办理入学、上课、考试。")
@@ -982,8 +981,11 @@ func execute(code: String) -> void:
 		"订": note = hud.freight.buy(value)
 		"点": note = hud.freight.order(value)
 		"购":
+			var spot:Vector3=world.house.furniture.purchase_point(value)
+			if not spot.is_finite():
+				note="没有安全放置的空地。请到家里腾出位置再买，不扣款。";return
 			if money(-Profile.GOODS[value],value):
-				a.items.append([value,floor_point(),0,0])
+				a.items.append([value,spot,0,0])
 				selected = a.items.size()-1
 				city.sync()
 		"友":
@@ -1052,13 +1054,14 @@ func execute(code: String) -> void:
 					world.go(false,null,"星兜沟  ·  去东院吃年夜饭吧")
 				"下件": selected = (selected+1)%a.items.size()
 				"移","转","色","卖":
-					var item: Array = a.items[selected]
-					if code=="移": item[1] = floor_point()
-					if code=="转": item[2] = (item[2]+1)%4
+					if not city.housed() or not world.in_city or not world.house.at_home(world.player.global_position) or a.items.is_empty():return
+					var item: Array = a.items[clampi(selected,0,a.items.size()-1)]
+					if code in ["移","转"]:
+						note="请收起手机，走到家具前，按 E 拿起重新摆放。";return
 					if code=="色": item[3] = (item[3]+1)%4
 					if code=="卖":
 						money(floori(Profile.GOODS[item[0]]*.5),"回售")
-						a.items.remove_at(selected)
+						a.items.remove_at(clampi(selected,0,a.items.size()-1))
 					city.sync()
 				"赴约":
 					note="请到现场与朋友见面，在实体聚会地点行动。"

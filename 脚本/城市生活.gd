@@ -44,6 +44,7 @@ func setup(map: Control) -> void:
 		car.set_terrain(world.get_node("../村子/地面/碰撞"),world.wild.get_node("碰撞"),world.wild.get_node("公路碰撞"))
 		cars[key] = car
 	world.house.add_child(decor)
+	world.house.setup_furniture(self)
 	world.get_node("../东院").add_child(festival)
 	for i in 7:
 		var pos := Vector3(7+i*1.5,2.7,14)
@@ -120,9 +121,11 @@ func sync() -> void:
 	festival.visible = a.festival > 0
 	tent.visible = a.camp
 	update_market()
+	world.house.furniture.cancel()
 	for child in decor.get_children(): child.free()
 	if leased:
 		for item in a.items: _furniture(item)
+	world.house.furniture.refresh()
 	for i in friends.size():
 		if a.guest==i and meetups.dinner:
 			# 保留在场朋友的实际移动位置，其他经济/住宅同步不会把人重置到起点。
