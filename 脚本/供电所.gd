@@ -38,6 +38,7 @@ class Pole:
 	var burnt := false
 	var nest: Node3D
 
+var display_service: Node3D
 var travel: Travel                    # 爬梯.gd 要用
 var climb := Climb.new()
 var cabinets: Array[Cabinet] = []
@@ -348,6 +349,8 @@ func lit() -> void: _dark.w = 0
 func furnish() -> void:
 	var service = preload("res://脚本/公用业务.gd").new()
 	service.setup(self,"D3")
+	display_service=preload("res://脚本/供电公告牌.gd").new()
+	display_service.setup(self)
 	travel = world
 	for i in BALLS:
 		var at := BALL+Vector3(i*1.6,0.7,0)
