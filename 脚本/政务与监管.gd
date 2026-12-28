@@ -25,6 +25,7 @@ var packet_spot: StaticBody3D
 var _scan := 0.0
 var _open := false
 var _built := false
+var public_flow: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func _refuse() -> String:
@@ -172,6 +173,8 @@ func build() -> void:
 		_lamp(Vector3(-5,2.9,-1),8,1.0)
 		_lamp(Vector3(5,2.9,-1),8,1.0)
 	clear_order()
+	public_flow=preload("res://脚本/文体公服人流.gd").new()
+	public_flow.setup(self,9 if inspect else 8)
 
 func link(travel: Travel, owner_hud) -> void:
 	link_post("市场巡查搭手" if inspect else "政务窗口助理",travel,owner_hud)
@@ -191,6 +194,7 @@ func use_station(i: int) -> void:
 	else: post.say("先找"+boss+"了解岗位")
 func archive(i: int) -> void:
 	filed[i].show()
+	if public_flow and post.piece: public_flow.player_finished()
 	# 已完成的归档回执留在台面，直到下一张同类样本覆盖。
 func route(i: int) -> void:
 	if post.piece: post.piece.submit(i)
@@ -226,6 +230,7 @@ func _physics_process(dt: float) -> void:
 			elif post.piece: post._abandon()
 		_open = boss_in()
 		post.remind()
+	if public_flow: public_flow.tick(dt,_awake and boss_in(),post.piece!=null)
 	if not _awake: return
 	_tick_chief(dt)
 	if visitor.actor.visible:
