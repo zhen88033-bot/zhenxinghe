@@ -55,7 +55,7 @@ func run() -> void:
 	for i in r.rack.size():
 		if r.rack[i].state=="待核": i_ = i; break
 	if i_>=0:
-		p.global_position = d.to_global(Vector3(Review.SCAN.x,.2,-38.7))
+		p.global_position = d.to_global(Vector3(17.85,.2,-38.45))
 		p.cam.current = true
 		ui.show()
 		r.pick(i_)
@@ -118,7 +118,8 @@ func run() -> void:
 		p.global_position = work.rider.global_position+Vector3(2,0,2)
 		w._surround(true)
 		await frames(10)
-		await shot("G3-实景出租乘客挥手",work.rider,Vector3(2.4,1.8,3.2),Vector3(0,1,0))
+		await shot("G3-实景出租乘客挥手",work.rider,Vector3(-2.4,1.8,-3.2),Vector3(0,1,0))
+		await shot("G3-出租乘客侧视",work.rider,Vector3(2.4,1.8,-2.6),Vector3(0,1,0))
 		taxi.post.reset()
 	var move = ui.phone.city.crews["搬家工"]
 	p.global_position = move.global_position
@@ -136,6 +137,37 @@ func run() -> void:
 			work.tags = ["书","餐具"]
 			work.arrange(t.house.room)
 			await frames(10)
-			await shot("G7-真实住宅易碎护垫与住户",t.house.room.entry,Vector3(-.05,1.76,2.0),Vector3(-.45,.6,-.6))
+			await shot("G7-真实住宅易碎护垫与住户",t.house.room.entry,Vector3(-.05,1.76,-1.95),Vector3(-.1,.7,-.62))
 		move.post.reset()
+	# 邮政实际收件人出现，走到原签收点，玩家仍抱着包裹。
+	f.book.parcels.clear()
+	f.ask_keeper()
+	if f.errand:
+		var goal: Vector3 = f._errand_at(f.errand.to)
+		p.global_position = f.street.to_global(goal+Vector3(0,.28,2.7))
+		w._surround(true)
+		await frames(100)
+		if is_instance_valid(f.receiver):
+			await shot("G1-邮政收件人走到签收处",f.receiver,Vector3(-2.2,1.85,-2.3),Vector3(0,1.0,0))
+		f.ask_keeper()
+	# 站务实景，不强制玩家跟随，老人步行中等待玩家。
+	var metro_staff = ui.phone.city.crews["地铁站务员"]
+	p.global_position = metro_staff.global_position
+	metro_staff.post._try()
+	if metro_staff.post.piece:
+		var task = metro_staff.post.piece
+		task.kind = 1
+		ui.metro.enter("星华广场")
+		if ui.metro.car:
+			task.clear()
+			task.place()
+			ui.metro.car.camera.current = true
+			ui.metro.car.camera.position = task.item.position+Vector3(0,1.55,1.4)
+			ui.metro.car.camera.look_at(task.item.global_position+Vector3.UP)
+			ui.hide()
+			for i in 12: await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_jpg(OUT+"G4-站务搀扶老人.jpg",.94)
+			print("实际截图 G4-站务搀扶老人")
+			ui.metro.leave()
+		metro_staff.post.reset()
 	quit(0)
