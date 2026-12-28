@@ -3,6 +3,9 @@ extends Node
 ## 饭店例外，吃下去时出库，未结餐费随账本保存。店员和等待进度均为临时状态。
 const E := preload("res://脚本/店铺经营.gd")
 const Layout := preload("res://脚本/卖场造型.gd")
+const Chain := preload("res://脚本/供货零售.gd")
+const MilkShelf := preload("res://脚本/奶品货架.gd")
+var milk_shelf:Node3D
 const Plants := preload("res://脚本/厂子表.gd")
 var layout := Layout.new()
 var street: Node3D
@@ -36,6 +39,9 @@ func setup(s: Node3D) -> void:
 	for id in Layout.STAFF:
 		var title: String = E.SHOPS[id].title
 		layout.build(self,s.rooms[title],id,s.STORES[title][0])
+	milk_shelf = MilkShelf.new()
+	room("x01").add_child(milk_shelf)
+	milk_shelf.setup(self)
 	p.cam.add_child(bag)
 	bag.position = Vector3(.31,-.265,-.55)
 	bag.scale = Vector3.ONE*.5
@@ -78,7 +84,7 @@ func shift(id: String,opened: bool,h: int) -> void:
 
 func stock(item: String,id: String) -> void:
 	if not slots.has(item): return
-	var count: int = record(id).stock[item]-p.life.held.get(item,0)
+	var count: int = available(id,item)-p.life.held.get(item,0)
 	var hidden := {}
 	for pair in picked:
 		if pair[0]==item: hidden[pair[1]]=true
@@ -86,7 +92,10 @@ func stock(item: String,id: String) -> void:
 	if id=="x01":
 		var mark:Dictionary=record(id).get("chain_stock",{})
 		real=mark.get("milk_box",0) if item=="饮料" else mark.get("food",0) if item=="零食" else 0
+	if id=="x01" and item=="饮料" and Chain.market(p.life):
+		real=0
 	var ours := E.count(E.made(record(id),item))+real
+	if id=="x01" and item=="饮料" and Chain.market(p.life): ours=0
 	for i in slots[item].size():
 		if cards.has(item): slots[item][i].mesh = layout.look(item,i<ours)   # 新来的摆在最上头
 		var show_item := count>0 and not hidden.has(i)
@@ -103,11 +112,15 @@ static func day(date: int) -> String:
 
 ## 架上第 i 件是哪天产的；不是厂里来的给 -1
 func born(id: String,item: String,i: int) -> int:
+	if id=="x01" and item=="饮料" and Chain.market(p.life): return -1
 	if not cards.has(item): return -1
 	for b in E.made(record(id),item):
 		i -= b[0]
 		if i<0: return b[1]
 	return -1
+
+func available(id:String,item:String)->int:
+	return Chain.ordinary(record(id),p.life) if id=="x01" and item=="饮料" else int(record(id).stock[item])
 
 func nearest(item: String,at: Vector3) -> int:
 	var best := INF
@@ -122,6 +135,7 @@ func nearest(item: String,at: Vector3) -> int:
 	return index
 
 func reset() -> void:
+	if milk_shelf: milk_shelf.reset()
 	stand()
 	clear_order()
 	entered = ""
@@ -191,7 +205,7 @@ func hint(node: Node) -> String:
 	if slots.has(a):
 		if a=="买药": return "药品 ¥8 · 请向药师说明症状"
 		var made := born(id,a,nearest(a,node.to_local(p.ray.get_collision_point()))) if cards.has(a) else -1
-		return "%s ¥%d · 拿一件　余 %d" % [a.trim_prefix("选") if made<0 else "%s（%s产）"%[Plants.brand(a)[0],day(made)],E.PRICE[a],record(id).stock[a]-p.life.held.get(a,0)]
+		return "%s ¥%d · 拿一件　余 %d" % [a.trim_prefix("选") if made<0 else "%s（%s产）"%[Plants.brand(a)[0],day(made)],E.PRICE[a],available(id,a)-p.life.held.get(a,0)]
 	if a.begins_with("退") and a!="退货": return "放回"+a.substr(1).trim_prefix("选")
 	if a=="退货": return "退回"+picked.back()[0].trim_prefix("选") if picked else "退货盘"
 	if a in ["收银","扫码台","收银屏"]:
