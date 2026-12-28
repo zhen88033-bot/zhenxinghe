@@ -56,6 +56,12 @@ func run()->void:
 	y.world.day_night.date=13;m.confirm();check(m.rank()==1,"真实负责人确认独立车主，不自动升职")
 	check(not m.book.company,"独立车主不等于公司")
 	m.reset();check(m.truck.visible and m.owns() and m.truck.get_instance_id()==obj,"恢复保留资产实体")
+	# 模拟跨代保留真实资产，但新一代个人岗位资历被清空。
+	p.life.data.erase("career_development")
+	var inherited_cash:int=p.life.data.cash
+	m.confirm()
+	check(m.rank()==0 and Progress.row(p.life,"司机").counts.get("购车",0)==1 and p.life.data.cash==inherited_cash,"继承车产权核验不扣款且不继承个人资历")
+	m.confirm();check(Progress.row(p.life,"司机").counts.get("购车",0)==1,"重复核验同一车辆不刷证据")
 	p.life.data.logistics={};m.reset();check(not m.owns() and "待售" in m.truck.prompt(),"新档撤销所有权")
 	y.world.day_night.free();y.world.free();y.queue_free()
 	print("司机经营轻测失败 ",failed)
