@@ -212,6 +212,34 @@ func run() -> void:
 		post.reset()
 		check(not post.duty and not post.piece and p.spare==null,"读档及离岗无锁定")
 		if u.kind in [1,2]: check(u.door_leaf.rotation.y>1.5,"放弃业务时房门仍敞开")
+		if u.kind<=2:
+			var r: Dictionary=post.row(true)
+			r.erase("jkn_service")
+			var cash0: int=p.life.data.cash
+			var owed0: int=r.owed
+			await put(Vector3(0,.25,2.8))
+			await frames(25)
+			var pending: Dictionary=u.JknBook.peek(r)
+			check(u.jkn_visit.id>=0 and u.jkn_visit.worker.actor.visible and u.jkn_visit.guest.actor.visible,"实地预约来客与同事主动出发")
+			var pos0: Vector3=u.jkn_visit.worker.at
+			for i in 140:
+				u.jkn_visit.tick(u,.5)
+				if r.jkn_service.npc>0: break
+			check(r.jkn_service.npc==1 and u.JknBook.peek(r).is_empty(),"NPC走完现场路线并登记唯一服务")
+			check(u.jkn_visit.worker.at.distance_to(pos0)>.1 or u.jkn_visit.phase==0,"现场同事按既有行走算法移动")
+			check(r.owed==owed0 and p.life.data.cash==cash0,"NPC办件不占玩家工资")
+			if u.kind in [1,2]: check(u.door_leaf.rotation.y>1.5,"同事带看后门不锁玩家")
+			var restored: Dictionary=bytes_to_var(var_to_bytes(r))
+			check(u.JknBook.valid(restored) and not u.JknBook.finish(restored,pending.id,"npc"),"预约已办不得重复、存档可恢复")
+			ui.day_night.hour=13
+			await put(Vector3(0,.25,49))
+			await frames(25)
+			check(not u._awake and u.jkn_visit.id>=0,"玩家远离后NPC继续实地处理下一预约")
+			for i in 180:
+				u.jkn_visit.tick(u,.5)
+				if r.jkn_service.npc>=2: break
+			check(r.jkn_service.npc==2,"离屏路线同样办结，不重复玩家旧单")
+			ui.day_night.hour=11
 	check(Book.valid(p.life.data.trade),"新存档合法")
 	if fails: print("商务外勤失败数 ",fails)
 	else: print("商务外勤失败数 0")

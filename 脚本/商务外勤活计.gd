@@ -4,6 +4,7 @@ var instructions: Array[String] = []
 var stage := 0
 var correct := 0
 var completed := false
+var jkn_appointment := -1
 
 func setup(words: Array,kind: int,count: int) -> void:
 	for w in words: instructions.append(w)

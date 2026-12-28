@@ -17,6 +17,7 @@ var verify_name := ""
 var progress := 0.0
 var inspected := false
 var pending := false
+var appointment := -1
 const DURATION := 2.8
 
 func setup(id: int,i: int) -> void:

@@ -1,6 +1,7 @@
 extends "res://脚本/单位.gd"
 ## 在住宅中心花园和月城公园各布置一个可步行进入的维护班。
 ## 工单要走到工具和损坏的实物前，按住 E 操作；灯、花、枝条当场变化。
+const Service := preload("res://脚本/服务预约账.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Climate := preload("res://脚本/日历天气.gd")
 const Art := preload("res://脚本/维护陈设.gd")
@@ -59,6 +60,12 @@ var check_labels2: Array[Label3D] = []
 var check_readings: Array[Label3D] = []
 var _provisional := -1
 var _idle_near := false
+var _service_worker := Errands.Walker.new()
+var _service_id := -1
+var _service_index := -1
+var _service_phase := 0
+var _service_elapsed := 0.0
+var _service_tool: MeshInstance3D
 
 
 class Shift extends "res://脚本/岗位.gd":
@@ -582,10 +589,102 @@ func link(t: Travel,owner_hud) -> void:
 	link_post(JOBS[kind],t,owner_hud)
 	carry.setup(player)
 
-func trial(): return order(0) if boss_in() else null
+func trial(): return service_order(0) if boss_in() else null
 func next_piece():
-	if not boss_in(): return null
-	return order((post.row().done+post.today())%3)
+	if not boss_in() or Service.peek(post.row()).is_empty(): return null
+	return service_order((post.row().done+post.today())%3)
+func service_order(i: int):
+	var req := Service.peek(post.row())
+	var w = order(i if req.is_empty() else int(req.kind))
+	if not req.is_empty(): w.appointment=req.id
+	return w
+
+func service_faults() -> Array:
+	var r := post.row(true)
+	var v = r.get("jkn_faults",[true,true,true])
+	if not v is Array or v.size()!=3 or not v.all(func(b): return b is bool): v=[true,true,true]
+	r.jkn_faults=v
+	return v
+
+func _service_day() -> void:
+	var row := post.row(true)
+	var faults := service_faults()
+	if boss_in():
+		var old_slot: int=row.get("jkn_service",{}).get("slot",-1)
+		var ledger:=Service.offer(row,post.today(),world.day_night.hour,7,3,3)
+		if ledger.slot!=old_slot:
+			for req in ledger.pending:
+				if req.id==ledger.slot:
+					faults[req.kind]=true
+	if _service_id<0 and not post.piece:
+		for i in 3:
+			if completed[i]==bool(faults[i]): _state(i,not faults[i])
+
+func _service_cancel() -> void:
+	if _service_id<0: return
+	stop_effect()
+	_service_id=-1
+	_service_index=-1
+	_service_phase=0
+	_service_elapsed=0
+	if _service_worker.actor: _service_worker.actor.hide()
+	if _service_tool: _service_tool.hide()
+
+func _service_tick(dt: float) -> void:
+	if not world.in_city or not boss_in() or post.piece or post.duty or post.trying:
+		_service_cancel()
+		return
+	var req:=Service.peek(post.row())
+	if _service_id>=0 and req.get("id",-1)!=_service_id: _service_cancel()
+	if _service_id<0:
+		if req.is_empty(): return
+		_service_id=req.id
+		_service_index=req.kind
+		_service_phase=0
+		_service_elapsed=0
+		if not _service_worker.actor: _service_worker.actor=_person(false,"园林服" if kind==PARK else "物业维护服",40,977+kind)
+		_service_worker.at=Vector3(0,0,2.3)
+		_service_worker.actor.show()
+		if not _service_tool:
+			_service_tool=MeshInstance3D.new()
+			_service_tool.name="同事的实际维护工具"
+			add_child(_service_tool)
+		_service_tool.mesh=tool_display[_service_index].mesh
+		_service_tool.show()
+		_state(_service_index,false)
+	var i:=_service_index
+	var at:=sites[i].position+Vector3(0,0,1.05)
+	var waypoint:=Vector3(-3.7,0,-2.7) if kind==PARK and i==0 and _service_phase==0 else at
+	if _service_phase==0 and _go(_service_worker,waypoint,1.25,dt):
+		_service_phase=1
+	if _service_phase==1 and _go(_service_worker,at,1.25,dt):
+		_service_phase=2
+	if _awake: _pose(_service_worker)
+	_service_tool.global_transform=_service_worker.actor.hands[1].global_transform.translated_local(Vector3(0,.04,-.04))
+	if _service_phase==2:
+		_service_elapsed+=dt
+		if _awake:
+			_service_worker.actor.reach(1,Vector3(.18,1.03,-.37))
+			effect(i,_service_elapsed/3.2)
+		board.text="同事现场维护："+Work.TASKS[kind][i][0]
+		if _service_elapsed>=3.2:
+			stop_effect()
+			_service_phase=3
+			_service_elapsed=0
+			_set_status(i,"待验收")
+	elif _service_phase==3:
+		var check_at:=to_local(check_points[i].global_position)
+		check_at.y=0
+		check_at.z+=.85
+		if _go(_service_worker,check_at,1.0,dt):
+			_service_elapsed+=dt
+			if _service_elapsed>=1.0:
+				if Service.finish(post.row(true),_service_id,"npc"):
+					service_faults()[i]=false
+					_state(i,true)
+					board.text="同事验收通过 · "+reading(i)
+				_service_cancel()
+
 func order(i: int):
 	var p := Work.new()
 	p.setup(kind,i)
@@ -680,12 +779,15 @@ func _prompt(i: int) -> String:
 	return "按住 E "+post.piece.action if held and post.piece.inspected and not post.piece.pending and (not post.piece.needs_water() or filled) else post.piece.step()
 
 func begin_work(i: int) -> void:
+	_service_cancel()
 	_state(i,false)
 	_put()
 	_set_status(i,"待领工具")
 	board.text = post.piece.step()
 
 func finish_work(i: int) -> void:
+	if post.piece and post.piece.appointment>=0: Service.finish(post.row(true),post.piece.appointment,"player")
+	service_faults()[i]=false
 	_provisional = -1
 	_state(i,true)
 	_put()
@@ -712,6 +814,8 @@ func _physics_process(dt: float) -> void:
 		_slow = 0.4
 		_awake = world.in_city and global_position.distance_to(player.global_position)<120.0
 		visible = _awake
+		_service_day()
+		if not _awake: _service_tick(.4)
 		if not _awake and post.duty and not post.piece: post.leave()
 		if _awake:
 			post.remind()
@@ -721,13 +825,14 @@ func _physics_process(dt: float) -> void:
 				var line := "值班 · 休息" if not boss_in() else "待试工" if post.hiring() else "今日已办 · %d 件"%post.row().done
 				if clerk_sign.text != line: clerk_sign.text = line
 			if not boss_in() and post.trying: post._abandon()
-	if _effect_index>=0 and (not _awake or player.global_position.distance_to(sites[_effect_index].global_position)>4.0):
+	if _service_id<0 and _effect_index>=0 and (not _awake or player.global_position.distance_to(sites[_effect_index].global_position)>4.0):
 		stop_effect()
 		if post.piece:
 			post.piece.progress = 0.0
 			board.text = post.piece.step()
 		_held = null
 	if clipboard_pen: clipboard_pen.hide()
+	if _awake: _service_tick(dt)
 	if _awake:
 		_tick_chief(dt)
 		var hour: float = world.day_night.hour
