@@ -951,11 +951,11 @@ func _班组() -> void:
 	check(await wait_done(job,4) and c.reserved==0 and unit.stack==3,"两箱交接完成，库存守恒")
 	check(post.row().owed>paid and c.player_delivered>=3,"完成才结计件工资，且记录玩家贡献")
 	post.reset()
-	var stock: int = c.boxes+c.raw+c.wip+c.passed+c.npc_box
+	var stock: int = c.boxes+c.raw+c.wip+c.passed+c.npc_box+c.order_reserved
 	ui.day_night.hour = 23.5
 	await frames(60)
 	check(not unit.workers[0][0].visible,"收工不在车间继续移动")
-	check(c.boxes+c.raw+c.wip+c.passed+c.npc_box==stock,"夜间不凭空生成或消耗库存")
+	check(c.boxes+c.raw+c.wip+c.passed+c.npc_box+c.order_reserved==stock,"夜间不凭空生成或消耗库存")
 	ui.day_night.hour = 14.0
 	await frames(180)
 	check(unit.workers[0][0].visible,"下一班回来继续工作")
@@ -977,6 +977,9 @@ func _班组() -> void:
 	ui.day_night.hour = 14.0
 	await frames(180)
 	check(c.crew[0].mode=="休息" or c.crew[0].mode=="备料" or c.crew[0].phase==0,"休息结束，回到原岗位再接活")
+	# 先退回当前订单在途库存，再布置原班组满仓测试夹具。
+	unit.orders.reset()
+	await frames(2)
 	unit.stack = unit.FULL
 	unit._fill(unit.pallet,unit.stack)
 	c.boxes = c.LIMIT
