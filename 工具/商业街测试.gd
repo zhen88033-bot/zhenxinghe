@@ -308,11 +308,11 @@ func run() -> void:
 	p.life.restore({})
 	Saves.restore(current_scene,ui.dream,travel)
 	check(p.life.data==saved and s.decor.visible and p.life.data.shops.stores.x01.get("incident",false),"读档与未付款记录")
-	s.transact("候车")
-	s.transact("乘车")
-	check(p.global_position.distance_to(s.east.global_position)<6 and p.life.data.ticket==0,"到东站")
-	s.transact("返程")
-	check(p.global_position.distance_to(s.rooms["火车站"].global_position)<7,"返程")
+	var railway_at := travel.city.to_local(p.global_position)
+	var railway_cash: int = p.life.data.cash
+	for action in ["候车","乘车","返程"]:
+		check(s.transact(action).contains("导航") and ui.atlas.target.is_finite(),"旧铁路代办点引路 "+action)
+	check(travel.city.to_local(p.global_position).distance_to(railway_at)<.05 and railway_cash==p.life.data.cash and not p.locked,"铁路代办点不传送、不收费、不锁玩家")
 	ui.day_night.hour = 22
 	check(s.transact("美食街").contains("打烊") and s.transact("购物").contains("打烊"),"商场闭店不卖东西")
 	ui.day_night.hour = 15
