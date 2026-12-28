@@ -52,7 +52,7 @@ func milk_report() -> String:
 	if not milk_line():return ""
 	var m:=Supply.totals(life,site,"milk_raw")
 	var p:=Supply.totals(life,site,"milk_box")
-	return "%s\n原奶 %dkg / 批次占用%dkg / 可投%dkg\n累计耗奶%dkg  实际出库成品生产%d箱\n已封箱待交 %d / 库中待发%d"%[milk_reason(),Supply.available(life,site,"milk_raw"),_pending()*12,milk_free(),m.used,p.made,commercial.boxes,waiting()]
+	return "%s\n原奶 %dkg / 批次占用%dkg / 可投%dkg\n累计耗奶%dkg  真实成品入仓%d箱\n已封箱待交 %d / 库中待发%d"%[milk_reason(),Supply.available(life,site,"milk_raw"),_pending()*12,milk_free(),m.used,p.made,commercial.boxes,waiting()]
 func can_store() -> bool:
 	return not managed() or waiting()+int(commercial.stack)<=24
 func _event(sku: String,field: String) -> String:
