@@ -12,7 +12,7 @@ const BENCH := 9.0                        # 一层台阶多高
 const RUN := 3.2                          # 立面往后退多少
 const LEDGE := 7.0                        # 台面多宽
 const ROCK := [Color("9f8c76"),Color("857368"),Color("b2a18b"),Color("9b8068")]
-const DUST := Color("b0a48e")
+const RockFace := preload("res://着色器/采坑层岩.gdshader")
 ## 山脚那条公路的中线，市区坐标；半边留多宽、边坡多陡
 const ROAD := [Vector2(75,-7715),Vector2(12.7,-7685.1),Vector2(-13,-7680),Vector2(-36.4,-7682.9),Vector2(-122,-7716.5),Vector2(-139.6,-7712.1),Vector2(-197.4,-7666.8),Vector2(-249.4,-7588.1),Vector2(-273.5,-7561.8),Vector2(-300.6,-7545.8),Vector2(-457.3,-7530.5),Vector2(-547.3,-7529.7),Vector2(-705.4,-7542.1),Vector2(-750.8,-7550.9),Vector2(-819.6,-7569.1),Vector2(-845.9,-7574.2),Vector2(-873,-7567.7),Vector2(-1005.5,-7560.4),Vector2(-1019.4,-7552.3),Vector2(-1026,-7538.5),Vector2(-1017.2,-7437.1),Vector2(-1014.3,-7416.7),Vector2(-1024.5,-7400.6),Vector2(-1045.4,-7391),Vector2(-1072.7,-7382.7),Vector2(-1199.3,-7350.8),Vector2(-1273.4,-7347.6)]
 const VERGE := 16.0
@@ -109,44 +109,26 @@ static func carve(arrays: Array, heights: Dictionary) -> Array:
 			uv.resize(at.size())
 			arrays[k] = uv
 	if arrays[Mesh.ARRAY_TANGENT]: arrays[Mesh.ARRAY_TANGENT] = null
-	# 坑壁每个面用自己的法线，石头才有棱角
+	# 台阶保留折面，浅表岩层用连续材质跨过三角面。
 	var p := PackedVector3Array()
 	var ns := PackedVector3Array()
-	var cs := PackedColorArray()
 	for i in range(0,rock.size(),3):
 		var a := ground[rock[i]]
 		var b := ground[rock[i+1]]
 		var c := ground[rock[i+2]]
 		var n := (c-a).cross(b-a).normalized()
-		var mid := (a+b+c)/3
-		var grain := noise.get_noise_2d(mid.x*2.3,mid.z*2.3+mid.y*4.0)
-		var band := mid.y+sin(mid.x*0.073)*0.62+grain*0.75
-		var tone: Color = ROCK[posmod(floori(band/1.45),4)]
-		if fposmod(band,1.45)<0.19: tone = tone.darkened(0.24)
-		if n.y>0.8: tone = tone.lerp(DUST,0.75)
-		tone = tone.darkened(clampf(-grain,0,1)*0.22).lightened(clampf(grain,0,1)*0.1)
-		for v in [a,b,c]:
-			p.append(v)
-			ns.append(n)
-			cs.append(tone.srgb_to_linear()*0.62)
+		for k in range(i,i+3):
+			var j := rock[k]
+			p.append(ground[j])
+			ns.append(n.lerp(own[j].normalized(),0.22).normalized())
 	var out := []
 	out.resize(Mesh.ARRAY_MAX)
 	out[Mesh.ARRAY_VERTEX] = p
 	out[Mesh.ARRAY_NORMAL] = ns
-	out[Mesh.ARRAY_COLOR] = cs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,out)
-	var wall := skin()
-	var bumps := NoiseTexture2D.new()
-	bumps.width = 256
-	bumps.height = 256
-	bumps.seamless = true
-	bumps.as_normal_map = true
-	bumps.bump_strength = 4
-	bumps.noise = wall.albedo_texture.noise
-	wall.normal_enabled = true
-	wall.normal_scale = 0.58
-	wall.normal_texture = bumps
+	var wall := ShaderMaterial.new()
+	wall.shader = RockFace
 	mesh.surface_set_material(0,wall)
 	return [arrays,mesh,p]
 

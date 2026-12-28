@@ -5,6 +5,8 @@ const Art := preload("res://脚本/远郊行业陈设.gd")
 const Work := preload("res://脚本/远郊行业活计.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Scenery := preload("res://脚本/矿区场景.gd")
+const Detail := preload("res://脚本/矿区近景.gd")
 const Samples := preload("res://脚本/矿用样件.gd")
 const NO_TRIAL := "师傅已经下班，白天再来"
 const PITCH := "安全工作面可参观，也能在岗领实物、到现场处理、最后验收按件结钱。"
@@ -40,8 +42,9 @@ var visitor := Errands.Walker.new()
 var _visitor_depart := false
 var mine_checks: Array[StaticBody3D] = []
 var _check_status: Array[Label3D] = []
-var _mine_lamps: Array[OmniLight3D] = []
+var _mine_lamps: Array[Light3D] = []
 var _water_jet: CPUParticles3D
+var _spring_trickle: CPUParticles3D
 var sample_spots: Array[Array] = []
 var _sample_models: Array[Array] = []
 var _sample_labels: Array[Array] = []
@@ -154,6 +157,9 @@ func build() -> void:
 	Art.scenic(s,code,tint)
 	if Mine.CHECKS.has(code):
 		Mine.site(s,code,tint)
+		Scenery.remote(s,code,tint)
+		Detail.remote(s,code,tint)
+		Scenery.remote_surface(self,code)
 		_build_mine_checks(s)
 	_done(s,"独立工区与值班房")
 	_word(String(name),Vector3(-4.7,2.205,5.72),0.185,DARK)
@@ -204,8 +210,10 @@ func build() -> void:
 		var target_spot := Spot.make(n,Vector3(0,0.015,0.015),Vector3(1.84,height,1.26),"",_use.bind(i))
 		target_spot.words = _prompt.bind(i)
 		points.append(target_spot)
-		_word(str(specs[i][3]),Vector3(0,height+0.16,0.58),0.12,WHITE,0,n).outline_size = 6
-		state_labels.append(_word("待作业",Vector3(0,height+0.03,0.66),0.09,Color("f2ca82"),0,n))
+		var title_at := Vector3(0,0.700,0.58) if code=="B5" else Vector3(0,height+0.16,0.58)
+		var status_at := Vector3(0,0.579,0.58) if code=="B5" else Vector3(0,height+0.03,0.66)
+		_word(str(specs[i][3]),title_at,0.095 if code=="B5" else 0.12,WHITE,0,n).outline_size = 6
+		state_labels.append(_word("待作业",status_at,0.082 if code=="B5" else 0.09,Color("f2ca82"),0,n))
 		state_labels[-1].outline_size = 5
 		for ok: bool in [false,true]:
 			s = Shaper.quick(1300+site_index*4+i)
@@ -254,15 +262,21 @@ func build() -> void:
 		visitor.actor.set_meta("visitor_spot",greet)
 	if code=="B5":
 		for z: float in [-3.1,-5.9,-7.5]:
-			var lamp := _lamp(Vector3(-3.8,2.18,z),3.8,1.25)
-			lamp.light_color = Color("efd9ac")
-	if code=="B7": _build_water_jet()
+			var lamp := _lamp(Vector3(-3.8,2.18,z),3.6,1.42)
+			lamp.light_color = Color("f0d0a1") if z>-5 else Color("ddd9c6")
+		_mine_lamps.append(Scenery.flood(self,Vector3(-3.81,2.28,-3.0),Vector3(-3.81,0.6,-5.3),Color("ffd5a3"),8.1,2.9))
+	if code=="B7":
+		_build_water_jet()
+		_spring_trickle = Scenery.spring_trickle(self)
+	var area_lamp := Scenery.remote_lamp(self,code)
+	if area_lamp: _mine_lamps.append(area_lamp)
 	_word("自由通行 · 入口",Vector3(0,0.16,7.74),0.1,WHITE)
 	_changed()
 
 func _build_mine_checks(s: Shaper) -> void:
 	for x: float in [-6.65,6.65]:
 		var lamp := _lamp(Vector3(x,3.15,-0.06),8.5,2.6)
+		lamp.light_color = Color("e1ebdf") if code in ["B3","B6"] else Color("ffe2b4")
 		lamp.hide()
 		_mine_lamps.append(lamp)
 	for i in Mine.CHECKS[code].size():
@@ -515,6 +529,7 @@ func _physics_process(dt: float) -> void:
 		visible = _awake
 		var dark := world.day_night.hour<7.3 or world.day_night.hour>17.8
 		for lamp in _mine_lamps: lamp.visible = _awake and dark
+		if _spring_trickle: _spring_trickle.emitting = _awake and _spring_trickle.global_position.distance_to(player.global_position)<55.0
 		if not _awake and post.duty and not post.piece: post.leave()
 		if _awake: post.remind()
 	if _working>=0 and (not _awake or player.global_position.distance_to(targets[_working].global_position)>4.0):

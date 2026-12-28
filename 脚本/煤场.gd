@@ -10,6 +10,8 @@ const Dozer := preload("res://脚本/推土机.gd")
 const Help := preload("res://脚本/煤场搭手.gd")
 const Bulk := preload("res://脚本/大宗货.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Scenery := preload("res://脚本/矿区场景.gd")
+const Detail := preload("res://脚本/矿区近景.gd")
 const NAME := "枕钢热电厂煤场"
 const TAKES := "苍穹物流园"                 # 占的是哪块地
 const SITE := Transform3D(Basis(Vector3.UP,0.530149+PI),Vector3(-5550,0,692))
@@ -63,6 +65,8 @@ var _walk := 1.0
 var _tap := 0.0
 var _rail_status: Label3D
 var _coal_dust: CPUParticles3D
+var _landing_dust: CPUParticles3D
+var _shed_flood: SpotLight3D
 
 func _init() -> void:
 	name = NAME
@@ -88,6 +92,17 @@ func build() -> void:
 
 func _rail_walkway() -> void:
 	var s := Shaper.quick()
+	Scenery.coal_yard(s)
+	Detail.coal(s)
+	Scenery.paving(self,"接卸线煤迹地坪",Vector3(0,0.083,-66),Vector2(102,11.9),
+		[Color("77736d"),Color("4c4640"),Vector2(4.4,2.9),0.53],0.86)
+	Detail.tracks(self,[Vector3(-30,0.134,-39),Vector3(-24,0.134,-42),Vector3(-13,0.134,-47.7),
+		Vector3(-1.0,0.134,-49.8),Vector3(17.2,0.134,-49.8),Vector3(26.4,0.134,-48.0),Vector3(38.3,0.134,-40.2)],
+		4.45,Color("44403c"))
+	for x: float in [-24,24]:
+		Detail.tracks(self,[Vector3(x-18.5,0.090,-63.9),Vector3(x-9.0,0.09,-64.0),Vector3(x+10,0.09,-64.3),Vector3(x+19,0.09,-63.9)],
+			3.7,Color("403d39"))
+	_shed_flood = Scenery.flood(self,Vector3(31,2.77,-53.78),Vector3(29,0,-50.7),Color("ffe9ca"),13,4.1)
 	Mine.walkway(s,Vector3(43,G,40),Vector3(43,G,-56),2.15,Color("626b6f"))
 	Mine.walkway(s,Vector3(43,G,-56),Vector3(15,G,-56),2.15,Color("626b6f"))
 	Mine.walkway(s,Vector3(15,G,-56),Vector3(15,G,-60),2.15,Color("626b6f"))
@@ -225,7 +240,7 @@ func _cloud(tint: Color, n: int, life: float, size: float, rise: float, at: Vect
 func _heap(half: Vector2, h: float, seed_: int, at: Vector3) -> Array:
 	var r := []
 	var mi := MeshInstance3D.new()
-	mi.mesh = Tipper.mound(half,h,BLACK,seed_,30)
+	mi.mesh = Scenery.coal_heap(half,h,seed_)
 	mi.position = at
 	mi.visibility_range_end = 1500
 	add_child(mi)
@@ -277,6 +292,7 @@ func _unloader() -> void:
 			var z := -83.3+j*4.4
 			s.path([Vector3(x,12.42,z),Vector3(x,13.23,z+2.2),Vector3(x,12.42,z+4.4)],0.10,6,Shaper.METAL,Color("a58036"))
 	s.box(-2.62,10.8,-65.8,-0.78,11.8,-66.02,Shaper.PLAIN,Color("2f4652"))
+	Scenery.gantry(s)
 	_crane.add_child(s.build("吊架"))
 	add_child(_crane)
 	s = Shaper.quick()
@@ -320,6 +336,12 @@ func _unloader() -> void:
 	_grab.add_child(_fall)
 	_coal_dust = Mine.dust(Vector3(0,-0.45,0),Color("665e57"))
 	_grab.add_child(_coal_dust)
+	_landing_dust = Mine.dust(Vector3(0,0.70,-59.5),Color("6c6157"))
+	_landing_dust.amount = 22
+	_landing_dust.emission_box_extents = Vector3(0.92,0.14,0.47)
+	_landing_dust.local_coords = false
+	_landing_dust.visibility_range_end = 100
+	add_child(_landing_dust)
 	_work(0,false)
 
 ## 一抓一放十三秒：下斗、合拢、提起来、走到场边、松开
@@ -339,6 +361,8 @@ func _work(t: float, on: bool) -> void:
 	_bite.visible = on and u>0.17 and u<0.61
 	_fall.emitting = on and u>0.58 and u<0.7
 	_coal_dust.emitting = _fall.emitting
+	_landing_dust.position.x = _crane.position.x
+	_landing_dust.emitting = on and u>0.68 and u<0.79
 
 # ───────── 推土机 ─────────
 func _bulldozer() -> void:
@@ -507,6 +531,7 @@ func _physics_process(dt: float) -> void:
 		_raise()
 		_gauge.text = "存煤够烧 %.1f 天"%book.coal
 		for l in _lamps: l.visible = dark
+		_shed_flood.visible = dark and world.in_city and far<90
 		for b in _beacons: b.visible = dark
 		_smoke.emitting = world.in_city and far<3500
 		_steam.emitting = _smoke.emitting

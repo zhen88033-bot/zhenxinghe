@@ -98,6 +98,24 @@ static func stone(s: Shaper,p: Vector3,tint: Color,r: float,seed: int) -> void:
 		s.ell(Vector3(cos(a)*r*0.69,sin(j*1.1)*r*0.28+0.10,sin(a)*r*0.63),Vector3(r*0.18,r*0.095,r*0.11),6,4,Shaper.SATIN_STEEL,tint.lightened(0.3))
 	s.pop()
 
+static func _ore_fragment(s: Shaper,p: Vector3,matrix: Color,ore: Color,r: float,seed_: int) -> void:
+	s.at(p.x,p.y,p.z,seed_*1.63)
+	s.hexa([
+		Vector3(-r*0.73,0,-r*0.56),Vector3(r*0.89,0,-r*0.78),Vector3(r*0.64,0,r*0.57),Vector3(-r*0.52,0,r*0.79),
+		Vector3(-r*0.57,r*1.05,-r*0.39),Vector3(r*0.39,r*0.83,-r*0.66),
+		Vector3(r*0.56,r*0.65,r*0.45),Vector3(-r*0.71,r*0.50,r*0.45),
+	],Shaper.EARTH,matrix)
+	for j in 4:
+		var x := r*(-0.29+0.19*j)
+		s.ell(Vector3(x,r*(0.91-j*0.05),r*(-0.23+0.08*j)),Vector3(r*0.18,r*0.11,r*0.22),6,4,Shaper.SATIN_STEEL,ore,0.34)
+	s.pop()
+
+static func _adit_plaque(s: Shaper) -> void:
+	s.box(-0.56,0.49,0.493,0.56,0.78,0.562,Shaper.WOOD,WOOD.darkened(0.31))
+	s.box(-0.54,0.51,0.56,0.54,0.762,0.574,Shaper.PAINT,INK)
+	for x: float in [-0.51,0.51]:
+		s.tube(Vector3(x,0.726,0.572),Vector3(x,0.726,0.582),0.013,0.013,7,Shaper.SATIN_STEEL,STEEL,true)
+
 static func sample(s: Shaper,kind: String,tint: Color) -> void:
 	if kind.contains("桶"):
 		var full := kind.contains("满")
@@ -147,16 +165,11 @@ static func scenic(s: Shaper,code: String,tint: Color) -> void:
 				s.ell(Vector3(x+1.03,2.55,-7.22),Vector3(0.32,0.41,0.20),12,7,Shaper.METAL,tint)
 				s.tube(Vector3(x+1.03,0.5,-7.22),Vector3(x+1.03,2.31,-7.22),0.045,0.045,8,Shaper.SATIN_STEEL,STEEL)
 				s.lathe(Vector3(x,0,-5.82),[[0.58,0],[0.58,1.4],[0.5,1.63],[0,1.65]],16,Shaper.METAL,Color("a0a6a4"))
-		"B4":
-			for x: float in [-5.4,0.0,5.4]:
-				for j in 3:
-					s.box(x-1.25+j*0.16,0.0,-7.95,x+1.25-j*0.16,0.66+j*0.42,-6.5-j*0.18,Shaper.PLAIN,ROCK.darkened(j*0.035))
-					for k in 4: stone(s,Vector3(x-0.8+k*0.52,0.66+j*0.42,-6.7-j*0.18),Color("7b7369"),0.34,k+j)
 		"B5":
 			# 可从前后走进走出的短展巷，不对真实山体做开挖。
 			for side: float in [-1,1]:
-				s.solid_box(-3.8+side*1.30-0.17,0,-7.95,-3.8+side*1.30+0.17,2.55,-2.95,Shaper.PLAIN,ROCK)
-			s.solid_box(-5.08,2.55,-7.95,-2.52,2.82,-2.95,Shaper.PLAIN,ROCK.darkened(0.18))
+				s.col(-3.8+side*1.30-0.17,0,-7.95,-3.8+side*1.30+0.17,2.55,-2.95)
+			s.solid_box(-5.08,2.55,-7.95,-2.52,2.82,-2.95,Shaper.EARTH,ROCK.darkened(0.33))
 			for z: float in [-3.10,-4.60,-6.15,-7.75]:
 				for x: float in [-4.93,-2.67]: s.box(x-0.07,0,z-0.07,x+0.07,2.53,z+0.07,Shaper.WOOD,WOOD)
 				s.box(-5.0,2.39,z-0.08,-2.6,2.52,z+0.08,Shaper.WOOD,WOOD)
@@ -238,8 +251,9 @@ static func target(s: Shaper,code: String,i: int,ok: bool,tint: Color) -> void:
 		return
 	if code=="B5" and i==0:
 		table(s,tint,0.57)
+		_adit_plaque(s)
 		for j in 4:
-			stone(s,Vector3(-0.42+j*0.27,0.94,-0.05),Color("768c63") if not ok or j<3 else Color("967c50"),0.13,j)
+			_ore_fragment(s,Vector3(-0.42+j*0.27,0.835,-0.05),Color("565a4f"),Color("6c9575") if not ok or j<3 else Color("a8895f"),0.145,j)
 		if ok: s.box(-0.49,0.84,0.15,0.5,0.91,0.42,Shaper.WOOD,WOOD)
 		return
 	if code=="B4" and i==1:
@@ -268,10 +282,12 @@ static func target(s: Shaper,code: String,i: int,ok: bool,tint: Color) -> void:
 		return
 	if code=="B4" or code=="B5" or code=="B6" and i==0:
 		table(s,tint)
+		if code=="B5": _adit_plaque(s)
 		for j in 3:
 			var v := Vector3(-0.54+j*0.54,0.88,0)
 			s.box(v.x-0.24,0.84,-0.28,v.x+0.24,0.88,0.28,Shaper.WOOD,WOOD)
 			if code=="B6": s.tube(v+Vector3(-0.20,0.04,0),v+Vector3(0.20,0.04,0),0.063,0.063,12,Shaper.PLAIN,[ROCK,Color("63716b"),Color("b09b7b")][j],true)
+			elif code=="B5": _ore_fragment(s,v,Color("5a5350"),Color("bb9a51"),0.17,j)
 			else: stone(s,v+Vector3.UP*0.14,[ROCK,Color("a18b55"),Color("6b776c")][j],0.19,j)
 			if ok: s.box(v.x-0.20,0.89,0.24,v.x+0.20,0.95,0.27,Shaper.PAINT,GREEN)
 		return

@@ -15,7 +15,7 @@ const CHECKS := {
 	"B7": ["泉眼水位尺","泉边温度计"],
 }
 
-static func walkway(s: Shaper, a: Vector3, b: Vector3, width: float, tint: Color) -> void:
+static func walkway(s: Shaper, a: Vector3, b: Vector3, width: float, tint: Color, center_line := true) -> void:
 	var half := a.distance_to(b)*0.5
 	var yaw := atan2(b.x-a.x,b.z-a.z)
 	var p := (a+b)*0.5
@@ -23,10 +23,11 @@ static func walkway(s: Shaper, a: Vector3, b: Vector3, width: float, tint: Color
 	s.box(-width*0.5,0,-half,width*0.5,0.012,half,Shaper.CONCRETE,tint)
 	for x: float in [-width*0.5,width*0.5]:
 		s.box(x-0.027,0.013,-half,x+0.027,0.022,half,Shaper.PAINT,PALE)
-	for j in range(1,ceili(half/1.2)*2):
-		var z := -half+j*1.2
-		if z+0.36>=half: break
-		s.box(-0.026,0.014,z,0.026,0.020,z+0.36,Shaper.PAINT,PALE)
+	if center_line:
+		for j in range(1,ceili(half/1.2)*2):
+			var z := -half+j*1.2
+			if z+0.36>=half: break
+			s.box(-0.026,0.014,z,0.026,0.020,z+0.36,Shaper.PAINT,PALE)
 	s.pop()
 
 static func rail(s: Shaper, a: Vector3, b: Vector3) -> void:
@@ -80,9 +81,16 @@ static func check_marker(s: Shaper, p: Vector3, i: int) -> void:
 	s.pop()
 
 static func site(s: Shaper, code: String, tint: Color) -> void:
-	walkway(s,Vector3(0,0.018,7.93),Vector3(0,0.018,-2.25),1.65,Color("6b7673"))
+	var path_color: Color
+	match code:
+		"B3": path_color = Color("6b7f78")
+		"B4": path_color = Color("827465")
+		"B5": path_color = Color("5e6360")
+		"B6": path_color = Color("7c7780")
+		_: path_color = Color("7b8273")
+	walkway(s,Vector3(0,0.018,7.93),Vector3(0,0.018,-2.25),1.65,path_color,false)
 	for x: float in [-3.2,3.2]:
-		walkway(s,Vector3(0,0.019,-2.25),Vector3(x,0.019,-2.25),1.26,Color("6b7673"))
+		walkway(s,Vector3(0,0.019,-2.25),Vector3(x,0.019,-2.25),1.26,path_color,false)
 	for x: float in [-6.65,6.65]:
 		mast(s,Vector3(x,0,-0.6),3.45,Color("ffe5b9"))
 	for x: float in [-6.5,6.5]:
@@ -104,12 +112,8 @@ static func site(s: Shaper, code: String, tint: Color) -> void:
 			s.path([Vector3(-0.83,2.13,-6.87),Vector3(-0.83,2.48,-6.87),Vector3(0.83,2.48,-6.87),Vector3(0.83,2.13,-6.87)],0.09,10,Shaper.PAINT,AMBER)
 			rail(s,Vector3(-1.75,0,-5.94),Vector3(1.75,0,-5.94))
 		"B4":
-			strata(s,Vector3(0,0,-7.45),5.35,2.4,431)
-			for x: float in [-5.9,5.9]: strata(s,Vector3(x,0,-7.35),2.1,1.5,436)
 			rail(s,Vector3(2.5,0,-6.0),Vector3(5.15,0,-6.0))
 		"B5":
-			for x: float in [-5.33,-2.26]: strata(s,Vector3(x,0,-3.3),1.16,2.8,540)
-			strata(s,Vector3(-3.80,2.55,-3.40),3.48,0.38,521)
 			for z: float in [-3.1,-4.6,-6.15,-7.75]: light_head(s,Vector3(-3.8,2.34,z),Color("f1d898"))
 		"B6":
 			for j in 5:
@@ -136,7 +140,6 @@ static func site(s: Shaper, code: String, tint: Color) -> void:
 			for x: float in [-1.16,1.16]:
 				s.solid_box(x-0.035,0,-7.77,x+0.035,2.61,-7.69,Shaper.WOOD,RUST)
 				s.solid_box(x-0.035,0,-5.34,x+0.035,2.61,-5.26,Shaper.WOOD,RUST)
-			s.box(-1.42,2.60,-8.0,1.42,2.7,-5.1,Shaper.CORRUGATED,tint.darkened(0.1))
 
 static func dust(at: Vector3, color: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()

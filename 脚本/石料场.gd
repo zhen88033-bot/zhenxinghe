@@ -11,6 +11,8 @@ const Fire := preload("res://脚本/火场.gd")
 const Street := preload("res://脚本/街上.gd")
 const Sound := preload("res://脚本/东院生气.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Scenery := preload("res://脚本/矿区场景.gd")
+const Detail := preload("res://脚本/矿区近景.gd")
 const NAME := "苍岚山石料场"
 const G := 0.12                            # 院里铺平的地方
 const YELLOW := Color("e8b21f")
@@ -86,6 +88,7 @@ var _shake := 0.0
 var _crusher_dust: CPUParticles3D
 var _crusher_status: Label3D
 var _route_lamp: OmniLight3D
+var _plant_flood: SpotLight3D
 
 func _init() -> void:
 	name = NAME
@@ -275,6 +278,14 @@ func _plant() -> void:
 		s.box(CHUTE.x+x-0.28,7.04,2.603,CHUTE.x+x+0.28,7.27,2.616,Shaper.PAINT,YELLOW)
 	_belt_frame(s,Vector3(42.5,3.2,-31),Vector3(CHUTE.x+1,8.9,-1),frame)
 	_belt_frame(s,Vector3(46.5,3.2,-31),Vector3(50,7.6,-14),frame)
+	Scenery.quarry(s)
+	Detail.quarry(s)
+	Scenery.paving(self,"破碎工区硬化地面",Vector3(37.1,0.042,-12.6),Vector2(27.5,28.0),
+		[Color("9c9585"),Color("756b5d"),Vector2(5.5,4.0),0.55])
+	Detail.tracks(self,[Vector3(16,0.049,1.5),Vector3(24,0.049,0.03),Vector3(30,0.049,0),
+		Vector3(37,0.049,0.5),Vector3(41.1,0.049,3.7),Vector3(42,0.049,7.9),
+		Vector3(40.1,0.049,13.9),Vector3(35,0.049,17.3),Vector3(24.4,0.049,18.42),Vector3(16.0,0.049,19.3)],4.1,Color("625747"))
+	_plant_flood = Scenery.flood(self,Vector3(39.5,8.38,-32.1),Vector3(43.5,3.0,-27.4),Color("ffdfb3"),22,5.8)
 	_done(s,"破碎机")
 	_word("人离远点　石头不长眼",Vector3(44,5.4,-31.44),0.5)
 	for q in [[Vector3(42.5,3.4,-31),Vector3(CHUTE.x+1,9.1,-1)],[Vector3(46.5,3.4,-31),Vector3(50,7.8,-14)]]:
@@ -303,6 +314,8 @@ func _belt_frame(s: Shaper, a: Vector3, b: Vector3, tint: Color) -> void:
 		for j in range(1,floori(long/2.1)):
 			var z := j*2.1
 			s.path([Vector3(x,-0.27,z-0.85),Vector3(x,0.09,z),Vector3(x,-0.27,z+0.85)],0.035,6,Shaper.METAL,tint.lightened(0.26))
+	s.box(0.63,-0.22,0,1.10,-0.13,long,Shaper.SATIN_STEEL,tint.darkened(0.2))
+	Mine.rail(s,Vector3(1.08,-0.12,0.35),Vector3(1.08,-0.12,long-0.35))
 	s.pop()
 	var n := int(flat/8)
 	for k in range(1,n+1):
@@ -1095,6 +1108,7 @@ func _refresh(here: Vector3) -> void:
 	var h: float = world.day_night.hour
 	for l in _lamps: l.visible = h<7.5 or h>17.3 and h<19.0
 	_route_lamp.visible = _awake and (h<7.5 or h>17.3)
+	_plant_flood.visible = _awake and (h<7.5 or h>17.3) and here.distance_to(_plant_flood.position)<112
 	var run := _awake and h>=7 and h<18 and not blasting
 	_crusher_dust.emitting = run and not _soaked() and here.distance_to(_crusher_dust.position)<105
 	if _awake:

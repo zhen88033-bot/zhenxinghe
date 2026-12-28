@@ -9,6 +9,12 @@ const VIEWS := {
 	"B6": [Vector3(0,4.65,10.8),Vector3(0,1.05,-4.8),10.2],
 	"B7": [Vector3(0,4.65,10.8),Vector3(0,1.05,-4.8),10.2],
 }
+const DETAILS := {
+	"B1": [Vector3(32.8,5.0,-19.2),Vector3(46.0,5.6,-35.5),19.55],
+	"B2": [Vector3(24,3.0,-47.0),Vector3(-4,6.5,-66.0),9.8],
+	"B5": [Vector3(-3.84,1.75,-3.18),Vector3(-3.74,1.24,-6.18),19.4],
+	"B7": [Vector3(0.4,1.8,-4.4),Vector3(0,1.2,-6.55),10.2],
+}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -20,6 +26,7 @@ func run() -> void:
 		return
 	var args := OS.get_cmdline_user_args()
 	var close := "近景" in args
+	var scenery := "场景" in args
 	var out := "res://.godot/采矿对比/"+("本次" if args.is_empty() else args[0])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS,true)
@@ -51,19 +58,31 @@ func run() -> void:
 		var view: Array = VIEWS[code]
 		if close and code in ["B3","B4","B6","B7"]:
 			view = [Vector3(0,3.2,2.85),Vector3(0,0.95,-4.55),view[2]]
-		ui.day_night.hour = view[2]
-		travel.player.global_position = u.to_global(view[0])
-		travel._rebase(travel._base_for(u.position))
-		for i in 45:
-			travel.player.global_position = u.to_global(view[0])
-			travel._bound()
-			cam.global_position = u.to_global(view[0])
-			cam.look_at(u.to_global(view[1]))
-			if i==8: travel._surround(true)
-			await RenderingServer.frame_post_draw
-		var image := root.get_texture().get_image()
-		var path: String = out+"/"+code+".png"
-		var err := image.save_png(path)
-		print("实拍 ",path," ",image.get_size()," ",err)
-		failed = failed or err!=OK
+		if scenery:
+			match code:
+				"B1": view = [Vector3(20,9.2,15),Vector3(40,4.1,-21),10.2]
+				"B2": view = [Vector3(29,10.9,-43),Vector3(-7,3.5,-66),9.8]
+				"B5": view = [Vector3(-2.5,2.38,2.8),Vector3(-3.9,1.44,-4.35),19.4]
+				_: view = [Vector3(0.2,4.1,8.7),Vector3(0.2,1.2,-5.1),10.2]
+		var ok := await _shot(travel,cam,u,view,out+"/"+code+".png")
+		failed = failed or not ok
+		if "细部" in args and code in DETAILS:
+			ok = await _shot(travel,cam,u,DETAILS[code],out+"/"+code+"-细部.png")
+			failed = failed or not ok
 	quit(1 if failed else 0)
+
+func _shot(travel: Travel, cam: Camera3D, site: Node3D, view: Array, path: String) -> bool:
+	travel.day_night.hour = view[2]
+	travel.player.global_position = site.to_global(view[0])
+	travel._rebase(travel._base_for(site.position))
+	for i in 45:
+		travel.player.global_position = site.to_global(view[0])
+		travel._bound()
+		cam.global_position = site.to_global(view[0])
+		cam.look_at(site.to_global(view[1]))
+		if i==8: travel._surround(true)
+		await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var err := image.save_png(path)
+	print("实拍 ",path," ",image.get_size()," ",err)
+	return err==OK
