@@ -554,7 +554,10 @@ func career_restock()->bool:
 	if id!=3 or not player or owned():return false
 	player.life.sync_shops(world.day_night)
 	var r:Dictionary=player.life.data.shops.stores.x01
-	if r.stock.get("饮料",0)<=0:return false
-	Shop.order_goods(player.life.data.shops,"x01",1.0,Chain.now(world.day_night))
-	post.say("实际饮料货架 %d 件，已按真实空缺核价补货。"%r.stock["饮料"])
+	var stock:=Chain.ordinary(r,player.life)
+	var ordered:=Shop.order_goods(player.life.data.shops,"x01",1.0,Chain.now(world.day_night))
+	if not ordered:
+		post.say("已有补货单在途。" if r.has("way") else "货架已够，不需要重复下单。")
+		return false
+	post.say("普通饮料 %d 件，已按真实空缺下单，等待送货。"%stock)
 	return true

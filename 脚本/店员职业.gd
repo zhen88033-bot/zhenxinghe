@@ -3,6 +3,7 @@ extends Node3D
 const Progress:=preload("res://脚本/代表职业账.gd")
 const Ledger:=preload("res://脚本/铺面账.gd")
 const Shop:=preload("res://脚本/店铺经营.gd")
+const Retail:=preload("res://脚本/供货零售.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 const ROLE:="店员"
 const REAL_STORES:=["东篱菜摊","星华便利夜柜","云裳专柜","花间生活馆","星华五金油站","望山路果串摊"]
@@ -81,9 +82,9 @@ func _read()->Array:
 		return [r.stock,r.sales,r.spent,r.balance,r.price,r.get("personal_sales",0)]
 	unit.player.life.sync_shops(unit.world.day_night)
 	var r:Dictionary=unit.player.life.data.shops.stores.x01
-	return [r.stock.get("饮料",0),r.stock.get("零食",0),r.stock.get("洗漱包",0),r.sales,r.supply,r.cash]
+	return [Retail.ordinary(r,unit.player.life),r.stock.get("零食",0),r.stock.get("洗漱包",0),r.sales,r.supply,r.cash,int(r.get("chain_stock",{}).get("milk_box",0)) if Retail.market(unit.player.life) else 0]
 func _inventory(a:Array)->String:
-	return "实际余货 %d件 · ¥%d/件"%[a[0],a[4]] if unit.owned() else "饮料%d · 零食%d · 日用%d"%[a[0],a[1],a[2]]
+	return "实际余货 %d件 · ¥%d/件"%[a[0],a[4]] if unit.owned() else "饮料%d · 牛奶%d · 零食%d · 日用%d"%[a[0],a[6],a[1],a[2]]
 func _cash(a:Array)->String:
 	return "已售 ¥%d · 支出 ¥%d · 柜台待结 ¥%d"%[a[1],a[2],a[3]] if unit.owned() else "营业额 ¥%d · 进货 ¥%d · 店款 ¥%d"%[a[3],a[4],a[5]]
 func _press(i:int)->void:
