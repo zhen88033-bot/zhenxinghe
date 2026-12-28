@@ -20,6 +20,7 @@ static func valid(v:Variant,kids:int)->bool:
 	for x in v.children:
 		if not x is Dictionary or not x.get("name") is String or x.name.length()>12 or x.get("sex") not in ["男","女"]:return false
 		if not _int(x.get("born"),0) or not _int(x.get("seed")) or not _int(x.get("bond"),0,100) or not _int(x.get("last"),-1):return false
+	if v.has("adult") and not valid_adult(v.adult,v.children):return false
 	return true
 static func _record(s:Dictionary,day:int,words:String)->void:
 	s.memories.append([day,words])
@@ -97,4 +98,129 @@ static func walk(s:Dictionary,day:int)->bool:
 	if s.get("risks") is Array and s.risks.size()==7:
 		s.risks[0]=maxf(0,s.risks[0]-.12);s.risks[4]=maxf(0,s.risks[4]-.10)
 	if s.has("skills"):s.skills["运动"]=minf(100,s.skills["运动"]+.05)
+	return true
+
+## 成年后的实体生活账。和原家庭 v1 并存；旧档没有 adult 仍可读。
+static func adult_fresh()->Dictionary:
+	return {reserve=0,put=0,taken=0,care_day=[-1,-1],care_count=[0,0],child_day=[-1,-1,-1],child_count=[0,0,0],outing_day=-1,outing_count=0,households={},grandchildren=[]}
+static func adult(s:Dictionary,day:int,keep:=true)->Dictionary:
+	var f:=ensure(s,day) if keep else data(s,false)
+	return f.get_or_add("adult",adult_fresh()) if keep else f.get("adult",{})
+static func valid_adult(a:Variant,children:Array)->bool:
+	if not a is Dictionary:return false
+	if a.is_empty():return true
+	for k in adult_fresh():if not a.has(k):return false
+	for k in ["reserve","put","taken","outing_count"]:if not _int(a[k]):return false
+	if a.put-a.taken!=a.reserve or not _int(a.outing_day,-1):return false
+	for k in ["care_day","care_count","child_day","child_count"]:
+		if not a[k] is Array or a[k].size()!=(2 if k.begins_with("care") else 3):return false
+		for n in a[k]:if not _int(n,-1 if k.ends_with("day") else 0):return false
+	if not a.households is Dictionary or a.households.size()>children.size():return false
+	for i in a.households:
+		if not i is String or i not in ["0","1","2"] or int(i)>=children.size():return false
+		var q:Variant=a.households[i]
+		if not q is Dictionary or not q.get("name") is String or q.name.length()>12 or q.name.is_empty() or q.get("sex") not in ["男","女"]:return false
+		for k in ["seed","born","visits"]:if not _int(q.get(k)):return false
+		for k in ["last","decision","due"]:if not _int(q.get(k),-1):return false
+		if not q.get("married") is bool or not q.get("born_child") is bool:return false
+		if (q.visits>=2)!=(q.decision>=0) or (q.married and (q.decision<0 or q.due<q.decision+280)) or (not q.married and (q.due>=0 or q.born_child)):return false
+	if not a.grandchildren is Array or a.grandchildren.size()>3:return false
+	var seen:Dictionary={}
+	for g in a.grandchildren:
+		if not g is Dictionary or not _int(g.get("parent"),0,children.size()-1) or seen.has(g.parent):return false
+		if not g.get("name") is String or g.name.length()>12 or g.get("sex") not in ["男","女"] or g.get("source")!="人生模拟":return false
+		for k in ["seed","born","days"]:if not _int(g.get(k)):return false
+		if not _int(g.get("last"),-1) or not _int(g.get("bond"),0,100):return false
+		var q:Dictionary=a.households.get(str(g.parent),{})
+		if q.is_empty() or not q.married or not q.born_child or g.born!=q.due:return false
+		seen[g.parent]=true
+	for i in a.households:
+		if a.households[i].born_child!=seen.has(int(i)):return false
+	return true
+
+## 真实家庭备用金，实际从现金转入/转出。无限钱模式使用原真实 purse，不能复制无限额。
+static func transfer(s:Dictionary,wallet:Dictionary,day:int,amount:int)->bool:
+	if day-int(s.born)<18*365 or amount==0 or absi(amount)>1000:return false
+	var a:=adult(s,day)
+	var key:="purse" if wallet.has("purse") else "cash"
+	if not wallet.get(key) is int:return false
+	if amount>0:
+		if wallet[key]<amount or a.put>1000000000-amount:return false
+		wallet[key]-=amount;a.reserve+=amount;a.put+=amount
+	else:
+		var n:=-amount
+		if a.reserve<n or wallet[key]>1000000000-n:return false
+		wallet[key]+=n;a.reserve-=n;a.taken+=n
+	return true
+## 只供原继承流程读取；备用金不进玩家现金第二次。
+static func estate(s:Dictionary)->int:return int(data(s,false).get("adult",{}).get("reserve",0))
+
+static func provide_parent(s:Dictionary,wallet:Dictionary,i:int,day:int,item:String)->bool:
+	if i<0 or i>1 or not s.kin_alive[i] or day-int(s.born)<18*365 or item not in ["food","water"]:return false
+	var a:=adult(s,day)
+	if a.care_day[i]>=day or int(wallet.get(item,0))<=0:return false
+	wallet[item]-=1;a.care_day[i]=day;a.care_count[i]=mini(1000000000,a.care_count[i]+1)
+	var f:=ensure(s,day);f.parents[i]=mini(100,f.parents[i]+5)
+	if a.care_count[i]==1:_record(s,day,"亲手把"+("饭" if item=="food" else "水")+"送到"+["爸爸","妈妈"][i]+"手边")
+	return true
+static func child_activity(s:Dictionary,i:int,day:int)->bool:
+	var f:=ensure(s,day)
+	if i<0 or i>=f.children.size() or day-f.children[i].born>=18*365:return false
+	var a:=adult(s,day)
+	if day<=a.child_day[i]:return false
+	a.child_day[i]=day;a.child_count[i]=mini(1000000000,a.child_count[i]+1)
+	f.children[i].bond=mini(100,f.children[i].bond+5)
+	if a.child_count[i]==1:_record(s,day,"和孩子"+f.children[i].name+"亲手读书或玩玩具")
+	return true
+
+static func outing(s:Dictionary,day:int)->bool:
+	var a:=adult(s,day)
+	if day<=a.outing_day or day-s.born<18*365:return false
+	a.outing_day=day;a.outing_count=mini(1000000000,a.outing_count+1)
+	if a.outing_count==1:_record(s,day,"和家人在广场散步，亲自走完了路线")
+	if not s.partner.is_empty():
+		var f:=ensure(s,day);f.bond=mini(100,f.bond+4)
+	return true
+
+## 只在真正出现于世界的成年孩子朋友身份时建档；初始是朋友，不假称已有夫妻。
+static func companion(s:Dictionary,i:int,day:int)->Dictionary:
+	var f:=ensure(s,day)
+	if i<0 or i>=f.children.size() or day-f.children[i].born<24*365:return {}
+	var a:=adult(s,day);var key:=str(i)
+	if a.households.has(key):return a.households[key]
+	var child:Dictionary=f.children[i];var seed:=posmod(child.seed+739193,1000000000)
+	var q:Dictionary={name=["林","周","陈","许","孟","赵"][seed%6]+NAMES[(seed/7)%NAMES.size()],sex="女" if child.sex=="男" else "男",seed=seed,born=maxi(0,int(child.born)+posmod(seed,730)-365),visits=0,last=-1,decision=-1,due=-1,married=false,born_child=false}
+	a.households[key]=q;return q
+## 同时在实体场景观察到孩子与朋友的实际见面后才累积，玩家并不替其决定关系。
+static func companion_seen(s:Dictionary,i:int,day:int)->bool:
+	var q:=companion(s,i,day)
+	if q.is_empty() or q.last>=day or (q.last>=0 and day-q.last<7):return false
+	q.last=day;q.visits=mini(1000000000,q.visits+1)
+	if q.visits>=2 and q.decision<0:q.decision=day+180+posmod(q.seed,180)
+	return true
+## 只有NPC双方现有身份、均存活且没有其他伴侣时，独立日历决定。调用者必须先确认NPC账上的对应关系。
+static func ready_union(s:Dictionary,i:int,day:int)->bool:
+	var a:=adult(s,day,false);var q:Dictionary=a.get("households",{}).get(str(i),{})
+	return not q.is_empty() and not q.married and q.decision>=0 and day>=q.decision
+static func record_union(s:Dictionary,i:int,day:int)->bool:
+	if not ready_union(s,i,day):return false
+	var q:Dictionary=adult(s,day).households[str(i)]
+	q.married=true;q.due=day+300+posmod(q.seed,180)
+	return true
+## 计划来自已确认的NPC伴侣；离屏出生明确标“人生模拟”，不写玩家亲历记忆。
+static func grand_arrival(s:Dictionary,i:int,day:int,still_together:bool)->Dictionary:
+	if not still_together:return {}
+	var a:=adult(s,day);var q:Dictionary=a.households.get(str(i),{})
+	if q.is_empty() or not q.married or q.born_child or q.due<0 or day<q.due:return {}
+	var child:Dictionary=ensure(s,day).children[i]
+	var seed:=posmod(int(child.seed)+1281937,1000000000)
+	var g:Dictionary={parent=i,name=String(child.name).substr(0,1)+NAMES[seed%NAMES.size()],sex="男" if seed%2==0 else "女",seed=seed,born=q.due,bond=40,last=-1,days=0,source="人生模拟"}
+	q.born_child=true;a.grandchildren.append(g);return g
+static func grand_activity(s:Dictionary,i:int,day:int)->bool:
+	var a:=adult(s,day)
+	if i<0 or i>=a.grandchildren.size():return false
+	var g:Dictionary=a.grandchildren[i]
+	if day<=g.last or day<g.born:return false
+	g.last=day;g.days=mini(1000000000,g.days+1);g.bond=mini(100,g.bond+8)
+	if g.days==1:_record(s,day,"和孙辈"+g.name+"第一次亲手玩玩具或读书")
 	return true
