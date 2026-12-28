@@ -13,6 +13,7 @@ const Work := preload("res://脚本/厂子活计.gd")
 const Crew := preload("res://脚本/制造班组.gd")
 const SupplyState := preload("res://脚本/制造供货状态.gd")
 const Orders := preload("res://脚本/制造订单.gd")
+const WorkerCareer:=preload("res://脚本/机械厂职业.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
 const Lift := preload("res://脚本/叉车.gd")
@@ -87,6 +88,7 @@ var pallet: Node3D
 var workers := []          # [人, 岗位位置, 朝向, 搬运实体]
 var crew := Crew.new()
 var orders := Orders.new()
+var worker_career:=WorkerCareer.new()
 var _crew_panel: Label3D
 var _crew_stock: Array[MeshInstance3D] = []
 var _crew_order: StaticBody3D
@@ -207,6 +209,7 @@ func link(travel: Travel, owner_hud) -> void:
 	tool.player = player
 	link_post(info.job,travel,owner_hud)
 	orders.link(self)
+	worker_career.link(self)
 	crew.link(self)
 	_load_supply()
 	if info.id=="C1":
@@ -253,6 +256,7 @@ func _arrive() -> void:
 	_moving()
 	_industrial_motion()
 	_cell_setup()
+	worker_career.setup()
 	_window_fill()
 	_drawn = {}
 	ready_ = true
@@ -268,6 +272,7 @@ func _fold() -> void:
 	_cancel_milk_receiver()
 	_save_supply()
 	_cancel_npc_store()
+	worker_career.fold()
 	orders.fold()
 	ready_ = false
 	if _cash.get_parent(): _cash.get_parent().remove_child(_cash)
@@ -876,7 +881,7 @@ func trial() -> Work.Task:
 	return _make(info.work[0]) if ready_ else null
 
 func next_piece() -> Work.Task:
-	if not ready_: return null
+	if not ready_ or worker_career.hold_assignment(): return null
 	if not is_instance_valid(player.spare) or player.spare==tool:
 		var trained: bool = post.row().count>=Table.LEARN
 		var pool: Array = info.work.filter(func(k):
@@ -1168,6 +1173,7 @@ func _physics_process(dt: float) -> void:
 	crew.tick(self,dt,t)
 	_npc_store(dt)
 	orders.tick(dt,t)
+	worker_career.tick(dt)
 
 func _refresh() -> void:
 	var on := open_now()

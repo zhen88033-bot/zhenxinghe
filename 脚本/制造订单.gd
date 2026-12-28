@@ -270,6 +270,9 @@ func cancel_player(j: Piece) -> void:
 	if opened: _refresh()
 
 func _choose() -> int:
+	if code=="C6" and "worker_career" in unit:
+		var preferred:int=unit.worker_career.preferred()
+		if preferred>=0:return preferred
 	# 紧急单截止前优先，之后让常单先走，晚到的急件仍可补做。
 	var order := [0,1] if unit.world.day_night.hour<=Book.DUE[0] else [1,0]
 	for i in order: if pending(i)>0: return i
@@ -286,7 +289,9 @@ func _walk(to: Vector3,dt: float) -> bool:
 		npc_walk += dt*6.8
 	return false
 func _npc_release() -> void:
-	if npc>=0: unit.crew.release_order()
+	if npc>=0:
+		unit.crew.release_order()
+		if code=="C6" and "worker_career" in unit:unit.worker_career.npc_cancelled(npc)
 	npc = -1
 	npc_phase = "等待"
 	npc_timer = 3.0
@@ -322,6 +327,7 @@ func tick(dt: float,t: float) -> void:
 					# 只用盈余，先保原班组装箱和常规出货。
 					if i>=0 and unit.crew.passed>0 and (unit.crew.passed>=2 or unit.crew.boxes>0 or unit.stack>0) and unit.crew.reserve_order():
 						npc = i
+						if code=="C6" and "worker_career" in unit:unit.worker_career.npc_assigned(npc)
 						npc_product.mesh = Hall.piece(unit.info.make)
 						npc_product.show()
 						npc_timer = 1.25
@@ -377,7 +383,10 @@ func tick(dt: float,t: float) -> void:
 						if unit.world.day_night.hour<=Book.DUE[npc]: r.ontime[npc] += 1
 						tray.mesh = Hall.carton(colors[variant(npc)])
 						tray.show()
-					else: unit.crew.release_order()
+						if code=="C6" and "worker_career" in unit:unit.worker_career.npc_completed(npc,r.done[npc],variant(npc))
+					else:
+						unit.crew.release_order()
+						if code=="C6" and "worker_career" in unit:unit.worker_career.npc_cancelled(npc)
 					npc = -1
 					npc_hand.hide()
 					npc_product.position = at(-9.98,.91,-27.04)
