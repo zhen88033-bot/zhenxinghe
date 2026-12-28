@@ -5,6 +5,8 @@ const Story:=preload("res://脚本/人生档案.gd")
 const Npc:=preload("res://脚本/NPC人生接入.gd")
 const Actor:=preload("res://脚本/旅人.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
+const NpcBook:=preload("res://脚本/NPC人生账.gd")
+const Adult:=preload("res://脚本/人生成年家庭活动.gd")
 var life
 var members:Dictionary={}
 var poll:=0.0
@@ -12,11 +14,14 @@ var walked:=0.0
 var walk_last:=Vector3.INF
 var walk_date:=-1
 var identity:=-1
+var adult_play:Node3D
 func setup(owner_life)->void:
 	life=owner_life
 	name="真实成年家庭"
 	life.world.city.add_child(self)
+	adult_play=Adult.new();add_child(adult_play);adult_play.setup(self)
 func reset()->void:
+	if is_instance_valid(adult_play):adult_play.reset()
 	for row in members.values():
 		if is_instance_valid(row.actor):row.actor.queue_free()
 	members.clear();identity=-1
@@ -33,20 +38,22 @@ func near(key:String)->bool:
 	var a:Node3D=members[key].actor
 	return a.visible and not life.player.locked and a.global_position.distance_to(life.player.global_position)<3.1
 func _person(key:String,words:String,sex:String,seed:int,age:float)->Dictionary:
-	if members.has(key) and members[key].tag==words:
+	var band:=0 if age<3 else 1 if age<6 else 2 if age<12 else 3 if age<15 else 4 if age<18 else 5 if age<30 else 6 if age<45 else 7 if age<60 else 8 if age<75 else 9
+	if members.has(key) and members[key].tag==words and members[key].get("age_band",-1)==band:
 		var existing:Dictionary=members[key]
 		existing.actor.scale=Vector3.ONE*_height(age,sex)
 		return existing
 	if members.has(key):members[key].actor.queue_free()
 	var a:=Actor.new()
-	a.classmate({"n":words,"s":sex,"k":seed},"初中" if age>=12 and age<15 else ("高中" if age>=15 and age<18 else ""))
+	if age>=18:a.grown("退休居民" if age>=60 else "家人",sex=="女",seed,int(age),false)
+	else:a.classmate({"n":words,"s":sex,"k":seed},"初中" if age>=12 and age<15 else ("高中" if age>=15 and age<18 else ""))
 	a.gear=false
 	add_child(a)
 	a.name="家庭成员_"+key
 	a.scale=Vector3.ONE*_height(age,sex)
 	var spot:=Spot.make(a,Vector3.ZERO,Vector3(.62,1.65,.62),"和"+words+"说话",_talk.bind(key))
 	spot.collision_layer=0;a.hide()
-	var row:Dictionary={"actor":a,"spot":spot,"tag":words,"zone":"","goal":Vector3.INF,"route":PackedVector3Array(),"exiting":false,"walk":0.0}
+	var row:Dictionary={"actor":a,"spot":spot,"tag":words,"zone":"","goal":Vector3.INF,"route":PackedVector3Array(),"exiting":false,"walk":0.0,"age_band":band}
 	members[key]=row
 	return row
 func _height(age:float,sex:String)->float:
@@ -58,15 +65,18 @@ func _home_point(key:String,hour:float,entry:=false)->Vector3:
 	var home:Node3D=life.world.birth_home
 	if entry:return to_local(home.to_global(home.floor_near(home.entry.position)))
 	var i:=0 if key=="partner" else int(key.substr(1))+1
-	var dx:float=[-.90,.85,-.90,.85][clampi(i,0,3)]
-	var z:float=.65 if i<2 else -.75
+	if key.begins_with("v"):i+=3
+	if key.begins_with("g"):i+=6
+	var dx:float=[-.90,.85,-.90,.85,-1.45,1.45,-1.2,.1,1.2,.6][clampi(i,0,9)]
+	var z:float=.65 if i<2 else (-.75 if i<6 else .30+float(i%2)*.45)
 	var q:Vector3=home.rug.position+Vector3(dx,0,z)
 	# 房内地毯与桌边真实可通行格，避免家人站在家具里面。
 	if key=="partner" and hour>=19.0 and hour<20.0:q=home.spots.get("饭桌0",{"at":q}).at
 	return to_local(home.to_global(home.floor_near(q)))
 func _point(zone:String,key:String,hour:float,entry:=false)->Vector3:
 	if zone=="home":return _home_point(key,hour,entry)
-	return plaza()+Vector3(8.0 if entry else 4.0+sin(hour*1.5)*2.0,.10,-8.0 if entry else -4.7)
+	var offset:=0.0 if key=="partner" else 1.5+float(int(key.substr(1)))*1.2+(1.0 if key.begins_with("v") else 2.5 if key.begins_with("g") else 0.0)
+	return plaza()+Vector3((8.0 if entry else 4.0+sin(hour*1.5)*2.0)+offset,.10,-8.0 if entry else -4.7)
 func _path(zone:String,a:Vector3,b:Vector3)->PackedVector3Array:
 	var q:=PackedVector3Array()
 	if zone=="home" and life.world.birth_home:
@@ -80,6 +90,7 @@ func _hide(row:Dictionary)->void:
 	row.actor.hide();row.spot.collision_layer=0;row.zone="";row.route=PackedVector3Array();row.exiting=false;row.goal=Vector3.INF
 func _update_member(key:String,row:Dictionary,zone:String,hour:float)->void:
 	var a:Node3D=row.actor
+	if is_instance_valid(adult_play) and adult_play.walk_key==key and zone=="plaza" and a.visible:return
 	if zone=="home" and not life.world.birth_home:zone=""
 	if zone=="" or not life.world.in_city:
 		if a.visible and not row.exiting and life.world.in_city and a.global_position.distance_to(life.player.global_position)<30 and row.zone!="":
@@ -122,6 +133,12 @@ func _talk(key:String)->void:
 	if not near(key) or not life.active() or not life.s.alive:return
 	var s:Dictionary=life.s
 	var day:int=life.day.date
+	if key.begins_with("v") or key.begins_with("g"):
+		var idx:=int(key.substr(1))
+		var person:=grand_profile(idx,day) if key.begins_with("g") else companion_profile(idx,day)
+		if not person.is_empty():Npc.encounter(life.player.life,person,day,"家里" if members[key].zone=="home" else "星华广场","实际见面聊天","祖父母" if key.begins_with("g") else "")
+		life.hud.say("%s：%s"%[members[key].tag,"我们一起读绘本吧！去家中照料台拿上一本。" if key.begins_with("g") else "今天来看看你们，孩子也有自己的生活。"],5)
+		return
 	var pf:=Npc.family_member(life.player.life,s,day,key)
 	if not pf.is_empty():Npc.encounter(life.player.life,pf,day,"家里" if members[key].zone=="home" else "星华广场","共同相处","伴侣" if key=="partner" and s.married else "父母" if key!="partner" else "")
 	if key=="partner":
@@ -192,9 +209,11 @@ func _process(dt:float)->void:
 			var zone:=""
 			if s.married:
 				if hour>=18 or hour<8:zone="home"
+				elif age>=60 and hour>=9 and hour<11.5:zone="plaza"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
 			var row:=_person("partner",name_,"女" if s.sex=="男" else "男",posmod(int(s.seed)+131211,1000000000),maxf(22,age-1.0))
-			Npc.family_member(life.player.life,s,day,"partner")
+			var partner_profile:=Npc.family_member(life.player.life,s,day,"partner")
+			if not partner_profile.is_empty() and not partner_profile.alive:zone=""
 			_update_member("partner",row,zone,hour)
 		if s.kids>0:
 			f=Book.ensure(s,day)
@@ -202,9 +221,89 @@ func _process(dt:float)->void:
 				var child:Dictionary=f.children[i]
 				var years:=maxf(0.0,float(day-child.born)/365.25)
 				var visiting:=years<6 or (years<18 and (weekend or hour<8 or hour>=16.5)) or (years>=18 and weekend and hour>=17 and hour<=21)
+				var zone:="home" if visiting else ""
+				if years>=18 and weekend and hour>=10 and hour<12:zone="plaza"
 				var k:="c"+str(i)
 				var row:=_person(k,child.name,child.sex,child.seed,years)
-				Npc.family_member(life.player.life,s,day,k)
-				_update_member(k,row,"home" if visiting else "",hour)
+				var profile:=Npc.family_member(life.player.life,s,day,k)
+				if not profile.is_empty():
+					profile=Npc.ensure(life.player.life,profile.id,{"name":child.name,"sex":child.sex,"appearance_seed":child.seed},day)
+					if not profile.alive:zone=""
+				_update_member(k,row,zone,hour)
+				if years>=24:visit_descendant(i,zone,hour,day,profile)
+			var a:=Book.adult(s,day)
+			for i in a.grandchildren.size():
+				var g:Dictionary=a.grandchildren[i]
+				var gage:=maxf(0.0,float(day-g.born)/365.25)
+				var zone:="home" if weekend and hour>=17 and hour<21 else ("plaza" if weekend and hour>=10 and hour<12 else "")
+				if gage<12:
+					var parent_key:="c"+str(g.parent)
+					if not members.has(parent_key) or not members[parent_key].actor.visible or members[parent_key].zone!=zone:zone=""
+				var key:="g"+str(i)
+				var row:=_person(key,g.name,g.sex,g.seed,gage)
+				var existing:=Npc.get_(life.player.life,Npc.person_id(g.seed,g.born))
+				if not existing.is_empty() and not existing.alive:zone=""
+				_update_member(key,row,zone,hour)
+				if row.actor.visible and row.actor.global_position.distance_to(life.player.global_position)<12:grand_profile(i,day)
+	if is_instance_valid(adult_play) and life.years()>=18:adult_play.tick(dt)
 	for row in members.values():_move(row,dt)
 	_retirement_walk(dt)
+
+
+func companion_profile(i:int,day:int)->Dictionary:
+	var a:=Book.adult(life.s,day,false)
+	var q:Dictionary=a.get("households",{}).get(str(i),{})
+	if q.is_empty():return {}
+	var id:=Npc.person_id(q.seed,q.born)
+	var existing:=Npc.get_(life.player.life,id)
+	if not existing.is_empty():return existing
+	var key:="v"+str(i)
+	if not members.has(key) or not members[key].actor.visible or members[key].actor.global_position.distance_to(life.player.global_position)>12:return {}
+	return Npc.ensure(life.player.life,id,{"name":q.name,"sex":q.sex,"born":q.born,"appearance_seed":q.seed,"autonomy":true,"inferred":["born"]},day)
+func _other_partner(p:Dictionary,id:String)->bool:
+	for k in p.get("links",{}):
+		if k!=id and "伴侣" in p.links[k].roles:return true
+	for r in p.get("players",{}).values():
+		if "伴侣" in r.roles:return true
+	return false
+func visit_descendant(i:int,zone:String,hour:float,day:int,child:Dictionary)->void:
+	var s:Dictionary=life.s
+	var a:=Book.adult(s,day,false);var q:Dictionary=a.get("households",{}).get(str(i),{})
+	if q.is_empty():
+		if zone=="" or not life.world.in_city or not members["c"+str(i)].actor.visible:return
+		q=Book.companion(s,i,day)
+	if q.is_empty():return
+	var key:="v"+str(i)
+	var prior:=Npc.get_(life.player.life,Npc.person_id(q.seed,q.born))
+	var row:=_person(key,q.name,q.sex,q.seed,maxf(22,float(day-q.born)/365.25))
+	if (not prior.is_empty() and not prior.alive) or child.is_empty() or not child.alive:zone=""
+	_update_member(key,row,zone,hour)
+	var peer:=companion_profile(i,day)
+	if peer.is_empty() or child.is_empty() or not peer.alive or not child.alive:return
+	var other:Dictionary=members["c"+str(i)]
+	if row.actor.visible and other.actor.visible and row.actor.global_position.distance_to(other.actor.global_position)<5 and row.actor.global_position.distance_to(life.player.global_position)<9 and other.actor.global_position.distance_to(life.player.global_position)<9:
+		if Book.companion_seen(s,i,day):
+			if not child.links.has(peer.id):Npc.link(life.player.life,child.id,peer.id,"朋友",day)
+			else:Npc.social(life.player.life,child.id,peer.id,day,true)
+	var together:bool=child.links.has(peer.id) and "伴侣" in child.links[peer.id].roles
+	if Book.ready_union(s,i,day) and not _other_partner(child,peer.id) and not _other_partner(peer,child.id):
+		if together or NpcBook.link(Npc.book(life.player.life),child.id,peer.id,"伴侣",day,"人生模拟"):
+			Book.record_union(s,i,q.decision)
+			together=true
+	if together:Book.grand_arrival(s,i,day,true)
+
+func grand_profile(i:int,day:int)->Dictionary:
+	var a:=Book.adult(life.s,day,false)
+	if i<0 or i>=a.get("grandchildren",[]).size():return {}
+	var g:Dictionary=a.grandchildren[i]
+	var id:=Npc.person_id(g.seed,g.born)
+	var key:="g"+str(i)
+	if not members.has(key) or not members[key].actor.visible:return {}
+	var p:=Npc.ensure(life.player.life,id,{"name":g.name,"sex":g.sex,"born":g.born,"appearance_seed":g.seed,"autonomy":true,"inferred":["born"]},day)
+	if p.is_empty():return p
+	NpcBook.relation_player(p,Npc.player_id(life.player.life),"祖父母",day)
+	var child:=Npc.family_member(life.player.life,life.s,day,"c"+str(g.parent))
+	var peer:=companion_profile(g.parent,day)
+	if not child.is_empty():NpcBook.link(Npc.book(life.player.life),p.id,child.id,"父母",day,"人生模拟")
+	if not peer.is_empty():NpcBook.link(Npc.book(life.player.life),p.id,peer.id,"父母",day,"人生模拟")
+	return p
