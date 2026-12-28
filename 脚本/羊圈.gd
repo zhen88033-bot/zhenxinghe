@@ -10,6 +10,8 @@ const FLOCK := 8
 const HAY := 4               ## 一天添几捆
 const FULL := 45.0           ## 在草滩上吃多少秒算饱
 const COOP := Vector3(-16.5,0,-2)
+const HEN_FEED := COOP+Vector3(2.26,0,2.50)
+const HEN_BIN := COOP+Vector3(4.81,0,0.25)
 const NESTS := 8
 const SHOTS := 3
 const WATER := Vector3(5.87,0,1.8)
@@ -44,6 +46,9 @@ var _gate: Node3D
 var _hay: Array[Node3D] = []
 var _eggs := []
 var _hens := []
+var _grain: MeshInstance3D
+var _grain_spot: StaticBody3D
+var _feed_for := 0.0
 var _lambs := []
 var _held: Sheep             # 正按着的那只
 var _day := -1
@@ -102,6 +107,7 @@ func build() -> void:
 	# 梳子架
 	Art.rack(s,8.4,-6.4,0,["梳子","梳子"])
 	put(s,"羊圈")
+	_build_hen_feeder()
 	plaque("鸡舍",COOP+Vector3(0,1.7,-0.84),0.3,0.9,Color("8e2a22"))
 	_gate = Node3D.new()
 	add_child(_gate)
@@ -163,6 +169,59 @@ func build() -> void:
 		hen.position = COOP+Vector3(-3+i*1.15,0,1.2+1.1*sin(i*2.0))
 		_hens.append([hen,hen.position,Vector3.INF,i*1.3])
 	refresh()
+
+func _build_hen_feeder() -> void:
+	var s := Shaper.quick(962)
+	s.at(HEN_BIN.x,0,HEN_BIN.z)
+	s.lathe(Vector3.ZERO,[[0,0],[0.31,0],[0.32,0.69],[0.28,0.77],[0,0.78]],22,Shaper.METAL,Color("6e8380"))
+	for y in [0.19,0.59]: s.tube(Vector3(0,y,0),Vector3(0,y+0.035,0),0.333,0.333,22,Shaper.PAINT,Color("4e6764"))
+	s.tube(Vector3(0,0.75,0),Vector3(0,0.83,0),0.059,0.058,10,Shaper.METAL,Art.IRON,true)
+	s.col(-0.31,0,-0.31,0.31,0.77,0.31)
+	s.pop()
+	s.at(HEN_FEED.x,0,HEN_FEED.z)
+	s.lathe(Vector3.ZERO,[[0,0.01],[0.37,0.01],[0.43,0.15],[0.40,0.18],[0.34,0.048],[0,0.048]],24,Shaper.PAINT,Color("889c95"))
+	s.tube(Vector3(0,0.145,0),Vector3(0,0.172,0),0.414,0.414,24,Shaper.METAL,Color("607877"))
+	s.pop()
+	put(s,"鸡舍料罐与食盆",55)
+	plaque("鸡食",HEN_BIN+Vector3(0,0.53,0.326),0.119,0.49,Color("736343"))
+	spot(HEN_BIN+Vector3(0,0.26,0.18),Vector3(0.77,0.62,0.55),_hen_bin_words,_hen_bucket)
+	_grain_spot = spot(HEN_FEED+Vector3(0,0.09,0.15),Vector3(0.90,0.38,0.84),_hen_feed_words,_hen_feed)
+	_grain = Art.show(Art.kept("食盆碎谷",func(w: Shaper) -> void:
+		for i in 66:
+			var a := i*2.39996
+			var r := w.rnd(0.03,0.33)
+			w.ell(Vector3(cos(a)*r,0.045+0.02*(1-r/0.33),sin(a)*r),Vector3(0.022,0.012,0.016),5,4,Shaper.STRAW,w.vary(Color("d4a667"),0.23))),40)
+	add_child(_grain)
+	_grain.position = HEN_FEED+Vector3.UP*0.016
+	_grain.hide()
+
+func _hen_bin_words() -> String:
+	if farm.holds("鸡食桶"): return "把鸡食桶放回去"
+	return "取一小桶鸡食" if farm.empty() and not today().get("鸡食",false) else ""
+
+func _hen_bucket() -> void:
+	if farm.holds("鸡食桶"): farm.clear()
+	elif farm.empty() and not today().get("鸡食",false):
+		farm.take({kind="鸡食桶",title="一小桶鸡食",mesh=Art.load_mesh("食桶"),two=true})
+
+func _hen_feed_words() -> String:
+	if today().get("鸡食",false): return "这群鸡今天喂过了" if farm.empty() else ""
+	if farm.holds("鸡食桶"): return farm.bar("往食盆倒鸡食") if farm.holding(_grain_spot) else "按住　往食盆倒鸡食"
+	return "鸡食盆　料在鸡舍东边铁罐里" if farm.empty() else ""
+
+func _hen_feed() -> void:
+	if not farm.holds("鸡食桶") or today().get("鸡食",false): return
+	farm.hold(_grain_spot,1.3,func() -> void:
+		if not farm.holds("鸡食桶") or today().get("鸡食",false): return
+		farm.clear()
+		today()["鸡食"] = true
+		_feed_for = 20.0
+		_grain.show()
+		for i in _hens.size():
+			var a := TAU*i/_hens.size()
+			_hens[i][2] = HEN_FEED+Vector3(cos(a),0,sin(a))*0.57
+		Foley.play(self,Foley.CLOTH,-10.0,1.3,HEN_FEED)
+		farm.owe("石大爷","给鸡舍添了食",0.43))
 
 ## 羊模型头朝 +X，这儿拧成朝 -Z
 func _model(kind: int, size: float) -> Array:
@@ -391,6 +450,11 @@ func tick(dt: float) -> void:
 	_open = move_toward(_open,float(want_open),dt*1.6)
 	_gate.rotation.y = -_open*1.8
 	for i in flock.size(): _tick_sheep(i,dt)
+	_feed_for = maxf(0.0,_feed_for-dt)
+	_grain.visible = _feed_for>0.0
+	if _grain.visible:
+		var size := clampf(_feed_for/12.0,0.15,1.0)
+		_grain.scale = Vector3(size,1,size)
 	for h in _hens: _tick_hen(h,dt)
 	for i in _lambs.size(): _lambs[i][1].rotation = Vector3(0,0.4*sin(farm.clock*0.9+i*2),-0.1)
 	_tick_vet(dt)
@@ -438,20 +502,21 @@ func _tick_vet(dt: float) -> void:
 func _tick_hen(h: Array, dt: float) -> void:
 	h[3] -= dt
 	var n: Node3D = h[0]
-	if h[3]<0:
+	if h[3]<0 and _feed_for<=0:
 		h[3] = randf_range(3,9)
 		h[2] = COOP+Vector3(randf_range(-3.7,3.7),0,randf_range(-0.1,3.0)) if randf()<0.7 else Vector3.INF
 	if h[2].is_finite():
 		var d: Vector3 = h[2]-n.position
 		if d.length()<0.1: h[2] = Vector3.INF
 		else:
-			n.position += d.limit_length(dt*0.6)
+			n.position += d.limit_length(dt*(1.0 if _feed_for>0 else 0.6))
 			n.rotation.y = lerp_angle(n.rotation.y,atan2(-d.z,d.x),1-exp(-dt*6))
 
 func refresh() -> void:
 	if flock.is_empty(): return
 	var t := today()
 	if _day!=farm.day.date:
+		_feed_for = 0.0
 		_day = farm.day.date
 		for q in flock:
 			q.shot = false

@@ -1,6 +1,6 @@
 extends SceneTree
 ## 农、林、牧、渔：包地种菜收菜、修水泵、过秤、三轮车摆摊、大棚、奶牛、羊和鸡、栽树、拉网、冬天的活、存档。都用真的按键走一遍。
-##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档 现场反馈]
+##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档 现场反馈 物件交接]
 const Book := preload("res://脚本/农场账.gd")
 var failed := 0
 var p: Player
@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -795,7 +795,9 @@ func work_feedback() -> void:
 	check(await until(func(): return patch.front>=1.05,4),"西半水头通过第一格")
 	var wet: PackedFloat32Array = plot[1]
 	check(wet[3]>0 and wet[(patch.n.x-1)*4+3]==0 and not patch._furrows[patch.n.x].visible,"只滋润选中的半幅，另一半没有水")
+	check(veg._channel_jet.visible,"主渠入口能见到来水")
 	check(await use("落闸"),"落闸停止分水")
+	check(not veg._channel_jet.visible,"落闸立即收住入渠水流")
 
 	var sheep_area = f.areas["羊圈"]
 	var tap_at := Vector3(5.5,0.1,3.64)
@@ -819,3 +821,73 @@ func work_feedback() -> void:
 	check(Book.valid(f.book()),"新增日常状态符合存档校验")
 	await season(3)
 	check(await at(fish,shore,"塘面结冰") and not fish.today().get("增氧",false),"冬塘结冰时开关不会启动")
+
+func new_work() -> void:
+	await season(1)
+	travel.day_night.hour = 14.0
+
+	var house_area = f.areas["大棚"]
+	await put(house_area,house_area.TABLE+Vector3(0,0.1,1.25))
+	f.take({kind="果箱",title="果箱",mesh=house_area._crate_mesh(2),two=true,n=2})
+	check(await use("把这箱倒上案子"),"手持果箱倒进分拣台")
+	check(await use("把番茄放进比径杯"),"分拣时能在比径杯实测")
+	check(not house_area._sort.is_empty() and house_area._sort.checked and house_area._grade_note.text.contains("杯"),"比径杯移动果实并给出大小")
+	if not house_area._sort.is_empty():
+		var grade := "大" if house_area._sort.big else "小"
+		await put(house_area,house_area.TABLE+Vector3(-0.7 if grade=="大" else 0.7,0.1,1.2))
+		check(await use("放进%s箱"%grade),"量完后仍由玩家决定放哪边")
+		check(not house_area._sort.is_empty() and house_area._sort.hits==1 and not house_area._sort.checked,"下一颗重置量径状态")
+	await drop()
+
+	var nursery = f.areas["苗圃"]
+	var i := 3
+	f.book().trees[i] = [5,f.now(),0.0]
+	nursery.refresh()
+	check(await at(nursery,nursery.MULCH+Vector3(0,0.1,1.15),"抱一捆树盘覆盖料"),"苗圃覆盖料从实体木箱取")
+	var at_tree: Vector3 = nursery._pit(i)+Vector3(0.28,0.1,1.3)
+	check(await at(nursery,at_tree,"给幼树铺树盘"),"中途松手能停下铺料")
+	check(f.holds("覆盖料") and not nursery._mulched(i),"未铺完保留材料并且不记工")
+	check(await at(nursery,at_tree,"给幼树铺树盘",func(): return nursery._mulched(i),3),"按住铺完幼苗树盘")
+	check(nursery.pits[i][0].has_node("地面覆盖") and f.empty(),"材料用掉，树盘显示覆盖层")
+	var saved: Dictionary = f.book().duplicate(true)
+	check(Book.valid(saved),"覆盖记进存档")
+	saved["树盘覆盖"] = 1<<Book.PITS
+	check(not Book.valid(saved),"越界的树盘记录会被存档校验拒绝")
+	saved.erase("树盘覆盖")
+	check(Book.valid(saved),"旧档没有覆盖字段也能校验")
+
+	var flock = f.areas["羊圈"]
+	check(await at(flock,flock.HEN_BIN+Vector3(0.02,0.1,1.35),"取一小桶鸡食"),"鸡舍从料罐领取鸡食")
+	var tray: Vector3 = flock.COOP+Vector3(1.62,0.1,3.08)
+	check(await at(flock,tray,"往食盆倒鸡食",func(): return flock.today().get("鸡食",false),3),"倒料入实体食盆")
+	var goal: Vector3 = flock._hens[0][2]
+	check(flock._grain.visible and goal.distance_to(flock.HEN_FEED)<1.0,"食盆出现谷物，鸡去食盆啄食")
+	var earned: int = f.book().owed.get("石大爷",0)
+	await use("今天喂过了")
+	check(f.book().owed.get("石大爷",0)==earned,"鸡食任务当天不重复给钱")
+
+	var dairy_area = f.areas["牧场"]
+	await put(dairy_area,Vector3(15.5,0.1,-4.0))
+	var tank_before: float = f.book().milk.tank
+	f.book().milk.tank = tank_before+Book.COW
+	await frames(8)
+	check(dairy_area._tank_kg==roundi(Book.NIGHT+tank_before+Book.COW),"待运奶量随集奶账增加")
+	f.book().milk.tank = tank_before
+
+	var fish = f.areas["鱼塘"]
+	fish.today()["网"] = true
+	fish.today().erase("活鱼入桶")
+	var landing: Vector3 = fish.LANDING+Vector3(-0.77,0.075,0.78)
+	var vat: Vector3 = fish.LIVE_TANK+Vector3(0,0.1,2.20)
+	check(await at(fish,landing,"抱起活鱼筐"),"收网后能抱起岸边暂存筐")
+	await put(fish,landing+Vector3(-2.45,0,-0.15))
+	f.put_down()
+	await frames(3)
+	check(fish._catch_on_ground() and not fish._landing_basket.visible and f.empty(),"放下湿筐后落鱼台不会多出一筐")
+	check(await use("拿起活鱼筐"),"从地上重新搬起刚放下的湿筐")
+	check(await at(fish,vat,"倒鱼进暂养桶",func(): return fish.today().get("活鱼入桶",false),4),"走到北岸蓝桶并按住倒入")
+	await frames(3)
+	check(f.empty() and fish._live_fish[0].visible and not fish._landing_basket.visible,"完成后活鱼可见，落鱼台清空")
+	var catch_pay: int = f.book().owed.get("于叔",0)
+	await use("活鱼已经入桶")
+	check(f.book().owed.get("于叔",0)==catch_pay,"暂养交接当天只记一次工")

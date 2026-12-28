@@ -13,6 +13,10 @@ const HERD := 6
 const FLOW := 26.0           ## 一头牛挤多少秒
 const TANK := Vector3(13.6,0,-8)
 const PEN := Vector3(-15.5,0,-9)
+const GAUGE := Vector3(12.72,0,-6.18)
+var _tank_column: MeshInstance3D
+var _tank_readout: Label3D
+var _tank_kg := -1
 
 class Cow:
 	var node: Node3D
@@ -85,6 +89,16 @@ func build() -> void:
 	s.tube(TANK+Vector3(0,0.95,-1.8),TANK+Vector3(0,0.95,1.8),0.75,0.75,24,Shaper.CHROME,Color("c8d0d4"),true)
 	for z: float in [-1.2,1.2]: s.box(TANK.x-0.5,0,TANK.z+z-0.08,TANK.x+0.5,0.35,TANK.z+z+0.08,Shaper.METAL,Art.IRON)
 	s.col(TANK.x-0.75,0,TANK.z-1.85,TANK.x+0.75,1.7,TANK.z+1.85)
+	# 南头的液位架与车尾接管位留出间距，可从场院读数。
+	s.at(GAUGE.x,0,GAUGE.z)
+	s.box(-0.33,0.32,-0.095,0.33,1.61,0.065,Shaper.METAL,Dress.STEEL)
+	s.box(-0.293,0.38,0.066,0.293,1.55,0.074,Shaper.WALL_TILE,Color("bbc2b5"))
+	for i in 7:
+		var y := 0.47+i*0.152
+		s.box(0.06,y,0.075,0.16+(0.06 if i%2==0 else 0.0),y+0.014,0.085,Shaper.METAL,Dress.STEEL)
+	for x in [-0.25,0.25]:
+		s.box(x-0.04,0,-0.064,x+0.04,0.5,0.115,Shaper.SATIN_STEEL,Art.IRON)
+	s.pop()
 	# 运动场围栏、草料、水槽
 	for q in [[YARD.position,Vector2(YARD.position.x,YARD.end.y)],[YARD.position,Vector2(YARD.end.x,YARD.position.y)],[Vector2(YARD.end.x,YARD.position.y),YARD.end],[Vector2(YARD.position.x,YARD.end.y),Vector2(-1.6,YARD.end.y)],[Vector2(1.6,YARD.end.y),YARD.end]]: Art.fence(s,q[0],q[1],1.35)
 	for x: float in [-1.6,1.6]: Art.fence(s,Vector2(x,-21),Vector2(x,-17.6),1.35)
@@ -145,7 +159,24 @@ func build() -> void:
 		c.node.add_child(body)
 	_calf_spot = spot(PEN+Vector3(0.0,0.1,1.2),Vector3(1.6,1.0,1.4),_birth_words,_birth_use)
 	truck.setup(self)
+	_tank_gauge()
 	refresh()
+
+func _tank_gauge() -> void:
+	var s := Shaper.quick(954)
+	s.box(-0.043,0,0.0,0.043,0.91,0.03,Shaper.PAINT,Color("438997"))
+	_tank_column = put(s,"奶罐液位",55)
+	_tank_column.position = GAUGE+Vector3(-0.045,0.47,0.091)
+	plaque("待运奶量",GAUGE+Vector3(0,1.53,0.087),0.127,0.61,Color("39717b"))
+	_tank_readout = sign_("",GAUGE+Vector3(0,0.32,0.10),0.122,Color("eff4e7"),0,35)
+	_update_tank_gauge()
+
+func _update_tank_gauge() -> void:
+	var kg := maxi(0,roundi(Book.NIGHT+float(book().milk.tank)))
+	if kg==_tank_kg: return
+	_tank_kg = kg
+	_tank_column.scale.y = clampf(kg/(Book.NIGHT+Book.COW*HERD*2),0.01,1.0)
+	_tank_readout.text = "%d 公斤"%kg
 
 func _stall(i: int) -> void:
 	var x: float = STALLS[i]
@@ -371,6 +402,7 @@ func _free(p: Vector2) -> bool:
 	return YARD.grow(-1.0).has_point(p) or want_open and Rect2(-0.9,-23,1.8,7).has_point(p)
 
 func tick(dt: float) -> void:
+	_update_tank_gauge()
 	open = move_toward(open,float(want_open),dt*1.4)
 	_gate.rotation.y = open*1.75
 	for i in cows.size(): _tick_cow(i,dt)
@@ -401,6 +433,7 @@ func leave() -> void:
 func _due() -> bool: return farm.day.date%4==0 and farm.day.hour>=8 and farm.day.hour<20 and not today().get("接生",false)
 
 func refresh() -> void:
+	_update_tank_gauge()
 	for k in _kids: k[0].queue_free()
 	_kids.clear()
 	for i in mini(book().calves,4):

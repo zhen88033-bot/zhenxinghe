@@ -22,6 +22,9 @@ var _fruits := []            # [节点, 按得着的地方, 熟没熟]
 var _day := -1
 var _sort := {}              # 案子上的一箱：{left, big, right, hits, node}
 var _piles := [[],[]]
+var _grade_note: Label3D
+var _measure: StaticBody3D
+const CUP_POS := Vector3(0,0.83,0.11)
 
 ## 棚膜的弧：k 从后墙顶 0 到南边地面 1
 static func arc(k: float) -> Vector2:
@@ -204,8 +207,37 @@ func _inside() -> void:
 	spot(Vector3(-12.1,0.6,-3.2),Vector3(1.7,1.1,0.4),func() -> String: return job.post.locker_words() if farm.duty=="大棚" or not job.post.hiring() else "段姨的工装　先跟她谈",func() -> void: farm.wear("大棚"))
 	for e in 2: spot(TABLE+Vector3(-0.75+1.5*e,0.8,0),Vector3(0.62,0.42,0.7),_bin_words.bind(e),_bin.bind(e))
 	spot(TABLE+Vector3(0,0.8,0),Vector3(0.7,0.4,0.8),func() -> String: return "把这箱倒上案子" if farm.holds("果箱") and farm.hand.n>0 and _sort.is_empty() else "",_pour)
+	_sorting_gauge()
 	sign_("大",TABLE+Vector3(-0.75,0.93,0.345),0.14,Color.WHITE,0,14)
 	sign_("小",TABLE+Vector3(0.75,0.93,0.345),0.14,Color.WHITE,0,14)
+
+func _sorting_gauge() -> void:
+	var s := Shaper.quick(946)
+	# 中间为比径杯，后侧是刻度架，分好的两箱在左右。
+	s.box(-0.28,0,-0.23,0.28,0.035,0.17,Shaper.GREY_WOOD,Color("7b5a3d"))
+	s.lathe(Vector3.ZERO,[[0,0.022],[0.050,0.022],[0.058,0.07],[0.088,0.07],[0.081,0.013],[0,0.013]],24,Shaper.SATIN_STEEL,Color("9bafa8"))
+	for x: float in [-0.245,0.245]:
+		s.box(x-0.025,0.02,-0.19,x+0.025,0.43,-0.14,Shaper.METAL,Dress.STEEL)
+	s.box(-0.27,0.28,-0.19,0.27,0.43,-0.135,Shaper.PAINT,Color("3b6053"))
+	for i in 5:
+		var x := -0.12+i*0.06
+		s.box(x,0.29,-0.134,x+0.006,0.317,-0.13,Shaper.PAINT,Dress.CREAM)
+	var gauge := put(s,"番茄比径杯",45)
+	gauge.position = TABLE+CUP_POS
+	_grade_note = Carry.text(gauge,"番茄比径杯",Vector3(0,0.375,-0.127),0.081,Color("f6eacc"),0,18)
+	_measure = spot(TABLE+Vector3(0,1.215,0.09),Vector3(0.40,0.20,0.49),_measure_words,_measure_fruit)
+
+func _measure_words() -> String:
+	if _sort.is_empty() or not farm.empty(): return ""
+	if _sort.checked: return "比过了　归%s箱"%("大" if _sort.big else "小")
+	return "把番茄放进比径杯"
+
+func _measure_fruit() -> void:
+	if _sort.is_empty() or _sort.checked or not farm.empty(): return
+	_sort.checked = true
+	_sort.node.position = TABLE+CUP_POS+Vector3.UP*(0.107 if _sort.big else 0.064)
+	_grade_note.text = "卡在杯沿　大" if _sort.big else "落到杯底　小"
+	Foley.play(self,Foley.CLOTH,-15.0,1.1,TABLE)
 
 static func _crate_mesh(n: int) -> Mesh:
 	return Art.kept(["果箱",n],func(s: Shaper) -> void:
@@ -223,7 +255,7 @@ func staff() -> void:
 	job.paper(Vector3(-HALF-0.21,1.5,-2.4),-PI/2,"招　工","大棚工　满十八岁\n底薪 45　计件另算\n进棚找段姨")
 
 func hint() -> String:
-	if not _sort.is_empty(): return "拿不准就比一比，拳头大的归大箱"
+	if not _sort.is_empty(): return "拿不准就往中间的比径杯里放，卡在杯沿的归大箱"
 	if farm.holds("果箱"): return "挑红透的摘，青的留着。摘满一箱端到案子上分大小"
 	if _due()!="": return "先去外头把草帘%s，西头那个绞盘"%_due()
 	return "东头有空果箱，拿一个去摘红的"
@@ -327,20 +359,23 @@ func _next() -> void:
 		var good: float = float(_sort.hits)/_sort.all
 		farm.owe("段姨","分好一箱番茄，%d 个里分对 %d 个"%[_sort.all,_sort.hits],1.3*_sort.all/CRATE*lerpf(0.4,1.0,good),1.0)
 		_sort = {}
+		_grade_note.text = "番茄比径杯"
 		return
+	_sort.checked = false
+	_grade_note.text = "番茄比径杯"
 	_sort.big = randf()<0.5
 	var m := Art.show(Art.one("番茄"),20)
 	add_child(m)
-	m.position = TABLE+Vector3(0,0.86 if _sort.big else 0.84,0)
+	m.position = TABLE+Vector3(0,0.86 if _sort.big else 0.84,-0.23)
 	m.scale = Vector3.ONE*(randf_range(1.6,1.85) if _sort.big else randf_range(0.95,1.2))
 	_sort.node = m
 
 func _bin_words(e: int) -> String:
-	if _sort.is_empty(): return ""
+	if _sort.is_empty() or not farm.empty(): return ""
 	return "放进%s箱　还剩 %d 个"%["大小"[e],_sort.left]
 
 func _bin(e: int) -> void:
-	if _sort.is_empty(): return
+	if _sort.is_empty() or not farm.empty(): return
 	var right: bool = (e==0)==_sort.big
 	_sort.hits += int(right)
 	_sort.left -= 1

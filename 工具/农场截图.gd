@@ -92,6 +92,7 @@ func run() -> void:
 	cam.far = 9000
 	cam.current = true
 	p.set_physics_process(false)
+	var first_view := true
 	for title: String in VIEWS:
 		if not want(title): continue
 		var v: Array = VIEWS[title]
@@ -102,7 +103,8 @@ func run() -> void:
 		p.global_position = at
 		cam.look_at_from_position(n.to_global(v[1]),n.to_global(v[2]))
 		if v[0]: await come(n)
-		await shot(title,100 if title=="俯瞰" else 45)
+		await shot(title,105 if first_view else 45)
+		first_view = false
 	if want("分水闸") or want("水车"):
 		await season(1)
 		travel.day_night.hour = 10.0
@@ -127,7 +129,65 @@ func run() -> void:
 	p.cam.current = true
 	ui.show()
 	await play()
+	await work_closeups()
 	quit()
+
+func work_closeups() -> void:
+	if not want("分拣量果") and not want("树盘覆盖") and not want("活鱼暂养") and not want("奶罐量表") and not want("鸡群吃食"): return
+	await season(1)
+	travel.day_night.hour = 14.0
+	travel.day_night.preview = 2
+	f.clear()
+	p.third_person = false
+	if want("鸡群吃食"):
+		var a = f.areas["羊圈"]
+		a._hen_bucket()
+		var mid: Vector3 = a._grain_spot.global_transform*(a._grain_spot.get_meta("mid") as Vector3)
+		await hold(a,a.COOP+Vector3(1.62,0.1,3.08),mid,"鸡舍添食实作",1.65)
+		await frames(350)
+	if want("活鱼暂养"):
+		var a = f.areas["鱼塘"]
+		a.today()["网"] = true
+		a._carry_catch()
+		var mid: Vector3 = a._tank.global_transform*(a._tank.get_meta("mid") as Vector3)
+		await hold(a,a.LIVE_TANK+Vector3(0,0.1,2.20),mid,"倒鱼实作",1.95)
+	ui.hide()
+	p.set_physics_process(false)
+	cam.current = true
+	if want("鸡群吃食"):
+		var a = f.areas["羊圈"]
+		await closeup(a,a.COOP+Vector3(4.5,1.99,4.8),a.HEN_FEED+Vector3(0,0.18,0),"鸡群吃食")
+	if want("分拣量果"):
+		var a = f.areas["大棚"]
+		f.clear()
+		f.take({kind="果箱",title="果箱",mesh=a._crate_mesh(6),two=true,n=6})
+		a._pour()
+		a._bin(0)
+		a._bin(1)
+		a._measure_fruit()
+		await closeup(a,a.TABLE+Vector3(1.38,1.62,2.5),a.TABLE+Vector3(0,1.1,-0.34),"分拣量果")
+	if want("树盘覆盖"):
+		var a = f.areas["苗圃"]
+		for i in [5,6,7,8]:
+			f.book().trees[i] = [5,f.now()-24.0*(i-4),0.0]
+			a.refresh()
+		for i in [5,6,8]:
+			a._take_mulch()
+			a._cover_pit(i)
+		await closeup(a,a._pit(6)+Vector3(3.9,2.5,4.2),a._pit(6)+Vector3(0,0.68,0),"树盘覆盖")
+	if want("奶罐量表"):
+		var a = f.areas["牧场"]
+		f.book().milk.tank = 56.0
+		await closeup(a,a.GAUGE+Vector3(1.34,1.64,2.67),a.GAUGE+Vector3(0.18,0.95,-0.48),"奶罐量表")
+	if want("活鱼暂养"):
+		var a = f.areas["鱼塘"]
+		await closeup(a,a.LIVE_TANK+Vector3(0.56,2.50,2.45),a.LIVE_TANK+Vector3(0,0.74,0),"活鱼暂养")
+	p.set_physics_process(true)
+
+func closeup(area: Node3D, eye: Vector3, look: Vector3, title: String) -> void:
+	p.global_position = area.to_global(Vector3(eye.x,0.2,eye.z))
+	cam.look_at_from_position(area.to_global(eye),area.to_global(look))
+	await shot(title,38)
 
 ## 地里种上东西，各阶段都有；地头摆几筐货
 func _fill() -> void:

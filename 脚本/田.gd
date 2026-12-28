@@ -99,17 +99,17 @@ func setup(owner_area, title: String, inside: bool) -> void:
 		_plants.append(null)
 		_state.append(-1)
 	# 垄沟里的水
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.16,0.17,0.14,0.86)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.06
-	mat.metallic_specular = 0.7
+	var furrow_water := ShaderMaterial.new()
+	furrow_water.shader = preload("res://着色器/渠水.gdshader")
+	var header_water := furrow_water.duplicate() as ShaderMaterial
+	header_water.set_shader_parameter("travel",Vector2.RIGHT)
 	for i in n.x+2:
 		var q := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(0.4,1) if i<=n.x else Vector2(w+0.9,0.46)
-		plane.material = mat
+		plane.material = furrow_water if i<=n.x else header_water
 		q.mesh = plane
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		q.visibility_range_end = 70
 		q.hide()
 		add_child(q)
@@ -274,7 +274,7 @@ func tick(dt: float) -> void:
 		var len := clampf(front-0.25*absf(sin(i*7.3)),0.01,n.y)*PZ
 		q.show()
 		q.scale.z = len+0.4
-		q.position = Vector3(i*PX,0.062,len/2-0.2)
+		q.position = Vector3(i*PX,0.049,len/2-0.2)
 	if floori(front)!=old:
 		Foley.play(player,Foley.WATER,-14.0)
 		var a := cells()
