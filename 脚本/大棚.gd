@@ -241,7 +241,7 @@ func _inside() -> void:
 		add_child(c)
 		c.position = Vector3(10.6+0.62*(i%2),0.03+0.22*(i/2),1.5)
 	spot(Vector3(10.9,0,1.5),Vector3(1.3,0.8,0.7),func() -> String: return "" if not farm.on("大棚") else "拿个果箱" if farm.empty() else "把空箱摞回去" if farm.holds("果箱") and farm.hand.n==0 else "",func() -> void:
-		if farm.empty(): farm.take({kind="果箱",title="果箱",mesh=_crate_mesh(0),two=true,n=0,day=farm.day.date})
+		if farm.empty(): farm.take({kind="果箱",title="果箱",mesh=_crate_mesh(0),two=true,n=0,weights=[],day=farm.day.date})
 		else: farm.clear())
 	spot(Vector3(-12.1,0.6,-3.2),Vector3(1.7,1.1,0.4),func() -> String: return job.post.locker_words() if farm.duty=="大棚" or not job.post.hiring() else "段姨的工装　先跟她谈",func() -> void: farm.wear("大棚"))
 	for e in 2: spot(TABLE+Vector3(-0.75+1.5*e,0.8,0),Vector3(0.62,0.42,0.7),_bin_words.bind(e),_bin.bind(e))
@@ -310,6 +310,7 @@ func refresh() -> void:
 		var ripe := rng.randf()<0.62
 		var f: Array = _fruits[i]
 		f[2] = ripe
+		f[0].scale = Vector3.ONE*(1.45 if _fruit_weight(i,_day)==5 else 1.05)
 		f[0].mesh = Art.one("番茄") if ripe else Art.kept("青番茄",func(s: Shaper) -> void: s.ell(Vector3.ZERO,Vector3(0.036,0.032,0.036),9,6,Shaper.GLOSS,Color("93a850")))
 		f[0].visible = not i in got and not (_npc_day==_day and i in _npc_pick)
 		f[1].collision_layer = 2 if f[0].visible else 0
@@ -372,6 +373,8 @@ func _winch_use() -> void:
 		Foley.play(self,Foley.LADDER,-9.0,0.8,_winch.position),0.55)
 
 # ───────── 摘、分 ─────────
+static func _fruit_weight(i: int,date: int) -> int:
+	return 3 if posmod(hash([date,i,"番茄重量"]),2)==0 else 5
 func _fruit_words(i: int) -> String:
 	if not farm.on("大棚"): return "段姨的番茄　换了工装才好动手"
 	if not _fruits[i][2]: return "还青着，留着吧"
@@ -388,6 +391,7 @@ func _pick(i: int) -> void:
 	_fruits[i][0].hide()
 	_fruits[i][1].collision_layer = 0
 	farm.hand.n += 1
+	farm.hand.get_or_add("weights",[]).append(_fruit_weight(i,_day))
 	farm.hand.mesh = _crate_mesh(farm.hand.n)
 	farm.hand.node.mesh = farm.hand.mesh
 	farm.hand.title = "一箱番茄"
@@ -395,8 +399,10 @@ func _pick(i: int) -> void:
 
 func _pour() -> void:
 	var n: int = farm.hand.n
+	var weights: Array=farm.hand.get("weights",[]).duplicate()
+	if weights.size()!=n: return farm.say("这箱缺少采摘记录，先留着重新核对。")
 	farm.clear()
-	_sort = {left=n,all=n,hits=0,node=null,big=false}
+	_sort = {left=n,all=n,hits=0,node=null,big=false,weights=[],picked=weights}
 	for p in _piles:
 		for m in p: m.queue_free()
 		p.clear()
@@ -406,7 +412,7 @@ func _pour() -> void:
 func _next() -> void:
 	if is_instance_valid(_sort.get("node")): _sort.node.queue_free()
 	if _sort.left<=0:
-		if not Book.publish(player.life,"farm_veg","veg",_sort.all,"greenhouse_sort",floori(farm.now())):
+		if not Book.publish_tomatoes(player.life,_sort.weights,"棚","greenhouse_sort",floori(farm.now())):
 			_grade_note.text = "待入库"
 			return
 		var good: float = float(_sort.hits)/_sort.all
@@ -416,7 +422,8 @@ func _next() -> void:
 		return
 	_sort.checked = false
 	_grade_note.text = "番茄比径杯"
-	_sort.big = randf()<0.5
+	_sort.liang = _sort.picked[_sort.all-_sort.left]
+	_sort.big = _sort.liang==5
 	var m := Art.show(Art.one("番茄"),20)
 	add_child(m)
 	m.position = TABLE+Vector3(0,0.86 if _sort.big else 0.84,-0.23)
@@ -431,6 +438,7 @@ func _bin(e: int) -> void:
 	if _sort.is_empty() or _sort.left<=0 or not farm.empty(): return
 	var right: bool = (e==0)==_sort.big
 	_sort.hits += int(right)
+	_sort.weights.append(_sort.liang)
 	_sort.left -= 1
 	var m: Node3D = _sort.node
 	_sort.node = null
@@ -507,7 +515,9 @@ func _npc_harvest(dt: float) -> void:
 		boss.speed = 0
 		_npc_timer += dt
 		if _npc_timer<3.0: return
-		if not Book.publish(player.life,"farm_veg","veg",_npc_pick.size(),"greenhouse_crew",floori(farm.now())): return
+		var weights: Array=[]
+		for i in _npc_pick:weights.append(_fruit_weight(i,_npc_day))
+		if not Book.publish_tomatoes(player.life,weights,"棚","greenhouse_crew",floori(farm.now())): return
 		var t := today()
 		if not t.has("摘"): t["摘"] = []
 		t["摘"].append_array(_npc_pick)

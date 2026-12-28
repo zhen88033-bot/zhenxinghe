@@ -71,6 +71,14 @@ static func publish(life,site: String,sku: String,n: int,label: String,now: int)
 	d["supply_seq"] = seq
 	return true
 
+## 每个棚果在实际分拣时记录游戏重量，私田一份按原秤 16 两。
+static func publish_tomatoes(life,weights: Array,source: String,label: String,now: int) -> bool:
+	var d:=book(life)
+	var seq: int=d.get("supply_seq",0)+1
+	if not Supply.deposit_tomatoes(life,weights,source,"farm:%s:%d"%[label,seq],now):return false
+	d["supply_seq"]=seq
+	return true
+
 ## 玩家和工友公用本轮牛编号；工友最多挤这一轮未挤过的六头。
 static func crew_milk(life, date: int, round_name: String, herd: int, excluded := []) -> int:
 	var d := book(life)
@@ -165,6 +173,11 @@ static func jin(q: Dictionary) -> float: return q.n*GOODS[q.what][0]/10.0 if q.w
 static func price(q: Dictionary, retail := false) -> int:
 	if q.what=="": return 0
 	return maxi(1,roundi(jin(q)*GOODS[q.what][1]*(RETAIL if retail else 1.0)))
+
+## 仅实际场部收购，不改变村集零售、其他庄稼或原工资。价格和过秤均使用原实际重量。
+static func wholesale_price(life,q:Dictionary,tick:int)->int:
+	if q.what!="番茄":return price(q)
+	return maxi(1,roundi(jin(q)*Supply.tomato_quote(life,tick).buy/100.0))
 
 static func sheep_price(s: Array) -> int: return LAMB+20*mini(s[1],8)
 

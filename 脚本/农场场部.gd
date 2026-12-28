@@ -138,7 +138,7 @@ func build() -> void:
 func staff() -> void:
 	boss = person("老田",false,"开五金店的",52,Vector3(1.8,0.03,0.6),PI,func() -> String:
 		var q := on_scale()
-		return "卖给老田　%.1f 斤　¥%d"%[Book.jin(q),Book.price(q)] if q else boss_words("老田"),_boss)
+		return "卖给老田　%.1f 斤　¥%d"%[Book.jin(q),Book.wholesale_price(player.life,q,floori(farm.now()))] if q else boss_words("老田"),_boss)
 	boss.idle = func(q: Person, t: float) -> void: q.actor.reach(1,Vector3(0.2,1.12+0.02*sin(t*2),-0.34))
 	for i in 3:
 		var b := person("乡亲%d"%i,i!=1,["菜市场摊贩","搬家师傅","在外地做家政"][i],[58,44,35][i],Vector3.ZERO,0,_buyer_words.bind(i),_serve.bind(i))
@@ -214,11 +214,14 @@ func _sell() -> void:
 	if q.is_empty(): return
 	var sku := "wool" if q.what=="羊绒" else "fish" if q.what=="鲤鱼" else "veg" if Book.CROPS.any(func(c): return c[3]==q.what) else ""
 	var site := {"wool":"farm_wool","fish":"farm_fish","veg":"farm_veg"}.get(sku,"") as String
-	if not sku.is_empty() and not Book.publish(player.life,site,sku,q.n,"scale",floori(farm.now())):
+	var weights: Array=[]
+	if q.what=="番茄":weights.resize(q.n);weights.fill(Book.GOODS["番茄"][0])
+	var posted: bool=Book.publish_tomatoes(player.life,weights,"私田","scale",floori(farm.now())) if q.what=="番茄" else (sku.is_empty() or Book.publish(player.life,site,sku,q.n,"scale",floori(farm.now())))
+	if not posted:
 		return farm.say("收货账暂不能入库，筐先留在秤上。")
 	var what:String=q.what
 	var jin:=Book.jin(q)
-	var sum:=Book.price(q)
+	var sum:=Book.wholesale_price(player.life,q,floori(farm.now()))
 	var sold:=Book.Biz.sell(player.life,book(),q,q.n,sum,false,farm.day.date)
 	farm.lose(q)
 	farm.earn(sold.cash)

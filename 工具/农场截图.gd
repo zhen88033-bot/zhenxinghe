@@ -160,7 +160,7 @@ func work_closeups() -> void:
 	if want("分拣量果"):
 		var a = f.areas["大棚"]
 		f.clear()
-		f.take({kind="果箱",title="果箱",mesh=a._crate_mesh(6),two=true,n=6})
+		f.take({kind="果箱",title="果箱",mesh=a._crate_mesh(6),two=true,n=6,weights=[3,5,5,3,3,5]})
 		a._pour()
 		a._bin(0)
 		a._bin(1)

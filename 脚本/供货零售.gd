@@ -96,7 +96,7 @@ static func actual_served(life,book: Dictionary,id: String,sku: String,tick: int
 	return true
 ## f2 批发收货仓与真正摊位之间的物资交接，只消耗放上架/经营柜台的实际数量。
 static func veg_retail(life,qty: int,tick: int) -> bool:
-	if qty<=0 or Supply.available(life,"f2","veg")-VEG_RESERVE<qty:return false
+	if qty<=0 or Supply.ordinary_veg(life,"f2")-VEG_RESERVE<qty:return false
 	return Supply.consume(life,"f2","veg",qty,event(life,"f2","veg",tick,"实体摊位"),tick)
 ## F4 未盘下时，柜台自己直接使用 canonical 已认领的成衣，不生成一份假旧铺面。
 static func clothes_public(life) -> int:
