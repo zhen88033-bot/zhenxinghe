@@ -29,6 +29,7 @@ static func valid(d: Variant) -> bool:
 		if not m.get("start") is int or not m.get("end") is int or m.start< -1440000000 or m.end>1440000000: return false
 		if m.end-m.start!=(300 if m.place=="望山路" else 540): return false
 		if not m.get("stage") is int or m.stage<0 or m.stage>2:return false
+		if not m.get("bites",0) is int or m.get("bites",0)<0 or m.get("bites",0)>2:return false
 	for q in d.msgs:
 		if not q is Dictionary or not q.get("who") is String or q.who.length()>20: return false
 		if not q.get("text") is String or q.text.length()>200 or not q.get("at") is int: return false

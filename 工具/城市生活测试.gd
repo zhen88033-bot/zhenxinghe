@@ -89,7 +89,7 @@ func run() -> void:
 	check(phone.d.cash==dining_cash-28 and meet.state().stage==2,"实体餐费只收一次")
 	for i in 300:await physics_frame
 	p.global_position=meet.eat_spot.global_position+Vector3(-1.3,-.81,0)
-	meet.eat_spot.use()
+	for i in 3:meet.eat_spot.use()
 	check(a.contacts[0]==15 and a.guest==-1,"实际约饭")
 	ui.day_night.date+=1
 	ui.day_night.hour=10

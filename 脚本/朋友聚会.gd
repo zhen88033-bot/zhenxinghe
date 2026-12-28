@@ -8,6 +8,7 @@ var city
 var dinner: Node3D
 var camp: Node3D
 var plates: Node3D
+var portions: Array[Array]=[]
 var order_spot: StaticBody3D
 var eat_spot: StaticBody3D
 var trail_spot: StaticBody3D
@@ -42,7 +43,7 @@ func _adopt() -> void:
 	var start := day*1440+(18*60 if a.date=="望山路" else 9*60)
 	var length := 5*60 if a.date=="望山路" else 9*60
 	if now()>=start+length:start+=1440
-	Book.of(data).meetup={"with":_id(a.guest),"owner":Npc.player_id(city.world.player.life),"place":a.date,"start":start,"end":start+length,"stage":0}
+	Book.of(data).meetup={"with":_id(a.guest),"owner":Npc.player_id(city.world.player.life),"place":a.date,"start":start,"end":start+length,"stage":0,"bites":0}
 func waiting_words() -> String:
 	var m:=state()
 	if m.is_empty():return "在约定地点见面"
@@ -95,8 +96,14 @@ func order() -> void:
 func eat() -> void:
 	if not _ready("望山路",2) or not _both(eat_spot.global_position):
 		_say("两份餐先在柜台付清，等朋友到桌边。");return
-	city.world.player.life.change(1,65)
-	city.world.player.life.change(2,50)
+	var n:int=int(state().get("bites",0))+1
+	city.world.player.life.change(1,22 if n<3 else 21)
+	city.world.player.life.change(2,17 if n<3 else 16)
+	Foley.play(city.world.player,Foley.PLATE,-15)
+	if n<3:
+		state().bites=n
+		_say("和朋友吃了一口 · 还剩 %d 口"%(3-n))
+		return
 	_finish("一起在望山路夜市吃饭")
 func trail() -> void:
 	if not _ready("河畔营地",1) or not _both(trail_spot.global_position):
@@ -138,6 +145,9 @@ func update(dt:float) -> void:
 			_say("聚会时间已过，下次有空再约。")
 			cancel();return
 		plates.visible=m.place=="望山路" and m.stage==2 and _open(m)
+		for group in portions:
+			for i in group.size():
+				group[i].visible=i>=int(m.get("bites",0))
 		var actor:Node3D=city.friends[a.guest]
 		actor.visible=_open(m)
 		for ch in actor.get_children():
@@ -189,7 +199,10 @@ func setup(c) -> void:
 		var mesh:=CylinderMesh.new();mesh.top_radius=.17;mesh.bottom_radius=.13;mesh.height=.035
 		var dish:=MeshInstance3D.new();dish.mesh=mesh;dish.material_override=DetailMat.paint("f3eddf",DetailMat.PAINT,false)
 		plates.add_child(dish);dish.position=Vector3(0,0,z)
-		for i in 3:_box(plates,Vector3(-.10+i*.1,.055,z),Vector3(.068,.08,.09),"cba874")
+		var group: Array=[]
+		for i in 3:
+			group.append(city._box(plates,Vector3(-.10+i*.1,.055,z),Vector3(.068,.08,.09),"cba874"))
+		portions.append(group)
 	plates.hide()
 	camp=Node3D.new();camp.name="河边朋友步道"
 	city.world.city.add_child(camp);camp.position=Vector3(-1245,.12,-11)
