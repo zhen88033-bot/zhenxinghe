@@ -82,6 +82,22 @@ static func major(s:Dictionary,day:int,name_:String)->bool:
 	if d.major_day>=day or not d.projects.is_empty():return false
 	d.major=name_;d.major_day=day;load("res://脚本/人生档案.gd").remember(s,day,"选定大学专业："+name_)
 	return true
+## 各专业实物验证用相应游戏检查，而不是共用一个“选择正确按钮”。
+static func project_check(name_:String,picked:int,target:int)->bool:
+	if picked<0 or picked>=3 or target<0 or target>=3:return false
+	match name_:
+		"机械工程":
+			var diameters:=[20,24,28]
+			return diameters[picked]==diameters[target]
+		"计算机":
+			for pair in [Vector2i(2,3),Vector2i(4,2),Vector2i(6,3)]:
+				var values:=[pair.x+pair.y,pair.x-pair.y,pair.x*pair.y]
+				if values[picked]!=values[target]:return false
+			return true
+		"工商管理":
+			var ledger:=[Vector2i(80,80),Vector2i(80,60),Vector2i(60,60)]
+			return ledger[picked].x!=ledger[picked].y
+	return false
 static func project(s:Dictionary,day:int,name_:String)->bool:
 	if not university(s,day) or name_ not in MAJORS:return false
 	var d:=data(s)
