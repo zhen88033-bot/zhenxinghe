@@ -108,7 +108,9 @@ func _calibrate(i:int)->void:
 	else:_tell("今日设备核验已记录。")
 	_update()
 func _take_order(i:int)->void:
-	if rank()<1 or not _near(orders_spots[i]) or not _free() or phase!=0:return
+	if not _near(orders_spots[i]) or not _free() or phase!=0:return
+	if rank()<1:
+		_tell("先完成实际加工、质检并经过设备核验，在栾师傅处晋升技师。");return
 	if unit.orders.pending(i)<=0:
 		_tell("该订单已经完成或被占用，先看实际剩余量。");return
 	chosen=i;phase=1;plan=rank()>=2
@@ -189,4 +191,9 @@ func _update()->void:
 	report.text="%s\n实单 急 %d/2 常 %d/3 | 合格待装 %d 箱 %d\n%s"%[Progress.rank_name(unit.player.life,"工人"),row.done[0],row.done[1],unit.crew.passed,unit.crew.boxes,["取文件到工友","手持协作卡","等待真实工友完工","领签收回执","核对环色交导师"][phase]]
 	approve_spot.label="交验实际签收／"+status
 	for i in 2:orders_spots[i].label=("签发实际生产计划" if rank()>=2 else "领取实际班组协作")+[" · 急单"," · 常单"][i]
+	report.text+="\n急14:30前 %d / 常21:30前 %d"%[row.ontime[0],row.ontime[1]]
 	if plan and phase==1:report.text+="\n计划优先 "+unit.orders.title(chosen)
+	dispatch_spot.collision_layer=2 if phase==1 else 0
+	sign_spot.collision_layer=2 if phase==3 else 0
+	for n in choice_spots:n.collision_layer=2 if phase==4 else 0
+	cancel_spot.collision_layer=2 if phase!=0 else 0
