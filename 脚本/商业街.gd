@@ -188,6 +188,8 @@ func prompt(action: String) -> String:
 		if player.life.data.shops.stores[services[action]].stock[action]==0: return "已售罄 · "+("补货在路上" if player.life.data.shops.stores[services[action]].has("way") else "等物流园送货")
 	var d := player.life.data
 	match action:
+		"上网": return "上机 30 分钟 · ¥3"
+		"游戏": return "上机 60 分钟 · ¥6"
 		"服药": return "服药 ×%d" % d.medicine
 		"买票": return "导航到枕川站售票厅"
 		"候车","乘车": return "导航到实际铁路车站"
@@ -294,8 +296,9 @@ func transact(action: String,take_away := false) -> String:
 			if action == "回家休息" and d.decor: life.change(5,20)
 			message = "休息了 8 小时"
 		"上网","游戏":
-			hours = 0.5 if action == "上网" else 1.0
-			life.change(5,20 if action == "上网" else 45)
+			if player.locked: return "已经在使用电脑"
+			shopping.start_pc(action == "游戏")
+			message = "上机 %d 分钟" % (30 if action == "上网" else 60)
 		"存钱","取钱","余额":
 			if action == "取钱": cost = -mini(10,d.bank)
 			d.bank += cost

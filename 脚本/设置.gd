@@ -916,6 +916,7 @@ func close_menu() -> void:
 	closed.emit()
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(get_parent().get("computer")) and not panel.visible: return
 	if player and not panel.visible and event is InputEventKey and _secondary.has(event.physical_keycode):
 		var translated := event.duplicate() as InputEventKey
 		translated.physical_keycode = _secondary[event.physical_keycode]

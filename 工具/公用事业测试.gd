@@ -81,7 +81,7 @@ func clean(u, hour := 10.0) -> void:
 	for q in [plant,grid,water]: q.post.reset()
 	works.help.drop()
 	p.touch_keys.clear()
-	p.life.data.erase("trade")
+	p.life.data.trade = {}  # 清空业务记录，同时保留铁路等系统共用的账本入口
 	ui.day_night.hour = hour
 	p.velocity = Vector3.ZERO
 	p.global_position = u.to_global(u.gate+Vector3(0,0.4,0) if u!=works else Vector3(0,0.4,-12))

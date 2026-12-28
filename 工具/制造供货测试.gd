@@ -49,6 +49,12 @@ func run() -> void:
 		unit.stack = 0
 		unit.bays = [false,false,false]
 		var r: Array = Crew.RECIPES[site]
+		# 开局旧账会向水泥厂转入石料，先通过账本消耗，建立缺料测试的空仓条件。
+		if site=="c5":
+			var opening := Supply.available(p.life,site,r[0])
+			if opening>0:
+				check(Supply.consume(p.life,site,r[0],opening,"test-opening-stone",now),"水泥厂期初石料按账扣除")
+			check(Supply.available(p.life,site,r[0])==0,"缺料测试开始前石料仓为空")
 		if site=="c1" and unit._farm_supply:
 			var farm_api: Variant = preload("res://脚本/农场账.gd")
 			check(Supply.deposit(p.life,"farm_milk","milk_raw",24,"npc-milk-source",now-4),"NPC接奶测试已真实出场的原料")

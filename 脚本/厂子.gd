@@ -102,6 +102,8 @@ var _slow := 0.0
 var _said := 0
 var _last := ""
 var _belt := 0.0
+var _belt_surface: ShaderMaterial
+var _tube_lights: Node3D
 var _goods: MultiMeshInstance3D
 var _gate_body: StaticBody3D
 var _leaves: Array[Node3D] = []
@@ -150,11 +152,15 @@ func build() -> void:
 	Art.outer(s,info)
 	Cell.yard(s,info)
 	SceneArt.facade(s,info)
+	SceneArt.freight_lane(s,WAY_OUT,info.tint)
 	_done(s,"厂房")
 	var words := Parts.letters(info.sign,1.5,Color("fff6df"),700)
 	words.position = Vector3(8,Hall.H+0.42,-19.46)
 	add_child(words)
-	_word("办公室",Vector3(12.65,2.75,-19.86),0.26,DARK)
+	_word("招工   办公室",Vector3(12.65,2.95,-18.31),0.29,WHITE)
+	_word("车 间 入 口",Vector3(-2,3.22,-17.28),0.43,WHITE)
+	_word("01   装车月台",Vector3(22.43,5.52,-42),0.88,WHITE,PI/2)
+	_lamp(Vector3(24.4,3.49,-42),8,1.85).light_color = Color("deedff")
 	_word(Cell.data(info.make).yard,Vector3(27.8,2.68,-19.39),0.24,WHITE)
 	_word("车间入口　参观请走左手边",Vector3(-2,2.8,-19.86),0.24,DARK)
 	_red_paper(Transform3D(Basis.IDENTITY,Vector3(10.9,1.6,-19.86)),"招 "+info.job,"早七点到晚十一点\n底薪 45　一件 20 来块\n满十八　管教　当天结\n进办公室找"+boss)
@@ -181,6 +187,8 @@ func build() -> void:
 	for k in 11: s.box(21.9,F+k*0.3,Hall.DOCK.x,21.96,F+k*0.3+0.28,Hall.DOCK.y,Shaper.METAL,Color("a9adb0"))
 	_shutter = s.build("卷帘")
 	add_child(_shutter)
+	_shutter.position.y = 3.3
+	_shutter.hide()
 	var block := StaticBody3D.new()   # 车尾顶着门，人钻不过去
 	cs = CollisionShape3D.new()
 	cs.shape = BoxShape3D.new()
@@ -208,7 +216,7 @@ func link(travel: Travel, owner_hud) -> void:
 # ───────── 走近了才搭 ─────────
 func _begin() -> void:
 	if _drawn.is_empty():
-		_drawn = {rooms=Shaper.quick(),line=Shaper.quick(),folk=[]}
+		_drawn = {rooms=Shaper.quick(),lamps=Shaper.quick(),line=Shaper.quick(),folk=[]}
 		var uni: String = post.info().uniform
 		_drawn.folk.append(Looks.look(int(info.boss[1]),uni,1,0,info.boss[2],info.boss[3]))
 		for i in POSTS.size(): _drawn.folk.append(Looks.look(i%2,uni,1,i,24+(i*11+info.boss[3])%31,info.boss[3]+i+1))
@@ -216,9 +224,9 @@ func _begin() -> void:
 		if _farm_supply: _drawn.folk.append(Looks.look(0,uni,1,1,38,info.boss[3]+20))
 	var d := _drawn
 	_job = WorkerThreadPool.add_task(func() -> void:
-		Hall.rooms(d.rooms,info.tint,info.make)
-		Hall.line(d.line,info)
-		Art.hall(d.line,info)
+		Hall.rooms(d.rooms,d.lamps,info.tint,info.make)
+		Hall.line(d.line,d.lamps,info)
+		Art.hall(d.line,d.lamps,info)
 		Cell.room(d.line,info)
 		SceneArt.interior(d.line,info)
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
@@ -233,6 +241,10 @@ func _arrive() -> void:
 	add_child(_inner)
 	_inner.add_child(_drawn.rooms.build("隔间"))
 	_inner.add_child(_drawn.line.build("流水线"))
+	_tube_lights = _drawn.lamps.build("照明灯管")
+	_inner.add_child(_tube_lights)
+	_belt_surface = SceneArt.surfaces(_inner,info.make,Hall.LINE,F+Hall.TOP)
+	_belt_surface.set_shader_parameter("offset",_belt)
 	_people()
 	if _farm_supply: _setup_milk_receiver()
 	crew.setup()
@@ -270,6 +282,8 @@ func _fold() -> void:
 	_bay_boards.clear()
 	_inside.clear()
 	_daylights.clear()
+	_tube_lights = null
+	_belt_surface = null
 	_rotors.clear()
 	_drive_rotors.clear()
 	_line_rollers.clear()
@@ -410,12 +424,12 @@ func _tick_milk_receiver(dt: float) -> void:
 
 func _marks() -> void:
 	var tint: Color = info.tint
-	_word(info.slogan,Vector3(-7,3.25,-49.8),0.85,tint,0,_inner).visibility_range_end = 60
+	_word(info.slogan,Vector3(-7,3.25,-49.54),0.57,WHITE,0,_inner).visibility_range_end = 60
 	var zone_names := Space.titles(info.make)
 	for i in 3:
-		var x: float = [-15.0,-4.0,5.2][i]
-		_word(zone_names[i],Vector3(x,3.82,-34.925),0.18,Color("f2f0df"),0,_inner)
-		_word(zone_names[i],Vector3(x,3.82,-35.075),0.18,Color("f2f0df"),PI,_inner)
+		var x: float = SceneArt.ZONES[i]
+		_word("%02d   %s"%[i+1,zone_names[i]],Vector3(x,4.12,-33.71),0.34,Color("f2f0df"),0,_inner)
+		_word("%02d   %s"%[i+1,zone_names[i]],Vector3(x,4.12,-33.93),0.34,Color("f2f0df"),PI,_inner)
 	for i in 3:
 		_word(["生产区参观","安全操作","原料至成品"][i],Vector3(-19.0+i*5.0,3.01,-25.797),0.15,Color("e9eee7"),0,_inner)
 	_word("库　房",Vector3(8.13,4.7,-42.5),0.5,tint,PI/2,_inner)
@@ -424,7 +438,11 @@ func _marks() -> void:
 	_word("参观廊",Vector3(-4.9,2.7,-23.5),0.22,DARK,PI/2,_inner)
 	_word("换好工服　洗手　再进车间",Vector3(-2,2.75,-25.88),0.2,DARK,0,_inner)
 	_word("次品",Vector3(-3,F+0.35,Hall.LINE+1.21),0.2,WHITE,0,_inner)
-	_word("一垛一格　码齐",Vector3(15,4.4,-49.7),0.4,DARK,0,_inner)
+	for i in 4:
+		var x := 10.25+i*2.82
+		_word("A - 0%d"%(i+1),Vector3(x,3.88,-49.04),0.27,WHITE,0,_inner)
+		_word("B - 0%d"%(i+1),Vector3(x,3.88,-27.53),0.27,WHITE,PI,_inner)
+	_word("装 车 口",Vector3(21.51,4.14,-42),0.46,WHITE,-PI/2,_inner)
 	_word(Art.palette(info.make)[7],Vector3(-12.4,2.71,Hall.LINE+1.16),0.17,WHITE,0,_inner)
 	_word("抽 样 检 验",Vector3(-3.35,2.35,-47.66),0.24,info.tint,0,_inner)
 	for q in [[Art.SAMPLE,"待测"],[Art.CHECK,"读数"],[Art.PASS,"合格"],[Art.REJECT,"待复核"]]:
@@ -642,7 +660,7 @@ func _industrial_motion() -> void:
 		_drive_rotors.append(wheel)
 	for q in [Vector3(-14.5,3.0,Hall.LINE+0.84),Vector3(-3.9,2.24,-47.67)]:
 		_status_lamps.append(_ball(q,0.075))
-	_task_light(Vector3(-12,2.95,Hall.LINE+0.1),5.0,0.95,50.0,false)
+	_task_light(Vector3(-12.4,3.24,Hall.LINE+1.42),5.0,1.65,55.0,true)
 	_task_light(Vector3(-3.35,2.6,-47.1),4.3,0.78,54.0,false)
 	_task_light(Vector3(-12,2.65,-46.65),4.3,0.85,46.0,false)
 
@@ -719,7 +737,7 @@ func _moving_rollers() -> void:
 		var m := MeshInstance3D.new()
 		m.name = "生产线实际转辊"
 		m.mesh = mesh
-		m.position = Vector3(-18.8+i*0.485,F+Hall.TOP+0.014,Hall.LINE)
+		m.position = Vector3(-18.8+i*0.485,F+Hall.TOP-0.025,Hall.LINE)
 		m.rotation.x = PI/2.0
 		_inner.add_child(m)
 		_line_rollers.append(m)
@@ -740,7 +758,7 @@ func _window_fill() -> void:
 		_inner.add_child(l)
 		_daylights.append(l)
 
-## 定向工作灯，电闸同原车间灯；只在近处保留一组真实阴影，避免全厂大量阴影灯。
+## 定向工作灯，电闸同原车间灯；只在近处保留合装台与主机两组真实阴影，避免全厂大量阴影灯。
 func _task_light(at: Vector3, reach: float, power_: float, angle: float, shadows: bool) -> void:
 	var l := SpotLight3D.new()
 	l.position = at
@@ -763,8 +781,8 @@ func _light(at: Vector3, reach: float, power_: float) -> void:
 	var l := OmniLight3D.new()
 	l.position = at
 	l.omni_range = reach
-	l.light_energy = power_*0.88 if reach>=10 else power_
-	l.omni_attenuation = 1.12
+	l.light_energy = power_
+	l.omni_attenuation = 0.62 if reach>=10 else 1.12
 	l.light_color = Art.palette(info.make)[6]
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 70
@@ -824,6 +842,7 @@ func power(on: bool) -> void:
 	outage = not on
 	running = on
 	for l in _inside: l.visible = on and open_now()
+	if _tube_lights: _tube_lights.visible = on and open_now()
 	if world: _set_ceiling(on and open_now(),maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0)))
 
 # ───────── 派活 ─────────
@@ -1116,6 +1135,11 @@ func _physics_process(dt: float) -> void:
 		_fold()
 		return
 	_tick_truck(dt)
+	# 沿原墙体收卷，保持门口碰撞和货车调度不变。
+	var height := 0.0 if _on_road>0 else 3.3
+	if not is_equal_approx(_shutter.position.y,height):
+		_shutter.position.y = move_toward(_shutter.position.y,height,dt*2.1)
+		_shutter.visible = not is_equal_approx(_shutter.position.y,3.3)
 	if far>60 and post.piece is Work.Coat: post.piece.put_back()   # 一下子去了别处，岗位.gd 这时不叫 tick 了
 	if far>AWAKE: return
 	_tick_chief(dt)
@@ -1126,6 +1150,7 @@ func _physics_process(dt: float) -> void:
 	for i in 2: _leaves[i].position.x = move_toward(_leaves[i].position.x,DOOR.x+(i*2-1)*(0.6+gap*1.75),dt*2.6)
 	if running and open_now():
 		_belt = fposmod(_belt+dt*0.55,0.9)
+		_belt_surface.set_shader_parameter("offset",_belt)
 		for i in 16:
 			var x := -10.3+i*0.9+_belt
 			_goods.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*1.35),Vector3(x,F+Hall.TOP,Hall.LINE)))
@@ -1137,7 +1162,7 @@ func _physics_process(dt: float) -> void:
 	if running and open_now() and not outage:
 		for i in _rotors.size(): _rotors[i].rotate_y(dt*(2.2+i*0.3))
 		for i in _drive_rotors.size(): _drive_rotors[i].rotate_object_local(Vector3.UP,dt*(2.8+i*0.4))
-		for m in _line_rollers: m.rotate_object_local(Vector3.UP,dt*12.0)
+		for m in _line_rollers: m.rotate_object_local(Vector3.UP,dt*(0.55/0.027))
 	var t := Time.get_ticks_msec()*0.001
 	for i in [0,2]: _inner.get_node("刀%d"%i).position.x = Hall.BENCHES[i]-0.6+(0.6+0.6*sin(t*0.9+i)) if running and open_now() else Hall.BENCHES[i]
 	crew.tick(self,dt,t)
@@ -1151,12 +1176,12 @@ func _refresh() -> void:
 		w[0].visible = on and i!=kin
 		w[0].get_child(-1).collision_layer = 2 if w[0].visible else 0
 	for l in _inside: l.visible = on and not outage
+	_tube_lights.visible = on and not outage
 	var sun := maxf(0.0,sin((world.day_night.hour-6.0)*PI/12.0))
 	_set_ceiling(on and not outage,sun)
 	for l in _daylights:
 		l.visible = sun>0.02
 		l.light_energy = 0.12+0.34*sun
-	_shutter.visible = _on_road>0
 	for mi in _status_lamps: _tone(mi,Color("49c785") if running and not outage else Color("dd6347"),1.7 if on and not outage else 0.0)
 	_tone(_bulb,Color("e02a20") if stuck>=0 or level>0.8 else Color("35c46a"),2.2 if on and not outage else 0.0)
 	_board.text = "今天\n入库　%d 板　发车 %d 趟\n抽检　合格 %d　待复核 %d\n错分 %d　%s"%[bays.count(true),shipped,qc_passed,qc_rejected,qc_errors,info.slogan]

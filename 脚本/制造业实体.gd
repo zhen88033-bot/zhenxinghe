@@ -593,7 +593,7 @@ static func contact_layer() -> MeshInstance3D:
 			Vector4(-17,-47,1.23,0.78),Vector4(-12,-47,1.23,0.78),Vector4(-7,-47,1.23,0.78),
 			Vector4(-18.5,-43.15,3.15,0.88),Vector4(-3.35,-47.28,2.75,0.78),
 			Vector4(-6.1,-39.1,1.55,1.17),Vector4(-20.26,-47.98,1.26,1.40),
-			Vector4(-18,-31,1.4,1.1),Vector4(-12.4,-31,2.3,1.12),Vector4(-6,-31,1.85,0.7),Vector4(3.8,-31,1.4,0.70),
+			Vector4(-7,-31,13.4,1.08),Vector4(-3,-30.09,0.67,0.56),Vector4(-18,-31,1.4,1.1),Vector4(-12.4,-31,2.3,1.12),Vector4(-6,-31,1.85,0.7),Vector4(3.8,-31,1.4,0.70),
 			Vector4(3.6,-48.4,4.4,1.3),Vector4(15,-49.15,6.4,0.86),Vector4(15,-27.4,6.4,0.86)]:
 			for u: Vector2 in [Vector2(0,0),Vector2(1,1),Vector2(1,0),Vector2(0,0),Vector2(0,1),Vector2(1,1)]:
 				s.set_normal(Vector3.UP)

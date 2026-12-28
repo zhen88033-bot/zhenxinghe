@@ -17,6 +17,8 @@ var done_books: Array[MeshInstance3D] = []
 var page: Label3D                        # 摊开本子上的字
 var pad: MeshInstance3D
 var pen: MeshInstance3D
+const Desktop := preload("res://脚本/电脑桌面.gd")
+var display: MeshInstance3D
 var laptop: Node3D
 var screen: Label3D
 var desk_spot: StaticBody3D
@@ -62,27 +64,46 @@ func setup(owner_life: Control) -> void:
 	for i in 5:
 		books.append(_box(Vector3(0.18, 0.014, 0.25), _mat(covers[i]), Vector3(-0.33, DESK_Y + 0.007 + i * 0.015, 0.02)))
 		done_books.append(_box(Vector3(0.18, 0.014, 0.25), _mat(covers[i].darkened(0.15)), Vector3(0.33, DESK_Y + 0.007 + i * 0.015, 0.02)))
-	desk_spot = Spot.make(self, Vector3(0, 0.3, 0.35), Vector3(0.9, 0.9, 0.5), "坐下写作业", _sit_homework)
-	# 笔记本电脑：查中考成绩用
+	desk_spot = Spot.make(self, Vector3(-.32,.32,.06), Vector3(.26,.5,.34), "坐下写作业", _sit_homework)
 	laptop = Node3D.new()
 	add_child(laptop)
 	laptop.position = Vector3(0, DESK_Y, -0.08)
-	var shell := _mat(Color("9aa1a8"))
-	_box(Vector3(0.33, 0.018, 0.22), shell, Vector3(0, 0.009, 0), laptop)
-	var lid := _box(Vector3(0.36, 0.25, 0.012), shell, Vector3(0, 0.135, -0.115), laptop)
-	lid.rotation.x = 0.18
-	var glow := _box(Vector3(0.34, 0.23, 0.002), _mat(Color("e9f0f7"), true), Vector3(0, 0.135, -0.107), laptop)
-	glow.rotation.x = 0.18
+	var shell := _mat(Color("778494"))
+	var dark := _mat(Color("202936"))
+	_box(Vector3(.36,.014,.22),shell,Vector3(0,.007,0),laptop)
+	var lid := _box(Vector3(.36,.219,.01),dark,Vector3(0,.121,-.125),laptop)
+	lid.rotation.x = -.18
+	display = Desktop.surface(lid,Vector3(0,0,.0056),.344)
+	_box(Vector3(.313,.003,.107),dark,Vector3(0,.015,-.031),laptop)
+	var cap := _mat(Color("2d394b"))
+	for row in 5:
+		for col in 14:
+			if row == 4 and col in range(4,10): continue
+			_box(Vector3(.019,.004,.017),cap,Vector3((col-6.5)*.022,.018,row*.021-.073),laptop)
+			var glyph := Label3D.new()
+			glyph.text = ["~1234567890-+="," QWERTYUIOP[] "," ASDFGHJKL;   ","  ZXCVBNM,./  ","              "][row][col]
+			if glyph.text == " ":
+				glyph.free()
+				continue
+			glyph.font = FONT
+			glyph.font_size = 32
+			glyph.outline_size = 0
+			glyph.pixel_size = .00029
+			glyph.rotation.x = -PI/2
+			glyph.position = Vector3((col-6.5)*.022,.0203,row*.021-.073)
+			laptop.add_child(glyph)
+	_box(Vector3(.128,.004,.017),cap,Vector3(0,.018,.011),laptop)
+	_box(Vector3(.113,.001,.061),_mat(Color("8596a8")),Vector3(0,.0146,.063),laptop)
+	_box(Vector3(.009,.002,.003),_mat(Color("58ebdc"),true),Vector3(.161,.015,-.072),laptop)
+	_box(Vector3(.005,.005,.001),cap,Vector3(0,.102,.0054),lid)
 	screen = Label3D.new()
 	screen.font = FONT
 	screen.font_size = 32
-	screen.pixel_size = 0.0006
-	screen.modulate = Color("1f2f4a")
+	screen.pixel_size = .0006
 	screen.outline_size = 0
-	screen.rotation = Vector3(0.18, 0, 0)  # 屏幕朝南，对着凳子
-	screen.position = Vector3(0, 0.135, -0.104)
-	laptop.add_child(screen)
-	laptop_spot = Spot.make(laptop, Vector3(0, 0, 0.05), Vector3(0.4, 0.3, 0.3), "查中考成绩", _sit_score)
+	screen.position = Vector3(0,0,.0057)
+	lid.add_child(screen)
+	laptop_spot = Spot.make(laptop,Vector3(0,0,-.04),Vector3(.36,.25,.21),"使用电脑",_use_pc)
 	stove_spot = Spot.make(self, Vector3.ZERO, Vector3(0.75, 0.55, 0.8), "", _cook)
 	stove_spot.words = _stove_words
 	hide()
@@ -161,12 +182,12 @@ func refresh() -> void:
 		pad.visible = false
 		pen.visible = false
 	desk_spot.collision_layer = 2 if on and not hw.is_empty() and busy == "" else 0
-	desk_spot.get_child(0).shape.size=Vector3(.44,.52,.23) if on and life.stage()=="小学" else Vector3(.9,.9,.5)
 	desk_spot.label = "坐下写作业（还剩 %d 科）" % hw.size()
 	var ready: bool = on and score_ready()
-	laptop.visible = on and (ready or busy == "查分" or s().get("result", {}).get("kind", "") in ["中考","高考"])
-	laptop_spot.collision_layer = 2 if ready and busy == "" else 0
-	if ready:laptop_spot.label="查"+String(s().pending)+"成绩"
+	laptop.visible = on and busy != "作业"
+	laptop_spot.label = "电脑 · 查%s成绩" % s().pending if ready else "电脑 · 开机"
+	screen.visible = busy == ""
+	laptop_spot.collision_layer = 2 if on and busy == "" else 0
 	if ready and busy == "": screen.text = "%s成绩查询\n\n准考证号  %08d\n\n坐下来查" % [s().pending,posmod(s().seed, 100000000)]
 	elif busy == "": screen.text = ""
 
@@ -189,6 +210,9 @@ func _sit(kind: String) -> void:
 	laptop_spot.collision_layer = 0
 
 func stand() -> void:
+	if is_instance_valid(life.hud.computer) and life.hud.computer.desk == self:
+		life.hud.computer.close()
+		return
 	if busy == "": return
 	busy = ""
 	question = {}
@@ -212,6 +236,7 @@ func key(code: int) -> bool:
 func _sit_homework() -> void:
 	if s().get("hw", []).is_empty() or busy != "": return
 	_sit("作业")
+	laptop.hide()
 	pad.visible = true
 	pen.visible = true
 	_open_book()
@@ -288,12 +313,24 @@ func _close_book() -> void:
 
 # ---------------------------------------------------------------- 查中考成绩
 
+func _use_pc() -> void:
+	if busy != "": return
+	if score_ready(): return _sit_score()
+	_sit("电脑")
+	screen.hide()
+	Desktop.new().mount(display,life.hud,stand,self)
+	Foley.play(laptop,Foley.KEYS)
+
 func _sit_score() -> void:
 	if busy != "" or not score_ready(): return
 	_sit("查分")
 	_shown = 0
 	_draw_screen()
-	life.hud.say("手心全是汗。空格查下一科　·　E 起身", 5)
+	screen.hide()
+	var pc := Desktop.new()
+	pc.app = "查分"
+	pc.boot = 0
+	pc.mount(display,life.hud,stand,self)
 
 ## 空格：再查一科，最后出总分
 func _reveal() -> void:
