@@ -221,11 +221,12 @@ func _bin_words(s: Dictionary,bin: Dictionary) -> String:
 			bin.up = true
 	bin.seen = Time.get_ticks_msec()
 	var g: Array = bin.good
+	if bin.local_tomato:_tomato_price(bin)
 	if not staffed or s.clerk.is_empty(): return "%s · 摊主还没过来" % g[0]
 	if j<0: return "星兜沟番茄暂缺 · 等实际来货" if bin.local_tomato else "%s卖完了，明天赶早" % g[0]
 	var q: Dictionary = bin.pieces[j]
 	if bin.local_tomato:
-		return "星兜沟%s番茄 · %s · %s元/斤"%["自家地" if q.source=="私田" else "大棚",_heft(q.liang),_yuan(g[1])]
+		return "星兜沟%s番茄 · %s · %s元/斤"%["自家地" if q.source=="私田" else "大棚",_heft(q.liang),String.num(g[1],2).trim_suffix("0").trim_suffix(".")]
 	var size := "" if g[2]==g[3] else ("大" if q.big>0.66 else "中等" if q.big>0.33 else "小")+" · "
 	return "挑这%s%s · %s%s · %s 元/斤" % [g[4],g[0],size,LOOKS[s.kind][0 if q.fresh>0.7 else 1 if q.fresh>0.38 else 2],_yuan(g[1])]
 
@@ -234,7 +235,11 @@ static func _yuan(n: float) -> String: return String.num(n,1).trim_suffix(".0")
 func _bin_use(s: Dictionary,bin: Dictionary) -> void:
 	if not staffed or s.clerk.is_empty(): return
 	var j := _aimed(s,bin)
-	if j<0: return
+	if j<0:
+		if bin.local_tomato and not bag and player.life.data.enabled:
+			if SupplyStock.tomato_missed(player.life,_tomato_now()):say("这批刚卖完，缺货需求已记；等下一车送到。")
+		return
+	if bin.local_tomato:_tomato_price(bin)
 	if bag and bag.stall!=s: return say("先把手里这袋%s的账结了，或者还给摊主" % bag.stall.kind)
 	if bag and bag.items.size()>=FULL: return say("袋子装满了，先上秤")
 	if not bag: bag = {stall=s,items=[],on=false,read=0.0}
@@ -655,10 +660,19 @@ func refill() -> void:
 
 
 ## 货架只是已签收批次的可见窗口；挑进袋仍归摊主，付款时才移出统一数量账。
+func _tomato_now()->int:return ChainStock.now(city.travel.day_night) if city.travel else 0
+func _tomato_price(bin:Dictionary)->void:
+	var q:=SupplyStock.tomato_quote(player.life,_tomato_now())
+	bin.good[1]=q.sell/100.0
+	var count:=SupplyStock.tomatoes(player.life,"f2").size()
+	var arrow: String=["↓","","↑"][q.direction+1]
+	var words: String="星兜沟番茄 · %s"%("%d 份"%count if count>0 else "暂缺")
+	words+="\n¥%s/斤 %s"%[String.num(bin.good[1],2).trim_suffix("0").trim_suffix("."),arrow]
+	if bin.tag.text!=words:bin.tag.text=words
 func _refill_tomatoes(bin: Dictionary) -> void:
 	var rows:=SupplyStock.tomatoes(player.life,"f2")
-	var now:=ChainStock.now(city.travel.day_night) if city.travel else 0
-	bin.tag.text="星兜沟番茄 · %d 份"%rows.size() if not rows.is_empty() else "星兜沟番茄 · 暂缺"
+	var now:=_tomato_now()
+	_tomato_price(bin)
 	for j in bin.pieces.size():
 		var q: Dictionary=bin.pieces[j]
 		q.left=j<rows.size()

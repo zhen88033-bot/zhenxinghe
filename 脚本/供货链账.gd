@@ -1,6 +1,7 @@
 extends RefCounted
 ## 统一供货实际数量账。来源生产事件、装运、到站、签收和消耗必须分开，不可凭时钟造货。
 ## 均为游戏化数量/工艺。运输代理和原行业实体操作共同调用此接口。
+const TomatoMarket:=preload("res://脚本/番茄市场账.gd")
 const MAX_QTY := 1000000
 const MAX_SHIPS := 160
 const MAX_EVENTS := 2048
@@ -72,6 +73,7 @@ static func valid(raw: Variant) -> bool:
 		if r.claimed and r.stage!="accepted": return false
 		if r.has("claimed_qty") and (not _int(r.claimed_qty,0,r.qty) or (r.claimed!=(r.claimed_qty==r.qty)) or (r.claimed_qty>0 and r.stage!="accepted")): return false
 		if r.stage in ["transit","arrived","accepted"] and r.due<r.created: return false
+	if raw.has("tomato_market") and not TomatoMarket.valid(raw.tomato_market):return false
 	# 来源账是可选的旧档兼容字段，只覆盖番茄试点。库存与尚在途运单的每份身份唯一。
 	var tags: Variant = raw.get("tomatoes",{})
 	if not tags is Dictionary: return false
@@ -92,6 +94,14 @@ static func _valid_tomatoes(rows: Variant,cap: int,seen: Dictionary) -> bool:
 	return true
 static func tomatoes(life,site: String) -> Array:
 	return data(life,false).get("tomatoes",{}).get(site,[]).duplicate(true)
+static func _tomato_weight(rows:Array) -> int:
+	return rows.reduce(func(n,row):return n+row.liang,0)
+static func tomato_quote(life,now:int) -> Dictionary:
+	var d:=data(life,false)
+	return TomatoMarket.roll(d,now,_tomato_weight(tomatoes(life,"f2")),false).duplicate(true)
+static func tomato_missed(life,now:int) -> bool:
+	if not _int(now,0,1000000000):return false
+	return TomatoMarket.missed(_ensure(life),now,_tomato_weight(tomatoes(life,"f2")))
 static func ordinary_veg(life,site: String) -> int:
 	return maxi(0,available(life,site,"veg")-data(life,false).get("tomatoes",{}).get(site,[]).size())
 static func dispatchable(life,leg_id: String) -> int:
@@ -106,7 +116,9 @@ static func deposit_tomatoes(life,weights: Array,source: String,event: String,no
 		rows.append({"id":event+":"+str(i),"source":source,"liang":weights[i],"grown":now})
 	if not _valid_tomatoes(rows,weights.size(),{}): return false
 	if not deposit(life,"farm_veg","veg",weights.size(),event,now): return false
-	_ensure(life).get_or_add("tomatoes",{}).get_or_add("farm_veg",[]).append_array(rows)
+	var d:=_ensure(life)
+	d.get_or_add("tomatoes",{}).get_or_add("farm_veg",[]).append_array(rows)
+	TomatoMarket.add(d,now,_tomato_weight(tomatoes(life,"f2")),"farm",_tomato_weight(rows))
 	return true
 static func can_buy_tomatoes(life,ids: Array,event: String,now: int) -> bool:
 	if ids.is_empty() or not _event_ok(event) or not _int(now,0,1000000000):return false
@@ -123,6 +135,8 @@ static func buy_tomatoes(life,ids: Array,event: String,now: int) -> bool:
 	var d:=_ensure(life)
 	if not _record(d,event,now):return false
 	var rows: Array=d.tomatoes.f2
+	var sold_liang:=_tomato_weight(rows.filter(func(r):return r.id in ids))
+	TomatoMarket.add(d,now,_tomato_weight(rows),"sold",sold_liang)
 	for i in range(rows.size()-1,-1,-1):
 		if rows[i].id in ids:rows.remove_at(i)
 	_stock_set(d,"f2","veg",available(life,"f2","veg")-ids.size())
@@ -241,6 +255,7 @@ static func accept(life,id: int,site: String,now: int) -> bool:
 	r.stage="accepted";r.done=now
 	_stock_set(d,site,l[2],available(life,site,l[2])+qty)
 	if r.has("tomatoes"):
+		if site=="f2":TomatoMarket.add(d,now,_tomato_weight(tomatoes(life,"f2")),"arrived",_tomato_weight(r.tomatoes))
 		d.get_or_add("tomatoes",{}).get_or_add(site,[]).append_array(r.tomatoes)
 		r.erase("tomatoes")
 	_stat(d,site,l[2],"accepted",qty)
