@@ -127,10 +127,9 @@ func run()->void:
 	var past:=Personal.reunion_candidates(Npc.book(p.life,false),new_player,future)
 	check(not past.is_empty(),"只选择有实际共同记忆的成年旧同学")
 	var rw=ui.life_story.reunion_world
-	await put(rw.to_global(rw.stay())+Vector3(0,.05,1.0))
-	for i in 60:
-		if is_instance_valid(rw.visitor):break
-		await process_frame
+	p.global_position=rw.to_global(rw.stay())+Vector3(0,.05,1.0)
+	rw._process(1.0)
+	if not is_instance_valid(rw.visitor):rw._process(1.0)
 	check(is_instance_valid(rw.visitor) and rw.visitor_id in past,"旧同学在实际广场按作息出现")
 	if is_instance_valid(rw.visitor):
 		var rp:=Npc.get_(p.life,rw.visitor_id)

@@ -81,5 +81,14 @@ func run()->void:
 	check(Life.reunion_candidates(book,"player:1",22000)==[youth.id],"known adult classmate is the same reunion identity")
 	check(Life.reunion_candidates(book,"player:child",22000).is_empty(),"other players cannot inherit reunion memories")
 	bad=book.duplicate(true);bad.people[low.id].phase="invalid";check(not Life.validate(bad),"invalid autonomous phase rejected")
+	var pair:=Life.person(book,"peer-of-youth",{"name":"孙同学","sex":"女","born":youth.born,"job":"学生","autonomy":true},22000)
+	Life.link(book,youth.id,pair.id,"同学",22000)
+	youth.traits["随和"]=90;pair.traits["随和"]=90
+	youth.links[pair.id].bond=70;pair.links[youth.id].bond=70
+	Life.advance(book,22014)
+	check("朋友" in youth.links[pair.id].roles and "朋友" in youth.links[pair.id].simulated,"known former classmates maintain independent friendship, labelled simulated")
+	check(Life.validate(book),"simulated links preserve save integrity")
+	Life.advance_person(youth,int(youth.born)+105*366)
+	check(not youth.alive and youth.phase=="离世" and youth.income==0,"autonomous NPC has an actual lifespan and stops accumulating income")
 	print("NPC CORE ",passed," passed / ",failed," failed")
 	quit(0 if failed==0 else 1)

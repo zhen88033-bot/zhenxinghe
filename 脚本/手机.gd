@@ -747,7 +747,10 @@ func _npc_details() -> void:
 	var relationship_words:Array=[]
 	for other in p.links:
 		var person_=Npc.get_(life,other)
-		if not person_.is_empty():relationship_words.append("%s：%s · 关系%d"%[person_.name,"、".join(p.links[other].roles),p.links[other].bond])
+		if not person_.is_empty():
+			var roles:Array=[]
+			for role in p.links[other].roles:roles.append(role+("（人生模拟）" if role in p.links[other].get("simulated",[]) else ""))
+			relationship_words.append("%s：%s · 关系%d"%[person_.name,"、".join(roles),p.links[other].bond])
 	head("他的关系网络 · %d 人"%relationship_words.size())
 	if not p.groups.is_empty():say_row("所属："+"、".join(p.groups))
 	if relationship_words.is_empty():say_row("尚未发现实际联系。")

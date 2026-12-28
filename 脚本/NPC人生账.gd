@@ -179,6 +179,10 @@ static func _daily(p:Dictionary,day:int)->void:
 	elif p.goal=="照顾健康、规律休息" and p.health>=65:p.goal=_goal(age,p.job,p.interests)
 static func advance_person(p:Dictionary,day:int)->void:
 	if not p.alive or day<=p.last_day:return
+	# 只有离开原角色约束的自主NPC采用确定性寿命；真实家人/岗位的生死仍由实际世界记录决定。
+	var death_day:=int(p.born)+ceili((79+posmod(hash([p.id,"寿命"]),22))*365.2425)
+	var dies:bool=p.autonomy and p.work_source!="实际身份" and day>=death_day
+	if dies:day=maxi(int(p.last_day),death_day)
 	# 长距离人生快进不可无限循环。近期120天有日变化，早期用保守平均结算并留明确抽象语义。
 	var elapsed:int=day-p.last_day
 	if elapsed>120:
@@ -205,6 +209,13 @@ static func advance_person(p:Dictionary,day:int)->void:
 		p.last_day=limit
 	for d in range(int(p.last_day)+1,day+1):_daily(p,d)
 	p.last_day=day
+	if dies:p.alive=false;p.phase="离世";p.income=0;p.goal="人生已结束"
+static func _has_partner(p:Dictionary)->bool:
+	for edge in p.links.values():
+		if "伴侣" in edge.roles:return true
+	for impression_ in p.players.values():
+		if "伴侣" in impression_.roles:return true
+	return false
 static func advance(book:Dictionary,day:int,exclude:String="")->void:
 	if not _number(day,-1000000,1000000):return
 	for p in book.people.values():
@@ -225,17 +236,31 @@ static func advance(book:Dictionary,day:int,exclude:String="")->void:
 			for edge in [r,back]:
 				edge.bond=_score(edge.bond+delta*span)
 				edge.sim_last=day
+			# 原本就真实相识的自主NPC拥有自己的社交人生；标记为离屏模拟，
+			# 不写玩家记忆、不伪称玩家在场，不建立虚构的陌生人或单位。
+			if a.autonomy and b.autonomy and "同学" in r.roles and age_at(a,day)>=18 and age_at(b,day)>=18:
+				if r.bond>=65 and "朋友" not in r.roles:
+					link(book,key,other,"朋友",day,"人生模拟")
+				if r.bond>=92 and a.get("sex","未知") in ["男","女"] and b.get("sex","未知") in ["男","女"] and a.get("sex","未知")!=b.get("sex","未知") and age_at(a,day)>=22 and age_at(b,day)>=22 and abs(age_at(a,day)-age_at(b,day))<=5 and posmod(hash([key,other,"婚姻"]),7)==0 and not _has_partner(a) and not _has_partner(b) and not r.roles.any(func(v):return v in ["父母","子女","兄弟姐妹","同住家人"]):
+					link(book,key,other,"伴侣",day,"人生模拟")
 static func _link(p:Dictionary,to:String,role:String,day:int)->bool:
 	if not p.links.has(to) and p.links.size()>=MAX_LINKS:return false
 	var family:=role in ["父母","子女","伴侣","兄弟姐妹","同住家人"]
 	var r:Dictionary=p.links.get_or_add(to,{"roles":[],"bond":65 if family else 35,"trust":65 if family else 45,"last":day,"sim_last":day})
 	if role not in r.roles:r.roles.append(role)
 	return true
-static func link(book:Dictionary,a:String,b:String,role:String,day:int)->bool:
+static func link(book:Dictionary,a:String,b:String,role:String,day:int,source:="实际身份")->bool:
 	if a==b or not RECIPROCAL.has(role) or not book.people.has(a) or not book.people.has(b):return false
 	var pa:Dictionary=book.people[a];var pb:Dictionary=book.people[b]
 	if (not pa.links.has(b) and pa.links.size()>=MAX_LINKS) or (not pb.links.has(a) and pb.links.size()>=MAX_LINKS):return false
-	_link(pa,b,role,day);_link(pb,a,RECIPROCAL[role],day);return true
+	_link(pa,b,role,day);_link(pb,a,RECIPROCAL[role],day)
+	if source=="人生模拟":
+		for entry in [[pa.links[b],role],[pb.links[a],RECIPROCAL[role]]]:
+			var simulated:Array=entry[0].get_or_add("simulated",[])
+			if entry[1] not in simulated:simulated.append(entry[1])
+	else:
+		pa.links[b].get("simulated",[]).erase(role);pb.links[a].get("simulated",[]).erase(RECIPROCAL[role])
+	return true
 ## 只有实际的NPC协作/交谈/冲突接入才调用，不能后台凭空制造熟人。
 static func social(book:Dictionary,a:String,b:String,day:int,positive:bool)->bool:
 	if not book.people.has(a) or not book.people.has(b) or a==b:return false
@@ -308,6 +333,7 @@ static func validate(book:Variant)->bool:
 		for other in p.links:
 			var l:Variant=p.links[other]
 			if other==id or not book.people.has(other) or not l is Dictionary or not l.get("roles") is Array or l.roles.is_empty() or l.roles.size()>ROLES.size():return false
+			if not l.get("simulated",[]) is Array or not l.get("simulated",[]).all(func(v):return v in l.roles):return false
 			if not l.roles.all(func(v):return v in ROLES) or not _number(l.get("bond"),0,100) or not _number(l.get("trust"),0,100) or not _number(l.get("last"),-1000000,1000000) or not _number(l.get("sim_last"),-1000000,1000000):return false
 			var peer:Variant=book.people[other]
 			if not peer is Dictionary or not peer.get("links") is Dictionary:return false
