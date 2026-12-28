@@ -19,6 +19,15 @@ func aimed(spot:StaticBody3D)->bool:
 	p._find_target()
 	if p.target!=spot:print("实际准星未命中：",spot.prompt()," → ",p.target.prompt() if p.target else "空")
 	return p.target==spot
+func walk_local(at:Vector3)->bool:
+	var goal:Vector3=hub.to_global(at)
+	p.touch_keys[KEY_W]=1.0
+	for i in 900:
+		var d:=Vector2(goal.x-p.global_position.x,goal.z-p.global_position.z)
+		if d.length()<.35:
+			p.touch_keys.erase(KEY_W);await frames(4);return true
+		p.look_to(atan2(-d.x,-d.y),-.05);await physics_frame
+	p.touch_keys.erase(KEY_W);return false
 func date(y:int,m:int,d:int,h:float,w:int)->void:
 	world.day_night.date=DayNight.day_of(y,m,d);world.day_night.hour=h;world.day_night.weather_mode=w;street.tick(.1,p.global_position,true)
 func run()->void:
@@ -65,4 +74,13 @@ func run()->void:
 	mem=p.life.data.story.memories.size();touch(hub.submit)
 	v(p.life.data.story.memories.size()==mem+1 and "中秋" in p.life.data.story.memories[-1][1],"第二节日同一实际主持人合作记忆")
 	date(2026,9,25,22,5);v(not hub.opened and not hub.host_active(host) and hub.submit.collision_layer==0 and host.activity=="广场舞" and host.schedule.size()==1,"收摊后原居民日程恢复，无幽灵交互")
+	if "步行" in OS.get_cmdline_user_args():
+		var floor:=StaticBody3D.new();var sh:=BoxShape3D.new();sh.size=Vector3(100,.2,100);var col:=CollisionShape3D.new();col.shape=sh;floor.add_child(col);floor.position.y=-.1;world.city.add_child(floor)
+		date(2026,2,18,15,7);touch(hub.reader)
+		var q:Vector3=hub.to_local(hub.cards[hub._correct()].global_position)
+		p.global_position=hub.to_global(Vector3(q.x,.03,q.z+1.12));p.velocity=Vector3.ZERO;p.set_physics_process(true)
+		await frames(5);touch(hub.cards[hub._correct()])
+		v(hub.carry.thing==hub.paper,"步行夹具已实际手持原纸")
+		v(await walk_local(Vector3(2.72,.03,1.12)) and await walk_local(Vector3(2.72,.03,-.62)) and hub.carry.thing==hub.paper,"W键真实携纸沿实体桌旁避开碰撞到门框")
+		p.set_physics_process(false)
 	print("节日实体：",n,"项通过，",fails,"项失败");quit(int(fails>0))
