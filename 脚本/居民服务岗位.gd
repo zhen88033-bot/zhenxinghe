@@ -1,5 +1,6 @@
 extends Node3D
 ## 店铺流送状态与行业账分开：跟着真实店面加载，离店就下班/放下半成品；工资和录用保留在岗位账。
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Visual := preload("res://脚本/居民服务美术.gd")
 const Post := preload("res://脚本/岗位.gd")
 const Work := preload("res://脚本/居民服务活计.gd")
@@ -45,8 +46,20 @@ var lamp_on := false
 var light_base := .55
 var _pay_note: Node3D
 var _pay_t := 0.0
+var service_note: Label3D
+var npc_work: Node
+var npc_worker: Node3D
+var npc_guest: Node3D
+var npc_wait := 10.0
+var npc_phase := 0.0
+var npc_path: Array = []
+var npc_depart := false
 
 class Shift extends "res://脚本/岗位.gd":
+	func reset() -> void:
+		if piece and not piece.service_order.is_empty(): piece.service_order.closed = true
+		unit._cancel_npc(false)
+		super()
 	func _refuse() -> String:
 		if not unit.boss_in(): return "今天还没营业"
 		for other in world.city.units:
@@ -140,6 +153,7 @@ func _build() -> void:
 	locker_label = _text(self,"工服卡",lock_p+Vector3(0,.14,.15),.08,LIGHT)
 	_handle(self,lock_p-Vector3.UP*.09,Vector3(.48,.21,.30),func(): return post.locker_words() if boss_in() or post.duty else "",func(): post.locker())
 	board = _text(self,"",desk+Vector3(0,.89,.04),.085,LIGHT)
+	service_note = _text(self,"",desk+Vector3(0,.63,.07),.068,Color("cde9d7"))
 	_pay_note = _box(self,desk+Vector3(0,.05,.09),Vector3(.15,.014,.075),Color("bb6670"))
 	_pay_note.hide()
 	draw_root = Visual.fixture(self)
@@ -164,6 +178,7 @@ func boss_near() -> bool:
 func hand_over(_sum: int) -> void:
 	_pay_t = 2.4
 	_pay_note.show()
+func worker_paid(amount: int) -> void: Orders.wage(player.life,String(name),amount)
 func geared(_on: bool) -> void: pass
 
 func trial():
@@ -177,6 +192,7 @@ func order(n: int):
 	p.setup(kind,n)
 	return p
 func _new_piece():
+	_cancel_npc()
 	if kind==9 and (departing or not shop.seats.size() or _free_chair()<0): return null
 	if kind==13 and _free_washer()<0: return null
 	return order(post.row().count)
@@ -197,14 +213,17 @@ func seat_client(order_n := 0) -> bool:
 	if chair<0: return false
 	var q: Array = shop.seats[chair]
 	if shop.get("seat_spots",{}).has(chair): shop.seat_spots[chair].collision_layer = 0
-	client = Actor.new()
+	var incoming := is_instance_valid(npc_guest)
+	client = npc_guest if incoming else Actor.new()
+	if incoming: npc_guest = null
 	client.gear = false
 	# 各张工单是不同顾客：订单号派生衣着和年龄，不改变理发验收规则。
 	var career: String=["会计","大学老师","超市收银员","商场导购"][order_n%4]
-	client.look = Looks.look(1,career,1,order_n%4,25+(order_n%5)*4,818+order_n%19)
-	client.look.style = "长直发"
-	add_child(client)
-	folk._lit(client)
+	if not incoming:
+		client.look = Looks.look(1,career,1,order_n%4,25+(order_n%5)*4,818+order_n%19)
+		client.look.style = "长直发"
+		add_child(client)
+		folk._lit(client)
 	client.position = Art.spot(shop.b,q[0],q[1],q[3]-.80,q[2])
 	client.sit(folk._yaw(Art.spot(shop.b,q[0],q[1],0,q[2]),Art.spot(shop.b,q[0],q[4],0,q[5])))
 	return true
@@ -251,6 +270,8 @@ func _physics_process(dt: float) -> void:
 		var lm := light_lens.material_override as StandardMaterial3D
 		lm.emission_enabled=lamp_on
 		lm.albedo_color=Color("fffbe5") if lamp_on else Color("c1c6c4")
+	_tick_npc(dt,open_now)
+	if light_due>=.249 and is_instance_valid(service_note): service_note.text = Orders.note(player.life,String(name))
 	if not open_now or not world.in_city or (kind==3 and global_position.distance_to(player.global_position)>35.0):
 		if post.duty: post.leave("走远了，交班了；工钱还在账上")
 		elif post.trying: post._abandon()
@@ -272,9 +293,97 @@ func _physics_process(dt: float) -> void:
 	# 近店时才提醒，避免成千上万处流送门店长期留在单位数组。
 	if boss_near(): post.remind()
 
+## 无玩家当班，店员接待一名顾客。真实工位和工具共用同一套工件，
+## 玩家来应聘或进店作业可接管，NPC未完不可计价。
+func _actor(at: Vector3, career: String, w: bool) -> Node3D:
+	var a := Actor.new()
+	a.gear = false
+	a.look = Looks.look(int(w),career,1,0,32,abs(hash(String(name)))%1000)
+	if career=="会计" and kind==9: a.look.style="长直发"
+	add_child(a)
+	a.position = at
+	if folk: folk._lit(a)
+	return a
+
+func _npc_move(actor: Node3D,to: Vector3,dt: float) -> bool:
+	var gap := to-actor.position
+	gap.y = 0
+	if gap.length()<.13: return true
+	actor.position = actor.position.move_toward(to,dt*1.45)
+	npc_phase += dt*4
+	actor.pose(atan2(-gap.x,-gap.z),0,npc_phase,false,false,false,false,false,Vector3(0,0,-1.45))
+	return false
+
+func _tick_npc(dt: float,open_now: bool) -> void:
+	if not player or not world.in_city or not open_now or post.piece or post.trying or post.duty or global_position.distance_to(player.global_position)>18:
+		if is_instance_valid(npc_work) or is_instance_valid(npc_worker) or is_instance_valid(npc_guest): _cancel_npc()
+		return
+	if npc_depart:
+		if is_instance_valid(npc_guest) and not npc_path.is_empty():
+			if _npc_move(npc_guest,npc_path[0],dt): npc_path.pop_front()
+			return
+		if is_instance_valid(npc_guest): npc_guest.queue_free()
+		npc_guest = null
+		npc_depart = false
+		npc_wait = 15.0
+		return
+	if is_instance_valid(npc_work):
+		npc_work.npc_tick(dt)
+		return
+	var r := Orders.read(player.life,String(name))
+	if r.npc_day==post.today() or departing or not Orders.room(player.life,String(name)): return
+	npc_wait -= dt
+	if npc_wait>0: return
+	if kind==9 and _free_chair()<0 or kind==13 and _free_washer()<0:
+		npc_wait = 3.0
+		return
+	# 顾客先从门口走到柜台；美发顾客接单后使用原有座椅。
+	if not is_instance_valid(npc_guest):
+		var entry := Vector3(0,.10,5.8) if kind==3 else Vector3(shop.b.door,.11,1.45)
+		npc_guest = _actor(entry,"会计",true)
+		npc_path = [Vector3(0,.11,-.5),Vector3(desk.x,.11,desk.z+1.0)] if kind!=3 else [Vector3(2,.11,4.0),Vector3(3.9,.11,-2.4)]
+	if not npc_path.is_empty():
+		if _npc_move(npc_guest,npc_path[0],dt): npc_path.pop_front()
+		return
+	var task = order(r.next)
+	task.npc_mode = true
+	task.post = post
+	npc_worker = _actor(Vector3(desk.x,.11,desk.z+.95),JOBS[kind],kind in [9,13])
+	npc_work = task
+	add_child(task)
+	task.begin()
+	if task.fail: _cancel_npc()
+
+func npc_completed(task: Node) -> void:
+	if task!=npc_work: return
+	npc_work = null
+	task.queue_free()
+	if is_instance_valid(npc_worker): npc_worker.queue_free()
+	npc_worker = null
+	if is_instance_valid(npc_guest):
+		npc_depart = true
+		npc_path = [Vector3(0,.11,-.5),Vector3(shop.b.door,.11,1.45)] if kind!=3 else [Vector3(3.9,.11,3),Vector3(0,.11,7.2)]
+	npc_wait = 15.0
+
+func _cancel_npc(record := true) -> void:
+	if is_instance_valid(npc_work):
+		var task = npc_work
+		npc_work = null
+		if not record and not task.service_order.is_empty(): task.service_order.closed = true
+		task.drop()
+		task.queue_free()
+	for a in [npc_worker,npc_guest]:
+		if is_instance_valid(a): a.queue_free()
+	npc_worker = null
+	npc_guest = null
+	npc_depart = false
+	npc_path.clear()
+	npc_wait = 10.0
+
 func retire() -> void:
 	if retiring: return
 	retiring = true
+	_cancel_npc()
 	# 先清除工服、任务和引用，再释放节点。别把新的同名门店工资覆写掉。
 	if post.duty: post.leave("离店交班，工钱还在账上")
 	elif post.trying: post._abandon()

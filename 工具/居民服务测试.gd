@@ -1,6 +1,7 @@
 extends SceneTree
 ## DREAM_TEST=1 XDG_DATA_HOME="$PWD/.godot/test/o/data" godot --headless --path . --fixed-fps 60 --script res://工具/居民服务测试.gd
 ## Headless Dummy 无店铺 MultiMesh 时，按实装沿街家具/店面创建三份真实布局测试夹具。窗口模式另外用居民服务实拍.gd。
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Unit := preload("res://脚本/居民服务岗位.gd")
 const Book := preload("res://脚本/行业账.gd")
 var ui
@@ -143,6 +144,7 @@ func run() -> void:
 		if not is_instance_valid(s.get("resident_work")): continue
 		var u = s.resident_work
 		await verify(u)
+		await verify_npc(u)
 		check(s.resident_work==u and u.get_parent()==s.root,"真实开间位置")
 		var dept := String(u.name)
 		folk.close(s)
@@ -158,7 +160,10 @@ func run() -> void:
 		await frames(2)
 	var garage = travel.city.units.filter(func(u): return u.get_script() == preload("res://脚本/居民服务岗位.gd") and u.kind==3)
 	check(garage.size()==1,"固定真实汽修店")
-	if garage.size(): await verify(garage[0])
+	if garage.size():
+		await verify(garage[0])
+		await verify_npc(garage[0])
+	check(Orders.valid(p.life.data.trade.service_orders),"O业务独立账存档校验")
 	check(Book.valid(p.life.data.trade),"行业账兼容")
 	print("居民服务测试结束 ",fails,"，共 ",checks," 项断言")
 	if lightweight: travel.day_night.free()
@@ -226,6 +231,45 @@ func verify(u) -> void:
 	u.post._start(u.order(0))
 	u.post.reset()
 	check(not u.post.piece and not u.post.duty and u.chair==-1 and u.washer==-1,"读档恢复顾客/洗衣机与工服")
+
+func verify_npc(u) -> void:
+	var id := String(u.name)
+	var before := Orders.read(p.life,id)
+	var cash: int = p.life.data.cash
+	var wage: int = u.post.row().owed
+	var done: int = u.post.row().count
+	p.global_position = u.to_global(u.desk+Vector3(0,-.9,1.4))
+	u.npc_wait=0.0
+	var saw_worker := false
+	var saw_guest := false
+	var saw_prop := false
+	for n in 1600:
+		u._physics_process(.12)
+		if is_instance_valid(u.npc_guest) or is_instance_valid(u.client): saw_guest=true
+		if is_instance_valid(u.npc_worker): saw_worker=true
+		if is_instance_valid(u.npc_work) and u.npc_work.index>=1: saw_prop=true
+		if Orders.read(p.life,id).npc>before.npc: break
+		if n%100==0: await frames(1)
+	var after := Orders.read(p.life,id)
+	check(saw_guest and saw_worker,"NPC实体顾客和店员都到工位 "+id)
+	check(saw_prop and after.npc==before.npc+1,"NPC完成同一套实体工序且仅一单 "+id)
+	check(after.gross==before.gross+Orders.PRICE[u.kind][0] and after.materials==before.materials+Orders.PRICE[u.kind][1],"营业收入/耗材独立结算 "+id)
+	check(p.life.data.cash==cash and u.post.row().owed==wage and u.post.row().count==done,"NPC完成不冒领玩家工资 "+id)
+	for n in 300: u._physics_process(.12)
+	check(Orders.read(p.life,id).npc==after.npc,"当日同店NPC不无限刷单 "+id)
+	# 下一天才允许新客户；走远时取消并释放实体工位，不给虚假收入。
+	travel.day_night.date+=1
+	u.npc_wait=0.0
+	for n in 700:
+		u._physics_process(.12)
+		if is_instance_valid(u.npc_work): break
+		if n%100==0: await frames(1)
+	if is_instance_valid(u.npc_work):
+		p.global_position+=Vector3(50,0,0)
+		u._physics_process(.12)
+		check(not is_instance_valid(u.npc_work) and u.chair==-1 and u.washer==-1 and Orders.read(p.life,id).gross==after.gross,"自由离店取消未完工单和工位 "+id)
+	else: check(false,"下一日NPC新单 "+id)
+	await frames(2)
 
 func move_near(spot: Node3D,u) -> void:
 	p.global_position = spot.global_position+u.global_basis.z*.8

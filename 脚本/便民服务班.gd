@@ -1,5 +1,6 @@
 extends "res://脚本/单位.gd"
 ## 生活服务：实体工作站，独立于运输物流。三处工位与街道相连。
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Work := preload("res://脚本/便民服务活计.gd")
 const Depot := preload("res://脚本/物流园.gd")
@@ -12,8 +13,12 @@ var ASK := []
 var PITCH := ""
 var _slow := 0.0
 var work_area: Node3D
+var service_note: Label3D
 
 class Shift extends "res://脚本/岗位.gd":
+	func reset() -> void:
+		if piece and not piece.service_order.is_empty(): piece.service_order.closed = true
+		super()
 	func _refuse() -> String:
 		if not player.life.data.enabled: return "按 I 开启生存玩法"
 		for other in world.city.units:
@@ -73,6 +78,7 @@ func build() -> void:
 	s.box(-4.8,.91,-.36,-3.6,1.99,-.23,Shaper.WOOD,Color("9a8269"))
 	_done(s,"敞门服务站",150)
 	_word(name,Vector3(0,2.72,.21),.28)
+	service_note = Carry.text(self,"营业账",Vector3(-5.7,1.18,-1.4),.11,Color("314e44"),0,18)
 	_word("工服",Vector3(-6.35,1.32,-3.87),.15)
 	_red_paper(Transform3D(Basis.IDENTITY,Vector3(-4.2,1.45,-.2)), "招"+post.job,"满十八岁\n%d点至%d点\n底薪45 + 计件"%[post.info().from,post.info().to])
 	_chief(_person(id!=1,"便利店店员",44,75+id),Vector3(-5.7,0,-2.3),PI)
@@ -85,6 +91,7 @@ func build() -> void:
 
 func trial(): return next_piece()
 func next_piece(): return Work.new()
+func worker_paid(amount: int) -> void: Orders.wage(player.life,String(name),amount)
 func geared(_on: bool) -> void: pass
 
 func _physics_process(dt: float) -> void:
@@ -94,4 +101,5 @@ func _physics_process(dt: float) -> void:
 		visible = world.in_city and global_position.distance_to(player.global_position)<180
 		for l in _lamps: l.visible = visible and global_position.distance_to(player.global_position)<28
 		post.remind()
+		if service_note: service_note.text = Orders.note(player.life,String(name))
 	if visible: _tick_chief(dt)

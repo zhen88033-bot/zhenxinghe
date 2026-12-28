@@ -1,11 +1,13 @@
 extends "res://脚本/活计.gd"
 ## 一单一件真实实体物。玩家能放回、走开、再取；错误物件不记工。
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Folk := preload("res://脚本/户籍.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const POS := [Vector3(-1,0,2),Vector3(3,0,2),Vector3(5,0,6)]
 const DROP := [Vector3(-1,0,-5.9),Vector3(1.5,0,-5.9),Vector3(4,0,-5.9)]
 const MATERIALS := ["纸板","塑料瓶","金属罐"]
+var service_order := {}
 var u
 var hand
 var batch: Node3D
@@ -62,8 +64,12 @@ static func decorate(unit,site: Node3D,id: int) -> void:
 
 func begin() -> void:
 	u = post.unit
-	hand = u.hud.freight.carry
 	kind = (post.today()+post.row().count)%2
+	service_order = Orders.reserve(post.player.life,String(u.name),u.id,post.today(),false,kind)
+	if service_order.is_empty():
+		post.call_deferred("_abandon")
+		return
+	hand = u.hud.freight.carry
 	title = ["家政照料","废品回收","礼仪布置"][u.id]
 	minutes = [1.8,2.2,1.6][u.id]
 	batch = Node3D.new()
@@ -328,7 +334,14 @@ func tick(dt: float) -> void:
 				aim_handle = null
 	if u.id==0 and not elder and finished.size()==3 and tool(0)<0: finish()
 
+func finish() -> void:
+	if over: return
+	Orders.settle(post.player.life,String(u.name),service_order,"完成")
+	super()
+
 func clear() -> void:
+	if not service_order.is_empty() and not service_order.closed: Orders.settle(post.player.life,String(u.name),service_order,"取消")
+	if not is_instance_valid(hand): return
 	if tool(0)>=0: hand.clear()
 	if is_instance_valid(batch): batch.queue_free()
 	if house_order and u.hud.atlas.destination==house_order: u.hud.atlas.clear()

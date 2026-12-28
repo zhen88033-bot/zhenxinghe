@@ -1,5 +1,6 @@
 extends "res://脚本/活计.gd"
 ## 只有现场互动有效：各工序有自己的可碰实体，按住 E、离开/松开会停。工序做完改变实物，末件才记一份工资。
+const Orders := preload("res://脚本/居民服务订单账.gd")
 const Visual := preload("res://脚本/居民服务美术.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
 const Tool := preload("res://脚本/搬货.gd")
@@ -15,6 +16,9 @@ const STAGE := {
 	11:["接收坏屏手机","用工具拆下坏屏","取正确的替换屏","装好新的屏幕","按电源试机"],
 	3:["摇起千斤顶","松开螺栓卸旧轮","取备胎","装上备胎并紧固","放下千斤顶"]
 }
+var npc_mode := false
+var npc_hand: Node3D
+var service_order := {}
 var kind := 0
 var seed_n := 0
 var ticket_code := "A"
@@ -131,8 +135,14 @@ func begin() -> void:
 		3: _garage()
 	if fail:
 		# 没空位，不给免费工资，也不占客户的座和机器。
-		var p = post
-		p.call_deferred("_abandon")
+		if not npc_mode:
+			var p = post
+			p.call_deferred("_abandon")
+		return
+	service_order = Orders.reserve(post.player.life,String(u.name),kind,post.today(),npc_mode,seed_n)
+	if service_order.is_empty():
+		fail = true
+		if not npc_mode: post.call_deferred("_abandon")
 		return
 	_refresh()
 
@@ -195,6 +205,11 @@ func _ticket(at: Vector3,detail: String) -> void:
 func _retains(i: int) -> bool:
 	return (kind==9 and i==3) or (kind==13 and i==4) or (kind==3 and i in [0,1,4]) or (kind==11 and i==1)
 func _refresh() -> void:
+	if npc_mode:
+		for h in scene.find_children("*","StaticBody3D",true,false): h.collision_layer=0
+		for i in labels.size():
+			if is_instance_valid(labels[i]): labels[i].visible = i==index
+		return
 	for i in stage_spots.size():
 		if is_instance_valid(stage_spots[i]):
 			stage_spots[i].collision_layer = 2 if (i==index and not (kind==13 and i==3 and washing>0) and not (kind==11 and i==2)) or _other_tool(i) else 0
@@ -326,6 +341,60 @@ func tick(dt: float) -> void:
 	if kind==11 and index==4: _display_power(ratio)
 	if elapsed>=_duration(index): _done()
 
+## NPC同样在实物工位上行走、持取对应模型、完成工序；不调用玩家工资/目标/按键。
+func npc_tick(dt: float) -> void:
+	if over or fail: return
+	var a: Node3D = post.unit.npc_worker
+	if not is_instance_valid(a): return
+	if kind==13 and washing>0:
+		washing=maxf(0,washing-dt)
+		if wash_node: wash_node.rotation.z+=dt*11
+		if is_instance_valid(wash_bubbles): wash_bubbles.rotate_z(dt*4.7)
+		wash_status.text="清洗 %02d"%ceili(washing) if washing>0 else "洗毕"
+		if washing<=0:
+			wash_bubbles.hide()
+			wash_led.material_override=Visual.material(Color("77b98e"),.4,.0,.9)
+		return
+	var spot: Node3D = spots_extra[correct_screen] if kind==11 and index==2 else stage_spots[index]
+	var at: Vector3 = post.unit.to_local(spot.global_position)
+	var to := Vector3(at.x,.11,at.z+.65)
+	# 固定车间从车轮架先绕到车头一侧，不卡在车体里。
+	if kind==3 and absf(a.position.x-to.x)>1.7 and a.position.x*to.x<0:
+		to=Vector3(a.position.x if absf(a.position.z-4.0)>.2 else to.x,.11,4.0)
+	if not post.unit._npc_move(a,to,dt): return
+	a.rotation.y=atan2(a.position.x-at.x,a.position.z-at.z)
+	a.reach(0,Vector3(-.18,1.0,-.44))
+	a.reach(1,Vector3(.20,1.04+.045*sin(elapsed*9),-.45))
+	elapsed+=dt
+	var ratio:=clampf(elapsed/_duration(index),0,1)
+	if kind==9 and index==1: wet_hair.show()
+	if kind==9 and index==3:
+		post.unit.client.suit.cut(ratio)
+		for i in clippings.size(): clippings[i].visible=ratio>float(i+1)*.18
+	if kind==3 and index in [0,4]:
+		var h:=ratio if index==0 else 1-ratio
+		car.position.y=h*.26
+		jack_arm.rotation.z=-.22+.34*sin(elapsed*10)
+		jack_lift.position.y=.13+h*.24
+	if kind==3 and index in [1,3]:
+		wrench.show()
+		wrench.rotation.x=elapsed*8
+	if kind==11 and index==1 and not screen_detached:
+		old_screen.position=Vector3(0,.019+.08*ratio,0)
+		old_screen.rotation.x=ratio*.68
+		suction.show()
+	if kind==13 and index==4:
+		fresh.show()
+		fresh.scale.y=lerpf(1,.40,ratio)
+		iron_model.position=iron_home+Vector3(.04*sin(elapsed*5),.027,lerpf(.34,-.15,ratio))
+		steam.show()
+	if kind==11 and index==4: _display_power(ratio)
+	if elapsed<_duration(index): return
+	if kind==11 and index==2:
+		new_screen=props[2].get_child(correct_screen).get_node("屏件")
+		if _take(new_screen,2): _advance()
+	else: _done()
+
 func _foley(clip: AudioStream,db := -13.0,pitch := 1.0) -> void:
 	if index<stage_spots.size() and is_instance_valid(stage_spots[index]): Foley.play(stage_spots[index],clip,db,pitch)
 func _action_sound() -> void:
@@ -372,10 +441,28 @@ func _advance() -> void:
 	if is_instance_valid(payload): payload.working=false
 	if index>=STAGE[kind].size():
 		completed = true
-		finish()
+		if npc_mode:
+			over = true
+			clear()
+			post.unit.npc_completed(self)
+		else: finish()
 	else: _refresh()
 
+func _has_payload() -> bool: return is_instance_valid(npc_hand) if npc_mode else is_instance_valid(payload)
+
 func _take(ob: Node3D,from: int) -> bool:
+	if npc_mode:
+		if is_instance_valid(npc_hand): return false
+		var actor: Node3D = post.unit.npc_worker
+		if not is_instance_valid(actor): return false
+		ob.hide()
+		npc_hand = ob.duplicate(Node.DUPLICATE_USE_INSTANTIATION) as Node3D
+		actor.add_child(npc_hand)
+		npc_hand.position = Vector3(.20,1.0,-.45)
+		npc_hand.scale = Vector3.ONE*.8
+		npc_hand.show()
+		carried_from = from
+		return true
 	if is_instance_valid(payload): return false
 	if is_instance_valid(post.player.spare):
 		post.say("先把手里的东西放下")
@@ -397,6 +484,14 @@ func _take(ob: Node3D,from: int) -> bool:
 	return true
 
 func _put(consumed := true) -> void:
+	if npc_mode:
+		if is_instance_valid(npc_hand): npc_hand.queue_free()
+		npc_hand = null
+		if carried_from>=0 and not consumed:
+			var ob: Node3D = new_screen if kind==11 and carried_from==2 else props[carried_from]
+			if is_instance_valid(ob): ob.show()
+		carried_from = -1
+		return
 	if not is_instance_valid(payload): return
 	if post.player.spare==payload: post.player.spare = null
 	payload.queue_free()
@@ -428,7 +523,7 @@ func _done() -> void:
 			if index%2==0:
 				if not _take(props[index],index): elapsed = 0; return
 			else:
-				if not is_instance_valid(payload): return put_back()
+				if not _has_payload(): return put_back()
 				_put(false)
 				if index==3:
 					post.unit.client.suit.cut(1.0)
@@ -468,7 +563,7 @@ func _done() -> void:
 				crack.show()
 			elif index==2: return # 三块实体替换屏由各自的互动调用 choose_screen
 			elif index==3:
-				if not is_instance_valid(payload): return put_back()
+				if not _has_payload(): return put_back()
 				_put()
 				screen_lamp.position=Vector3(0,.019,0)
 				screen_lamp.rotation.x=0
@@ -484,7 +579,7 @@ func _done() -> void:
 			elif index==2:
 				if not _take(spare_wheel,2): elapsed=0; return
 			elif index==3:
-				if not is_instance_valid(payload): return put_back()
+				if not _has_payload(): return put_back()
 				_put()
 				wheel.position=wheel_home
 				wheel.show()
@@ -730,6 +825,8 @@ func _garage() -> void:
 	_stage(4,jack.position+Vector3(-.32,.34,0),Vector3(.6,.48,.48),jack)
 
 func clear() -> void:
+	if not service_order.is_empty():
+		Orders.settle(post.player.life,String(post.unit.name),service_order,"完成" if completed else "取消")
 	_put(false)
 	var u = post.unit
 	if kind==9:
