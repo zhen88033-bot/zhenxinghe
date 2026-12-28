@@ -12,6 +12,35 @@ func ray_at(n:StaticBody3D,z:float)->bool:
 	p._find_target()
 	if p.target!=n:print("射线未命中 ",n.prompt()," -> ",p.target.prompt() if p.target else "空")
 	return p.target==n
+func actual_ray_use(n:StaticBody3D,z:float)->bool:
+	if not await ray_at(n,z):return false
+	n.use();await frames(3);return true
+func bench_and_quality()->void:
+	# 复用真实机台脚本、原工序节点、准星和键位状态；只在空城夹具内显式步进工作帧。
+	var machine:=preload("res://脚本/手上动作/机台.gd").new()
+	u.machine=machine;machine.position=Vector3(-12,HallGeometry.F,HallGeometry.BENCH_Z+.05)
+	u._inner.add_child(machine);machine.setup(u,u.info.bench,HallGeometry.tool(u.info.make))
+	var job=u._make("机台");u.post._start(job)
+	for i in 3:
+		v(await ray_at(machine.spot,-45.7),"原车床实际准星")
+		machine._rest=0;machine.spot.use();p.touch_keys[KEY_E]=1.0
+		for j in 1200:
+			machine.run(1.0/60)
+			if not machine.live or (i<2 and machine.at>=machine.mark-.02):break
+		p.touch_keys.erase(KEY_E);machine.run(1.0/60);job.tick(1.0)
+	v(u.post.piece==null and count("加工")==2 and u.post.row().owed>0,"实际两件合格、一件废品，原计件工资和职业加工证据准确")
+	await frames(3)
+	job=u._make("抽检");u.post._start(job)
+	var wrong:=false
+	for i in 3:
+		if not await actual_ray_use(job.sample,-45.5):break
+		if not await actual_ray_use(job.reader,-45.5):break
+		if not await actual_ray_use(job.take_spot,-45.5):break
+		var good:bool=job.reading>=job.spec[3] and job.reading<=job.spec[4]
+		var accept:=good
+		if good and not wrong:wrong=true;accept=false
+		if not await actual_ray_use(job.trays[accept],-45.5):break
+	v(u.post.piece==null and count("合格质检")==1 and u.qc_errors==1,"实物读数、取回与正确分流才记合格质检，错分不记")
 func run()->void:
 	if not OS.get_user_data_dir().contains("/.godot/test/"):quit(2);return
 	light_setup();p.set_physics_process(false);p.can_drive=true
@@ -41,6 +70,8 @@ func run()->void:
 	v(await ray_at(w.sign_spot,-28.55),"原订单岛实际签收回执准星")
 	w.phase=4;w._update()
 	for n in w.choice_spots:v(await ray_at(n,-21.8),"实际环色复核准星 "+n.prompt())
-	w.reset();u.ready_=false;u.worker_career.fold();u.orders.fold()
+	w.reset()
+	await bench_and_quality()
+	u.ready_=false;u.worker_career.fold();u.orders.fold()
 	print("机械厂职业实际几何准星：",passed,"项通过，",fails,"项失败")
 	quit(0 if fails==0 else 1)
