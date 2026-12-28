@@ -17,6 +17,7 @@ static func valid(book: Variant) -> bool:
 		for v in r.site:
 			if not (v is float or v is int) or not is_finite(v) or absf(v)>50000: return false
 		if r.stock<0 or r.stock>24 or r.price<6 or r.price>12 or r.log.size()>8: return false
+		if r.has("staff_live") and (not r.staff_live is int or r.staff_live<0 or r.staff_live>8): return false
 		for line in r.log:
 			if not line is String or line.length()>100: return false
 	return true
@@ -34,13 +35,14 @@ static func advance(r: Dictionary, today: int) -> void:
 	r.day = today
 	var fees := RENT*days
 	if r.staff:
-		var sold := mini(r.stock,days*(14-r.price))
+		var sold := mini(r.stock,maxi(0,days*(14-r.price)-int(r.get("staff_live",0))))
 		r.stock -= sold
 		if sold: record(r,"店员售出%d件"%sold,sold*r.price)
 		# 工钱从柜台支出，连续欠薪就离职
 		var shifts := mini(days,1+maxi(0,r.balance)/WAGE)
 		fees += WAGE*shifts
 		if shifts<days or r.balance<fees: r.staff = false
+	r.staff_live = 0 # 当前日现场成交已入账，日结只补未到场部分
 	record(r,"%d日租金及用工"%days,-fees)
 
 static func purchase(r: Dictionary, payer: Dictionary) -> bool:
