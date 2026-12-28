@@ -47,6 +47,7 @@ var objects := {}
 var locker_spot: StaticBody3D
 var _check := 0.0
 var _active_room := false
+var daily_handoff: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func _refuse() -> String:
@@ -107,6 +108,8 @@ func _build() -> void:
 	card_carry.grip=.09
 	card_carry.lift=.015
 	_changed()
+	daily_handoff=preload("res://脚本/教护日常.gd").new()
+	daily_handoff.setup(self)
 	if clinic: clinic._inner(self) # 医院专用照明层
 
 # 城市未靠近时工作站尚未搭建，基类预先创建的零钱网格仍未进树。
@@ -361,6 +364,7 @@ func _new_work(sequence: int):
 	return w
 
 func start_piece(w) -> void:
+	if daily_handoff: daily_handoff.suspend()
 	selected_card=-1
 	for i in cards.size():
 		card_labels[i].text=w.options[i]
@@ -558,9 +562,11 @@ func _pose_people(dt: float,here: Vector3) -> void:
 		var a:Node3D=pupils[i] if i<pupils.size() else classmates[i-pupils.size()]
 		if not a.visible: continue
 		var raise:=1 if piece and i<pupils.size() and i==piece.wrong and piece.index in [2,4] else -1
+		if not piece and daily_handoff and daily_handoff.should_raise(i): raise=1
 		var lean:=.035+.055*maxf(0,sin(t*.9+i*1.7))
 		a.sit(PI/2,lean,raise)
-		if raise<0 and sin(t*1.7+i*2.1)>.4: a.reach(1,Vector3(.15,.97,-.46+.025*sin(t*4+i)))
+		if not piece and daily_handoff and daily_handoff.should_receive(i): a.reach(1,Vector3(.15,.97,-.46))
+		elif raise<0 and sin(t*1.7+i*2.1)>.4: a.reach(1,Vector3(.15,.97,-.46+.025*sin(t*4+i)))
 	if care and patient.visible:
 		patient.sit(-PI/2,.025+.015*sin(t*1.8))
 		if feedback_running and feedback_kind in [1,2]: patient.reach(0,Vector3(-.20,.96,-.38))
@@ -581,6 +587,7 @@ func _physics_process(dt: float) -> void:
 	if _check<=0:
 		_check = 1.0
 		post.remind()
+	if daily_handoff: daily_handoff.update(dt,on)
 	if not on: return
 	if selected_card>=0 and not has_card(): _return_card(true)
 	_tick_chief(dt)
