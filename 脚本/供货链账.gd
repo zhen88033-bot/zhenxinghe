@@ -70,6 +70,7 @@ static func valid(raw: Variant) -> bool:
 		if not _int(r.get("created"),0,1000000000) or not _int(r.get("due"),0,1000000000) or not _int(r.get("done"),0,1000000000): return false
 		if not r.get("claimed") is bool or not _event_ok(r.get("ref")): return false
 		if r.claimed and r.stage!="accepted": return false
+		if r.has("claimed_qty") and (not _int(r.claimed_qty,0,r.qty) or (r.claimed!=(r.claimed_qty==r.qty)) or (r.claimed_qty>0 and r.stage!="accepted")): return false
 		if r.stage in ["transit","arrived","accepted"] and r.due<r.created: return false
 	return true
 static func _ensure(life) -> Dictionary:
@@ -191,9 +192,20 @@ static func cancel(life,id: int,now: int) -> bool:
 	return true
 ## 为需要旧店铺库存接口的终端提供待桥接到货单（一单只能认领一次）。原实际出售时 consume 真实数量。
 static func receipts(life,site: String,sku: String) -> Array:
-	return shipments(life).filter(func(r): return r.stage=="accepted" and not r.claimed and LEGS[r.leg][1]==site and LEGS[r.leg][2]==sku and LEGS[r.leg][6])
-static func claim(life,id: int,site: String) -> int:
+	var list:Array=[]
+	for r in shipments(life):
+		if r.stage!="accepted" or r.claimed or LEGS[r.leg][1]!=site or LEGS[r.leg][2]!=sku or not LEGS[r.leg][6]:continue
+		# 返回的是只读复制，qty 为尚未进旧货架的真实数量，而不是原运单总量。
+		r.qty-=int(r.get("claimed_qty",0))
+		if r.qty>0:list.append(r)
+	return list
+static func claim(life,id: int,site: String,qty: int=-1) -> int:
 	var r: Dictionary=data(life,false).get("ships",{}).get(id,{})
 	if r.get("stage")!="accepted" or r.claimed or LEGS[r.leg][1]!=site or not LEGS[r.leg][6]: return 0
-	r.claimed=true
-	return r.qty
+	var done:int=int(r.get("claimed_qty",0))
+	var remaining:int=r.qty-done
+	var n:int=remaining if qty==-1 else qty
+	if n<1 or n>remaining:return 0
+	r.claimed_qty=done+n
+	r.claimed=r.claimed_qty==r.qty
+	return n

@@ -41,10 +41,19 @@ func run()->void:
 	check(S.deposit(life,"farm_veg","veg",16,"veg.real",6),"蔬菜真实批次")
 	var cancel:=S.reserve(life,"veg_farm",16,"veg.reserve",6)
 	check(cancel>0 and S.cancel(life,cancel,6) and S.available(life,"farm_veg","veg")==16 and not S.cancel(life,cancel,6),"未发货取消库存唯一归还")
+	check(S.deposit(life,"farm_fish","fish",4,"fish.real",7),"真实鱼批次")
+	var fish:=S.reserve(life,"fish_meal",4,"fish.ship",7)
+	check(fish>0 and S.loaded(life,fish) and S.depart(life,fish,7,8) and S.arrive(life,fish,"h",8) and S.accept(life,fish,"h",8),"四条鲜鱼签收")
+	check(S.claim(life,fish,"h",2)==2 and S.receipts(life,"h","fish")[0].qty==2 and not S.get_shipment(life,fish).claimed,"部分货架空间仅认领2，剩2待分批")
+	check(S.get_shipment(life,fish).qty==4 and S.available(life,"h","fish")==4,"部分领货不改变运单总量或统一库存")
+	check(S.claim(life,fish,"h",3)==0 and S.claim(life,fish,"f3",1)==0,"超额和错店领货被拒")
+	check(S.claim(life,fish,"h")==2 and S.claim(life,fish,"h")==0 and S.receipts(life,"h","fish").is_empty(),"领取剩余且幂等，旧三参API仍有效")
 	check(S.valid(S.data(life,false)),"正常业务状态存档合法")
 	var copy:=S.data(life,false).duplicate(true)
 	copy.ships[third].qty=-1
 	check(not S.valid(copy),"拒绝负数货量存档")
+	copy=S.data(life,false).duplicate(true);copy.ships[fish].claimed_qty=5
+	check(not S.valid(copy),"拒绝超过批次总量的领货计数")
 	copy=S.data(life,false).duplicate(true);copy.stock["fake|milk_box"]=12
 	check(not S.valid(copy),"拒绝未知终端")
 	copy=S.data(life,false).duplicate(true);copy.ships[id].leg="bad"
