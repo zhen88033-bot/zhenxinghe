@@ -472,6 +472,7 @@ func _input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if get_tree().paused: return
+	if is_instance_valid(player) and day_night:player.life.sync_npcs(day_night.date)
 	var weather := -1 if day_night.dream > 0.5 else day_night.weather_mode
 	BackgroundMusic.set_context(player.flying, weather, day_night.sun_height < -3.0)
 	_autosave_t += dt

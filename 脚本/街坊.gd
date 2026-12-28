@@ -2,6 +2,7 @@ extends Node3D
 ## 地点统一转到村庄坐标。按游戏时钟排班，步态和信号用物理秒，暂停天色时仍能过街。
 const Story := preload("res://脚本/人生档案.gd")
 const Resident := preload("res://脚本/居民.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const PAL := ["b8424c","38798b","c79457","615586","467258","963f67","5375a4","e68b6e"]
 var world: Travel
@@ -14,6 +15,33 @@ var half := 0.0
 var seconds := 0.0
 var stop_cars := false
 var active := false
+var _npc_stamp := ""
+
+func register_npcs(date:int)->void:
+	var life=world.player.life
+	var stamp:=Npc.player_id(life)+":"+str(life.npc_generation)
+	if stamp==_npc_stamp:return
+	_npc_stamp=stamp
+	var groups:Dictionary={}
+	var plaza_family:Dictionary={}
+	for r in residents:
+		var p:=r.register_npc(date)
+		if p.is_empty():continue
+		if not r.npc_group.is_empty():groups.get_or_add(r.npc_group,[]).append(r)
+		if r.npc_room in [1201,1202]:plaza_family.get_or_add(r.npc_room,[]).append(r)
+	for rlist in groups.values():
+		for i in rlist.size():
+			for j in range(i+1,rlist.size()):
+				var a=rlist[i];var b=rlist[j]
+				var role:="学生" if a.job=="教师" else "教师" if b.job=="教师" else "同学"
+				Npc.link(life,a.npc_profile.id,b.npc_profile.id,role,date)
+	for room in plaza_family:
+		var group:Array=plaza_family[room]
+		if room==1201 and group.size()==2:Npc.link(life,group[0].npc_profile.id,group[1].npc_profile.id,"伴侣",date)
+		elif room==1202 and group.size()==3:
+			Npc.link(life,group[0].npc_profile.id,group[2].npc_profile.id,"伴侣",date)
+			Npc.link(life,group[1].npc_profile.id,group[0].npc_profile.id,"父母",date)
+			Npc.link(life,group[1].npc_profile.id,group[2].npc_profile.id,"父母",date)
 
 func _person(title: String, job: String, room: int, coat := "", height := 1.0) -> Resident:
 	var person := Resident.new()
@@ -83,6 +111,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 	if index != 2:
 		var teacher := _person(["赵老师","杨老师","","常老师"][index],"教师",751+index,"47625e")
 		teacher.calendar = "上学日"
+		teacher.npc_group = title
 		if index==1:teacher.set_meta("高中人生班",true)
 		var desk := gate.affine_inverse()*(room+Vector3((-3.45 if index==0 else -4.73)*sign_x,.16 if index==1 else 0.0,mid*sign_x))
 		var towards := Vector2.RIGHT.rotated(gate.basis.get_euler().y)*sign_x
@@ -94,6 +123,7 @@ func _school(title: String, at: Transform3D, index: int, gate: Transform3D) -> v
 	for i in 6:
 		var student := _person(["许","孟","苏","林"][index]+["晴","朗","小宇","辰","小雨","宁"][i],["初中生","高中生","大学生","小学生"][index],101+index*100+i,["3163a3","243a68","459687","53a5c6"][index] if i%2==0 else "e4ebfb",[.88,.94,.96,.70][index]+i*.012)
 		student.calendar = "上学日"
+		student.npc_group = title
 		if index==1:student.set_meta("高中人生班",true)
 		student.hobby = ["我喜欢画校园里的树。","我想参加校队。","最近在练口琴。","周末我爱去广场跑步。","我在攒零花钱买漫画。","我最爱上数学课。"][i]
 		_leisure(student,index*6+i)
@@ -321,6 +351,7 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	var progress := clampf((phase-11)/duration,0,1)
 	var returning := int(seconds/cycle)%2 == 1
 	var date := world.day_night.date
+	register_npcs(date)
 	var school_day := Story.school_day(date)
 	var weekend := posmod(date+3,7)>=5
 	for person in residents:

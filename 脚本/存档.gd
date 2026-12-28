@@ -76,6 +76,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	var day := dream.day_night
 	var asleep := dream.state == Dream.DREAMING
 	p.life.sync_shops(day)
+	p.life.sync_npcs(day.date)
 	var things := _things(scene, travel)
 	var doors: Dictionary = things.doors
 	var trikes: Dictionary = things.trikes

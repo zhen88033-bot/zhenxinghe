@@ -9,12 +9,21 @@ const STOPS := ["东院大门", "十字路口", "星华广场", "万民会堂", 
 const Citizen := preload("res://脚本/市民档案.gd")
 const Story := preload("res://脚本/人生档案.gd")
 const Shops := preload("res://脚本/店铺经营.gd")
+const NpcLives := preload("res://脚本/NPC人生接入.gd")
+const NpcBook := preload("res://脚本/NPC人生账.gd")
 const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}, "trade":{}, "logistics":{}, "farm":{}, "phone":{}}
 var held := {} # 尚未付款的实物，读档时退回货架
 var data := INITIAL.duplicate(true)
+var npc_generation := 0
+var _npc_day := -1000001
+
+func sync_npcs(date: int) -> void:
+	if date==_npc_day:return
+	_npc_day=date
+	NpcLives.tick(self,date)
 
 static func valid(d: Variant) -> bool:
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
@@ -25,6 +34,7 @@ static func valid(d: Variant) -> bool:
 		for key in switches:
 			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	if d.has("npc_lives") and not NpcBook.validate(d.npc_lives): return false
 	if not Shops.valid(d.get("shops",{})): return false
 	if not preload("res://脚本/诊疗.gd").valid(d.get("visit",{})): return false
 	if not preload("res://脚本/派出所.gd").valid(d.get("station",{})): return false
@@ -67,6 +77,8 @@ static func valid(d: Variant) -> bool:
 
 func restore(saved: Dictionary) -> void:
 	held.clear()
+	npc_generation+=1
+	_npc_day=-1000001
 	data = INITIAL.duplicate(true)
 	data.merge(saved.get("life",{}).duplicate(true),true)
 	preload("res://脚本/行业账.gd").adopt(data)

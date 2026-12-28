@@ -3,6 +3,7 @@ extends Control
 ## 机身和手是 手机机身.gd，屏幕上画什么是 手机屏.gd，这里管掏出收起、手指落在哪儿、每个应用里有什么、点了以后办什么事。
 const CityLife := preload("res://脚本/城市生活.gd")
 const Profile := preload("res://脚本/市民档案.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Body := preload("res://脚本/手机机身.gd")
 const Screen := preload("res://脚本/手机屏.gd")
 const Map := preload("res://脚本/手机地图.gd")
@@ -26,6 +27,8 @@ var note := ""
 var rows := []             # 眼下这页一行行的内容，手机屏.gd 照着画
 var codes := {}            # 能点的编号 -> 现在行不行
 var person := 0
+var npc_file := ""
+var npc_list_offset := 0
 var selected := 0
 var thread := ""           # 正看着谁的短信
 var dialed := ""
@@ -321,6 +324,7 @@ func go(title: String) -> void:
 	trail.append(page)
 	page = title
 	if title=="电话": dialed = ""
+	if title=="人物名录":npc_list_offset=0
 	if title=="相册": _album()
 	if title=="地图": screen.map.follow = true
 	refresh()
@@ -388,6 +392,8 @@ func tap(code: String) -> void:
 	var rest := code.substr(1)
 	match code:
 		"没事": return
+		"人物更多": npc_list_offset+=24
+		"人物上一页": npc_list_offset=maxi(0,npc_list_offset-24)
 		"主屏": return main_page()
 		"返回": return back()
 		"快门":
@@ -430,6 +436,10 @@ func tap(code: String) -> void:
 					_show(int(rest))
 					return go("照片")
 				"信": return _read(rest)
+				"档":
+					if not Npc.get_(world.player.life,rest).is_empty():
+						npc_file=rest
+						return go("人物档案")
 				_: execute(code)
 	if visible: refresh()
 
@@ -590,7 +600,10 @@ func refresh() -> void:
 		"出车": _drive()
 		"住房与车辆": _house()
 		"装修": _decor()
+		"人物名录": _npc_directory()
+		"人物档案": _npc_details()
 		"朋友":
+			add("人物名录 · 真实相识和共同记忆","页人物名录",true,{icon="朋友",sub="只记录实际认识的人，不通过手机改NPC人生"})
 			say_row("走到附近打个招呼，加上好友就能发消息。好感 3 可以约饭，5 可以出游。")
 			for i in 3:
 				var who: String = CityLife.PEOPLE[i]
@@ -694,6 +707,58 @@ func _talk_rows(who: String) -> void:
 		last = q.at
 		rows.append({k="泡",who=who,text=q.text,me=q.me})
 	if rows: rows[-1].newest = true
+
+## 只读人物日记：身份、关系和印象来自实体生活，不会让手机变成操纵NPC的菜单。
+func _npc_directory() -> void:
+	var life=world.player.life
+	var who:=Npc.player_id(life)
+	var list:Array=[]
+	for p in Npc.book(life,false).people.values():
+		if p.id!=who and p.players.has(who):list.append(p)
+	list.sort_custom(func(a,b):return a.players[who].last>b.players[who].last if a.players[who].last!=b.players[who].last else String(a.name)<String(b.name))
+	if list.is_empty():
+		say_row("还没认识谁。到真实世界的家、学校、街上或单位和人说话，日记才会记录他们。")
+		return
+	npc_list_offset=clampi(npc_list_offset,0,maxi(0,((list.size()-1)/24)*24))
+	head("已相识 %d 人"%list.size())
+	for p in list.slice(npc_list_offset,npc_list_offset+24):
+		var r:Dictionary=p.players[who]
+		add(p.name,"档"+p.id,true,{sub="%d岁 · %s · %s"%[Npc.Book.age_at(p,world.day_night.date),p.job,"、".join(r.roles) if not r.roles.is_empty() else "认识的人"],right="熟悉 %d"%r.familiarity})
+	if npc_list_offset>0:button("上一页","人物上一页")
+	if npc_list_offset+24<list.size():button("下一页","人物更多")
+
+func _npc_details() -> void:
+	var life=world.player.life
+	var p:=Npc.get_(life,npc_file)
+	var who:=Npc.player_id(life)
+	if p.is_empty() or not p.players.has(who):say_row("尚未认识此人。");return
+	var r:=Npc.Book.impression(p,who)
+	head(Npc.bio_line(p,world.day_night.date))
+	say_row("家庭背景："+p.background+"\n学历："+p.education+" · 生活阶段："+p.phase)
+	say_row("住处："+(p.home if not p.home.is_empty() else "尚未得知")+"\n居住情况："+p.housing+" · 已确认房产："+("、".join(p.properties) if not p.properties.is_empty() else "无记录"))
+	say_row("名义日收入 ¥%d · 存款 ¥%d\n职业来源：%s"%[p.income,p.savings,p.work_source])
+	head("性格与自己的生活")
+	var traits:Array=[];var skills:Array=[]
+	for k in Npc.Book.TRAITS:traits.append("%s %d"%[k,p.traits[k]])
+	for k in Npc.Book.SKILLS:skills.append("%s %d"%[k,p.skills[k]])
+	say_row("、".join(traits)+"\n能力："+"、".join(skills))
+	say_row("兴趣："+"、".join(p.interests)+"\n人生目标："+p.goal)
+	say_row("健康 %d · 情绪 %d\n习惯：%d点起床，%d点睡觉，每周运动约%d天"%[p.health,p.mood,p.habits.rise,p.habits.sleep,p.habits.exercise])
+	var relationship_words:Array=[]
+	for other in p.links:
+		var person_=Npc.get_(life,other)
+		if not person_.is_empty():relationship_words.append("%s：%s · 关系%d"%[person_.name,"、".join(p.links[other].roles),p.links[other].bond])
+	head("他的关系网络 · %d 人"%relationship_words.size())
+	if not p.groups.is_empty():say_row("所属："+"、".join(p.groups))
+	if relationship_words.is_empty():say_row("尚未发现实际联系。")
+	for words in relationship_words:say_row(words)
+	head("与我的关系与共同记忆")
+	say_row("%s · 熟悉%d / 信任%d / 好感%d"%["、".join(r.roles) if not r.roles.is_empty() else "认识的人",r.familiarity,r.trust,r.affection])
+	if r.memory.is_empty():say_row("还没有共同经历。")
+	for m in r.memory.slice(maxi(0,r.memory.size()-10)):
+		var date:=Time.get_date_dict_from_unix_time(int(m.day)*86400)
+		say_row("%04d-%02d-%02d · %s\n%s"%[date.year,date.month,date.day,m.event,m.detail])
+	say_row("资料为游戏内角色模型：明确身份与推演属性分开；未确认的地址及房产不冒充实际对象。", "777777")
 
 func _jobs() -> void:
 	say_row("红纸贴在下面几处门口，进门找管事的当面谈。干一件算一件，当面领现钱。")

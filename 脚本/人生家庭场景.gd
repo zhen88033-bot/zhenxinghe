@@ -2,6 +2,7 @@ extends Node3D
 ## 家庭成员实际出现在广场与住宅，人在场时按可行走路线活动；玩家可以交谈、作决定、陪伴孩子或离开。
 const Book:=preload("res://脚本/人生家庭账.gd")
 const Story:=preload("res://脚本/人生档案.gd")
+const Npc:=preload("res://脚本/NPC人生接入.gd")
 const Actor:=preload("res://脚本/旅人.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 var life
@@ -121,13 +122,18 @@ func _talk(key:String)->void:
 	if not near(key) or not life.active() or not life.s.alive:return
 	var s:Dictionary=life.s
 	var day:int=life.day.date
+	var pf:=Npc.family_member(life.player.life,s,day,key)
+	if not pf.is_empty():Npc.encounter(life.player.life,pf,day,"家里" if members[key].zone=="home" else "星华广场","共同相处","伴侣" if key=="partner" and s.married else "父母" if key!="partner" else "")
 	if key=="partner":
 		var first:=Book.talk(s,day)
 		if first:life.player.life.change(5,5)
 		var f:=Book.ensure(s,day)
 		if Book.can_marry(s,day):
 			life.hud.asks.ask(s.partner,"这段日子一起走了不少路。要不要以后一起生活？",["愿意一起生活","再多相处一些"],func(i:int)->void:
-				if i==0 and near(key) and Book.marry(s,day):life.hud.say("你们约定共同生活，以后傍晚可以在家见面。",6),func()->bool:return near(key))
+				if i==0 and near(key) and Book.marry(s,day):
+					var spouse:=Npc.family_member(life.player.life,s,day,key)
+					if not spouse.is_empty():Npc.encounter(life.player.life,spouse,day,"星华广场","共同决定成家","伴侣","合作")
+					life.hud.say("你们约定共同生活，以后傍晚可以在家见面。",6),func()->bool:return near(key))
 		elif s.married and f.bond>=65 and life.years()<42 and s.kids<3:
 			var words:="要不要一起商量迎接一个新家庭成员？" if f.due<0 else "我们已经有了家庭计划，你有什么想法？"
 			life.hud.asks.ask(s.partner,words,["继续家庭计划" if f.due>=0 else "想要孩子","暂时不急"],func(i:int)->void:
@@ -188,6 +194,7 @@ func _process(dt:float)->void:
 				if hour>=18 or hour<8:zone="home"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
 			var row:=_person("partner",name_,"女" if s.sex=="男" else "男",posmod(int(s.seed)+131211,1000000000),maxf(22,age-1.0))
+			Npc.family_member(life.player.life,s,day,"partner")
 			_update_member("partner",row,zone,hour)
 		if s.kids>0:
 			f=Book.ensure(s,day)
@@ -197,6 +204,7 @@ func _process(dt:float)->void:
 				var visiting:=years<6 or (years<18 and (weekend or hour<8 or hour>=16.5)) or (years>=18 and weekend and hour>=17 and hour<=21)
 				var k:="c"+str(i)
 				var row:=_person(k,child.name,child.sex,child.seed,years)
+				Npc.family_member(life.player.life,s,day,k)
 				_update_member(k,row,"home" if visiting else "",hour)
 	for row in members.values():_move(row,dt)
 	_retirement_walk(dt)

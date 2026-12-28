@@ -7,6 +7,7 @@ extends Node3D
 ## 星河中学的坐标和 十九中.gd 一致：一层楼板在 (0, 1.51, -59)，教室在其中 (15, 0, -12)，转了半圈。
 ## 星河小学的教室是 校园.gd 的 _room，原点在走廊侧墙中点，黑板在局部 -X。
 const Story := preload("res://脚本/人生档案.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const FONT := preload("res://资源/字体.tres")
@@ -351,6 +352,7 @@ func _build() -> bool:
 		if Time.get_ticks_usec() - began > 4000 and _coming.size() < count: return false
 	mates = _coming
 	_coming = []
+	Npc.class_roster(life.player.life,s,String(get_parent().name),life.day.date)
 	_seat_all()
 	_update_chart()
 	return true
@@ -427,6 +429,8 @@ func _recess() -> void:
 func _chat(i: int) -> void:
 	var m: Array = mates[i]
 	var info: Dictionary = m[1]
+	var pf:=Npc.mate(life.player.life,story(),info,String(get_parent().name),life.day.date)
+	if not pf.is_empty():Npc.encounter(life.player.life,pf,life.day.date,String(get_parent().name),"课间聊天","同学")
 	if small:
 		_face(m,life.player.global_position)
 		life.schoolday.talk(info)
@@ -456,6 +460,7 @@ func _chat(i: int) -> void:
 	var lines: Array = SMALL_LINES if small else LINES
 	var line: String = lines[(i + life.day.date) % lines.size()]
 	var close := "（你们越来越熟了）" if info.f >= 70 else ""
+	if not pf.is_empty() and info.f>=70:line+="　"+Npc.personal_line(life.player.life,pf,life.day.date)
 	life.hud.say("%s：%s%s" % [info.n, line, close], 4)
 
 ## 让一个同学转过身看着某处
@@ -487,6 +492,7 @@ func _make_teacher(info: Dictionary) -> void:
 	teacher.position = _teacher_pos
 	teacher.pose(-PI / 2, 0, 0, false, false)
 	teacher_info = info
+	Npc.teacher(life.player.life,story(),info,String(get_parent().name),life.day.date)
 
 # ---------------------------------------------------------------- 班主任
 
@@ -537,6 +543,8 @@ func _head_leave() -> void:
 func _talk_head() -> void:
 	var s := story()
 	var t := head_info
+	var pf:=Npc.teacher(life.player.life,s,t,String(get_parent().name),life.day.date)
+	if not pf.is_empty():Npc.encounter(life.player.life,pf,life.day.date,String(get_parent().name),"班主任谈话","学生")
 	head.reach(1, Vector3(0.3, 1.32, -0.4))  # 边说边比划
 	var r: Dictionary = s.get("result", {})
 	var c: Dictionary = s.get("crush", {})
@@ -1282,6 +1290,8 @@ func _answer(i: int) -> void:
 			life.schoolday.bond(deskmate()[1],"课堂竞答")
 		s.skills[sub] = minf(100, s.skills[sub] + 1.2)
 		teacher_info.f = clampi(teacher_info.f + 5, 0, 100)
+		var pf:=Npc.teacher(life.player.life,s,teacher_info,String(get_parent().name),life.day.date)
+		if not pf.is_empty():Npc.encounter(life.player.life,pf,life.day.date,String(get_parent().name),"真实课堂答题正确","学生","合作")
 		life.player.life.change(5, 6)
 		_tell("%s：答得好！坐下吧" % teacher_info.n)
 	else:

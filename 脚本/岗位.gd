@@ -6,6 +6,7 @@ extends Node
 ## 活见 活计.gd，岗位的数在 行业表.gd，存档在 行业账.gd。
 const Table := preload("res://脚本/行业表.gd")
 const Book := preload("res://脚本/行业账.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Career := preload("res://脚本/人生职业账.gd")
 const Qualification := preload("res://脚本/岗位资历.gd")
 const Piece := preload("res://脚本/活计.gd")
@@ -55,6 +56,9 @@ func _talk(words: String, answers: Array, act: Callable) -> void:
 
 ## 对准管事的按 E
 func meet() -> void:
+	if unit.boss_near() and unit.boss_in():
+		var pf:=Npc.boss(player.life,String(unit.name),unit.boss,job,today())
+		if not pf.is_empty():Npc.encounter(player.life,pf,today(),String(unit.name),"当面谈工作","雇员" if row().on else "")
 	var r := row(true)
 	if duty: _on_shift(r)
 	elif trying and piece: boss_says(piece.step())
@@ -251,6 +255,8 @@ func finished(p: Piece) -> void:
 	r.owed = mini(r.owed+pay,1000000)
 	r.count = mini(r.count+1,1000000)
 	Career.task(player.life,String(unit.name),job,today(),pay,info().base,info().full)
+	var pf:=Npc.boss(player.life,String(unit.name),unit.boss,job,today())
+	if not pf.is_empty():Npc.encounter(player.life,pf,today(),String(unit.name),"实际交付工单："+p.title,"雇员","合作")
 	if player.life.data.enabled:
 		player.life.change(3,-3)
 		player.life.change(4,-5)

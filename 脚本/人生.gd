@@ -3,6 +3,7 @@ extends Control
 ## 数据放在 生存.gd 的 data.story 里，随 F5 存档。规则在 人生档案.gd。
 const Home := preload("res://脚本/人生住宅.gd")
 const Story := preload("res://脚本/人生档案.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Career := preload("res://脚本/人生职业账.gd")
 const FamilyLife := preload("res://脚本/人生家庭账.gd")
 const Place := preload("res://脚本/落户.gd")
@@ -147,6 +148,7 @@ func start_life(seed: int) -> void:
 	data.food = 0
 	data.water = 0
 	player.life.data = data
+	player.life.npc_generation+=1
 	report.clear()
 	page = ""
 	if opened: close()
@@ -297,6 +299,7 @@ func _apply_age() -> void:
 func _place_family() -> void:
 	var room := world.birth_home
 	dress_family()
+	Npc.family(player.life,s,day.date,Household.Plan.members(s,day.date))
 	if household == null or not is_instance_valid(household) or household.home != room:
 		household = Household.new()
 		room.add_child(household)
@@ -324,6 +327,9 @@ func dress_family() -> void:
 ## 和爸妈说话：按年龄、成绩、身体说不同的话
 func _talk(i: int) -> void:
 	var who: String = ["爸爸","妈妈","爷爷","奶奶"][i]
+	var parents:=Npc.family(player.life,s,day.date,Household.Plan.members(s,day.date))
+	var pf:Dictionary=parents.get(i,{})
+	if not pf.is_empty():Npc.encounter(player.life,pf,day.date,"家里","与家人相处","子女" if i<2 else "孙辈")
 	var a := years()
 	var st := stage()
 	var line := ""
@@ -751,6 +757,18 @@ func _continue_child(index:int)->void:
 	var next:=Story.inherit_child(s,index,day.date)
 	if next.is_empty():return
 	var old:Dictionary=s
+	# 保留同一世界中的人物身份和关系；继承为子女不是把上代的个人印象、职级复制给新玩家。
+	var former:=Npc.player_id(player.life)
+	var old_meta:Dictionary={"name":old.name,"born":old.born,"job":old.job if old.job!="" else "未确认","education":old.edu if old.edu!="无" else "未知","home":Npc.profile_home(old),"savings":int(player.life.data.cash)+int(player.life.data.bank),"alive":false}
+	var deceased:=Npc.Book.person(Npc.book(player.life),former,old_meta,day.date) if Npc.get_(player.life,former).is_empty() else Npc.get_(player.life,former)
+	if not deceased.is_empty():
+		deceased.alive=false;deceased.last_day=day.date;deceased.savings=mini(Npc.Book.MAX_BALANCE,int(old_meta.savings))
+		Npc.Book.observe(deceased,old_meta,day.date)
+	var mate:=Npc.family_member(player.life,old,day.date,"partner")
+	var child_id:=Npc.person_id(next.seed,next.born)
+	if not deceased.is_empty() and not Npc.get_(player.life,child_id).is_empty():Npc.link(player.life,former,child_id,"子女",day.date)
+	if not deceased.is_empty() and not mate.is_empty() and old.married:Npc.link(player.life,former,mate.id,"伴侣",day.date)
+	next.npc_parent_ids=[former,mate.get("id","")] if old.sex=="男" else [mate.get("id",""),former]
 	var share:=maxi(1,int(old.kids))
 	var d:Dictionary=player.life.data.duplicate(true)
 	d.story=next;d.cash=maxi(0,int(d.get("purse",d.get("cash",0)))/share);d.bank=maxi(0,int(d.get("bank",0))/share)
@@ -764,6 +782,7 @@ func _continue_child(index:int)->void:
 		for key in ["tries","count","owed","base","done"]:row[key]=0
 		for key in ["tried","last","day","called"]:row[key]=-1
 		row.on=false
+		row.erase("qualification")
 		if row.has("hired"):row.hired=false
 		if row.has("contract"):row.contract=0
 	page="";opened=false;hide();get_tree().paused=false

@@ -2,6 +2,7 @@ extends StaticBody3D
 ## 每个居民只建一次，调时、换区时根据日程重新定位。碰撞挡人挡车，也供互动射线使用。
 const Models := preload("res://脚本/街景造型.gd")
 const Fall := preload("res://脚本/跌倒.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 var fall: Fall
 var spot := Vector3.ZERO  # 倒在哪
 var lag := Vector3.ZERO   # 爬起来以后离日程上的位置还差多远，快走几步追上
@@ -22,10 +23,30 @@ var subject := ""
 var hobby := ""
 var seated := false
 var last_chat := -10000
+var npc_id := ""
+var npc_room := 0
+var npc_group := ""
+var npc_profile:Dictionary={}
+
+func register_npc(date:int)->Dictionary:
+	var roles:Dictionary={"小学生":[6,11,"小学"],"初中生":[12,14,"初中"],"高中生":[15,17,"高中"],"大学生":[18,22,"本科"],"退休居民":[60,75,"未知"],"教师":[27,57,"本科"],"医生":[30,56,"本科"],"情侣":[21,32,"未知"],"一家三口":[28,43,"未知"],"顾客":[24,50,"未知"],"乘客":[19,59,"未知"]}
+	var jr:Array=roles.get(job,[19,59,"未知"])
+	var age:=int(jr[0])+posmod(hash(npc_id),int(jr[1])-int(jr[0])+1)
+	if job=="一家三口" and body.scale.y<.8:age=7
+	var role:=job if not job in ["情侣","一家三口","顾客","乘客","街坊"] else "未确认"
+	var md:Dictionary={"name":String(name),"age":age,"job":role,"home":address,"inferred":["age"]}
+	if jr[2]!="未知":md.education=jr[2]
+	if not npc_group.is_empty():md.group=npc_group
+	for pair in [["画","绘画"],["校队","篮球"],["口琴","口琴"],["跑步","运动"],["漫画","漫画"],["数学","读书"]]:
+		if hobby.contains(pair[0]):md.interest=pair[1];break
+	npc_profile=Npc.resident(world.player.life,npc_id,md,date)
+	return npc_profile
 
 func setup(travel: Travel, title: String, role: String, room: int, color: Color, height: float) -> void:
 	world = travel
 	name = title
+	npc_room=room
+	npc_id="街坊:%d:%s"%[room,title]
 	job = role
 	address = "城市的家 %d室" % room
 	collision_layer = 0
@@ -115,6 +136,9 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 		var y := 0.0
 		var direction := Vector2.DOWN
 		var action: String = event.action
+		# 身体状态和个人兴趣改变非必要的休闲节奏，不改变固定上学/工作/过街路线。
+		var leisure_walk:bool=action=="跑步" and not npc_profile.is_empty() and (npc_profile.health<55 or npc_profile.mood<25)
+		if leisure_walk:action="散步"
 		var moving := false
 		var fade := 0.0
 		seated = event.get("sit",false)
@@ -145,7 +169,8 @@ func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, re
 			if not moving: action = "等红灯"
 		elif event.finish != Vector2.INF:
 			var length := p.distance_to(event.finish)
-			var distance: float = (seconds+event.delay)*float(event.speed)
+			var pace:=0.55 if leisure_walk else (1.08 if not npc_profile.is_empty() and "运动" in npc_profile.interests and action in ["跑步","散步","晨练"] else 1.0)
+			var distance: float = (seconds+event.delay)*float(event.speed)*pace
 			var t := pingpong(distance,length)
 			if event.one_way:
 				t = length*clampf((hour-event.begin)/(event.end-event.begin),0,1)
@@ -270,6 +295,12 @@ func use() -> void:
 		score = mini(10,score+1)
 		records[name] = {score=score,place=place,action=activity}
 		last_chat = now
+	if npc_profile.is_empty():register_npc(world.day_night.date)
+	if not npc_profile.is_empty():
+		Npc.encounter(world.player.life,npc_profile,world.day_night.date,place,activity,"邻居")
+		if score>=1:
+			var personal:=Npc.personal_line(world.player.life,npc_profile,world.day_night.date)
+			if not personal.is_empty():line+="　"+personal
 	world.notice.emit("%s　好感 %d/10　%s" % [name,score,line])
 
 const WORDS := {

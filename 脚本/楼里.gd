@@ -4,6 +4,7 @@ extends Node3D
 ## 人是谁、住哪、在哪上班由 户籍.gd 定；几点做什么，在家按 家人作息.gd，在公司按 户籍.gd。
 ## 上班的人真的开门、下楼、出单元、沿街走到公司、等电梯、坐到自己的工位上；下班原路走回家。可以一路跟着。
 const Folk := preload("res://脚本/户籍.gd")
+const Npc := preload("res://脚本/NPC人生接入.gd")
 const Place := preload("res://脚本/落户.gd")
 const Home := preload("res://脚本/人生住宅.gd")
 const Block := preload("res://脚本/住宅楼.gd")
@@ -1315,10 +1316,43 @@ func _phone(a: Node3D, t: float) -> void:
 	a.head.rotation = Vector3(.05 * sin(t * 2.4), .15 * sin(t * .8), .08)
 
 # ───────── 搭话 ─────────
+func _npc_profile(d:Dictionary,date:int)->Dictionary:
+	var home:String=Folk.address(city,d.home.b,d.home.col,d.home.storey) if d.get("home",{}) else ""
+	return Npc.office_person(world.player.life,d,home,date)
+
+func _npc_contacts(d:Dictionary,profile:Dictionary,date:int)->void:
+	if profile.is_empty():return
+	var life=world.player.life
+	if d.get("home",{}) and d.home.has("b"):
+		var hh:=Folk.household(city,d.home.b,d.home.col,d.home.storey)
+		for m in hh.people:
+			if m.id==d.id:continue
+			var other:=_npc_profile(m,date)
+			if not other.is_empty():Npc.link(life,profile.id,other.id,"同住家人",date)
+	if d.has("tower"):
+		var team: Array=Folk.roster(city,d.tower).staff[d.storey]
+		for w in team:
+			if w.id==d.id or absi(int(w.desk)-int(d.desk))>3:continue
+			var other:=_npc_profile(w,date)
+			if not other.is_empty():Npc.link(life,profile.id,other.id,"同事",date)
+
 func _talk(p: Body) -> void:
 	if world.player.riding: return
 	var d := p.data
-	p.stay = 4.0
+	var profile:=_npc_profile(d,_day().date)
+	_npc_contacts(d,profile,_day().date)
+	if not profile.is_empty():
+		Npc.encounter(world.player.life,profile,_day().date,{"家":"家里","司":"公司"}.get(p.zone,"路上"),p.act,"邻居" if p.zone=="家" else "")
+		# 真实见面时停留时长由NPC自己的情绪和对玩家的印象决定。
+		var imp:=Npc.Book.impression(profile,Npc.player_id(world.player.life))
+		p.stay=2.0 if profile.mood<35 else 6.0 if imp.familiarity>=30 else 4.0
+		if p.zone=="司" and p.act=="开会":
+			for colleague in people:
+				if colleague!=p and colleague.zone=="司" and colleague.act=="开会" and colleague.data.get("firm","")==d.get("firm",""):
+					var other:=_npc_profile(colleague.data,_day().date)
+					if not other.is_empty():Npc.link(world.player.life,profile.id,other.id,"同事",_day().date);Npc.social(world.player.life,profile.id,other.id,_day().date)
+					break
+	else:p.stay=4.0
 	var records: Dictionary = world.player.life.data.get_or_add("neighbors", {})
 	var old: Dictionary = records.get(d.id, {})
 	var ms := Time.get_ticks_msec()
@@ -1358,6 +1392,7 @@ func _talk(p: Body) -> void:
 	if not again or old.is_empty(): score = mini(10, score + 1)
 	p.chat = ms
 	records[d.id] = {score = score, place = {"家":"家里", "司":"公司"}.get(p.zone, "路上"), action = p.act}
+	if not profile.is_empty() and (again or old.is_empty()):line+="　"+Npc.personal_line(world.player.life,profile,_day().date)
 	_say("%s：%s" % [d.name, line])
 
 ## 街上的车前头有没有人在过马路：离车头多远。car 是 街上.gd 的车，用村子的坐标
