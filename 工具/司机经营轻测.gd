@@ -30,6 +30,7 @@ func run()->void:
 	var m:=M.new();m.setup(y);m.set_physics_process(false)
 	await physics_frame
 	p.global_position=m.desk.global_position+Vector3(0,0,2)
+	check(M.DESK.x-1.65>20+1.6 and M.DESK.x-1.65>24.5+2.63 and M.DESK.x+1.65<32,"经营台不侵占原叉车通道、供货看板和围墙")
 	check(is_instance_valid(m.truck) and m.truck.get_node("车架/车身").mesh!=null,"实体待售货车与真实车身")
 	check(not m.owns() and "待售" in m.truck.prompt(),"未购不能正常驾驶")
 	m.truck.use();check(p.riding==null,"实体车门拒绝未购车辆")

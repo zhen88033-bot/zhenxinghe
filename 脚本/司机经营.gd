@@ -6,7 +6,8 @@ const Supply:=preload("res://脚本/供货链账.gd")
 const Carry:=preload("res://脚本/搬货.gd")
 const Road:=preload("res://脚本/街车驾驶.gd")
 const VAN:=Vector3(17.5,.14,-20.5)
-const DESK:=Vector3(20.0,.14,-7.2)
+## 东围墙安全步行区；避开原叉车 x=20 的往返通道及十链观察牌。
+const DESK:=Vector3(29.2,.14,-5.3)
 var logistics
 var world:Travel
 var player:Player
