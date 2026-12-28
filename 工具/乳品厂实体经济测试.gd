@@ -45,6 +45,21 @@ func run()->void:
 	v(next is Work.Pack or next is Work.Handoff,"有真箱才派实际码箱/交接岗位")
 	if next:next.free()
 	v(u.post.row().count==0 and Supply.available(p.life,"c1","milk_box")==0,"NPC实际班组不冒充玩家计件，未入仓不算产出")
+	var cash_before:int=p.life.data.cash
+	var wages:int=u.post.row().owed
+	u.post._settle(u.post.row(true))
+	v(p.life.data.cash==cash_before+wages and u.post.row().owed==0,"原实际工资领取唯一一次入玩家账，旧未启用市场兼容")
+	if u._milk_market:
+		var m=u._milk_market
+		p.life.data.get_or_add("shops",{}).get_or_add("stores",{})["x01"]={"stock":{"饮料":0},"chain_stock":{}}
+		m.tick(p.life,world.day_night.date)
+		var cash_now:int=p.life.data.cash
+		u.post.row(true).owed=17 # test fixture: outstanding earned salary
+		u.post._settle(u.post.row(true))
+		var f:Dictionary=m.finances(p.life,"factory")
+		v(f.wage==17 and f.paid==17 and f.balance==f.capital-17 and p.life.data.cash==cash_now+17,"市场启用后原实际领薪仅一份企业工资支出和一份玩家收入")
+		u.post._settle(u.post.row(true))
+		v(m.finances(p.life,"factory").wage==17 and p.life.data.cash==cash_now+17,"原薪金重复领取不重复扣企业资金")
 	u.post.duty=false;u.ready_=false
 	print("乳品厂实体经济：",num,"项通过，",fails,"项失败")
 	quit(int(fails>0))
