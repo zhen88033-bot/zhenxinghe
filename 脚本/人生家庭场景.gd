@@ -213,8 +213,14 @@ func _process(dt:float)->void:
 				if hour>=18 or hour<8:zone="home"
 				elif age>=60 and hour>=9 and hour<11.5:zone="plaza"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
-			var row:=_person("partner",name_,"女" if s.sex=="男" else "男",posmod(int(s.seed)+131211,1000000000),maxf(22,age-1.0))
 			var partner_profile:=Npc.family_member(life.player.life,s,day,"partner")
+			var partner_sex:String=partner_profile.get("sex","未知")
+			if partner_sex not in ["男","女"]:partner_sex="女" if s.sex=="男" else "男"
+			var partner_seed:int=partner_profile.get("appearance_seed",posmod(int(s.seed)+131211,1000000000))
+			var partner_age:float=maxf(18.0,float(day-int(partner_profile.get("born",day-int(maxf(22,age-1.0)*365.25))))/365.25)
+			var row:=_person("partner",name_,partner_sex,partner_seed,partner_age)
+			# 大学真实同学在校园出场，毕业后沿用同一档案与外貌，不生成广场分身。
+			if not s.married and life.stage() in ["大学","大专","研究生"] and f.get("partner_npc_id","")!="" and f.get("partner_npc_id","")==s.get("study_path",{}).get("mate_key",""):zone=""
 			if not partner_profile.is_empty() and not partner_profile.alive:zone=""
 			_update_member("partner",row,zone,hour)
 		if s.kids>0:

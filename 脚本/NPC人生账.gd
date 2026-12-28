@@ -137,15 +137,16 @@ static func _career_tick(p:Dictionary,day:int)->void:
 		p.phase="在学"
 		if "education" not in p.confirmed:p.education="小学" if age<12 else "初中" if age<15 else "高中"
 		return
-	if day-p.school_seen<=30 and p.work_source=="实际身份" and p.job=="学生":return
+	var student:bool=p.job in ["学生","大学生","小学生","初中生","高中生","幼儿园学生"]
+	if day-p.school_seen<=30 and p.work_source=="实际身份" and student:return
 	if age>=60 and p.work_source!="实际身份":
 		p.job="退休";p.phase="退休";p.work_source="人生模拟";p.income=25
 		return
-	if p.work_source=="实际身份" and p.job not in ["学生","未确认","无业"]:return
+	if p.work_source=="实际身份" and not student and p.job not in ["未确认","无业"]:return
 	if p.phase=="进修" and day<p.study_until:return
 	if p.phase=="就业" and p.work_source=="人生模拟":return
-	if p.phase=="进修" and day>=p.study_until:p.education="本科"
-	elif age<22 and int(p.skills["学习"])+(7 if "读书" in p.interests else 0)>=62:
+	if (p.phase=="进修" and day>=p.study_until) or (p.job=="大学生" and age>=22):p.education="本科"
+	elif age<22 and (p.job=="大学生" or int(p.skills["学习"])+(7 if "读书" in p.interests else 0)>=62):
 		p.phase="进修";p.job="学生";p.income=0;p.work_source="人生模拟";p.study_until=int(p.born)+ceili(22*365.2425);p.goal="完成进修，找到喜欢的专业方向";p.education="高中"
 		return
 	var best:="手艺"
@@ -300,7 +301,7 @@ static func reunion_candidates(book:Dictionary,player:String,day:int)->Array:
 		if not p.alive or not p.autonomy or age_at(p,day)<18 or day-int(p.school_seen)<180:continue
 		if not p.players.has(player):continue
 		var r:Dictionary=p.players[player]
-		if "同学" in r.roles and not r.memory.is_empty():ids.append(p.id)
+		if "同学" in r.roles and "伴侣" not in r.roles and not r.memory.is_empty():ids.append(p.id)
 	ids.sort()
 	return ids
 

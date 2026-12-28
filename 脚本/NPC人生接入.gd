@@ -107,7 +107,7 @@ static func family_member(life,s:Dictionary,day:int,key:String)->Dictionary:
 	var index:=int(key.substr(1))
 	if index<0 or index>=f.get("children",[]).size():return {}
 	var child:Dictionary=f.children[index]
-	var md:Dictionary={"name":child.name,"born":child.born,"home":profile_home(s),"housing":"家庭同住","autonomy":true}
+	var md:Dictionary={"name":child.name,"sex":child.sex,"appearance_seed":child.seed,"born":child.born,"home":profile_home(s),"housing":"家庭同住","autonomy":true}
 	if day-child.born<18*365:md.job="学生";md.school_active=true
 	var p:=ensure(life,person_id(child.seed,child.born),md,day)
 	if p.is_empty():return p
