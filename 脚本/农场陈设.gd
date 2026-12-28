@@ -4,6 +4,63 @@ const Art := preload("res://脚本/农场造型.gd")
 const GRAVEL := Color("9a8970")
 const STEEL := Color("535f60")
 const CREAM := Color("d4c69c")
+const GRAIN := preload("res://资源/贴图/噪声.res")
+static var _track_material: ShaderMaterial
+
+static func track(parent: Node3D, rect: Rect2, y: float, tint: Color, ruts: Vector4) -> void:
+	if not _track_material:
+		_track_material = ShaderMaterial.new()
+		_track_material.shader = preload("res://着色器/农场路面.gdshader")
+		_track_material.set_shader_parameter("grain_tex",GRAIN)
+	var slab := MeshInstance3D.new()
+	slab.name = "压实路面"
+	var plane := PlaneMesh.new()
+	plane.size = rect.size
+	plane.material = _track_material
+	slab.mesh = plane
+	slab.position = Vector3(rect.get_center().x,y,rect.get_center().y)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	slab.set_instance_shader_parameter("base_tint",tint)
+	slab.set_instance_shader_parameter("tracks",ruts)
+	parent.add_child(slab)
+
+static func wind(mesh: MeshInstance3D, root_height: float, height: float) -> void:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://着色器/农场岸草.gdshader")
+	material.set_shader_parameter("root_height",root_height)
+	material.set_shader_parameter("stem_height",height)
+	mesh.material_override = material
+	mesh.custom_aabb = mesh.get_aabb().grow(0.24)
+
+static func trough_water(parent: Node3D, at: Vector3, size: Vector2, tint: Color, impact: Vector2) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://着色器/农场槽水.gdshader")
+	material.set_shader_parameter("trough_color",tint)
+	material.set_shader_parameter("impact",impact)
+	var plane := PlaneMesh.new()
+	plane.size = size
+	plane.material = material
+	var water := MeshInstance3D.new()
+	water.name = "槽内水面"
+	water.mesh = plane
+	water.position = at
+	water.visibility_range_end = 57.0
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(water)
+	return water
+
+static func verge(s: Shaper, rect: Rect2, count: int) -> void:
+	for i in count:
+		var at := Vector3(s.rnd(rect.position.x,rect.end.x),0.027,s.rnd(rect.position.y,rect.end.y))
+		var tall := s.rnd(0.12,0.36)
+		var tint := s.vary(Color("777d49"),0.19)
+		for j in 4:
+			var root := at+Vector3(s.rnd(-0.13,0.13),0,s.rnd(-0.13,0.13))
+			s.blade(root,s.rnd(0,TAU),tall*s.rnd(0.66,1.12),0.014,0.88,0.37,tint,0.21,3)
+		if i%5==0:
+			var tip := at+Vector3(0.05,tall*1.38,0.024)
+			s.tube(at,tip,0.008,0.004,4,Shaper.LEAF,tint)
+			s.tube(tip,tip+Vector3(0.03,0.085,0.01),0.014,0.006,5,Shaper.LEAF,Color("b4a77b"),true)
 
 static func headland(s: Shaper, rect: Rect2, y: float, tint := GRAVEL) -> void:
 	s.box(rect.position.x,0,rect.position.y,rect.end.x,y,rect.end.y,Shaper.SOIL,tint,{ny=null})
@@ -31,8 +88,24 @@ static func lamp(parent: Node3D, at: Vector3, radius: float, energy: float, tint
 	light.light_color = tint
 	light.light_energy = energy
 	light.omni_range = radius
+	light.omni_attenuation = 1.45
 	light.shadow_enabled = false
 	light.set_meta("亮度",energy)
+	var cover := MeshInstance3D.new()
+	var lens := BoxMesh.new()
+	lens.size = Vector3(1.07,0.018,0.185)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("eee4cc")
+	material.roughness = 0.47
+	material.emission_enabled = true
+	material.emission = tint
+	material.emission_energy_multiplier = 0.0
+	lens.material = material
+	cover.mesh = lens
+	cover.position.y = 0.067
+	cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	frame.add_child(cover)
+	light.set_meta("灯罩材质",material)
 	frame.add_child(light)
 	return light
 

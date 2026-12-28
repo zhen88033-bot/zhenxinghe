@@ -93,31 +93,44 @@ func _shell(z: float, i: int) -> void:
 			pts.append(Vector3(x,a.y-0.04,a.x))
 		s.path(pts,0.022,6,Shaper.METAL,Color("9aa4a8"))
 	for k: float in [0.28,0.52,0.76]: s.tube(Vector3(-HALF,arc(k).y-0.05,arc(k).x),Vector3(HALF,arc(k).y-0.05,arc(k).x),0.014,0.014,5,Shaper.METAL,Color("9aa4a8"))
+	# 压膜槽和斜拉撑，膜面固定在每道拱管上。
+	var sill := arc(0.97)
+	s.tube(Vector3(-HALF,sill.y+0.02,sill.x),Vector3(HALF,sill.y+0.02,sill.x),0.03,0.03,9,Shaper.SATIN_STEEL,Color("8c9290"))
+	for side: float in [-1,1]:
+		for a in [arc(0.3),arc(0.72)]:
+			s.tube(Vector3(side*(HALF-0.16),a.y-0.06,a.x),Vector3(side*(HALF-2.0),a.y-0.38,a.x+0.16),0.018,0.018,7,Shaper.SATIN_STEEL,Color("858e8d"))
+	# 南脚排水带通到棚外，棚西出入口保持原宽。
+	s.box(-13.5,0,4.22,13.88,0.042,4.79,Shaper.CONCRETE,Color("988e78"),{ny=null})
+	s.box(-13.5,0.041,4.42,13.88,0.044,4.64,Shaper.SOIL,Color("594f3e"),{ny=null})
+	for j in 14:
+		var x := -13.93+j*2.0
+		s.box(x,0,4.13,x+0.15,0.27,4.38,Shaper.CONCRETE,Color("a19c8e"))
 	s.col(-HALF,0,3.2,HALF,1.3,4.15)
 	s.box(-HALF,0,4.05,HALF,0.16,4.2,Shaper.CONCRETE,Art.CONC)
 	s.pop()
 	put(s,"棚架%d"%i)
 	# 薄膜
 	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for k in 13:
-		var a := arc(k/12.0)
-		var b := arc(minf(1,k/12.0+0.05))
-		var c := arc(maxf(0,k/12.0-0.05))
-		var nrm := Vector3(0,b.x-c.x,-(b.y-c.y)).normalized()
-		for x: float in [-HALF,HALF]:
-			st.set_normal(nrm)
-			st.add_vertex(Vector3(x,a.y,a.x+z))
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for span in 56:
+		for k in 16:
+			for corner: Vector2 in [Vector2(0,0),Vector2(1,1),Vector2(0,1),Vector2(0,0),Vector2(1,0),Vector2(1,1)]:
+				var uv := Vector2((span+corner.x)/56.0,(k+corner.y)/16.0)
+				var a := arc(uv.y)
+				var b := arc(minf(1,uv.y+0.02))
+				var c := arc(maxf(0,uv.y-0.02))
+				st.set_normal(Vector3(0,b.x-c.x,c.y-b.y).normalized())
+				st.set_uv(uv)
+				st.add_vertex(Vector3(lerpf(-HALF,HALF,uv.x),a.y,a.x+z))
 	var film := MeshInstance3D.new()
+	film.name = "温室薄膜"
 	film.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.81,0.91,0.88,0.26)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.34
-	mat.metallic_specular = 0.7
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://着色器/大棚薄膜.gdshader")
+	mat.set_shader_parameter("film_tex",Dress.GRAIN)
 	film.material_override = mat
 	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	film.custom_aabb = film.get_aabb().grow(0.11)
 	add_child(film)
 	# 草帘：八段，从南边往上卷
 	var parts := []
@@ -155,10 +168,25 @@ func _inside() -> void:
 	for r in ROWS:
 		var x := -10.6+r*2.0
 		s.box(x-0.3,0,-2.7,x+0.3,0.16,2.6,Shaper.SOIL,Color("6d5239"),{ny=null})
+		for side: float in [-1,1]:
+			var edge := x+side*0.286
+			s.box(edge-0.026,0.04,-2.71,edge+0.026,0.16,2.59,Shaper.GREY_WOOD,Color("625440"))
 		for d in DEEP: s.tube(Vector3(x,0.1,-2.2+d*1.35),Vector3(x,2.0+0.3*sin(d),-2.2+d*1.35),0.004,0.004,3,Shaper.PLAIN,Color("e8e4d8"))
 		s.tube(Vector3(x,2.35,-2.6),Vector3(x,1.9,2.2),0.006,0.006,4,Shaper.METAL,Art.IRON)
 	# 分拣的案子、空果箱、挂工装的钩子
-	s.solid_box(TABLE.x-1.1,0,TABLE.z-0.45,TABLE.x+1.1,0.8,TABLE.z+0.45,Shaper.WOOD,Art.WOOD)
+	s.at(TABLE.x,0,TABLE.z)
+	s.solid_box(-1.1,0.743,-0.45,1.1,0.8,0.45,Shaper.PLANK,Color("927957"))
+	for x: float in [-0.99,0.99]:
+		for z: float in [-0.37,0.37]:
+			s.solid_box(x-0.045,0,z-0.045,x+0.045,0.743,z+0.045,Shaper.WOOD,Color("80694d"))
+			s.box(x-0.051,0,z-0.052,x+0.051,0.087,z+0.052,Shaper.METAL,Color("666b63"))
+	for z: float in [-0.38,0.38]:
+		s.box(-1.0,0.63,z-0.043,1.0,0.745,z+0.043,Shaper.WOOD,Color("816a4b"))
+		s.box(-0.98,0.21,z-0.028,0.98,0.263,z+0.028,Shaper.GREY_WOOD,Color("78654e"))
+	for i in 7:
+		var z := -0.354+i*0.109
+		s.box(-0.94,0.26,z,0.94,0.291,z+0.076,Shaper.GREY_WOOD,s.vary(Color("8c795d"),0.13))
+	s.pop()
 	for e: float in [-1,1]:
 		s.box(TABLE.x+e*0.75-0.3,0.8,TABLE.z-0.34,TABLE.x+e*0.75+0.3,0.83,TABLE.z+0.34,Shaper.PLASTER,Color("5d86a0") if e<0 else Color("b98a4e"))
 		for q in [[-0.3,-0.34,0.3,-0.31],[-0.3,0.31,0.3,0.34],[-0.3,-0.34,-0.27,0.34],[0.27,-0.34,0.3,0.34]]: s.box(TABLE.x+e*0.75+q[0],0.83,TABLE.z+q[1],TABLE.x+e*0.75+q[2],1.02,TABLE.z+q[3],Shaper.PLASTER,Color("5d86a0") if e<0 else Color("b98a4e"))
@@ -170,9 +198,15 @@ func _inside() -> void:
 	s.box(-13.7,0,2.51,13.65,0.044,3.3,Shaper.SLAB,Color("a29a81"),{ny=null})
 	s.box(8.2,0,-1.9,12.5,0.053,2.52,Shaper.FLOOR_TILE,Color("a9ae99"),{ny=null})
 	Dress.drain(s,Vector3(8.28,0.051,2.19),4.06)
+	# 支管藏在苗床端头，软管从总管三通落到每一畦。
+	s.tube(Vector3(-11.13,0.13,-2.78),Vector3(5.74,0.13,-2.78),0.035,0.035,10,Shaper.METAL,Color("4c534f"))
 	for r in ROWS:
 		var x := -10.6+r*2.0
+		s.tube(Vector3(x-0.24,0.13,-2.78),Vector3(x-0.24,0.19,-2.64),0.027,0.023,8,Shaper.SATIN_STEEL,Color("777e70"))
 		s.path([Vector3(x-0.24,0.18,-2.7),Vector3(x-0.24,0.18,2.48),Vector3(x-0.24,0.07,2.59)],0.021,7,Shaper.PLAIN,Color("333839"))
+		for d in DEEP:
+			var z := -2.2+d*1.35
+			s.tube(Vector3(x-0.244,0.181,z-0.027),Vector3(x-0.244,0.181,z+0.027),0.027,0.027,8,Shaper.PLAIN,Color("494c44"))
 	for x in [-10.5,-3.5,3.5,10.0]:
 		Dress.lamp(self,Vector3(x,2.48,-0.84),4.8,0.62)
 	var m := s.build("棚里")

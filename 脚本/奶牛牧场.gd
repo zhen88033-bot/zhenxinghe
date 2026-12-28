@@ -21,6 +21,7 @@ var _tank_kg := -1
 class Cow:
 	var node: Node3D
 	var head: Node3D
+	var tail: Node3D
 	var legs := []
 	var at := Vector2.ZERO
 	var yaw := 0.0
@@ -57,12 +58,26 @@ func build() -> void:
 	var s := Shaper.new(951)
 	s.box(-12.4,0,-17.6,12.4,0.04,-3.4,Shaper.CONCRETE,Color("9a978d"),{ny=null})
 	s.box(YARD.position.x,0,YARD.position.y,YARD.end.x,0.025,YARD.end.y+3.4,Shaper.SOIL,Color("7d684c"),{ny=null})
+	Dress.track(self,Rect2(YARD.position,YARD.size+Vector2(0,3.4)),0.026,Color("8b755b"),Vector4(1.75,0.31,0,0.75))
 	# 奶厅：两头砖墙，南面半墙，北面敞着，彩钢顶
 	for x: float in [-12.3,12.3]: s.solid_box(x-0.13,0,-17.6,x+0.13,3.4,-3.4,Shaper.BRICK,Shaper.C.brick,{px=[Shaper.PLASTER,Color("e6e4da")],nx=[Shaper.PLASTER,Color("e6e4da")]})
 	s.wall_x(-12.2,12.2,-3.5,0.24,0,3.4,[[-10.5,-7,1.1,2.6],[-4.5,-1.5,1.1,2.6],[-0.8,0.8,0,2.4],[1.5,4.5,1.1,2.6],[7,10.5,1.1,2.6]],Shaper.PLASTER,Color("e6e4da"))
 	s.gable(-12.8,12.8,-2.8,3.3,-10.5,5.2,-18.2,3.3,Color("4d7fa8"))
 	for x: float in [-12.3,12.3]: s.gable_end(x,0.26,-2.8,3.3,-10.5,5.2,-18.2,3.3,3.35,-17.6,-3.4,Color("e6e4da"))
 	for x: float in [-8,-4,4,8]: s.solid_box(x-0.09,0,-17.7,x+0.09,3.4,-17.5,Shaper.METAL,Color("8a9498"))
+	# 门式桁架和檐沟在敞开的北侧能看见。
+	for x: float in [-11.8,-8,-4,0,4,8,11.8]:
+		var low := Vector3(x,3.23,-17.58)
+		var high := Vector3(x,4.92,-10.5)
+		var south := Vector3(x,3.23,-3.49)
+		s.path([low,high,south],0.053,6,Shaper.SATIN_STEEL,Color("89908a"))
+		s.tube(low,south,0.045,0.045,7,Shaper.METAL,Color("767e78"))
+		for ratio: float in [0.28,0.72]:
+			var a := low.lerp(south,ratio)
+			s.tube(a,high,0.032,0.032,6,Shaper.SATIN_STEEL,Color("79817a"))
+	s.tube(Vector3(-12.75,3.26,-18.17),Vector3(12.75,3.26,-18.17),0.095,0.095,12,Shaper.SATIN_STEEL,Color("777c76"))
+	for x: float in [-12.24,12.24]:
+		s.path([Vector3(x,3.25,-18.17),Vector3(x,2.91,-17.89),Vector3(x,0.17,-17.89),Vector3(x,0.10,-18.39)],0.057,9,Shaper.SATIN_STEEL,Color("858982"))
 	for k in 4: s.box(-10+k*6,2.95,-10.1,-8.4+k*6,3.0,-9.9,Shaper.GLOW,Color("fff4e2"))
 	# 洗净的操作面、带坡的通行地和排水格栅。
 	s.box(-11.95,0,-11.8,11.95,0.048,-7.15,Shaper.FLOOR_TILE,Color("a8afa5"),{ny=null})
@@ -145,6 +160,7 @@ func build() -> void:
 		c.node = made[0]
 		c.head = made[1]
 		c.legs = made[2]
+		c.tail = made[3]
 		c.at = YARD.position+Vector2(4+(i%3)*7.5,4+(i/3)*7)
 		c.yaw = i*1.7
 		add_child(c.node)
@@ -392,6 +408,9 @@ func _tick_cow(i: int, dt: float) -> void:
 	c.flick = maxf(0,c.flick-dt*2)
 	c.node.position = Vector3(c.at.x,0.03,c.at.y)
 	c.node.rotation.y = c.yaw
+	var swish := pow(0.5+0.5*sin(farm.clock*0.63+i*2.4),8)
+	c.tail.rotation.z = sin(farm.clock*6.4+i)*swish*0.55
+	c.tail.rotation.x = 0.10*sin(c.phase)+0.12*swish
 	var sw := minf(1,c.speed)*0.42
 	for k in 4: c.legs[k].rotation.x = sin(c.phase+[0.0,PI,PI,0.0][k])*sw+(0.9*c.flick if k==2 else 0.0)
 	var graze: bool = c.stall>=0 and c.road.is_empty() or c.wait>4 and c.speed<0.05

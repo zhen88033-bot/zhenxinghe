@@ -43,7 +43,8 @@ func build() -> void:
 		Dress.lamp(self,Vector3(x,2.64,-4.67),6.8,1.45)
 	s.solid_box(4.85,0,-1.52,5.03,3.34,-1.34,Shaper.GREY_WOOD,Color("675744"))
 	s.tube(Vector3(4.94,3.19,-1.45),Vector3(4.94,3.23,-0.87),0.035,0.035,8,Shaper.METAL,Dress.STEEL)
-	Dress.lamp(self,Vector3(4.94,3.14,-0.87),8.2,1.75)
+	var yard_lamp := Dress.lamp(self,Vector3(4.94,3.14,-0.87),8.2,1.75)
+	yard_lamp.shadow_enabled = not OS.has_feature("mobile")
 	# 磅秤
 	s.solid_box(SCALE.x-0.6,0,SCALE.z-0.5,SCALE.x+0.6,0.12,SCALE.z+0.5,Shaper.METAL,Color("3f6f8a"))
 	s.solid_box(SCALE.x-0.05,0.12,SCALE.z-0.5,SCALE.x+0.05,1.25,SCALE.z-0.42,Shaper.METAL,Color("3f6f8a"))

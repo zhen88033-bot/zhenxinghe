@@ -21,8 +21,8 @@ var _trough_stream: MeshInstance3D
 
 class Sheep:
 	var node: Node3D
-	var body: MeshInstance3D
 	var head: MeshInstance3D
+	var legs: Array[MeshInstance3D] = []
 	var at := Vector2.ZERO
 	var yaw := 0.0
 	var speed := 0.0
@@ -58,18 +58,31 @@ func build() -> void:
 	reach = 52
 	var s := Shaper.new(961)
 	s.box(PEN.position.x,0,PEN.position.y,PEN.end.x,0.025,PEN.end.y+3,Shaper.SOIL,Color("7a664a"),{ny=null})
+	Dress.track(self,Rect2(PEN.position,PEN.size+Vector2(0,3.0)),0.026,Color("8c775a"),Vector4(0,0,0,0.35))
 	for q in [[PEN.position,Vector2(PEN.position.x,PEN.end.y)],[PEN.position,Vector2(PEN.end.x,PEN.position.y)],[Vector2(PEN.end.x,PEN.position.y),PEN.end],[Vector2(PEN.position.x,PEN.end.y),Vector2(-1.4,PEN.end.y)],[Vector2(1.4,PEN.end.y),PEN.end]]: Art.fence(s,q[0],q[1])
 	# 北边半截棚子
 	for x: float in [-6.6,-2.2,2.2,6.6]:
 		s.solid_box(x-0.07,0,-7.3,x+0.07,2.6,-7.16,Shaper.WOOD,Art.WOOD)
 		s.solid_box(x-0.07,0,-4.6,x+0.07,2.15,-4.46,Shaper.WOOD,Art.WOOD)
 	s.slope(Vector3(-7.1,2.1,-4.2),Vector3(14.2,0,0),Vector3(0,0.65,-3.4),Color("8a5846"),0.1,Shaper.FLAT_TILE)
+	for x: float in [-6.6,-2.2,2.2,6.6]:
+		s.tube(Vector3(x,1.65,-4.56),Vector3(x,2.08,-5.18),0.047,0.047,7,Shaper.GREY_WOOD,Color("786143"))
+	# 背风侧挡板留着上沿通风，南面仍能绕到草槽和羊群后头。
+	for i in 25:
+		var x := -6.82+i*0.55
+		s.box(x,0.13,-7.33,x+0.52,s.rnd(1.35,1.5),-7.27,Shaper.PLANK,s.vary(Color("857259"),0.13))
+	for y: float in [0.32,1.24]:
+		s.box(-6.9,y,-7.26,6.9,y+0.11,-7.19,Shaper.GREY_WOOD,Color("725d46"))
 	Art.trough(s,Vector3(-6.5,0,-4.0),Vector3(-5.85,0.45,2.8),Shaper.WOOD,Color("8a6a48"))   # 靠西墙根，中间让出来好赶羊
 	Art.trough(s,Vector3(5.2,0,1.0),Vector3(6.6,0.4,2.6))
 	s.path([WATER+Vector3(0,0,0.94),WATER+Vector3(0,0.88,0.94),WATER+Vector3(0,0.88,0.49),WATER+Vector3(0,0.74,0.49)],0.033,10,Shaper.SATIN_STEEL,Art.IRON)
 	s.box(WATER.x-0.12,0.8,WATER.z+0.64,WATER.x+0.12,0.85,WATER.z+0.69,Shaper.PAINT,Color("8b5140"))
 	# 雨篷下是卧料，水槽边铺耐踩的石砾，中央赶羊通道留空。
 	s.box(-6.4,0,-7.1,6.4,0.04,-4.55,Shaper.STRAW,Color("a18d59"),{ny=null})
+	for i in 157:
+		var at := Vector3(s.rnd(-6.38,6.36),0.044,s.rnd(-7.08,-4.0))
+		var end := at+Vector3(s.rnd(-0.17,0.17),s.rnd(0.014,0.038),s.rnd(-0.14,0.14))
+		s.tube(at,end,0.008,0.003,3,Shaper.STRAW,s.vary(Color("ba9e66"),0.19))
 	Dress.headland(s,Rect2(4.6,0.4,2.2,2.9),0.047)
 	Dress.headland(s,Rect2(-1.3,3.98,2.6,3.44),0.045,Color("988262"))
 	Dress.lamp(self,Vector3(0,2.1,-5.13),6.0,0.72)
@@ -85,8 +98,18 @@ func build() -> void:
 	for q in [[Vector2(9,1.5),Vector2(13,1.5)],[Vector2(9,1.5),Vector2(9,4.5)],[Vector2(13,1.5),Vector2(13,4.5)],[Vector2(9,4.5),Vector2(13,4.5)]]: Art.fence(s,q[0],q[1],0.7)
 	# 鸡舍：架空的木屋，前头一排产蛋窝
 	s.at(COOP.x,0,COOP.z)
+	s.box(-4.07,0,-2.49,4.06,0.023,3.33,Shaper.SOIL,Color("92815e"),{ny=null})
+	for center in [Vector2(-2.75,-0.4),Vector2(-0.19,0.8),Vector2(1.95,2.37),Vector2(3.52,0.0)]:
+		for i in 37:
+			var at := Vector3(center.x+s.rnd(-0.58,0.58),0.026,center.y+s.rnd(-0.48,0.48))
+			var end := at+Vector3(s.rnd(-0.11,0.11),s.rnd(0.014,0.033),s.rnd(-0.11,0.11))
+			s.tube(at,end,0.006,0.003,3,Shaper.STRAW,s.vary(Color("bc9f66"),0.18))
 	s.solid_box(-2.6,0.45,-2.4,2.6,2.1,-0.9,Shaper.PLANK,Color("9a6a42"))
 	for x: float in [-2.5,2.5]: for z: float in [-2.3,-1.0]: s.box(x-0.06,0,z-0.06,x+0.06,0.45,z+0.06,Shaper.WOOD,Art.WOOD)
+	for z: float in [-2.29,-1.02]:
+		s.box(-2.66,0.34,z-0.06,2.66,0.46,z+0.06,Shaper.GREY_WOOD,Color("765a41"))
+	for x: float in [-2.52,2.52]:
+		s.tube(Vector3(x,0.08,-2.3),Vector3(x,0.41,-1.05),0.041,0.041,6,Shaper.GREY_WOOD,Color("795e43"))
 	s.slope(Vector3(-2.8,2.05,-0.6),Vector3(5.6,0,0),Vector3(0,0.55,-2.1),Color("6d7a86"),0.06,Shaper.CORRUGATED)
 	# 前檐通风格、滴水边及斜坡鸡梯。
 	for x in [-2.35,1.47]:
@@ -107,6 +130,11 @@ func build() -> void:
 	# 梳子架
 	Art.rack(s,8.4,-6.4,0,["梳子","梳子"])
 	put(s,"羊圈")
+	var edge := Shaper.quick(966)
+	Dress.verge(edge,Rect2(-8.7,-7.91,16.9,0.44),84)
+	Dress.verge(edge,Rect2(7.12,-6.1,0.47,9.4),48)
+	Dress.verge(edge,Rect2(-8.2,4.1,6.5,1.4),62)
+	Dress.wind(put(edge,"羊栏边草",65,false),0.027,0.47)
 	_build_hen_feeder()
 	plaque("鸡舍",COOP+Vector3(0,1.7,-0.84),0.3,0.9,Color("8e2a22"))
 	_gate = Node3D.new()
@@ -128,10 +156,7 @@ func build() -> void:
 		if farm.empty(): farm.take_load("草","一捆草")
 		else: farm.clear())
 	spot(TROUGH,Vector3(0.8,0.7,6.8),_trough_words,_feed)
-	_trough_water = Art.show(Art.kept("羊饮水面",func(w: Shaper) -> void:
-		w.quad(Vector3(-0.62,0,-0.71),Vector3(0.62,0,-0.71),Vector3(0.62,0,0.71),Vector3(-0.62,0,0.71),Vector3.UP,Shaper.GLOSS,Color("557975"))),36)
-	add_child(_trough_water)
-	_trough_water.position = WATER+Vector3.UP*0.12
+	_trough_water = Dress.trough_water(self,WATER+Vector3.UP*0.12,Vector2(1.24,1.42),Color("587069"),Vector2(0,0.49))
 	_trough_stream = Art.show(Art.kept("羊饮水流",func(w: Shaper) -> void:
 		w.tube(Vector3.DOWN*0.53,Vector3.ZERO,0.026,0.021,8,Shaper.GLOSS,Color("799b9b"))),28)
 	add_child(_trough_stream)
@@ -229,19 +254,41 @@ func _model(kind: int, size: float) -> Array:
 	var tilt := Node3D.new()
 	tilt.rotation.y = PI/2
 	root.add_child(tilt)
-	var body := Art.show(load("res://资源/网格/动物_羊身_站.res"),110)
+	var body := Art.show(Art.kept("农场羊背与颈",_sheep_body),110)
 	tilt.add_child(body)
 	var head := Art.show(load("res://资源/网格/动物_羊头_%s.res"%["白脸","黑脸"][kind]),110)
 	head.position = Vector3(0.58,0.9,0)
 	tilt.add_child(head)
+	var legs: Array[MeshInstance3D] = []
+	for i in 4:
+		var rear := i>=2
+		var leg := Art.show(Art.kept(["农场羊腿",rear,kind],_sheep_leg.bind(rear,kind)),110)
+		leg.position = Vector3(-0.415 if rear else 0.395,0.48,-0.177 if i%2==0 else 0.177)
+		tilt.add_child(leg)
+		legs.append(leg)
 	root.scale = Vector3.ONE*size
-	return [root,body,head]
+	return [root,legs,head]
+
+func _sheep_body(s: Shaper) -> void:
+	s.ell(Vector3(-0.056,0.738,0),Vector3(0.629,0.318,0.29),24,16,Shaper.WOOL,Color("d5cdb8"),0.021)
+	s.ell(Vector3(0.40,0.763,0),Vector3(0.209,0.266,0.233),18,12,Shaper.WOOL,Color("d4cbb7"),0.014)
+	s.ell(Vector3(0.512,0.842,0),Vector3(0.144,0.194,0.143),16,10,Shaper.WOOL,Color("cec4af"),0.013)
+	s.path([Vector3(-0.60,0.876,0),Vector3(-0.69,0.804,0.015),Vector3(-0.70,0.675,0.019)],0.046,9,Shaper.WOOL,Color("bcb09a"))
+
+func _sheep_leg(s: Shaper, rear: bool, kind: int) -> void:
+	var hide := Color("6b6050") if kind else Color("bfae94")
+	var knee := Vector3(-0.054 if rear else 0.012,-0.22,0)
+	s.tube(Vector3(0,0.10,0),knee,0.071 if rear else 0.056,0.033,10,Shaper.WOOL,hide)
+	s.ell(knee,Vector3(0.037,0.046,0.034),9,7,Shaper.WOOL,hide)
+	s.tube(knee,Vector3(0.005,-0.422,0),0.028,0.023,9,Shaper.PLAIN,hide)
+	for side: float in [-1,1]:
+		s.ell(Vector3(0.018,-0.443,side*0.016),Vector3(0.044,0.031,0.016),8,6,Shaper.PLAIN,Color("38312a"))
 
 func _add_sheep(i: int) -> void:
 	var m := _model(i%2,1.0)
 	var q := Sheep.new()
 	q.node = m[0]
-	q.body = m[1]
+	q.legs = m[1]
 	q.head = m[2]
 	q.at = Vector2(-5+(i%6)*2.0,-3.2+3.4*(i/6))
 	q.yaw = i*1.3
@@ -437,6 +484,8 @@ func _tick_sheep(i: int, dt: float) -> void:
 	q.node.position = Vector3(q.at.x,0.02+0.045*absf(sin(q.phase))*w,q.at.y)
 	q.node.rotation = Vector3(0.05*sin(q.phase)*w,q.yaw,0.035*cos(q.phase)*w)
 	q.node.scale = Vector3.ONE*_grown(q)
+	for k in 4:
+		q.legs[k].rotation.z = w*0.37*sin(q.phase+(PI if k in [1,2] else 0.0))
 	var eat := q.speed<0.1 and (not _inside(q) or i%3==0)
 	q.head.rotation = Vector3(0,0.3*sin(farm.clock*0.4+i),lerpf(q.head.rotation.z,-0.62+0.06*sin(farm.clock*4+i) if eat else -0.05,1-exp(-dt*3)))
 
@@ -447,6 +496,7 @@ func tick(dt: float) -> void:
 	_trough_water.position.y = lerpf(0.12,0.33,fill)
 	_trough_stream.visible = filling
 	_trough_stream.scale.y = (0.74-_trough_water.position.y)/0.53
+	_trough_water.set_instance_shader_parameter("inflow",float(filling))
 	_open = move_toward(_open,float(want_open),dt*1.6)
 	_gate.rotation.y = -_open*1.8
 	for i in flock.size(): _tick_sheep(i,dt)

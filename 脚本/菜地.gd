@@ -40,6 +40,7 @@ func build() -> void:
 	# 泵与田之间保留检修通道和可辨认的管路、压力表及备件。
 	Dress.headland(s,Rect2(-12.1,-11.7,3.9,3.65),0.037)
 	Dress.headland(s,Rect2(-8.3,-2,15.5,2.12),0.04)
+	Dress.track(self,Rect2(7.18,0.41,1.96,14.1),0.025,Color("a08d6d"),Vector4(0.87,0.17,0,0))
 	s.tube(Vector3(-9.9,0.98,-10.6),Vector3(-9.9,1.23,-10.6),0.028,0.028,8,Shaper.SATIN_STEEL,Art.IRON)
 	s.tube(Vector3(-9.9,1.18,-10.59),Vector3(-9.9,1.18,-10.51),0.105,0.105,20,Shaper.METAL,Dress.STEEL,true)
 	s.tube(Vector3(-9.9,1.18,-10.506),Vector3(-9.9,1.18,-10.501),0.085,0.085,20,Shaper.GLOSS,Color("e1dfca"),true)
@@ -61,6 +62,10 @@ func build() -> void:
 		s.box(x-0.115,0.29,z-0.068,x+0.115,0.37,z+0.068,Shaper.METAL,Art.IRON)
 	s.lathe(SPOUT-Vector3(0,0.06,0),[[0.078,0],[0.12,0.02],[0.12,0.075],[0.08,0.091]],16,Shaper.SATIN_STEEL,Color("7b9894"))
 	put(s,"抽水机与田头进水管",120)
+	var edge := Shaper.quick(936)
+	Dress.verge(edge,Rect2(9.16,0.43,0.68,13.1),88)
+	Dress.verge(edge,Rect2(-8.2,0.22,1.28,12.2),71)
+	Dress.wind(put(edge,"灌溉田埂草",66,false),0.027,0.47)
 	var stream := Shaper.quick(934)
 	stream.path([SPOUT-Vector3.UP*0.055,SPOUT-Vector3(0,0.145,-0.07),SPOUT-Vector3(0,0.23,-0.15)],0.055,9,Shaper.GLOSS,Color("638f85"))
 	_channel_jet = put(stream,"田头出水",44,false)

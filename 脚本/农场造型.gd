@@ -8,6 +8,7 @@ const STRAW := Color("c9a55c")
 const CONC := Color("a19d92")
 const PLASTIC := Color("dfe8e6")
 static var _kept := {}
+static var _cow_coat: ShaderMaterial
 
 ## 棚里、屋里不落雪、不刮风：庄稼和土换一份不看天气的材质
 static var _indoor := {}
@@ -117,13 +118,25 @@ static func _load(s: Shaper, kind: String) -> void:
 			s.box(-0.1,0.25,-0.012,0.1,0.29,0.012,Shaper.CLOTH,Color("d8cca8"))
 
 static func _sapling(s: Shaper, o: Vector3, tall: float) -> void:
-	s.tube(o,o+Vector3(0.015,tall,0.01),0.014,0.006,6,Shaper.BARK,Color("8a8066"))
-	for i in 9:
-		var a := i*2.4
-		var b := o+Vector3(0.01,tall*(0.35+i*0.065),0)
-		var e := b+Vector3(cos(a)*0.17,0.15,sin(a)*0.17)*(1.1-i*0.05)
-		s.tube(b,e,0.005,0.002,4,Shaper.BARK,Color("8a8066"))
-		for k in 5: s.leaf(b.lerp(e,0.3+k*0.17),Vector3(cos(a+k*2.0),0.3,sin(a+k*2.0)),0.07,0.05,s.vary(Color("7a9a48"),0.15),0.3,1)
+	var bend := Vector3(s.rnd(-0.10,0.10),0,s.rnd(-0.093,0.093))
+	var spin := s.rnd(0,TAU)
+	var low := o+Vector3.UP*tall*0.38
+	var high := o+bend*0.58+Vector3.UP*tall*0.75
+	var top := o+bend+Vector3.UP*tall
+	s.tube(o,low,0.014,0.011,7,Shaper.BARK,Color("80715a"))
+	s.tube(low,high,0.011,0.008,7,Shaper.BARK,Color("82785b"))
+	s.tube(high,top,0.008,0.003,6,Shaper.BARK,Color("8a8161"))
+	for i in 10:
+		var a := spin+i*2.4
+		var t := 0.28+i*0.065
+		var stem := o+bend*pow(t,1.85)+Vector3.UP*tall*t
+		var span := tall*(0.29-0.17*t)*s.rnd(0.75,1.22)
+		var end := stem+Vector3(cos(a)*span,tall*(0.11+0.07*t),sin(a)*span)
+		s.tube(stem,end,0.005,0.0018,5,Shaper.BARK,Color("81765a"))
+		for k in 5:
+			var angle := a+(-0.78 if k%2==0 else 0.78)+s.rnd(-0.38,0.38)
+			var size := s.rnd(0.066,0.116)*(1.04-0.35*t)
+			s.leaf(stem.lerp(end,0.29+k*0.163),Vector3(cos(angle),s.rnd(-0.2,0.48),sin(angle)),size,size*0.70,s.vary(Color("759249") if k%3 else Color("8eac5d"),0.16),0.3,2)
 
 ## 柳条筐，里头堆着 n 份货
 static func basket(what: String, n: int) -> Mesh:
@@ -202,34 +215,19 @@ static func _cow(s: Shaper, part: String, k: int) -> void:
 	var pink := Color("d8a49a")
 	match part:
 		"身":
-			s.ell(Vector3(0,1.02,0.0),Vector3(0.36,0.42,0.86),18,12,Shaper.PLAIN,white)
-			s.ell(Vector3(0,1.12,0.55),Vector3(0.31,0.34,0.42),14,9,Shaper.PLAIN,white)   # 胯
-			s.ell(Vector3(0,1.08,-0.6),Vector3(0.29,0.37,0.4),14,9,Shaper.PLAIN,white)    # 肩
-			s.tube(Vector3(0,1.14,-0.75),Vector3(0,1.36,-1.12),0.235,0.15,12,Shaper.PLAIN,black if k%2 else white)
-			var spots := RandomNumberGenerator.new()
-			spots.seed = 31+k*17
-			for side: float in [-1,1]:
-				for i in 4:
-					var z := lerpf(-0.6,0.72,(i+spots.randf_range(0.1,0.9))/4)
-					var y := spots.randf_range(0.98,1.28)
-					var w := 0.36*sqrt(maxf(0.05,1-pow(z/0.98,2)))*sqrt(maxf(0.1,1-pow((y-1.02)/0.46,2)))
-					s.ell(Vector3(side*w*0.86,y,z),Vector3(0.07,spots.randf_range(0.12,0.24),spots.randf_range(0.13,0.27)),12,8,Shaper.PLAIN,black)
-			s.ell(Vector3(0,1.38,spots.randf_range(-0.3,0.3)),Vector3(0.2,0.075,0.3),12,6,Shaper.PLAIN,black)
 			# 乳房和四个奶头
 			s.ell(Vector3(0,0.66,0.42),Vector3(0.2,0.15,0.23),12,8,Shaper.PLAIN,pink)
 			for x: float in [-0.08,0.08]: for z: float in [0.34,0.52]: s.tube(Vector3(x,0.55,z),Vector3(x,0.46,z),0.022,0.016,7,Shaper.PLAIN,Color("c98d84"),true)
-			# 尾巴、耳标在头上
-			s.path([Vector3(0,1.36,0.92),Vector3(0,1.25,1.04),Vector3(0.02,0.85,1.06),Vector3(0,0.62,1.03)],0.02,6,Shaper.PLAIN,white)
-			s.ell(Vector3(0,0.55,1.03),Vector3(0.045,0.11,0.045),8,6,Shaper.PLAIN,black)
 		"头":
-			s.ell(Vector3(0,0.02,-0.08),Vector3(0.135,0.16,0.2),12,8,Shaper.PLAIN,black)
-			s.tube(Vector3(0,0.0,-0.16),Vector3(0,-0.11,-0.42),0.115,0.082,12,Shaper.PLAIN,white if k%3 else black)
-			s.ell(Vector3(0,-0.12,-0.44),Vector3(0.092,0.075,0.06),10,7,Shaper.PLAIN,pink if k%3 else Color("4a4240"))
+			s.ell(Vector3(0,0.02,-0.08),Vector3(0.135,0.16,0.2),18,12,Shaper.PLAIN,black)
+			s.tube(Vector3(0,0.0,-0.16),Vector3(0,-0.11,-0.42),0.115,0.082,18,Shaper.PLAIN,white if k%3 else black)
+			s.ell(Vector3(0,-0.12,-0.44),Vector3(0.101,0.066,0.057),16,10,Shaper.GLOSS,pink if k%3 else Color("4a4240"))
 			s.ell(Vector3(0,0.06,-0.22),Vector3(0.05,0.09,0.09),8,6,Shaper.WOOL,white)
 			for e: float in [-1,1]:
 				s.ell(Vector3(e*0.112,0.02,-0.19),Vector3(0.018,0.022,0.024),7,5,Shaper.GLOSS,Color("141210"))
 				s.ell(Vector3(e*0.036,-0.115,-0.497),Vector3(0.014,0.012,0.008),6,4,Shaper.PLAIN,Color("6a4a44"))
 				s.ell(Vector3(e*0.2,0.05,0.0),Vector3(0.1,0.045,0.022),8,5,Shaper.WOOL,black)
+				s.ell(Vector3(e*0.208,0.048,-0.017),Vector3(0.074,0.026,0.012),8,6,Shaper.WOOL,Color("695049"))
 				s.tube(Vector3(e*0.07,0.15,-0.02),Vector3(e*0.12,0.24,-0.05),0.022,0.006,7,Shaper.CERAMIC,Color("d8cfb8"))
 			s.box(0.21,0.0,-0.03,0.27,0.055,-0.024,Shaper.PLAIN,Color("e8b82c"))
 		_:
@@ -240,10 +238,52 @@ static func _cow(s: Shaper, part: String, k: int) -> void:
 			s.tube(Vector3(0,-0.42,0),Vector3(0,-0.82,0.02 if back else 0),0.052,0.046,9,Shaper.WOOL,white)
 			s.tube(Vector3(0,-0.82,0),Vector3(0,-0.92,-0.015),0.052,0.068,9,Shaper.PLAIN,Color("3a332c"),true)
 
-## 一头能走的牛：[根, 头, 四条腿]
+## 从颈根到臀部的截面：中心高度、半宽、半高、前后位置。
+const COW_PROFILE := [
+	Vector4(1.41,0,0,-1.24),Vector4(1.37,0.14,0.145,-1.15),
+	Vector4(1.25,0.188,0.22,-0.95),Vector4(1.10,0.259,0.32,-0.74),
+	Vector4(1.04,0.315,0.39,-0.54),Vector4(1.01,0.345,0.426,-0.27),
+	Vector4(1.01,0.371,0.425,0.03),Vector4(1.04,0.356,0.398,0.32),
+	Vector4(1.08,0.316,0.36,0.57),Vector4(1.12,0.277,0.308,0.73),
+	Vector4(1.15,0.194,0.243,0.89),Vector4(1.20,0,0,0.99)
+]
+
+static func _cow_body(s: Shaper) -> void:
+	const SIDES := 28
+	var vertices: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	for section: Vector4 in COW_PROFILE:
+		for i in SIDES:
+			var a := i*TAU/SIDES
+			vertices.append(Vector3(cos(a)*section.y,section.x+sin(a)*section.z,section.w))
+	for row in COW_PROFILE.size():
+		for i in SIDES:
+			var tangent := Vector3(-sin(i*TAU/SIDES),cos(i*TAU/SIDES),0)
+			var span := vertices[mini(row+1,COW_PROFILE.size()-1)*SIDES+i]-vertices[maxi(0,row-1)*SIDES+i]
+			normals.append(tangent.cross(span).normalized())
+	for row in COW_PROFILE.size()-1:
+		for i in SIDES:
+			var a := row*SIDES+i
+			var b := row*SIDES+(i+1)%SIDES
+			s.patch(vertices[a],vertices[b],vertices[b+SIDES],vertices[a+SIDES],normals[a],normals[b],normals[b+SIDES],normals[a+SIDES],Color.WHITE,Shaper.PLAIN)
+
+## 一头能走的牛：[根, 头, 四条腿, 尾巴]
 static func make_cow(k: int, small := 1.0) -> Array:
 	var root := Node3D.new()
+	var body := show(kept("奶牛躯干",_cow_body),130)
+	if not _cow_coat:
+		_cow_coat = ShaderMaterial.new()
+		_cow_coat.shader = preload("res://着色器/奶牛毛色.gdshader")
+		_cow_coat.set_shader_parameter("coat_tex",preload("res://资源/贴图/噪声.res"))
+	body.material_override = _cow_coat
+	body.set_instance_shader_parameter("pattern",float(k%6))
+	root.add_child(body)
 	root.add_child(show(cow("身",k),130))
+	var tail := show(kept("奶牛尾巴",func(s: Shaper) -> void:
+		s.path([Vector3.ZERO,Vector3(0,-0.12,0.16),Vector3(0.02,-0.51,0.21),Vector3(0,-0.71,0.18)],0.022,8,Shaper.WOOL,Color("c9c0ac"))
+		s.ell(Vector3(0,-0.75,0.18),Vector3(0.047,0.108,0.041),10,7,Shaper.WOOL,Color("302921"))),95)
+	tail.position = Vector3(0,1.3,0.88)
+	root.add_child(tail)
 	var head := show(cow("头",k),130)
 	head.position = Vector3(0,1.42,-1.16)
 	root.add_child(head)
@@ -254,7 +294,7 @@ static func make_cow(k: int, small := 1.0) -> Array:
 		root.add_child(l)
 		legs.append(l)
 	root.scale = Vector3.ONE*small
-	return [root,head,legs]
+	return [root,head,legs,tail]
 
 # ───────── 场地上的 ─────────
 ## 一段木栅栏，从 a 到 b；挡人挡牲口

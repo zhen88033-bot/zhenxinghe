@@ -5,10 +5,13 @@ const WORDS := ["按住　挖树坑","把树苗放进坑里","扶直","按住　
 const BARE := 8              ## 等着刷白的老树
 const MULCH := Vector3(15.7,0,-5.92)
 const ADULT := 12.0          ## 栽下多少天长成
+const CISTERN := Vector3(21.2,0,3.2)
 
 var boss: Person
 var pits := []               # [节点, 按得着的地方, 现在摆的样子]
 var _white := []             # [白灰那截, 按得着的地方]
+var _cistern_water: MeshInstance3D
+var _bucket_ripple := 8.0
 
 func build() -> void:
 	reach = 34
@@ -17,6 +20,7 @@ func build() -> void:
 	Dress.headland(s,Rect2(-21,-5.2,43,2.0),0.035)
 	Dress.headland(s,Rect2(14.6,-2.8,2.5,14.3),0.034)
 	Dress.headland(s,Rect2(-17.5,0,32,1.1),0.033)
+	Dress.track(self,Rect2(-20.7,-5.06,42.3,1.71),0.036,Color("9e8d6d"),Vector4(0.86,0.18,1,0))
 	# 苗床：一畦一畦的小杨树
 	for r in 4:
 		var z := 2.0+r*2.6
@@ -25,16 +29,15 @@ func build() -> void:
 		Dress.marker(s,Vector3(14.35,0,z),Color("54724a"))
 	var trees := Shaper.new(972)
 	for r in 4: for i in 22: Art._sapling(trees,Vector3(-13.4+i*1.27,0.12,2.0+r*2.6+trees.rnd(-0.1,0.1)),trees.rnd(0.9,1.5))
-	put(trees,"树苗床",70)
+	var foliage := put(trees,"树苗床",75)
+	Dress.wind(foliage,0.12,1.45)
 	# 起好的苗，根上裹着土球
 	for i in 6:
 		s.at(17.5+0.5*(i%3),0,-3.2+0.6*(i/3),i*1.1)
 		Art._load(s,"树苗")
 		s.pop()
 	Art.rack(s,-19.5,-3.6,PI/2,["铁锹","铁锹","刷子"])
-	# 水窖和桶、灰桶
-	s.solid_box(20.0,0,2.0,22.4,0.7,4.4,Shaper.CONCRETE,Art.CONC)
-	s.box(20.2,0.7,2.2,22.2,0.705,4.2,Shaper.GLOSS,Color("45606a"))
+	_cistern(s)
 	for i in 2:
 		s.at(19.4,0,2.6+i*0.6)
 		Art._load(s,"桶")
@@ -51,6 +54,28 @@ func build() -> void:
 	var bench := Vector3(-17.5,0,2.78)
 	for i in 4:
 		s.tube(bench+Vector3(i*0.35-0.55,0.45,0),bench+Vector3(i*0.35-0.55,0.67,0),0.12,0.15,12,Shaper.SOIL,s.vary(Color("71593f"),0.12),true)
+	# 东边起苗工作台靠外布置，水窖与苗床端头之间还能推车。
+	s.at(20.5,0,8.4)
+	Dress.headland(s,Rect2(-1.65,-1.42,3.3,2.68),0.035,Color("94856b"))
+	for x: float in [-1.42,1.42]:
+		for z: float in [-1.1,0.9]:
+			s.solid_box(x-0.045,0,z-0.045,x+0.045,2.4,z+0.045,Shaper.GREY_WOOD,Color("6d654f"))
+		s.tube(Vector3(x,2.29,-1.21),Vector3(x,2.44,1.04),0.032,0.032,7,Shaper.GREY_WOOD,Art.WOOD)
+	for i in 14:
+		var x := -1.62+i*0.25
+		s.slope(Vector3(x,2.29,-1.25),Vector3(0.15,0,0),Vector3(0,0.16,2.4),s.vary(Color("77715a"),0.11),0.035,Shaper.GREY_WOOD,false)
+	for x: float in [-1.17,1.17]:
+		s.solid_box(x-0.056,0,-0.81,x+0.056,0.76,-0.28,Shaper.WOOD,Art.WOOD)
+	s.solid_box(-1.28,0.75,-0.91,1.28,0.82,-0.17,Shaper.PLANK,Color("8d7859"))
+	for i in 7:
+		var at := Vector3(-1.04+i*0.33,0.82,-0.55)
+		s.lathe(at,[[0.09,0],[0.13,0.21],[0.11,0.22],[0.101,0.16],[0.0,0.15]],10,Shaper.SOIL,s.vary(Color("694a39"),0.13))
+		if i%2==0: Art._sapling(s,at+Vector3.UP*0.16,s.rnd(0.33,0.53))
+	s.pop()
+	var edge := Shaper.quick(975)
+	Dress.verge(edge,Rect2(-14.4,11.1,28.5,1.4),130)
+	Dress.verge(edge,Rect2(22.48,0.5,1.2,12.0),67)
+	Dress.wind(put(edge,"苗圃田埂野草",65,false),0.027,0.47)
 	# 备料箱靠田间走道，窄檐遮雨，朝走道一侧敞开。
 	Dress.headland(s,Rect2(MULCH.x-1.29,MULCH.z-0.83,2.58,1.92),0.036,Color("a18b67"))
 	for dx in [-1.04,1.04]:
@@ -83,7 +108,9 @@ func build() -> void:
 	spot(Vector3(-19.4,0,-3.1),Vector3(0.7,1.4,0.7),func() -> String: return "拿刷子，蘸石灰水" if farm.empty() else "",func() -> void: farm.take_tool("刷子"))
 	spot(Vector3(20.6,0,3.0),Vector3(2.8,1.0,2.0),func() -> String: return "打一桶水" if farm.empty() else "把桶放下" if farm.holds("桶") else "",func() -> void:
 		if farm.empty():
-			if farm.take_load("桶","一桶水"): Foley.play(self,Foley.WATER,-8.0,1.0,Vector3(20.6,0.5,3))
+			if farm.take_load("桶","一桶水"):
+				_bucket_ripple = 0.0
+				Foley.play(self,Foley.WATER,-8.0,1.0,Vector3(20.6,0.5,3))
 		else: farm.clear())
 	for i in Book.PITS:
 		var at := _pit(i)
@@ -105,6 +132,27 @@ func build() -> void:
 		_white.append([coat,null])
 		_white[i][1] = spot(at,Vector3(0.75,1.6,0.75),_white_words.bind(i),_white_use.bind(i))
 	refresh()
+
+func _cistern(s: Shaper) -> void:
+	s.at(CISTERN.x,0,CISTERN.z)
+	Dress.headland(s,Rect2(-2.09,-1.44,3.54,2.9),0.035,Color("97886d"))
+	s.box(-1.17,0,-1.17,1.17,0.2,1.17,Shaper.CONCRETE,Color("6c6d57"),{ny=null})
+	for side: float in [-1,1]:
+		s.push(Transform3D(Basis(Vector3.UP,side*PI/2),Vector3.ZERO))
+		s.solid_box(-1.21,0,0.992,1.21,0.65,1.21,Shaper.BRICK,Color("927b63"))
+		s.box(-1.02,0.21,0.984,1.02,0.535,0.994,Shaper.CONCRETE,Color("595c47"))
+		s.box(-1.22,0.643,0.968,1.22,0.718,1.227,Shaper.CONCRETE,Color("a5a092"))
+		s.pop()
+		s.solid_box(-0.987,0,side*1.1-0.106,0.987,0.65,side*1.1+0.106,Shaper.BRICK,Color("887159"))
+		s.box(-0.983,0.21,side*0.991-0.005,0.983,0.535,side*0.991+0.005,Shaper.CONCRETE,Color("595c47"))
+		s.box(-0.982,0.643,side*1.1-0.132,0.982,0.718,side*1.1+0.132,Shaper.CONCRETE,Color("a5a092"))
+	# 靠内侧的溢流管和低矮搁桶踏板让取水方向清楚。
+	s.path([Vector3(0.81,0.25,-1.24),Vector3(0.81,0.48,-1.24),Vector3(0.81,0.63,-1.12),Vector3(0.81,0.63,-0.85)],0.047,11,Shaper.SATIN_STEEL,Color("737b72"))
+	for i in 5:
+		var z := -0.51+i*0.21
+		s.box(-1.82,0.035,z,-1.22,0.084,z+0.18,Shaper.GREY_WOOD,s.vary(Color("82735b"),0.12))
+	s.pop()
+	_cistern_water = Dress.trough_water(self,CISTERN+Vector3.UP*0.515,Vector2(2.0,2.0),Color("52685c"),Vector2(-0.56,-0.16))
 
 func _pit(i: int) -> Vector3: return Vector3(-19+(i%11)*STEP,0.02,-12.6+4.2*(i/11))
 
@@ -214,6 +262,9 @@ func _step(i: int) -> void:
 	_show(i)
 
 func tick(_dt: float) -> void:
+	if _bucket_ripple<8.0:
+		_bucket_ripple = minf(8.0,_bucket_ripple+_dt)
+		_cistern_water.set_instance_shader_parameter("disturbance",_bucket_ripple)
 	for i in pits.size():
 		var p: Array = pits[i]
 		if p[2]==2:

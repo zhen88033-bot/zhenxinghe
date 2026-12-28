@@ -46,6 +46,13 @@ func setup(owner_area, title: String, inside: bool) -> void:
 	for z: float in [-1.0,-0.42]: s.box(-1.6,0,z-0.06,w+0.3,0.26,z+0.06,Shaper.CONCRETE,Art.CONC)
 	s.col(-1.6,0,-1.06,w+0.3,0.26,-0.36)
 	s.box(-1.6,0.02,-0.94,w+0.3,0.05,-0.48,Shaper.CONCRETE,Shaper.dim(Art.CONC,0.7))
+	for i in n.x+2:
+		var x := i*PX-1.15
+		for z: float in [-1.0,-0.42]:
+			s.box(x-0.009,0.22,z-0.061,x+0.009,0.262,z+0.061,Shaper.CONCRETE,Color("6b6556"))
+		if i>=2:
+			var at := Vector3(x,0.052,-0.50)
+			s.ell(at,Vector3(0.13,0.013,0.076),7,4,Shaper.SOIL,Color("5d5240"))
 	for z: float in [-1.02,-0.4]: s.box(-0.72,0,z-0.05,-0.6,0.95,z+0.05,Shaper.CONCRETE,Art.CONC)
 	s.box(-0.74,0.92,-1.1,-0.58,1.0,-0.32,Shaper.METAL,Art.IRON)
 	var m := s.build("地")
@@ -81,12 +88,7 @@ func setup(owner_area, title: String, inside: bool) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = Art.kept("一格垄",func(g: Shaper) -> void:
-		var z := PZ/2
-		for e: float in [-1,1]: g.patch(Vector3(e*0.4,0.0,-z),Vector3(e*0.4,0.0,z),Vector3(e*0.13,0.17,z),Vector3(e*0.13,0.17,-z),Vector3(e,0.6,0),Vector3(e,0.6,0),Vector3(e*0.4,1,0),Vector3(e*0.4,1,0),Color("7a5c40"),Shaper.SOIL)
-		g.patch(Vector3(-0.13,0.17,-z),Vector3(-0.13,0.17,z),Vector3(0.13,0.17,z),Vector3(0.13,0.17,-z),Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Color("7a5c40"),Shaper.SOIL)
-		for e: float in [-1,1]: g.quad(Vector3(-0.4,0,e*z),Vector3(0.4,0,e*z),Vector3(0.13,0.17,e*z),Vector3(-0.13,0.17,e*z),Vector3(0,0,e),Shaper.SOIL,Color("6d5239"))
-		for i in 12: g.ell(Vector3(g.rnd(-0.3,0.3),g.rnd(0.06,0.13),g.rnd(-z,z)),Vector3(0.04,0.03,0.04),5,3,Shaper.SOIL,g.vary(Color("745638"),0.15)))
+	mm.mesh = Art.kept("一格垄",_ridge)
 	if indoor: mm.mesh = Art.indoor(mm.mesh)
 	mm.instance_count = n.x*n.y
 	_ridges.multimesh = mm
@@ -303,7 +305,8 @@ func draw(i: int) -> void:
 	_state[i] = look
 	var mm := _ridges.multimesh
 	mm.set_instance_transform(i,Transform3D(Basis.IDENTITY if a[i*4]>0 else Basis.from_scale(Vector3.ZERO),middle(i)))
-	mm.set_instance_color(i,Color(0.6,0.57,0.55) if a[i*4+3]>0 else Color.WHITE)
+	var soil := 0.88+0.12*absf(sin(float(i)*2.41))
+	mm.set_instance_color(i,Color(0.66*soil,0.62*soil,0.56*soil) if a[i*4+3]>0 else Color(soil,soil,soil))
 	if _plants[i]:
 		_plants[i].queue_free()
 		_plants[i] = null
@@ -325,6 +328,41 @@ func draw(i: int) -> void:
 			var f := Art.show(Art.one(c[3]),30)
 			f.position = Vector3(cos(k*2.1+i)*0.16,0.03 if c[0]=="土豆" else 0.2+0.13*k,sin(k*2.1+i)*0.16)
 			p.add_child(f)
+
+static func _ridge(s: Shaper) -> void:
+	# 一格两端的截面一致，接成垄后只有掘开的地方露出断面。
+	var section := [Vector2(-0.43,0),Vector2(-0.31,0.061),Vector2(-0.19,0.137),Vector2(-0.08,0.176),
+		Vector2(0.09,0.168),Vector2(0.21,0.121),Vector2(0.33,0.042),Vector2(0.43,0)]
+	var rings: Array[Vector3] = []
+	for r in 5:
+		var z := lerpf(-PZ*0.5,PZ*0.5,r/4.0)
+		var bend := sin(r*PI/4.0)
+		for i in section.size():
+			var q: Vector2 = section[i]
+			rings.append(Vector3(q.x+bend*0.023,q.y+bend*sin(i*2.3+r)*0.019,z))
+	var count := section.size()
+	for r in 4:
+		for i in count-1:
+			var a := r*count+i
+			var left: Vector2 = section[maxi(0,i-1)]
+			var right: Vector2 = section[i+1]
+			var delta := right-left
+			var normal := Vector3(-delta.y,delta.x,0).normalized()
+			delta = section[mini(i+2,count-1)]-section[i]
+			var next := Vector3(-delta.y,delta.x,0).normalized()
+			var color := s.vary(Color("806045") if i in [2,3,4] else Color("6e523a"),0.07)
+			s.patch(rings[a],rings[a+count],rings[a+count+1],rings[a+1],normal,normal,next,next,color,Shaper.SOIL)
+	for side: float in [-1,1]:
+		for i in count-1:
+			var a: Vector2 = section[i]
+			var b: Vector2 = section[i+1]
+			var z := side*PZ*0.5
+			s.quad(Vector3(a.x,0,z),Vector3(b.x,0,z),Vector3(b.x,b.y,z),Vector3(a.x,a.y,z),Vector3(0,0,side),Shaper.SOIL,Color("6f543e"))
+	for i in 15:
+		var x := s.rnd(-0.35,0.35)
+		var y := 0.177-0.168*pow(absf(x)/0.43,1.6)
+		var span := s.rnd(0.012,0.047)
+		s.ell(Vector3(x,y-0.02,s.rnd(-0.44,0.44)),Vector3(span,span*0.54,span*0.84),6,3,Shaper.SOIL,s.vary(Color("805e42"),0.17))
 
 static func _leek(s: Shaper) -> void:
 	for i in 5:

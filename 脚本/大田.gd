@@ -27,6 +27,8 @@ func build() -> void:
 	s.box(-1.3,0,1.2,1.3,0.024,49,Shaper.SOIL,Color("9c8763"),{ny=null})
 	s.box(-30,0,1.2,14,0.022,5.4,Shaper.SOIL,Color("94805e"),{ny=null})
 	s.box(-1.3,0,-9,1.3,0.022,1.2,Shaper.SOIL,Color("94805e"),{ny=null})
+	Dress.track(self,Rect2(-1.29,5.42,2.58,43.54),0.025,Color("9c8b6d"),Vector4(1.45,0.22,0,0))
+	Dress.track(self,Rect2(-1.29,-9.0,2.58,10.18),0.025,Color("928064"),Vector4(1.45,0.22,0,0))
 	Dress.headland(s,Rect2(-13,1.6,22,3.78),0.038,Color("a18c69"))
 	for x in [-12.8,8.8]:
 		Dress.marker(s,Vector3(x,0,5.24),Color("577650"))
@@ -50,6 +52,11 @@ func build() -> void:
 		_basket(s,"",0)
 		s.pop()
 	put(s,"大田",0)
+	var edge := Shaper.quick(977)
+	for strip in [Rect2(-38.2,-24.6,0.82,23.9),Rect2(-34.4,0.62,19.5,0.45),
+			Rect2(2.2,-7.28,42.7,0.49),Rect2(5.6,5.37,15.0,0.67)]:
+		Dress.verge(edge,strip,roundi(maxf(strip.size.x,strip.size.y)*4.2))
+	Dress.wind(put(edge,"大田地头留草",88,false),0.027,0.47)
 	plaque("玉米地",Vector3(-11.5,1.06,4.85),0.19,0.94,Color("536945"))
 	plaque("油葵地",Vector3(8.4,1.06,4.85),0.19,0.94,Color("706436"))
 	var signs := Shaper.quick()

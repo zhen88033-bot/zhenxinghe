@@ -117,6 +117,8 @@ func _ground() -> void:
 		ground.position = Vector3(rect.get_center().x,0.011,rect.get_center().y)
 	var s := Shaper.new(901)
 	s.box(GATE.x-6,0.0,-2.6,140,0.035,2.6,Shaper.CONCRETE,Color("a09c92"),{ny=null})
+	Dress.track(self,Rect2(GATE.x-6,-2.6,146-GATE.x,5.2),0.036,Color("9b9788"),Vector4(1.8,0.44,1,0))
+	Dress.track(self,Rect2(-125,-26.8,27.6,23.4),0.023,Color("a59476"),Vector4(1.72,0.48,0,0))
 	for e: float in [-1,1]: s.box(GATE.x-4,0.0,e*3.1-0.5,140,0.02,e*3.1+0.5,Shaper.SOIL,Color("8a7454"),{ny=null})
 	# 场部和各片门前的硬地
 	for q in [[-126,-32,-97,-3.4],[-46,-9.5,4,-3.4],[40,-13,86,-3.4],[-44,3.4,-24,12],[48,3.4,66,16]]:
@@ -145,14 +147,11 @@ func _ground() -> void:
 	add_child(s.build("农场路"))
 	var verges := Shaper.quick(905)
 	for segment in [Vector2(-180,-131),Vector2(-113,-85),Vector2(-73,-60),Vector2(-7,32),Vector2(101,137)]:
-		for i in int((segment.y-segment.x)*5):
-			var x := verges.rnd(segment.x,segment.y)
-			var z := verges.rnd(3.05,4.1)*(1.0 if i%2==0 else -1.0)
-			for j in 3:
-				var at := Vector3(x+verges.rnd(-0.11,0.11),0.027,z+verges.rnd(-0.14,0.14))
-				verges.blade(at,verges.rnd(0,TAU),verges.rnd(0.11,0.26),0.011,0.9,0.35,verges.vary(Color("6e793e"),0.19),0.34,2)
+		for z: float in [-4.4,3.52]:
+			Dress.verge(verges,Rect2(segment.x,z,segment.y-segment.x,0.86),roundi((segment.y-segment.x)*2.4))
 	_roadside_grass = verges.build("路肩草")
 	_roadside_grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Dress.wind(_roadside_grass,0.027,0.47)
 	add_child(_roadside_grass)
 	for side: float in [-1,1]: Carry.text(self,"星 兜 沟 农 场",Vector3(-190.05+side*0.22,5.32,0),0.78,Color("ffe9b0"),side*PI/2,160)
 	# 每片地一块指路的木牌，朝着来的方向
@@ -507,6 +506,8 @@ func _physics_process(dt: float) -> void:
 		for light in _work_lamps:
 			light.visible = power>0.02 and to_local(light.global_position).distance_squared_to(at)<75.0*75.0
 			if light.visible: light.light_energy = float(light.get_meta("亮度"))*power
+			var cover := light.get_meta("灯罩材质") as StandardMaterial3D
+			cover.emission_energy_multiplier = power*2.0 if light.visible else 0.0
 	var far := Vector2(at.x+20,at.z).length()
 	var home: Node3D = areas["菜园"]
 	var on: bool = (far<NEAR or at.distance_to(home.position)<home.reach+45) and at.y<60 and world.dream.state==Dream.AWAKE

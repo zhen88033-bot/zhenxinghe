@@ -36,16 +36,17 @@ var _jumps := []             # 蹦起来的鱼：[节点, 起点, 秒, 往哪边
 var _rings: Array[MeshInstance3D] = []
 var _ring := 0
 var _ice: StaticBody3D
+var _pond_water := ShaderMaterial.new()
 var _holes := []
 var _feed_t := 0.0
 
 func build() -> void:
 	reach = 34
 	var s := Shaper.new(981)
-	var c := Color("8a7452")
 	# 塘埂：里外两面坡、顶上能走
 	var rings := [[W+3.6,D+3.6,0.0],[W+2.0,D+2.0,TOP],[W+0.6,D+0.6,TOP],[W-0.8,D-0.8,0.0]]
 	for k in 3:
+		var c: Color = [Color("857b59"),Color("978366"),Color("5d5940")][k]
 		var a: Array = rings[k]
 		var b: Array = rings[k+1]
 		for e: float in [-1,1]:
@@ -67,7 +68,10 @@ func build() -> void:
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(W*2+0.4,D*2+0.4)
-	plane.material = load("res://资源/水面.tres")
+	_pond_water.shader = preload("res://着色器/农场塘水.gdshader")
+	_pond_water.set_shader_parameter("ripple_tex",Dress.GRAIN)
+	_pond_water.set_shader_parameter("half_size",plane.size*0.5)
+	plane.material = _pond_water
 	water.mesh = plane
 	water.position.y = LEVEL
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -88,10 +92,18 @@ func build() -> void:
 			if i%4==0:
 				g.tube(at,at+Vector3.UP*tall,0.01,0.009,5,Shaper.LEAF,Color("697244"))
 				g.tube(at+Vector3.UP*tall,at+Vector3.UP*(tall+0.17),0.027,0.023,7,Shaper.WOOD,Color("664b2d"),true)
-	put(g,"蒲草与岸草",60,false)
+	var rushes := put(g,"蒲草与岸草",75,false)
+	Dress.wind(rushes,LEVEL-0.12,0.98)
+	var shore := Shaper.quick(984)
+	for z: float in [-1,1]:
+		for x in [-18.2,-10.0,3.0,8.1,16.2]:
+			for i in 12:
+				var at := Vector3(x+shore.rnd(-1.4,1.4),LEVEL+shore.rnd(-0.02,0.11),z*(D+shore.rnd(-0.24,0.38)))
+				var span := shore.rnd(0.12,0.38)
+				shore.ell(at,Vector3(span,span*0.58,span*0.76),7,5,Shaper.CONCRETE,shore.vary(Color("7c7964"),0.24),0.022)
+	put(shore,"护坡散石",75)
 	var p := Shaper.new(983)
-	for i in 14: p.solid_box(-1.0,TOP+0.02,-D-2.2+i*0.42,1.0,TOP+0.08,-D-1.82+i*0.42,Shaper.GREY_WOOD,p.vary(Color("8a7458"),0.12))
-	for x: float in [-0.9,0.9]: for z: float in [-D-0.4,-D+1.4,-D+3.4]: p.tube(Vector3(x,0,z),Vector3(x,TOP+0.5,z),0.06,0.055,8,Shaper.GREY_WOOD,Color("7a6448"),true)
+	_dock(p)
 	for side: float in [-1,1]: Dress.dock_edge(p,-D-1.96,side)
 	for x in [-9.7,-7.6]:
 		Dress.headland(p,Rect2(x-0.85,-D-6.9,1.69,3.07),0.048)
@@ -102,7 +114,9 @@ func build() -> void:
 	p.wall_x(-2.2,2.2,1.6,0.2,0,2.4,[[-0.5,0.5,0,2.0]],Shaper.BRICK,Shaper.C.brick2)
 	p.wall_x(-2.2,2.2,-1.6,0.2,0,2.4,[],Shaper.BRICK,Shaper.C.brick2)
 	for x: float in [-2.1,2.1]: p.wall_z(-1.5,1.5,x,0.2,0,2.4,[],Shaper.BRICK,Shaper.C.brick2)
-	p.solid_box(-2.5,2.4,-1.9,2.5,2.52,2.4,Shaper.METAL,Color("4d7fa8"))
+	p.slope(Vector3(-2.49,2.41,2.17),Vector3(4.98,0,0),Vector3(0,0.44,-4.03),Color("5e7883"),0.08,Shaper.CORRUGATED)
+	p.tube(Vector3(-2.47,2.42,2.17),Vector3(2.47,2.42,2.17),0.058,0.058,9,Shaper.SATIN_STEEL,Color("747d77"))
+	p.path([Vector3(2.29,2.42,2.17),Vector3(2.22,2.23,1.74),Vector3(2.22,0.24,1.74),Vector3(2.33,0.13,1.85)],0.044,9,Shaper.SATIN_STEEL,Color("7c8882"))
 	p.pop()
 	for i in 3:
 		p.at(-8.8+0.5*i,0,-D-5.0,i*0.8)
@@ -125,6 +139,7 @@ func build() -> void:
 	p.tube(Vector3(W-1.5,0.7,-D-5.0),Vector3(W-1.5,0.78,-D-5.0),0.88,0.88,24,Shaper.GLOSS,Color("4f7480"),true)
 	p.col(W-2.35,0,-D-5.85,W-0.65,1.0,-D-4.15)
 	put(p,"塘边",0)
+	_intake()
 	plaque("活鱼暂养",LIVE_TANK+Vector3(0,0.60,0.956),0.16,0.96,Color("375c66"))
 	Dress.lamp(self,Vector3(-12,2.31,-D-4.35),5.35,0.86)
 	_build_aerator()
@@ -271,6 +286,49 @@ func _tank_use() -> void:
 		_show_landing()
 		Foley.play(self,Foley.SPLASH,-5.0,1.0,LIVE_TANK)
 		farm.owe("于叔","把活鱼送进暂养桶",0.7),Callable(),0.6,valid)
+
+func _dock(s: Shaper) -> void:
+	var start := -D-2.2
+	for x: float in [-0.67,0.67]:
+		s.box(x-0.075,TOP-0.13,start,x+0.075,TOP+0.02,start+5.86,Shaper.GREY_WOOD,Color("75604a"))
+	for i in 14:
+		var z := start+i*0.42
+		var top := TOP+0.08+s.rnd(-0.009,0.009)
+		var half := s.rnd(0.96,1.0)
+		var tint := s.vary(Color("a18a6b") if i%4==0 else Color("897459"),0.17)
+		s.solid_box(-half,TOP+0.02,z,half,top,z+s.rnd(0.37,0.407),Shaper.GREY_WOOD,tint)
+		for x: float in [-0.67,0.67]:
+			s.tube(Vector3(x,top,z+0.23),Vector3(x,top+0.005,z+0.23),0.023,0.022,8,Shaper.METAL,Color("59554c"),true)
+	for x: float in [-0.88,0.88]:
+		for z: float in [-D-0.4,-D+1.4,-D+3.4]:
+			s.tube(Vector3(x,0,z),Vector3(x,LEVEL+0.095,z),0.078,0.071,10,Shaper.GREY_WOOD,Color("4e5545"))
+			s.tube(Vector3(x,LEVEL+0.094,z),Vector3(x,TOP+0.49,z),0.071,0.064,10,Shaper.GREY_WOOD,Color("80664c"),true)
+		for z: float in [-D+0.02,-D+2.02]:
+			s.tube(Vector3(x,LEVEL-0.08,z),Vector3(x,TOP-0.02,z+1.38),0.044,0.044,7,Shaper.GREY_WOOD,Color("604f3c"))
+
+func _intake() -> void:
+	# 进水管顺着东端内坡伸进塘里，检修盖留在塘埂边缘。
+	var s := Shaper.quick(988)
+	var x := W+0.33
+	var z := -D+1.48
+	s.box(x-0.15,0.49,z-0.44,x+0.66,TOP+0.105,z+0.45,Shaper.CONCRETE,Color("918e7c"))
+	s.box(x-0.07,TOP+0.104,z-0.35,x+0.59,TOP+0.132,z+0.35,Shaper.METAL,Color("737c70"))
+	for i in 6:
+		var stripe := z-0.293+i*0.105
+		s.box(x,TOP+0.132,stripe,x+0.49,TOP+0.146,stripe+0.036,Shaper.SATIN_STEEL,Color("899184"))
+	var mouth := Vector3(W-1.03,LEVEL+0.075,z)
+	s.path([Vector3(x+0.22,TOP+0.03,z),Vector3(x-0.19,LEVEL+0.51,z),mouth+Vector3(0.32,0,0),mouth],0.112,13,Shaper.PAINT,Color("6b7971"))
+	s.tube(mouth+Vector3(0.18,0,0),mouth+Vector3(0.21,0,0),0.14,0.14,14,Shaper.SATIN_STEEL,Color("7e887b"))
+	s.tube(mouth,mouth-Vector3(0.014,0,0),0.122,0.122,15,Shaper.METAL,Color("5e6860"),true)
+	s.tube(mouth-Vector3(0.014,0,0),mouth-Vector3(0.02,0,0),0.086,0.086,14,Shaper.PLAIN,Color("333b36"),true)
+	for i in 5:
+		var cross := mouth+Vector3(-0.022,(i-2)*0.031,0)
+		s.tube(cross-Vector3(0,0,0.065),cross+Vector3(0,0,0.065),0.006,0.006,5,Shaper.SATIN_STEEL,Color("747c72"))
+	for i in 26:
+		var at := Vector3(s.rnd(W-1.54,W+0.25),s.rnd(LEVEL-0.04,LEVEL+0.095),z+s.rnd(-0.91,0.88))
+		var r := s.rnd(0.073,0.20)
+		s.ell(at,Vector3(r,r*0.62,r*0.82),7,5,Shaper.CONCRETE,s.vary(Color("707465"),0.20),0.018)
+	put(s,"东塘进水口",62)
 
 func _build_aerator() -> void:
 	var s := Shaper.quick(986)
@@ -452,6 +510,7 @@ func _hole_use(i: int) -> void:
 func refresh() -> void:
 	if not _ice: return
 	var cold: bool = farm.frozen()
+	_pond_water.set_shader_parameter("frozen",cold)
 	_ice.collision_layer = 1 if cold else 0
 	_expire_catch()
 	_show_landing()

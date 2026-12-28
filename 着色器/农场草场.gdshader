@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 
+global uniform vec4 climate;
 uniform vec4 grass_color : source_color = vec4(0.34, 0.39, 0.22, 1.0);
 uniform vec4 soil_color : source_color = vec4(0.46, 0.39, 0.26, 1.0);
 instance uniform vec2 patch_size = vec2(20.0);
@@ -37,7 +38,10 @@ void fragment() {
 	float clumps = grain(field_pos * 2.5);
 	float fine = grain(field_pos * 28.0);
 	float dry = smoothstep(0.46, 0.74, patches * 0.69 + clumps * 0.23);
-	ALBEDO = mix(grass_color.rgb, soil_color.rgb, dry) * (0.84 + clumps * 0.23 + fine * 0.12);
-	ROUGHNESS = 0.92;
-	SPECULAR = 0.14;
+	float wet = climate.y * smoothstep(0.38, 0.71, patches * 0.57 + clumps * 0.43) * (1.0 - climate.w);
+	float near_detail = 1.0 - smoothstep(0.015, 0.065, length(fwidth(field_pos)));
+	vec3 turf = mix(grass_color.rgb, soil_color.rgb, dry);
+	ALBEDO = turf * (0.82 + clumps * 0.27 + (fine - 0.36) * 0.24 * near_detail) * (1.0 - wet * 0.31);
+	ROUGHNESS = mix(0.94, 0.56, wet);
+	SPECULAR = 0.14 + wet * 0.18;
 }
