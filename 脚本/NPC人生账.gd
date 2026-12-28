@@ -164,6 +164,7 @@ static func _daily(p:Dictionary,day:int)->void:
 	var week:=posmod(day+3,7)
 	var rng:=RandomNumberGenerator.new();rng.seed=hash([p.id,day])
 	var pay:int=p.income if age>=18 and p.job not in ["退休","退休居民"] and week<5 else p.income if p.job in ["退休","退休居民"] else 0
+	if p.has("actual_employment") and p.job not in ["退休","退休居民"]:pay=0 # 企业实际工资由已完成真实工序结算，禁止额外名义薪水
 	# 名义收入仅为 NPC 模拟人生账，不触碰玩家工资/库存/店铺营业额。
 	var expense:=4+(6 if p.housing=="租住" else 1)+rng.randi_range(0,3)
 	if p.health<45:expense+=3
@@ -204,11 +205,12 @@ static func advance_person(p:Dictionary,day:int)->void:
 			if skipped<=0:continue
 			_career_tick(p,start)
 			var avg:=int(p.income)*5/7 if p.job not in ["退休","退休居民"] else int(p.income)
+			if p.has("actual_employment") and p.job not in ["退休","退休居民"]:avg=0
 			var earn:=maxi(0,avg*skipped)
 			var spend:=mini(p.savings+earn,skipped*(10 if p.housing=="租住" else 5))
 			p.savings=clampi(p.savings+earn-spend,0,MAX_BALANCE)
 			p.earned=mini(MAX_BALANCE,p.earned+earn);p.spent=mini(MAX_BALANCE,p.spent+spend)
-			p.worked=mini(MAX_BALANCE,p.worked+(skipped*5/7 if p.income>0 and p.job not in ["退休","退休居民"] else 0))
+			p.worked=mini(MAX_BALANCE,p.worked+(skipped*5/7 if avg>0 and p.job not in ["退休","退休居民"] else 0))
 			start=end
 		p.last_day=limit
 	for d in range(int(p.last_day)+1,day+1):_daily(p,d)
@@ -323,6 +325,9 @@ static func validate(book:Variant)->bool:
 			if not _number(p.get(k),0,MAX_BALANCE):return false
 		for k in ["health","mood"]:
 			if not _number(p.get(k),0,100):return false
+		if p.has("actual_employment"):
+			var employment:Variant=p.actual_employment
+			if not employment is Dictionary or not _number(employment.get("day"),-1000000,1000000) or not _number(employment.get("paid"),0,1000000) or not _number(employment.get("worked_day"),-1000001,employment.day):return false
 		for spec in [["traits",TRAITS],["skills",SKILLS]]:
 			if not p.get(spec[0]) is Dictionary or p[spec[0]].size()!=spec[1].size():return false
 			for k in spec[1]:

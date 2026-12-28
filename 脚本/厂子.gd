@@ -329,6 +329,8 @@ func _dress(i: int) -> Node3D:
 
 func _people() -> void:
 	_chief(_dress(0),Vector3(17,F,-24.45),PI)
+	if info.id=="C1" and _milk_market and _milk_market.active(player.life):
+		load("res://脚本/乳品工友工资.gd").roster(self)
 	for i in POSTS.size():
 		var a := _dress(i+1)
 		var q: Array = POSTS[i]
@@ -343,8 +345,15 @@ func _people() -> void:
 			_said += 1
 			crew.crew[i].chat = 2.0
 			var words: String = crew.words(i,self)
-			post.say("工友（%s）：%s。%s"%[Crew.ROLES[i],words,info.chat[(_said+i)%info.chat.size()]],5.5))
-		talk.words = func() -> String: return "跟%s工友说话 · %s"%[Crew.ROLES[i],crew.words(i,self)]
+			var person:Dictionary=load("res://脚本/乳品工友工资.gd").profile(self,i) if info.id=="C1" and _milk_market and _milk_market.active(player.life) else {}
+			var label:String=person.get("name","工友（%s）"%Crew.ROLES[i])
+			if not person.is_empty():
+				var lives=load("res://脚本/NPC人生接入.gd")
+				lives.encounter(player.life,person,world.day_night.date,String(name),"一起聊生产", "同事" if post.row().on else "")
+			post.say("%s：%s。%s"%[label,words,info.chat[(_said+i)%info.chat.size()]],5.5))
+		talk.words = func() -> String:
+			var person:Dictionary=load("res://脚本/乳品工友工资.gd").profile(self,i) if info.id=="C1" and _milk_market and _milk_market.active(player.life) else {}
+			return "跟%s说话 · %s"%[person.get("name",Crew.ROLES[i]+"工友"),crew.words(i,self)]
 
 func _setup_milk_receiver() -> void:
 	_milk_receiver = _dress(6)

@@ -221,7 +221,9 @@ func path(i: int,mode: String) -> Array:
 		3: return [Vector3(5.8,F,-28.5),Vector3(6.5,F,-28.5)]
 	return []
 
-func _commit(mode: String,unit) -> void:
+func _commit(mode: String,unit,worker:=-1) -> void:
+	var before:Vector4i=Vector4i(raw,commercial.wip,commercial.passed,commercial.boxes)
+	var prior_stack:int=commercial.stack
 	match mode:
 		"备料":
 			if milk_process_allowed():raw = mini(LIMIT,raw+3)
@@ -252,6 +254,9 @@ func _commit(mode: String,unit) -> void:
 				unit.stack += 1
 				delivered += 1
 				if unit.ready_: unit._fill(unit.pallet,unit.stack)
+	if milk_line() and worker>=0:
+		var actual:bool=(mode=="备料" and raw>before.x) or (mode=="加工" and commercial.wip>before.y) or (mode in ["质检","复核"] and commercial.wip<before.y) or (mode=="装箱" and commercial.boxes>before.w) or (mode=="入库" and commercial.stack>prior_stack)
+		if actual:load("res://脚本/乳品工友工资.gd").worked(unit,worker,mode)
 	if managed() and unit.world.day_night.running: unit._save_supply()
 
 # 离屏时仍是同一班组的四个工位和实际路线，不增加虚拟工厂或按小时直接造货。
@@ -280,7 +285,7 @@ func background_tick(unit,dt: float) -> void:
 		c.time -= dt
 		if c.time>0: continue
 		if c.mode!="":
-			_commit(c.mode,unit)
+			_commit(c.mode,unit,i)
 			if c.mode=="入库" and npc_box>0:
 				boxes += npc_box
 				_move_real("npc","boxes",npc_box)
@@ -433,7 +438,7 @@ func tick(unit,dt: float,t: float) -> void:
 						if c.work_first:
 							c.work_first = false
 							if c.mode=="装箱":
-								_commit(c.mode,unit)
+								_commit(c.mode,unit,i)
 								c.phase = 0
 								c.mode = ""
 								c.time = 0.8
@@ -441,11 +446,11 @@ func tick(unit,dt: float,t: float) -> void:
 								c.phase = 1
 								c.held = true
 						else:
-							if c.mode in ["入库","质检","复核","加工"]: _commit(c.mode,unit)
+							if c.mode in ["入库","质检","复核","加工"]: _commit(c.mode,unit,i)
 							_return(c,w[1])
 				3:
 					if _walking(unit,w,c,dt):
-						if c.mode=="备料": _commit(c.mode,unit)
+						if c.mode=="备料": _commit(c.mode,unit,i)
 						if c.mode=="入库" and npc_box>0:
 							boxes += npc_box
 							_move_real("npc","boxes",npc_box)
