@@ -287,6 +287,11 @@ func _bound() -> void:
 	var asleep := dream.state != Dream.AWAKE
 	player.center = _village_circle[0] if asleep else (_flat(_city_at) * -0.5 - _flat(_base) if in_city else _flat(_city_at) * 0.5)
 	player.max_radius = _village_circle[1] if asleep else 40000.0
+	# 五处北山远郊行业位于已存在的旷野，原圆边界挡住最北几个地点。
+	# 只在醒着、从市区进入北山连续区域时给出足够的步行/驾车半径，世界地形不扩建。
+	var town_pos := player.global_position+_base if in_city else Vector3.ZERO
+	if not asleep and in_city and town_pos.z < -8700 and town_pos.x > -6000 and town_pos.x < 20000:
+		player.max_radius = 46000.0
 	player.max_height = _village_circle[2] if asleep else 4000.0
 
 ## 存档用：人在城里还是村里，回村落在哪
@@ -322,6 +327,11 @@ func _base_for(p: Vector3) -> Vector3:
 		if place == null: continue
 		var at := Vector3(place.position.x, 0, place.position.z)
 		if _flat(p - at).length() < (OFF_HOUSE if _base == at else TO_HOUSE): return at
+	# 远郊工作区沿用住宅同样的原点滞回，近处交互避免大坐标抖动。
+	for unit in city.units:
+		if not unit.has_meta("远郊行业原点"): continue
+		var at := Vector3(unit.position.x,0,unit.position.z)
+		if _flat(p-at).length() < (OFF_HOUSE if _base==at else TO_HOUSE): return at
 	# 走进哪栋离得远的楼，也把原点挪过去
 	var far: Vector3 = city.tenants.anchor
 	if far.is_finite() and _flat(p - far).length() < (OFF_HOUSE if _base == far else TO_HOUSE): return far

@@ -726,6 +726,9 @@ func _jobs() -> void:
 	_units("居民服务")
 	head("文化体育与公共服务")
 	_units("文体公益")
+	head("矿业和公共设施")
+	_units("采矿")
+	_units("公共设施")
 	head("工厂，早七点到晚十一点")
 	_units("工厂")
 
