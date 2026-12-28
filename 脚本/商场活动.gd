@@ -33,6 +33,7 @@ var claws := []
 var hoops := []
 var moles := {}
 var stars := []
+var billiards:Node3D
 var balls := []           # 飞着的篮球
 var floor_at := -1
 var _soak := 0.0
@@ -67,7 +68,7 @@ func open(site: Dictionary) -> void:
 	lamp.light_specular = 0.2
 	lamp.light_cull_mask = folk.LAYER
 	root.add_child(lamp)
-	todo = [_lobby,_seats,_rink,_claws,_hoops,_moles,_stars,_cinema]
+	todo = [_lobby,_seats,_rink,_claws,_hoops,_moles,_billiards,_stars,_cinema]
 
 func close() -> void:
 	stand()
@@ -80,6 +81,7 @@ func close() -> void:
 	for q in [todo,people,claws,hoops,stars,balls]: q.clear()
 	staff.clear()
 	moles = {}
+	billiards=null
 	if is_instance_valid(root):
 		root.hide()
 		root.queue_free()
@@ -303,7 +305,7 @@ func _glide(g: Dictionary,dt: float) -> void:
 
 # ───────── 门厅、长凳、扭蛋、冰淇淋 ─────────
 func _lobby() -> void:
-	var tips := ["一楼往里走是冰场，换了鞋再上冰，不会滑也不怕，扶着边走。","二楼里头是电玩城：抓娃娃、投篮、打地鼠，奖票能换玩偶。","三楼儿童乐园，蹦床上头挂着星星，够着就算你的。","四楼影城买张票就能进，随到随看，看一半走也行。","扶梯靠右站，左边留给赶时间的人。"]
+	var tips := ["一楼往里走是冰场，换了鞋再上冰，不会滑也不怕，扶着边走。","二楼里头是电玩城：抓娃娃、投篮、打地鼠，中央有免费七球练习桌。","三楼儿童乐园，蹦床上头挂着星星，够着就算你的。","四楼影城买张票就能进，随到随看，看一半走也行。","扶梯靠右站，左边留给赶时间的人。"]
 	var n := [0]
 	_hire("服务台",5,Vector3(0,0.05,-7.35),PI,func(): return "问问有什么好玩的",func():
 		say("%s：%s" % [staff["服务台"].name,tips[n[0]%tips.size()]])
@@ -630,6 +632,14 @@ func _slip(q: Dictionary) -> void:
 	o.at = q.at
 	o.node.create_tween().tween_property(o.node,"position",q.t*Vector3(q.at.x,0.865,q.at.y),0.3).set_ease(Tween.EASE_IN)
 	say("爪子一松，又掉回去了")
+
+# ───────── 台球自由练习 ─────────
+func _billiards() -> void:
+	if not mall.marks.has("台球"):return
+	billiards=preload("res://脚本/台球桌.gd").new()
+	root.add_child(billiards)
+	billiards.position=mall.marks["台球"]
+	billiards.setup(player,folk._ring)
 
 # ───────── 投篮 ─────────
 func _hoops() -> void:
