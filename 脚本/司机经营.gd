@@ -155,6 +155,10 @@ func accepted(id:int)->bool:
 	o.stage="已签收";o.earned=fee
 	book.done+=1;book.revenue+=fee
 	player.life.data.cash+=fee
+	# Optional shared economy records the company's outgoing payment, not a second player credit.
+	if o.leg in ["milk_out","milk_shop"] and ResourceLoader.exists("res://脚本/奶链市场.gd"):
+		var market=load("res://脚本/奶链市场.gd")
+		if market.active(player.life):market.external_pay(player.life,"hub",fee,"freight")
 	if rank()>=1 and o.get("owner","")==career_owner():Progress.mark(player.life,"司机","团队交付",day(),"供货#%d"%id)
 	refresh();return true
 func cancelled(id:int)->void:
