@@ -6,7 +6,7 @@ const Life := preload("res://脚本/生存.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const F := Hall.F
-const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
+const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","制造细节","下班","发车","供货","挡车","各厂","收搭","手作","存档","手机"]
 var failed := 0
 var p: Player
 var ui
@@ -426,6 +426,94 @@ func _走开() -> void:
 	unit._last = ""
 	p.global_position = at(Vector3(-2,0.5,-15))
 	check(await until(func(): return post.piece!=null,30),"回来接着派")
+
+func _抽检() -> void:
+	const Art := preload("res://脚本/制造业美术.gd")
+	for title in unit.Table.PLANTS:
+		await start(title)
+		var job = await give("抽检")
+		await put(Vector3(-5.3,F,-45.5))
+		check(unit._rotors.size()==3 and unit._status_lamps.size()==2,"%s：运行装置已经搭好"%title)
+		var before: float = unit._rotors[0].rotation.y
+		await frames(15)
+		check(not is_equal_approx(unit._rotors[0].rotation.y,before),"运转风扇有动态")
+		unit.power(false)
+		before = unit._rotors[0].rotation.y
+		await frames(15)
+		check(is_equal_approx(unit._rotors[0].rotation.y,before),"停电不再运转")
+		unit.power(true)
+		for i in 3:
+			await put(Vector3(Art.SAMPLE.x,F,-45.5))
+			if not await use(job.sample,"待检样件"): break
+			check(job.carrying(),"把实际样件抱起来")
+			await put(Vector3(Art.CHECK.x,F,-45.5))
+			if not await use(job.reader,"模拟量检仪"): break
+			check(job.phase==1 and not job.carrying(),"放上仪表，实体和读数出现")
+			if not await use(job.take_spot,"取回读完的样件"): break
+			check(job.phase==2 and job.carrying(),"取回实际样件")
+			var good: bool = job.reading>=job.spec[3] and job.reading<=job.spec[4]
+			var right := good if title!="水岸乳品厂" or i!=0 else not good
+			var tray: Node3D = job.trays[right]
+			await put(Vector3(tray.position.x,F,-45.5))
+			if not await use(tray,"合格或待复核实体托盘"): break
+			if title=="水岸乳品厂" and i==0: check(is_equal_approx(job.loss,0.2),"错误分流实际产生工钱扣减")
+			await frames(2)
+		check(done(job) and post.row().done==1,"%s：完成三件抽检且有工钱"%title)
+		check(unit.qc_passed+unit.qc_rejected+unit.qc_errors==3,"产线公布三件实际分流结果")
+		check(unit.qc_errors==(1 if title=="水岸乳品厂" else 0),"错分可纠正并扣工钱")
+		if post.piece: post._put_down()
+		job = await give("抽检")
+		await put(Vector3(Art.SAMPLE.x,F,-45.5))
+		if await use(job.sample,"再拿一件样件"):
+			check(job.carrying(),"可再次抽样")
+			post._put_down()
+			await frames(3)
+			check(p.spare==null and unit.tool.thing==null,"半路离岗时手中道具收好")
+		post.reset()
+
+func _制造细节() -> void:
+	await start("牧歌制药厂")
+	await give("挑")
+	post._put_down()
+	await put(Vector3(4.2,F,-44.4))
+	aim(at(Vector3(4.2,1.2,-49.0)))
+	p.touch_keys[KEY_W] = 1.0
+	await frames(110)
+	p.touch_keys.erase(KEY_W)
+	check(me().z>-46.9,"洁净区前玻璃有真实碰撞")
+	await put(Vector3(-1.7,F,-48.8))
+	aim(at(Vector3(2,1.2,-48.8)))
+	p.touch_keys[KEY_W] = 1.0
+	await frames(110)
+	p.touch_keys.erase(KEY_W)
+	check(me().x<-0.2,"无法从洁净区侧边绕入")
+	post.reset()
+	unit = travel.city.crafts
+	p.global_position = at(Vector3(0,1,4))
+	await until(func(): return unit.masters.size()==3,20)
+	for title in ["皮画","奶豆腐"]:
+		var m = unit.benches[title]
+		await put(Vector3(m.position.x,F,-1.9))
+		var had: int = p.life.data.cash
+		if not await use(m.spot,title+"案子"): continue
+		check(ui.asks.asking(),"师傅问是否制作")
+		await tap(KEY_1)
+		check(p.life.data.cash==had-unit.CRAFTS[title][0],"付各自的料钱")
+		check(unit._stage_sign[title].text.contains(unit.STAGES[title][0]),"第一道工序牌显示")
+		# 开始加工后可起身走开，回来继续。
+		await _stroke(m)
+		check(unit.making[title].n==1 and unit._progress[title].visible,"实际半成品可见")
+		await put(Vector3(0,F,3))
+		await frames(60)
+		check(unit.making[title].n==1,"离开案子时不自动播放后续工序")
+		await put(Vector3(m.position.x,F,-1.9))
+		check(await face(m.spot),"回来仍能继续操作")
+		await _stroke(m)
+		await _stroke(m)
+		check(ui.asks.asking(),"完成三道工序")
+		had = p.life.data.cash
+		await tap(KEY_2)
+		check(p.life.data.cash>had and not unit._progress[title].visible,"出售成品并清理半成品")
 
 func _下班() -> void:
 	await give("码")

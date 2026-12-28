@@ -16,6 +16,13 @@ const CRAFTS := {
 	"银镯子": [20,48,"敲花纹","錾子走过了头，花瓣断了一截",0,"银匠老敖"],
 	"皮画": [12,32,"刻线","刀走过了，马尾巴长出去一块",2,"皮画师傅"],
 	"奶豆腐": [6,16,"压模子","压狠了，边上裂了口",3,"做奶食的额吉"]}
+const STAGES := {
+	"银镯子":["压出轮廓","錾出花瓣","修整边纹"],
+	"皮画":["描轮廓","刻细纹","压平边框"],
+	"奶豆腐":["铺料压坯","压出花样","修整四边"]
+}
+var _progress: Dictionary = {}
+var _stage_sign: Dictionary = {}
 var benches := {}          # 名字 -> 机台
 var making := {}           # 名字 -> {n 第几遍, good 几遍到位}
 var masters := []
@@ -58,6 +65,20 @@ func build() -> void:
 		for z: float in [-0.4,3.36]: s.box(x,F,z,x+0.45,F+2.0,z+0.04,Shaper.WOOD,WOOD)
 		s.col(x,F,-0.4,x+0.45,F+2,3.4)
 	for k in 7: s.lathe(Vector3(4.97,F+0.64+(k%3)*0.5,-0.1+k*0.5),[[0.06,0],[0.12,0.08],[0.1,0.16],[0.04,0.22],[0.06,0.28],[0,0.28]],14,Shaper.METAL,Color("b5763a"))
+	# 老街工坊里的挂梁、工具挂板、盛料盒和成品架，不占过道。
+	for z: float in [-4.8,-1.5,1.8,4.1]:
+		s.box(-5.23,3.02,z,5.23,3.20,z+0.17,Shaper.WOOD,WOOD.darkened(0.2))
+	for x: float in [-3.4,0,3.4]:
+		s.box(x-1.16,1.35,-5.82,x+1.16,2.27,-5.76,Shaper.PLANK,Color("986b43"))
+		for k in 7:
+			s.tube(Vector3(x-0.9+k*0.30,1.52,-5.71),Vector3(x-0.9+k*0.30,1.91+0.12*(k%2),-5.71),0.028,0.014,8,Shaper.METAL,STEEL,true)
+		for i in 3:
+			s.box(x-0.9+i*0.65,F+0.12,-5.62,x-0.42+i*0.65,F+0.4,-5.1,Shaper.WOOD,Color("b07b48"))
+	for x: float in [-4.9,4.7]:
+		for z: float in [-0.35,1.5,3.35]:
+			s.box(x,F+0.04,z,x+0.12,F+2.0,z+0.12,Shaper.WOOD,WOOD.darkened(0.24))
+	for i in 5:
+		s.box(-1.65+i*0.66,F+0.008,2.15,-1.12+i*0.66,F+0.015,3.6,Shaper.RUG,Color("987050").darkened(0.05*(i%2)))
 	_done(s,"手作坊",260)
 	for x: float in [-4,4]: _lamp(Vector3(x,2.9,6.5),5,1.2)
 	_word("手 作 坊",Vector3(0,3.75,5.25),0.6,Color("f0c878"))
@@ -70,6 +91,17 @@ func build() -> void:
 		s.solid_box(-0.95,0,-0.4,0.95,0.9,0.4,Shaper.WOOD,WOOD.lightened(0.1))
 		s.box(-1.0,0.9,-0.45,1.0,0.95,0.45,Shaper.WOOD,Color("a5733f"))
 		_blank(s,title)
+		for k in 3:
+			s.box(-0.92+0.13*k,0.95,-0.41,-0.82+0.13*k,1.03,-0.23,Shaper.WOOD,Color("bc9363"))
+		match title:
+			"银镯子":
+				s.lathe(Vector3(0.72,0.95,-0.27),[[0.08,0],[0.12,0.04],[0.12,0.15],[0.07,0.18],[0,0.18]],18,Shaper.CHROME,STEEL)
+			"皮画":
+				for k in 4:
+					s.box(0.42+k*0.11,0.95,-0.42,0.52+k*0.11,0.99,-0.24,Shaper.CLOTH,Color("bc7c46").darkened(k*0.12))
+			"奶豆腐":
+				for k in 3:
+					s.lathe(Vector3(0.4+k*0.19,0.95,-0.26),[[0.08,0],[0.08,0.07],[0.05,0.07],[0.05,0]],14,Shaper.WOOD,Color("d3a16b"))
 		for k in 4: s.tube(Vector3(-0.8+k*0.1,0.95,-0.36),Vector3(-0.8+k*0.1,1.12,-0.36),0.012,0.02,6,Shaper.METAL,STEEL)
 		var desk := s.build(title+"案子")
 		desk.position = Vector3(x,F,-3.6)
@@ -82,9 +114,17 @@ func build() -> void:
 		m.spot.action = func() -> void: act.call() if m.live else _sit(title)
 		m.spot.words = func() -> String:
 			if not m.live: return "做一个%s　料钱 ¥%d"%[title,q[0]]
-			return "按住，%s；到红线松手（第 %d 遍，共 %d 遍）"%[q[2],making[title].n+1,STROKES]
+			return "按住，%s；到红线松手（第 %d 遍，共 %d 遍）"%[STAGES[title][making[title].n],making[title].n+1,STROKES]
 		m.made.connect(_stroke.bind(title))
 		benches[title] = m
+		var workpiece := MeshInstance3D.new()
+		workpiece.mesh = _ware(title)
+		workpiece.position = Vector3(x+0.56,F+0.97,-3.89)
+		workpiece.scale = Vector3.ONE*0.85
+		workpiece.hide()
+		add_child(workpiece)
+		_progress[title] = workpiece
+		_stage_sign[title] = _word("备料",Vector3(x,2.0,-5.72),0.14,Color("fff1cb"))
 		_word(title,Vector3(x,2.5,-5.85),0.34,Color("f0c878"))
 		var l := _lamp(Vector3(x,2.9,-2.6),6,1.5)
 		l.light_color = Color("ffd9a0")
@@ -109,6 +149,9 @@ func link(travel: Travel, owner_hud) -> void:
 	player.life.restored.connect(func() -> void:
 		making.clear()
 		for m in benches.values(): m.stop()
+		for title in _progress:
+			_progress[title].hide()
+			_stage_sign[title].text = "备料"
 		_show())
 	_show()
 
@@ -169,7 +212,15 @@ func _sit(title: String) -> void:
 		making[title] = {n=0,good=0}
 		_next(title),_near.bind(title))
 
-func _next(title: String) -> void: benches[title].load_piece(randf_range(0.5,0.92),randf_range(0.18,0.32)+0.03*making[title].n)
+func _next(title: String) -> void:
+	var stage: int = making[title].n
+	_stage_sign[title].text = "%d/3  %s"%[stage+1,STAGES[title][stage]]
+	# 各材料三道工序的推进节奏不同，仍可随时起身暂停。
+	var speed: float = {"银镯子":[0.25,0.20,0.23],"皮画":[0.30,0.22,0.26],"奶豆腐":[0.29,0.34,0.21]}[title][stage]
+	benches[title].load_piece(randf_range(0.5,0.91),speed)
+	if stage>0:
+		_progress[title].show()
+		_progress[title].scale = Vector3.ONE*(0.65+0.17*making[title].good)
 
 func _stroke(good: bool, title: String) -> void:
 	var r: Dictionary = making[title]
@@ -181,6 +232,8 @@ func _stroke(good: bool, title: String) -> void:
 
 func _finish(title: String, good: int) -> void:
 	making.erase(title)
+	_progress[title].hide()
+	_stage_sign[title].text = "成品：%d/3 道到位"%good
 	var price := roundi(CRAFTS[title][1]*[0.35,0.6,0.8,1.0][good])
 	var how: String = ["这个……头一回都这样","有点样子了，卖得便宜些","不错，差一口气","做得真好，摆我这儿都行"][good]
 	var end := [false]
