@@ -52,6 +52,7 @@ static func valid(s:Variant)->bool:
 				if not _txt(q.get("person"),140) or not _txt(q.get("name"),60) or not _txt(q.get("text"),140):return false
 			else:return false
 			if key=="posts" and q.get("kind") not in ["照片","聚会"]:return false
+			if q.has("source_at") and (key!="posts" or not _time(q.source_at) or q.source_at>q.at):return false
 			if q.has("comment_due"):
 				if key!="posts" or q.kind!="聚会" or not _time(q.comment_due) or q.comment_due<=q.at or q.has("comment"):return false
 			if q.has("comment"):
@@ -164,8 +165,10 @@ static func publish(life,uid:String,kind:String,at:int)->bool:
 	var s:=of(life,true)
 	for q in s["photos" if kind=="照片" else "memories"]:
 		if q.uid!=uid:continue
+		if q.at>at:return false
 		q.published=true
 		var item:Dictionary=q.duplicate(true)
+		item.source_at=q.at
 		item.kind=kind
 		item.at=at
 		if kind=="聚会" and s.contacts.has(item.person):

@@ -807,6 +807,8 @@ func _social_feed() -> void:
 	var posts:Array=s.posts.duplicate();posts.reverse()
 	for q in posts:
 		head(_when(q.at))
+		if q.has("source_at") and q.source_at!=q.at:
+			say_row(("拍摄于 " if q.kind=="照片" else "共同经历发生于 ")+_when(q.source_at),"777777")
 		if q.kind=="照片":
 			if FileAccess.file_exists(q.path):
 				rows.append({k="社图",path=q.path})
