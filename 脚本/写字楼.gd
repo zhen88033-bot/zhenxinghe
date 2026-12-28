@@ -2,6 +2,7 @@ extends Node3D
 ## 一栋走得进去的写字楼：裙楼正中的大堂、前台、真电梯，楼上每层一家公司。
 ## 坐标以楼底正中为原点，-Z 是临街的正门，y=0 是大堂地面。电梯停在哪层才布置哪层，别的层窗里照旧是画的。
 const Folk := preload("res://脚本/户籍.gd")
+const OfficeOrder := preload("res://脚本/楼宇工作单.gd")
 const Near := preload("res://脚本/市区近景.gd")
 const Block := preload("res://脚本/住宅楼.gd")
 const Shapes := preload("res://工具/家居造型.gd")
@@ -47,6 +48,8 @@ var wide: float          # 大堂多宽
 var lift: Lift
 var storey := -1         # 布置好的是塔楼第几层（从 0 数），-1 没有
 var room: Node3D
+var office_jobs: Array[Node3D] = []
+var job_sites := []
 var spots := {}          # 地方 -> {at, look, seat}，坐标是这栋楼的
 var grid
 var ground               # 大堂的走格
@@ -563,8 +566,14 @@ func _process(dt: float) -> void:
 
 # ───────── 楼上一层 ─────────
 ## 布置塔楼第 n 层，原来那层收走。-1 是都收走
+func close_jobs() -> void:
+	for u in office_jobs:
+		if is_instance_valid(u): u.depart()
+	office_jobs.clear()
+
 func furnish(n: int) -> void:
 	if n == storey: return
+	close_jobs()
 	live.clear()
 	_later.clear()
 	rests = []
@@ -909,13 +918,18 @@ func _desks(s: Shaper, firm: Dictionary, y: float, look: Dictionary) -> void:
 	for q in inner: if give.size() < mini(5, at.size() - 5): give.append(q)
 	var kinds := [[], [], []]     # 每种样子的工位有哪几条
 	var seats := []
+	var jobs := OfficeOrder.roles(firm.n) if city.travel else []
+	job_sites.clear()
 	_benches = []
 	_blocks = []
 	for i in at.size():
 		var p: Vector2 = at[i][0]
 		var spare := give.find(at[i])
 		if spare >= 0:
-			_later.append(_nooks.bind(posmod(spare + storey, 5), p, y, firm, look))
+			if spare < jobs.size():
+				job_sites.append({role = jobs[spare], at = Vector3(p.x, y, p.y), kind = posmod(spare+storey,5)})
+				_later.append(_job_nook.bind(jobs[spare], p, y))
+			else: _later.append(_nooks.bind(posmod(spare + storey, 5), p, y, firm, look))
 			_blocks.append(Rect2(p - Vector2(2.2, 1.45), Vector2(4.4, 2.9)))
 			continue
 		_benches.append(p)
@@ -953,6 +967,21 @@ func _desks(s: Shaper, firm: Dictionary, y: float, look: Dictionary) -> void:
 		var q: Dictionary = seats[order[i]]
 		if i < Folk.DESKS - 2: spots["位%d" % (i + 2)] = q
 		else: _rest(Vector3(q.seat.x, 0, q.seat.z), q.look, q.at, "坐到空工位上")
+
+# 只替换原本留给休闲/储物的几处，并不堵电梯或抽掉工位。
+func _job_nook(role: String, p: Vector2, y: float) -> void:
+	if not room or not city.travel: return
+	if OS.has_environment("DREAM_OFFICE_BEFORE") and OS.has_environment("DREAM_TEST"):
+		var firm := Folk.firm(info, storey)
+		var look: Dictionary = Art.LOOKS[posmod(hash([info.seed, storey, "装修"]), Art.LOOKS.size())]
+		for q in job_sites:
+			if q.role == role: _nooks(q.kind,p,y,firm,look)
+		return
+	var u = load("res://脚本/楼宇岗位.gd").new()
+	room.add_child(u)
+	u.set_up(role,self,Vector3(p.x,y,p.y))
+	Daylight.indoors(u)
+	office_jobs.append(u)
 
 # 角落各是一张网格，晚几帧搭；坐下的地方、起身站哪也在这儿定
 func _nooks(kind: int, p: Vector2, y: float, firm: Dictionary, look: Dictionary) -> void:

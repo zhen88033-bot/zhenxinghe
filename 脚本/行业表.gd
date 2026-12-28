@@ -44,6 +44,14 @@ const JOBS := {
 	"电厂巡检工": {"trade":"D1", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"电厂工", "from":0.0, "to":24.0},
 	"配电工": {"trade":"D3", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"电力工", "from":7.0, "to":23.0},
 	"管道工": {"trade":"D4", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"水务工", "from":7.0, "to":20.0},
+	"程序员": {"trade":"I1", "grade":2.0, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
+	"通信维护员": {"trade":"I2", "grade":1.6, "base":45, "full":4, "age":18, "uniform":"防静电服", "from":8.0, "to":19.0},
+	"机房技术员": {"trade":"I3", "grade":1.6, "base":45, "full":4, "age":18, "uniform":"防静电服", "from":8.0, "to":19.0},
+	"审计助理": {"trade":"L1", "grade":1.6, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
+	"律所助理": {"trade":"L1", "grade":1.6, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
+	"招聘助理": {"trade":"L2", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
+	"会展设计助理": {"trade":"L4", "grade":1.3, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
+	"测绘助理": {"trade":"M1", "grade":1.6, "base":45, "full":4, "age":18, "uniform":"办公室职员", "from":8.0, "to":19.0},
 	"剧场助理": {"trade":"R2", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"剧场助理", "from":10.0, "to":22.0, "bonus":true}}
 const BONUS := 20          # 有研修证书的，标了 bonus 的岗位头三件每件多给
 const PER_MINUTE := 20.0   # 一件活预计要几分钟（现实时间），一分钟给多少
