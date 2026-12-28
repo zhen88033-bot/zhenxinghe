@@ -2,6 +2,8 @@ extends Node
 const Book:=preload("res://脚本/家庭日常账.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 const Carry:=preload("res://脚本/手上动作/搬.gd")
+const APARTMENT_POINTS:Dictionary={"领菜":Vector3(10.70,.85,.36),"备菜":Vector3(11.03,.85,.35),"灶":Vector3(11.275,.86,1.515),"餐":Vector3(10.36,.76,2.16),"洗":Vector3(7.94,.79,1.46),"床":Vector3(1.35,.48,.24),"扫帚":Vector3(10.92,.2,2.26),"污":Vector3(9.75,.025,1.55)}
+const VILLAGE_POINTS:Dictionary={"领菜":Vector3(6.12,1.02,-13.57),"备菜":Vector3(5.56,1.02,-13.57),"灶":Vector3(7.91,1.01,-12.84),"餐":Vector3(7.95,1.07,-9.7),"洗":Vector3(5.46,.80,-11.44),"床":Vector3(2.51,.85,-9.1),"扫帚":Vector3(5.46,.25,-10.1),"污":Vector3(6.5,.205,-10.7)}
 var acts:Node
 var p:Player
 var body
@@ -28,9 +30,9 @@ func setup(a:Node)->void:
 	carry.player=p
 	carry.build()
 	var flat:Node3D=world.house.get_node("家")
-	add_home("公寓",flat,{"领菜":Vector3(10.70,.85,.36),"备菜":Vector3(11.03,.85,.35),"灶":Vector3(11.275,.86,1.515),"餐":Vector3(10.36,.76,2.16),"洗":Vector3(7.94,.79,1.46),"床":Vector3(1.35,.48,.24),"扫帚":Vector3(10.92,.2,2.26),"污":Vector3(9.75,.025,1.55)})
+	add_home("公寓",flat,APARTMENT_POINTS)
 	var yard:Node3D=world.get_parent().get_node("东院")
-	add_home("老家",yard,{"领菜":Vector3(6.12,1.02,-13.57),"备菜":Vector3(5.56,1.02,-13.57),"灶":Vector3(7.91,1.01,-12.84),"餐":Vector3(7.95,1.07,-9.7),"洗":Vector3(5.46,.80,-11.44),"床":Vector3(2.51,.85,-9.1),"扫帚":Vector3(5.46,.25,-10.1),"污":Vector3(6.5,.205,-10.7)})
+	add_home("老家",yard,VILLAGE_POINTS)
 	# 现有灶台仍用于无食材的旧生活演出；有真实菜或进行中批次走实体链。
 	body.restored.connect(reset)
 

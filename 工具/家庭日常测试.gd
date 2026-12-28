@@ -24,6 +24,10 @@ func face(p:Player,s:StaticBody3D,at:Vector3)->void:
 	await frames(3)
 	p._find_target()
 func run()->void:
+	if "院落实景" in OS.get_cmdline_user_args() or "公寓实景" in OS.get_cmdline_user_args():
+		await yard_fixture("公寓实景" in OS.get_cmdline_user_args())
+		quit(1 if failures else 0)
+		return
 	var b:=Body.new()
 	b.data.pantry={"鸡蛋":{"liang":10,"fresh":.8}}
 	check(Book.withdraw(b,"家"),"取一次食材")
@@ -113,6 +117,53 @@ func fixture()->void:
 	check(Book.row(p.life,"夹具").stage==0 and p.life.data.needs[1]>20,"实物链完成取食")
 	check(Book.row(p.life,"夹具").dirt==2,"手拿扫帚清除一个污迹")
 	check(p.life.data.needs[4]>=75,"近身洗漱恢复卫生")
+	h.drop()
+	h.world.day_night.free()
+	h.world.free()
+	host.queue_free()
+	await frames(2)
+
+func yard_fixture(apartment:=false)->void:
+	var host:=Node3D.new()
+	root.add_child(host)
+	var building:Node3D=load("res://场景/城市的家.tscn" if apartment else "res://场景/东院.tscn").instantiate()
+	host.add_child(building)
+	var yard:Node3D=building.get_node("家") if apartment else building
+	var p:Player=preload("res://场景/玩家.tscn").instantiate()
+	host.add_child(p)
+	p.set_physics_process(false)
+	var h=preload("res://脚本/家庭日常.gd").new()
+	host.add_child(h)
+	h.set_physics_process(false)
+	h.p=p
+	h.body=p.life
+	h.world=Travel.new()
+	h.world.day_night=DayNight.new()
+	h.carry.player=p
+	h.add_child(h.carry)
+	h.carry.build()
+	h.add_home("老家",yard,h.APARTMENT_POINTS if apartment else h.VILLAGE_POINTS)
+	p.life.data.pantry={"鸡蛋":{"liang":10,"fresh":.8}}
+	p.life.data.needs[1]=20.0
+	h.refresh("老家")
+	var home:Dictionary=h.homes["老家"]
+	for t in ["领菜","备菜","灶","餐","洗","床","扫帚","污"]:
+		var s:StaticBody3D=home.spots[t]
+		var at:Vector3=({"领菜":Vector3(10.55,.02,1.05),"备菜":Vector3(10.95,.02,1.02),"灶":Vector3(10.45,.02,1.4),"餐":Vector3(9.60,.02,1.90),"洗":Vector3(7.20,.02,1.46),"床":Vector3(2.4,.02,.65),"扫帚":Vector3(10.5,.02,1.55),"污":Vector3(9.3,.02,1.35)} if apartment else {"领菜":Vector3(6.18,.22,-12.6),"备菜":Vector3(5.56,.22,-12.6),"灶":Vector3(7.0,.22,-12.84),"餐":Vector3(7.0,.22,-9.7),"洗":Vector3(6.20,.22,-11.1),"床":Vector3(3.4,.22,-9.1),"扫帚":Vector3(6.1,.22,-10.1),"污":Vector3(6.5,.22,-10.0)})[t]
+		await face(p,s,yard.to_global(at))
+		check(p.target==s,"原真实院落射线 "+t)
+		if p.target!=s:
+			print("实际遮挡 ",p.ray.get_collider())
+			continue
+		s.use()
+		if t=="床":
+			check(h.active==s and not p.locked,"实际床边启动且自由行动")
+			s.use()
+			check(h.active==null,"床边随时退出")
+		else:
+			for i in 45:h.tick_active(.1)
+	check(Book.row(p.life,"老家").stage==0 and p.life.data.needs[1]>20,"原真实院落实物烹饪链")
+	check(Book.row(p.life,"老家").dirt==2,"实景清扫消除一处污迹")
 	h.drop()
 	h.world.day_night.free()
 	h.world.free()
