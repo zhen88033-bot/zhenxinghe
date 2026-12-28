@@ -9,6 +9,7 @@ const Body := preload("res://脚本/手机机身.gd")
 const Screen := preload("res://脚本/手机屏.gd")
 const Map := preload("res://脚本/手机地图.gd")
 const Book := preload("res://脚本/手机账.gd")
+const SpringBook:=preload("res://脚本/乡村春节账.gd")
 const Parcels := preload("res://脚本/物流账.gd")
 const Climate := preload("res://脚本/日历天气.gd")
 const Setting := preload("res://脚本/设置.gd")
@@ -654,11 +655,14 @@ func refresh() -> void:
 				goods(food,{"x01":"便利店","x02":"超市","x03":"饭店"}.get(Parcels.MEALS[food][1],"附近")+"  ·  饱腹一份",Parcels.MEALS[food][2]+Parcels.FEE,"点"+food,world.in_city and world.player.riding==null and hud.freight.meal.is_empty(),"点外卖","下单")
 			if not world.in_city: say_row("只送城里。","b8322a")
 		"过年":
-			say_row("每 7 个生活日可以过一次年。城里备好年货，回星兜沟东院吃团圆饭。\n"+["还没备年货","年货已备，东院挂起了红灯笼","新年快乐！下个周期再聚。"][a.festival])
-			goods("年货一份","糖、瓜子、对联、灯笼",50,"年货",world.in_city and a.festival!=1 and a.year!=floori(a.hours/168),"过年","置办")
-			button("回星兜沟","返乡",world.in_city and a.festival==1)
+			var day:int=world.day_night.date
+			var r:=SpringBook.current(a,day)
+			var stage:int=r.get("stage",1 if a.festival==1 else 0)
+			say_row("按实际农历春节过年。春节前七天可以备年货，春节期间亲自回东院拆开年货、上桌用餐。\n"+["还没备年货","已置办，春节时东院可取","团圆餐还没吃完","新年快乐，明年再聚"][stage])
+			if SpringBook.window(day)<0:say_row("当前不是春节备年货时段。旧版已付款年货仍保存。")
+			goods("年货一份","送往东院春节年货台",50,"年货",world.in_city and SpringBook.can_order(a,day),"过年","置办")
+			button("导航到实际返乡车站","返乡",world.in_city)
 			nav("东院大门")
-			button("吃年夜饭  ·  拜年","拜年",not world.in_city and a.festival==1 and city.near("东院大门",24),Screen.RED)
 		"电话":
 			rows.append({k="键"})
 			codes["拨出"] = dialed!=""
@@ -1050,8 +1054,8 @@ func execute(code: String) -> void:
 					await world.go(true,gate,"城市的家  ·  13 层")
 					gate.queue_free()
 				"返乡":
-					close()
-					world.go(false,null,"星兜沟  ·  去东院吃年夜饭吧")
+					route("枕川东站")
+					note="请亲自到车站乘车返乡。东院春节年货已预留。 "
 				"下件": selected = (selected+1)%a.items.size()
 				"移","转","色","卖":
 					if not city.housed() or not world.in_city or not world.house.at_home(world.player.global_position) or a.items.is_empty():return
@@ -1086,16 +1090,12 @@ func execute(code: String) -> void:
 					a.camp = false
 					city.sync()
 				"年货":
+					if not world.in_city or not SpringBook.can_order(a,world.day_night.date):note="当前无法重复置办年货。";return
 					if money(-50,"年货"):
-						a.festival = 1
+						SpringBook.order(a,world.day_night.date)
 						city.sync()
 				"拜年":
-					a.festival = 2
-					a.year = floori(a.hours/168)
-					for k in [1,2,3,5]: life.change(k,100)
-					money(88,"压岁钱")
-					hours = 2
-					note = "一家人围桌吃饺子。新年快乐！收到压岁钱 ¥88"
+					note="请亲自走到东院年货台，手机不代替实际用餐。"
 				"便当":
 					if money(-12,"便当"): d.food += 1
 				"水":

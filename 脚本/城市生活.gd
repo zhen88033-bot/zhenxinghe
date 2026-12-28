@@ -11,6 +11,9 @@ var cars := {}
 var crews := {}
 var decor := Node3D.new()
 var festival := Node3D.new()
+var spring_home=preload("res://脚本/东院春节年货.gd").new()
+const FestivalCalendar:=preload("res://脚本/社区节日历.gd")
+var festival_day:=-1000001
 var tent := Node3D.new()
 var market := Node3D.new()
 var friends := []
@@ -52,6 +55,8 @@ func setup(map: Control) -> void:
 		_box(festival,pos-Vector3.UP*.48,Vector3(.43,.55,.43),"e13426",true)
 		_box(festival,pos-Vector3.UP*.8,Vector3(.16,.2,.16),"ffc659",true)
 	_sign(festival,"春 满 东 院    ·    新 年 好",Vector3(11.5,3.4,14))
+	world.get_node("../东院").add_child(spring_home)
+	spring_home.setup(self)
 	world.city.add_child(tent)
 	tent.position = Vector3(-1249,.1,-15)
 	for side in [-1,1]:
@@ -118,7 +123,9 @@ func sync() -> void:
 	leased = housed()
 	cars["私家车"].visible = a.car
 	cars["私家车"].set_deferred("collision_layer",3 if a.car else 0)
-	festival.visible = a.festival > 0
+	festival_day=world.day_night.date
+	festival.visible = FestivalCalendar.event(festival_day)=="春节"
+	spring_home.refresh()
 	tent.visible = a.camp
 	update_market()
 	world.house.furniture.cancel()
@@ -147,6 +154,9 @@ func update_market() -> void:
 
 func _process(dt: float) -> void:
 	update_market()
+	if festival_day!=world.day_night.date:
+		festival_day=world.day_night.date
+		festival.visible=FestivalCalendar.event(festival_day)=="春节"
 	if meetups.dinner:meetups.update(dt)
 
 func _box(parent: Node3D, at: Vector3, extent: Vector3, tint: String, glow := false) -> MeshInstance3D:

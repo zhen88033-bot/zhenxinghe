@@ -205,14 +205,26 @@ func run() -> void:
 		phone.close()
 		car.release()
 	check(a.fares==2 and a.route=="","出租和公交")
+	var calendar:=preload("res://脚本/社区节日历.gd")
+	ui.day_night.date=calendar.day_of(2027,calendar.SPRING[2027-1901])
 	app("过年")
+	var meal_cash:int=p.life.data.cash
 	tap("年货")
-	tap("返乡")
-	for i in 155: await physics_frame
+	check(a.spring_home.stage==1 and p.life.data.cash==meal_cash-50,"真实春节年货预付一次")
 	app("过年")
-	tap("拜年")
-	check(a.festival==2 and not world.in_city,"回村过年")
+	tap("返乡")
+	check(world.in_city,"只导航实际返乡车站，不手机传送")
 	phone.close()
+	# 测试夹具直接摆回对应村庄；正常玩家经实际交通前往。
+	world.arrange(false)
+	var feast:Node3D=phone.city.spring_home
+	feast.refresh()
+	p.global_position=feast.global_position+Vector3(0,.1,1.15)
+	for i in 8:await physics_frame
+	p.target=feast.box_spot;feast.box_spot.use()
+	for i in 3:
+		p.target=feast.food_spot;feast.food_spot.use()
+	check(a.festival==2 and a.spring_home.bites==3 and not world.in_city and p.life.data.cash==meal_cash-50,"实际东院春节餐，不刷红包")
 	var legacy: Dictionary = p.life.data.duplicate(true)
 	legacy.erase("city")
 	p.life.restore({"life":legacy})

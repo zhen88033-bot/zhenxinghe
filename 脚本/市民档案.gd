@@ -25,6 +25,7 @@ static func valid(a: Variant) -> bool:
 		if not n is int or n < 0 or n > 100: return false
 	for s in a.chat + a.ledger:
 		if not s is String or s.length() > 100: return false
+	if a.has("spring_home") and not preload("res://脚本/乡村春节账.gd").valid(a.spring_home):return false
 	if a.items.size() > 40: return false
 	for item in a.items:
 		if not item is Array or item.size() != 4 or not GOODS.has(item[0]): return false
