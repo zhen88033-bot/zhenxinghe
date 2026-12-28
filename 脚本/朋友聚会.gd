@@ -156,7 +156,8 @@ func update(dt:float) -> void:
 		if actor.visible:
 			var diff:=target-actor.global_position
 			diff.y=0
-			if diff.length()>.05:
+			# 同行只在玩家附近步行，玩家离开时朋友停下，不自动替玩家跑完节点。
+			if diff.length()>.05 and city.world.in_city and not city.world.player.riding and actor.global_position.distance_to(city.world.player.global_position)<9.0:
 				var step:=minf(diff.length(),dt*2.4)
 				actor.global_position+=diff.normalized()*step
 				stride+=step*4
