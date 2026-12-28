@@ -34,6 +34,7 @@ const BASE_HOURS := 6.0
 const TRUCK := [10.0,18.0]   ## 奶罐车一天两趟，几点来
 const HAUL := 2.0            ## 开到乳品厂几个钟头
 const NIGHT := 320.0         ## 旧档/旧展示用参考量，不再作为实际供货来源
+const DairyCare := preload("res://脚本/奶牛经营账.gd")
 const COW := 14.0            ## 一头牛挤一回，公斤
 const CREW := 11.0           ## 大田上马婶他们一天干几片
 const WORKERS := ["老田","段姨","石大爷","乌兰","林师傅","于叔"]
@@ -80,8 +81,8 @@ static func crew_milk(life, date: int, round_name: String, herd: int, excluded :
 		if i in got or i in excluded: continue
 		got.append(i)
 		n += 1
+		d.milk.tank += DairyCare.collect(d,date)
 	t[round_name] = got
-	d.milk.tank += n*COW
 	return n
 
 ## 奶的物理罐装完成后才成立出货合同。货物留在原库直至装车成功。
@@ -185,6 +186,7 @@ static func _later(d: Dictionary) -> bool:
 	if not _int(d.get("树盘覆盖",0),0,(1<<PITS)-1): return false
 	var m: Variant = d.get("milk",later().milk)
 	if not m is Dictionary or not _num(m.get("tank"),0,1e6) or not _int(m.get("last"),-1,100000000) or not m.get("runs") is Array or m.runs.size()>160: return false
+	if not DairyCare.valid(m): return false
 	for r in m.runs: if not r is Array or r.size() not in [3,4] or not _num(r[0],0,1e9) or not _num(r[1],0,1e6) or not _int(r[2],0,1) or (r.size()==4 and not _int(r[3],1,1000000000)): return false
 	var g: Variant = d.get("garden",later().garden)
 	if not g is PackedFloat32Array or g.size()>400 or g.size()%2: return false
