@@ -134,11 +134,15 @@ func run() -> void:
 	tap("回家")
 	for i in 150: await physics_frame
 	check(world.house.at_home(p.global_position),"直达城市的家")
+	p.global_position = world.house.get_node("家").to_global(Vector3(4.0,.1,2.8))
+	for i in 5: await physics_frame
 	app("装修")
 	tap("购矮凳")
-	tap("转")
 	tap("色")
-	check(phone.city.decor.get_child_count()==1 and a.items[0][2]==1,"布置")
+	check(phone.city.decor.get_child_count()==1 and a.items[0][2]==0 and a.items[0][3]==1,"购家具真实可放地面与改色")
+	var old_item: Array = a.items[0].duplicate(true)
+	phone.execute("转")
+	check(a.items[0]==old_item,"手机不得绕过实体摆放")
 	phone.close()
 	a.lease = .01
 	ui.day_night.advance_time(.02)
