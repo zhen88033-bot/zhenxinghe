@@ -75,6 +75,7 @@ var player_delivered := 0
 var date := -1
 var crew: Array[Dictionary] = []
 var opened := false
+var background := false
 
 func setup() -> void:
 	boxes += npc_box
@@ -84,6 +85,7 @@ func setup() -> void:
 	for i in 4:
 		crew.append({"phase":0,"mode":"","time":0.7+i*0.55,"route":[],"path":[],"yaw":0.0,"walk":0.0,"held":false,"chat":0.0,"wait":false,"work_first":false})
 	opened = false
+	background = false
 
 func available() -> int:
 	return boxes
@@ -229,7 +231,59 @@ func _commit(mode: String,unit) -> void:
 				_move_real("npc","stack",1)
 				unit.stack += 1
 				delivered += 1
-				unit._fill(unit.pallet,unit.stack)
+				if unit.ready_: unit._fill(unit.pallet,unit.stack)
+	if managed() and unit.world.day_night.running: unit._save_supply()
+
+# 离屏时仍是同一班组的四个工位和实际路线，不增加虚拟工厂或按小时直接造货。
+# 一次最多推进每人的一个阶段；车间搭起来时会退回未完成的箱、重新走可见工序。
+func background_tick(unit,dt: float) -> void:
+	if not managed() or not unit.world.day_night.running: return
+	if not background:
+		setup()
+		background = true
+	if not unit.open_now():
+		if opened:
+			setup()
+			background = true
+		return
+	opened = true
+	if unit.outage or not unit.running: return
+	var day: int = unit.world.day_night.date
+	if date!=day:
+		date = day
+		inspected = 0
+		rejected = 0
+		delivered = 0
+		player_delivered = 0
+	for i in 4:
+		var c: Dictionary = crew[i]
+		c.time -= dt
+		if c.time>0: continue
+		if c.mode!="":
+			_commit(c.mode,unit)
+			if c.mode=="入库" and npc_box>0:
+				boxes += npc_box
+				_move_real("npc","boxes",npc_box)
+				npc_box = 0
+			c.mode = ""
+			c.held = false
+			c.phase = 0
+			c.time = 0.8
+			continue
+		# 没有来料也没有未入仓商业货时，后台不为凑数生产练习品。
+		if not raw_ready() and _pending()==0: continue
+		var mode := _choose(i,unit)
+		if mode=="" or mode=="休息":
+			c.time = 0.8
+			continue
+		_begin(c,i,mode)
+		var prev: Vector3 = unit.POSTS[i][0]
+		var distance := 0.0
+		for q: Vector3 in c.path:
+			distance += prev.distance_to(q)
+			prev = q
+		c.time = float(SECONDS[i])+distance*2.0/1.25
+		if mode=="入库": c.time = 1.3+distance*2.0/1.25
 
 func _begin(c: Dictionary,i: int,mode: String) -> void:
 	c.mode = mode

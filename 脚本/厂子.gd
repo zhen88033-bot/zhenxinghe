@@ -11,6 +11,7 @@ const Cell := preload("res://脚本/制造合装.gd")
 const SceneArt := preload("res://脚本/制造业场景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const Crew := preload("res://脚本/制造班组.gd")
+const SupplyState := preload("res://脚本/制造供货状态.gd")
 const Orders := preload("res://脚本/制造订单.gd")
 const Carry := preload("res://脚本/手上动作/搬.gd")
 const Machine := preload("res://脚本/手上动作/机台.gd")
@@ -50,6 +51,9 @@ var bays := [false,false,false]
 var _bay_real := [0,0,0]
 var _npc_bay := -1
 var _npc_wait := 0.0
+var _background_bay := -1
+var _background_wait := 0.0
+var _supply_trade: Variant
 var cell_done := 0
 var cell_mistakes := 0
 var cell_variant := -1
@@ -183,6 +187,7 @@ func link(travel: Travel, owner_hud) -> void:
 	link_post(info.job,travel,owner_hud)
 	orders.link(self)
 	crew.link(self)
+	_load_supply()
 	if info.id=="C1":
 		for method in _farm_api.get_script_method_list():
 			if method.name=="milk_arrivals": _farm_supply = true
@@ -205,6 +210,8 @@ func _begin() -> void:
 		d.cut = d.folk.map(func(look): return Actor.tailor_data(look)),false,"搭"+String(name))
 
 func _arrive() -> void:
+	_background_bay = -1
+	_background_wait = 0.0
 	WorkerThreadPool.wait_for_task_completion(_job)
 	_job = -1
 	_inner = Node3D.new()
@@ -231,6 +238,7 @@ func finish_now() -> void:
 	_arrive()
 
 func _fold() -> void:
+	_save_supply()
 	_cancel_npc_store()
 	orders.fold()
 	ready_ = false
@@ -763,6 +771,44 @@ func _idle(a: Node3D, t: float) -> void:   # 翻生产单
 	a.reach(1,Vector3(0.12+0.05*sin(t*1.7),1.0,-0.42))
 
 # ───────── 库位和装车 ─────────
+func _save_supply() -> void:
+	if not crew.managed(): return
+	var r := {"raw":crew.raw,"wip":crew.wip,"passed":crew.passed+crew.order_reserved,"boxes":crew.boxes+crew.reserved+crew.npc_box,"stack":stack,
+		"real":{"wip":crew.commercial.wip,"passed":crew.commercial.passed+crew.commercial.order,"boxes":crew.commercial.boxes+crew.commercial.reserved+crew.commercial.npc,"stack":crew.commercial.stack},
+		"bays":bays.duplicate(),"bay_real":_bay_real.duplicate()}
+	if SupplyState.valid({crew.site:r}): player.life.data.get_or_add("trade",{}).get_or_add("factory_supply",{})[crew.site] = r
+func _load_supply() -> void:
+	if not crew.managed(): return
+	var trade_data: Dictionary = player.life.data.get_or_add("trade",{})
+	if is_same(_supply_trade,trade_data): return
+	var previous := _supply_trade!=null
+	_supply_trade = trade_data
+	var saved: Variant = trade_data.get("factory_supply",{})
+	if not SupplyState.valid(saved): return
+	var r: Dictionary = saved.get(crew.site,{})
+	if r.is_empty() and not previous: return
+	_cancel_npc_store()
+	_background_bay = -1
+	_background_wait = 0
+	if ready_:
+		if post.piece: post._put_down()
+		orders.reset()
+	crew.raw = r.get("raw",3)
+	crew.wip = r.get("wip",0)
+	crew.passed = r.get("passed",0)
+	crew.boxes = r.get("boxes",0)
+	crew.reserved = 0
+	crew.npc_box = 0
+	crew.order_reserved = 0
+	for k in crew.commercial: crew.commercial[k] = int(r.get("real",{}).get(k,0))
+	stack = r.get("stack",0)
+	bays = r.get("bays",[false,false,false]).duplicate()
+	_bay_real = r.get("bay_real",[0,0,0]).duplicate()
+	crew.setup()
+	if ready_:
+		for i in 3: _bay_boards[i].visible = bays[i]
+		_fill(pallet,stack)
+
 func next_bay() -> int:
 	if crew.managed() and not crew.can_store(): return -1
 	for i in 3: if not bays[i]: return i
@@ -774,11 +820,13 @@ func store(i: int) -> bool:
 	if not crew.publish(world.day_night.date*24+floori(world.day_night.hour)): return false
 	_bay_real[i] = n
 	bays[i] = true
-	_bay_boards[i].show()
+	if ready_: _bay_boards[i].show()
 	stack = 0
-	pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
-	_fill(pallet,0)
-	if bays.count(true)==3 and (not crew.managed() or _bay_real==[0,0,0]): _leaving = 6.0
+	if ready_:
+		pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+		_fill(pallet,0)
+	if ready_ and bays.count(true)==3 and (not crew.managed() or _bay_real==[0,0,0]): _leaving = 6.0
+	if crew.managed(): _save_supply()
 	return true
 
 # 商业成品由供货车按已装运数量领取；原有任意目的地演示货车不发送同一批。
@@ -793,7 +841,10 @@ func _release_supply_bays() -> void:
 			staged -= int(_bay_real[i])
 			_bay_real[i] = 0
 			bays[i] = false
-			_bay_boards[i].hide()
+			if ready_: _bay_boards[i].hide()
+		elif not ready_ and _bay_real[i]==0:
+			# 演练货在离屏收搭时撤下，不承诺商业仓库存。
+			bays[i] = false
 # 满板由工友沿原叉车通道运入仓。玩家当班、挡路或停线时等待/让行。
 func _cancel_npc_store() -> void:
 	if _npc_bay<0: return
@@ -801,6 +852,24 @@ func _cancel_npc_store() -> void:
 	_npc_wait = 0
 	if is_instance_valid(fork) and not fork.rider: fork.park(PARK)
 	if is_instance_valid(pallet): pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
+func _background_store(dt: float) -> void:
+	if not world.day_night.running: return
+	if not open_now() or not running or outage or stack<FULL or not crew.can_store() or post.duty or post.piece:
+		_background_bay = -1
+		_background_wait = 0
+		return
+	if _background_bay<0:
+		_background_bay = next_bay()
+		if _background_bay<0: return
+		var dest: Vector3 = Hall.BAYS[_background_bay]
+		# 原叉车通道实际距离、装卸时间；工序未完成时没有成品账。
+		_background_wait = 1.0+(PARK.origin.distance_to(Hall.PALLET)+absf(dest.x-Hall.PALLET.x)+absf(dest.z-Hall.PALLET.z))/2.0
+		return
+	_background_wait -= dt
+	if _background_wait<=0:
+		store(_background_bay)
+		_background_bay = -1
+
 func _npc_store(dt: float) -> void:
 	if not crew.managed(): return
 	if post.duty or post.trying or post.piece or fork.rider or outage or not running or not open_now():
@@ -904,12 +973,17 @@ func _physics_process(dt: float) -> void:
 	if _slow<=0:
 		_slow = 0.5
 		post.remind()
+		_load_supply()
 		if _farm_supply:
 			var now: float = world.day_night.date*24.0+world.day_night.hour
 			_farm_api.milk_arrivals(player.life,now,not post.piece is Work.Tank)
-		if ready_:
+		if crew.managed():
 			_release_supply_bays()
-			_refresh()
+			if not ready_ and far>=AWAKE and _job<0 and world.day_night.running:
+				crew.background_tick(self,0.5)
+				_background_store(0.5)
+			if world.day_night.running: _save_supply()
+		if ready_: _refresh()
 	if not ready_:
 		if _job>=0:
 			if WorkerThreadPool.is_task_completed(_job): _arrive()
