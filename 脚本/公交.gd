@@ -39,12 +39,13 @@ class Bus:
 	var final := false       # 收车，不再载客
 	var ask := false         # 有人请师傅靠边停
 	var ask_at := NAN        # 停在哪儿
+	var stop_request := false
 	var gate := 0.0          # 门开了多少
 	var stuck := 0.0
 	var room := INF          # 前面还能走多远、最多多快，隔几帧看一次
 	var pace := INF
 	var paid := false
-	var doors: Array[MeshInstance3D] = []
+	var visual := {}
 	var wheels: MeshInstance3D
 	var signs := {}
 	var crowd: Node3D
@@ -87,7 +88,7 @@ var _roads := {}
 var _hum := AudioStreamPlayer3D.new()
 var _bell := AudioStreamPlayer3D.new()
 var _spots: Array[Node] = []
-var _lamps: Array[OmniLight3D] = []
+var _lamps: Array[SpotLight3D] = []
 var _moved := Vector3.ZERO
 var _unpaid := 0.0
 
@@ -111,13 +112,7 @@ func setup(owner_flow: Node3D) -> void:
 	_bell.max_distance = 45
 	_bell.volume_db = -9
 	add_child(_bell)
-	for z: float in [-2.6,1.8]:
-		var lamp := OmniLight3D.new()
-		lamp.omni_range = 5
-		lamp.light_energy = 0.7
-		lamp.light_color = Color("f1f4ff")
-		lamp.position = Vector3(0,2.3,z)
-		_lamps.append(lamp)
+	_lamps = Body.cabin_lamps()
 	for pts: PackedVector3Array in DATA.get_meta("roads"):
 		var box := AABB(pts[0],Vector3.ZERO)
 		for p in pts: box = box.expand(p)
@@ -255,11 +250,13 @@ func _launch(id: int, k: int, s: float) -> Bus:
 	b.final = false
 	b.ask = false
 	b.ask_at = NAN
+	_set_stop_request(b,false)
 	b.dwell = -1.0
 	b.gate = 0.0
 	b.stuck = 0.0
 	b.paid = false
 	b.traded = false
+	_hang(b)
 	_put_at(b,s)
 	b.a.speed = _limit(b.line,s)*0.8
 	b.a.set_instance_shader_parameter("coat",coat_for(b.line))
@@ -319,10 +316,9 @@ func _build() -> Bus:
 	b.a.radius = Body.R
 	add_child(b.a)
 	b.a.hide()
-	var visual := Body.assemble(b.a)
-	b.wheels = visual.wheels
-	b.doors = visual.doors
-	b.signs = visual.signs
+	b.visual = Body.assemble(b.a)
+	b.wheels = b.visual.wheels
+	b.signs = b.visual.signs
 	b.crowd = Node3D.new()   # 开到跟前才挂上，见 _show_crowd
 	return b
 
@@ -358,10 +354,10 @@ func _swing(b: Bus, dt: float, open: bool) -> void:
 	var was := b.gate
 	b.gate = move_toward(b.gate,1.0 if open else 0.0,dt/0.9)
 	if was==0 and b.gate>0 or was==1 and b.gate<1: _ring(b)
-	if was!=b.gate or b.doors[0].position==Vector3.ZERO: _hang(b)
+	if was!=b.gate: _hang(b)
 
 func _hang(b: Bus) -> void:
-	Body.open_doors(b.doors,b.gate)
+	Body.open_doors(b.visual,b.gate)
 	for shape in b.blocks: shape.disabled = b.gate>0.4
 	for shape in b.steps: shape.disabled = b.gate<=0.4
 
@@ -386,8 +382,8 @@ func _solidify(b: Bus) -> void:
 	for q: Array in Body.walls(): add.call(q[0],q[1])
 	for z: float in Body.DOORS: b.blocks.append(add.call(Vector3(1.21,1.45,z),Vector3(0.08,2.2,1.24)))
 	for z: float in Body.DOORS:
-		var ramp: CollisionShape3D = add.call(Vector3(1.6,0.155,z),Vector3(0.95,0.05,1.2))
-		ramp.rotation.z = -0.43
+		var ramp: CollisionShape3D = add.call(Body.ramp_at(z),Body.RAMP_SIZE)
+		ramp.rotation.z = Body.RAMP_ANGLE
 		b.steps.append(ramp)
 	b.a.add_child(b.solid)
 	_hang(b)
@@ -542,6 +538,7 @@ func _wait(b: Bus, dt: float, at: Vector3) -> void:
 	var station := not b.ask and not b.final
 	var stay := (DWELL if station else 7.0)-1.0
 	var last: bool = station and b.next==b.line.stops.size()-1
+	if station and b.stop_request and b==aboard: stay = maxf(stay,12.0)
 	if doorway: stay = maxf(stay,b.dwell+1.5)
 	elif b!=aboard and not b.dropped and here.x>1.2 and here.x<7 and absf(here.z)<13: stay = maxf(stay,minf(26,b.dwell+1.5))
 	if last and b==aboard: stay = maxf(stay,25)
@@ -559,6 +556,7 @@ func _wait(b: Bus, dt: float, at: Vector3) -> void:
 		b.ask = false
 		b.ask_at = NAN
 	elif station:
+		_set_stop_request(b,false)
 		b.next += 1
 		b.final = b.next>=b.line.stops.size()
 	_letters(b)
@@ -784,6 +782,7 @@ func _enter(b: Bus) -> void:
 
 func _leave() -> void:
 	aboard.dropped = true
+	_set_stop_request(aboard,false)
 	stand(false)
 	for lamp in _lamps:
 		if lamp.get_parent(): lamp.get_parent().remove_child(lamp)
@@ -813,11 +812,28 @@ func _refresh_spots() -> void:
 	_spots.clear()
 	if not aboard: return
 	if not aboard.paid: _spots.append(Spot.make(aboard.a,Vector3(0,Body.FLOOR,-4.9),Vector3(0.38,1.15,0.36),"投币 %d 元"%_fare(aboard) if _fare(aboard)>0 else "免费乘车",pay))
-	_spots.append(Spot.make(aboard.a,Vector3(0.62,Body.FLOOR+0.95,1.12),Vector3(0.16,0.5,0.16),"请师傅靠边停一下",_ask))
+	for p: Vector3 in Body.STOP_BUTTONS:
+		var button := Spot.make(aboard.a,p-Vector3.UP*0.135,Vector3(0.23,0.27,0.22),"下一站下车",request_stop)
+		button.words = _request_prompt
+	_spots.append(Spot.make(aboard.a,Body.INTERCOM-Vector3.UP*0.135,Vector3(0.23,0.27,0.22),"请师傅靠边停一下",_ask))
 	for i in Body.SEATS.size():
 		if aboard.riders.has(i): continue
 		var q: Array = Body.SEATS[i]
 		_spots.append(Spot.make(aboard.a,Vector3(q[0],Body.FLOOR+0.02,q[1]+0.02),Vector3(0.44,1.0,0.6),"坐下",sit.bind(i)))
+
+func _request_prompt() -> String:
+	if not aboard or aboard.final or aboard.dwell>=0: return "下车按钮"
+	return "已请求下一站下车" if aboard.stop_request else "下一站下车 · 按铃"
+
+func _set_stop_request(b: Bus, requested: bool) -> void:
+	b.stop_request = requested
+	Body.stop_requested(b.a,b.signs,requested)
+
+func request_stop() -> void:
+	if not aboard or aboard.final or aboard.dwell>=0 or aboard.stop_request: return
+	_set_stop_request(aboard,true)
+	_ring(aboard)
+	world.notice.emit("已请求在 %s 下车，停稳后请走后门"%names[aboard.line.stops[aboard.next]])
 
 func _ask() -> void:
 	if not aboard or aboard.dwell>=0: return
@@ -857,7 +873,7 @@ func nap() -> void:
 	var b := aboard
 	var goal := b.next+(1 if b.dwell>=0 else 0)
 	var wish: int = guide.get("off",-1)
-	if wish>=0 and guide.get("line",-1)==b.id and wish>=goal: goal = wish
+	if not b.stop_request and wish>=0 and guide.get("line",-1)==b.id and wish>=goal: goal = wish
 	if goal>=b.line.at.size(): return
 	var to: float = b.line.at[goal]-70.0
 	if to<=b.s+5:

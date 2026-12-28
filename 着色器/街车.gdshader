@@ -13,6 +13,8 @@ instance uniform float plate : instance_index(6) = 0.0;         // 号牌的种�
 instance uniform float leaf : instance_index(7) = 0.0;          // 0 整辆；1 左前门开着、2 右前门开着（可相加），那块不画；-1、-2 只画左、右前门
 instance uniform float bare : instance_index(8) = 0.0;          // 1 不画车厢里那套粗的座椅仪表台，另有 车内_X.scn
 instance uniform float steer : instance_index(9) = 0.0;         // 前轮打了多少，往左为正
+instance uniform float bus_gate : instance_index(10) = 0.0;
+instance uniform float bus_request : instance_index(11) = 0.0;
 global uniform float lamp_night;
 global uniform vec4 climate;
 uniform sampler2D marks : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_black;
@@ -413,6 +415,29 @@ void fragment() {
 		color *= 0.85 + 0.3 * grain(local.zx * 220.0);
 		rough = 0.62;
 		spec = 0.4;
+	} else if (part == 51) {
+		// 公交橡胶地板的细纹在远处渐隐，避免走动时闪烁。
+		vec2 p = local.xz * 105.0;
+		float detail = 1.0 - smoothstep(0.45, 1.15, max(fwidth(p.x), fwidth(p.y)));
+		color *= 1.0 + (grain(p) - 0.5) * 0.35 * detail;
+		rough = 0.88;
+		spec = 0.18;
+	} else if (part == 52) {
+		lit = color * mix(0.18, 1.45, lamp_night);
+		rough = 0.45;
+	} else if (part == 53) {
+		vec3 amber = vec3(1.0, 0.32, 0.035);
+		vec3 green = vec3(0.075, 1.0, 0.32);
+		color = mix(amber, green, step(0.9, bus_gate)) * 0.24;
+		float active = step(0.01, bus_gate);
+		lit = color * active * mix(1.0 + beat * 4.0, 4.0, step(0.9, bus_gate));
+	} else if (part == 54) {
+		lit = vec3(1.0, 0.12, 0.035) * bus_request * 2.1;
+		rough = 0.48;
+	} else if (part == 55) {
+		lit = vec3(1.0, 0.36, 0.035) * float(turn) * 2.8;
+		rough = 0.18;
+		spec = 0.62;
 	} else if (kind == 21 || kind == 29) {
 		if (paint) {
 			// 清漆层：底漆带一点金属粉，朝天的面映一点天光，地平线附近最亮。

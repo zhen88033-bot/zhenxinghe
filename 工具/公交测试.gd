@@ -205,6 +205,13 @@ func run() -> void:
 	await halt()
 	var aisle: Vector3 = bus.a.global_transform.affine_inverse()*p.global_position
 	check(f.aboard==bus and aisle.z>0.6,"车开着也能往后走 %.1f"%aisle.z)
+	# 准星对着后门按钮，登记下一站下车。
+	var look: Vector3 = bus.a.to_global(Body.STOP_BUTTONS[1])-p.cam.global_position
+	p.look_to(atan2(-look.x,-look.z),atan2(look.y,Vector2(look.x,look.z).length()))
+	await frames(3)
+	check(p.target!=null and p.target.prompt().contains("按铃"),"准星对着下车按钮")
+	if p.target: p.target.use()
+	check(bus.stop_request and not bus.ask and bus.signs.rear.text.contains("已登记"),"登记下一站下车并点亮车门提示")
 	# 坐下、起身
 	var free := -1
 	for i in Body.SEATS.size():
@@ -219,8 +226,10 @@ func run() -> void:
 	var next: int = bus.next
 	var before: float = bus.s
 	if bus.line.at[next]-bus.s>120:
+		f.guide = {line=bus.id,off=next+1}
 		await f.nap()
-		check(f.aboard==bus and bus.s>before and bus.line.at[next]-bus.s<90,"眯到 "+f.names[bus.line.stops[next]])
+		f.guide.clear()
+		check(f.aboard==bus and bus.next==next and bus.s>before and absf(bus.line.at[next]-bus.s)<90,"眯到 "+f.names[bus.line.stops[next]])
 	else: print("离站太近，不打盹")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_E
@@ -235,6 +244,7 @@ func run() -> void:
 		await physics_frame
 		guard += 1
 	check(bus.dwell>=0,"到站开门")
+	check(bus.visual.ramps[1].visible and not bus.steps[1].disabled,"后门坡板展开并可踩踏")
 	var line: Dictionary = bus.line
 	var at: int = line.stops[bus.next]
 	await walk(in_bus(bus,Vector3(0.05,0,0.35)),6)
@@ -242,6 +252,7 @@ func run() -> void:
 	await walk(in_bus(bus,Vector3(2.6,0,0.35)),4)
 	await halt()
 	check(f.aboard==null and not p.held and not p.locked,"从后门下了车")
+	check(not bus.stop_request and not bus.signs.rear.text.contains("已登记"),"下车后清除请求")
 	var s: Vector3 = f.spots[at]
 	check(world.where().distance_to(s)<14,"下在 %s 站台边"%f.names[at])
 	check(p.is_on_floor(),"踩在地上")

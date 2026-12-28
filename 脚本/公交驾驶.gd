@@ -10,6 +10,7 @@ var _steering := MeshInstance3D.new()
 var _chime := AudioStreamPlayer3D.new()
 var _visual: Dictionary
 var _passengers: Array[Node3D] = []
+var _cabin: Array[SpotLight3D] = []
 
 func _init() -> void:
 	model = "公交车"
@@ -101,7 +102,17 @@ func report(words: String, chime := false) -> void:
 	if chime: _chime.play()
 
 func open_doors(amount: float) -> void:
-	Body.open_doors(_visual.doors,amount)
+	Body.open_doors(_visual,amount)
+
+func set_lamp(v: bool) -> void:
+	super(v)
+	cabin_lights(v)
+
+func cabin_lights(on: bool) -> void:
+	if on and _cabin.is_empty():
+		_cabin = Body.cabin_lamps()
+		for light in _cabin: _body.add_child(light)
+	for light in _cabin: light.visible = on
 
 func show_passengers(count: int) -> void:
 	for i in _passengers.size(): _passengers[i].visible = i<count
