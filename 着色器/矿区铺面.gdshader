@@ -29,7 +29,9 @@ void fragment() {
 	row.x += mod(floor(row.y), 2.0) * 0.5;
 	float panel = key(floor(row));
 	vec2 margins = (0.5-abs(fract(row)-0.5)) * panel_size;
-	float joint = 1.0-smoothstep(0.012,0.025,min(margins.x,margins.y));
+	float edge = min(margins.x,margins.y);
+	float aa = min(0.07,0.5*length(fwidth(p)));
+	float joint = 1.0-smoothstep(0.008-aa,0.024+aa,edge);
 	float patch = field(p*0.55) * 0.72 + field(p*2.5) * 0.28;
 	float footprint = length(fwidth(p));
 	float grit = (field(p*36.0)-0.5) * (1.0-smoothstep(0.015,0.095,footprint));
@@ -39,6 +41,10 @@ void fragment() {
 	vec3 surface_color = mix(base_color.rgb, deposit_color.rgb, smoothstep(0.28,0.83,patch*0.8+discoloration*0.2)*stain);
 	ALBEDO = surface_color*(0.84+panel*0.18*seams+grit_mark*0.16+grit*0.31);
 	ALBEDO *= 1.0-seams*(joint*0.41+joint_dirt*0.19);
-	ROUGHNESS = clamp(0.82+grit*0.14+discoloration*0.15,0.0,1.0);
+	// 低洼处沉积矿粉，板缝附近保留较深的湿痕。
+	float damp = smoothstep(0.67,0.89,patch + joint_dirt*0.16 + grit_mark*0.08);
+	ALBEDO *= 1.0 - 0.34*damp;
+	AO = 1.0 - joint_dirt*seams*0.42;
+	ROUGHNESS = clamp(0.81+grit*0.14+discoloration*0.15-damp*0.31,0.0,1.0);
 	SPECULAR = 0.22;
 }

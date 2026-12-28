@@ -5,6 +5,7 @@ const Art := preload("res://脚本/远郊行业陈设.gd")
 const Work := preload("res://脚本/远郊行业活计.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
 const Samples := preload("res://脚本/矿用样件.gd")
@@ -160,6 +161,7 @@ func build() -> void:
 		Scenery.remote(s,code,tint)
 		Detail.remote(s,code,tint)
 		Scenery.remote_surface(self,code)
+		Equipment.station(self,s,code)
 		_build_mine_checks(s)
 	_done(s,"独立工区与值班房")
 	_word(String(name),Vector3(-4.7,2.205,5.72),0.185,DARK)
@@ -262,7 +264,7 @@ func build() -> void:
 		visitor.actor.set_meta("visitor_spot",greet)
 	if code=="B5":
 		for z: float in [-3.1,-5.9,-7.5]:
-			var lamp := _lamp(Vector3(-3.8,2.18,z),3.6,1.42)
+			var lamp := _lamp(Vector3(-3.8,2.18,z),3.6,0.86)
 			lamp.light_color = Color("f0d0a1") if z>-5 else Color("ddd9c6")
 		_mine_lamps.append(Scenery.flood(self,Vector3(-3.81,2.28,-3.0),Vector3(-3.81,0.6,-5.3),Color("ffd5a3"),8.1,2.9))
 	if code=="B7":

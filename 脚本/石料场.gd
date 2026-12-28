@@ -11,6 +11,7 @@ const Fire := preload("res://脚本/火场.gd")
 const Street := preload("res://脚本/街上.gd")
 const Sound := preload("res://脚本/东院生气.gd")
 const Mine := preload("res://脚本/矿区陈设.gd")
+const Equipment := preload("res://脚本/矿区设备.gd")
 const Scenery := preload("res://脚本/矿区场景.gd")
 const Detail := preload("res://脚本/矿区近景.gd")
 const NAME := "苍岚山石料场"
@@ -69,6 +70,7 @@ var _board: Label3D
 var _lights := {}
 var _gravel: CPUParticles3D
 var _smoke: CPUParticles3D
+var _wheel: MeshInstance3D
 var _belt: Array[Node3D] = []
 var _noise := {}
 var _tape: Array[MeshInstance3D] = []
@@ -88,6 +90,7 @@ var _shake := 0.0
 var _crusher_dust: CPUParticles3D
 var _crusher_status: Label3D
 var _route_lamp: OmniLight3D
+var _hopper_flood: SpotLight3D
 var _plant_flood: SpotLight3D
 
 func _init() -> void:
@@ -279,12 +282,19 @@ func _plant() -> void:
 	_belt_frame(s,Vector3(42.5,3.2,-31),Vector3(CHUTE.x+1,8.9,-1),frame)
 	_belt_frame(s,Vector3(46.5,3.2,-31),Vector3(50,7.6,-14),frame)
 	Scenery.quarry(s)
+	Equipment.hopper(s,CHUTE)
+	_wheel = Equipment.flywheel()
+	add_child(_wheel)
+	Equipment.sock(self,s,Vector3(38.78,9.84,-32.58))
 	Detail.quarry(s)
 	Scenery.paving(self,"破碎工区硬化地面",Vector3(37.1,0.042,-12.6),Vector2(27.5,28.0),
 		[Color("9c9585"),Color("756b5d"),Vector2(5.5,4.0),0.55])
 	Detail.tracks(self,[Vector3(16,0.049,1.5),Vector3(24,0.049,0.03),Vector3(30,0.049,0),
 		Vector3(37,0.049,0.5),Vector3(41.1,0.049,3.7),Vector3(42,0.049,7.9),
 		Vector3(40.1,0.049,13.9),Vector3(35,0.049,17.3),Vector3(24.4,0.049,18.42),Vector3(16.0,0.049,19.3)],4.1,Color("625747"))
+	var lamp_at := CHUTE+Vector3(-3.13,6.29,1.98)
+	Mine.light_head(s,lamp_at,Color("ffe2ae"))
+	_hopper_flood = Scenery.flood(self,lamp_at-Vector3.UP*0.08,CHUTE+Vector3(0,0,1.5),Color("ffe2ae"),13,4.8)
 	_plant_flood = Scenery.flood(self,Vector3(39.5,8.38,-32.1),Vector3(43.5,3.0,-27.4),Color("ffdfb3"),22,5.8)
 	_done(s,"破碎机")
 	_word("人离远点　石头不长眼",Vector3(44,5.4,-31.44),0.5)
@@ -1097,19 +1107,24 @@ func _physics_process(dt: float) -> void:
 		_shake = maxf(0,_shake-dt*1.4)
 		player.cam.h_offset = sin(_shake*70)*0.05*_shake
 		player.cam.v_offset = cos(_shake*83)*0.05*_shake
-	if _noise["碎石"].playing:
+	if _crushing(world.day_night.hour):
+		_wheel.rotate_x(dt*3.4)
 		var t := Time.get_ticks_msec()*0.001
 		for b in _belt:
 			var q: Array = b.get_meta("路")
 			for i in 40: b.multimesh.set_instance_transform(i,Transform3D(Basis(Vector3.UP,i*1.7),(q[0] as Vector3).lerp(q[1],fposmod(t*0.05+i/40.0,1.0))))
+
+func _crushing(hour: float) -> bool:
+	return _awake and hour>=7 and hour<18 and not blasting
 
 func _refresh(here: Vector3) -> void:
 	post.remind()
 	var h: float = world.day_night.hour
 	for l in _lamps: l.visible = h<7.5 or h>17.3 and h<19.0
 	_route_lamp.visible = _awake and (h<7.5 or h>17.3)
+	_hopper_flood.visible = _awake and (h<7.5 or h>17.3) and here.distance_to(CHUTE)<85
 	_plant_flood.visible = _awake and (h<7.5 or h>17.3) and here.distance_to(_plant_flood.position)<112
-	var run := _awake and h>=7 and h<18 and not blasting
+	var run := _crushing(h)
 	_crusher_dust.emitting = run and not _soaked() and here.distance_to(_crusher_dust.position)<105
 	if _awake:
 		var loading := hauls.any(func(haul): return haul.stage=="装料")
