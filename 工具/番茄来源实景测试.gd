@@ -36,6 +36,10 @@ func run():
 	w._surround(true)
 	await frames(25)
 	var tick:=C.now(hud.day_night)
+	var pricing:bool="日价验收" in OS.get_cmdline_user_args()
+	if pricing:
+		# 夹具为前一日真实空货格购买意向；实体点击行为由日价实物轻测另验。
+		check(S.tomato_missed(p.life,tick-24) and S.tomato_quote(p.life,tick).sell==440,"前日缺货意向产生次日4.40元/斤")
 	var initial:=veg_snapshot(p.life)
 	check(Farm.publish_tomatoes(p.life,[3,5,3],"棚","greenhouse_sort",tick) and Farm.publish_tomatoes(p.life,[16],"私田","scale",tick),"两类真实来源生产事件")
 	var first:=S.reserve(p.life,"veg_farm",4,"first-to-F1",tick)
@@ -92,13 +96,14 @@ func run():
 	var stall:Dictionary=seller.stalls[0]
 	var bin:Dictionary=stall.bins[0]
 	check(bin.local_tomato and bin.pieces[0].left and bin.pieces[3].liang==16 and not bin.pieces[4].left,"实际货格四份，只摆真实已签收番茄")
+	if pricing:check(is_equal_approx(bin.good[1],4.4) and bin.tag.text.contains("4.4"),"东篱真实专摊显示日价")
 	if not bin.local_tomato:
 		quit(1);return
 	p.life.data.enabled=true
 	p.life.data.cash=100
 	p.life.data.pantry.erase("番茄")
 	await frames(10)
-	aim(p,stall.node.to_global(bin.pieces[0].xf.origin));await frames(5)
+	aim(p,stall.node.to_global(bin.pieces[3 if pricing else 0].xf.origin));await frames(5)
 	var j:int=seller._aimed(stall,bin)
 	if j<0:
 		check(false,"实体货格无可选择番茄")
@@ -118,6 +123,7 @@ func run():
 	seller._bin_use(stall,bin)
 	seller._scale_use(stall);seller._weigh(1.2)
 	var cost:int=seller.total()
+	if pricing:check(weight==16 and cost==7 and cost==maxi(1,floori(weight*4.4/10.0+0.001)),"16两私田番茄按4.40日价实际报价7元（原价6元）")
 	p.life.data.cash=0
 	seller._clerk_use(stall)
 	check(S.tomatoes(p.life,"f2").size()==4 and not seller.bag.is_empty(),"不足钱没有扣真实批次")
@@ -134,6 +140,10 @@ func run():
 	print("来源番茄：实际原份数 ",initial.known+4," 现有份数 ",final.known," 原重量 ",initial.weight+27," 已支付重量 ",weight," 现有重量 ",final.weight)
 	check(final.known==initial.known+3 and final.weight+weight==initial.weight+27,"番茄身份及全链两数守恒")
 	check(S.valid(S.data(p.life,false)),"独立统一供货存档验证")
+	if pricing:
+		var market:=S.tomato_quote(p.life,tick)
+		print("日价真实售出重量 ",market.today.sold," 真实实际到货 ",market.today.arrived," 现金支付 ",cost)
+		check(market.today.sold==weight and market.today.arrived==27 and market.sell==440,"实际钱款售出一次，日内价与到货重量一致")
 	if "实拍" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
 		aim(p,stall.node.to_global(Vector3(-1.38,1.05,-.45)))
 		for i in 3:await RenderingServer.frame_post_draw

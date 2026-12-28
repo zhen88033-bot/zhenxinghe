@@ -29,7 +29,8 @@ func run():
 	seller.setup(city,stream)
 	seller.player=p;seller.set_physics_process(false)
 	var face:=Transform3D(Basis.IDENTITY,Vector3(7613,0,-2910))
-	seller.open({"face":face,"title":"东篱轻量真实货架","key":1,"w":12.0,"seed_id":1})
+	seller.open_dedicated(face)
+	seller.root.show()
 	seller.staffed=true
 	var stall:Dictionary=seller.stalls[0]
 	stall.clerk={"name":"试验摊主"}
@@ -45,7 +46,12 @@ func run():
 		var id:=S.reserve(p.life,leg,3,leg,tick)
 		check(S.loaded(p.life,id) and S.depart(p.life,id,tick,tick) and S.arrive(p.life,id,S.LEGS[leg][1],tick,true) and S.accept(p.life,id,S.LEGS[leg][1],tick),"实物账签收 "+leg)
 	seller.refill()
-	check(is_equal_approx(bin.good[1],4.4) and is_equal_approx(stall.bins[1].good[1],2.0),"试点实际日价4.4，普通土豆原价2")
+	var ordinary:=Seller.new()
+	root.add_child(ordinary);ordinary.setup(city,stream);ordinary.player=p;ordinary.set_physics_process(false)
+	ordinary.open({"face":Transform3D.IDENTITY,"title":"普通菜市场","key":"normal","w":12.0,"seed_id":2})
+	check(is_equal_approx(bin.good[1],4.4) and is_equal_approx(ordinary.stalls[0].bins[1].good[1],2.0) and not ordinary.stalls[0].bins[0].local_tomato,"试点实际日价4.4，普通菜价不变且不重复生成来源")
+	ordinary.close()
+	ordinary.queue_free()
 	check(bin.pieces[2].liang==16 and bin.pieces[2].source=="私田" and not bin.pieces[3].left,"货架实际3份、私田份精确16两")
 	check(bin.bundle.get_instance_transform(6).basis.get_scale().x>0.5,"16两视觉是果组而非一颗大果")
 	p.position=stall.node.to_global(Vector3(-1.38,0,0.9))
