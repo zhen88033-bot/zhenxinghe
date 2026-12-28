@@ -29,6 +29,9 @@ func place(x:float,z:float)->Vector3:
 func aim(to:Vector3)->void:
 	var v:Vector3=(to-p.eye()).normalized()
 	p.look_to(atan2(-v.x,-v.z),asin(v.y))
+func key(k:int)->void:
+	var e:=InputEventKey.new();e.physical_keycode=k;e.pressed=true
+	ctrl._input(e)
 func near(at:Vector3)->void:
 	p.global_position=room.to_global(at);p.velocity=Vector3.ZERO
 	await frames(3)
@@ -66,8 +69,8 @@ func run()->void:
 	h.use();await frames(2)
 	check(ctrl.active() and p.spare==ctrl and is_instance_valid(ctrl.ghost),"实体家具拿起进入预览，不改原账")
 	var source:Array=c.a.items[0].duplicate(true)
-	ctrl.rotate_preview();check(ctrl.yaw==1 and c.a.items[0]==source,"旋转90度仅预览")
-	ctrl.cancel();await frames(2)
+	key(KEY_R);check(ctrl.yaw==1 and c.a.items[0]==source,"旋转90度仅预览")
+	key(KEY_Q);await frames(2)
 	check(c.a.items[0]==source and p.spare==null and unit.visible and h.collision_layer==3 and p.life.data.cash==wallet,"取消恢复原物件及账，无现金变化")
 	h.use();await frames(2)
 	ctrl.at_floor=true;ctrl._set_preview(place(1.0,1.0))
@@ -82,9 +85,17 @@ func run()->void:
 		if second.is_finite():break
 	check(second.is_finite(),"找到第二个安全空地")
 	if not second.is_finite():quit(1);return
-	h.use();await frames(2);ctrl.rotate_preview()
-	ctrl.at_floor=true;ctrl._set_preview(second)
-	check(ctrl.commit_preview() and c.a.items[0][1].is_equal_approx(second) and c.a.items[0][2]==1,"原四元组实体移动并保存旋转")
+	h.use();await frames(2);key(KEY_R)
+	var found:=false
+	for delta in [Vector3(.75,0,0),Vector3(-.75,0,0),Vector3(0,0,.75),Vector3(0,0,-.75)]:
+		await near(second+delta);aim(room.to_global(second));await frames(8)
+		ctrl._aim_floor()
+		if ctrl.at_floor and ctrl.reason=="" and ctrl.candidate.distance_to(second)<.10:found=true;break
+	check(found,"真实准星瞄地面、视线可达，预览安全落点")
+	if not found:print("预览失败 ",ctrl.reason," ",ctrl.candidate," / ",second);quit(1);return
+	second=ctrl.candidate
+	ctrl.use()
+	check(not ctrl.active() and c.a.items[0][1].is_equal_approx(second) and c.a.items[0][2]==1,"实际按下放置，原四元组实体移动并保存旋转")
 	await frames(3)
 	check(c.decor.get_child(0).position.is_equal_approx(second) and c.decor.get_child(0).get_node("家具交互").collision_layer==3,"刷新模型后仍实际有碰撞")
 	check(ctrl.geometry_reason("矮凳",second,0)!="","另一件不能重叠")
@@ -94,5 +105,9 @@ func run()->void:
 	p.life.data.city=saved;c.sync();await frames(3)
 	check(c.decor.get_child_count()==1 and c.a.items[0][1]==second and c.a.lease==72.0 and Profile.valid(c.a),"续租读档恢复原布置与时间")
 	check(p.life.data.cash==wallet and original.is_empty(),"移动摆放不发放、不扣款")
+	c.a.items.append(["矮凳",place(7.5,3.0),0,0]);c.sync();await frames(3)
+	check(c.decor.get_child(1).get_node("家具交互").collision_layer==2 and c.a.items.size()==2,"旧档不安全位置不堵通道，仍保留所有权可搬走")
+	c.a.lease=0.0;c.sync();await frames(2)
+	check(not ctrl.purchase_point("矮凳").is_finite(),"无产权时无合法购买位置，不动现金")
 	print("住宅实体家具 ",n," 项失败 ",bad)
 	quit(1 if bad else 0)
