@@ -420,6 +420,7 @@ func _refund(words: String) -> void:
 		q.bin.pieces[q.j].left = true
 		_put(q.bin,q.j,0)
 	_drop()
+	if staffed:refill()
 	if words: say(words)
 
 # ───────── 顾客 ─────────
