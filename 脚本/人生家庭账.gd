@@ -235,11 +235,16 @@ static func inherit_household(old:Dictionary,next:Dictionary,i:int,day:int)->boo
 	var a:=adult(old,day,false)
 	var q:Dictionary=a.get("households",{}).get(str(i),{})
 	if q.is_empty() or not q.married or next.is_empty():return false
+	var stable_id:="life:%d:%d"%[q.seed,q.born]
+	var existing:Dictionary=next.get("family_play",{})
+	# Repeated restoration must not erase the already-inherited successor's own new family activity.
+	if existing.get("partner_npc_id","")==stable_id:return true
+	if not existing.is_empty() and next.get("married",false):return false
 	var f:=fresh()
 	next.partner=q.name;next.married=true
 	f.candidate=q.name;f.bond=65;f.meetings=0
 	# 已相识的独立NPC配偶身份由接入层读取此ID，不另造同名人。
-	f.partner_npc_id="life:%d:%d"%[q.seed,q.born]
+	f.partner_npc_id=stable_id
 	for g in a.get("grandchildren",[]):
 		if g.parent!=i:continue
 		f.children.append({name=g.name,sex=g.sex,born=g.born,seed=g.seed,bond=55,last=-1})
