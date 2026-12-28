@@ -26,7 +26,8 @@ func run():
 	seller.setup(city,stream)
 	seller.player=p;seller.set_physics_process(false)
 	var face:=Transform3D(Basis.IDENTITY,Vector3(7613,0,-2910))
-	seller.open({"face":face,"title":"东篱轻量真实货架","key":1,"w":12.0,"seed_id":1})
+	seller.open_dedicated(face)
+	seller.root.show()
 	seller.staffed=true
 	var stall:Dictionary=seller.stalls[0]
 	stall.clerk={"name":"试验摊主"}

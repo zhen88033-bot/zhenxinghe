@@ -17,34 +17,26 @@ func run():
 	hud.day_night.running=false;hud.day_night.date=DayNight.day_of(2026,10,14);hud.day_night.hour=8
 	w.arrange(true)
 	await frames(30)
-	var candidates: Array=w.city.estates.markets.values()
-	if candidates.is_empty():
-		quit(1);return
-	var place:Dictionary=candidates.reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
-	var face:=Transform3D(Basis(Vector3.UP,place.gyaw),Vector3(place.gx,0,place.gz))
-	p.global_position=w.city.to_global(face*Vector3(0,.25,3.5));p.velocity=Vector3.ZERO
+	var f2=w.city.units.filter(func(u):return u.trade=="批零" and u.id==2)[0]
+	var after:bool="tomato_seller" in f2 and is_instance_valid(f2.tomato_seller)
+	var seller=f2.tomato_seller if after else null
+	var face:Transform3D=f2.home.translated_local(Vector3(-7,0,1.4))
+	if after:face=seller.b.face
+	else:
+		for offset in [Vector3(-7,0,1.4),Vector3(-6.4,0,2.0),Vector3(-8.0,0,2.0),Vector3(-6.5,0,3.0)]:
+			var candidate:Transform3D=f2.home.translated_local(offset)
+			var clear:=true
+			for x in [-1.9,0.0,1.9]:
+				for z in [-1.55,-.4,.8,2.0]:
+					var point:Vector3=candidate*Vector3(x,.2,z)
+					if w.city.outside(point).distance_to(point)>.1:clear=false
+			if clear:
+				face=candidate
+				break
+	p.global_position=w.city.to_global(face*Vector3(-1.38,.06,2.3));p.velocity=Vector3.ZERO
 	w._surround(true)
 	w.city.follow(p.global_position)
 	await frames(60)
-	var interiors=w.city._details.interiors
-	var seller=interiors.sellers
-	if not interiors.bazaar.is_empty() and interiors.bazaar.place!=place:interiors.close_market()
-	var real_face:=face
-	for cell in w.city._details.live.values():
-		if not cell or not cell.has_meta("markets"):continue
-		for candidate in cell.get_meta("markets"):
-			if candidate.place==place:real_face=candidate.face
-	p.global_position=w.city.to_global(real_face*Vector3(0,.25,2.5));p.velocity=Vector3.ZERO
-	interiors.fast=false
-	interiors.select_market(w.city,w.city.to_local(p.global_position))
-	await frames(60)
-	if not seller.b.is_empty():
-		p.global_position=w.city.to_global(seller.b.face*Vector3(0,.22,-2.5));p.velocity=Vector3.ZERO
-		await frames(60)
-	if seller.stalls.is_empty():
-		quit(1);return
-	var stall:Dictionary=seller.stalls[0]
-	var after:bool=stall.bins[0].get("local_tomato",false)
 	if after:
 		var s=load("res://脚本/供货链账.gd")
 		var tick:int=hud.day_night.date*24+8
@@ -54,9 +46,9 @@ func run():
 			var id:int=s.reserve(p.life,leg,6,"photo-"+leg,tick)
 			s.loaded(p.life,id);s.depart(p.life,id,tick,tick);s.arrive(p.life,id,s.LEGS[leg][1],tick,true);s.accept(p.life,id,s.LEGS[leg][1],tick)
 		seller.refill()
-	p.global_position=stall.node.to_global(Vector3(-1.05,.05,1.25));p.velocity=Vector3.ZERO
+	p.global_position=w.city.to_global(face*Vector3(-1.05,.05,1.75));p.velocity=Vector3.ZERO
 	await frames(15)
-	var vec:Vector3=(stall.node.to_global(Vector3(-1.38,1.08,-.52))-p.eye()).normalized()
+	var vec:Vector3=(w.city.to_global(face*Vector3(-1.38,1.08,-.52))-p.eye()).normalized()
 	p.look_to(atan2(-vec.x,-vec.z),asin(vec.y))
 	await frames(6)
 	for i in 3:await RenderingServer.frame_post_draw

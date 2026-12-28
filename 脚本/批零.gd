@@ -44,6 +44,7 @@ var field_nodes := []
 var business := LiveBusiness.new()
 var chain_truck: VegTruck
 var career_counter: Node3D
+var tomato_seller: Node3D
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -178,6 +179,40 @@ func link(travel: Travel,owner_hud) -> void:
 	player.life.restored.connect(business.restore)
 	if chain_truck: player.life.restored.connect(chain_truck.reset)
 	_restore()
+	if id==2:_tomato_stand()
+
+func _tomato_stand() -> void:
+	if is_instance_valid(tomato_seller):return
+	var city: City=world.city
+	# 在已实际存在的东篱公开收发点靠市场门脸一侧配专摊。
+	# 对照实际碰撞盒检查柜台和客人操作范围，不切除任何旧楼、也不放到机动车道中央。
+	var chosen:=Transform3D.IDENTITY
+	var found:=false
+	for offset in [Vector3(-7,0,1.4),Vector3(-6.4,0,2.0),Vector3(-8.0,0,2.0),Vector3(-6.5,0,3.0)]:
+		var candidate:=home.translated_local(offset)
+		var clear:=true
+		for x in [-1.9,0.0,1.9]:
+			for z in [-1.55,-.4,.8,2.0]:
+				var p:=candidate*Vector3(x,.2,z)
+				if city.outside(p).distance_to(p)>.1:clear=false
+		if clear:
+			chosen=candidate;found=true;break
+	if not found:
+		push_warning("东篱番茄专摊没有无阻挡的现有场地，保留真实库存待后续安置")
+		return
+	var stream=city._details.interiors
+	if not is_instance_valid(stream.folk):stream.staff(city)
+	tomato_seller=load("res://脚本/市场摊位.gd").new()
+	tomato_seller.setup(city,stream)
+	city.add_child(tomato_seller)
+	tomato_seller.player=player
+	tomato_seller.open_dedicated(chosen)
+	var footprint:=PackedVector2Array()
+	for p in [Vector3(-2.05,0,-1.7),Vector3(2.05,0,-1.7),Vector3(2.05,0,2.2),Vector3(-2.05,0,2.2)]:
+		var q:Vector3=chosen*p
+		footprint.append(Vector2(q.x,q.z))
+	city.clear_props(footprint)
+	hud.atlas.places["东篱 · 星兜沟番茄专摊"]=hud.atlas._city+Vector2(chosen.origin.x,chosen.origin.z)
 
 func _restore() -> void:
 	transform = home

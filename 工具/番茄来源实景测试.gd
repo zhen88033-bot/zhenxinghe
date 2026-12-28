@@ -47,37 +47,31 @@ func run():
 		ch.tick(.2,false)
 		if i%10==0:await physics_frame
 	check(S.get_shipment(p.life,id).stage=="accepted" and S.tomatoes(p.life,"f2").size()==4,"工作人员实卸完成")
-	var candidates: Array=w.city.estates.markets.values()
-	if candidates.is_empty():
-		check(false,"实景没有完成市场选址");quit(1);return
-	var place: Dictionary=candidates.reduce(func(a,b):return a if Vector2(a.gx,a.gz).distance_to(Vector2(7613,-2910))<Vector2(b.gx,b.gz).distance_to(Vector2(7613,-2910)) else b)
-	var face:=Transform3D(Basis(Vector3.UP,place.gyaw),Vector3(place.gx,0,place.gz))
-	print("东篱目标选址 ",place.n," ",face.origin," 送货点 ",unit.destination)
-	p.global_position=w.city.to_global(face*Vector3(0,.25,3.5));p.velocity=Vector3.ZERO
+	var f2=w.city.units.filter(func(u):return u.trade=="批零" and u.id==2)[0]
+	var seller=f2.tomato_seller
+	check(is_instance_valid(seller) and seller.dedicated,"真实F2唯一常驻番茄专摊")
+	if not is_instance_valid(seller):
+		quit(1);return
+	print("东篱专摊实际坐标 ",seller.b.face.origin," F2收发点 ",unit.destination)
+	p.global_position=seller.root.to_global(Vector3(-1.38,.06,2.3));p.velocity=Vector3.ZERO
 	w._surround(true)
 	w.city.follow(p.global_position)
 	await frames(60)
-	var interiors=w.city._details.interiors
-	var seller=interiors.sellers
-	# 真实门外触发流式市场生成；若先前选中邻街市场，走远的正常清理再对当前门脸进行选择。
-	if not interiors.bazaar.is_empty() and interiors.bazaar.place!=place:interiors.close_market()
-	var real_face:=face
-	for cell in w.city._details.live.values():
-		if not cell or not cell.has_meta("markets"):continue
-		for candidate in cell.get_meta("markets"):
-			if candidate.place==place:
-				real_face=candidate.face
-	print("实际市场门脸 ",real_face.origin," 玩家 ",w.city.to_local(p.global_position)," 市场 ",interiors.bazaar.get("title","无"))
-	p.global_position=w.city.to_global(real_face*Vector3(0,.25,2.5));p.velocity=Vector3.ZERO
-	interiors.fast=false
-	interiors.select_market(w.city,w.city.to_local(p.global_position))
-	await frames(60)
-	if not seller.b.is_empty():
-		p.global_position=w.city.to_global(seller.b.face*Vector3(0,.22,-2.5));p.velocity=Vector3.ZERO
-		await frames(60)
-	check(not seller.b.is_empty() and seller.staffed and not seller.stalls.is_empty(),"玩家步入实际东篱菜市，摊主在场")
-	if seller.stalls.is_empty():
+	check(seller.staffed and not seller.stalls.is_empty(),"实际送货市场旁摊主开摊")
+	if not seller.staffed:
 		quit(1);return
+	# 从真实通道走向货台，真正 CharacterBody3D 碰撞运动，而非传送到柜台。
+	var start_walk:Vector3=p.global_position
+	var walk_dir:Vector3=-seller.root.global_basis.z.normalized()
+	p.set_physics_process(false)
+	for i in 30:
+		p.velocity=walk_dir*2.3
+		p.move_and_slide()
+		await physics_frame
+	p.velocity=Vector3.ZERO
+	p.set_physics_process(true)
+	check(p.global_position.distance_to(start_walk)>.8 and seller.root.to_local(p.global_position).z<1.5,"玩家实际通过通道走到专摊")
+	await frames(6)
 	var stall:Dictionary=seller.stalls[0]
 	var bin:Dictionary=stall.bins[0]
 	check(bin.local_tomato and bin.pieces[0].left and bin.pieces[3].liang==16 and not bin.pieces[4].left,"实际货格四份，只摆真实已签收番茄")
@@ -86,7 +80,6 @@ func run():
 	p.life.data.enabled=true
 	p.life.data.cash=100
 	p.life.data.pantry.erase("番茄")
-	p.global_position=stall.node.to_global(Vector3(-1.38,.05,.85));p.velocity=Vector3.ZERO
 	await frames(10)
 	aim(p,stall.node.to_global(bin.pieces[0].xf.origin));await frames(5)
 	var j:int=seller._aimed(stall,bin)

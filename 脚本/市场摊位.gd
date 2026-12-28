@@ -40,6 +40,8 @@ var bag := {}            # {stall, items:[{good, bin, j, liang, fresh}], on:在�
 var pack := Node3D.new()
 var todo := []
 var staffed := false
+var dedicated := false
+var _refresh_wait := 0.0
 var _sold := {}          # 市场 -> [哪天, {摊_格_件: true}]，收摊前走开再回来，卖掉的还是空着
 var _mm := {}
 var _lifted := []        # 被准星抬起来的格子
@@ -78,6 +80,42 @@ func open(site: Dictionary) -> void:
 		s.screen = _label(s.node,"0.0 斤",Bazaar.SCALE+Vector3(0,0.465,-0.148),0.00085,Color("7ff0a4"))
 		_spot(s.node,Bazaar.SCALE+Vector3(0,0.06,-0.04),Vector3(0.44,0.62,0.40),func(): return _scale_words(s),func(): _scale_use(s))
 
+## 东篱实际收货场的常驻专摊。由 F2 唯一单位创建，不依赖沿街室内是否能生成。
+func open_dedicated(face:Transform3D)->void:
+	close()
+	dedicated=true
+	b={"face":face,"title":"东篱 · 星兜沟番茄专摊","key":"f2-tomato-dedicated","seed_id":76132910}
+	root=Node3D.new()
+	root.name="星兜沟番茄专摊"
+	root.transform=face
+	add_child(root)
+	_sold[b.key]=[0,{}]
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=b.seed_id
+	var s:Dictionary={"kind":"蔬菜","n":0,"at":Transform3D.IDENTITY,"node":Node3D.new(),"bins":[],"clerk":{},"rng":rng,"chat":0,"busy":0.0}
+	root.add_child(s.node)
+	stalls.append(s)
+	# 与原菜市场完全相同的物件槽、秤台和付款，不共享普通货格。
+	var display:=MeshInstance3D.new()
+	display.mesh=stream.market.stall_mesh("蔬菜")
+	s.node.add_child(display)
+	var body:=StaticBody3D.new()
+	s.node.add_child(body)
+	Bazaar.block(body,0,0,-.44,3.6,1.02,.88)
+	var canopy:=Shaper.quick()
+	var green:=Color("385e43")
+	for x in [-1.78,1.78]:
+		canopy.solid_box(x-.045,0,-1.60,x+.045,2.6,-1.51,Shaper.PLAIN,green)
+	canopy.box(-1.9,2.55,-1.76,1.9,2.65,.58,Shaper.PLAIN,Color("d5c89d"))
+	canopy.box(-1.9,2.36,.50,1.9,2.56,.57,Shaper.PLAIN,green)
+	s.node.add_child(canopy.build("专摊遮阳棚"))
+	var sign:=_label(s.node,"星兜沟番茄专摊",Vector3(0,2.46,.59),.0038,Color("fff3c8"))
+	sign.visibility_range_end=30
+	_bin(s,0)
+	s.screen=_label(s.node,"0.0 斤",Bazaar.SCALE+Vector3(0,.465,-.148),.00085,Color("7ff0a4"))
+	_spot(s.node,Bazaar.SCALE+Vector3(0,.06,-.04),Vector3(.44,.62,.40),func():return _scale_words(s),func():_scale_use(s))
+	root.visible=false
+
 func close() -> void:
 	if bag: _refund("")
 	todo.clear()
@@ -90,6 +128,7 @@ func close() -> void:
 		root.queue_free()
 	root = null
 	b = {}
+	dedicated=false
 
 func _label(parent: Node3D,words: String,pos: Vector3,px: float,ink: Color) -> Label3D:
 	var l := Label3D.new()
@@ -130,7 +169,7 @@ func _is_f2() -> bool:
 		return b.place==closest
 	return b.face.origin.distance_to(Vector3(7613,0,-2910))<=14
 func _local_tomato(s: Dictionary,i: int) -> bool:
-	return s.kind=="蔬菜" and i==0 and _is_f2()
+	return s.kind=="蔬菜" and i==0 and dedicated
 func _bin(s: Dictionary,i: int) -> void:
 	var special:=_local_tomato(s,i)
 	var good: Array = Bazaar.GOODS[s.kind][i].duplicate()
@@ -570,6 +609,9 @@ func _physics_process(dt: float) -> void:
 	if city.travel: player = city.travel.player
 	elif folk.player: player = folk.player
 	if not player or not is_visible_in_tree(): return
+	if dedicated:
+		_tick_dedicated(dt)
+		return
 	var p := city.to_local(player.global_position)
 	var far: float = b.face.origin.distance_to(p)
 	if not staffed and far<NEAR and Bazaar.is_open(stream.hour):
@@ -604,6 +646,38 @@ func _physics_process(dt: float) -> void:
 		if not stream.inside(b,p) or stream.in_front(b,p) and (b.face.inverse()*p).z>0.35:
 			_refund("%s：哎，菜还没付钱呢！　袋子留下了" % bag.stall.clerk.get("name","摊主"))
 
+func _tick_dedicated(dt:float)->void:
+	var p:=root.to_local(player.global_position)
+	var distance:=p.length()
+	var opened: bool=city.travel!=null and city.travel.in_city and Bazaar.is_open(city.travel.day_night.hour)
+	root.visible=distance<45
+	var s:Dictionary=stalls[0]
+	if opened and distance<NEAR and not staffed:
+		staffed=true
+		_refill_tomatoes(s.bins[0])
+		_hire(s)
+	elif staffed and (not opened or distance>NEAR+8):
+		staffed=false
+		if bag:_refund("专摊收摊，没付的番茄已经放回。")
+		if s.clerk:s.clerk.node.queue_free()
+		s.clerk={}
+	if not staffed:return
+	_mind(s,dt)
+	_weigh(dt)
+	if bag:
+		_hold()
+		# 随时可以离开：柜台外的未付购物袋退回，现金不变。
+		if absf(p.x)>3.8 or p.z>4.5 or p.z<-3.2:_refund("货还没付钱，番茄袋留下了。")
+	_refresh_wait-=dt
+	if _refresh_wait<=0 and not bag:
+		_refresh_wait=.8
+		_refill_tomatoes(s.bins[0])
+	var now:=Time.get_ticks_msec()
+	for bin in _lifted.duplicate():
+		if now-bin.seen<=180:continue
+		if bin.aim>=0:_put(bin,bin.aim,0)
+		bin.aim=-1;bin.up=false;_lifted.erase(bin)
+
 func _mind(s: Dictionary,dt: float) -> void:
 	var c: Dictionary = s.clerk
 	var p: Person = c.node
@@ -635,6 +709,9 @@ const ChainStock := preload("res://脚本/供货零售.gd")
 const SupplyStock := preload("res://脚本/供货链账.gd")
 func refill() -> void:
 	if not player or b.is_empty() or stalls.is_empty() or bag: return
+	if dedicated:
+		_refill_tomatoes(stalls[0].bins[0])
+		return
 	if not _is_f2():return
 	var stock: Dictionary = player.life.data.get("trade",{})
 	for bin in stalls[0].bins:
