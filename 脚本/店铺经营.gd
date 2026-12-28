@@ -63,13 +63,21 @@ static func _batches(all: Variant,id: String,wide: int) -> bool:
 			if not b is Array or b.size()!=wide or not b.all(func(v): return v is int and absi(v)<=2400000) or b[0]<=0 or b[0]>999: return false
 	return true
 
+## 活跃奶链的12件冷柜位从旧35件总容量划出，而不是另外发35件。
+## 已有的普通货可能暂超过新上限，仍允许卖出；仅限制新的普通补货。
+static func ordinary_capacity(r:Dictionary,id:String,item:String)->int:
+	var cap:int=SHOPS[id].goods[item][1]
+	if id=="x01" and item=="饮料" and bool(r.get("milk_shelf",false)):
+		return mini(cap,23+int(r.get("chain_stock",{}).get("milk_box",0)))
+	return cap
+
 ## 按空缺下单，返回下没下
 static func order_goods(book: Dictionary,id: String,least := 1.0,tick := -1) -> bool:
 	var r: Dictionary = book.stores[id]
 	if r.has("way"): return false
 	var way := {}
 	for item in SHOPS[id].goods:
-		var room: int = SHOPS[id].goods[item][1]
+		var room:int=ordinary_capacity(r,id,item)
 		if r.stock[item]<room and r.stock[item]<=room*least: way[item] = room-r.stock[item]
 	if way.is_empty(): return false
 	r.way = way
@@ -82,7 +90,7 @@ static func receive(book: Dictionary,id: String) -> int:
 	var n := 0
 	for item in r.get("way",{}):
 		var line: Array = SHOPS[id].goods[item]
-		var qty := mini(r.way[item],line[1]-r.stock[item])
+		var qty:=maxi(0,mini(int(r.way[item]),ordinary_capacity(r,id,item)-int(r.stock[item])))
 		_unload(r,item,qty)
 		r.stock[item] += qty
 		r.supply += qty*line[0]
@@ -145,7 +153,7 @@ static func valid(book: Variant) -> bool:
 	for id in SHOPS:
 		var r = book.stores.get(id)
 		if not r is Dictionary or not r.get("stock") is Dictionary: return false
-		if not r.get("incident",false) is bool or not r.get("due",false) is bool: return false
+		if not r.get("incident",false) is bool or not r.get("due",false) is bool or not r.get("milk_shelf",false) is bool:return false
 		for key in ["cash","score","sales","supply","rent","wages"]:
 			if not r.get(key) is int or r[key] < (-1000000000 if key=="cash" else 0) or r[key]>1000000000: return false
 		if not r.get("mine",false) is bool or not r.get("way",{}) is Dictionary: return false

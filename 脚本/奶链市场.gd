@@ -74,6 +74,8 @@ static func finance_summary(life,site:String)->String:
 static func tick(life,day:int)->Dictionary:
 	if life==null or absi(day)>1000000 or _store(life).is_empty():return {}
 	var trade:Dictionary=life.data.get_or_add("trade",{})
+	# 保留原35件物理容量，普通货售出后留下12格真实奶品陈列。旧档已有普通饮品不凭空丢弃。
+	_store(life).milk_shelf=true
 	if not trade.has("milk_market"):
 		var first:=BASE if milk_available(life)>0 else BASE+1
 		trade.milk_market={"v":1,"day":day,"price":first,"today":_counters(),"previous":_counters(),"observed":_observed(life),"delta":{"raw":0,"made":0,"shipped":0,"delivered":0},"attempts":{}}

@@ -71,5 +71,16 @@ func run()->void:
 	check(not M.purchase(life,3,80,"resident-a","cannot-pay","milk",true).ok and M.milk_available(life)==prior,"无钱不售货也不送替代")
 	for d in range(4,20):M.tick(life,d)
 	check(M.quote(life,19,"milk")==M.BASE,"恢复稳定后价格回归基准")
+	# 旧普通货超过陈列上限时不凭空没收；之后的旧补货留足冷柜真实空位。
+	var cold:Dictionary=life.data.shops.stores.x01
+	cold.stock["饮料"]=35
+	var original:int=cold.stock["饮料"]
+	Shops.order_goods(life.data.shops,"x01")
+	check(cold.stock["饮料"]==original and not cold.get("way",{}).has("饮料"),"旧满货不没收也不继续挤占独立冷柜位")
+	cold.erase("way");cold.stock["饮料"]=8 # 3件真奶+5件普通饮料
+	cold.way={"饮料":35}
+	Shops.receive(life.data.shops,"x01")
+	check(M.ordinary_available(life)==23 and M.milk_available(life)==3 and cold.stock["饮料"]==26,"普通补货不占12个冷柜容量，原真奶仍一份")
+
 	print("奶链市场 ",ok," 通过 ",bad," 失败")
 	quit(0 if bad==0 else 1)
