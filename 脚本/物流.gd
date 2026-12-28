@@ -37,6 +37,10 @@ var meal := {}                 ## 点的外卖：{title, stage, t, w}
 var crews := {}
 var job := {}                  ## 领的送货单：{left: {店: 几箱没送到}, pallet, aboard: []}
 var errand := {}               ## 领的派件：{to, pay}
+var receiver: Node3D
+var receiver_for := ""
+var receiver_ready := false
+var receiver_walk := 0.0
 var _wait := 3.0
 var _told := -1
 var _cartons: Array[Node3D] = []
@@ -89,6 +93,8 @@ func title(id: String) -> String: return E.SHOPS[id].title
 
 ## 读档、换一生：路上的车和手里的东西都收走，账上的货照旧在路上
 func reset() -> void:
+	_clear_receiver()
+	if depot: depot.review.cancel_player()
 	carry.clear()
 	_end_run()
 	_end_bot()
@@ -602,6 +608,7 @@ func keeper_words() -> String:
 
 func ask_keeper() -> void:
 	if errand:
+		_clear_receiver()
 		if carry.held.get("kind","")=="派件": carry.clear()
 		errand = {}
 		say("站长：好，搁这儿吧",3)
@@ -626,12 +633,64 @@ func _errand_words(t: String) -> String:
 
 func _errand_done(t: String) -> void:
 	if errand.get("to","")!=t or carry.held.get("kind","")!="派件": return
+	if not receiver_ready or receiver_for!=t:
+		say("收件人正从门口过来，等人到了再签收。",3)
+		return
+	_clear_receiver()
 	carry.clear()
 	var booked := earn(errand.pay,"派件")
 	book.sent += 1
 	if hud.atlas.destination==t: hud.atlas.clear()
 	if not booked: say("%s签收了，派件费 ¥%d。回驿站还能再领" % [t,errand.pay],4)
 	errand = {}
+
+func _clear_receiver() -> void:
+	if is_instance_valid(receiver): receiver.queue_free()
+	receiver = null
+	receiver_for = ""
+	receiver_ready = false
+
+func _tick_errand(dt: float) -> void:
+	if errand.is_empty() or carry.held.get("kind","")!="派件":
+		if receiver: _clear_receiver()
+		return
+	var to: String = errand.to
+	var goal: Vector3 = street.to_global(_errand_at(to))
+	var here: Vector3 = player.global_position
+	if here.distance_to(goal)>20:
+		if receiver: _clear_receiver()
+		return
+	if receiver_for!=to or not is_instance_valid(receiver):
+		_clear_receiver()
+		receiver = preload("res://脚本/旅人.gd").new()
+		var seed_: int = absi(hash(to))%100
+		receiver.grown("会计",seed_%2==0,30+seed_%21,seed_,false)
+		world.city.add_child(receiver)
+		# 从门口一侧走到签收点；不占原门的碰撞和互动。
+		var side := (here-goal)
+		side.y = 0
+		if side.length()<.1: side = Vector3.BACK
+		side = side.normalized().cross(Vector3.UP)
+		receiver.global_position = goal+side*2.0
+		receiver_for = to
+		receiver_walk = 0
+	var target_: Vector3 = goal
+	target_.y = receiver.global_position.y
+	var d := target_-receiver.global_position
+	if d.length()>.35:
+		var next := receiver.global_position.move_toward(target_,dt*1.15)
+		# 留出玩家通道；靠近后收件人站在原签收点旁。
+		if next.distance_to(here)>.7: receiver.global_position = next
+		else: target_ = receiver.global_position
+		receiver_walk += dt*6
+		receiver.pose(atan2(-d.x,-d.z),0,receiver_walk,false,false,false,false,false,Vector3(0,0,-1))
+	else:
+		receiver_ready = true
+		var toward := here-receiver.global_position
+		receiver.pose(atan2(-toward.x,-toward.z),0,0,false,false)
+		receiver.reach(1,Vector3(.29,1,-.4))
+	if receiver.global_position.distance_to(here)<1.0 and receiver.global_position.distance_to(goal)<2.0:
+		receiver_ready = true
 
 # ───────── 每一步 ─────────
 ## 每个整点：到时候的快递算到站，老家隔几天寄一回
@@ -662,6 +721,8 @@ func _physics_process(dt: float) -> void:
 		_last = now
 		_hour(now)
 	if not world.in_city:
+		_clear_receiver()
+		depot.review.cancel_player()
 		if run: _end_run()
 		if meal: _lost()
 		_end_bot()
@@ -673,7 +734,9 @@ func _physics_process(dt: float) -> void:
 			_wait = 25.0
 			if _wanted() or _waiting(): depart()
 	if carry.held.get("kind","")=="分拣" and (depot.to_local(player.global_position)+Vector3(0,0,28)).length()>70:
+		depot.review.cancel_player()
 		carry.clear()
 		say("分拣组长：包裹不能带出园区，我拿回来了",3)
+	_tick_errand(dt)
 	_tick_bot(dt)
 	if meal: _tick_meal(dt)

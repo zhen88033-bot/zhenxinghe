@@ -4,6 +4,7 @@ extends Node3D
 ## 分拣线一直在转：谁都能拿起一件照着面单放进对的笼车，放对一件记一件的钱；不拿也有分拣员在干。
 ## 车辆调度、送货单、快递外卖都在 物流.gd。
 const Carry := preload("res://脚本/搬货.gd")
+const Review := preload("res://脚本/物流复核.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Parts := preload("res://脚本/楼房细部.gd")
 const Drivable := preload("res://脚本/街车驾驶.gd")
@@ -37,6 +38,7 @@ const PAY := 3
 const OUT := [Vector3(-9,TOP,-22),Vector3(-8,TOP,-14),Vector3(-3.5,TOP,-6),Vector3(-3.0,TOP,1.5)]
 const IN := [Vector3(3.2,TOP,1.5),Vector3(2,TOP,-7),Vector3(-6,TOP,-13),Vector3(-9,TOP,-19)]
 
+var review := Review.new()
 var system                 # 物流.gd
 var player: Player
 var van: CharacterBody3D
@@ -78,6 +80,7 @@ func build() -> void:
 	_signs()
 	_vehicles()
 	_people()
+	review.setup(self)
 
 func _ground() -> void:
 	var s := Shaper.new(61)
@@ -457,6 +460,9 @@ func _pick(q: Dictionary) -> void:
 	q.node.queue_free()
 
 func _put_back() -> void:
+	if review.player_slot()>=0:
+		review.return_player()
+		return
 	if absf(to_local(player.global_position).z-BELT.z)>3.2:
 		system.say("别放地上，送回皮带那儿",3)
 		return
@@ -469,10 +475,14 @@ func _bin_words(i: int) -> String:
 
 func _drop_in(i: int) -> void:
 	if system.carry.held.get("kind","")!="分拣": return
+	if review.player_slot()>=0 and not system.carry.held.verified:
+		system.say("异常件先去扫码复核台。",3)
+		return
 	if system.carry.held.to!=i:
 		bad += 1
 		system.say("分拣组长：放错了，面单上写的是%s" % BINS[system.carry.held.to],3)
 		return
+	if not review.finish_player(i): return
 	system.carry.clear()
 	Foley.play(player,Foley.CARTON,-9.0,1.1)
 	fill(i)
@@ -493,9 +503,11 @@ func _run_line(dt: float) -> void:
 	for m in _rollers:
 		m.position.x += PACE*dt
 		if m.position.x>BELT_END: m.position.x -= step*24
+	var front_limit := BELT_END+0.9
 	for q in parcels.duplicate():
 		if q.state=="线上":
-			q.x += PACE*dt
+			q.x = minf(q.x+PACE*dt,front_limit)
+			front_limit = q.x-0.72
 			q.node.position.x = q.x
 			for k in 2:   # 分拣员：件到跟前了就拿，活干不过来的放过去
 				if _hands[k]<=0 and absf(q.x-(-6.0 if k==0 else 3.0))<0.12 and randf()<0.75:
@@ -504,9 +516,14 @@ func _run_line(dt: float) -> void:
 					q.by = k
 					q.t = 0.0
 					break
-			if q.x>BELT_END+0.9:
-				parcels.erase(q)
-				q.node.queue_free()
+			if q.x>=BELT_END+0.89:
+				# 末端没分的包裹进入实际异常台，台满就暂缓进入。
+				if review.add(q.to):
+					parcels.erase(q)
+					q.node.queue_free()
+				else:
+					q.x = BELT_END+0.9
+					q.node.position.x = q.x
 		else:
 			q.t += dt/1.4
 			var goal := bin_at(q.to)+Vector3(0,1.1,-0.2)
@@ -541,6 +558,7 @@ func _physics_process(dt: float) -> void:
 	if near!=_awake:
 		_awake = near
 		for q in crew: q[0].visible = near
+	review.tick(dt,near)
 	if not near: return
 	_run_line(dt)
 	_drive_fork(dt)

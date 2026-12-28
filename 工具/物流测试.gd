@@ -348,6 +348,11 @@ func errands() -> void:
 				break
 		check(seen,"%s门口交得了件" % t)
 	if p.target:
+		if not f.receiver_ready:
+			press()
+			await frames(3)
+			check(not f.errand.is_empty() and p.life.data.cash==cash,"收件人未走到时不结算")
+		check(await until(func(): return f.receiver_ready,6),"实际收件人走到签收点")
 		press()
 		await frames(3)
 	check(f.errand.is_empty() and p.life.data.cash==cash+pay,"交了件拿到派件费")
