@@ -1,5 +1,8 @@
 extends SceneTree
 const Life:=preload("res://脚本/NPC人生账.gd")
+const Npc:=preload("res://脚本/NPC人生接入.gd")
+class MockLife:
+	var data:Dictionary={}
 var passed:=0
 var failed:=0
 func _initialize()->void:run.call_deferred()
@@ -104,5 +107,10 @@ func run()->void:
 	Life.interaction(uni,"player:1",20000,"合作","校园同行","date-one")
 	Life.relation_player(uni,"player:1","伴侣",20000)
 	check(not uni.id in Life.reunion_candidates(book,"player:1",20480),"existing partner not duplicated by former-classmate reunions")
+	var mock:=MockLife.new()
+	var actual:=Npc.office_person(mock,{"id":"office-actual","name":"李经理","job":"会计","age":41,"woman":true,"seed":923},"实际登记户",22000)
+	check(actual.sex=="女" and actual.appearance_seed==923 and actual.home=="实际登记户","real roster seed and sex survive profile bridge")
+	var no_seed:=Npc.office_person(mock,{"id":"office-default","name":"林同事","job":"文员"},"",22000)
+	check(no_seed.appearance_seed==hash("office-default"),"old roster without seed has stable appearance fallback")
 	print("NPC CORE ",passed," passed / ",failed," failed")
 	quit(0 if failed==0 else 1)

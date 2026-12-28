@@ -149,7 +149,7 @@ static func class_roster(life,s:Dictionary,school:String,day:int,include_teacher
 static func resident(life,id:String,meta:Dictionary,day:int)->Dictionary:
 	return {} if id.is_empty() else ensure(life,"居民:"+id,meta,day)
 static func office_person(life,d:Dictionary,address:String,day:int)->Dictionary:
-	var meta:Dictionary={"name":d.get("name",""),"age":d.get("age",30),"job":d.get("job","未确认"),"home":address,"sex":"女" if d.get("woman",false) else "男","appearance_seed":int(d.get("seed",hash(id)))}
+	var meta:Dictionary={"name":d.get("name",""),"age":d.get("age",30),"job":d.get("job","未确认"),"home":address,"sex":"女" if d.get("woman",false) else "男","appearance_seed":int(d.get("seed",hash(d.get("id",""))))}
 	if d.has("firm"):meta.group=d.firm
 	return resident(life,String(d.get("id","")),meta,day)
 static func boss(life,unit:String,label:String,job:String,day:int)->Dictionary:

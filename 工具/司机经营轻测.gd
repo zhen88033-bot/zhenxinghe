@@ -20,7 +20,7 @@ func _initialize()->void:run.call_deferred()
 func run()->void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):quit(2);return
 	var y:=Yard.new();root.add_child(y)
-	y.depot=Node3D.new();y.add_child(y.depot)
+	y.depot=Node3D.new() # recreate main-world detached city during setup
 	y.world=Travel.new()
 	var p:Player=preload("res://场景/玩家.tscn").instantiate()
 	y.add_child(p);p.set_physics_process(false)
@@ -28,7 +28,11 @@ func run()->void:
 	y.world.day_night=DayNight.new();y.world.day_night.date=10;y.world.day_night.hour=10.5
 	p.can_drive=true;p.life.data.enabled=true;p.life.data.cash=10000
 	var m:=M.new();m.setup(y);m.set_physics_process(false)
+	check(not m.truck.is_node_ready() and m.truck.position==M.VAN,"未进树的真实车型不提前调用park或丢失预设车位")
+	y.add_child(y.depot)
+	m.set_physics_process(false)
 	await physics_frame
+	check(m.truck.is_node_ready() and m.truck.initial_transform.origin==M.VAN and m.truck.position.distance_to(M.VAN)<.05,"真实车身就绪后才初始化车位与停驻状态")
 	p.global_position=m.desk.global_position+Vector3(0,0,2)
 	check(M.DESK.x-1.65>20+1.6 and M.DESK.x-1.65>24.5+2.63 and M.DESK.x+1.65<32,"经营台不侵占原叉车通道、供货看板和围墙")
 	check(is_instance_valid(m.truck) and m.truck.get_node("车架/车身").mesh!=null,"实体待售货车与真实车身")
@@ -64,6 +68,6 @@ func run()->void:
 	check(m.rank()==0 and Progress.row(p.life,"司机").counts.get("购车",0)==1 and p.life.data.cash==inherited_cash,"继承车产权核验不扣款且不继承个人资历")
 	m.confirm();check(Progress.row(p.life,"司机").counts.get("购车",0)==1,"重复核验同一车辆不刷证据")
 	p.life.data.logistics={};m.reset();check(not m.owns() and "待售" in m.truck.prompt(),"新档撤销所有权")
-	y.world.day_night.free();y.world.free();y.queue_free()
+	m.set_physics_process(false);y.world.day_night.free();y.world.free();y.queue_free()
 	print("司机经营轻测失败 ",failed)
 	quit(1 if failed else 0)

@@ -33,7 +33,6 @@ func setup(f)->void:
 	truck.name="自营货车001"
 	truck.transform=Transform3D(Basis(Vector3.UP,-PI/2),VAN)
 	f.depot.add_child(truck)
-	if world.terrain.size()==3:truck.set_terrain(world.terrain[0],world.terrain[1],world.terrain[2])
 	Carry.handle(truck.get_node("车架"),Vector3(-3.05,.6,0),Vector3(.7,1.9,2),func():return f._van_words(truck),func():f._van(truck))
 	for side in [-1,1]:Carry.text(truck.get_node("车架"),"枕川 · 自营001",Vector3(-1,2.12,side*1.07),.30,Color("e4e9df"),0.0 if side>0 else PI,90)
 	var s:=Shaper.quick()
@@ -62,6 +61,13 @@ func setup(f)->void:
 		manifests.append(Carry.text(desk,"",Vector3(x,.68,.735),.102,Color("2d5856")))
 		Carry.handle(desk,Vector3(x,.35,.76),Vector3(.65,.55,.18),func():return manifest_words(leg),func():delegate(leg))
 	player.life.restored.connect(reset)
+	# City can be constructed detached during the main UI's _ready. DriveVehicle's onready
+	# frame, wheels and initial_transform only exist after the actual vehicle enters the tree.
+	if truck.is_node_ready():_vehicle_ready()
+	else:truck.ready.connect(_vehicle_ready,CONNECT_ONE_SHOT)
+func _vehicle_ready()->void:
+	if not is_instance_valid(truck):return
+	if world.terrain.size()==3:truck.set_terrain(world.terrain[0],world.terrain[1],world.terrain[2])
 	reset()
 func rank()->int:return Progress.row(player.life,"司机").rank
 func present()->bool:
@@ -160,6 +166,7 @@ func refresh()->void:
 		var qty:=mini(Supply.available(player.life,l[0],l[2]),l[4])
 		manifests[i].text="%s\n现货%d"%[Supply.GOODS[l[2]][0],qty]
 func reset()->void:
+	if not is_instance_valid(truck) or not truck.is_node_ready():return
 	if not owns():
 		if truck.rider:truck.release()
 		truck.park(truck.initial_transform)
@@ -170,6 +177,7 @@ func reset()->void:
 		state.fuel=truck.fuel;state.condition=truck.condition
 	refresh()
 func _physics_process(dt:float)->void:
+	if not is_instance_valid(world) or not is_instance_valid(player):return
 	_tick-=dt
 	if _tick<=0:
 		_tick=.4
