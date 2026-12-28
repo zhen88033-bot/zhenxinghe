@@ -837,6 +837,8 @@ func arcade() -> void:
 	for i in 2: box(-6.4,y+1.51+i*0.55,far+0.28,3.4,0.03,0.34,PALE)
 	block(body,-6.4,y,far+1.2,3.3,1.1,0.8)
 	marks["奖品"] = Vector3(-6.4,y,far+1.2)
+	# 中央留白，远离后排设备及前方通道；纵向台球桌四周留杆位。
+	if BACK-far>=12.0: marks["台球"]=Vector3(0,y,far+7.0)
 	# 顶上的霓虹折线，墙上的灯条
 	var neon := [Color("ff4a9a"),Color("3fb8ff"),Color("ffb03a"),Color("7a5cff")]
 	for i in 4:
