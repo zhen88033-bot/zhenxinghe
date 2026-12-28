@@ -37,6 +37,9 @@ static func qualification(s:Dictionary,title:String)->String:
 	# 技能很强但没有对应学历的人也能以实际试工证明自己。
 	var skills:Dictionary=s.get("skills",{})
 	if level>=needed or (float(skills.get("手艺",0))>=80 and float(skills.get("数学",0))>=65):return ""
+	# 游戏内校级实训证本身不等于学历；计算机专业实际项目与证书一起可作为试工资格。
+	var study:Dictionary=s.get("study_path",{})
+	if title in ["程序员","机房技术员","通信维护员"] and study.get("major","")=="计算机" and "校内计算机实训证" in study.get("certs",[]) and int(study.get("projects",{}).get("计算机",0))>=2 and float(skills.get("数学",0))>=55:return ""
 	return "%s需要%s或较强专业实操能力；可先从其他实体岗位做起"%[title,"大专及以上" if needed==4 else "高中/中专及以上"]
 static func _job(c:Dictionary,site:String,title:String,day:int)->Dictionary:
 	return c.jobs.get_or_add(site,{"job":title,"first":day,"last":day,"days":0,"pieces":0,"earned":0,"received":0,"sim_days":0})

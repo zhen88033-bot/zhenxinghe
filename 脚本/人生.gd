@@ -941,6 +941,7 @@ func _lines() -> Array[String]:
 				lines.append("志愿："+String(study.get("wish","未填"))+" · 专业："+String(study.get("major","未选")))
 				lines.append("模考 %d 分 · 职业证书考核 %d 分 · 考研模拟 %d 分"%[study.get("mock_score",0),study.get("cert_score",0),study.get("grad_score",0)])
 				lines.append("实际实习 %d 次 · 实际兼职 %d 次"%[study.get("intern_count",0),study.get("part_count",0)])
+				if not study.get("certs",[]).is_empty():lines.append("已取得："+ "、".join(study.certs))
 			var adult:Dictionary=s.get("family_play",{}).get("adult",{})
 			if not adult.is_empty():
 				lines.append("家庭准备金 ¥%d · 实际照护 %d 次"%[adult.get("reserve",0),int(adult.get("care_count",[0,0])[0])+int(adult.get("care_count",[0,0])[1])])

@@ -298,7 +298,10 @@ static func grade_index(s: Dictionary, day: float) -> int:
 ## 这节课实际上的是哪一门：理科、文科按年级分科
 static func course_of(s: Dictionary, sub: String, day: float, n: int) -> String:
 	if not COURSES.has(sub):return sub
-	if stage(s,day) in ["高中","高三复读"]:return COURSES_ALL[sub][posmod(n,COURSES_ALL[sub].size())]
+	if stage(s,day) in ["高中","高三复读"]:
+		var chosen:=String(preload("res://脚本/人生升学账.gd").elective_course(s,sub,n))
+		if not chosen.is_empty():return chosen
+		return COURSES_ALL[sub][posmod(n,COURSES_ALL[sub].size())]
 	if stage(s, day) not in ["初中","初三复读"]: return sub
 	var list: Array = COURSES[sub][grade_index(s, day)]
 	return list[n % list.size()]
@@ -630,7 +633,7 @@ static func choices(s: Dictionary, day: float) -> Array:
 		"大专毕业":
 			return [["去工作", "工作", true], ["专升本", "大学", avg_study(s) >= 70]]
 		"大学毕业":
-			return [["去工作", "工作", true], ["考研", "研究生", avg_study(s) >= 75], ["考公务员", "公务员", avg_study(s) >= 68]]
+			return [["去工作", "工作", true], ["考研（学业或实际考研模拟达标）", "研究生", avg_study(s) >= 75 or preload("res://脚本/人生升学账.gd").grad_ready(s)], ["考公务员", "公务员", avg_study(s) >= 68]]
 		"毕业":
 			return [["去工作", "工作", true]]
 	return []
@@ -997,6 +1000,7 @@ static func valid(s: Variant) -> bool:
 	if s.has("school_growth") and not preload("res://脚本/校园成长账.gd").valid(s.school_growth):return false
 	if s.has("early_play") and not preload("res://脚本/童年活动账.gd").valid(s.early_play):return false
 	if s.has("travel_life") and not preload("res://脚本/人生旅行账.gd").valid(s.travel_life):return false
+	if s.has("study_path") and not preload("res://脚本/人生升学账.gd").valid(s.study_path):return false
 	if s.has("npc_parent_ids") and (not s.npc_parent_ids is Array or s.npc_parent_ids.size()!=2 or not s.npc_parent_ids.all(func(v):return v is String and v.length()<=140)):return false
 	if s.has("career") and not Career.valid(s.career):return false
 	if s.has("family_play") and (not s.get("kids") is int or not FamilyLife.valid(s.family_play,s.kids)):return false
