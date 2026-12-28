@@ -116,6 +116,7 @@ func setup(ui: CanvasLayer) -> void:
 	keep.setup(self)
 	world.city.add_child(hospital)
 	hospital.setup(self)
+	preload("res://脚本/教护岗位.gd").install.call_deferred(self)
 	player.life.restored.connect(_restored)
 	if Saves.fresh_life:
 		Saves.fresh_life = false
