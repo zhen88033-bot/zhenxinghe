@@ -2,6 +2,7 @@ extends Node3D
 ## 全市的实验小学：二十七所，跟星河小学一起摊开，每处住宅三公里内都有一所。
 ## 校址是城区规划里现成的小学地块（原来只有进不去的空楼），名字、大门、围墙还由 小区.gd 管。
 ## 校园只搭一座（小学分校.gd），人走近哪所就摆到哪所；别的学校远远看着是一栋省面数的楼和操场。
+const Books := preload("res://脚本/供货分书.gd")
 const Campus := preload("res://脚本/小学分校.gd")
 const SITES := [
 	["静安实验小学",Vector2(-5326.1,2921.6)],["北苑实验小学",Vector2(4846.6,5938.4)],["桃李实验小学",Vector2(8722.8,-2244.5)],["锦绣实验小学",Vector2(-3197.6,-2129.5)],
@@ -56,6 +57,9 @@ func build(parent: City) -> void:
 		q.far.visibility_range_end = 3000
 		add_child(q.far)
 		_zone(q)
+		if q.name=="桃李实验小学":
+			var books:=Books.new()
+			add_child(books);books.transform=q.at;books.setup(city)
 	campus = Campus.new()
 	add_child(campus)
 	campus.build(city)

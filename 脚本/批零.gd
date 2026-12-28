@@ -1,4 +1,8 @@
 extends "res://脚本/单位.gd"
+const Supply := preload("res://脚本/供货链账.gd")
+const Chain := preload("res://脚本/供货零售.gd")
+const Shop := preload("res://脚本/店铺经营.gd")
+const VegTruck := preload("res://脚本/供货菜车.gd")
 const Art := preload("res://脚本/批零陈设.gd")
 const Order := preload("res://脚本/批零活计.gd")
 const LiveBusiness := preload("res://脚本/批零业务.gd")
@@ -37,6 +41,7 @@ var truck_spot: StaticBody3D
 var field := {}
 var field_nodes := []
 var business := LiveBusiness.new()
+var chain_truck: VegTruck
 
 class Shift extends "res://脚本/岗位.gd":
 	func locker() -> void:
@@ -119,6 +124,8 @@ func build() -> void:
 	if id==1:
 		get_parent().clear_site(transform.translated_local(Vector3(-4,0,-1)),Vector2(14,11))
 		_depot()
+		chain_truck=VegTruck.new()
+		chain_truck.setup(self)
 	var tint := Color(SITES[id][3])
 	add_child(Art.booth(tint))
 	_word(name,Vector3(0,2.245,0.72),0.20)
@@ -164,6 +171,7 @@ func link(travel: Travel,owner_hud) -> void:
 	carry.setup(player)
 	player.life.restored.connect(_restore)
 	player.life.restored.connect(business.restore)
+	if chain_truck: player.life.restored.connect(chain_truck.reset)
 	_restore()
 
 func _restore() -> void:
@@ -196,7 +204,7 @@ func next_piece():
 	if not boss_in(): return null
 	if business.ready_for_player() and post.row().done%2==1: return business.new_job(false)
 	var n: int = post.row().done+post.today()
-	if id==1: n = 1 if post.row().done%2==0 and player.life.data.trade.get("produce",0)<=72 else 0
+	if id==1: n = 1 if post.row().done%2==0 and chain_truck.available()>0 else 0
 	if id==6 and world.day_night.hour>=20: n = 1
 	return order(n)
 
@@ -274,6 +282,7 @@ func put_down() -> void:
 	if carry.held: carry.clear()
 
 func clear_order() -> void:
+	if chain_truck:chain_truck.cancel_player()
 	for node in field_nodes: node.queue_free()
 	field_nodes.clear()
 	field.clear()
@@ -285,6 +294,7 @@ func clear_order() -> void:
 
 func _physics_process(dt: float) -> void:
 	if not world or not board: return
+	if chain_truck:chain_truck.tick(dt,_awake)
 	_slow -= dt
 	if _slow<=0:
 		_slow = 0.4
@@ -305,9 +315,13 @@ func _physics_process(dt: float) -> void:
 			elif post.piece: post._abandon()
 		_was_open = opened
 		if id==2 and not owned() and not post.piece and position.distance_to(home.origin)<14:
-			board.text = "东篱 · 批发到货 %d 件 · 找宋姨试工"%player.life.data.get("trade",{}).get("produce",0)
+			board.text = "东篱 · 真实收货仓 %d 份 · 找宋姨试工"%Supply.available(player.life,"f2","veg")
+		if id==3:
+			player.life.sync_shops(world.day_night)
+			Chain.bridge(player.life,player.life.data.shops,"x01",Shop.SHOPS.x01.goods,Chain.now(world.day_night))
+		if id==4:Chain.clothes_bridge(player.life,_shop)
 		if owned():
-			Ledger.advance(_shop,post.today())
+			Ledger.advance(_shop,post.today(),player.life,Chain.now(world.day_night))
 			_refresh_shop()
 		helper.visible = opened and (not owned() or _shop.staff)
 		buyer.actor.visible = opened and post.piece!=null and not post.piece is LiveBusiness.Job
@@ -365,24 +379,28 @@ func _depot() -> void:
 	for u in get_parent().units:
 		if u.name=="东篱菜摊": destination = u.home.origin
 
-func dispatch() -> void:
+func dispatch() -> bool:
+	if not chain_truck.player_load():
+		post.say("农场真货没到或东篱仓已满，不能空车发货。")
+		return false
 	return_due = false
 	if trike.global_position.distance_to(global_position)>18 and not trike.rider: trike.park(trike.initial_transform)
+	chain_truck.source_pos=trike.global_position
 	cargo.show()
 	hud.atlas.navigate(hud.atlas._city+Vector2(destination.x,destination.z),"东篱便民菜市场")
+	return true
 
 func deliver() -> void:
 	if not post.piece or not post.piece.loaded or not cargo.visible: return
 	if not post.piece.driven or trike.rider or absf(trike.speed)>0.4: return post.say("骑车到菜市场，停稳下车再卸")
 	if trike.position.distance_to(destination)>26: return post.say("还没到东篱便民菜市场")
-	var trade_book: Dictionary = player.life.data.get_or_add("trade",{})
-	if trade_book.get("produce",0)>72: return post.say("收货棚已满，等菜摊卖掉一些再来")
-	trade_book.produce = trade_book.get("produce",0)+24
+	var qty:=chain_truck.player_deliver()
+	if qty<=0:return post.say("实际运输批次未到或已签收，不能重复卸货")
 	var sellers = world.city._details.interiors.sellers
 	if sellers: sellers.refill()
 	return_due = true
 	post.piece.finish()
-	post.say("东篱蔬菜摊收到了这车鲜菜，回光明找葛师傅结钱")
+	post.say("东篱实收这一车鲜菜 %d 份，回光明找葛师傅结钱"%qty)
 
 # 经营：红纸下签约，进货箱、价签、用工牌、账本分别在实物上
 func owned() -> bool: return not _shop.is_empty()
@@ -433,17 +451,20 @@ func _manage(i: int) -> void:
 	if not owned(): return post.say("先看右边的转让牌")
 	if post.piece: return post.say(post.piece.step())
 	var d: Dictionary = player.life.data
-	Ledger.advance(_shop,post.today())
+	Ledger.advance(_shop,post.today(),player.life,Chain.now(world.day_night))
 	match i:
 		0:
-			if id==2 and position.distance_to(home.origin)<14 and d.trade.get("produce",0)>=6 and _shop.stock<=18 and d.cash>=18:
-				d.trade.produce -= 6
-				d.cash -= 18
-				_shop.stock += 6
-				Ledger.record(_shop,"东篱批发六件",-18)
-				_shop.balance += 18
-				_refresh_shop()
-				return post.say("从光明送来的菜里进了六件，批发价 ¥18")
+			if id==2 and position.distance_to(home.origin)<14 and _shop.stock<=18 and d.cash>=18:
+				var actual:=Chain.veg_retail(player.life,6,Chain.now(world.day_night))
+				var ordinary:bool=not actual and d.trade.get("produce",0)>=6
+				if ordinary:d.trade.produce-=6
+				if actual or ordinary:
+					d.cash -= 18
+					_shop.stock += 6
+					Ledger.record(_shop,"东篱批发六件",-18)
+					_shop.balance += 18
+					_refresh_shop()
+					return post.say("从光明送来的菜里进了六件，批发价 ¥18")
 			if not Ledger.purchase(_shop,d): return post.say("仓库最多24件，进货需要 ¥24")
 			post.say("六件入库，付了 ¥24")
 		1:
@@ -477,8 +498,36 @@ func _release(i: int) -> void:
 	_shop = {}
 	_changed()
 
-func sell() -> void:
-	if _shop.stock<=0: return
+func sell() -> bool:
+	if _shop.stock<=0: return false
+	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night)):return false
 	_shop.stock -= 1
 	Ledger.record(_shop,"亲售",_shop.price)
 	post.say("卖出一件，¥%d 进了钱箱"%_shop.price)
+	return true
+
+func chain_service(title: String,qty:=1) -> void:
+	if owned():return # 自营铺面与 x01 公共货架不可双加双卖
+	var life=player.life
+	var tick:=Chain.now(world.day_night)
+	match id:
+		2:
+			if title in ["称菜","按客称菜"] and position.distance_to(home.origin)<14:Chain.veg_retail(life,qty,tick)
+		3:
+			if title not in ["收银","篮单结算"]:return
+			life.sync_shops(world.day_night)
+			Chain.bridge(life,life.data.shops,"x01",Shop.SHOPS.x01.goods,tick)
+			Chain.actual_served(life,life.data.shops,"x01","milk_box",tick,Shop.PRICE["饮料"])
+			if title=="篮单结算":Chain.actual_served(life,life.data.shops,"x01","food",tick,Shop.PRICE["零食"])
+		4:
+			if title in ["试衣","搭配试穿"]:
+				Chain.clothes_bridge(life,{})
+				Chain.clothes_sale(life,{},tick)
+func sell_npc() -> bool:
+	if not owned() or _shop.stock<=0:return false
+	if id==4 and not Chain.clothes_sale(player.life,_shop,Chain.now(world.day_night)):return false
+	_shop.stock-=1
+	_shop.staff_live=_shop.get("staff_live",0)+1
+	Ledger.record(_shop,"工友实售",_shop.price)
+	_refresh_shop()
+	return true

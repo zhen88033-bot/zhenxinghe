@@ -179,4 +179,4 @@ func sync_shops(day: DayNight) -> void:
 	var tick := day.date*24+floori(day._awake_hour if day.dream>0 else day.hour)
 	if data.shops.is_empty(): data.shops = Shops.create(tick,day.preview)
 	elif tick!=data.shops.last or day.preview!=data.shops.preview:
-		Shops.advance(data.shops,tick,day.preview,Callable(),held)
+		Shops.advance(data.shops,tick,day.preview,Callable(),held,self)
