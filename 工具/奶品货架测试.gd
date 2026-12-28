@@ -89,9 +89,17 @@ func run()->void:
 	check(M.milk_available(life)==0,"第二份实体奶售罄")
 	shelf.choose(0);shelf.pay()
 	check(life.data.water==2 and M.milk_available(life)==0,"缺货不消费")
-	var id:="test:known-person"
+	var id:="居民:住_0_0_1_1_0"
 	life.data.npc_lives=Npc.fresh()
-	var npc:=Npc.person(life.data.npc_lives,id,{"name":"测试居民","age":28,"savings":100},DAY,true)
+	var npc:=Npc.person(life.data.npc_lives,id,{"name":"测试居民","age":28,"savings":100,"home":"测试小区一号楼","job":"退休"},DAY,true)
+	check(not shelf.local_candidate("life:远方家人",npc,DAY),"禁止抽取远地家人")
+	check(not shelf.local_candidate("居民:住_9999_9999_1_1_0",npc,DAY),"远处住户不生成")
+	var busy:Dictionary=npc.duplicate()
+	busy.job="程序员";busy.phase="就业"
+	owner.street.clock.date=DAY
+	var weekday:=DAY
+	while E.weekday(weekday)>=6:weekday+=1
+	check(not shelf.local_candidate(id,busy,weekday),"工作日工作时不生成")
 	var savings:int=npc.savings
 	cash=life.data.cash
 	shelf.begin_customer(DAY)
