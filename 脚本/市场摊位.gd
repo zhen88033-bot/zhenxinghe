@@ -13,7 +13,7 @@ const FRUIT := ["苹果","橙子","香蕉","葡萄"]
 ## 鲜的、一般的、蔫的，各种货说法不同
 const LOOKS := {"蔬菜":["水灵","还行","有点蔫"],"叶菜":["带着露水","还行","叶子发蔫"],"水果":["熟得正好","还行","磕了一块"],"鲜肉":["刚切的，红亮","还行","颜色发暗"],
 	"水产":["活蹦乱跳","还行","不太新鲜"],"豆制品":["今早现做的","还行","放了半天"],"蛋粮":["新到的","还行","陈了点"]}
-const HELLO := {"蔬菜":"番茄是自家大棚的，随便挑，挑好了上秤。","水果":"苹果脆甜，不甜不要钱。挑个儿大的。","鲜肉":"今早刚宰的，炖着吃还是包饺子？","水产":"鱼都是活水里捞的，我给你收拾干净。",
+const HELLO := {"蔬菜":"番茄随便挑，挑好了上秤。","水果":"苹果脆甜，不甜不要钱。挑个儿大的。","鲜肉":"今早刚宰的，炖着吃还是包饺子？","水产":"鱼都是活水里捞的，我给你收拾干净。",
 	"豆制品":"豆腐还热着呢，凌晨四点就起来点卤。","蛋粮":"小米是后山旱地种的，熬粥一层油。","叶菜":"菠菜早上才拔的，根上还带着泥。"}
 const LIFE := {"蔬菜":"我闺女今年高三，晚上收了摊还得回去给她做饭。","水果":"凌晨三点去批发市场抢的货，这会儿正犯困。","鲜肉":"我爸就在这儿卖肉，这把刀比我岁数都大。","水产":"手泡水里一冬天全是口子，抹点油接着干。",
 	"豆制品":"想把这门手艺教给儿子，人家要去学编程。","蛋粮":"老家的房子刚翻新，过年就回去住几天。","叶菜":"下了雨菜价就涨，我比谁都爱看天气预报。"}
@@ -139,6 +139,18 @@ func _bin(s: Dictionary,i: int) -> void:
 	mi.visibility_range_end = 30
 	s.node.add_child(mi)
 	var bin := {good=good,i=i,mm=mm,pieces=[],aim=-1,local_tomato=special}
+	if special:
+		var bundle:=MultiMesh.new()
+		bundle.transform_format=MultiMesh.TRANSFORM_3D
+		bundle.use_colors=true
+		bundle.mesh=mm.mesh
+		bundle.instance_count=PIECES*3
+		var extra:=MultiMeshInstance3D.new()
+		extra.multimesh=bundle
+		extra.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		extra.visibility_range_end=30
+		s.node.add_child(extra)
+		bin.bundle=bundle
 	var flat: bool = s.kind in ["鲜肉","水产","豆制品"]
 	for j in PIECES:
 		var k: float = s.rng.randf()
@@ -166,7 +178,13 @@ func _put(bin: Dictionary,j: int,lift: float) -> void:
 	var q: Dictionary = bin.pieces[j]
 	var t: Transform3D = q.xf
 	t.origin.y += lift
-	bin.mm.set_instance_transform(j,t if q.left else Transform3D(Basis.from_scale(Vector3.ONE*0.001),t.origin+Vector3.DOWN*0.3))
+	var hidden:=Transform3D(Basis.from_scale(Vector3.ONE*0.001),t.origin+Vector3.DOWN*0.3)
+	bin.mm.set_instance_transform(j,t if q.left else hidden)
+	if bin.get("local_tomato",false):
+		for k in 3:
+			var extra:=t
+			extra.origin+=Vector3(-.045 if k==0 else .047 if k==1 else .005,.02 if k==2 else .0,.052 if k==2 else -.042)
+			bin.bundle.set_instance_transform(j*3+k,extra if q.left and q.get("source","")=="私田" else hidden)
 
 ## 准星对着哪一件：离视线最近的
 func _aimed(s: Dictionary,bin: Dictionary) -> int:
@@ -639,9 +657,11 @@ func _refill_tomatoes(bin: Dictionary) -> void:
 			q.source=r.source
 			q.liang=r.liang
 			q.fresh=clampf(1.0-maxi(0,now-r.grown)/120.0,0.08,1.0)
-			var size:=1.25 if q.liang==16 else 0.92 if q.liang<=3 else 1.12
+			var size:=0.82 if q.liang==16 else 0.92 if q.liang<=3 else 1.12
 			q.xf.basis=(Basis(Vector3.RIGHT,Bazaar.TILT)*Basis(Vector3.UP,j*1.1)).scaled_local(Vector3.ONE*size)
-			bin.mm.set_instance_color(j,Color.WHITE.lerp(Color("a09571"),1.0-q.fresh))
+			var tint:=Color.WHITE.lerp(Color("a09571"),1.0-q.fresh)
+			bin.mm.set_instance_color(j,tint)
+			for k in 3:bin.bundle.set_instance_color(j*3+k,tint)
 		else:
 			q.erase("tomato")
 		_put(bin,j,0.0)
