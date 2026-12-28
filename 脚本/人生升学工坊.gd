@@ -5,6 +5,7 @@ const Story:=preload("res://脚本/人生档案.gd")
 const Quiz:=preload("res://脚本/人生升学题库.gd")
 const Career:=preload("res://脚本/人生职业账.gd")
 const Npc:=preload("res://脚本/NPC人生接入.gd")
+const Family:=preload("res://脚本/人生家庭账.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 const Actor:=preload("res://脚本/旅人.gd")
 const Carry:=preload("res://脚本/手上动作/搬.gd")
@@ -454,7 +455,15 @@ func _confess()->void:
 	if Story.confess(life.s,life.day.date,.65):
 		var prof:=_profile()
 		if not prof.is_empty():Npc.Book.relation_player(prof,Npc.player_id(life.player.life),"伴侣",life.day.date)
-		_tell("对方也愿意，开始交往；彼此仍可自由选择")
+		life.s.partner=mate_info.n
+		var f:=Family.ensure(life.s,life.day.date)
+		f.candidate=mate_info.n
+		f.partner_npc_id=mate_key
+		# 沿用真实共同散步次数和同一同学的实际熟悉度，不生成另一位候选，也不自动结婚。
+		f.meetings=int(d.dates)
+		f.bond=clampi(int(mate_info.f),0,100)
+		f.last=life.day.date
+		_tell("对方也愿意，开始交往；毕业后仍是同一个人，彼此仍可自由选择")
 	else:_tell("对方想再了解一下，尊重这次回答")
 func _process(dt:float)->void:
 	if not life or get_tree().paused:return
