@@ -11,6 +11,7 @@ static func valid(r:Variant)->bool:
 static func ready(s:Dictionary,day:int,p:Dictionary,id:String)->bool:
 	if not s.get("alive",false) or not s.get("married",false) or s.get("partner","").is_empty():return false
 	if day-int(s.born)<int(22*365.25):return false
+	if id!=load("res://脚本/NPC人生接入.gd").partner_id(s):return false
 	if p.is_empty() or not p.get("alive",false) or p.get("id","")!=id or p.get("name","")!=s.partner:return false
 	var f:Dictionary=s.get("family_play",{})
 	if f.get("ceremony",{}).get("partner_id","")==id:return false

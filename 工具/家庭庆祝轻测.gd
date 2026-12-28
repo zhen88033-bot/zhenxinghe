@@ -76,6 +76,10 @@ func run()->void:
 	var uid:=N.player_id(p.life)
 	var original_count:int=N.book(p.life).people.size()
 	check(Ceremony.ready(l.s,day,spouse,id),"真实已婚身份才有资格")
+	var impostor:=spouse.duplicate(true)
+	impostor.id="life:999:12345"
+	check(not Ceremony.ready(l.s,day,impostor,impostor.id),"同名的另一稳定身份不能冒充配偶")
+	check(Ceremony.valid({}) and not Ceremony.valid({"partner_id":id,"day":-1}),"旧档缺庆祝兼容，异常日期拒绝")
 	var bad:=l.s.duplicate(true)
 	bad.married=false
 	check(not Ceremony.ready(bad,day,spouse,id),"未婚不能借庆祝成家")
