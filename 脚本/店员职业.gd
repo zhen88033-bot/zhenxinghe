@@ -5,6 +5,7 @@ const Ledger:=preload("res://脚本/铺面账.gd")
 const Shop:=preload("res://脚本/店铺经营.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 const ROLE:="店员"
+const REAL_STORES:=["东篱菜摊","星华便利夜柜","云裳专柜","花间生活馆","星华五金油站","望山路果串摊"]
 var unit
 var steps:Array[StaticBody3D]=[]
 var labels:Array[Label3D]=[]
@@ -20,9 +21,9 @@ static func actual(u,event:String,token:String)->bool:
 static func job(u,event:String,suffix:="")->bool:
 	return actual(u,event,"工单%d:%s"%[int(u.post.row().count)+1,suffix])
 static func owned_rows(life)->Dictionary:return life.data.get("trade",{}).get("retail",{})
-static func valid_store(name_:String,r:Dictionary)->bool:return not r.is_empty() and Ledger.valid({name_:r})
+static func valid_store(name_:String,r:Dictionary)->bool:return name_ in REAL_STORES and not r.is_empty() and Ledger.valid({name_:r})
 static func branch_ready(name_:String,r:Dictionary)->bool:
-	return valid_store(name_,r) and r.get("personal_sales",0)>0 and r.get("career_audit_day",-1)>=0
+	return valid_store(name_,r) and r.get("personal_sales",0)>0 and r.sales>0 and r.get("last_personal_day",-1)>=0 and r.get("career_audit_day",-1)>=r.last_personal_day
 static func active_branches(life)->int:
 	var count:=0
 	for n in owned_rows(life):
@@ -104,8 +105,12 @@ func _press(i:int)->void:
 	var changed:=actual(unit,"值班复核","当日盘点")
 	if unit.owned():audit_owned(life,String(unit.name),unit._shop,d)
 	var advanced:=confirm(life,String(unit.name),unit._shop,d,unit.post.row().on)
+	# 店长在实际交班发现空缺才核发原物流系统补货订单，不直接上货。
+	var ordered:=false
+	if not unit.owned() and unit.id==3 and Progress.row(life,ROLE).rank>=1:
+		ordered=Shop.order_goods(life.data.shops,"x01",.75,d*24+floori(unit.world.day_night.hour))
 	note.text="真实交班已确认 · "+Progress.rank_name(life,ROLE)
-	unit.post.say(note.text+(" · 晋升成功" if advanced else (" · 本日已记录" if not changed else ""))+"\n"+Progress.status(life,ROLE),7)
+	unit.post.say(note.text+(" · 晋升成功" if advanced else (" · 本日已记录" if not changed else ""))+(" · 已按实际短缺下单，等待原物流" if ordered else "")+"\n"+Progress.status(life,ROLE),7)
 func tick()->void:
 	if not _allowed():
 		if phase>0:reset()
