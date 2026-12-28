@@ -182,7 +182,7 @@ func prompt(id: String) -> String:
 		if j.phase=="玩家搬运" and Book.LEGS[j.leg][1]==id: return "放下并验收货单 #%d"%j.id
 	for leg in Book.LEGS:
 		var l: Array = Book.LEGS[leg]
-		if l[0]==id and l[5]!="external" and Book.available(player.life,id,l[2])>=l[3]: return "申请装运现有货物"
+		if l[0]==id and l[5]!="external" and Book.dispatchable(player.life,leg)>=l[3]: return "申请装运现有货物"
 	return ""
 
 func accept_at(id: String) -> bool:
@@ -194,7 +194,7 @@ func accept_at(id: String) -> bool:
 			return false
 	for leg in Book.LEGS:
 		var l: Array=Book.LEGS[leg]
-		if l[0]==id and l[5]!="external" and Book.available(player.life,id,l[2])>=l[3]: return start(leg)
+		if l[0]==id and l[5]!="external" and Book.dispatchable(player.life,leg)>=l[3]: return start(leg)
 	return false
 
 func route_for(leg: String) -> Dictionary:
