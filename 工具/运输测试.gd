@@ -107,7 +107,14 @@ func run() -> void:
 			print(piece.line.n," ",piece.label," ",piece.target," 站数 ",piece.line.stops.size())
 			check(piece.line.stops.size()>=2,"线路")
 			var car = piece.car
-			car.mount(p,false)
+			var bus: bool = job=="公交司机"
+			if bus:
+				var shared := preload("res://脚本/公交造型.gd").kit()
+				check(car._body.mesh==shared.body and car._visual.wheels.mesh==shared.wheels,"实习车使用道路公交车身和车轮")
+				check(car._visual.signs.front.text.begins_with(piece.line.n),"实习车显示实际线路")
+				car.use()
+				check(p.riding==car and car.front-car.rear>6,"能上车驾驶，使用公交轴距")
+			else: car.mount(p,false)
 			for i in 100:
 				if piece.over: break
 				car.position = piece.target-travel._city_at
@@ -119,13 +126,20 @@ func run() -> void:
 				check(piece.stage==0 or job=="出租车司机" and i==1,"未停稳拒绝")
 				car.speed = 0
 				piece.service()
-				if job=="公交司机":
+				if bus:
 					piece.service()
 					piece.tick(.8)
+					check(car._visual.doors[0].position.x>1.28,"停站后打开道路公交滑门")
 					piece.service()
 			check(piece.over and post.row().on,"完成"+job)
 			car.release()
 			car.park(car.initial_transform)
+			if bus:
+				post.locker()
+				post._physics_process(3)
+				check(post.duty and post.piece and post.piece.car==car,"正式上班仍使用同一辆公交")
+				post.leave()
+				check(car._visual.signs.front.text=="星华公交场站" and car._visual.doors[0].position.x<1.23,"交班清牌关门")
 		post.reset()
 		await frames(2)
 	help_out()
