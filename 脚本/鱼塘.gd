@@ -42,6 +42,7 @@ var _feed_t := 0.0
 var _crew_timer := 0.0
 var _crew_carry: MeshInstance3D
 var _crew_way := 0
+var _crew_day := -1
 
 func build() -> void:
 	reach = 34
@@ -593,13 +594,14 @@ func tick(dt: float) -> void:
 ## 工友在当日玩家未拉过网时实际沿塘走网、收网，再把鱼送到暂养桶。
 ## 无玩家赏鱼、无玩家工资；不碰已由玩家捞出而未交的鱼筐。
 func _crew_net(dt: float) -> void:
-	if net.begins_with("工友") and (farm.frozen() or farm.day.hour>=17 or today().get("网",false)):
+	if net.begins_with("工友") and (_crew_day!=farm.day.date or farm.frozen() or farm.day.hour>=17 or today().get("网",false)):
 		net = ""
 		_netting.clear_surfaces()
 		if is_instance_valid(_crew_carry): _crew_carry.hide()
 	var helper: Dictionary = farm.cooperation.sites["鱼塘"]
 	if net.is_empty() and helper.phase=="待命" and helper.worker.present() and _can_net() and farm.day.hour>=15 and not farm.holds("网绳") and not farm.holds("抄网"):
 		net = "工友起网"
+		_crew_day = farm.day.date
 		_crew_way = 0
 		_pull = START
 		_kept = 0

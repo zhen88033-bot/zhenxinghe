@@ -569,6 +569,8 @@ func refresh() -> void:
 	if flock.is_empty(): return
 	var t := today()
 	if _day!=farm.day.date:
+		_crew_shear_time = 0.0
+		if is_instance_valid(_crew_comb): _crew_comb.hide()
 		_feed_for = 0.0
 		_day = farm.day.date
 		for q in flock:
