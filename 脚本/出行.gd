@@ -194,7 +194,7 @@ func home() -> void:
 	for title in ["枕川站","枕川东站","素塔机场"]:
 		if here().distance_to(HUBS[title])>110: continue
 		if title == "素塔机场":
-			action("素塔机场    /    苍岚山观光航班 · 往返",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
+			action("素塔机场 · 本场观光往返（前往航站楼办理）",start.bind("飞机","观光航班",[["素塔机场",AIR]]))
 		else:
 			for train in ["普速","高铁"]:
 				action(train+" · 步行前往实体售票厅",railway_guide.bind(title,train))
@@ -518,6 +518,15 @@ func make_path() -> PackedVector3Array:
 	return points
 
 func start(mode: String, title: String, itinerary: Array) -> void:
+	# 历史面板/脚本入口同样只做实体客运导航，不能跳过买票、检票和上车。
+	if mode in ["普速","高铁"]:
+		if not world.in_city:
+			close()
+			world.notice.emit("进城后请到实体铁路站售票处办理。")
+			return
+		var origin := "枕川站" if here().distance_to(WEST)<=here().distance_to(EAST) else "枕川东站"
+		railway_guide(origin,mode)
+		return
 	# 航班不再通过面板跳过现场流程，保留出行入口作实体机场导航。
 	if mode == "飞机":
 		close()

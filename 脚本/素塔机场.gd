@@ -386,8 +386,8 @@ func reset_after_read()->void:
 	if aboard:
 		_leave_player(false)
 		player.can_fly=not player.life.data.has("story")
-	var r:=row()
-	if r.state==Book.BOARDED: r.state=Book.CHECKED
+	# 读入没有机场票据的旧存档时不凭空增加机场账页。仅未完成乘机需要写回。
+	if row(false).state==Book.BOARDED: row().state=Book.CHECKED
 	gate_passed=false
 	phase="等待登机";timer=0;trip_elapsed=0;last_progress=0
 	cabin.position=Art.DOCK;cabin.rotation=Vector3.ZERO;cabin.set_open(true)
