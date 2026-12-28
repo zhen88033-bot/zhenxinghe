@@ -121,8 +121,13 @@ func _spot(parent: Node3D,pos: Vector3,size: Vector3,words: Callable,act: Callab
 	return q
 
 # ───────── 货台 ─────────
+func _local_tomato(s: Dictionary,i: int) -> bool:
+	return s.kind=="蔬菜" and i==0 and b.face.origin.distance_to(Vector3(7613,0,-2910))<=14
 func _bin(s: Dictionary,i: int) -> void:
-	var good: Array = Bazaar.GOODS[s.kind][i]
+	var special:=_local_tomato(s,i)
+	var good: Array = Bazaar.GOODS[s.kind][i].duplicate()
+	if special:
+		good[4]="份"
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -133,7 +138,7 @@ func _bin(s: Dictionary,i: int) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 30
 	s.node.add_child(mi)
-	var bin := {good=good,i=i,mm=mm,pieces=[],aim=-1}
+	var bin := {good=good,i=i,mm=mm,pieces=[],aim=-1,local_tomato=special}
 	var flat: bool = s.kind in ["鲜肉","水产","豆制品"]
 	for j in PIECES:
 		var k: float = s.rng.randf()
@@ -148,10 +153,12 @@ func _bin(s: Dictionary,i: int) -> void:
 		if good[0]=="大葱": turn = turn.scaled_local(Vector3(0.72,1.3,1.3))
 		elif good[0]=="粉条" or good[0]=="鲤鱼": big *= 0.92
 		var liang := maxi(1,roundi(lerpf(good[2],good[3],k)))
-		var left: bool = not _sold[b.key][1].has("%d_%d_%d" % [s.n,i,j])
+		var left: bool = not special and not _sold[b.key][1].has("%d_%d_%d" % [s.n,i,j])
 		bin.pieces.append({xf=Transform3D(turn.scaled_local(Vector3.ONE*big),at+Vector3.UP*up),liang=liang,fresh=fresh,big=k,left=left})
 		mm.set_instance_color(j,Color.WHITE.lerp(Color(0.60,0.55,0.42),1-smoothstep(0.05,0.75,fresh)))
 		_put(bin,j,0.0)
+	if special:
+		bin.tag=_label(s.node,"星兜沟番茄 · 待收货",Vector3(Bazaar.BINS[i],1.24,-0.80),0.00082,Color("e5ffb3"))
 	s.bins.append(bin)
 	_spot(s.node,Vector3(Bazaar.BINS[i],Bazaar.TIP-0.05,-0.42),Vector3(Bazaar.BIN-0.02,0.42,0.86),func(): return _bin_words(s,bin),func(): _bin_use(s,bin))
 
@@ -189,8 +196,10 @@ func _bin_words(s: Dictionary,bin: Dictionary) -> String:
 	bin.seen = Time.get_ticks_msec()
 	var g: Array = bin.good
 	if not staffed or s.clerk.is_empty(): return "%s · 摊主还没过来" % g[0]
-	if j<0: return "%s卖完了，明天赶早" % g[0]
+	if j<0: return "星兜沟番茄暂缺 · 等实际来货" if bin.local_tomato else "%s卖完了，明天赶早" % g[0]
 	var q: Dictionary = bin.pieces[j]
+	if bin.local_tomato:
+		return "星兜沟%s番茄 · %s · %s元/斤"%["自家地" if q.source=="私田" else "大棚",_heft(q.liang),_yuan(g[1])]
 	var size := "" if g[2]==g[3] else ("大" if q.big>0.66 else "中等" if q.big>0.33 else "小")+" · "
 	return "挑这%s%s · %s%s · %s 元/斤" % [g[4],g[0],size,LOOKS[s.kind][0 if q.fresh>0.7 else 1 if q.fresh>0.38 else 2],_yuan(g[1])]
 
@@ -207,7 +216,7 @@ func _bin_use(s: Dictionary,bin: Dictionary) -> void:
 	q.left = false
 	_put(bin,j,0)
 	bin.aim = -1
-	bag.items.append({good=bin.good,bin=bin,j=j,liang=q.liang,fresh=q.fresh})
+	bag.items.append({good=bin.good.duplicate(),bin=bin,j=j,liang=q.liang,fresh=q.fresh,tomato=q.get("tomato","")})
 	bag.read = 0.0   # 又添了一件，秤上重新跳
 	_fill()
 	Foley.play(player, Foley.BAG, -12.0)
@@ -343,17 +352,31 @@ func _clerk_use(s: Dictionary) -> void:
 		return _refund("%s：行，不要就搁这儿。" % s.clerk.name)
 	if bag.read<1.1: return
 	var cost := total()
-	if not folk.pay(cost): return
 	var d: Dictionary = player.life.data
+	var ids: Array=[]
+	for q in bag.items:
+		if not q.tomato.is_empty():ids.append(q.tomato)
+	var tick:=ChainStock.now(city.travel.day_night) if city.travel else 0
+	var event:=ChainStock.event(player.life,"f2","veg",tick,"星兜沟番茄结账")
+	if not ids.is_empty():
+		if not d.enabled:return say("开启人生模式才能购买实际供货番茄")
+		if not SupplyStock.can_buy_tomatoes(player.life,ids,event,tick):return _refund("这一批货已移走，先还袋重新挑。")
+		var addition: int=bag.items.reduce(func(n,q):return n+(q.liang if q.good[0]=="番茄" else 0),0)
+		if int(d.get("pantry",{}).get("番茄",{}).get("liang",0))+addition>999:return say("家里番茄已经放不下，先还回去。")
+	if not folk.pay(cost): return
+	if not ids.is_empty() and not SupplyStock.buy_tomatoes(player.life,ids,event,tick):
+		d.cash+=cost
+		return _refund("收货账变化，钱已退回。")
 	if d.enabled:
 		var shelf: Dictionary = d.get_or_add("pantry",{})
 		for q in bag.items: _store(shelf,q.good[0],q.liang,q.fresh)
 		folk.feel(5,3)
 		d.city.ledger.push_front("菜市场买菜    -¥%d" % cost)
 		if d.city.ledger.size()>5: d.city.ledger.pop_back()
-	for q in bag.items: _sold[b.key][1]["%d_%d_%d" % [s.n,q.bin.i,q.j]] = true
+	for q in bag.items:
+		if q.tomato.is_empty(): _sold[b.key][1]["%d_%d_%d" % [s.n,q.bin.i,q.j]] = true
 	var extra := ""
-	if s.kind in ["蔬菜","叶菜"] and cost>=8:
+	if ids.is_empty() and s.kind in ["蔬菜","叶菜"] and cost>=8:
 		extra = "　再搭你一根葱。"
 		if d.enabled: _store(d.pantry,"大葱",2,1.0)
 	var names := {}
@@ -585,8 +608,11 @@ func refill() -> void:
 	if not player or b.is_empty() or stalls.is_empty() or bag: return
 	if b.face.origin.distance_to(Vector3(7613,0,-2910))>14: return
 	var stock: Dictionary = player.life.data.get("trade",{})
-	if stock.get("produce",0)<=0 and SupplyStock.available(player.life,"f2","veg")<=ChainStock.VEG_RESERVE:return
 	for bin in stalls[0].bins:
+		if bin.local_tomato:_refill_tomatoes(bin)
+	if stock.get("produce",0)<=0 and SupplyStock.ordinary_veg(player.life,"f2")<=ChainStock.VEG_RESERVE:return
+	for bin in stalls[0].bins:
+		if bin.local_tomato:continue
 		for j in bin.pieces.size():
 			if bin.pieces[j].left: continue
 			if stock.get("produce",0)>0:stock.produce-=1
@@ -596,4 +622,26 @@ func refill() -> void:
 			bin.pieces[j].fresh = 1.0
 			bin.mm.set_instance_color(j,Color.WHITE)
 			_put(bin,j,0)
-			if stock.get("produce",0)<=0 and SupplyStock.available(player.life,"f2","veg")<=ChainStock.VEG_RESERVE:return
+			if stock.get("produce",0)<=0 and SupplyStock.ordinary_veg(player.life,"f2")<=ChainStock.VEG_RESERVE:return
+
+
+## 货架只是已签收批次的可见窗口；挑进袋仍归摊主，付款时才移出统一数量账。
+func _refill_tomatoes(bin: Dictionary) -> void:
+	var rows:=SupplyStock.tomatoes(player.life,"f2")
+	var now:=ChainStock.now(city.travel.day_night) if city.travel else 0
+	bin.tag.text="星兜沟番茄 · %d 份"%rows.size() if not rows.is_empty() else "星兜沟番茄 · 暂缺"
+	for j in bin.pieces.size():
+		var q: Dictionary=bin.pieces[j]
+		q.left=j<rows.size()
+		if q.left:
+			var r: Dictionary=rows[j]
+			q.tomato=r.id
+			q.source=r.source
+			q.liang=r.liang
+			q.fresh=clampf(1.0-maxi(0,now-r.grown)/120.0,0.08,1.0)
+			var size:=1.25 if q.liang==16 else 0.92 if q.liang<=3 else 1.12
+			q.xf.basis=(Basis(Vector3.RIGHT,Bazaar.TILT)*Basis(Vector3.UP,j*1.1)).scaled_local(Vector3.ONE*size)
+			bin.mm.set_instance_color(j,Color.WHITE.lerp(Color("a09571"),1.0-q.fresh))
+		else:
+			q.erase("tomato")
+		_put(bin,j,0.0)

@@ -137,7 +137,7 @@ func dispatch_state(leg: String) -> Dictionary:
 	if not Book.LEGS.has(leg): return {}
 	var l: Array=Book.LEGS[leg]
 	var stock:=Book.available(player.life,l[0],l[2])
-	var qty:=mini(stock,l[4])
+	var qty:=mini(Book.dispatchable(player.life,leg),l[4])
 	var pending:=0
 	var queued:=0
 	var blocked:=""
@@ -221,7 +221,7 @@ func start(leg: String) -> bool:
 	var l: Array=Book.LEGS[leg]
 	if l[5]=="external": return false
 	if leg in ["milk_out","milk_shop"] and dispatch_state(leg).claimable<l[3]: return false
-	var qty := mini(Book.available(player.life,l[0],l[2]),l[4])
+	var qty := mini(Book.dispatchable(player.life,leg),l[4])
 	if qty<l[3]: return false
 	var plan := route_for(leg)
 	if plan.is_empty():

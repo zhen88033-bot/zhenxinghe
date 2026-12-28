@@ -853,7 +853,7 @@ func new_work() -> void:
 
 	var house_area = f.areas["大棚"]
 	await put(house_area,house_area.TABLE+Vector3(0,0.1,1.25))
-	f.take({kind="果箱",title="果箱",mesh=house_area._crate_mesh(2),two=true,n=2})
+	f.take({kind="果箱",title="果箱",mesh=house_area._crate_mesh(2),two=true,n=2,weights=[3,5]})
 	check(await use("把这箱倒上案子"),"手持果箱倒进分拣台")
 	check(await use("把番茄放进比径杯"),"分拣时能在比径杯实测")
 	check(not house_area._sort.is_empty() and house_area._sort.checked and house_area._grade_note.text.contains("杯"),"比径杯移动果实并给出大小")

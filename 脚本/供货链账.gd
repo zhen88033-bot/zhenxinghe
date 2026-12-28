@@ -72,6 +72,61 @@ static func valid(raw: Variant) -> bool:
 		if r.claimed and r.stage!="accepted": return false
 		if r.has("claimed_qty") and (not _int(r.claimed_qty,0,r.qty) or (r.claimed!=(r.claimed_qty==r.qty)) or (r.claimed_qty>0 and r.stage!="accepted")): return false
 		if r.stage in ["transit","arrived","accepted"] and r.due<r.created: return false
+	# 来源账是可选的旧档兼容字段，只覆盖番茄试点。库存与尚在途运单的每份身份唯一。
+	var tags: Variant = raw.get("tomatoes",{})
+	if not tags is Dictionary: return false
+	var seen := {}
+	for site in tags:
+		if site not in ["farm_veg","f1","f2"] or not _valid_tomatoes(tags[site],int(raw.stock.get(key(site,"veg"),0)),seen): return false
+	for r in raw.ships.values():
+		if not r.has("tomatoes"): continue
+		if r.leg not in ["veg_farm","veg_market"] or r.stage in ["accepted","cancelled"] or not _valid_tomatoes(r.tomatoes,r.qty,seen): return false
+	return true
+static func _valid_tomatoes(rows: Variant,cap: int,seen: Dictionary) -> bool:
+	if not rows is Array or rows.size()>cap: return false
+	for r in rows:
+		if not r is Dictionary or not _event_ok(r.get("id")) or seen.has(r.id): return false
+		if r.get("source") not in ["棚","私田"] or not _int(r.get("liang"),2,16) or not _int(r.get("grown"),0,1000000000): return false
+		if (r.source=="私田" and r.liang!=16) or (r.source=="棚" and r.liang>5): return false
+		seen[r.id]=true
+	return true
+static func tomatoes(life,site: String) -> Array:
+	return data(life,false).get("tomatoes",{}).get(site,[]).duplicate(true)
+static func ordinary_veg(life,site: String) -> int:
+	return maxi(0,available(life,site,"veg")-data(life,false).get("tomatoes",{}).get(site,[]).size())
+static func dispatchable(life,leg_id: String) -> int:
+	if not LEGS.has(leg_id): return 0
+	var l: Array=LEGS[leg_id]
+	# 餐饮旧接口不认识品种；试点专供 F2，不能被普通菜/餐饮暗中消耗。
+	return ordinary_veg(life,"f2") if leg_id=="veg_meal" else available(life,l[0],l[2])
+static func deposit_tomatoes(life,weights: Array,source: String,event: String,now: int) -> bool:
+	if weights.is_empty() or event.length()>85 or source not in ["棚","私田"]: return false
+	var rows: Array=[]
+	for i in weights.size():
+		rows.append({"id":event+":"+str(i),"source":source,"liang":weights[i],"grown":now})
+	if not _valid_tomatoes(rows,weights.size(),{}): return false
+	if not deposit(life,"farm_veg","veg",weights.size(),event,now): return false
+	_ensure(life).get_or_add("tomatoes",{}).get_or_add("farm_veg",[]).append_array(rows)
+	return true
+static func can_buy_tomatoes(life,ids: Array,event: String,now: int) -> bool:
+	if ids.is_empty() or not _event_ok(event) or not _int(now,0,1000000000):return false
+	var d:=data(life,false)
+	if d.is_empty() or d.events.has(event):return false
+	var found: Dictionary={}
+	for r in tomatoes(life,"f2"):found[r.id]=true
+	for id in ids:
+		if not found.erase(id):return false
+	if d.events.size()>=MAX_EVENTS and not d.events.values().any(func(t):return t<now-48):return false
+	return true
+static func buy_tomatoes(life,ids: Array,event: String,now: int) -> bool:
+	if not can_buy_tomatoes(life,ids,event,now):return false
+	var d:=_ensure(life)
+	if not _record(d,event,now):return false
+	var rows: Array=d.tomatoes.f2
+	for i in range(rows.size()-1,-1,-1):
+		if rows[i].id in ids:rows.remove_at(i)
+	_stock_set(d,"f2","veg",available(life,"f2","veg")-ids.size())
+	_stat(d,"f2","veg","used",ids.size())
 	return true
 static func _ensure(life) -> Dictionary:
 	var d:=data(life)
@@ -109,7 +164,7 @@ static func deposit(life,site: String,sku: String,qty: int,event: String,now: in
 	return true
 ## 真实消耗，如工厂入料、工地建材、门店售出、学校分发。无足量不得虚扣。
 static func consume(life,site: String,sku: String,qty: int,event: String,now: int) -> bool:
-	if not _allows(site,sku) or not _int(qty,1) or available(life,site,sku)<qty: return false
+	if not _allows(site,sku) or not _int(qty,1) or (ordinary_veg(life,site) if sku=="veg" else available(life,site,sku))<qty: return false
 	var d:=_ensure(life)
 	if not _record(d,event,now): return false
 	_stock_set(d,site,sku,available(life,site,sku)-qty)
@@ -118,7 +173,7 @@ static func consume(life,site: String,sku: String,qty: int,event: String,now: in
 ## 实际完成的工厂批次由原料与成品一笔原子转化。比率仅游戏抽象。
 static func convert(life,site: String,input: String,n: int,output: String,m: int,event: String,now: int) -> bool:
 	if input==output or not _allows(site,input) or not _allows(site,output) or not _int(n,1) or not _int(m,1): return false
-	if available(life,site,input)<n or available(life,site,output)+m>MAX_QTY: return false
+	if (ordinary_veg(life,site) if input=="veg" else available(life,site,input))<n or available(life,site,output)+m>MAX_QTY: return false
 	var d:=_ensure(life)
 	if not _record(d,event,now): return false
 	_stock_set(d,site,input,available(life,site,input)-n)
@@ -142,13 +197,19 @@ static func _prune(d: Dictionary,now: int) -> void:
 static func reserve(life,leg_id: String,qty: int,event: String,now: int) -> int:
 	if not LEGS.has(leg_id): return -1
 	var leg: Array=LEGS[leg_id]
-	if not _int(qty,leg[3],leg[4]) or available(life,leg[0],leg[2])<qty: return -1
+	if not _int(qty,leg[3],leg[4]) or dispatchable(life,leg_id)<qty: return -1
 	var d:=_ensure(life)
 	_prune(d,now)
 	if d.ships.size()>=MAX_SHIPS or d.next>=1000000000 or not _record(d,event,now): return -1
 	var id: int=d.next;d.next+=1
 	_stock_set(d,leg[0],leg[2],available(life,leg[0],leg[2])-qty)
 	d.ships[id]={"leg":leg_id,"qty":qty,"stage":"reserved","created":now,"due":0,"done":0,"claimed":false,"ref":event}
+	if leg_id in ["veg_farm","veg_market"]:
+		var rows: Array=d.get("tomatoes",{}).get(leg[0],[])
+		var take:=mini(qty,rows.size())
+		if take>0:
+			d.ships[id].tomatoes=rows.slice(0,take)
+			for i in take: rows.pop_front()
 	return id
 static func loaded(life,id: int) -> bool:
 	var r: Dictionary=data(life,false).get("ships",{}).get(id,{})
@@ -179,6 +240,9 @@ static func accept(life,id: int,site: String,now: int) -> bool:
 	if available(life,site,l[2])+qty>MAX_QTY: return false
 	r.stage="accepted";r.done=now
 	_stock_set(d,site,l[2],available(life,site,l[2])+qty)
+	if r.has("tomatoes"):
+		d.get_or_add("tomatoes",{}).get_or_add(site,[]).append_array(r.tomatoes)
+		r.erase("tomatoes")
 	_stat(d,site,l[2],"accepted",qty)
 	if r.leg in ["milk_raw","milk_out"] and life.data.get("trade",{}).has("milk_market"):
 		load("res://脚本/奶链市场.gd").accept_paid(life,r.leg,qty)
@@ -190,6 +254,10 @@ static func cancel(life,id: int,now: int) -> bool:
 	var l: Array=LEGS[r.leg]
 	if available(life,l[0],l[2])+r.qty>MAX_QTY: return false
 	_stock_set(d,l[0],l[2],available(life,l[0],l[2])+r.qty)
+	if r.has("tomatoes"):
+		var rows: Array=d.get_or_add("tomatoes",{}).get_or_add(l[0],[])
+		rows.assign(r.tomatoes+rows)
+		r.erase("tomatoes")
 	r.stage="cancelled";r.done=now
 	return true
 ## 为需要旧店铺库存接口的终端提供待桥接到货单（一单只能认领一次）。原实际出售时 consume 真实数量。
