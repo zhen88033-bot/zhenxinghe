@@ -230,7 +230,7 @@ func _guide() -> void:
 	for i in 3: _person_at(Vector3(-.8+i*.82,0,2.8),i)
 
 func _public_service() -> void:
-	_point(Vector3(-8,0,3.6),"大厅入口 · 通行",1)
+	_point(Vector3(-5.5,0,3.6),"大厅入口 · 通行",1)
 	_point(Vector3(-4,0,8),"便民指示",2)
 	_point(Vector3(2.0,0,7),"旅客服务点",3)
 	_handle(Vector3(-.8,1.04,.25),Vector3(.68,.31,.44),"记录本次服务",4)

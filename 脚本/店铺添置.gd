@@ -352,32 +352,13 @@ static func _clothes(a,long: float) -> void:
 
 ## 体验台：一整块木台面，平板和电脑摆两排，朝着两边的过道
 static func _phones(a,long: float) -> void:
-	var s: Shaper = a.s
 	a.box(0,0.78,0,0.72,0.055,long,a.WOOD.lightened(0.18),Shaper.WOOD)
 	for k: float in [-1,1]:
 		a.box(0,0,k*(long/2-0.30),0.56,0.78,0.08,Color("e8ebeb"),Shaper.GLOSS)
 		a.box(0,0,k*(long/2-0.30),0.62,0.02,0.34,Color("e8ebeb"),Shaper.GLOSS)
 	if not a.fine: return a.box(0,0.835,0,0.4,0.10,long-0.5,a.INK)
-	for side: float in [-1,1]:
-		s.push(Transform3D(Basis(Vector3.UP,side*PI/2),Vector3.ZERO))
-		for i in 4:
-			var x := (i-1.5)*0.60
-			if i%2:   # 笔记本：键盘面、掀开的屏
-				a.soft(x,0.835,0.20,0.31,0.014,0.21,Color("c4ccd0"),0.006,0.0,Shaper.METAL)
-				for u in 4: for w in 11: a.box(x+(w-5)*0.025,0.849,0.135+u*0.024,0.021,0.003,0.020,a.INK)
-				a.box(x,0.849,0.262,0.09,0.001,0.055,Color("aab4b8"))
-				s.push(Transform3D(Basis(Vector3.RIGHT,-0.32),Vector3(x,0.85,0.098)))
-				a.soft(0,0,0,0.31,0.205,0.010,Color("c4ccd0"),0.004,0.0,Shaper.METAL)
-				a.label("广告%d" % ((i+int(side>0)*2)%3),0,0.008,0.0062,0.295,0.185,a.SHINE)
-				s.pop()
-			else:   # 平板斜靠在支架上
-				s.push(Transform3D(Basis(Vector3.RIGHT,-0.95),Vector3(x,0.845,0.22)))
-				a.soft(0,0,0,0.18,0.25,0.009,a.INK,0.004,0.0,Shaper.GLOSS)
-				a.label("屏%d" % ((i+int(side>0))%3),0,0.008,0.0055,0.165,0.234,a.SHINE)
-				s.pop()
-				a.box(x,0.835,0.13,0.08,0.10,0.012,a.STEEL,Shaper.METAL)
-			label_card(a,"价%d" % ((i*2+int(side>0))%6),x+0.24,0.835,0.27)
-		s.pop()
+	# 近景样机和价签由沿街店面按店名布置。
+	a.box(0,0.835,0,0.70,0.006,long-0.02,Color("f3f4ef"))
 
 ## 两座玻璃展柜，丝绒座上一件一件单独打着光
 static func _pedestals(a,long: float) -> void:

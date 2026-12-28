@@ -24,10 +24,11 @@ const LANE := 0.62                            ## 扶梯净宽的一半
 const HUBS := ["星河冰场","跃动电玩城","云朵儿童乐园","星河影城"]
 ## 每层招些什么店：店名决定卖什么，见 沿街内景.gd 的 layout()
 const TENANTS := [
-	["山茶咖啡","草原珠宝","蓝鲸数码","花间鲜花","青禾眼镜","麦香烘焙","星选手机","云朵茶叶","星河便利","月光珠宝","北疆药房","一杯奶茶"],
+	["山茶咖啡","草原珠宝","蓝鲸电脑","花间鲜花","青禾眼镜","麦香烘焙","星选手机","云朵茶叶","星河便利","月光珠宝","北疆药房","一杯奶茶"],
 	["云裳服饰","木与棉女装","NORTH 运动鞋","青野男装","SOLE 皮鞋","南枝女装","剪影美发","白桦服饰","步履鞋店","指尖美甲","驼铃男装","晨光眼镜"],
 	["小满童装","北疆书屋","星火文具","知音琴行","毛球宠物","青禾窗帘","小鹿童装","长河书店","彩虹文具","花房鲜花","暖家窗帘","体育用品"],
 	["草原火锅","清汤拉面","月城烧麦","炭火烤肉","一杯奶茶","老街焙子","蒙古包茶叶","家常炒菜","山城火锅","莜面人家","山茶咖啡","羊杂小馆"]]
+var pc_stock := preload("res://脚本/电脑陈设.gd").new()
 var stock              # 沿街内景.gd 那份做好了的铺子陈设
 var kit := {}          # 名字 -> [不动的网格, 会动的网格]
 var living := ShaderMaterial.new()
@@ -609,6 +610,20 @@ func plan(f: int,b: Dictionary) -> void:
 			shops.append({key=[b.key,id],mall=true,id=id,f=f,back=r[2],x=x,title=title,layout=art.layout(title),variant=(id+salt)%2,w=w,door=0.0,fh=3.6,
 				seed_id=salt,index=id,near=false,local=local,face=b.face*local,style=(id*7+salt)%6})
 
+	# 把原来的数码铺调到入口两边。空出来的铺位留给原租户。
+	if f!=0: return
+	for q in shops:
+		if q.back or absf(q.x)>=9+q.w: continue
+		var wanted := "星选手机" if q.x<0 else "蓝鲸电脑"
+		if q.title==wanted: continue
+		for other in shops:
+			if other.title!=wanted: continue
+			other.title = q.title
+			other.layout = q.layout
+			break
+		q.title = wanted
+		q.layout = art.layout(wanted)
+
 func fronts(f: int) -> void:
 	for i in 6:
 		var list := shops.filter(func(q): return q.f==f and q.style==i)
@@ -646,7 +661,8 @@ func swap(q: Dictionary,near: bool) -> void:
 	if near:
 		q.shape = Node3D.new()
 		q.root.add_child(q.shape)
-		stock.room(q.shape,q,true)
+		var furnishing = pc_stock if "电脑" in q.title else stock
+		furnishing.room(q.shape,q,true)
 	else: far_side(q)
 
 # ───────── 大厅里的摆设 ─────────

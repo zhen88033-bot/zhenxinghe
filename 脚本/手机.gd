@@ -16,7 +16,7 @@ const PAID := ["求职","出车","住房与车辆","装修","网购","点外卖"
 const ALWAYS := ["电话","信息","相机","地图","相册","天气","手电筒","设置","钱包","出车"]   # 坐在车里也能点开的
 const HELP := {"110":"报警","119":"火警","120":"急救","122":"交通事故"}
 const LESSONS := ["地理课  ·  揽月河流经枕川","交通课  ·  星华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
-const ZOOMS := [1.0,2.0,4.0]
+const Devices := preload("res://脚本/数码设备.gd")
 var city := CityLife.new()
 var world: Travel
 var hud: CanvasLayer
@@ -120,6 +120,7 @@ func setup(map: Control) -> void:
 	_paper()
 	refresh()
 
+func lenses() -> Array: return Devices.lenses(box())
 func box() -> Dictionary: return Book.of(d)
 
 # ───────── 掏出、收起 ─────────
@@ -408,6 +409,7 @@ func tap(code: String) -> void:
 			note = "您拨打的号码是空号，请核对后再拨"
 			dialed = ""
 		"上一张","下一张": _show(shown+(1 if code=="下一张" else -1))
+		"修黑白","修鲜明","修柔光": _edit_photo(rest)
 		"做壁纸":
 			if DirAccess.copy_absolute(photos[shown],"user://壁纸.jpg")==OK:
 				box().wall = -1
@@ -654,6 +656,8 @@ func refresh() -> void:
 		"照片":
 			rows.append({k="照"})
 			button("设为壁纸","做壁纸")
+			for style in Devices.effects(box()):
+				add("%s · %s另存副本"%[box().computer,style],"修"+style)
 			if shown>0: add("上一张","上一张")
 			if shown<photos.size()-1: add("下一张","下一张")
 		"天气": _weather()
@@ -664,6 +668,8 @@ func refresh() -> void:
 			head("提醒")
 			add("勿扰","勿扰",true,{on=box().quiet,sub="来短信不响、不弹"})
 			head("关于手机")
+			if box().has("handset"): add("机型","",true,{plain=true,right=box().handset+Devices.ITEMS[box().handset][0]})
+			if box().has("computer"): add("关联电脑","",true,{plain=true,right=box().computer+Devices.ITEMS[box().computer][0]})
 			add("机主","",true,{plain=true,right=hud.life_story.s.get("name","我") if hud.life_story.active() else "旅人"})
 			add("用了几天","",true,{plain=true,right="第 %d 天"%(1+floori(a.hours/24))})
 			add("照片","",true,{plain=true,right="%d 张"%photos.size()})
@@ -1056,8 +1062,21 @@ func _show(i: int) -> void:
 	var img := Image.load_from_file(photos[shown])
 	big = ImageTexture.create_from_image(img) if img else null
 
+func _edit_photo(style: String) -> void:
+	if style not in Devices.effects(box()) or not big: return
+	var img := big.get_image()
+	Devices.process_copy(img,style)
+	var path := "user://星河_%d_%s.jpg"%[int(Time.get_unix_time_from_system()*1000),style]
+	if img.save_jpg(path,.95)!=OK:
+		note = "副本没存上"
+		return
+	photos.push_front(path)
+	_show(0)
+	note = "已另存"+style+"副本"
+
 func _zoom(by: int) -> void:
-	zoom = ZOOMS[clampi(ZOOMS.find(zoom)+by,0,ZOOMS.size()-1)]
+	var stops := lenses()
+	zoom = stops[clampi(stops.find(zoom)+by,0,stops.size()-1)]
 	screen.fresh()
 
 ## 按快门：照着取景框里看见的，另拍一张清楚的。举着手机时拍的是取景框，别的时候拍正前方

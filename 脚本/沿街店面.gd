@@ -2,6 +2,8 @@ extends Node3D
 ## 沿街店铺里的人和事：离得最近的两家有店员、有顾客，货能拿起来结账，凳子能坐，饭能点，头能剪。
 ## 都是临时状态，不进存档。走到哪一步都能起身走人：没付钱的东西店员收回去，下了单的饭留在桌上。
 ## 位置全由 沿街陈设.gd 的 spot() 算，和家具对得上；改家具时一起改这里的 SEATS、GOODS。
+const Devices := preload("res://脚本/数码设备.gd")
+const PhoneBook := preload("res://脚本/手机账.gd")
 const ResidentWork := preload("res://脚本/居民服务岗位.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
 const Person := preload("res://脚本/旅人.gd")
@@ -296,6 +298,13 @@ func _clerk_use(s: Dictionary) -> void:
 	if carry and not carry.paid:
 		var g: Array = carry.good
 		if carry.shop!=s: return say("这不是我们店的东西。")
+		if carry.has("device"):
+			var id: String = carry.device
+			var book := PhoneBook.of(player.life.data)
+			if not Devices.owned(book,id) and not pay(g[1]): return
+			Devices.equip(book,id)
+			_clear_hand()
+			return say("已启用%s · "%id+("打开手机相机试试变焦" if id in Devices.PHONES else "打开手机相册，选照片交给电脑处理"))
 		if not pay(g[1]): return
 		carry.paid = true
 		var what: String = g[2]
@@ -754,7 +763,55 @@ func _mirror(s: Dictionary,right: bool,x: float) -> void:
 				carry.tried = true
 			else: say("镜子里的人也在看你"))
 
+func _display_words(s: Dictionary,id: String) -> String:
+	if not s.open: return ""
+	if carry: return "放回"+id if carry.shop==s and carry.get("device")==id else ""
+	var book := PhoneBook.of(player.life.data)
+	var action := "拿货 ¥%d"%Devices.ITEMS[id][1]
+	if Devices.owned(book,id): action = "使用中" if book.get(Devices.slot(id))==id else "免费换回"
+	return "%s · %s · %s"%[id,Devices.spec(id),action]
+
+func _select_device(s: Dictionary,id: String) -> void:
+	if carry: return _clear_hand()
+	var book := PhoneBook.of(player.life.data)
+	if Devices.owned(book,id):
+		Devices.equip(book,id)
+		return say("已启用"+id+" · "+Devices.spec(id))
+	if seat: stand()
+	carry = {shop=s,good=[id,Devices.ITEMS[id][1]],paid=false,device=id}
+	var pack := _box(hand,Vector3.ZERO,Vector3(.19,.26,.07) if id in Devices.PHONES else Vector3(.42,.30,.13),Color("eceee8"))
+	_box(pack,Vector3(0,0,pack.mesh.size.z/2),Vector3(.12,.17,.005),Color(Devices.ITEMS[id][3]))
+	_hold()
+	say("拿好%s，找店员结账 · 再按一次放回"%id)
+
+func _devices(s: Dictionary) -> void:
+	var models := Devices.PCS if "电脑" in s.b.title else Devices.PHONES
+	for i in models.size():
+		var id: String = models[i]
+		var q: Array = Devices.ITEMS[id]
+		var z := -2.95-i*.80
+		for side: int in [-1,1]:
+			var stand := Node3D.new()
+			s.root.add_child(stand)
+			stand.position = Vector3(side*.115,.951,z)
+			stand.rotation.y = side*PI/2
+			stand.add_child(_shaped("样机"+id,Devices.model.bind(id)))
+			var card := _box(stand,Vector3(0,.038,.244),Vector3(.29,.079,.009),Color("162941"))
+			card.rotation.x = -.62
+			var label := Label3D.new()
+			label.font = preload("res://资源/字体.tres")
+			label.font_size = 38
+			label.pixel_size = .00072
+			label.outline_size = 0
+			label.text = "%s %s  ¥%d"%[id,q[0],q[1]]
+			label.position.z = .006
+			label.visibility_range_end = 6
+			card.add_child(label)
+		_spot(s,s.root,Vector3(0,.93,z),Vector3(.85,.39,.73),_display_words.bind(s,id),_select_device.bind(s,id))
+
 func _phones(s: Dictionary) -> void:
+	_devices(s)
+	if "电脑" in s.b.title: return
 	for i in 9:
 		var x := (i-4)*0.52
 		var pad := Node3D.new()
