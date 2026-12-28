@@ -119,7 +119,9 @@ class Weigh extends Piece:
 			minutes = maxf(0.45,minutes-0.3)   # 看错一车少算一车的钱
 			post.boss_says("超了还往外放？路要压坏的，这车不算" if pass_it else "没超你拦人家干啥，白跑一圈，这车不算")
 		truck.stage = "走" if pass_it else "退"
-		if pass_it: Bulk.ship(post.player.life,post.world.day_night,truck.body.load_t,over_limit())   # 这车石子真的送到东篱水泥厂去
+		if pass_it:
+			Bulk.ship(post.player.life,post.world.day_night,truck.body.load_t,over_limit())   # 原有配送
+			if good: unit.mine_crew.record_player(1)
 		truck = null
 		_t = 2.5
 

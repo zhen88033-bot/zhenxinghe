@@ -181,6 +181,7 @@ func _report() -> void:
 	var missed := wheels.filter(func(w): return w[1] and not w[3]).size()
 	var extra := wheels.filter(func(w): return w[3] and not w[1]).size()
 	_bulk().tapped = _checking_trip
+	if missed+extra==0: unit.mine_crew.record_player(1)
 	var sum := 15 if missed+extra==0 else 6
 	_pay(sum)
 	drop_check("")
