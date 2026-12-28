@@ -487,17 +487,26 @@ func _legacy_gap() -> int:
 func _gap() -> int:
 	return Flow.gap(s,day.date,_legacy_gap())
 
+## 明确时间推进不能自动吞掉手上实物或仍由玩家承接的实体工单。
+func _time_busy()->bool:
+	if player.riding or player.flying or player.locked or world._busy or is_instance_valid(player.spare):return true
+	for u in world.city.units+world.outside:
+		if not is_instance_valid(u):continue
+		var job_=u.get("post")
+		if is_instance_valid(job_) and (job_.duty or job_.trying or is_instance_valid(job_.piece)):return true
+	return false
+
 ## asleep 是小时候夜里睡着了：醒来直接在家里，不翻开面板
 func pass_days(asleep := false) -> void:
 	if _busy or s.pending != "" or not s.alive: return
 	if Flow.explicit(s):
+		if not asleep and _time_busy():
+			close();hud.say("先放回或交付手里的实物、结束实际工作、停好车，再推进行程。",4);return
 		if Flow.mode(s)==Flow.FREE:
 			if not Flow.free_sleep_available(day.hour):
 				close();hud.say("自由生活模式下，先亲自度过今天，晚上再休息。",4);return
 			if day.hour<6.0:
 				await sleep(6.5-day.hour);return
-		if not asleep and (player.riding or player.flying or player.locked or world._busy):
-			close();hud.say("先暂停手头的动作、停好车，再推进行程。",4);return
 		var today_exam:=Story.exam_kind(s,day.date)
 		# 重要考试不由日程代考：可以亲自去考场，也可以留在自由世界度过这天。
 		if not today_exam.is_empty() and day.hour<16.5:

@@ -43,6 +43,12 @@ func run()->void:
 	# Explicit routine mode: same world, ordinary school day. No actual exam or item creation.
 	life.open();life.run("时间模式");life.run("时间日程");life.run("");var old_absent:int=s.absent
 	var old_cash:int=p.life.data.cash
+	# Controlled nonpersistent hand-slot fixture: an existing real object can't be silently swallowed by a fast-forward.
+	var hand_fixture:=Node3D.new();p.add_child(hand_fixture)
+	var previous_spare:Node3D=p.spare;p.spare=hand_fixture
+	await life.pass_days()
+	check(ui.day_night.date==day and p.spare==hand_fixture,"手中物件未交接，日程暂停不丢物")
+	p.spare=previous_spare;hand_fixture.queue_free()
 	await life.pass_days()
 	check(ui.day_night.date==day+1 and s.last==day and s.time_flow.last_schedule==day,"日程模式真实推进一日且保存去重日期")
 	check(s.absent==old_absent and not s.has("paper"),"普通日程模拟学习不制造考卷，也不记为旷课")
