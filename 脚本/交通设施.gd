@@ -301,8 +301,9 @@ func coach(kind: String, title: String) -> Node3D:
 		sign_text(body,Vector3(0,2.8,side*(length*0.5+0.05)),title,0.0035,side<0)
 	return body
 
-func airport(parent: Node3D, at: Vector3) -> void:
+func airport(parent: Node3D, at: Vector3) -> Node3D:
 	var port := Node3D.new()
+	port.name = "素塔机场场区"
 	parent.add_child(port)
 	port.position = at
 	var apron := box(port,Vector3(0,-0.04,-75),Vector3(350,0.1,270),"78848a")
@@ -312,26 +313,15 @@ func airport(parent: Node3D, at: Vector3) -> void:
 	for x in [-55,55]:
 		for z in range(12,60,4):
 			box(port,Vector3(x,0.04,z),Vector3(22,0.02,0.15),WHITE)
-	for x in [-29,0,29]:
-		box(port,Vector3(x,2.7,-8.5),Vector3(12,5.4,1),INK)
-		for dx in [-3,-1,1,3]:
-			box(port,Vector3(x+dx,2.3,-7.93),Vector3(1.87,4.5,0.15),"558096")
-		box(port,Vector3(x,5.5,-6.5),Vector3(14,0.36,6),SILVER)
-		for dx in [-6,6]:
-			box(port,Vector3(x+dx,2.75,-4.5),Vector3(0.3,5.5,0.3),WHITE)
-	for y in [3,6,11]:
-		box(port,Vector3(0,y,-9),Vector3(94,0.12,0.6),SILVER)
-	solid(port,Vector3(0,6,-24),Vector3(94,12,29),GLASS)
-	box(port,Vector3(0,12,-20),Vector3(102,1,42),WHITE)
-	for i in range(-44,45,4):
-		box(port,Vector3(i,6,-9),Vector3(0.26,12,0.7),SILVER)
-	sign_text(port,Vector3(0,9,-8),"枕川素塔机场    ZCS",0.052)
+	preload("res://脚本/机场建筑.gd").build(port)
 	box(port,Vector3(64,16,-35),Vector3(5,32,5),SILVER)
 	box(port,Vector3(64,32,-35),Vector3(12,5,12),GLASS)
 	box(port,Vector3(0,0.12,-130),Vector3(1800,0.12,46),"434a51").visibility_range_end = 3500
 	for x in range(-880,880,30):
 		box(port,Vector3(x,0.2,-130),Vector3(14,0.05,0.6),WHITE)
+	# G 既有机场搭手机型与原坐标保留，不参与新旅客航班。
 	var plane := coach("飞机","")
 	port.add_child(plane)
 	plane.name = "待引导客机"
 	plane.position = Vector3(-66,2,-8)
+	return port
