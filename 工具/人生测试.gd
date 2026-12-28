@@ -310,6 +310,29 @@ func junior_scenes(room: Node3D) -> void:
 	check(life.home_scenes.books[1].visible and life.home_scenes.desk_spot.collision_layer == 2, "桌上摞着两本作业，能坐下写")
 	await look_at(life.home_scenes.to_global(Vector3(0, 0.75, 0)))
 	await shot("书桌")
+	life.home_scenes.laptop_spot.use()
+	var pc = ui.computer
+	check(p.locked and pc.camera.current and pc.desk == life.home_scenes, "开机，镜头对准笔记本")
+	pc.boot = 0
+	pc._click("便签")
+	var letter := _key(KEY_E)
+	letter.unicode = 101
+	ui._input(letter)
+	check(s.get("pc_note","") == "e" and p.locked, "便签打字不会触发起身")
+	pc._click("桌面")
+	pc._click("计算器")
+	for c in "12*3=": pc._click(c)
+	check(pc.result.to_float() == 36, "电脑计算器")
+	pc._click("桌面")
+	pc._click("点灯")
+	var old_lights: int = pc.lights
+	pc._click("0")
+	check(pc.lights == (old_lights ^ 19), "点角灯只翻转相邻三盏")
+	ui._input(_key(KEY_ESCAPE))
+	check(not p.locked and p.cam.current and ui.computer == null, "起身回到书桌")
+	life.home_scenes.laptop_spot.use()
+	check(ui.computer.data.pc_note == "e", "重开电脑保留便签")
+	ui.computer._click("关机")
 	life.home_scenes._sit_homework()
 	check(life.home_scenes.busy == "作业" and p.locked and not life.home_scenes.question.is_empty(), "坐到书桌前，本子上是一道题")
 	var hour0: float = day.hour

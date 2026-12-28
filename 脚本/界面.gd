@@ -271,7 +271,7 @@ func _pause(v: bool, guide := false) -> void:
 ## 鼠标归谁：有菜单时放开，走路时锁着转头。自动测试时不锁，免得影响正在用电脑的人
 func aim(menu := false) -> void:
 	if travel and (metro.phase == metro.Phase.CHOOSE or transport.riding): menu = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu or is_instance_valid(computer) or settings.free_mouse() else Input.MOUSE_MODE_CAPTURED
 
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
@@ -279,7 +279,8 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
-		if settings.panel.visible: settings.close_menu()
+		if is_instance_valid(computer) and not get_tree().paused: computer.close()
+		elif settings.panel.visible: settings.close_menu()
 		elif travel and phone.visible: phone.key(KEY_ESCAPE)
 		elif life_story and life_story.opened:
 			if life_story.page != "回顾": life_story.close()
@@ -387,7 +388,13 @@ func open_daily() -> void:
 	atlas.guide.hide()
 	daily.show_menu(true)
 
+var computer: Node2D
+
 func _input(e: InputEvent) -> void:
+	if is_instance_valid(computer) and not get_tree().paused:
+		computer.handle(e)
+		get_viewport().set_input_as_handled()
+		return
 	if travel and e is InputEventKey and e.pressed and not e.echo and not get_tree().paused and (emergency.key(e.physical_keycode) or asks.key(e.physical_keycode)):
 		get_viewport().set_input_as_handled()
 		return

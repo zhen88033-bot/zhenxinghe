@@ -330,7 +330,7 @@ func _process(dt: float) -> void:
 	if performing or on_metro or dream_transition or dream > 0:
 		_scrubbing = false
 		return _refresh_probes(dt)
-	var turn := 0.0 if locked_time else touch_turn + float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
+	var turn := 0.0 if locked_time or get_viewport().has_meta("using_pc") else touch_turn + float(Input.is_physical_key_pressed(KEY_X)) - float(Input.is_physical_key_pressed(KEY_Z))
 	_scrubbing = turn != 0
 	if _scrubbing:
 		hour += turn * scrub_speed * dt
