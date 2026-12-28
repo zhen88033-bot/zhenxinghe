@@ -945,6 +945,8 @@ func _lines() -> Array[String]:
 			if not adult.is_empty():
 				lines.append("家庭准备金 ¥%d · 实际照护 %d 次"%[adult.get("reserve",0),int(adult.get("care_count",[0,0])[0])+int(adult.get("care_count",[0,0])[1])])
 				lines.append("实际家庭同行 %d 次 · 孙辈 %d 人"%[adult.get("outing_count",0),adult.get("grandchildren",[]).size()])
+			var trips:Dictionary=s.get("travel_life",{})
+			if not trips.is_empty():lines.append("实际旅行 %d 次（退休后 %d 次） · %s"%[trips.total,trips.retired,"、".join(trips.places.keys())])
 			if lines.size()==1:lines.append("还没有这些成长活动的记录。你可以继续自由探索。")
 			return lines
 		"时间模式":

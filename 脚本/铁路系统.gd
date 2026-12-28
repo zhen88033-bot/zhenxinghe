@@ -1,5 +1,6 @@
 extends Node3D
 ## 同一开放世界的铁路客运；所有行程从实体售票、检票、候车和步行登车开始。
+const Journey := preload("res://脚本/人生旅行账.gd")
 const Route := preload("res://脚本/铁路线路.gd")
 const Train := preload("res://脚本/铁路车厢.gd")
 const Station := preload("res://脚本/铁路站房.gd")
@@ -138,9 +139,10 @@ func leave() -> void:
 func arrived(train) -> void:
 	if aboard==train:
 		var t := ticket()
-		if not t.is_empty() and train.station!=t.origin:
+		if not t.is_empty() and train.station!=t.origin and t.state=="aboard":
 			t.state = "used"
 			save_ticket(t)
+			Journey.arrived(player.life,world.day_night.date,"铁路",Route.NAMES[train.station])
 		say("%s 已到站，车门已开启，请自行走到站台。"%Route.NAMES[train.station])
 
 func safe_saved_position() -> Variant:

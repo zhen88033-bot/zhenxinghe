@@ -996,6 +996,7 @@ static func valid(s: Variant) -> bool:
 	if s.has("time_flow") and not preload("res://脚本/人生时间.gd").valid(s.time_flow):return false
 	if s.has("school_growth") and not preload("res://脚本/校园成长账.gd").valid(s.school_growth):return false
 	if s.has("early_play") and not preload("res://脚本/童年活动账.gd").valid(s.early_play):return false
+	if s.has("travel_life") and not preload("res://脚本/人生旅行账.gd").valid(s.travel_life):return false
 	if s.has("npc_parent_ids") and (not s.npc_parent_ids is Array or s.npc_parent_ids.size()!=2 or not s.npc_parent_ids.all(func(v):return v is String and v.length()<=140)):return false
 	if s.has("career") and not Career.valid(s.career):return false
 	if s.has("family_play") and (not s.get("kids") is int or not FamilyLife.valid(s.family_play,s.kids)):return false

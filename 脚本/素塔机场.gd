@@ -1,6 +1,7 @@
 extends Node3D
 ## 素塔机场本场观光往返：实体航站楼、登机牌与廊桥、可活动客舱、实际世界中的移动、回机场。
 ## 仅游戏乘客体验；不提供任何现实飞行/航空安全技术操纵。
+const Journey := preload("res://脚本/人生旅行账.gd")
 const Book:=preload("res://脚本/机场票账.gd")
 const Art:=preload("res://脚本/机场建筑.gd")
 const Cabin:=preload("res://脚本/航空客舱.gd")
@@ -296,6 +297,7 @@ func _land()->void:
 		if n.actor.get_parent()==cabin: n.arrived=true
 	if aboard and row(false).state==Book.BOARDED:
 		var r:=row();r.state=Book.ARRIVED;r.completed=mini(1000000,r.completed+1)
+		Journey.arrived(player.life,world.day_night.date,"航空观光","素塔机场（往返）")
 	say("本场观光往返结束，已回素塔机场；请沿廊桥步行离机。")
 	_refresh()
 
