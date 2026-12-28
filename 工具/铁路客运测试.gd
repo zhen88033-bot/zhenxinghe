@@ -47,6 +47,8 @@ func use_near(owner: Node3D, at: Vector3, matching: String) -> bool:
 func journey(index: int, track: int) -> void:
 	var s = rail.stations[index]
 	var train = rail.trains[track]
+	var traveler = rail.traveler_journeys[track]
+	var human_id: int = traveler.identity
 	train.dwell = 1000.0
 	await place(s.to_global(s.kiosks[track]+Vector3(0,.14,1.05)))
 	var before: int = p.life.data.cash
@@ -77,6 +79,7 @@ func journey(index: int, track: int) -> void:
 	check(await walk(station_at(train.passenger_car,Vector3(-5.4,.54,door_side*.62)),10.0,.2),"真实穿过敞开的列车门")
 	check(rail.aboard==train and not p.locked and train.inside(p.global_position),"真实登车且不锁玩家")
 	if rail.aboard!=train: return
+	check(traveler.person.get_instance_id()==human_id and traveler.person.get_parent()==train.passenger_car and traveler.crossings==1,"实际候车NPC步行登同一车，不消失")
 	check(await walk(station_at(train.passenger_car,Vector3(-5.4,.54,0)),6.0,.13),"门厅转入中央过道")
 	check(await walk(station_at(train.passenger_car,Vector3(2.2,.54,0)),12.0,.13),"车厢内自由步行")
 	check(use_near(train.passenger_car,p.global_position,"坐下") and rail.seated_at!=null and p.held,"真实座位坐下")
@@ -103,6 +106,7 @@ func journey(index: int, track: int) -> void:
 	check(train.station==1-index and train.doors_open and train.speed==0,"到达对端实体站台并开门")
 	check(rail.ticket().state=="used","抵达终点即核销，防止已乘票退费")
 	check(world.city.to_local(p.global_position).distance_to(travel_start)>8000 and rail.aboard==train and not p.locked,"同世界移动逾八公里、玩家仍在车厢")
+	check(traveler.person.get_instance_id()==human_id and traveler.departed and traveler.ridden_meters>8000,"同一NPC实际随车跨站超过8km")
 	train.dwell = 1000.0
 	check(await walk(station_at(train.passenger_car,Vector3(-5.4,.54,0)),16.0,.2),"走回门口")
 	check(await walk(station_at(rail.stations[1-index].platform,Vector3(-5.4,.9,0)),10.0,.2),"真实步行下车返回站台")
@@ -115,6 +119,21 @@ func journey(index: int, track: int) -> void:
 	check(upper and absf(p.global_position.y-5.05)<.35,"反向步行上天桥")
 	if not upper: return
 	check(await walk(station_at(exit_station,exit_station.gate+Vector3(0,.10,1.5)),35.0,.30) and absf(p.global_position.y-.08)<.20,"沿实际天桥回到对端候车厅")
+	# 玩家让开门厅，NPC 自主继续完成站台和天桥步行（同一真实逻辑加速测试）。
+	await walk(station_at(exit_station,exit_station.gate+Vector3(3.3,.10,2.5)),8.0,.20)
+	var waiting_player := world.city.to_local(p.global_position)
+	rail.set_physics_process(false)
+	p.set_physics_process(false)
+	for i in 1000:
+		if traveler.stage=="已到站厅": break
+		rail._physics_process(.1)
+		if i%8==0: await physics_frame
+	rail.set_physics_process(true)
+	p.set_physics_process(true)
+	await frames(6)
+	check(traveler.stage=="已到站厅" and traveler.person.get_parent()==exit_station and traveler.crossings==2 and traveler.person.get_instance_id()==human_id,"同一NPC实际下车、走过桥回到另一站大厅")
+	check(world.city.to_local(p.global_position).distance_to(waiting_player)<.12,"NPC同行不挤走玩家")
+	print("NPC 跨站 ",traveler.ridden_meters,"m，状态 ",traveler.stage,"，同一对象 ",human_id)
 func run() -> void:
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed

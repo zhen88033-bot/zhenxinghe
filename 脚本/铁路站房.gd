@@ -198,8 +198,8 @@ func tick(dt: float) -> void:
 	# 站台旅客根据到站状态从候车区移动到相应车门附近，不穿越站台边缘。
 	for i in people.size():
 		var person := people[i]
-		var train = railway.trains[i]
-		var target := Vector3(-8.4 if i==0 else -11.0,.92,0) if train.station==index else Vector3(-17 if i==0 else 19,.92,0)
+		var train = railway.trains[index]
+		var target := Vector3(18,.92,0) if train.station==index else Vector3(22,.92,0)
 		var delta: Vector3 = target-person.position
 		if delta.length()>.08:
 			person.position = person.position.move_toward(target,dt*1.25)

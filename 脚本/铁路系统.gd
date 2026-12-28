@@ -9,6 +9,7 @@ var atlas
 var player: Player
 var trains: Array = []
 var stations: Array = []
+var traveler_journeys: Array = []
 var aboard
 var seated_at: Variant = null
 var ui_elapsed := 0.0
@@ -35,6 +36,9 @@ func setup(travel, map, who: Player) -> void:
 		station.build(self,i,routes)
 		stations.append(station)
 		atlas.places[Route.NAMES[i]+"售票处"] = map_position(i,0)
+	for i in 2:
+		var human: Node3D = stations[i].people.pop_front()
+		traveler_journeys.append(preload("res://脚本/铁路旅客.gd").new(self,human,i))
 	player.life.restored.connect(reset)
 
 func map_position(index: int, track: int) -> Vector2:
@@ -188,6 +192,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		stand()
 		get_viewport().set_input_as_handled()
 
+func npc_door_busy(train) -> bool:
+	for traveler in traveler_journeys:
+		if traveler.busy(train): return true
+	return false
+
 func _physics_process(dt: float) -> void:
 	if not world or not world.in_city or world.dream.state!=Dream.AWAKE:
 		if aboard: leave()
@@ -205,6 +214,7 @@ func _physics_process(dt: float) -> void:
 	if aboard:
 		rel = aboard.passenger_car.to_local(player.global_position)
 		before = aboard.passenger_car.global_rotation.y
+	for traveler in traveler_journeys: traveler.tick(dt)
 	for train in trains:
 		# 票据只允许开启站台一侧的真实通行门；已登车者在到站时可自由下车。
 		var allowed: bool = valid_board(train) or aboard==train

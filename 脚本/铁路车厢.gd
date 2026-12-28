@@ -196,7 +196,7 @@ func tick(dt: float) -> void:
 		dwell -= dt
 		if dwell>0.0: return
 		# 站台上或车门中有人时不关门夹人。
-		if near_door(railway.player.global_position) and not inside(railway.player.global_position):
+		if railway.npc_door_busy(self) or (near_door(railway.player.global_position) and not inside(railway.player.global_position)):
 			dwell = 2.0
 			return
 		set_doors(false)
