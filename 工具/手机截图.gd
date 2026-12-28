@@ -59,6 +59,8 @@ func run() -> void:
 	await shot("正在输入",20)
 	phone.tap("约望山路")
 	await shot("聊天",120)
+	app("朋友")
+	await shot("已预约朋友聚会",60)
 	phone.route("望山路")
 	await shot("地图")
 	app("相机")
