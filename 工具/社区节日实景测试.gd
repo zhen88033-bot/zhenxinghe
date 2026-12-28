@@ -1,5 +1,8 @@
 extends "res://工具/厂子测试.gd"
 ## 正式主场景，真实广场，居民正常日程，键鼠和步行；可选真实窗口截图。
+const Cal:=preload("res://脚本/社区节日历.gd")
+const Npc:=preload("res://脚本/NPC人生接入.gd")
+const NpcBook:=preload("res://脚本/NPC人生账.gd")
 var hub
 var street
 var shots:=""
@@ -16,6 +19,15 @@ func photo(s:String)->void:
 func season(y:int,m:int,d:int,h:float,weather:int)->void:
 	ui.day_night.date=DayNight.day_of(y,m,d);ui.day_night.hour=h;ui.day_night.preview=weather
 	await put(Vector3(0,.03,7));await frames(15)
+	var k:=Cal.event(ui.day_night.date)
+	if Cal.is_open(k,h,weather):
+		# 原街坊按真实世界刷新节奏更新，刚切日期时要等天气与NPC同帧稳定。
+		await until(func():return hub.opened and hub.kind==k and hub.host.visible and hub.host.activity=="节日主持",8.)
+func memory_for(k:String)->bool:
+	var profile:Dictionary=Npc.get_(p.life,hub.host.npc_profile.get("id",""))
+	if profile.is_empty():return false
+	var m:Dictionary=NpcBook.impression(profile,Npc.player_id(p.life))
+	return m.memory.any(func(e):return e.day==ui.day_night.date and e.event=="合作" and k in e.detail)
 func run()->void:
 	if not OS.get_user_data_dir().contains("/.godot/test/"):quit(2);return
 	var args:=OS.get_cmdline_user_args()
@@ -34,7 +46,7 @@ func run()->void:
 	v(await click(hub.cards[hub._correct()]) and hub.carry.thing==hub.paper,"E领取实际下联")
 	v(await walk([Vector3(2.72,.03,1.12),stand_for(hub.stick)],.40),"抱纸沿原广场走到门框")
 	v(await use(hub.stick,"实际门框贴下联") and hub.done,"真实贴好春联")
-	v(await click(hub.submit),"到实际主持人面前验收")
+	v(await click(hub.submit) and memory_for("春节"),"到实际主持人面前验收，写入同一实际NPC春节合作记忆")
 	await put(Vector3(0,.03,5));aim(hub.to_global(Vector3(0,1.3,-.7)));await photo("春节真实活动棚")
 	await season(2026,9,25,18,5)
 	v(hub.opened and hub.kind=="中秋" and hub.host.activity=="节日主持","同一居民实际中秋活动日程")
@@ -43,7 +55,7 @@ func run()->void:
 		v(await walk([stand_for(hub.lanterns[i])],.42),"本人实际步行至下一盏灯")
 		v(await use(hub.lanterns[i],"亲自点亮灯笼"),"真实按E点灯")
 	v(hub.done and hub.lamps.all(func(l):return l.visible),"实际三灯可见点亮")
-	v(await click(hub.submit),"同一主持人审核中秋活动")
+	v(await click(hub.submit) and memory_for("中秋"),"同一主持人审核中秋活动，实际持久合作记忆")
 	await put(Vector3(0,.03,8.4));aim(hub.to_global(Vector3(0,1.5,3.8)));await photo("中秋三盏真实灯笼")
 	await season(2026,9,25,22,5)
 	v(not hub.opened and not hub.host_active(hub.host),"收摊后主持退出活动原日程恢复")
