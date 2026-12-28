@@ -38,7 +38,8 @@ func near(key:String)->bool:
 	var a:Node3D=members[key].actor
 	return a.visible and not life.player.locked and a.global_position.distance_to(life.player.global_position)<3.1
 func _person(key:String,words:String,sex:String,seed:int,age:float)->Dictionary:
-	if members.has(key) and members[key].tag==words and members[key].get("age_band",-1)==int(age/15):
+	var band:=0 if age<3 else 1 if age<6 else 2 if age<12 else 3 if age<15 else 4 if age<18 else 5 if age<30 else 6 if age<45 else 7 if age<60 else 8 if age<75 else 9
+	if members.has(key) and members[key].tag==words and members[key].get("age_band",-1)==band:
 		var existing:Dictionary=members[key]
 		existing.actor.scale=Vector3.ONE*_height(age,sex)
 		return existing
@@ -52,7 +53,7 @@ func _person(key:String,words:String,sex:String,seed:int,age:float)->Dictionary:
 	a.scale=Vector3.ONE*_height(age,sex)
 	var spot:=Spot.make(a,Vector3.ZERO,Vector3(.62,1.65,.62),"和"+words+"说话",_talk.bind(key))
 	spot.collision_layer=0;a.hide()
-	var row:Dictionary={"actor":a,"spot":spot,"tag":words,"zone":"","goal":Vector3.INF,"route":PackedVector3Array(),"exiting":false,"walk":0.0,"age_band":int(age/15)}
+	var row:Dictionary={"actor":a,"spot":spot,"tag":words,"zone":"","goal":Vector3.INF,"route":PackedVector3Array(),"exiting":false,"walk":0.0,"age_band":band}
 	members[key]=row
 	return row
 func _height(age:float,sex:String)->float:
@@ -211,7 +212,8 @@ func _process(dt:float)->void:
 				elif age>=60 and hour>=9 and hour<11.5:zone="plaza"
 			elif (weekend and hour>=10 and hour<20) or (hour>=16 and hour<20):zone="plaza"
 			var row:=_person("partner",name_,"女" if s.sex=="男" else "男",posmod(int(s.seed)+131211,1000000000),maxf(22,age-1.0))
-			Npc.family_member(life.player.life,s,day,"partner")
+			var partner_profile:=Npc.family_member(life.player.life,s,day,"partner")
+			if not partner_profile.is_empty() and not partner_profile.alive:zone=""
 			_update_member("partner",row,zone,hour)
 		if s.kids>0:
 			f=Book.ensure(s,day)
@@ -234,6 +236,9 @@ func _process(dt:float)->void:
 				var g:Dictionary=a.grandchildren[i]
 				var gage:=maxf(0.0,float(day-g.born)/365.25)
 				var zone:="home" if weekend and hour>=17 and hour<21 else ("plaza" if weekend and hour>=10 and hour<12 else "")
+				if gage<12:
+					var parent_key:="c"+str(g.parent)
+					if not members.has(parent_key) or not members[parent_key].actor.visible or members[parent_key].zone!=zone:zone=""
 				var key:="g"+str(i)
 				var row:=_person(key,g.name,g.sex,g.seed,gage)
 				var existing:=Npc.get_(life.player.life,Npc.person_id(g.seed,g.born))

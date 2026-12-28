@@ -20,6 +20,7 @@ static func valid(v:Variant,kids:int)->bool:
 	for x in v.children:
 		if not x is Dictionary or not x.get("name") is String or x.name.length()>12 or x.get("sex") not in ["男","女"]:return false
 		if not _int(x.get("born"),0) or not _int(x.get("seed")) or not _int(x.get("bond"),0,100) or not _int(x.get("last"),-1):return false
+	if v.has("partner_npc_id") and (not v.partner_npc_id is String or not v.partner_npc_id.begins_with("life:") or v.partner_npc_id.length()>140):return false
 	if v.has("adult") and not valid_adult(v.adult,v.children):return false
 	return true
 static func _record(s:Dictionary,day:int,words:String)->void:
@@ -223,4 +224,21 @@ static func grand_activity(s:Dictionary,i:int,day:int)->bool:
 	if day<=g.last or day<g.born:return false
 	g.last=day;g.days=mini(1000000000,g.days+1);g.bond=mini(100,g.bond+8)
 	if g.days==1:_record(s,day,"和孙辈"+g.name+"第一次亲手玩玩具或读书")
+	return true
+
+## 接续已成年子女的人生时，把真实存在的下一代身份带过去，不能重新抽一批孩子。
+## 不复制旧人的备用金、亲密度、职业或亲历日。备用金由原继承现金池统一分割。
+static func inherit_household(old:Dictionary,next:Dictionary,i:int,day:int)->bool:
+	var a:=adult(old,day,false)
+	var q:Dictionary=a.get("households",{}).get(str(i),{})
+	if q.is_empty() or not q.married or next.is_empty():return false
+	var f:=fresh()
+	next.partner=q.name;next.married=true
+	f.candidate=q.name;f.bond=65;f.meetings=0
+	# 已相识的独立NPC配偶身份由接入层读取此ID，不另造同名人。
+	f.partner_npc_id="life:%d:%d"%[q.seed,q.born]
+	for g in a.get("grandchildren",[]):
+		if g.parent!=i:continue
+		f.children.append({name=g.name,sex=g.sex,born=g.born,seed=g.seed,bond=55,last=-1})
+	next.kids=f.children.size();next.family_play=f
 	return true

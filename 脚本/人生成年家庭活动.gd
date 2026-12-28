@@ -112,6 +112,7 @@ func pickup(kind:String)->void:
 	tray.take(held,func():return "把手里的家庭物品归回",func():drop_item(),func():drop_item(),.88)
 func drop_item(replace_:=true)->void:
 	if not is_instance_valid(held):
+		if life and life.player.spare==tray:tray.free_hands()
 		held=null;held_kind="";return
 	var key:=held_kind
 	if tray.thing==held:tray.free_hands()
@@ -245,9 +246,9 @@ func tick(dt:float)->void:
 		station.visible=show_
 		for key in supplies:
 			var q:Dictionary=supplies[key]
-			var yes:bool=not is_instance_valid(held) and (key=="book" or int(life.player.life.data.get(key,0))>0)
+			var yes:bool=key=="book" or int(life.player.life.data.get(key,0))>0
 			if is_instance_valid(q.node):q.node.visible=yes
-			q.spot.collision_layer=2 if show_ and yes else 0
+			q.spot.collision_layer=2 if show_ and yes and not is_instance_valid(held) else 0
 		fund_label.text=("养老与遗产备用金" if life.years()>=60 else "家庭备用金")+" ¥%d"%a.reserve
 		care_label.text="亲手照料 · 父母%d次"%[a.care_count[0]+a.care_count[1]]
 	for i in 2:receiver("p"+str(i))

@@ -45,4 +45,9 @@ func run():
 	check(not Story.valid(corrupt),"拒绝虚构玩家亲历出生")
 	corrupt=s.duplicate(true);corrupt.family_play.adult.households["0"].born_child=false
 	check(not Story.valid(corrupt),"拒绝无来源孙辈")
+	s.alive=false
+	var successor:=Story.inherit_child(s,0,q.due+365)
+	check(F.inherit_household(s,successor,0,q.due+365) and successor.married and successor.partner==q.name and successor.kids==1,"继承独立子女已经建立的真实家庭")
+	check(successor.family_play.children[0].seed==g.seed and successor.family_play.children[0].born==g.born and successor.family_play.children[0].last==-1,"孙辈同一身份承接，不复制旧亲历")
+	check(successor.family_play.partner_npc_id=="life:%d:%d"%[q.seed,q.born] and F.estate(successor)==0 and Story.valid(successor),"配偶稳定ID，备用金仅由原继承现金池单独分割")
 	print("ADULT FAMILY ",total," assertions, failures ",failures);quit(1 if failures else 0)
