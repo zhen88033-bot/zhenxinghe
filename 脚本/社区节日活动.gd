@@ -141,7 +141,7 @@ func _light(i:int)->void:
 		else:_tell("这盏灯亮了，走到下一盏。")
 	_update()
 func _review()->void:
-	if not _near(submit) or not done or not is_instance_valid(host) or not host.visible or host.global_position.distance_to(world.player.global_position)>3.5:return
+	if not _near(submit) or not done or not is_instance_valid(host) or not host.visible or host.activity!="节日主持" or host.global_position.distance_to(world.player.global_position)>3.5:return
 	var life=world.player.life;var action:="春节亲手选贴春联并向"+String(host.name)+"拜年" if kind=="春节" else "中秋亲手点亮三盏灯并和"+String(host.name)+"猜灯谜"
 	if Npc.encounter(life,host.npc_profile,day,SITE+kind+"活动",action,"","合作"):
 		var s:Dictionary=life.data.get("story",{})
