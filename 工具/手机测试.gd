@@ -119,6 +119,9 @@ func run() -> void:
 	var s = phone.screen
 	check(s.app.get_index()<s.map.get_index() and s.map.get_index()<s.chrome.get_index() and s.map.is_visible_in_tree(),"地图盖在应用底色上，按钮盖在地图上")
 	check(ui.atlas.destination=="望山路" and phone.visible,"手机地图导航，路线跟大地图是同一条")
+	phone.tap("全程")
+	var visible_map := Rect2(0,0,s.map.size.x,s.map.size.y-156)
+	check(visible_map.has_point(s.map.screen(s.map.here)) and visible_map.has_point(s.map.screen(ui.atlas.target)),"手机查看跨区全程能同时看到起点和终点")
 	await click("停导")
 	check(not ui.atlas.target.is_finite(),"结束导航")
 	s.map.follow = false

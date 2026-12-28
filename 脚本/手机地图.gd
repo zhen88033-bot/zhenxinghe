@@ -4,6 +4,7 @@ var atlas
 var follow := true      # 跟着人走；拖一下就不跟了
 var picked := ""
 var pick := Vector2.INF
+const MIN_ZOOM := 0.0025  # 330 像素宽的手机也能容下跨区全程
 
 func borrow(map) -> void:
 	atlas = map
@@ -37,7 +38,7 @@ func drag(by: Vector2) -> void:
 
 func grow(k: float, at: Vector2) -> void:
 	var p := origin+(at-size/2)/zoom
-	zoom = clampf(zoom*k,0.02,12)
+	zoom = clampf(zoom*k,MIN_ZOOM,12)
 	if not follow: origin = p-(at-size/2)/zoom
 	queue_redraw()
 
@@ -58,7 +59,7 @@ func overview() -> void:
 	var box := Rect2(here,Vector2.ZERO).expand(end)
 	for p in atlas.path: box = box.expand(p)
 	origin = box.get_center()
-	zoom = clampf(minf((size.x-70)/maxf(1,box.size.x),(size.y-250)/maxf(1,box.size.y)),0.02,3)
+	zoom = clampf(minf((size.x-70)/maxf(1,box.size.x),(size.y-250)/maxf(1,box.size.y)),MIN_ZOOM,3)
 	origin.y += 60/zoom   # 底下让给卡片
 	queue_redraw()
 
