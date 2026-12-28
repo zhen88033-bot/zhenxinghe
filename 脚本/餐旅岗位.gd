@@ -4,6 +4,8 @@ const Handles := preload("res://脚本/搬货.gd")
 const Art := preload("res://脚本/沿街陈设.gd")
 const Carrier := preload("res://脚本/手上动作/搬.gd")
 const JobPiece := preload("res://脚本/餐旅活计.gd")
+const Business := preload("res://脚本/餐旅客流.gd")
+const BusinessBook := preload("res://脚本/餐旅营业账.gd")
 const NO_TRIAL := "这会儿店里没活，等开门再来"
 const JOBS := {5:"早点帮工",7:"餐厅帮厨",6:"饮品店员",4:"食堂帮工",14:"宾馆服务员"}
 class Shift extends "res://脚本/岗位.gd":
@@ -32,6 +34,7 @@ var owner_node: Node3D
 var open_ := false
 var badge: Label3D
 var customer_spot: StaticBody3D
+var service: Node3D
 
 func employee_mode(on: bool) -> void:
 	# 原本购买午饭的宽碰撞只在员工亲自打饭时让位，完工或离开立即恢复。
@@ -145,7 +148,25 @@ func mount(parent: Node3D, pts: Dictionary) -> void:
 	locker.position = pts.lock
 	Handles.text(locker,"工牌",Vector3(0,.12,.11),.085,Color("263b42"))
 	Handles.handle(locker,Vector3(0,0,.11),Vector3(.36,.24,.12),func(): return post.locker_words() if near(locker.global_position) else "",func(): if near(locker.global_position): post.locker())
+	service=Business.new()
+	stage_root.add_child(service)
+	service.setup(self)
+	if not player.life.restored.is_connected(_restore_business):player.life.restored.connect(_restore_business)
 	_changed()
+
+func _restore_business() -> void:
+	if is_instance_valid(service):service.restore()
+
+func worker_paid(amount: int) -> void:
+	if is_instance_valid(service):
+		service.keep()
+		BusinessBook.wage(service.ledger,amount)
+		service.refresh()
+	else:BusinessBook.wage(BusinessBook.row(player.life,String(name),kind,true),amount)
+
+func wage_factor() -> float:
+	# 实际交付件数提升熟练等级，仍按原岗位计件，只在原领薪点发工资。
+	return 1.20 if post.row().count>=20 else 1.10 if post.row().count>=8 else 1.0
 
 func job_prompt() -> String:
 	if not open_ or not near(room.to_global(boss_at)): return ""
@@ -162,18 +183,21 @@ func geared(_on: bool) -> void: pass
 func _changed() -> void:
 	if is_instance_valid(badge): badge.text = "招工" if post.hiring() else "值班"
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	if not open_: return
 	if not is_instance_valid(owner_node):
 		unmount()
 	elif not owner_node.is_visible_in_tree():
 		if post.duty: post.leave("离开了服务区，同事接班。")
 		elif post.trying: post._abandon()
+	elif is_instance_valid(service):service.tick(dt)
 
 func unmount() -> void:
 	if not open_: return
 	if post.duty: post.leave("离开店里了，同事接班，已经干完的工钱还记着。")
 	elif post.trying: post._abandon()
+	if is_instance_valid(service):service.closing()
+	service=null
 	if is_instance_valid(room): room.queue_free()
 	open_ = false
 	room = null
@@ -193,5 +217,5 @@ func trial():
 	if not boss_in(): return null
 	return next_piece()
 func next_piece():
-	if not boss_in(): return null
+	if not boss_in() or not is_instance_valid(service) or not service.can_player(): return null
 	return JobPiece.new()
