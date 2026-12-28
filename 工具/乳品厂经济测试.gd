@@ -26,9 +26,10 @@ func _initialize()->void:
 	check(c.commercial.boxes==2 and c._choose(2,unit)=="" and c.can_handoff(unit),"短缺时原在制仍完成质检装箱，可实际交接")
 	check(c.reserve(2)==2 and c.commercial.reserved==2,"实际玩家交接独占真实成品箱")
 	c.release(2);check(c.commercial.boxes==2 and c.commercial.reserved==0,"取消交接不再造货")
-	c.reserve(2);c.handed();c.handed()
-	check(c.publish(now) and Supply.available(p.life,"c1","milk_raw")==0 and Supply.available(p.life,"c1","milk_box")==2,"真实栈板转换24kg为两箱且原奶扣净")
-	check(c.publish(now) and Supply.available(p.life,"c1","milk_box")==2,"重复发布不增加产量")
+	c.reserve(2);c.handed();c.handed();unit.stack=2
+	check(unit.stageable(),"不足满板的真实尾批可进入仓位，无需补假货")
+	check(unit.store(0) and Supply.available(p.life,"c1","milk_raw")==0 and Supply.available(p.life,"c1","milk_box")==2,"真实栈板转换24kg为两箱且原奶扣净")
+	check(not unit.store(0) and Supply.available(p.life,"c1","milk_box")==2 and unit._bay_real[0]==2,"实际两箱尾板入仓且不可重复发布")
 	check(Supply.deposit(p.life,"c1","milk_raw",300,"fresh-delivery",now) and c.milk_process_allowed(),"新一车签收后恢复加工")
 	check(Supply.deposit(p.life,"c1","milk_box",22,"existing-real-boxes-fixture",now) and not c.milk_process_allowed() and "冷库" in c.milk_reason(),"满仓抑制新增加工但不删除原料")
 	check(Supply.consume(p.life,"c1","milk_box",8,"real-shipment-fixture",now) and c.milk_process_allowed(),"真实出库后自动恢复")

@@ -408,8 +408,8 @@ class Drive extends Task:
 		if unit.bays[bay]:
 			post.say("仓位都满了，先等货车运走。",4)
 			return
-		unit.stack = unit.FULL
-		unit._fill(unit.pallet,unit.FULL)
+		if not unit.crew.milk_line():unit.stack=unit.FULL
+		unit._fill(unit.pallet,unit.stack)
 		unit.pallet.transform = Transform3D(Basis.IDENTITY,Hall.PALLET)
 		if not unit.fork.rider: unit.fork.park(unit.PARK)
 		brief = "手熟了，叉车给你开。叉子落到底插进栈板，Q 举起来，送到库房 %d 号位，C 落下"%(bay+1)

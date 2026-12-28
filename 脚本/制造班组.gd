@@ -191,7 +191,7 @@ func _rest(hour: float,i: int) -> bool:
 	return (hour>=start and hour<start+0.18) or (hour>=evening and hour<evening+0.18)
 
 func _transport_allowed(unit) -> bool:
-	return not unit.post.duty and not unit.post.trying and unit.post.piece==null and unit.stack<unit.FULL and not unit.outage and unit.running
+	return not unit.post.duty and not unit.post.trying and unit.post.piece==null and unit.stack<unit.FULL and not unit.outage and unit.running and (not milk_line() or not unit.stageable())
 
 func _choose(i: int,unit) -> String:
 	if _rest(unit.world.day_night.hour,i): return "休息"

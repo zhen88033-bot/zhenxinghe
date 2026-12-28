@@ -108,6 +108,7 @@ func refold_only() -> void:
 	post._next = 0
 	if post.piece: post._put_down()
 	c.passed = 2
+	milk_fixture(2,c.boxes)
 	o.chat = 999.0
 	for w in c.crew: w.chat = 999.0
 	await near(o.tickets[0])

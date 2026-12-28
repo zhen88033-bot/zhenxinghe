@@ -6,6 +6,11 @@ const Life := preload("res://脚本/生存.gd")
 const Hall := preload("res://脚本/厂房内景.gd")
 const Work := preload("res://脚本/厂子活计.gd")
 const F := Hall.F
+const MilkSupply:=preload("res://脚本/供货链账.gd")
+func milk_raw_fixture(kg:int)->void:
+	if unit.info.id!="C1":return
+	var now:int=ui.day_night.date*24+floori(ui.day_night.hour)
+	MilkSupply.deposit(p.life,"c1","milk_raw",kg,"legacy-factory-fixture:%d:%d"%[now,MilkSupply.totals(p.life,"c1","milk_raw").made],now)
 const ALL := ["选址","应聘","风淋门","上料","挑","跳闸","盯机","机台","刷","码","叉车","接罐","走开","抽检","合装","制造细节","花样","下班","发车","供货","挡车","各厂","班组","收搭","手作","存档","手机"]
 var failed := 0
 var p: Player
@@ -335,6 +340,8 @@ func _刷() -> void:
 		check(p.spare==null,"家伙放回去了")
 
 func _码() -> void:
+	milk_raw_fixture(48)
+	if unit.info.id=="C1":unit.crew.boxes=4;unit.crew.commercial.boxes=4
 	unit.stack = 0
 	unit._fill(unit.pallet,0)
 	var job = await give("码")
@@ -366,6 +373,8 @@ func steer(to: Vector3, back := false, near := 0.25) -> bool:
 	return absf((f.transform.affine_inverse()*to).x)<1.0
 
 func _叉车() -> void:
+	milk_raw_fixture(96)
+	if unit.info.id=="C1":unit.stack=8;unit.crew.commercial.stack=8
 	unit.bays = [true,false,true]
 	var job = await give("叉车")
 	check(job.bay==1,"空着的是 2 号位")
@@ -905,6 +914,7 @@ func _班组() -> void:
 		c.boxes = 0
 		c.reserved = 0
 		for key in c.commercial: c.commercial[key] = 0
+		if unit.info.id=="C1":milk_raw_fixture(120)
 		unit.stack = 0
 		unit._fill(unit.pallet,0)
 		for i in unit.workers.size():
@@ -939,6 +949,7 @@ func _班组() -> void:
 		check(unit.workers[0][0].position.distance_to(before)>0.4,"%s 来电后继续原来的动作"%title)
 		check(unit.workers[0][3] is MeshInstance3D,"%s 有手中实际搬运实体"%title)
 	await start("水岸乳品厂")
+	milk_raw_fixture(300)
 	await put(Vector3(-2,F,-23.2))
 	var c = unit.crew
 	c.setup()
@@ -955,6 +966,7 @@ func _班组() -> void:
 	check(unit.stack>0 and unit.pallet.get_child(1).visible and c.inspected>0,"NPC 的运货真正增加实体栈板库存")
 	# 把真实 NPC 待交接库存补到两箱，验证玩家专属预留。
 	c.boxes = 2
+	if unit.info.id=="C1":c.commercial.boxes=2
 	unit.stack = 0
 	unit._fill(unit.pallet,0)
 	var job = await give("交接")
@@ -977,6 +989,7 @@ func _班组() -> void:
 	check(c.reserved==0 and c.boxes>=remaining+1,"中途走开未交的箱退回，已交的保留")
 	check(p.spare==null and unit.stack==1,"交接放弃不丢道具和已交库存")
 	c.boxes = 2
+	if unit.info.id=="C1":c.commercial.boxes=2
 	var paid: int = post.row().owed
 	job = await give("交接")
 	for i in 2:
@@ -1031,6 +1044,7 @@ func _班组() -> void:
 	c.setup()
 	c.wip = 1
 	c.passed = 0
+	if unit.info.id=="C1":c.commercial.wip=1;c.commercial.passed=0
 	c.inspected = 6
 	var before_reject: int = c.rejected
 	for i in unit.workers.size(): unit.workers[i][0].position = unit.workers[i][1]
