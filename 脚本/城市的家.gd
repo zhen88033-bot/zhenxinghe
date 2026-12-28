@@ -16,6 +16,13 @@ const LAMP_AMBIENT := 0.38
 var _rooms := []  # [探针, 灯, 窗帘, 窗有多亮, 灯下的颜色, 现在的灯, 现在的强度]
 const NEAR := 60.0  # 走到这么近，重拍一次各间屋的反射
 
+var furniture:Node3D
+
+func setup_furniture(city_life)->void:
+	if furniture==null:
+		furniture=preload("res://脚本/住宅家具布置.gd").new()
+		furniture.setup(self,city_life)
+
 var _near := false
 var _day: DayNight
 var _clock_t := 0.0
