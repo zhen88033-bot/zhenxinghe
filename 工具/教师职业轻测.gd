@@ -56,6 +56,11 @@ func do_management()->void:
 		for k in ["课堂档案","点名档案","教研档案"]:await use_career(k)
 		check(desk._reviewed.size()==3,"核对三份真实历史成果")
 		if kind=="校务调度":
+			for i in 3:
+				var key:="调度%d"%i
+				if not reached.has(key):
+					reached[key]=can_reach(u,desk.stations[key],player_)
+					check(reached[key],"真实原课室可瞄准实体 "+key)
 			var correct:=B.PRIORITIES.find(B.priority(desk.row()))
 			await use_career("调度%d"%((correct+1)%3))
 			check(desk.stage==1,"错误调度不通过")
