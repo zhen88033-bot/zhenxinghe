@@ -26,7 +26,7 @@ func run()->void:
 	change_scene_to_file("res://场景/主场景.tscn");await scene_changed;await physics_frame
 	ui=current_scene.get_node("界面");p=ui.player;travel=ui.travel
 	ui.day_night.running=false;ui.day_night.date=DayNight.day_of(2026,10,14);ui.day_night.hour=10
-	travel.arrange(true);p.life.data.story={};p.life.data.trade={};p.life.data.erase("career_development")
+	travel.arrange(true);p.life.data.erase("story");p.life.data.trade={};p.life.data.erase("career_development")
 	p.life.data.enabled=false
 	unit=plant("枕钢机械厂");post=unit.post
 	p.global_position=at(Vector3(-2,F,-23));unit.finish_now();await frames(8)
