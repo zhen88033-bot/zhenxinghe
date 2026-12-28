@@ -19,6 +19,8 @@ const JOBS := {
 	"地铁站务员": {"trade":"G4", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"物流员", "from":5.0, "to":24.0},
 	"搬家工": {"trade":"G7", "grade":1, "base":45, "full":2, "age":18, "uniform":"物流员", "from":6.0, "to":22.0},
 	"银行柜员": {"trade":"J1","grade":1.3,"base":45,"full":6,"age":18,"uniform":"银行柜员","from":9.0,"to":17.0},
+	"物业维护员": {"trade":"K2","grade":1.3,"base":45,"full":4,"age":18,"uniform":"物业维护服","from":7.0,"to":19.0},
+	"园林工": {"trade":"N2","grade":1.0,"base":45,"full":4,"age":18,"uniform":"园林服","from":7.0,"to":19.0},
 	"环卫工": {"trade":"N1", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"环卫工", "from":4.5, "to":19.0},
 	"广场店员": {"trade":"F3", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"便利店店员", "from":7.0, "to":22.0, "bonus":true},
 	"批发搬运工": {"trade":"F1", "grade":1.0, "base":45, "full":3, "age":18, "uniform":"便利店店员", "from":2.0, "to":12.0},
