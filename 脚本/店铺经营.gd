@@ -168,7 +168,8 @@ static func purchase(book: Dictionary,id: String,date: int,h: int,order: Diction
 	var total := 0
 	for item in order:
 		if not r.stock.has(item) or not order[item] is int or order[item]<=0: return "无效商品"
-		if r.stock[item] < order[item]: return item.trim_prefix("选")+"库存不足"
+		var available:int = Chain.ordinary(r,life) if id=="x01" and item=="饮料" else r.stock[item]
+		if available < order[item]: return item.trim_prefix("选")+"库存不足"
 		total += PRICE[item]*order[item]
 	if payer.cash < total: return "现金不足，还差 ¥%d" % (total-payer.cash)
 	if not Chain.consume_sale(life,r,id,order,date*24+h): return "供货批次正在核对，暂不能结算"
@@ -217,12 +218,12 @@ static func settle(book: Dictionary,id: String,date: int,h: int,weather: int,rng
 	for item in items:
 		var count := visitors/items.size()
 		if count>0:
-			var qty := mini(count,r.stock[item]-int(held.get(item,0)))
+			var qty := mini(count,(Chain.ordinary(r,life) if id=="x01" and item=="饮料" else int(r.stock[item]))-int(held.get(item,0)))
 			if qty>0:
 				if purchase(book,id,date,h,{item:qty},{cash=PRICE[item]*qty},life).is_empty(): sold += qty
 	for i in visitors%items.size():
 		var item: String = items[rng.randi_range(0,items.size()-1)]
-		if r.stock[item]>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]},life).is_empty(): sold += 1
+		if (Chain.ordinary(r,life) if id=="x01" and item=="饮料" else int(r.stock[item]))>held.get(item,0) and purchase(book,id,date,h,{item:1},{cash=PRICE[item]},life).is_empty(): sold += 1
 	if r.has("made"):   # 客人拿走的，一半是厂里新来的
 		for item in items:
 			sell_made(r,item,ceili((had[item]-r.stock[item])/2.0))

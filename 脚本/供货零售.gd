@@ -4,6 +4,15 @@ const Supply := preload("res://脚本/供货链账.gd")
 const MAP := {"x01":{"milk_box":"饮料","food":"零食"},"x03":{"veg":"点菜","fish":"点菜"}}
 const SITE := {"x01":"f3","x03":"h"}
 const VEG_RESERVE := 4 # 东篱留给后场餐饮配送的游戏份，避免零售扫空整个仓。
+## 可选市场脚本由总集成提供；旧独立工程/旧账仍可运行。
+static func market(life):
+	if life==null or not ResourceLoader.exists("res://脚本/奶链市场.gd"): return null
+	var m = load("res://脚本/奶链市场.gd")
+	return m if m.active(life) else null
+
+static func ordinary(r:Dictionary,life) -> int:
+	return maxi(0,int(r.stock.get("饮料",0))-int(r.get("chain_stock",{}).get("milk_box",0))) if market(life) else int(r.stock.get("饮料",0))
+
 static func now(day) -> int: return day.date*24+floori(day.hour)
 static func event(life,site: String,sku: String,tick: int,reason: String) -> String:
 	var n: int = Supply.totals(life,site,sku).used
@@ -49,6 +58,9 @@ static func consume_sale(life,r: Dictionary,id: String,order: Dictionary,tick: i
 	var mark: Dictionary=r.get("chain_stock",{})
 	if mark.is_empty(): return true
 	var wanted:=order.duplicate()
+	if id=="x01" and market(life):
+		if int(wanted.get("饮料",0))>ordinary(r,life):return false
+		wanted.erase("饮料") # 旧饮料不能消耗真实牛奶
 	var take: Dictionary={}
 	var kinds: Array=MAP[id].keys()
 	if id=="x03" and life and posmod(Supply.totals(life,"h","veg").used+Supply.totals(life,"h","fish").used,2)==1:kinds.reverse()
