@@ -41,12 +41,13 @@ func run()->void:
 	v(is_instance_valid(hub) and is_instance_valid(hub.host),"真实原星华广场同一主持人加载")
 	if not is_instance_valid(hub.host):quit(1);return
 	await season(2026,2,17,15,7)
-	v(hub.opened and hub.host.visible and hub.host.activity=="节日主持","春节原韩姨实际日程调至节日棚")
 	v(await click(hub.reader),"E阅读实体春节牌")
 	v(await click(hub.cards[hub._correct()]) and hub.carry.thing==hub.paper,"E领取实际下联")
 	v(await walk([Vector3(2.72,.03,1.12),stand_for(hub.stick)],.40),"抱纸沿原广场走到门框")
 	v(await use(hub.stick,"实际门框贴下联") and hub.done,"真实贴好春联")
 	v(await click(hub.submit) and memory_for("春节"),"到实际主持人面前验收，写入同一实际NPC春节合作记忆")
+	# 从未加载地块切入时，街坊可能尚未流式挂出；在真实到场后核对实体主持。
+	v(hub.opened and hub.host.visible and hub.host.activity=="节日主持","实际到场后春节原韩姨日程调至节日棚")
 	await put(Vector3(0,.03,5));aim(hub.to_global(Vector3(0,1.3,-.7)));await photo("春节真实活动棚")
 	await season(2026,9,25,18,5)
 	v(hub.opened and hub.kind=="中秋" and hub.host.activity=="节日主持","同一居民实际中秋活动日程")
