@@ -121,8 +121,16 @@ func _spot(parent: Node3D,pos: Vector3,size: Vector3,words: Callable,act: Callab
 	return q
 
 # ───────── 货台 ─────────
+func _is_f2() -> bool:
+	if b.is_empty():return false
+	# 真实市场选址会为了门脸挪动，使用 F2 原路线附近实际已选址的一处，不依赖写死的门面高度。
+	if b.has("place") and city and not city.estates.markets.is_empty():
+		var target:=Vector2(7613,-2910)
+		var closest:Dictionary=city.estates.markets.values().reduce(func(a,z):return a if Vector2(a.gx,a.gz).distance_to(target)<Vector2(z.gx,z.gz).distance_to(target) else z)
+		return b.place==closest
+	return b.face.origin.distance_to(Vector3(7613,0,-2910))<=14
 func _local_tomato(s: Dictionary,i: int) -> bool:
-	return s.kind=="蔬菜" and i==0 and b.face.origin.distance_to(Vector3(7613,0,-2910))<=14
+	return s.kind=="蔬菜" and i==0 and _is_f2()
 func _bin(s: Dictionary,i: int) -> void:
 	var special:=_local_tomato(s,i)
 	var good: Array = Bazaar.GOODS[s.kind][i].duplicate()
@@ -627,7 +635,7 @@ const ChainStock := preload("res://脚本/供货零售.gd")
 const SupplyStock := preload("res://脚本/供货链账.gd")
 func refill() -> void:
 	if not player or b.is_empty() or stalls.is_empty() or bag: return
-	if b.face.origin.distance_to(Vector3(7613,0,-2910))>14: return
+	if not _is_f2():return
 	var stock: Dictionary = player.life.data.get("trade",{})
 	for bin in stalls[0].bins:
 		if bin.local_tomato:_refill_tomatoes(bin)
