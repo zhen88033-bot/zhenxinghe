@@ -66,12 +66,20 @@ static func summary(life,i: int,ships: Array=[]) -> Dictionary:
 		phase="终端有货";tone=BLUE
 	elif source>0:
 		phase="源库待发";tone=BLUE
-	elif used>0:
-		phase="已消费 · 待新单";tone=GREEN
 	else:
-		for leg_id in chain:
-			var leg:Array=S.LEGS[leg_id]
-			if S.available(life,leg[1],leg[2])>0: phase="中间库存";tone=BLUE
+		# 转化后的商品可能在下一腿起点，而上一腿的原料已全部用掉。
+		# 既有消费记录不应遮住新批次正在中转的事实。
+		for index in range(chain.size()-1,-1,-1):
+			var leg:Array=S.LEGS[chain[index]]
+			for site in [leg[1],leg[0]]:
+				if site==last[1] or (site==first[0] and leg[2]==first[2]):continue
+				var stock:=S.available(life,site,leg[2])
+				if stock>0:
+					phase="中间库存";tone=BLUE
+					route="%s · %s %d%s"%[S.SITES[site],S.GOODS[leg[2]][0],stock,S.GOODS[leg[2]][1]]
+					break
+			if phase=="中间库存":break
+		if phase=="待生产" and used>0:phase="已消费 · 待新单";tone=GREEN
 	return {"name":S.LABELS[i],"phase":phase,"route":route,"tone":tone,"source":source,"source_unit":S.GOODS[first[2]][1],"end":end_stock,"end_unit":S.GOODS[last[2]][1],"used":used,"chain":chain}
 func _refresh() -> void:
 	if not world or not is_instance_valid(world.player):return
