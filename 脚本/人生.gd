@@ -372,11 +372,11 @@ func _talk(i: int) -> void:
 		if slam:
 			s.rebel = minf(100, r + 1.5)
 			player.life.change(5, -6)
-			hud.say("%s　你：「要你管！」扭头冲回卧室，砰地摔上了门" % nag, 5)
+			hud.say("%s　你：「要你管！」扭头冲回卧室，砰地摔上了门%s" % [nag,"。冷静后可以去书桌的计划纸，完成实际安排再谈。" if st in ["初中","初三复读"] else ""], 5)
 		else:
 			s.rebel = maxf(0, r - 3)
 			player.life.change(5, 1)
-			hud.say("%s　你嘟囔了一句「知道了」，心里其实软了一点" % nag, 5)
+			hud.say("%s　你嘟囔了一句「知道了」，心里其实软了一点%s" % [nag,"。也可以把学习、课余计划写到书桌的纸上再商量。" if st in ["初中","初三复读"] else ""], 5)
 		return
 	# 平常说话，一半时候说的是他自己手上的事
 	var own := household.line(i)
@@ -751,7 +751,7 @@ func run(code: String) -> void:
 		"家庭见面":
 			close()
 			family_world.guide()
-		"上学日","方针","记事","路口","时间模式","":
+		"上学日","方针","记事","路口","时间模式","成长档案","":
 			page = code
 			refresh()
 		"收起": close()
@@ -790,6 +790,7 @@ func _continue_child(index:int)->void:
 	var next:=Story.inherit_child(s,index,day.date)
 	if next.is_empty():return
 	var old:Dictionary=s
+	if Flow.explicit(old):Flow.choose(next,Flow.mode(old),int(old.time_flow.span))
 	# 保留同一世界中的人物身份和关系；继承为子女不是把上代的个人印象、职级复制给新玩家。
 	var former:=Npc.player_id(player.life)
 	var old_meta:Dictionary={"name":old.name,"born":old.born,"job":old.job if old.job!="" else "未确认","education":old.edu if old.edu!="无" else "未知","home":Npc.profile_home(old),"savings":int(player.life.data.cash)+int(player.life.data.bank),"alive":false}
@@ -831,6 +832,8 @@ func refresh() -> void:
 	var st := stage()
 	var adult := a >= 16
 	match page:
+		"成长档案":
+			add("返回","")
 		"时间模式":
 			var md:=Flow.mode(s)
 			add(("● " if md==Flow.FREE else "")+"自由生活","时间自由")
@@ -878,6 +881,7 @@ func refresh() -> void:
 			if not at_home(): add("家人接回家" if a < 1.2 else "回家", "回家")
 			add("日常方针", "方针", a >= 3)
 			add("人生记事", "记事")
+			add("成长档案 · 亲身经历","成长档案")
 			if st in ["待业","工作"]: add("寻找实际工作地点", "找工作", a>=18)
 			if a>=22 and not s.married and a<45:add("去广场认识 / 见面","家庭见面")
 			var visit: Dictionary = player.life.data.get("visit",{})
@@ -920,6 +924,29 @@ func _lines() -> Array[String]:
 	var a := years()
 	var st := stage()
 	match page:
+		"成长档案":
+			lines=["这些记录来自你亲手做过的活动，不随快进虚构经历。"]
+			var early:Dictionary=s.get("early_play",{})
+			if not early.is_empty():
+				lines.append("童年兴趣："+("、".join(early.get("interests",[])) if not early.get("interests",[]).is_empty() else "还在探索"))
+				lines.append("学会的词："+("、".join(early.get("words",[])) if not early.get("words",[]).is_empty() else "还没有学习记录"))
+			var school:Dictionary=s.get("school_growth",{})
+			if not school.is_empty():
+				var counts:Dictionary=school.get("counts",{})
+				lines.append("校园成长：实际班务 %d 次 · 好友互助 %d 次"%[counts.get("小学班务",0),counts.get("初中好友互助",0)])
+				lines.append("社团与游戏 %d 次 · 储蓄目标 ¥%d"%[counts.get("小学游戏",0)+counts.get("初中社团·科学",0)+counts.get("初中社团·球类",0),[0,5,15,30][int(school.get("savings_goal",0))]])
+			var study:Dictionary=s.get("study_path",{})
+			if not study.is_empty():
+				lines.append("高中选科："+("、".join(study.get("electives",[])) if not study.get("electives",[]).is_empty() else "尚未选定"))
+				lines.append("志愿："+String(study.get("wish","未填"))+" · 专业："+String(study.get("major","未选")))
+				lines.append("模考 %d 分 · 职业证书考核 %d 分 · 考研模拟 %d 分"%[study.get("mock_score",0),study.get("cert_score",0),study.get("grad_score",0)])
+				lines.append("实际实习 %d 次 · 实际兼职 %d 次"%[study.get("intern_count",0),study.get("part_count",0)])
+			var adult:Dictionary=s.get("family_play",{}).get("adult",{})
+			if not adult.is_empty():
+				lines.append("家庭准备金 ¥%d · 实际照护 %d 次"%[adult.get("reserve",0),int(adult.get("care_count",[0,0])[0])+int(adult.get("care_count",[0,0])[1])])
+				lines.append("实际家庭同行 %d 次 · 孙辈 %d 人"%[adult.get("outing_count",0),adult.get("grandchildren",[]).size()])
+			if lines.size()==1:lines.append("还没有这些成长活动的记录。你可以继续自由探索。")
+			return lines
 		"时间模式":
 			lines=["当前："+Flow.mode(s)+("（兼容原来的成长节奏）" if not Flow.explicit(s) else ""),
 				"自由生活：亲自体验每一天，不自动代替上课或工作。",
