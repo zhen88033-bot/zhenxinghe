@@ -60,10 +60,13 @@ func run() -> void:
 	current_scene.add_child(cam)
 	if not s.start("milk_shop"): quit(1);return
 	var j: Dictionary=s.active.values()[0]
-	await shot("01物流园实体货单待装",hub+Vector3(2.5,2.2,3.4),hub+Vector3(0,.85,0))
+	s.set_physics_process(false)
+	j.truck.set_physics_process(false)
+	var stand: Transform3D=s.stations.hub.node.transform
+	await shot("01物流园实体货单待装",stand*Vector3(1.5,2.2,3.2),stand*Vector3(0,.95,0))
 	if not await step_to(j,"实际装货",100): quit(1);return
 	for i in 6: s.tick_job(j,.2);await physics_frame
-	await shot("02货员实际搬货装车",j.worker.position+Vector3(2.6,2.0,3.1),j.worker.position+Vector3(0,1.0,0))
+	await shot("02货员实际搬货装车",j.worker.transform*Vector3(2.3,2.0,-3.0),j.worker.position+Vector3(0,1.0,0))
 	if not await step_to(j,"在途",1800): quit(1);return
 	for i in 25:
 		j.truck._physics_process(.2)
@@ -73,12 +76,12 @@ func run() -> void:
 	if not await step_to(j,"搬入收发点",6000): quit(1); return
 	await place(s.rack_front("f3")+Vector3(2.0,.1,2.5))
 	await frames(6)
-	await shot("04目的地货员实际卸货",j.worker.position+Vector3(2.7,2.0,3.1),j.worker.position+Vector3(0,1.0,0))
+	await shot("04目的地货员实际卸货",j.worker.transform*Vector3(2.3,2.0,-3.0),j.worker.position+Vector3(0,1.0,0))
 	if not await step_to(j,"待验收",1600): quit(1);return
-	var rack: Vector3=s.stations.f3.point
-	await shot("05到货等待真实验收",rack+Vector3(2.8,2.1,2.8),rack+Vector3(0,.95,0))
+	var rack: Transform3D=s.stations.f3.node.transform
+	await shot("05到货等待真实验收",rack*Vector3(1.5,2.1,3.1),rack*Vector3(0,.95,0))
 	await place(s.rack_front("f3"))
 	s.accept_at("f3")
 	s.update_labels()
-	await shot("06核验后终端实际库存",rack+Vector3(2.8,2.1,2.8),rack+Vector3(0,.95,0))
+	await shot("06核验后终端实际库存",rack*Vector3(1.5,2.1,3.1),rack*Vector3(0,.95,0))
 	quit()
