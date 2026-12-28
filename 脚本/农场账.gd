@@ -228,7 +228,7 @@ static func valid(d: Variant) -> bool:
 		if not r is Dictionary or not _int(r.get("ready"),0,2) or not _int(r.get("delivered"),0,2) or not _int(r.get("done"),0,4) or not _int(r.get("auto"),0,2): return false
 		if r.ready+r.done!=r.delivered+r.auto: return false
 	var t: Variant = d.get("today")
-	if not t is Dictionary or not _int(t.get("date"),-1,10000000) or t.size()>24: return false
+	if not t is Dictionary or not _int(t.get("date"),-1,10000000) or t.size()>28: return false
 	for k in t:
 		if not k is String: return false
 		var v: Variant = t[k]

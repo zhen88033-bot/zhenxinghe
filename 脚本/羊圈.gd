@@ -587,6 +587,8 @@ func refresh() -> void:
 	_show_hay()
 
 func leave() -> void:
+	_crew_shear_time = 0.0
+	if is_instance_valid(_crew_comb): _crew_comb.hide()
 	_trough_stream.hide()
 	want_open = false
 	out = false

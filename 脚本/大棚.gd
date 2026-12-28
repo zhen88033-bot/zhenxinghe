@@ -311,7 +311,7 @@ func refresh() -> void:
 		var f: Array = _fruits[i]
 		f[2] = ripe
 		f[0].mesh = Art.one("番茄") if ripe else Art.kept("青番茄",func(s: Shaper) -> void: s.ell(Vector3.ZERO,Vector3(0.036,0.032,0.036),9,6,Shaper.GLOSS,Color("93a850")))
-		f[0].visible = not i in got
+		f[0].visible = not i in got and not (_npc_day==_day and i in _npc_pick)
 		f[1].collision_layer = 2 if f[0].visible else 0
 
 func leave() -> void:
@@ -445,9 +445,7 @@ func _bin(e: int) -> void:
 ## 离场未入库的一箱放回原枝，绝不重复计件。
 func _npc_cancel() -> void:
 	if _npc_day==farm.day.date and not _npc_pick.is_empty():
-		var picked: Array = today().get("摘",[])
 		for i in _npc_pick:
-			picked.erase(i)
 			_fruits[i][0].show()
 			_fruits[i][1].collision_layer = 2
 	_npc_pick.clear()
@@ -488,9 +486,7 @@ func _npc_harvest(dt: float) -> void:
 		_npc_timer += dt
 		if _npc_timer<0.8: return
 		_npc_timer = 0.0
-		var t := today()
-		if not t.has("摘"): t["摘"] = []
-		t["摘"].append(i)
+		# 临时摘下的果仅用实体隐藏，完成入库之前不写存档收成；重载可恢复未交果。
 		_npc_pick.append(i)
 		if not is_instance_valid(_npc_box):
 			_npc_box = Art.show(_crate_mesh(_npc_pick.size()),35)
@@ -512,7 +508,10 @@ func _npc_harvest(dt: float) -> void:
 		_npc_timer += dt
 		if _npc_timer<3.0: return
 		if not Book.publish(player.life,"farm_veg","veg",_npc_pick.size(),"greenhouse_crew",floori(farm.now())): return
-		today()["工友果箱"] = true
+		var t := today()
+		if not t.has("摘"): t["摘"] = []
+		t["摘"].append_array(_npc_pick)
+		t["工友果箱"] = true
 		if is_instance_valid(_npc_box): _npc_box.hide()
 		_npc_pick.clear()
 		_npc_phase = ""

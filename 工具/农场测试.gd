@@ -366,7 +366,9 @@ func house() -> void:
 
 func dairy() -> void:
 	var a = f.areas["牧场"]
-	travel.day_night.date += 1 if travel.day_night.date%4==0 else 0
+	# 大棚段可能已走到上午11点，不能把同一天时钟拨回9点让已挤的牛重新产奶。
+	travel.day_night.date += 1
+	if travel.day_night.date%4==0: travel.day_night.date += 1
 	travel.day_night.hour = 9.0
 	await frames(3)
 	var j = post("牧场")
@@ -477,7 +479,9 @@ func sheep() -> void:
 	f.take_tool("梳子")
 	q = a.flock[1]
 	await put(a,Vector3(q.at.x+0.9,0.1,q.at.y+0.9))
+	var wool_before := Book.Supply.available(p.life,"farm_wool","wool")
 	check(await pin(a,q,func(): return q.shorn,6),"春天抓绒")
+	check(Book.Supply.available(p.life,"farm_wool","wool")==wool_before+1,"公羊一把绒实际入企业源库")
 
 func trees() -> void:
 	var a = f.areas["苗圃"]
