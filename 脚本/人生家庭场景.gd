@@ -16,14 +16,17 @@ var walk_date:=-1
 var identity:=-1
 var adult_play:Node3D
 var ceremony:Node3D
+var memorial:Node3D
 func setup(owner_life)->void:
 	life=owner_life
 	name="真实成年家庭"
 	life.world.city.add_child(self)
 	adult_play=Adult.new();add_child(adult_play);adult_play.setup(self)
 	ceremony=preload("res://脚本/人生家庭庆祝.gd").new();add_child(ceremony);ceremony.setup(self)
+	memorial=preload("res://脚本/人生亲人纪念.gd").new();add_child(memorial);memorial.setup(self)
 func reset()->void:
 	if is_instance_valid(ceremony):ceremony.reset()
+	if is_instance_valid(memorial):memorial.reset()
 	if is_instance_valid(adult_play):adult_play.reset()
 	for row in members.values():
 		if is_instance_valid(row.actor):row.actor.queue_free()
@@ -212,7 +215,7 @@ func _retirement_walk(dt:float)->void:
 		life.hud.say("在星华广场亲自散步90米，今天的退休锻炼已记下。",5)
 func _process(dt:float)->void:
 	if not life or not life.active() or not life.s.alive:
-		if not members.is_empty() or (is_instance_valid(adult_play) and (is_instance_valid(adult_play.station) or is_instance_valid(adult_play.plaza_node))):reset()
+		if not members.is_empty() or (is_instance_valid(adult_play) and (is_instance_valid(adult_play.station) or is_instance_valid(adult_play.plaza_node))) or (is_instance_valid(ceremony) and is_instance_valid(ceremony.venue)) or (is_instance_valid(memorial) and is_instance_valid(memorial.nook)):reset()
 		return
 	if get_tree().paused:return
 	var s:Dictionary=life.s
@@ -279,6 +282,7 @@ func _process(dt:float)->void:
 				if row.actor.visible and row.actor.global_position.distance_to(life.player.global_position)<12:grand_profile(i,day)
 	if is_instance_valid(adult_play) and life.years()>=18:adult_play.tick(dt)
 	if is_instance_valid(ceremony):ceremony.tick(dt)
+	if is_instance_valid(memorial):memorial.tick(dt)
 	for row in members.values():_move(row,dt)
 	_retirement_walk(dt)
 

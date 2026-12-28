@@ -23,6 +23,7 @@ static func valid(v:Variant,kids:int)->bool:
 	if v.has("partner_npc_id") and (not v.partner_npc_id is String or not v.partner_npc_id.begins_with("life:") or v.partner_npc_id.length()>140):return false
 	if v.has("adult") and not valid_adult(v.adult,v.children):return false
 	if v.has("ceremony") and not load("res://脚本/家庭庆祝账.gd").valid(v.ceremony):return false
+	if v.has("memorials") and not load("res://脚本/亲人纪念账.gd").valid(v.memorials):return false
 	return true
 static func _record(s:Dictionary,day:int,words:String)->void:
 	s.memories.append([day,words])
