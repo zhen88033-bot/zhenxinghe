@@ -76,11 +76,11 @@ func photo(_title:String,_at:Vector3,_look:Vector3)->void: pass
 
 # 这条测试经过多日生产，段姨可能已经走到别处采摘。找真人而不是假定她一直站在初始点。
 func come(a)->bool:
-	await frames(3)
-	for q in a.people:
-		if not q.actor and q.task>=0:WorkerThreadPool.wait_for_task_completion(q.task)
-	await frames(3)
-	return await super(a)
+	var until_wall:=Time.get_ticks_msec()+15000
+	while not a.people.all(func(q):return q.actor!=null) and Time.get_ticks_msec()<until_wall:
+		OS.delay_msec(2)
+		await physics_frame
+	return a.people.all(func(q):return q.actor!=null)
 func put(n:Node3D,v:Vector3)->void:
 	if n==f.areas.get("大棚") and v.is_equal_approx(Vector3(8.0,.1,-.5)):
 		await super(n,v)
