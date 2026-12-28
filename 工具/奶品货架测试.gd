@@ -110,6 +110,13 @@ func run()->void:
 	shelf.reset()
 	shelf.begin_customer(DAY)
 	check(shelf.customer_id=="","同日到访去重")
+	# 第二位真实已登记住户离屏按自己的预算购买；同日实体/离屏共享唯一token。
+	var resident2:=Npc.person(life.data.npc_lives,"居民:住_6_3_2_1_0",{"name":"另一处居民","age":70,"job":"退休","savings":20,"home":"附近真实住处"},DAY,true)
+	r.stock["饮料"]=1
+	p.global_position=Vector3(200,0,200)
+	var off_before:int=resident2.savings
+	check(shelf.offscreen_visit(DAY,T) and resident2.savings==off_before-3 and not is_instance_valid(shelf.customer),"离屏已登记住户实际自费，不伪造到场演员")
+	check(M.state(life).today.offscreen_paid==1 and not shelf.offscreen_visit(DAY,T) and resident2.savings==off_before-3,"同小时订单不重复，离屏实付单独记录")
 	check(S.valid(S.data(life,false)) and E.valid(life.data.shops) and M.valid(M.state(life)),"库存和市场账有效")
 	print("奶品货架 ",n," 项，失败 ",fails)
 	owner.street.clock.free()

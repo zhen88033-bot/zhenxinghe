@@ -133,6 +133,8 @@ func reset()->void:
 	leave_customer()
 
 func leave_customer()->void:
+	if customer_id!="" and not p.life.data.get("trade",{}).get("milk_market",{}).get("attempts",{}).has(str(customer_id.length())+":"+customer_id+"npc-retail:%d"%shop.street.clock.date):
+		seen.erase(customer_id)
 	if is_instance_valid(customer):customer.queue_free()
 	customer=null
 	customer_id=""
@@ -159,30 +161,56 @@ func local_candidate(id:String,data:Dictionary,day:int)->bool:
 	if data.get("phase","")=="就业" and not rest_day and hour<17.5:return false
 	return true
 
-func begin_customer(day:int)->void:
+func next_customer(day:int)->String:
 	var token:="npc-retail:%d"%day
+	var attempts:Dictionary=p.life.data.trade.milk_market.attempts
 	var visits:=0
-	for k in p.life.data.trade.milk_market.attempts:
+	for k in attempts:
 		if String(k).ends_with(token):visits+=1
-	if visits>=DAILY_CUSTOMERS:return
+	if visits>=DAILY_CUSTOMERS:return ""
 	var all:Dictionary=p.life.data.get("npc_lives",{}).get("people",{})
 	var ids:Array=all.keys()
 	ids.sort()
 	for id in ids:
 		var data:Dictionary=all[id]
 		if not data.get("alive",false) or data.get("name","")=="" or day-int(data.get("born",day))<18*365 or seen.has(id) or not local_candidate(String(id),data,day):continue
-		seen[id]=true
 		var key:=str(String(id).length())+":"+String(id)+token
-		if p.life.data.trade.milk_market.attempts.has(key):continue
-		customer_id=id
-		customer=Actor.new()
-		customer.look=Looks.look(1 if data.get("sex")=="女" else 0,data.get("job","未确认"),1,1,clampi(floori((day-data.born)/365.25),18,85),data.get("appearance_seed",hash(id)))
-		shop.room("x01").add_child(customer)
-		customer.position=Vector3(.1,0,4.4)
-		customer_name=shop.layout.b.sign_text(customer,Vector3(0,1.95,0),data.name,.0023)
-		customer_name.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		route_step=0
-		return
+		if attempts.has(key):continue
+		seen[id]=true
+		return String(id)
+	return ""
+
+func begin_customer(day:int)->void:
+	var id:=next_customer(day)
+	if id=="":return
+	var data:Dictionary=p.life.data.npc_lives.people[id]
+	customer_id=id
+	customer=Actor.new()
+	customer.look=Looks.look(1 if data.get("sex")=="女" else 0,data.get("job","未确认"),1,1,clampi(floori((day-data.born)/365.25),18,85),data.get("appearance_seed",hash(id)))
+	shop.room("x01").add_child(customer)
+	customer.position=Vector3(.1,0,4.4)
+	customer_name=shop.layout.b.sign_text(customer,Vector3(0,1.95,0),data.name,.0023)
+	customer_name.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	route_step=0
+
+## 玩家不在附近时的分层日常：只从已登记住户预算产生，明确标记离屏，
+## 绝不生成假到场演员、共同记忆或子弹式批量补货；每天与实际步行顾客共用3位上限。
+func offscreen_visit(day:int,tick:int)->bool:
+	if shop.street.daily.world.in_city and global_position.distance_to(p.global_position)<80:return false
+	if not Shop.opened(Shop.SHOPS.x01,day,floori(shop.street.clock.hour)) or int(p.life.held.get("饮料",0))>0:return false # 离屏使用真实店铺班次，而非要求演员渲染出来
+	var m=Chain.market(p.life)
+	if not m:return false
+	var r:Dictionary=m.state(p.life)
+	if r.get("day",-1)!=day or r.get("remote_last",-1)>=tick:return false
+	r.remote_last=tick
+	var id:=next_customer(day)
+	if id=="":return false
+	var result:Dictionary=m.purchase(p.life,day,tick,id,"npc-retail:%d"%day,"milk",true,true)
+	if result.get("ok",false):
+		var person:Dictionary=p.life.data.npc_lives.people[id]
+		person.mood=mini(100,int(person.mood)+1)
+		refresh()
+	return result.get("ok",false)
 
 func move_customer(dt:float)->void:
 	var data:Dictionary=p.life.data.get("npc_lives",{}).get("people",{}).get(customer_id,{})
@@ -222,13 +250,14 @@ func _process(dt:float)->void:
 	if timer>0:
 		timer-=dt
 		if timer<=0:paid_item.hide()
-	if not ready_to_buy() or global_position.distance_to(p.global_position)>18:
-		selected=""
-		leave_customer()
-		return
 	var day:int=shop.street.clock.date
 	if day!=day_seen:
 		day_seen=day
 		seen.clear()
+	if not ready_to_buy():selected=""
+	if not shop.present("x01") or not shop.street.daily.world.in_city or not shop.street.inside("x01") or global_position.distance_to(p.global_position)>18:
+		leave_customer()
+		offscreen_visit(day,Chain.now(shop.street.clock))
+		return
 	if is_instance_valid(customer):move_customer(dt)
 	elif int(shop.elapsed)%19==0:begin_customer(day)

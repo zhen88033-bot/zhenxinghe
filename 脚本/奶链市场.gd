@@ -7,7 +7,7 @@ const MAX_ATTEMPTS := 512
 const MAX_VALUE := 1000000000
 const BASE := 4
 const DRINK_PRICE := 3
-const COUNTERS := ["demand","milk","substitute","drink","missed","revenue","shortage","price_refused"]
+const COUNTERS := ["demand","milk","substitute","drink","missed","revenue","shortage","price_refused","offscreen_attempt","offscreen_paid"]
 const OBSERVED := ["raw","made","shipped","delivered"]
 const CAPITAL := {"farm":500,"factory":5000,"hub":3000}
 const FIN_FIELDS := ["received","paid","wage","freight","goods_in","goods_out"]
@@ -21,7 +21,7 @@ static func ordinary_available(life)->int:
 	var r:=_store(life)
 	return maxi(0,int(r.get("stock",{}).get("饮料",0))-int(r.get("chain_stock",{}).get("milk_box",0)))
 static func _counters()->Dictionary:
-	return {"demand":0,"milk":0,"substitute":0,"drink":0,"missed":0,"revenue":0,"shortage":0,"price_refused":0}
+	return {"demand":0,"milk":0,"substitute":0,"drink":0,"missed":0,"revenue":0,"shortage":0,"price_refused":0,"offscreen_attempt":0,"offscreen_paid":0}
 static func _observed(life)->Dictionary:
 	return {"raw":Supply.totals(life,"farm_milk","milk_raw").made,
 		"made":Supply.totals(life,"c1","milk_box").made,
@@ -100,6 +100,7 @@ static func tick(life,day:int)->Dictionary:
 	r.observed=measured
 	r.day=day
 	r.attempts={}
+	r.remote_last=-1
 	return r
 static func quote(life,day:int,kind:String)->int:
 	if kind=="drink":return DRINK_PRICE
@@ -111,8 +112,8 @@ static func _result(ok:bool,item:String,price:int,substituted:bool,reason:String
 static func _bump(r:Dictionary,k:String,n:=1)->void:
 	r.today[k]=mini(MAX_VALUE,int(r.today[k])+n)
 ## token 由实体柜台操作/到访提供；同一人同一天同一次行动只结算一次。玩家手动选普通饮料不会记成牛奶需求。
-static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:String,allow_substitute:=false)->Dictionary:
-	if life==null or tick_at<0 or tick_at>MAX_VALUE or floori(float(tick_at)/24.0)!=day or who.is_empty() or who.length()>140 or token.is_empty() or token.length()>150 or kind not in ["milk","drink"]:
+static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:String,allow_substitute:=false,offscreen:=false)->Dictionary:
+	if life==null or tick_at<0 or tick_at>MAX_VALUE or floori(float(tick_at)/24.0)!=day or who.is_empty() or who.length()>140 or token.is_empty() or token.length()>150 or kind not in ["milk","drink"] or (offscreen and who=="player"):
 		return _result(false,"",0,false,"无效交易")
 	var r:=tick(life,day)
 	if r.is_empty() or r.day!=day:return _result(false,"",0,false,"柜台未营业")
@@ -123,6 +124,7 @@ static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:Strin
 	if wallet.is_empty() or (who!="player" and not wallet.get("alive",false)):return _result(false,"",0,false,"顾客身份无效")
 	var money_key:="cash" if who=="player" else "savings"
 	var funds:=int(wallet.get(money_key,0))
+	if offscreen:_bump(r,"offscreen_attempt")
 	var item:=kind
 	if kind=="milk":_bump(r,"demand")
 	# 只有NPC或自己明确授权替代的行动才会自动换普通饮品。
@@ -155,6 +157,7 @@ static func purchase(life,day:int,tick_at:int,who:String,token:String,kind:Strin
 	_bump(r,item)
 	_bump(r,"revenue",price)
 	if kind!=item:_bump(r,"substitute")
+	if offscreen:_bump(r,"offscreen_paid")
 	return _result(true,item,price,kind!=item,"已付款")
 static func valid(r:Variant)->bool:
 	if not r is Dictionary or r.get("v")!=1 or not r.get("day") is int or absi(r.day)>1000000 or not r.get("price") is int or r.price<BASE or r.price>9:return false
@@ -166,7 +169,7 @@ static func valid(r:Variant)->bool:
 		for field in row:
 			if field not in fields:return false
 		for field in fields:
-			if field in ["shortage","price_refused"] and not row.has(field):continue
+			if field in ["shortage","price_refused","offscreen_attempt","offscreen_paid"] and not row.has(field):continue
 			if not row.get(field) is int or row[field]<0 or row[field]>MAX_VALUE:return false
 	if r.has("finance"):
 		var f:Variant=r.finance
@@ -177,6 +180,7 @@ static func valid(r:Variant)->bool:
 			for k in FIN_FIELDS:
 				if not row.get(k) is int or row[k]<0 or row[k]>MAX_VALUE:return false
 			if row.received!=row.goods_out or row.paid!=mini(MAX_VALUE,row.goods_in+row.wage+row.freight):return false
+	if not r.get("remote_last",-1) is int or r.get("remote_last",-1)<-1 or r.get("remote_last",-1)>MAX_VALUE:return false
 	var attempts:Variant=r.get("attempts")
 	if not attempts is Dictionary or attempts.size()>MAX_ATTEMPTS:return false
 	for key in attempts:
