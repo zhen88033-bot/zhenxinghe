@@ -20,6 +20,11 @@ var _crank: Node3D
 var _crank2: Node3D
 var _fruits := []            # [节点, 按得着的地方, 熟没熟]
 var _day := -1
+var _npc_pick := []
+var _npc_phase := ""
+var _npc_timer := 0.0
+var _npc_day := -1
+var _npc_box: MeshInstance3D
 var _sort := {}              # 案子上的一箱：{left, big, right, hits, node}
 var _piles := [[],[]]
 var _grade_note: Label3D
@@ -236,7 +241,7 @@ func _inside() -> void:
 		add_child(c)
 		c.position = Vector3(10.6+0.62*(i%2),0.03+0.22*(i/2),1.5)
 	spot(Vector3(10.9,0,1.5),Vector3(1.3,0.8,0.7),func() -> String: return "" if not farm.on("大棚") else "拿个果箱" if farm.empty() else "把空箱摞回去" if farm.holds("果箱") and farm.hand.n==0 else "",func() -> void:
-		if farm.empty(): farm.take({kind="果箱",title="果箱",mesh=_crate_mesh(0),two=true,n=0})
+		if farm.empty(): farm.take({kind="果箱",title="果箱",mesh=_crate_mesh(0),two=true,n=0,day=farm.day.date})
 		else: farm.clear())
 	spot(Vector3(-12.1,0.6,-3.2),Vector3(1.7,1.1,0.4),func() -> String: return job.post.locker_words() if farm.duty=="大棚" or not job.post.hiring() else "段姨的工装　先跟她谈",func() -> void: farm.wear("大棚"))
 	for e in 2: spot(TABLE+Vector3(-0.75+1.5*e,0.8,0),Vector3(0.62,0.42,0.7),_bin_words.bind(e),_bin.bind(e))
@@ -309,7 +314,9 @@ func refresh() -> void:
 		f[0].visible = not i in got
 		f[1].collision_layer = 2 if f[0].visible else 0
 
-func leave() -> void: patch.shut()
+func leave() -> void:
+	_npc_cancel()
+	patch.shut()
 func pass_time(h: float) -> void:
 	var plot: Array = book().plots["棚"]
 	plot[1] = Book.grow(plot[1],h,1.0)
@@ -317,7 +324,15 @@ func pass_time(h: float) -> void:
 
 func tick(dt: float) -> void:
 	patch.tick(dt)
-	if _day!=farm.day.date: refresh()
+	if _day!=farm.day.date:
+		_npc_cancel()
+		if farm.holds("果箱") and farm.hand.get("day",farm.day.date)!=farm.day.date: farm.clear()
+		if not _sort.is_empty():
+			if is_instance_valid(_sort.get("node")): _sort.node.queue_free()
+			_sort = {}
+		refresh()
+	_npc_harvest(dt)
+	if not _sort.is_empty() and _sort.left<=0: _next()
 	var want := float(_up())
 	if farm.holding(_winch): _crank.rotation.z -= dt*5
 	elif mats!=want:
@@ -365,6 +380,7 @@ func _fruit_words(i: int) -> String:
 
 func _pick(i: int) -> void:
 	if not farm.on("大棚") or not farm.holds("果箱") or farm.hand.n>=CRATE: return
+	if not _fruits[i][0].visible or i in today().get("摘",[]): return
 	if not _fruits[i][2]: return farm.say("段姨：哎，青的别摘，留着长",3)
 	var t := today()
 	if not t.has("摘"): t["摘"] = []
@@ -390,6 +406,9 @@ func _pour() -> void:
 func _next() -> void:
 	if is_instance_valid(_sort.get("node")): _sort.node.queue_free()
 	if _sort.left<=0:
+		if not Book.publish(player.life,"farm_veg","veg",_sort.all,"greenhouse_sort",floori(farm.now())):
+			_grade_note.text = "待入库"
+			return
 		var good: float = float(_sort.hits)/_sort.all
 		farm.owe("段姨","分好一箱番茄，%d 个里分对 %d 个"%[_sort.all,_sort.hits],1.3*_sort.all/CRATE*lerpf(0.4,1.0,good),1.0)
 		_sort = {}
@@ -405,11 +424,11 @@ func _next() -> void:
 	_sort.node = m
 
 func _bin_words(e: int) -> String:
-	if _sort.is_empty() or not farm.empty(): return ""
+	if _sort.is_empty() or _sort.left<=0 or not farm.empty(): return ""
 	return "放进%s箱　还剩 %d 个"%["大小"[e],_sort.left]
 
 func _bin(e: int) -> void:
-	if _sort.is_empty() or not farm.empty(): return
+	if _sort.is_empty() or _sort.left<=0 or not farm.empty(): return
 	var right: bool = (e==0)==_sort.big
 	_sort.hits += int(right)
 	_sort.left -= 1
@@ -421,6 +440,83 @@ func _bin(e: int) -> void:
 	Foley.play(self,Foley.CLOTH,-12.0,1.2,TABLE)
 	if not right: farm.say("段姨在边上咳了一声：这个放错啦",2)
 	_next()
+
+## 工友从当天同一批果实里挑红果、抱到分拣台后一次入库。玩家优先作业，
+## 离场未入库的一箱放回原枝，绝不重复计件。
+func _npc_cancel() -> void:
+	if _npc_day==farm.day.date and not _npc_pick.is_empty():
+		var picked: Array = today().get("摘",[])
+		for i in _npc_pick:
+			picked.erase(i)
+			_fruits[i][0].show()
+			_fruits[i][1].collision_layer = 2
+	_npc_pick.clear()
+	_npc_phase = ""
+	if is_instance_valid(_npc_box): _npc_box.hide()
+	if boss: boss.speed = 0
+
+func _npc_harvest(dt: float) -> void:
+	if not boss or not boss.actor or not boss.present(): return
+	if farm.on("大棚") or farm.holds("果箱") or not _sort.is_empty():
+		if not _npc_phase.is_empty(): _npc_cancel()
+		return
+	if farm.day.hour<14 or farm.day.hour>=18:
+		if not _npc_phase.is_empty(): _npc_cancel()
+		return
+	if today().get("工友果箱",false): return
+	if _npc_phase.is_empty():
+		_npc_day = farm.day.date
+		_npc_phase = "摘"
+	if _npc_phase=="摘":
+		var i := -1
+		for j in _fruits.size():
+			if _fruits[j][2] and _fruits[j][0].visible:
+				i = j
+				break
+		if i<0 or _npc_pick.size()>=CRATE:
+			if _npc_pick.is_empty(): return
+			_npc_phase = "分拣"
+			_npc_timer = 0.0
+			return
+		var to: Vector3 = _fruits[i][0].position
+		to.y = 0.03
+		to.z += 0.55
+		if boss.at.distance_to(to)>0.3:
+			walk(boss,to,1.3,dt)
+			return
+		boss.speed = 0
+		_npc_timer += dt
+		if _npc_timer<0.8: return
+		_npc_timer = 0.0
+		var t := today()
+		if not t.has("摘"): t["摘"] = []
+		t["摘"].append(i)
+		_npc_pick.append(i)
+		if not is_instance_valid(_npc_box):
+			_npc_box = Art.show(_crate_mesh(_npc_pick.size()),35)
+			boss.actor.add_child(_npc_box)
+			_npc_box.position = Vector3(0,0.83,-0.42)
+		_npc_box.mesh = _crate_mesh(_npc_pick.size())
+		_npc_box.show()
+		boss.actor.reach(0,Vector3(-0.2,0.95,-0.43))
+		boss.actor.reach(1,Vector3(0.2,0.95,-0.43))
+		_fruits[i][0].hide()
+		_fruits[i][1].collision_layer = 0
+		Foley.play(self,Foley.SNIP,-15.0,1.0,to)
+	elif _npc_phase=="分拣":
+		var to := TABLE+Vector3(0,0.03,1.0)
+		if boss.at.distance_to(to)>0.3:
+			walk(boss,to,1.3,dt)
+			return
+		boss.speed = 0
+		_npc_timer += dt
+		if _npc_timer<3.0: return
+		if not Book.publish(player.life,"farm_veg","veg",_npc_pick.size(),"greenhouse_crew",floori(farm.now())): return
+		today()["工友果箱"] = true
+		if is_instance_valid(_npc_box): _npc_box.hide()
+		_npc_pick.clear()
+		_npc_phase = ""
+		Foley.play(self,Foley.BLOCKS,-12.0,1.0,TABLE)
 
 func coop_need() -> bool:
 	return not farm.on("大棚") and not farm.holding(_winch)

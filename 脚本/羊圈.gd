@@ -401,13 +401,15 @@ func _sheep_use(q: Sheep) -> void:
 		if farm.season()!=0 or q.shorn: return
 		_held = q
 		farm.hold(q.handle,3.0,func() -> void:
+			if q.shorn: return
+			var personal: bool = q.own>=0 and farm.stow("羊绒",farm.to_local(q.node.global_position),12)
+			if not personal and not Book.publish(player.life,"farm_wool","wool",1,"shear",floori(farm.now())): return
 			q.shorn = true
 			var t := today()
 			if not t.has("绒"): t["绒"] = []
 			t["绒"].append(flock.find(q))
-			if q.own>=0:
-				if not farm.stow("羊绒",farm.to_local(q.node.global_position),12): farm.say("自己羊的绒没筐装，石大爷替你收着，按工钱算")
-				else: return farm.say("自家羊的绒，装进筐里了，拿去场部过秤")
+			if personal: return farm.say("自家羊的绒，装进筐里了，拿去场部过秤")
+			if q.own>=0: farm.say("自己羊的绒没筐装，石大爷替你收着，按工钱算")
 			farm.owe("石大爷","抓下一把绒",0.7,1.3),func(_k: int) -> void: Foley.play(q.node,Foley.CLOTH,-9.0,1.1),0.6)
 	elif not farm.empty(): return
 	elif vet and vet.present() and _inside(q) and not q.shot and not _shots_done() and vet.here.call():
@@ -500,6 +502,7 @@ func tick(dt: float) -> void:
 	_open = move_toward(_open,float(want_open),dt*1.6)
 	_gate.rotation.y = -_open*1.8
 	for i in flock.size(): _tick_sheep(i,dt)
+	_crew_shear(dt)
 	_feed_for = maxf(0.0,_feed_for-dt)
 	_grain.visible = _feed_for>0.0
 	if _grain.visible:
@@ -594,6 +597,43 @@ func leave() -> void:
 		q.fed = 0
 		q.goal = Vector2.INF
 		if not _inside(q): q.at = Vector2(-5+(i%6)*2.0,-3.2+4.6*(i/6))
+
+var _crew_shear_time := 0.0
+var _crew_comb: MeshInstance3D
+## 春季石大爷实际走到公羊旁抓绒，优先让在场的玩家干活；私羊永远不自动剪。
+func _crew_shear(dt: float) -> void:
+	if farm.season()!=0 or farm.day.hour<14 or farm.day.hour>=18 or farm.on("羊圈") or farm.holds("梳子") or not boss or not boss.actor or not boss.present():
+		_crew_shear_time = 0.0
+		if is_instance_valid(_crew_comb): _crew_comb.hide()
+		return
+	if today().get("工友抓绒",0)>=2: return
+	for q in flock:
+		if q.own>=0 or q.shorn or q==_held or not q.node.visible or not _inside(q): continue
+		var to := Vector3(q.at.x+0.5,0.03,q.at.y+0.3)
+		if boss.at.distance_to(to)>0.8:
+			walk(boss,to,1.1,dt)
+			_crew_shear_time = 0.0
+			return
+		boss.speed = 0
+		if not is_instance_valid(_crew_comb):
+			_crew_comb = Art.show(Art.tool_mesh("梳子"),35)
+			boss.actor.add_child(_crew_comb)
+		_crew_comb.show()
+		_crew_comb.position = Vector3(0.18,0.78+0.08*sin(farm.clock*5),-0.45)
+		boss.actor.reach(1,_crew_comb.position)
+		boss.actor.head.rotation.x = -0.22
+		_crew_shear_time += dt
+		if _crew_shear_time<3.0: return
+		if not Book.publish(player.life,"farm_wool","wool",1,"crew_shear",floori(farm.now())): return
+		q.shorn = true
+		var t := today()
+		if not t.has("绒"): t["绒"] = []
+		t["绒"].append(flock.find(q))
+		t["工友抓绒"] = t.get("工友抓绒",0)+1
+		_crew_shear_time = 0.0
+		_crew_comb.hide()
+		Foley.play(q.node,Foley.CLOTH,-10.0,1.0)
+		return
 
 func coop_need() -> bool:
 	return today().get("草",0)<HAY and not farm.holds("草")

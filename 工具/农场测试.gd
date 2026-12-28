@@ -253,8 +253,10 @@ func scale() -> void:
 	check(a.on_scale().n==10 and a._read.text=="16.0 斤","秤上有数")
 	check(await use("拣两份") and p.life.data.pantry["番茄"].liang==32,"拣两份回家")
 	var cash := money()
+	var supply_before := Book.Supply.available(p.life,"farm_veg","veg")
 	check(await at(a,Vector3(1.8,0.1,2.4),"卖给老田"),"卖给老田")
 	check(money()==cash+Book.price({"what":"番茄","n":8}) and f.book().baskets.is_empty(),"钱货两清")
+	check(Book.Supply.available(p.life,"farm_veg","veg")==supply_before+8,"真实过秤仅剩余8份入企业源库，玩家自留2份不供货")
 
 func stall() -> void:
 	var a = f.areas["场部"]
@@ -345,10 +347,14 @@ func house() -> void:
 			await press()
 			n += 1
 	check(f.hand.get("n",0)>=4,"摘下 %d 个红番茄"%f.hand.get("n",0))
+	var supply_before := Book.Supply.available(p.life,"farm_veg","veg")
+	var sorted: int = f.hand.n
 	check(await at(a,Vector3(9.6,0.1,1.0),"倒上案子"),"倒上案子")
+	check(Book.Supply.available(p.life,"farm_veg","veg")==supply_before,"倒箱待分不入库")
 	while not a._sort.is_empty():
 		if not await use("放进%s箱"%("大" if a._sort.big else "小")): break
 	check(a._sort.is_empty() and j.row().done==1,"分好大小，记了工钱")
+	check(Book.Supply.available(p.life,"farm_veg","veg")==supply_before+sorted,"分拣完成才按真实果实份数入库")
 	await hours(3)
 	check(j.row().base>0,"底薪在攒 %d"%j.row().base)
 	var cash := money()
@@ -575,6 +581,7 @@ func haul() -> void:
 	f.book().milk.tank = 28.0
 	f.book().milk.runs.clear()
 	if travel.day_night.date%4==0: travel.day_night.date += 1
+	f.today()["早奶"] = [0,1] # 原罐28公斤的两头实际来源。
 	travel.day_night.hour = 10.1
 	# 前几段跳过了几个季节，运奶从当天在岗的工人开始。
 	r.last = j.today()
@@ -587,10 +594,14 @@ func haul() -> void:
 	f.reset()
 	await frames(4)
 	check(t.state=="来" and f.book().milk==before,"进场时重载不扣奶、不造车次，车重新进场")
+	var before_today: Dictionary = f.book().today.duplicate(true)
+	var before_supply: Dictionary = Book.Supply.data(p.life).duplicate(true)
 	t.leave()
 	var sent: Array = f.book().milk.runs
-	check(sent.size()==1 and sent[0][1]==Book.NIGHT+28 and sent[0][2]==0,"车还在路上就离开，乌兰装走整罐奶")
+	check(sent.size()==1 and sent[0][1]==Book.COW*6 and sent[0][2]==0,"车还在路上就离开，乌兰装走整罐奶")
 	f.book().milk = before
+	f.book().today = before_today
+	p.life.data.trade.supply = before_supply
 	await frames(4)
 	await put(a,Vector3(14.0,0.1,-3.0))
 	# 站在路当中，车停下来等
@@ -620,11 +631,18 @@ func haul() -> void:
 	check(await at(a,Vector3(15.4,0.1,-4.6),"把管头挂回去"),"挂管")
 	check(j.row().owed>was and t.state=="走","记了钱，车开走")
 	var runs: Array = f.book().milk.runs
-	check(runs.size()==1 and runs[0][1]==Book.NIGHT+28 and runs[0][2]==1 and f.book().milk.tank==0,"这车 %s 公斤是我装的"%[runs[0][1] if runs else 0])
+	check(runs.size()==1 and runs[0][1]==Book.COW*6 and runs[0][2]==1 and f.book().milk.tank==0,"这车 %s 公斤是我装的"%[runs[0][1] if runs else 0])
+	if not runs.is_empty(): check(Book.Supply.get_shipment(p.life,runs[0][3]).stage=="loaded","挂管完成是装车，不是瞬移到厂")
 	check(await until(func(): return t.state=="",90),"车开出了农场")
+	if not runs.is_empty(): check(Book.Supply.get_shipment(p.life,runs[0][3]).stage=="transit","驶出真实道路后才起运")
 	check(Book.milk_at_gate(p.life,f.now()).is_empty(),"还在路上，厂里接不到")
 	await hours(2.5)
-	check(Book.milk_at_gate(p.life,f.now()).size()==3,"两个钟头后到了乳品厂")
+	var at_gate := Book.milk_at_gate(p.life,f.now())
+	check(at_gate.size()==4,"两个钟头后真实运单到了乳品厂")
+	if not at_gate.is_empty():
+		var dest := Book.Supply.available(p.life,"c1","milk_raw")
+		check(Book.milk_taken(p.life,at_gate,f.now()) and Book.Supply.available(p.life,"c1","milk_raw")==dest+84,"接奶一次才入厂库存")
+		check(not Book.milk_taken(p.life,at_gate,f.now()),"重复接同一车失败")
 	f.take_off()
 	# 没人在跟前，到点自己装走
 	f.book().milk.runs.clear()
@@ -871,7 +889,7 @@ func new_work() -> void:
 	var tank_before: float = f.book().milk.tank
 	f.book().milk.tank = tank_before+Book.COW
 	await frames(8)
-	check(dairy_area._tank_kg==roundi(Book.NIGHT+tank_before+Book.COW),"待运奶量随集奶账增加")
+	check(dairy_area._tank_kg==roundi(tank_before+Book.COW+Book.Supply.available(p.life,"farm_milk","milk_raw")),"待运奶量随集奶账增加")
 	f.book().milk.tank = tank_before
 
 	var fish = f.areas["鱼塘"]
@@ -885,7 +903,9 @@ func new_work() -> void:
 	await frames(3)
 	check(fish._catch_on_ground() and not fish._landing_basket.visible and f.empty(),"放下湿筐后落鱼台不会多出一筐")
 	check(await use("拿起活鱼筐"),"从地上重新搬起刚放下的湿筐")
+	var fish_before := Book.Supply.available(p.life,"farm_fish","fish")
 	check(await at(fish,vat,"倒鱼进暂养桶",func(): return fish.today().get("活鱼入桶",false),4),"走到北岸蓝桶并按住倒入")
+	check(Book.Supply.available(p.life,"farm_fish","fish")==fish_before+7,"倒桶后七条鱼进入企业源库")
 	await frames(3)
 	check(f.empty() and fish._live_fish[0].visible and not fish._landing_basket.visible,"完成后活鱼可见，落鱼台清空")
 	var catch_pay: int = f.book().owed.get("于叔",0)

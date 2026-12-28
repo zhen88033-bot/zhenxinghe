@@ -501,7 +501,13 @@ func _pass() -> void:
 		for a in areas.values(): a.refresh()
 
 func _physics_process(dt: float) -> void:
-	if not world or world.in_city: return
+	if not world: return
+	if world.in_city:
+		# 奶车驶出画面后交还既有路线，读档时已装未发的也不丢。
+		var truck = areas["牧场"].truck
+		if truck.state!="": truck.leave()
+		else: truck.depart_pending()
+		return
 	if _stale: _relay()
 	clock += dt
 	_dress_season()
@@ -545,7 +551,7 @@ func _physics_process(dt: float) -> void:
 		if near:
 			a.tick_people(dt)
 			a.tick(dt)
-			cooperation.tick(String(a.name),dt)
+			if a.name!="鱼塘" or not a.net.begins_with("工友"): cooperation.tick(String(a.name),dt)
 	_pose()
 
 func _exit_tree() -> void:

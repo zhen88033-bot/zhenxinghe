@@ -39,6 +39,9 @@ var _ice: StaticBody3D
 var _pond_water := ShaderMaterial.new()
 var _holes := []
 var _feed_t := 0.0
+var _crew_timer := 0.0
+var _crew_carry: MeshInstance3D
+var _crew_way := 0
 
 func build() -> void:
 	reach = 34
@@ -281,6 +284,8 @@ func _tank_use() -> void:
 	if not _catch_waiting() or not farm.holds("活鱼筐") or farm.hand.day!=farm.day.date: return
 	var valid := func() -> bool: return _catch_waiting() and farm.holds("活鱼筐") and farm.hand.day==farm.day.date
 	farm.hold(_tank,1.6,func() -> void:
+		# 一网八条已有一条交给玩家；暂养桶实际收到其余七条。
+		if not Book.publish(player.life,"farm_fish","fish",HAUL-1,"fish_tank",floori(farm.now())): return
 		today()["活鱼入桶"] = true
 		farm.clear()
 		_show_landing()
@@ -524,6 +529,7 @@ func refresh() -> void:
 		_holes[i][2].collision_layer = 2 if cold else 0
 
 func leave() -> void:
+	if is_instance_valid(_crew_carry): _crew_carry.hide()
 	if net!="":
 		net = ""
 		_netting.clear_surfaces()
@@ -544,7 +550,8 @@ func tick(dt: float) -> void:
 		if _spray_in<=0:
 			_spray_in = 0.24
 			_splash(Vector3(AERATOR.x+randf_range(-0.6,0.6),LEVEL,AERATOR.z+randf_range(0.5,1.45)),false)
-	_tick_net(dt)
+	_crew_net(dt)
+	if not net.begins_with("工友"): _tick_net(dt)
 	if _catch_day!=farm.day.date: _expire_catch()
 	_show_landing()
 	var stocked: bool = today().get("活鱼入桶",false) and not farm.frozen()
@@ -582,6 +589,71 @@ func tick(dt: float) -> void:
 	if wet and Vector2(player.velocity.x,player.velocity.z).length()>0.5 and fmod(farm.clock,0.55)<dt:
 		_splash(Vector3(p.x,LEVEL,p.z),false)
 		Foley.play(player,Foley.SPLASH,-13.0,1.2)
+
+## 工友在当日玩家未拉过网时实际沿塘走网、收网，再把鱼送到暂养桶。
+## 无玩家赏鱼、无玩家工资；不碰已由玩家捞出而未交的鱼筐。
+func _crew_net(dt: float) -> void:
+	if net.begins_with("工友") and (farm.frozen() or farm.day.hour>=17 or today().get("网",false)):
+		net = ""
+		_netting.clear_surfaces()
+		if is_instance_valid(_crew_carry): _crew_carry.hide()
+	var helper: Dictionary = farm.cooperation.sites["鱼塘"]
+	if net.is_empty() and helper.phase=="待命" and helper.worker.present() and _can_net() and farm.day.hour>=15 and not farm.holds("网绳") and not farm.holds("抄网"):
+		net = "工友起网"
+		_crew_way = 0
+		_pull = START
+		_kept = 0
+		_crew_timer = 0.0
+	if not net.begins_with("工友"): return
+	var mate = helper.worker
+	if not mate.actor: return
+	match net:
+		"工友起网":
+			var a := Vector3(START,TOP,-D-1.3)
+			var bank := [Vector3(-W-2,0.03,-D-2),Vector3(-W-2,TOP,D+1.3),Vector3(START,TOP,D+1.3)]
+			var b: Vector3 = bank[_crew_way]
+			walk(boss,a,1.6,dt)
+			walk(mate,b,1.6,dt)
+			if mate.at.distance_to(b)<0.4:
+				if _crew_way<bank.size()-1: _crew_way += 1
+				elif boss.at.distance_to(a)<0.4: net = "工友拉网"
+		"工友拉网":
+			_pull = minf(END,_pull+dt*1.1)
+			walk(boss,Vector3(_pull,TOP,-D-1.3),1.6,dt)
+			walk(mate,Vector3(_pull,TOP,D+1.3),1.6,dt)
+			_draw_net(boss.at+Vector3.UP*0.35,mate.at+Vector3.UP*0.35,5.0)
+			if _pull>=END-0.2: net = "工友捞鱼"
+		"工友捞鱼":
+			_crew_timer += dt
+			if _crew_timer>=0.8:
+				_crew_timer = 0.0
+				_kept += 1
+				farm.toss("鲤鱼",farm.to_local(to_global(Vector3(END+2,LEVEL,D-1.8))),farm.to_local(to_global(LANDING)))
+			if _kept>=HAUL:
+				_netting.clear_surfaces()
+				net = "工友入桶"
+				_crew_way = 0
+				if not is_instance_valid(_crew_carry):
+					_crew_carry = Art.show(_wet_basket(),35)
+					mate.actor.add_child(_crew_carry)
+					_crew_carry.position = Vector3(0,0.83,-0.42)
+				_crew_carry.show()
+		"工友入桶":
+			var path := [Vector3(W+2,TOP,D+1.3),Vector3(W+2,0.03,-D-5.0),LIVE_TANK+Vector3(-0.65,0.03,0.0)]
+			var to: Vector3 = path[_crew_way]
+			walk(mate,to,1.8,dt)
+			if mate.at.distance_to(to)>0.4: return
+			if _crew_way<path.size()-1:
+				_crew_way += 1
+				return
+			if not Book.publish(player.life,"farm_fish","fish",HAUL,"crew_fish_tank",floori(farm.now())): return
+			today()["网"] = true
+			today()["活鱼入桶"] = true
+			if is_instance_valid(_crew_carry): _crew_carry.hide()
+			net = ""
+			boss.speed = 0
+			mate.speed = 0
+			Foley.play(self,Foley.SPLASH,-9.0,1.0,LIVE_TANK)
 
 func coop_need() -> bool:
 	return not farm.frozen() and not farm.holds("食桶") and net=="" and today().get("喂",0)<FEEDS and _feed_t<=0
