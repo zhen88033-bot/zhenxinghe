@@ -125,7 +125,7 @@ static func model(style: String, paint := Color(0,0,0,0)) -> Dictionary:
 	s._car(t,paint if paint.a>0 else Color("c9ccce"))
 	var z: float = t.front[0]+0.06
 	var up := Vector3(0,_curve(t.top,z+0.3)-_curve(t.top,z),0.3)
-	_made[key] = {mesh=s._finished(style),half=t.half,wide=t.wide,r=t.r,roof=_curve(t.top,0.12),glass=[Vector3(0,_curve(t.top,z)+0.02,z),up]}
+	_made[key] = {mesh=s._finished(style),mirror_at=s._mirror_at,mirror_size=s._mirror_size,half=t.half,wide=t.wide,r=t.r,roof=_curve(t.top,0.12),glass=[Vector3(0,_curve(t.top,z)+0.02,z),up]}
 	return _made[key]
 
 ## 出租车顶灯，字另贴。夜里亮
@@ -164,6 +164,8 @@ static func hermite(a: float, b: float, ma: float, mb: float, u: float) -> float
 	var w := v*u
 	return a*(2*w-3*v+1)+ma*(w-2*v+u)+b*(3*v-2*w)+mb*(w-v)
 
+var _mirror_at := Vector3.ZERO
+var _mirror_size := Vector2.ZERO
 var _t := {}
 var _zf := 0.0
 var _zr := 0.0
@@ -478,6 +480,9 @@ func _fittings(t: Dictionary, paint: Color) -> void:
 			tube(foot,foot+Vector3(0.28,0.05,-0.005),0.007,0.005,5,PLAIN,BLACK)
 
 func _mirror(o: Vector3, r: Vector2) -> void:
+	if o.x > 0:
+		_mirror_at = o
+		_mirror_size = r * 2.0
 	for i in 14:
 		var pts := [o]
 		for a: float in [i*TAU/14,(i+1)*TAU/14]:

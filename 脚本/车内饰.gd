@@ -53,9 +53,7 @@ var _radio: AudioStreamPlayer3D
 var _horn: AudioStreamPlayer3D
 var _tick: AudioStreamPlayer3D
 var _wind: AudioStreamPlayer
-var _view: SubViewport
-var _eye_cam: Camera3D
-var _glass: ShaderMaterial
+var _mirrors: Array[RearMirror] = []
 var _frame := 0
 var day: DayNight
 var floor_y := 0.0           # 脚底下的地板
@@ -435,60 +433,151 @@ func _clock() -> String:
 	return "%02d:%02d" % [int(day.hour) % 24, int(fposmod(day.hour, 1.0) * 60)]
 
 # ───────── 后视镜 ─────────
-## 真的照得见车后面。只在第一人称、镜子在画面里时隔几帧画一次小图
+class RearMirror:
+	var face: MeshInstance3D
+	var size: Vector2
+	var side: float
+	var normal: Vector3
+	var view: SubViewport
+	var camera: Camera3D
+	var original_layers: int
+
+	func _init(surface: MeshInstance3D, dimensions: Vector2, d: float, eye: Vector3) -> void:
+		face = surface
+		size = dimensions
+		side = d
+		original_layers = face.layers
+		normal = Vector3.LEFT
+		if side:
+			# 外镜的光轴调向相邻车道，保留内缘的一小段车身。法线随门转动。
+			var rear := Vector3(-1,-0.10,side*0.18).normalized()
+			normal = (face.global_basis.inverse() * ((eye-face.global_position).normalized() + face.get_parent().global_basis * rear)).normalized()
+
+	func start(parent: Node, mobile: bool) -> void:
+		view = SubViewport.new()
+		var width := 384 if not side else 192
+		if mobile: width = width * 2 / 3
+		view.size = Vector2i(width, roundi(width * size.y / size.x))
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		view.positional_shadow_atlas_size = 0
+		view.mesh_lod_threshold = 4.0
+		view.gui_disable_input = true
+		view.handle_input_locally = false
+		parent.add_child(view)
+		camera = Camera3D.new()
+		camera.far = 260
+		camera.near = 0.05
+		# 镜子互相看见时也不能读正在写入的纹理。
+		face.layers = 1 << 19
+		camera.set_cull_mask_value(20,false)
+		view.add_child(camera)
+		var glass := ShaderMaterial.new()
+		glass.shader = preload("res://着色器/车内镜.gdshader")
+		glass.set_shader_parameter("size",size)
+		glass.set_shader_parameter("scene",view.get_texture())
+		glass.set_shader_parameter("rounded",face.has_meta("rounded"))
+		face.material_override = glass
+		face.show()
+
+	func draw(eye: Vector3, up: Vector3, sky: Environment) -> void:
+		var at := face.global_position
+		var ray := at - eye
+		var way := ray.normalized().bounce((face.global_basis * normal).normalized())
+		var distance := ray.length()
+		# 凸面外镜以较短的虚像距离拓宽视野，内镜保留后窗和头枕的视差。
+		var focal := distance / (1.0 + distance * (3.0 if side else 1.8))
+		camera.global_transform = Transform3D(Basis.looking_at(way,up),at-way*focal)
+		# 斜置的内镜边框会伸进取景范围，近裁面越过镜壳。
+		camera.near = focal + (0.015 if side else 0.11)
+		camera.fov = rad_to_deg(2.0 * atan(size.y * 0.5 / focal))
+		camera.environment = sky
+		view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+var _mirror_sky: Environment
+
+func _outside(d: float) -> void:
+	var at: Vector3
+	var size: Vector2
+	var angle := 0.0
+	var rounded := false
+	var anchor: Node3D = self
+	match kind:
+		"皮卡":
+			at = Vector3(.8,1.29,d*1.035)
+			size = Vector2(.124,.168)
+			angle = -d*.10
+		"跑车","流星","逐日":
+			at = Vector3(.489,.846,d*1.045)
+			size = Vector2(.16,.062)
+		"消防车":
+			at = Vector3(3.976,2.16,d*1.42)
+			size = Vector2(.18,.42)
+		"破晓": return # 车外只有摄像头
+		_:
+			var model := preload("res://脚本/街车造型.gd").model(car.get("style"))
+			var point: Vector3 = model.mirror_at
+			at = Vector3(-point.z,point.y,d*point.x)
+			size = model.mirror_size
+			rounded = true
+	if kind in ["皮卡","跑车","流星","逐日"] or rounded:
+		anchor = get_node("门左" if d < 0 else "门右")
+	var face := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.orientation = PlaneMesh.FACE_X
+	plane.size = size
+	face.mesh = plane
+	face.hide()
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if rounded: face.set_meta("rounded",true)
+	anchor.add_child(face)
+	face.position = at - anchor.position if anchor != self else at
+	face.rotation.y = angle
+	face.translate_object_local(Vector3.LEFT*.002)
+	_mirrors.append(RearMirror.new(face,size,d,car.eye()))
+
 func _mirror(on: bool) -> void:
-	if on == (_view != null): return
-	var face: MeshInstance3D = _parts["镜面"]
+	if on == not _mirrors.is_empty(): return
 	if not on:
-		face.material_override = null
-		_view.queue_free()
-		_view = null
-		_eye_cam = null
+		for m in _mirrors:
+			if m.view: m.view.queue_free()
+			if m.side: m.face.queue_free()
+			else:
+				m.face.material_override = null
+				m.face.layers = m.original_layers
+		_mirrors.clear()
+		_mirror_sky = null
 		return
-	_view = SubViewport.new()
-	_view.size = Vector2i(384, roundi(384 * face.get_meta("h") / face.get_meta("w")))
-	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_view.positional_shadow_atlas_size = 0
-	_view.mesh_lod_threshold = 4.0
-	_view.gui_disable_input = true
-	_view.handle_input_locally = false
-	add_child(_view)
-	_eye_cam = Camera3D.new()
-	_eye_cam.far = 260
-	_eye_cam.near = 0.1
-	_view.add_child(_eye_cam)
-	_eye_cam.current = true
-	_glass = ShaderMaterial.new()
-	_glass.shader = preload("res://着色器/车内镜.gdshader")
-	_glass.set_shader_parameter("size", Vector2(face.get_meta("w"), face.get_meta("h")))
-	_glass.set_shader_parameter("scene", _view.get_texture())
-	face.material_override = _glass
+	var face: MeshInstance3D = _parts["镜面"]
+	_mirrors.append(RearMirror.new(face,Vector2(face.get_meta("w"),face.get_meta("h")),0,car.eye()))
+	_outside(-1)
+	_outside(1)
+	_frame = 0
 
 func _reflect() -> void:
 	var p := car.rider
-	_mirror(not p.third_person and p.preferences.get("mirror", true) and DisplayServer.get_name() != "headless" and not DisplayServer.is_touchscreen_available())
-	if not _view: return
-	var face: MeshInstance3D = _parts["镜面"]
-	var at := face.global_position
-	_frame += 1
-	var see := (at - p.cam.global_position).normalized()
-	if _frame % 3 or see.dot(-p.cam.global_basis.z) < 0.3: return   # 镜子只露个边也要画
-	if _frame % 60 == 0 or not _eye_cam.environment:
-		# 跟着外头的天色走，费事的后期都不要
+	_mirror(not p.third_person and p.preferences.get("mirror",true) and DisplayServer.get_name() != "headless")
+	if _mirrors.is_empty(): return
+	var observer := get_viewport().get_camera_3d()
+	if not observer: return
+	var mobile := DisplayServer.is_touchscreen_available()
+	if _frame % 60 == 0:
 		var world := get_world_3d().environment
 		if world:
-			var e: Environment = world.duplicate()
-			e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-			e.tonemap_exposure *= 0.6
-			e.glow_enabled = false
-			e.ssao_enabled = false
-			e.ssil_enabled = false
-			e.ssr_enabled = false
-			e.sdfgi_enabled = false
-			e.volumetric_fog_enabled = false
-			_eye_cam.environment = e
-	var n := -face.global_basis.x.normalized()
-	var way := see.bounce(n)
-	_eye_cam.global_transform = Transform3D(Basis.looking_at(way, car.global_basis.y), at + way * 0.03)
-	_eye_cam.fov = 13.0
-	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_mirror_sky = world.duplicate()
+			_mirror_sky.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+			_mirror_sky.tonemap_exposure *= 0.6
+			_mirror_sky.glow_enabled = false
+			_mirror_sky.ssao_enabled = false
+			_mirror_sky.ssil_enabled = false
+			_mirror_sky.ssr_enabled = false
+			_mirror_sky.sdfgi_enabled = false
+			_mirror_sky.volumetric_fog_enabled = false
+	# 每帧至多重画一面，视野外的镜片不提交渲染。
+	var index := _frame % _mirrors.size()
+	_frame += 1
+	if mobile and _frame % 2 == 0: return
+	var m := _mirrors[index]
+	for plane in observer.get_frustum():
+		if plane.distance_to(m.face.global_position) > m.size.length()*.5: return
+	if not m.view: m.start(self,mobile)
+	m.draw(observer.global_position,global_basis.y,_mirror_sky)
