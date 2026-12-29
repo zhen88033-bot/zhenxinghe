@@ -193,8 +193,20 @@ func on_scale() -> Dictionary:
 	for q in book().baskets: if q.at=="秤" and q.n>0: return q
 	return {}
 
+## 只有车停在场部秤旁、秤盘空着、老田在岗时才能整车交售。
+func _truck_goods() -> Array:
+	if not farm.empty() or on_scale() or not boss or not boss.present(): return []
+	if trike.global_position.distance_to(to_global(SCALE))>7: return []
+	return aboard().filter(func(q): return q.n>0)
+
 func _scale_words() -> String:
 	if on_scale(): return "把筐搬下来" if farm.empty() else ""
+	var goods := _truck_goods()
+	if goods:
+		var amount := 0
+		for q in goods: amount += Book.wholesale_price(player.life,q,floori(farm.now()))
+		var words := "按住整车出售 · %d筐 · 基价¥%d"%[goods.size(),amount]
+		return farm.bar(words) if farm.holding(_scale_spot) else words
 	return "放上秤" if farm.hand.get("q",{}).get("n",0)>0 else ""
 
 func _scale_use() -> void:
@@ -202,6 +214,13 @@ func _scale_use() -> void:
 	if q:
 		farm.lift(q)
 		return
+	if farm.empty():
+		var goods := _truck_goods()
+		if not goods: return
+		var snapshot := goods.duplicate(true)
+		farm.hold(_scale_spot,1.6,_sell_truck.bind(snapshot),Callable(),0.6,func() -> bool: return _truck_goods()==snapshot)
+		return
+	if not farm.hand.has("q") or farm.hand.q.n<=0: return
 	q = farm.hand.q
 	farm.clear()
 	q.at = "秤"
@@ -209,9 +228,25 @@ func _scale_use() -> void:
 	farm.sync()
 	farm.say("%.1f 斤"%Book.jin(q))
 
-func _sell() -> void:
+func _sell_truck(snapshot: Array) -> void:
+	var goods := _truck_goods()
+	if goods!=snapshot or not goods: return
+	var total := 0
+	var count := 0
+	for q in goods:
+		q.at = "秤"
+		var paid := _sell()
+		if paid<=0:
+			q.at = "车"
+			break
+		count += 1
+		total += paid
+	farm.sync()
+	farm.say("整车过秤 · 已收%d筐，实付¥%d%s"%[count,total," · 未收的货留在车上" if count<goods.size() else ""])
+
+func _sell() -> int:
 	var q := on_scale()
-	if q.is_empty(): return
+	if q.is_empty(): return 0
 	var sku := ""
 	if q.what=="羊绒": sku = "wool"
 	elif q.what in ["鲤鱼","鲫鱼"]: sku = "fish"
@@ -221,7 +256,8 @@ func _sell() -> void:
 	if q.what=="番茄":weights.resize(q.n);weights.fill(Book.GOODS["番茄"][0])
 	var posted: bool=Book.publish_tomatoes(player.life,weights,"私田","scale",floori(farm.now())) if q.what=="番茄" else (sku.is_empty() or Book.publish(player.life,site,sku,q.n,"scale",floori(farm.now())))
 	if not posted:
-		return farm.say("收货账暂不能入库，筐先留在秤上。")
+		farm.say("收货账暂不能入库，筐先留在秤上。")
+		return 0
 	var what:String=q.what
 	var jin:=Book.jin(q)
 	var sum:=Book.wholesale_price(player.life,q,floori(farm.now()))
@@ -230,6 +266,8 @@ func _sell() -> void:
 	farm.earn(sold.cash)
 	boss.paying = 2.2
 	farm.say("老田：%s %.1f 斤，¥%d，拿好%s"%[what,jin,sold.cash," · 合同溢价 ¥%d"%sold.bonus if sold.bonus>0 else ""],4)
+
+	return sold.cash
 
 func _keep() -> void:
 	var q := on_scale()

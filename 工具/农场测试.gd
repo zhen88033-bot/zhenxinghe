@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work],["班组",cooperation],["新品",produce]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work],["班组",cooperation],["新品",produce],["集货",shipping]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -1049,13 +1049,18 @@ func produce() -> void:
 	var h = f.harvest
 	var market = f.areas["场部"]
 	f.book().baskets.clear()
-	check(h.sites.size()==64 and h.batches.size()==64,"四区共有64个独立采收点")
+	check(h.sites.size()==128 and h.batches.size()==128,"四区共有128个独立采收点")
 	f.today()["采收"] = [1,2,3,4,1,2,1,3]
 	h.refresh()
 	check(Book.valid(f.book()) and h._count(7)==3 and h._count(8)==0 and h.batches[63][0].visible,"扩建前的采收记录仍有效")
 	f.today()["采收"].resize(64)
 	f.today()["采收"].fill(0)
-	f.today()["采收"][63] = 4
+	f.today()["采收"][63] = 3
+	h.refresh()
+	check(Book.valid(f.book()) and not h.batches[63][-1].visible and h.batches[64][0].visible,"旧64点记录保留且新区独立")
+	f.today()["采收"].resize(128)
+	f.today()["采收"].fill(0)
+	f.today()["采收"][127] = 4
 	check(not Book.valid(f.book()),"识别末组超量记录")
 	f.today().erase("采收")
 	h.refresh()
@@ -1067,7 +1072,7 @@ func produce() -> void:
 		var row: Array = h.sites[i]
 		var kind: String = row[2]
 		var zone = f.areas[row[0]]
-		var where: Vector3 = row[1]+Vector3(0,0.1,1.12)
+		var where: Vector3 = row[1]+Vector3(0,0.1,1.12).rotated(Vector3.UP,row[5])
 		await put(zone,where)
 		f.new_basket()
 		var q: Dictionary = f.hand.q
@@ -1097,3 +1102,42 @@ func produce() -> void:
 	await season(3)
 	check(not h.batches[0][0].visible and not h.batches[7][0].visible,"冬季休采")
 	await season(1)
+
+func shipping() -> void:
+	await season(1)
+	var h = f.harvest
+	var yard = f.areas["场部"]
+	var dock: Vector3 = h.docks[0]
+	f.book().baskets.clear()
+	f.today().erase("采收")
+	h.refresh()
+	f.sync()
+	check(h.docks.size()==10,"十座集货台")
+	f.new_basket()
+	var q: Dictionary = f.hand.q
+	check(await at(f.areas["菜地"],Vector3(9.25,0.1,7.12),"摘黄瓜",func(): return q.n==4,3),"按住连续采完一架黄瓜")
+	await put(f,dock+Vector3(0,0.1,1.35))
+	check(await use("放上集货台") and h._stored(dock).size()==1,"货筐入台")
+	check(await use("抱起一筐黄瓜") and f.hand.has("q"),"能从台上取回货筐")
+	if f.hand.has("q"): h._dock_use(dock)
+	for i in 5:
+		var extra: Dictionary = f.basket("菠菜",2)
+		f.book().baskets.append(extra)
+		f.lift(extra)
+		h._dock_use(dock)
+	h._dock_use(dock)
+	check(h._stored(dock).size()==6 and yard.aboard().is_empty() and Book.valid(f.book()),"车太远不能装货，六筐原地保存")
+	yard.trike.global_position = f.to_global(dock+Vector3(4,0.1,2))
+	f.book().baskets.append(f.basket("蜂蜜",2,"车"))
+	f.sync()
+	check(await use("装上三轮车") and yard.aboard().size()==6 and h._stored(dock).size()==1,"按剩余车位装五筐，余货留台")
+	yard.trike.park(yard.trike.initial_transform)
+	await put(yard,Vector3(3.5,0.1,3.4))
+	await come(yard)
+	var cash := money()
+	var expected := 0
+	for item in yard.aboard(): expected += Book.price(item)
+	var supply := Book.Supply.available(p.life,"farm_veg","veg")
+	check(await use("按住整车出售") and money()==cash and yard.aboard().size()==6,"短按不会误售")
+	check(await use("按住整车出售",func(): return yard.aboard().is_empty(),3) and money()==cash+expected,"长按全车结算")
+	check(Book.Supply.available(p.life,"farm_veg","veg")==supply+12 and h._stored(dock).size()==1,"仅实售蔬菜入库，台上货物保留")

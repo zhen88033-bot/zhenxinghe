@@ -3,6 +3,11 @@ extends SceneTree
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --path . --windowed --resolution 1280x720 --audio-driver Dummy --script res://工具/农场截图.gd -- [机位名 …]
 ## 图存到 .godot/农场/。[哪片, 机位, 看哪, 几点, 季节]，坐标是那片自己的；片名空着就是整个农场的
 const VIEWS := {
+	"瓜菜全区":["菜地",Vector3(21,10,15),Vector3(12,0,-3),10.0,1],
+	"南菌果":["苗圃",Vector3(-3,6,28),Vector3(-11,0.7,18),10.0,1],
+	"南蜂场":["羊圈",Vector3(-10,7,35),Vector3(-18,0.6,24),10.0,1],
+	"西塘埂":["鱼塘",Vector3(-30,7,13),Vector3(-21,0.6,0),10.0,1],
+	"装车台":["菜地",Vector3(15.5,2.55,12.5),Vector3(12.1,0.7,8.45),10.0,1],
 	"扩建瓜架":["菜地",Vector3(17.5,6.2,11),Vector3(12,0.6,2),10.0,1],
 	"扩建林下":["苗圃",Vector3(-11,6.7,21),Vector3(-18,0.8,11),10.0,1],
 	"扩建蜂场":["羊圈",Vector3(-11,5.6,21),Vector3(-18,0.55,11),10.0,1],
@@ -110,6 +115,12 @@ func run() -> void:
 		var at := n.to_global(Vector3(v[1].x,0.2,v[1].z))
 		p.global_position = at
 		cam.look_at_from_position(n.to_global(v[1]),n.to_global(v[2]))
+		if title=="装车台":
+			var dock: Vector3 = f.harvest.docks[0]
+			for k in 6:
+				var kind := "黄瓜" if k%2 else "菠菜"
+				f.book().baskets.append(f.basket(kind,10,"地",f.harvest._slot(dock,k)))
+			f.sync()
 		if v[0]: await come(n)
 		await shot(title,105 if first_view else 45)
 		first_view = false

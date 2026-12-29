@@ -34,7 +34,7 @@ const HARVEST := [
 	["鱼塘",Vector3(6.25,0.72,10.32),"大虾","起笼收",2],
 	["鱼塘",Vector3(7.75,0.72,10.32),"鲫鱼","抄",3]]
 ## 每组按同样顺序追加八个点，旧档的第一组编号不变。
-const HARVEST_GROUPS := 8
+const HARVEST_GROUPS := 16
 const RETAIL := 1.5          ## 自己摆摊比收购价贵几成
 const RENT := {"地":40,"棚":90}
 const TERM := 30             ## 包一回管多少天
@@ -42,7 +42,7 @@ const SIZE := {"地":Vector2i(10,8),"棚":Vector2i(14,4)}
 const PITS := 22             ## 林带上留的树坑
 const LAMB := 90
 const FLOCK := 4             ## 自己最多养几只
-const BASKETS := 24
+const BASKETS := 56
 const PLACES := ["地","车","秤","手"]
 const WAGE := 20.0           ## 一件活的工钱 = 20 元 × 现实几分钟 × 工种档 × 手艺
 const BASE := 45             ## 换了工装的底薪，在岗六个钟头拿满

@@ -1,7 +1,9 @@
 extends "res://脚本/农活.gd"
-## 两列四排，塘边沿南埂一字排开，留出拉网的路。
+## 保留首批八组序号。新鱼笼分布于东西塘埂，笼绳朝水面。
 const BANK := [0,-20,-16,-12,-8,-4,4,8]
 var sites := []
+var handles := []
+var docks := []
 var batches := []
 var stamp := -1
 var winter := false
@@ -12,12 +14,20 @@ func build() -> void:
 		for source in Book.HARVEST:
 			var row: Array = source.duplicate()
 			var column := group%2
-			var line := group/2
+			var line := (group%8)/2
+			var yaw := 0.0
 			match row[0]:
-				"菜地": row[1] += Vector3(4*column,0,-3*line)
-				"苗圃": row[1] += Vector3(-4.5*column,0,3*line)
-				"羊圈": row[1] += Vector3(-4*column,0,3*line)
-				"鱼塘": row[1] += Vector3(BANK[group],0,0)
+				"菜地": row[1] += Vector3(4*column,0,-3*line-(12 if group>=8 else 0))
+				"苗圃": row[1] += Vector3(-4.5*column,0,3*line) + (Vector3(9,0,7) if group>=8 else Vector3.ZERO)
+				"羊圈": row[1] += Vector3(-4*column,0,3*line+(14 if group>=8 else 0))
+				"鱼塘":
+					if group<8:
+						row[1] += Vector3(BANK[group],0,0)
+					else:
+						var side := 1 if column else -1
+						yaw = side*PI/2
+						row[1] = Vector3(side*21.93,0.72,-5.5+line*4.0+(0.75 if row[2]=="鲫鱼" else -0.75))
+			row.append(yaw)
 			sites.append(row)
 	for i in sites.size():
 		var row: Array = sites[i]
@@ -39,26 +49,36 @@ func build() -> void:
 			var copy: Node3D = models[kind].duplicate(0)
 			add_child(copy)
 			copy.position = at
+			copy.rotation.y = row[5]
 		var groups := []
 		for j in row[4]:
 			var mesh := Art.kept(["待采",kind,j],func(w: Shaper) -> void: _produce(w,kind,j))
 			var m := Art.show(mesh,32)
 			add_child(m)
 			m.position = at
+			m.rotation.y = row[5]
 			groups.append(m)
 		batches.append(groups)
-		spot(at,Vector3(1.25,h,0.85),_words.bind(i,at),_pick.bind(i,at+Vector3.UP*h*0.7))
+		var handle := spot(at,Vector3(1.25,h,0.85),_words.bind(i,at),_start.bind(i,at+Vector3.UP*h*0.7))
+		handle.rotation.y = row[5]
+		handles.append(handle)
 
 	_lanes("菜地",Vector3(12.05,0,1.5),"瓜菜区")
 	_lanes("苗圃",Vector3(-18.25,0,11.5),"林下菌果")
 	_lanes("羊圈",Vector3(-18,0,11.5),"养蜂区")
+	_lanes("菜地",Vector3(12.05,0,-10.5),"北瓜菜区",true)
+	_lanes("苗圃",Vector3(-9.25,0,18.5),"南菌果区")
+	_lanes("羊圈",Vector3(-18,0,25.5),"南蜂场")
 	for x in [-11,11]:
 		_station(farm.areas["鱼塘"].position+Vector3(x,0,14.3),"塘边收鲜")
 
-func _lanes(zone: String, center: Vector3, title: String) -> void:
+	for side in [-1,1]:
+		_station(farm.areas["鱼塘"].position+Vector3(27*side,0,1),"东埂" if side>0 else "西埂",side)
+
+func _lanes(zone: String, center: Vector3, title: String, north := false) -> void:
 	var s := Shaper.new(1743)
 	var at: Vector3 = farm.areas[zone].position+center
-	Dress.headland(s,Rect2(-0.68,-5.6,1.36,12.8),0.034,Color("b09b78"))
+	Dress.headland(s,Rect2(-0.68,-7.2 if north else -5.6,1.36,12.8),0.034,Color("b09b78"))
 	for j in 4:
 		for side in [-1,1]:
 			var x: float = side*2.02
@@ -72,9 +92,9 @@ func _lanes(zone: String, center: Vector3, title: String) -> void:
 					s.leaf(base,Vector3(0.3,1,0.4),0.23,0.075,Color("72944a"),0,2)
 					s.ell(tip,Vector3(0.055,0.032,0.055),6,4,Shaper.LEAF,Color("ffca37" if k%3 else "fff3c7"))
 	put(s,title+"作业道",65).position = at
-	_station(at+Vector3(-1.55,0,6.95),title)
+	_station(at+Vector3(-1.55,0,-6.95 if north else 6.95),title)
 
-func _station(at: Vector3, title: String) -> void:
+func _station(at: Vector3, title: String, side := 1) -> void:
 	var s := Shaper.new(225)
 	for x in [-0.8,0.8]:
 		s.solid_box(x-0.05,0,-0.32,x+0.05,1.45,-0.22,Shaper.WOOD,Art.WOOD)
@@ -88,6 +108,67 @@ func _station(at: Vector3, title: String) -> void:
 			add_child(m)
 			m.position = at+Vector3(x,0.14+j*0.115,0.08)
 	spot(at,Vector3(1.85,1.15,0.87),_basket_words,_basket)
+	_dock(at+Vector3(side*3.12,0,0))
+
+## 六个货位直接用地面筐的坐标记账，重载仍可单独抱走。
+func _dock(at: Vector3) -> void:
+	docks.append(at)
+	var s := Shaper.new(472)
+	for x in [-0.96,0.96]:
+		s.solid_box(x-0.06,0,-0.68,x+0.06,0.96,-0.56,Shaper.WOOD,Art.WOOD)
+	s.solid_box(-1.08,0,-0.65,1.08,0.2,0.68,Shaper.PLANK,Art.WOOD)
+	for k in 3:
+		s.box(-1.03+k*0.68,0.2,-0.61,-0.39+k*0.68,0.211,0.64,Shaper.PLANK,Color("b48b56"))
+	put(s,"集货台",55).position = at
+	plaque("集货 · 装车",at+Vector3(0,0.92,-0.52),0.17,1.81,Color("8a4a29"))
+	spot(at+Vector3(0,0.63,-0.51),Vector3(2,0.55,0.24),_dock_words.bind(at),_dock_use.bind(at))
+
+func _slot(at: Vector3, k: int) -> Vector3:
+	return at+Vector3((k%3-1)*0.68,0.22,0.34-0.63*(k/3))
+
+func _stored(at: Vector3) -> Array:
+	var packed := []
+	for q in book().baskets:
+		if q.at!="地" or q.n<=0 or q.pos.distance_squared_to(at)>1.5: continue
+		for k in 6:
+			if q.pos.is_equal_approx(_slot(at,k)):
+				packed.append(q)
+				break
+	return packed
+
+func _dock_words(at: Vector3) -> String:
+	var n := _stored(at).size()
+	if farm.hand.has("q"):
+		if farm.hand.q.n==0: return ""
+		return "放上集货台（%d/6）"%n if n<6 else "集货台已满"
+	if not farm.empty(): return ""
+	if n==0: return "集货台 · 抱来货筐，停好三轮车后对牌子装车"
+	var yard = farm.areas["场部"]
+	if yard.trike.global_position.distance_to(to_global(at))>6: return "已集货%d筐 · 三轮车停到6米内"%n
+	var count := mini(n,yard.ROOM-yard.aboard().size())
+	return "装上三轮车 · %d筐"%count if count>0 else "车斗满了"
+
+func _dock_use(at: Vector3) -> void:
+	var packed := _stored(at)
+	if farm.hand.has("q"):
+		var q: Dictionary = farm.hand.q
+		if q.n<=0: return
+		for k in 6:
+			var pos := _slot(at,k)
+			if packed.any(func(other): return other.pos.is_equal_approx(pos)): continue
+			farm.clear()
+			q.at = "地"
+			q.pos = pos
+			farm.sync()
+			return
+		return
+	var yard = farm.areas["场部"]
+	if not farm.empty() or yard.trike.global_position.distance_to(to_global(at))>6: return
+	var count := mini(packed.size(),yard.ROOM-yard.aboard().size())
+	if count<=0: return
+	for i in count: packed[i].at = "车"
+	farm.sync()
+	farm.say("装车%d筐，台上还剩%d筐"%[count,packed.size()-count])
 
 func _basket_words() -> String:
 	if farm.empty(): return "拿个空筐"
@@ -115,7 +196,18 @@ func _words(i: int, at: Vector3) -> String:
 	if farm.frozen(): return "冬季休采 · "+row[2]
 	if left<=0: return row[2]+"今天已收完"
 	if not farm.room(row[2],at,6): return "收%s需要空筐 · 附近筐架可取"%row[2]
-	return "%s%s · 还剩%d份"%[row[3],row[2],left]
+	return "%s%s · 还剩%d份 · 按住连采"%[row[3],row[2],left]
+
+func _start(i: int, at: Vector3) -> void:
+	var before := _count(i)
+	_pick(i,at)
+	if _count(i)==before: return
+	var remaining: int = sites[i][4]-_count(i)
+	if remaining<=0: return
+	var date: int = farm.day.date
+	farm.hold(handles[i],0.42*remaining, _pick.bind(i,at),func(k: int) -> void:
+		if k>1: _pick(i,at),0.42,func() -> bool:
+		return farm.day.date==date and not farm.frozen() and farm.ready_hands() and not farm.room(sites[i][2],at,6).is_empty())
 
 func _pick(i: int, at: Vector3) -> void:
 	if stamp!=farm.day.date or winter!=farm.frozen(): refresh()
