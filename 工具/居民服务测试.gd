@@ -1,9 +1,11 @@
 extends SceneTree
 ## DREAM_TEST=1 XDG_DATA_HOME="$PWD/.godot/test/o/data" godot --headless --path . --fixed-fps 60 --script res://工具/居民服务测试.gd
-## Headless Dummy 无店铺 MultiMesh 时，按实装沿街家具/店面创建三份真实布局测试夹具。窗口模式另外用居民服务实拍.gd。
+## Headless Dummy 无店铺 MultiMesh 时，按实装家具/店面创建测试夹具，含两种朝向的维修铺。
 const Orders := preload("res://脚本/居民服务订单账.gd")
 const Unit := preload("res://脚本/居民服务岗位.gd")
 const Book := preload("res://脚本/行业账.gd")
+const Work := preload("res://脚本/居民服务活计.gd")
+const Qualification := preload("res://脚本/岗位资历.gd")
 var ui
 var p: Player
 var travel: Travel
@@ -130,7 +132,7 @@ func run() -> void:
 	p.life.data.cash = 500
 	p.set_physics_process(false)
 	var i := 0
-	for q in [[9,"美发沙龙"],[13,"洗衣干洗"],[11,"手机维修"]]:
+	for q in [[9,"美发沙龙"],[13,"洗衣干洗"],[11,"手机维修"],[11,"手机维修（镜像）"]]:
 		var b := {layout=q[0],title=q[1],key=Vector3(8881+i,0,-9999),seed_id=14,index=4+i,w=4.2,variant=i%2,door=0.0,face=Transform3D(Basis.IDENTITY,Vector3(5000+i*20,0,-5000)),near=true}
 		i += 1
 		var room := Node3D.new()
@@ -147,7 +149,7 @@ func run() -> void:
 		await verify_npc(u)
 		check(s.resident_work==u and u.get_parent()==s.root,"真实开间位置")
 		var dept := String(u.name)
-		folk.close(s)
+		close_fixture(s)
 		check(not travel.city.units.has(u),"流送卸载退单位")
 		await frames(2)
 		folk.open(b)
@@ -155,7 +157,7 @@ func run() -> void:
 		while s.todo: s.todo.pop_front().call()
 		u = s.resident_work
 		check(String(u.name)==dept and u.post.row().on,"重新进入同店保留录用")
-		folk.close(s)
+		close_fixture(s)
 		room.queue_free()
 		await frames(2)
 	var garage = travel.city.units.filter(func(u): return u.get_script() == preload("res://脚本/居民服务岗位.gd") and u.kind==3)
@@ -168,6 +170,11 @@ func run() -> void:
 	print("居民服务测试结束 ",fails,"，共 ",checks," 项断言")
 	if lightweight: travel.day_night.free()
 	quit(1 if fails else 0)
+
+func close_fixture(s: Dictionary) -> void:
+	folk.close(s)
+	# 隔帧拆装人工夹具，同样多的图标也可能换键；强制测试地图刷新一次，不动正式地图。
+	if not lightweight: ui.atlas._near_count = -1
 
 func verify(u) -> void:
 	check(is_instance_valid(u.draw_root) and is_instance_valid(u.task_light),"岗位专属陈设及补光已挂真实单位")
@@ -208,7 +215,17 @@ func verify(u) -> void:
 		for n in 180: u._physics_process(.05)
 	u.post._start(u.order(2))
 	var a = u.post.piece
-	if a:
+	if a and u.kind==11:
+		var r := Orders.read(p.life,String(u.name))
+		var pending: int = u.post.row().owed
+		var learned: int = Qualification.data(u.post.row()).pieces
+		await work(u,true)
+		check(a.index==Work.PHONE_HANDOVER and a.phone_touch_mask==3 and is_instance_valid(p.spare),"手机已验两区并拿起，可以选择此时下班")
+		u.post.leave()
+		var after := Orders.read(p.life,String(u.name))
+		check(after.completed==r.completed and after.gross==r.gross and after.cancelled==r.cancelled+1,"未把成品放进交付盒，不得营业入账")
+		check(u.post.row().owed==pending and Qualification.data(u.post.row()).pieces==learned,"验过未交班不计件、不加职业资历")
+	elif a:
 		# 松手/转头不会自动干完；半路下班没有新工资。
 		var sp = a.stage_spots[0]
 		move_near(sp,u)
@@ -243,8 +260,17 @@ func verify_npc(u) -> void:
 	var saw_worker := false
 	var saw_guest := false
 	var saw_prop := false
+	var saw_phone_carried := false
+	var saw_phone_delivered := false
+	var learned: int = Qualification.data(u.post.row()).pieces
 	for n in 1600:
+		var previous: Node = u.npc_work
 		u._physics_process(.12)
+		if u.kind==11 and is_instance_valid(previous):
+			if previous.index==Work.PHONE_HANDOVER and previous.phone_touch_mask==3 and is_instance_valid(previous.npc_hand):
+				saw_phone_carried=true
+			if previous.completed and previous.phone_body.get_parent()==previous.phone_handover:
+				saw_phone_delivered=true
 		if is_instance_valid(u.npc_guest) or is_instance_valid(u.client): saw_guest=true
 		if is_instance_valid(u.npc_worker): saw_worker=true
 		if is_instance_valid(u.npc_work) and u.npc_work.index>=1: saw_prop=true
@@ -255,10 +281,14 @@ func verify_npc(u) -> void:
 	check(saw_prop and after.npc==before.npc+1,"NPC完成同一套实体工序且仅一单 "+id)
 	check(after.gross==before.gross+Orders.PRICE[u.kind][0] and after.materials==before.materials+Orders.PRICE[u.kind][1],"营业收入/耗材独立结算 "+id)
 	check(p.life.data.cash==cash and u.post.row().owed==wage and u.post.row().count==done,"NPC完成不冒领玩家工资 "+id)
+	if u.kind==11:
+		check(saw_phone_carried and saw_phone_delivered,"同事两区试触后真实携机交付同一台")
+		check(Qualification.data(u.post.row()).pieces==learned,"同事交付不增加玩家职业资历")
 	for n in 300: u._physics_process(.12)
 	check(Orders.read(p.life,id).npc==after.npc,"当日同店NPC不无限刷单 "+id)
 	# 下一天才允许新客户；走远时取消并释放实体工位，不给虚假收入。
-	travel.day_night.date+=1
+	var business_day := travel.day_night.date
+	travel.day_night.date=business_day+1
 	u.npc_wait=0.0
 	for n in 700:
 		u._physics_process(.12)
@@ -269,6 +299,8 @@ func verify_npc(u) -> void:
 		u._physics_process(.12)
 		check(not is_instance_valid(u.npc_work) and u.chair==-1 and u.washer==-1 and Orders.read(p.life,id).gross==after.gross,"自由离店取消未完工单和工位 "+id)
 	else: check(false,"下一日NPC新单 "+id)
+	# 各岗位独立验证次日，不把夹具数量变成另一行业的营业日。
+	travel.day_night.date=business_day
 	await frames(2)
 
 func move_near(spot: Node3D,u) -> void:
@@ -300,7 +332,13 @@ func ray_at(spot: Node3D,u) -> bool:
 			if p.target==spot: return true
 	return false
 
-func work(u) -> void:
+func press_use() -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode=KEY_E
+	e.pressed=true
+	p._unhandled_input(e)
+
+func work(u,stop_before_delivery := false) -> void:
 	var a = u.post.piece
 	if not a or a.fail:
 		check(false,"无活计")
@@ -308,6 +346,10 @@ func work(u) -> void:
 	check(a.scene.find_children("工单夹*","MeshInstance3D",true,false).size()>0,"真实编号工单夹")
 	var returned := false
 	var returned_cut := false
+	var returned_phone := false
+	var gross_before: int = Orders.read(p.life,String(u.name)).gross
+	var last_count: int = u.post.row().count
+	var learned: int = Qualification.data(u.post.row()).pieces
 	while is_instance_valid(a) and not a.over:
 		var i: int = a.index
 		if a.kind==9 and i==0:
@@ -330,9 +372,10 @@ func work(u) -> void:
 			a.spots_extra[(a.correct_screen+1)%3].use()
 			check(a.index==2,"错屏不接受")
 			await frames(2)
-			check(ray_at(a.spots_extra[a.correct_screen],u),"实体备件准星可达")
-			move_near(a.spots_extra[a.correct_screen],u)
-			a.spots_extra[a.correct_screen].use()
+			var aim_screen := ray_at(a.spots_extra[a.correct_screen],u)
+			check(aim_screen,"实体备件准星可达")
+			if not aim_screen: break
+			press_use()
 			var box=a.props[2].get_child(a.correct_screen)
 			check(box.visible and not box.get_node("屏件").visible,"只拿走实际备件，周转盒仍在原位")
 			verify_carry(a)
@@ -341,6 +384,31 @@ func work(u) -> void:
 				check(a.index==2 and box.get_node("屏件").visible and not is_instance_valid(p.spare),"备件放回原盒后可重取")
 				returned=true
 				continue
+		elif a.kind==11 and i==Work.PHONE_TOUCH:
+			var first: int = a.seed_n%2
+			var first_spot: StaticBody3D = a.phone_touch_spots[first]
+			await frames(2)
+			p.global_position = u.to_global(Vector3(0,.13,.9))
+			first_spot.use()
+			check(a.phone_touch_mask==0,"人不在真机旁不能试触")
+			var aim_first := ray_at(first_spot,u)
+			check(aim_first,"前一个触区可在真实店内准星瞄准")
+			if not aim_first: break
+			press_use()
+			check(a.index==i and a.phone_touch_mask==(1<<first),"首区成功，但不能单区过检")
+			press_use()
+			check(a.index==i and a.phone_touch_mask==(1<<first),"重复试同一区不能代替另一半")
+			var aim_second := ray_at(a.phone_touch_spots[1-first],u)
+			check(aim_second,"另一触区可在真实店内准星瞄准")
+			if not aim_second: break
+			press_use()
+			check(a.index==Work.PHONE_PICKUP and a.phone_touch_mask==3,"两区均响应才允许取整机")
+			if a.index==i: break
+			continue
+		elif a.kind==11 and i==Work.PHONE_HANDOVER:
+			check(a.phone_body.get_parent()!=a.phone_handover and not a.phone_body.visible and is_instance_valid(a.payload),"实物仍在手，尚未进盒")
+			check(u.post.row().count==last_count and Orders.read(p.life,String(u.name)).gross==gross_before and Qualification.data(u.post.row()).pieces==learned,"亮屏和双区过检均未结算")
+			if stop_before_delivery: return
 		elif a.kind==13 and i==3:
 			check(a.wash_bubbles.visible,"洗衣机实际泡沫可见")
 			a.tick(7.0)
@@ -348,12 +416,15 @@ func work(u) -> void:
 		if a.over or a.index!=i: continue
 		var sp = a.stage_spots[i]
 		await frames(2)
-		if not ray_at(sp,u):
-			check(false,"%s 工序 %d 实际站立准星不可达"%[a.title,i])
+		var aim_stage := ray_at(sp,u)
+		check(aim_stage,"%s 工序 %d 可从实际站位瞄准"%[a.title,i])
+		if not aim_stage:
+			if a.kind==11: break
 			move_near(sp,u)
-		p.target = sp
+			p.target = sp
 		p.touch_keys[KEY_E] = 1.0
-		sp.use()
+		if a.kind==11: press_use()
+		else: sp.use()
 		if a.kind==9 and i==3 or a.kind==3 and i==0 or a.kind==11 and i==1 or a.kind==13 and i==4:
 			a.tick(.3)
 			var done_before:float=a.elapsed
@@ -403,7 +474,21 @@ func work(u) -> void:
 		if a.kind==3 and i==3: check(not a.lug_bolts.any(func(q):return q.visible),"重新紧固后磁盘中螺帽清空")
 		if a.kind==9 and i==3: check(a.clippings.all(func(q):return q.visible),"剪下发丝可见")
 		if a.kind==13 and i==4: check(a.packed_band.visible,"整烫成品有真实封带")
-		if a.kind==11 and i==4: check(a.screen_icons.visible,"测试成功实际显示屏图标")
+		if a.kind==11 and i==4:
+			check(a.screen_icons.visible and a.index==Work.PHONE_TOUCH and not a.completed,"实际亮屏，但仍待触检和交付")
+			check(u.post.row().count==last_count and Orders.read(p.life,String(u.name)).gross==gross_before,"仅按电源不出账")
+		if a.kind==11 and i==Work.PHONE_PICKUP and not returned_phone and not stop_before_delivery:
+			check(is_instance_valid(a.payload) and a.phone_handover.global_position.distance_to(a.phone_body.global_position)>1.8,"实际拿整机，交付柜位于另一处")
+			if is_instance_valid(a.payload):
+				a.payload.use()
+				check(a.index==Work.PHONE_PICKUP and a.phone_touch_mask==3 and a.phone_body.visible and not is_instance_valid(p.spare),"检好手机放回维修台，保留同机复检结果")
+				returned_phone=true
+				continue
+		if a.kind==11 and i==Work.PHONE_HANDOVER:
+			check(a.phone_body.get_parent()==a.phone_handover and a.phone_body.visible,"交付盒内是同一台可见成品")
+			check(u.post.row().count==last_count+1 and Qualification.data(u.post.row()).pieces==learned+1 and Orders.read(p.life,String(u.name)).gross==gross_before+Orders.PRICE[11][0],"现场交付一次提交营业账、个人计件和资历")
+			sp.use()
+			check(u.post.row().count==last_count+1 and Orders.read(p.life,String(u.name)).gross==gross_before+Orders.PRICE[11][0],"同一交付手柄重复操作不重复计件")
 		if not a.over and a.index==i: break
 		if a.kind==3 and not a.over and a.index==2: check(not a.wheel.visible and a.wheel_hub.visible and a.car.position.y>.2,"千斤顶、卸下轮子、露出真实轮毂")
 		if a.kind==9 and not a.over and a.index==4: check(is_instance_valid(u.client),"真人保留")
