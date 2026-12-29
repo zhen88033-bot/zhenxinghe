@@ -86,8 +86,26 @@ func run() -> void:
 			if code=="B4": view = [Vector3(7,27,39),Vector3(-26,3,0),10.2]
 			if code=="B1": view = [Vector3(14,14,60),Vector3(36,2,39),10.2]
 			if code=="B2": view = [Vector3(6,13,60),Vector3(26,2,44),10.2]
+		if "大区" in args:
+			match code:
+				"B1": view = [Vector3(0,24,60),Vector3(-28,5,33),10.2]
+				"B2": view = [Vector3(-6,24,-39),Vector3(30,4,-5),10.2]
+				"B4": view = [Vector3(10,78,93),Vector3(-74,4,0),10.2]
+				"B5": view = [Vector3(18,44,-73),Vector3(69,2,-5),10.2]
+				_: view = [Vector3(-4,87,99),Vector3(89,3,0),10.2]
 		var ok := await _shot(travel,cam,u,view,out+"/"+code+".png")
 		failed = failed or not ok
+		if "生产线" in args:
+			var p: Vector3 = u.mine_crew.lines.spots[0].position
+			var eye := p+Vector3(-5,3,8)
+			var focus := p+Vector3(3,1.6,-4)
+			if code=="B4":
+				eye = p+Vector3(6,5,8)
+				focus = p+Vector3(-8,3,-8)
+			if code=="B5": eye = p+Vector3(-6,2,3)
+			if code=="B2": eye = p+Vector3(-3,2,5)
+			ok = await _shot(travel,cam,u,[eye,focus,10.2],out+"/"+code+"-生产线.png")
+			failed = failed or not ok
 		if "货架" in args and code in ["B1","B4","B7"]:
 			var point: Vector3 = u.mine_crew.goods_spots[0].position
 			ok = await _shot(travel,cam,u,[point+Vector3(-3,1.7,5.5),point+Vector3(1.9,1.1,0),10.2],out+"/"+code+"-货架.png")

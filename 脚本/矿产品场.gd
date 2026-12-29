@@ -60,7 +60,8 @@ static func extend_yard(u,s: Shaper,side: int) -> float:
 	_rail(s,Vector3(-22,0,-22.9),Vector3(22,0,-22.9))
 	for d in [-1,1]:
 		if d==side:
-			_rail(s,Vector3(d*21.9,0,-23),Vector3(d*21.9,0,front))
+			_rail(s,Vector3(d*21.9,0,-23),Vector3(d*21.9,0,-4))
+			_rail(s,Vector3(d*21.9,0,4),Vector3(d*21.9,0,front))
 			continue
 		_rail(s,Vector3(d*21.9,0,-23),Vector3(d*21.9,0,-2))
 		_rail(s,Vector3(d*21.9,0,2),Vector3(d*21.9,0,front))
