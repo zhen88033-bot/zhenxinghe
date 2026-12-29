@@ -133,11 +133,16 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	if live.mesh: put(root,live.mesh,xf).name = "会动的"
 	if live.haze: put(root,live.haze,xf).name = "热气"
 	var label := Label3D.new()
-	label.font = preload("res://资源/字体.tres")
+	label.font = preload("res://资源/标牌字体.tres")
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	label.font_size = 56
 	label.pixel_size = 0.0052
 	label.text = b.title
 	label.position = Vector3(0,2.55,-7.83)
+	if b.layout in [9,11,13]:
+		label.outline_size = 0
+		label.position.z = -7.851
+		label.pixel_size = minf(.0035,1.80*xf.basis.x.x/maxf(1,label.font.get_string_size(b.title,HORIZONTAL_ALIGNMENT_CENTER,-1,label.font_size).x))
 	label.modulate = LIGHT
 	label.double_sided = false
 	label.visibility_range_end = 16
@@ -788,6 +793,9 @@ func _box_jewel(x: float,y: float,z: float,n: int) -> void:
 
 ## 后墙：各家的大牌子，旁边是空调、挂钟、灭火器，底下按行当摆些家什
 func rear(kind: int) -> void:
+	if kind in [9,11,13]:
+		box(0,2.26,-7.88,1.98,.36,.04,WOOD.darkened(.4),Shaper.WOOD)
+		box(0,2.275,-7.857,1.95,.33,.006,Color("253c4a"))
 	box(0,1.545,-7.885,2.66,0.665,0.03,WOOD.darkened(0.45),Shaper.WOOD)
 	label("牌%d" % kind,0,1.565,-7.868,2.6,0.623,SHINE if kind in [5,6,7] else PRINT)
 	box(0,2.215,-7.86,2.7,0.03,0.07,accent.darkened(0.3))

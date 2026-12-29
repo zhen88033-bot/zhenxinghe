@@ -142,18 +142,24 @@ func _build() -> void:
 		cs.shape.size = Vector3(1.3,1.0,.6)
 		cs.position = desk+Vector3(0,-.53,-.16)
 		cabinet.add_child(cs)
-	var sign_p := desk+Vector3(-.50,.35,.035)
-	var lock_p := desk+Vector3(.56,.06,.06)
-	_box(self,sign_p,Vector3(.55,.37,.045),RED)
-	_box(self,sign_p+Vector3(0,-.25,-.02),Vector3(.045,.15,.045),Color("b8ae98"))
-	sign = _text(self,"招 "+JOBS[kind]+"\n按 E 找店长",sign_p+Vector3.FORWARD*-.031,.094,LIGHT)
-	_handle(self,sign_p-Vector3.UP*.19,Vector3(.57,.38,.14),func(): return "跟%s谈工作"%boss if boss_in() else "",func(): post.meet())
-	_box(self,lock_p,Vector3(.46,.17,.27),Color("7b8589"))
-	for k in [-1,1]: _box(self,lock_p+Vector3(k*.115,0,.143),Vector3(.016,.08,.016),Color("e9d19b"))
-	locker_label = _text(self,"工服卡",lock_p+Vector3(0,.14,.15),.08,LIGHT)
-	_handle(self,lock_p-Vector3.UP*.09,Vector3(.48,.21,.30),func(): return post.locker_words() if boss_in() or post.duty else "",func(): post.locker())
-	board = _text(self,"",desk+Vector3(0,.89,.04),.085,LIGHT)
-	service_note = _text(self,"",desk+Vector3(0,.63,.07),.068,Color("cde9d7"))
+	# 一体式台牌，上半部招工，下半部显示当班工序和营业账。
+	var base := desk+Vector3(-.50,0,.035)
+	var ink := Color("263842")
+	var trim := Color("d8b476")
+	_box(self,base+Vector3.UP*.014,Vector3(.46,.036,.16),ink)
+	_box(self,base+Vector3.UP*.212,Vector3(.51,.38,.038),ink)
+	_box(self,base+Vector3(0,.298,.020),Vector3(.49,.19,.006),RED)
+	_box(self,base+Vector3(0,.20,.021),Vector3(.49,.006,.006),trim)
+	sign = _text(self,"",base+Vector3(0,.30,.025),.067,LIGHT)
+	board = _text(self,"",base+Vector3(0,.153,.021),.047,LIGHT)
+	service_note = _text(self,"",base+Vector3(0,.079,.021),.026,Color("a7e9d8"))
+	_handle(self,base,Vector3(.52,.40,.14),func(): return "跟%s谈工作"%boss if boss_in() else "",func(): post.meet())
+	var lock_p := desk+Vector3(.52,.081,.125)
+	_box(self,lock_p,Vector3(.41,.17,.19),Color("677982"))
+	_box(self,lock_p+Vector3(0,0,.098),Vector3(.275,.084,.009),ink)
+	for k in [-1,1]: _box(self,lock_p+Vector3(k*.17,0,.107),Vector3(.014,.07,.024),trim)
+	locker_label = _text(self,"",lock_p+Vector3(0,0,.105),.053,LIGHT)
+	_handle(self,lock_p-Vector3.UP*.09,Vector3(.42,.19,.22),func(): return post.locker_words() if boss_in() or post.duty else "",func(): post.locker())
 	_pay_note = _box(self,desk+Vector3(0,.05,.09),Vector3(.15,.014,.075),Color("bb6670"))
 	_pay_note.hide()
 	draw_root = Visual.fixture(self)
@@ -165,9 +171,9 @@ func _build() -> void:
 
 func _changed() -> void:
 	if not sign or not world: return
-	sign.text = "招 "+post.job+"\n按 E 找店长" if post.hiring() else "在职 · 找店长\n上岗 / 结薪"
-	if not post.piece: board.text = "按红牌试工 · 工服卡上岗"
-	locker_label.text = "下班归还" if post.duty else "工作卡 / 工服"
+	sign.text = "诚 聘\n"+post.job if post.hiring() else "员工服务\n上岗 · 结薪"
+	if not post.piece: _display(board,"试工请洽店长" if post.hiring() else "凭工服卡上岗",.047)
+	locker_label.text = "下班归还" if post.duty else "工服卡"
 
 func boss_in() -> bool:
 	if retiring or not world: return false
@@ -271,7 +277,9 @@ func _physics_process(dt: float) -> void:
 		lm.emission_enabled=lamp_on
 		lm.albedo_color=Color("fffbe5") if lamp_on else Color("c1c6c4")
 	_tick_npc(dt,open_now)
-	if light_due>=.249 and is_instance_valid(service_note): service_note.text = Orders.note(player.life,String(name))
+	if light_due>=.249 and is_instance_valid(service_note):
+		var note := Orders.note(player.life,String(name))
+		_display(service_note,note,.022 if note.contains("\n") else .038)
 	if not open_now or not world.in_city or (kind==3 and global_position.distance_to(player.global_position)>35.0):
 		if post.duty: post.leave("走远了，交班了；工钱还在账上")
 		elif post.trying: post._abandon()
@@ -289,7 +297,7 @@ func _physics_process(dt: float) -> void:
 				phase += dt*4
 				client.pose(atan2(-gap.x,-gap.z),0,phase,false,false,false,false,false,Vector3(0,0,-1.4))
 	elif is_instance_valid(client): client.sit(client.rotation.y)
-	if post.piece: board.text = post.piece.step()
+	if post.piece: _display(board,post.piece.step(),.047)
 	# 近店时才提醒，避免成千上万处流送门店长期留在单位数组。
 	if boss_near(): post.remind()
 
@@ -410,8 +418,14 @@ func _handle(parent: Node3D,at: Vector3,size: Vector3,words: Callable,act: Calla
 func _text(parent: Node3D,title: String,at: Vector3,h: float,tint: Color,yaw := 0.0) -> Label3D:
 	var l := Maker.text(parent,title,at,h,tint,yaw,14)
 	l.shaded = false
-	l.outline_size = 6
 	return l
+
+func _display(label: Label3D, words: String, height: float) -> void:
+	if label.text == words: return
+	# 工序和累计金额长度会变化，按实际字宽缩放，避免越过台牌边框。
+	var width := label.font.get_multiline_string_size(words,HORIZONTAL_ALIGNMENT_CENTER,-1,label.font_size).x
+	label.pixel_size = minf(height/label.font_size,.46/maxf(width,1.0))
+	label.text = words
 
 func _box(parent: Node3D,at: Vector3,size: Vector3,tint: Color,glow := false) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
