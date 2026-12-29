@@ -6,8 +6,9 @@ const MAX_QTY := 1000000
 const MAX_SHIPS := 160
 const MAX_EVENTS := 2048
 # 站点ID -> 实际地点名称（定位由供货调度实现；不是临时菜单选项）。
-const SITES := {"c6":"枕钢机械厂","c10":"枕钢冶金联合厂","farm_milk":"星兜沟牧场","farm_veg":"星兜沟农场","farm_wool":"星兜沟羊圈","farm_fish":"星兜沟鱼塘","stone_yard":"苍岚山石料场","coal_yard":"枕钢煤场","c1":"水岸乳品厂","c2":"光明食品厂","c3":"白桦绒纺服装厂","c4":"星月家具厂","c5":"东篱水泥制品厂","c7":"马兰印刷厂","c9":"丁香电子厂","hub":"枕川物流园","f1":"光明农产品批发市场","f2":"东篱便民菜市场","f3":"星华便利夜柜","f4":"云裳专柜","h":"餐饮收货点","e1":"春晖新居工地","e3":"春晖装修队","p":"桃李实验小学","d1":"枕钢热电厂","d3":"供电营业所"}
-const GOODS := {"round_bar":["圆钢","捆"],"rebar":["钢筋","捆"],"milk_raw":["生奶","公斤"],"veg":["新鲜蔬菜","份"],"wool":["羊绒","份"],"fish":["鲜鱼","条"],"stone":["石料","公斤"],"coal":["炼供煤","游戏煤量单位"],"milk_box":["乳品箱","箱"],"clothes":["成衣箱","箱"],"block":["砌块捆","捆"],"food":["食品箱","箱"],"furniture":["家具包","包"],"books":["图书捆","捆"],"display":["民用展示模块箱","箱"]}
+const SITES := {"b4":"北山铁矿样本场","c6":"枕钢机械厂","c10":"枕钢冶金联合厂","farm_milk":"星兜沟牧场","farm_veg":"星兜沟农场","farm_wool":"星兜沟羊圈","farm_fish":"星兜沟鱼塘","stone_yard":"苍岚山石料场","coal_yard":"枕钢煤场","c1":"水岸乳品厂","c2":"光明食品厂","c3":"白桦绒纺服装厂","c4":"星月家具厂","c5":"东篱水泥制品厂","c7":"马兰印刷厂","c9":"丁香电子厂","hub":"枕川物流园","f1":"光明农产品批发市场","f2":"东篱便民菜市场","f3":"星华便利夜柜","f4":"云裳专柜","h":"餐饮收货点","e1":"春晖新居工地","e3":"春晖装修队","p":"桃李实验小学","d1":"枕钢热电厂","d3":"供电营业所"}
+const ORES := ["hematite","magnetite","iron_fines","iron_pellets"]
+const GOODS := {"hematite":["赤铁矿","箱"],"magnetite":["磁铁矿","箱"],"iron_fines":["铁精粉","箱"],"iron_pellets":["球团矿","箱"],"round_bar":["圆钢","捆"],"rebar":["钢筋","捆"],"milk_raw":["生奶","公斤"],"veg":["新鲜蔬菜","份"],"wool":["羊绒","份"],"fish":["鲜鱼","条"],"stone":["石料","公斤"],"coal":["炼供煤","游戏煤量单位"],"milk_box":["乳品箱","箱"],"clothes":["成衣箱","箱"],"block":["砌块捆","捆"],"food":["食品箱","箱"],"furniture":["家具包","包"],"books":["图书捆","捆"],"display":["民用展示模块箱","箱"]}
 # [起点,终点,货物,min_dispatch,max_dispatch,运输类型,需桥接旧账]。external 由既有实体车辆专属适配器调用，自动调度不得抢它。
 const LEGS := {
 	"milk_raw":["farm_milk","c1","milk_raw",1,1000,"external",false],
@@ -42,6 +43,7 @@ static func data(life,keep:=true) -> Dictionary:
 static func key(site: String,sku: String) -> String: return site+"|"+sku
 static func _allows(site: String,sku: String) -> bool:
 	if not SITES.has(site) or not GOODS.has(sku): return false
+	if sku in ORES: return site in ["b4","c10"]
 	for leg in LEGS.values(): if leg[2]==sku and site in [leg[0],leg[1]]: return true
 	return false
 static func _key_ok(k: Variant) -> bool:
@@ -197,6 +199,21 @@ static func convert(life,site: String,input: String,n: int,output: String,m: int
 	_stat(d,site,input,"used",n)
 	_stat(d,site,output,"made",m)
 	return true
+# 玩家亲送。提货只预留手持模型，退回或读档仍在矿区；签收时一次性过账。
+static func receive_ore(life,sku: String,now: int) -> bool:
+	if sku not in ORES: return false
+	var have := available(life,"b4",sku)
+	var arrived := available(life,"c10",sku)
+	if have<1 or arrived>=MAX_QTY: return false
+	var d := _ensure(life)
+	var serial: int = totals(life,"b4",sku).sent+1
+	if not _record(d,"b4:accept:%s:%d"%[sku,serial],now): return false
+	_stock_set(d,"b4",sku,have-1)
+	_stock_set(d,"c10",sku,arrived+1)
+	_stat(d,"b4",sku,"sent",1)
+	_stat(d,"c10",sku,"accepted",1)
+	return true
+
 static func get_shipment(life,id: int) -> Dictionary:
 	return data(life,false).get("ships",{}).get(id,{}).duplicate(true)
 static func shipments(life) -> Array:

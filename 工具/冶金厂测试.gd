@@ -58,6 +58,8 @@ func run() -> void:
 			job.locker()
 			check(job.duty,"穿工服")
 			job._start(u.next_piece())
+		if end==7:
+			check(Book.deposit(p.life,"b4","magnetite",2,"ore:test",job.today()*24) and Book.receive_ore(p.life,"magnetite",job.today()*24),"北山来矿签收")
 		var batch = job.piece
 		for i in 6:
 			p.global_position = u.to_global(Vector3(u.X[i],.14,-34.6))
@@ -68,7 +70,10 @@ func run() -> void:
 			u.spots[i].use()
 			check(batch.stage==i+1,"工序 "+str(i))
 		p.global_position = u.to_global(Vector3(u.X[end],.14,-34.6))
+		if end==7: check(Book.available(p.life,"c10","magnetite")==1,"完成工序前不扣矿")
 		u.spots[end].use()
+		if end==7:
+			check(Book.available(p.life,"c10","magnetite")==0 and Book.totals(p.life,"c10","magnetite").used==1,"成品入库同步消耗一箱北山矿")
 		check(job.piece==null and job.row().on and job.row().owed>0,"记件录用")
 		var leg := "steel_machine" if end==6 else "steel_build"
 		var row: Array = Book.LEGS[leg]

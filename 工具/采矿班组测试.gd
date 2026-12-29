@@ -55,6 +55,48 @@ func use(u: Node3D,spot: StaticBody3D,raw: bool) -> bool:
 	print("没对准 ",spot.prompt()," 实际=",p.target," 在 ",u.to_local(p.global_position))
 	return false
 
+const Supply := preload("res://脚本/供货链账.gd")
+
+func use_dock(dock,i: int) -> bool:
+	var spot = dock.spots[i]
+	var u = dock.unit
+	await put(u,spot.position+Vector3(0,-.4,-1.62 if dock.origin else 1.62))
+	await frames(26)
+	aim(spot.get_child(0).global_position)
+	await frames(5)
+	if p.target!=spot:
+		print("未命中 ",spot.prompt()," ",p.target," ",u.to_local(p.global_position))
+		return false
+	await tap()
+	return true
+
+func freight(mine) -> void:
+	var mill = travel.city.get_node("枕钢冶金联合厂")
+	var dock = mine.mine_crew.ore_dock
+	var dest = mill.ore_dock
+	ui.atlas.clear()
+	for i in 4:
+		var sku: String = Supply.ORES[i]
+		var before: int = p.life.data.cash
+		travel._rebase(travel._base_for(mine.position))
+		check(Supply.available(p.life,"b4",sku)==2,"复核台交货生成两箱待运矿")
+		check(await use_dock(dock,i) and dock.cargo.index==i,"北山实体提货 "+sku)
+		check(ui.atlas.target.is_finite() and ui.atlas.destination==dock.cargo.destination,"提货导航指向签收棚")
+		dock.cargo.release()
+		check(not ui.atlas.target.is_finite(),"取消运送清理本单导航")
+		check(Supply.available(p.life,"b4",sku)==2 and p.spare==null,"取消运送无损")
+		check(await use_dock(dock,i) and dock.cargo.index==i,"重新领取 "+sku)
+		travel._rebase(travel._base_for(mill.position))
+		await put(mill,Vector3(0,.3,-13))
+		await frames(50)
+		check(not mine.mine_crew.awake and dock.cargo.index==i,"离矿换原点保留矿箱")
+		check(await use_dock(dest,(i+1)%4) and dock.cargo.index==i and p.life.data.cash==before,"错仓不签收")
+		check(await use_dock(dest,i) and p.spare==null,"枕钢签收 "+sku)
+		dest.act(i)
+		check(p.life.data.cash==before+68 and Supply.available(p.life,"b4",sku)==1 and Supply.available(p.life,"c10",sku)==1,"转账一次 "+sku)
+		check(dest.stacks[i][0].visible and Supply.valid(Supply.data(p.life)),"到货入架与存档校验")
+		dock.cargo.release()
+
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
 		quit(2)
@@ -145,6 +187,7 @@ func run() -> void:
 				c._check()
 				check(r.shipped[i]==j+1 and p.life.data.cash==before+12*(j+1),"%s 仓%d第%d箱仅付一次"%[key,i+1,j+1])
 			check(c.goods_words(i)=="" and not c.racks[i][0].visible,"%s 售罄不再领取"%key)
+		if key=="B4": await freight(u)
 		check(Book.valid(p.life.data.trade.mine_crew),"%s 成品出库可存档"%key)
 		var old := r.duplicate(true)
 		old.erase("shipped")

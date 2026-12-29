@@ -52,6 +52,23 @@ func run() -> void:
 		var code: String = u.get_meta("行业编号","")
 		if code in VIEWS: sites[code] = u
 	var failed := false
+	if "转运" in args:
+		var mine = sites.B4
+		var h: float = mine.mine_crew.yard_height
+		var mill := travel.city.get_node("枕钢冶金联合厂")
+		if "有货" in args:
+			# 仅为实拍准备不同库存，走生产与签收接口，不修改玩家档案。
+			const Supply := preload("res://脚本/供货链账.gd")
+			for i in 4:
+				var sku: String = Supply.ORES[i]
+				Supply.deposit(travel.player.life,"b4",sku,5,"photo:"+sku,10)
+				for j in i+1: Supply.receive_ore(travel.player.life,sku,11)
+			mine.mine_crew.ore_dock.refresh()
+			mill.ore_dock.refresh()
+		var ok := await _shot(travel,cam,mine,[Vector3(-34,h+3.3,1.9),Vector3(-42,h+1.35,10),10.2],out+"/北山.png")
+		var accepted := await _shot(travel,cam,mill,[Vector3(-3,3.05,-5),Vector3(-10,1.5,-14),10.2],out+"/枕钢.png")
+		quit(0 if ok and accepted else 1)
+		return
 	for code in VIEWS:
 		if args.size()>1 and not code in args.slice(1): continue
 		var u: Node3D = sites[code]
