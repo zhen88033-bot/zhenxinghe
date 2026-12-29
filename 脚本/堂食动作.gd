@@ -9,6 +9,7 @@ var yaw:=0.0
 func start(p:Player,o:Dictionary) -> void:
 	player=p
 	order=o
+	process_priority=-1
 	p._avatar.add_child(self)
 	var delta:Vector3=o.dish.global_position-p.global_position
 	yaw=atan2(-delta.x,-delta.z)
@@ -18,7 +19,7 @@ func start(p:Player,o:Dictionary) -> void:
 		s.ell(Vector3(0,0,-.16),Vector3(.03,.007,.043),12,4,Shaper.GLOSS,Color("e2e9ec"))
 	else:
 		for k in [-1,1]:
-			s.tube(Vector3(k*.015,0,.09),Vector3(k*.004,0,-.16),.005,.003,8,Shaper.WOOD,Color("aa6338"),true)
+			s.tube(Vector3(k*.015,0,.09),Vector3(k*.004,0,-.16),.005,.003,8,Shaper.WOOD,Color("e4aa5f"),true)
 	add_child(s.build("餐具"))
 	s=Shaper.quick()
 	s.ell(Vector3.ZERO,Vector3(.022,.015,.021),10,5,Shaper.PLAIN,Color(o.row[7][0]))

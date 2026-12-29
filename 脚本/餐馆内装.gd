@@ -11,6 +11,7 @@ static func stations(b:Dictionary, pts:Dictionary) -> void:
 	pts.lock=Vector3(-.82*f,1.07,-4.91)
 	pts.cash=Vector3(-1.24*f,1.07,-4.87)
 	pts.pick=Vector3(-1.26*f,1.02,-6.13)
+	pts.wash=Vector3(1.56*f,1.01,-6.43)
 	pts.prep=Vector3(-.52*f,1.0,-7.46)
 	pts.cook=Vector3(.33*f,1.09,-7.46)
 	pts.pass_at=Vector3(1.14*f,1.08,DIV)

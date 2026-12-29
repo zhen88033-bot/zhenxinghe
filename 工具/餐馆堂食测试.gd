@@ -114,7 +114,8 @@ func exercise(s:Dictionary) -> void:
 	p._find_target()
 	if p.target!=front:print("射线 ",p.cam.global_position," -> ",front.global_position," 碰撞 ",p.ray.get_collider()," ",p.ray.get_collision_point()," 预期 ",front)
 	check(p.target==front,"准星选座")
-	front.use()
+	if p.target!=front:return
+	p.target.use()
 	check(p.shop_seated,"座椅入座")
 	front.use()
 	check(s.orders.is_empty(),"余额不足不下单")
@@ -122,7 +123,8 @@ func exercise(s:Dictionary) -> void:
 	p._follow(.016)
 	p._find_target()
 	check(p.target==front,"入座后准星对准餐桌")
-	front.use()
+	if p.target!=front:return
+	p.target.use()
 	check(s.orders.has(1),"桌面点单")
 	var made:=false
 	var carried:=false
@@ -139,18 +141,19 @@ func exercise(s:Dictionary) -> void:
 				old_sales=service.ledger.sales
 			made=true
 			stages[service.ticket.stage]=true
-			if service.ticket.stage==3 and service.work_time>2 and not stages.has("photo"):
+			if service.ticket.stage==5 and service.work_time>2 and not stages.has("photo"):
 				stages.photo=true
 				await snap(s.root,Vector3(-.45,1.8,-5.44),Vector3(.44,1.19,-7.35),"炒菜")
 			if is_instance_valid(s.clerk.dish):carried=true
 		if order.step=="吃":break
-	check(made and stages.has(0) and stages.has(2) and stages.has(3) and stages.has(4),"后厨工序")
+	check(made and range(7).all(func(n):return stages.has(n)),"后厨工序")
 	check(carried and order.step=="吃","传菜窗交接并送到桌面")
 	if order.step!="吃":
 		print(service.ticket,service.guest_mode,s.clerk)
 		return
 	check(service.ledger.stock==old_stock-order.row[8],"按份耗料")
 	check(p.life.data.cash==120-order.row[1] and service.ledger.sales==old_sales+order.row[1],"钱账一致")
+	for j in 60:folk._tick(s,.06)
 	front.use()
 	folk._sitting(.4)
 	p.velocity=Vector3.RIGHT
@@ -166,11 +169,11 @@ func exercise(s:Dictionary) -> void:
 		folk._sitting(.38)
 		if j==0:
 			var eye:Vector3=s.root.to_local(p.global_position)
-			await snap(s.root,Vector3(eye.x*.24,1.48,eye.z+.86),eye+Vector3(0,1.00,.22),"夹菜")
+			await snap(s.root,Vector3(eye.x*.39,1.42,eye.z+.83),eye+Vector3(0,1.00,.22),"夹菜")
 		folk._sitting(.48)
 		if j==0:
 			var pos:Vector3=s.root.to_local(p.global_position)
-			await snap(s.root,Vector3(pos.x*.24,1.48,pos.z+.86),pos+Vector3(0,1.00,.22),"进食")
+			await snap(s.root,Vector3(pos.x*.39,1.42,pos.z+.83),pos+Vector3(0,1.00,.22),"进食")
 		folk._sitting(.8)
 		check(order.left==3-j and not order.dish.get_child(3-j).visible,"逐口减少 "+str(j))
 	check(s.orders.is_empty() and p.life.data.needs[1]==10+order.row[2],"吃完结算")
@@ -191,15 +194,17 @@ func kitchen(s:Dictionary) -> void:
 	check(is_instance_valid(piece),"同店试工")
 	if not is_instance_valid(piece):return
 	var stock:int=u.service.ledger.stock
-	for i in 6:
+	check(piece.rows.size()==8,"取料洗菜切配烹调上菜清理")
+	for i in piece.rows.size():
 		var key:String=piece.rows[i][1]
 		p.global_position=s.root.to_global(u.service.work_at(key))
+		p._follow(.016)
 		var target=piece.target
 		p.cam.look_at(target.global_position+Vector3.UP*.14)
 		p._find_target()
 		if p.target!=target:print("工位射线 ",p.ray.get_collider()," ",p.ray.get_collision_point()," 目标 ",target.global_position)
 		check(p.target==target,"工位准星 "+key)
-		if i==3:piece.tick(5.1)
+		if piece.rows[i][4]>0:piece.tick(5.1)
 		if p.target!=target:return
 		p.target.use()
 		check(piece.stage==i+1,"实际操作 "+key)

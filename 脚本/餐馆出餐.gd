@@ -49,24 +49,43 @@ func request(i:int) -> void:
 	folk.say("%s · 上桌收款 ¥%d · 可随时起身"%[row[0],row[1]])
 
 func make_ticket() -> bool:
-	if waiting<0: return super()
+	if waiting<0:
+		if not super():return false
+		# 其他顾客的单人份沿用一次领料；实际门店与堂食使用同一组工位。
+		if shop:
+			var meal:Array=Food.MENU[1+serial%2]
+			ticket.item=meal[0]
+			ticket.price=meal[1]
+			ticket.size=1.0
+			ticket.rows=recipe(meal)
+			guest_note.text=ticket.item
+			refresh()
+		return true
 	if stopped or ticket or restocking or is_instance_valid(guest): return false
 	var order:Dictionary=shop.orders[waiting]
 	var row:Array=order.row
 	if ledger.stock<row[8]:return false
 	serial+=1
-	var steps:=Job.rows_for(7,unit.venue_title)
-	steps.resize(5)
-	steps[0][0]="取"+row[6]
-	steps[1][0]="切配"+row[6]
-	steps[3][2]=row[0]
-	steps[4][1]="pass_at"
+	var steps:=recipe(row)
+	steps.pop_back()
+	steps.back()[1]="pass_at"
 	ticket={id=serial,owner="",stage=0,started=false,served=false,paid=false,done=false,clean=false,
 		price=row[1],handoff=false,rows=steps,item=row[0],table=waiting,amount=row[8]}
 	order.step="做"
 	waiting=-1
 	npc_claim()
 	return true
+
+func recipe(row:Array) -> Array:
+	var steps:=Job.rows_for(7,unit.venue_title)
+	steps[0]=["取"+row[6],"pick","原料"+row[0],"take",0.0]
+	steps[1][0]="切配"+row[6]
+	steps[2][2]="下锅"+row[0]
+	steps[3][0]="起锅装盘 · "+row[0]
+	steps[3][2]=row[0]
+	steps.insert(1,["洗菜池清洗配菜","wash","清洗盆","put",0.0])
+	steps.insert(2,["捞出沥水","wash","原料"+row[0],"take",0.0])
+	return steps
 
 func queue_at() -> Vector3:
 	return Vector3(.24*signf(unit.positions.serve.x),.11,-1.61)
@@ -92,6 +111,7 @@ func guest_tick(dt:float) -> void:
 func work_at(key:String) -> Vector3:
 	var pos:Vector3=unit.positions[key]
 	match key:
+		"wash":return Vector3(pos.x*.57,.11,pos.z)
 		"pick":return Vector3(pos.x*.56,.11,pos.z)
 		"prep","cook":return Vector3(pos.x,.11,-6.72)
 		"pass_at":return Vector3(pos.x*.78,.11,-5.88)
@@ -110,19 +130,30 @@ func work_move(to:Vector3,dt:float) -> bool:
 
 func step_done(q:Dictionary,row:Array,at_stage:int) -> bool:
 	if not super(q,row,at_stage):return false
-	if at_stage==0 and q.get("amount",1)==2: Book.use(ledger)
+	if at_stage==0 and q.get("amount",1)==2:Book.use(ledger)
+	if shop and row[1]=="serve" and q.owner=="npc" and is_instance_valid(dish):
+		dish.queue_free()
+		dish=Job._model(q.item)
+		add_child(dish)
+		dish.position=unit.positions.serve
 	return true
 
+func can_step(q:Dictionary) -> bool:
+	return super(q) and (q.started or ledger.stock>=int(q.get("amount",1)))
+
 func put_prop(row:Array) -> void:
-	if row[1]=="pass_at" or (ticket.has("table") and row[1]=="cook"):
+	if row[1]=="cook" and row[3]=="take":
+		# 等到火候再装盘，期间保留锅里的菜。
+		return
+	if row[1]=="pass_at":
 		clear_prop()
 		return
 	super(row)
 
 func npc_tick(dt:float) -> void:
-	if not ticket.has("table") or ticket.stage<4:
+	if not ticket.has("table") or ticket.stage<ticket.rows.size()-1:
 		super(dt)
-		if ticket.has("table") and ticket.stage in [2,3] and work_time>0:
+		if ticket and ticket.rows[ticket.stage][1]=="cook" and work_time>0:
 			worker.reach(1,Vector3(.12*sin(work_time*6),1.04+.06*cos(work_time*6),-.45))
 		return
 	if ticket.has("passed"):return
