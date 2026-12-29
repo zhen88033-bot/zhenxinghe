@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://着色器/岸景倒影.gdshaderinc"
 
 global uniform vec4 climate;
 global uniform vec4 weather_sky;
@@ -18,7 +19,7 @@ void vertex() {
 void fragment() {
 	vec2 p = pond_pos;
 	float t = TIME;
-	vec2 wave_a = texture(ripple_tex, p * vec2(0.082, 0.14) + t * vec2(0.019, -0.012)).rg;
+	vec2 wave_a = texture(ripple_tex, p * vec2(0.082, 0.14) + (frozen ? 0.0 : t) * vec2(0.019, -0.012)).rg;
 	vec2 wave_b = texture(ripple_tex, p * vec2(0.27, 0.39) - t * vec2(0.027, 0.015)).gr;
 	vec2 slope = (wave_a - 0.5) * 0.18 + (wave_b - 0.5) * (0.11 + climate.x * 0.11);
 	float drift = sin(dot(p, vec2(0.76, 0.41)) + t * 0.61) * 2.8;
@@ -49,20 +50,38 @@ void fragment() {
 		ROUGHNESS = mix(0.24, 0.83, snow);
 		SPECULAR = 0.46;
 	} else {
+		// 近岸的短波被塘埂削弱，水面更容易看清浅滩。
+		slope *= mix(0.85, 0.38, shallows);
 		vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
 		vec3 eye = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
 		vec3 mirror = reflect(-eye, n);
 		float fresnel = 0.025 + 0.82 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 4.0);
 		vec3 sky = mix(day_horizon, day_zenith, smoothstep(0.0, 0.83, mirror.y));
 		float silt = texture(ripple_tex, p * 0.77).r;
-		vec3 water = mix(vec3(0.030, 0.063, 0.048), vec3(0.15, 0.157, 0.092) * (0.68 + silt * 0.60), shallows);
+		vec3 water = mix(vec3(0.012, 0.043, 0.032), vec3(0.098, 0.114, 0.060) * (0.68 + silt * 0.60), shallows);
 		float edge = (1.0 - smoothstep(0.06, 0.26, abs(depth - 0.13))) * smoothstep(0.44, 0.64, wave_b.x);
 		ALBEDO = water * (0.96 + flow * 0.024 + cross_wave * 0.029 + chop * 0.018) + vec3(0.035, 0.039, 0.021) * edge;
 		EMISSION = sky * fresnel * mix(0.16, 0.025, star_night);
 		NORMAL = normalize(mat3(VIEW_MATRIX) * n);
 		float glint = pow(max(0.0, dot(mirror, day_sun_dir)), 84.0);
 		EMISSION += vec3(0.37, 0.31, 0.20) * glint * smoothstep(0.0, 0.18, day_sun_dir.y);
-		ROUGHNESS = 0.24 + climate.x * 0.14;
-		SPECULAR = 0.43;
+		ROUGHNESS = 0.10 + climate.x * 0.13;
+		SPECULAR = 0.36;
 	}
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	vec4 bank = vec4(0.0);
+	if (!frozen && length(VERTEX) < 90.0) {
+		vec3 up = VIEW_MATRIX[1].xyz;
+		vec3 ray = reflect(-VIEW, normalize(mix(up, NORMAL, 0.56)));
+		bank = bank_reflection(VERTEX, ray, up, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+		bank.a *= 1.0 - smoothstep(55.0, 90.0, length(VERTEX));
+	}
+	// 局部探针可能覆盖 RADIANCE。命中时按菲涅耳权重换掉环境高光，避免叠亮。
+	float grazing = 1.0 - clamp(dot(VIEW, NORMAL), 0.0, 1.0);
+	float reflected = bank.a * (0.021 + 0.88 * pow(grazing, 4.0));
+	ALBEDO *= 1.0 - reflected;
+	SPECULAR *= 1.0 - bank.a;
+	ROUGHNESS = mix(ROUGHNESS, 0.92, bank.a);
+	EMISSION = EMISSION * (1.0 - bank.a) + bank.rgb * reflected;
+#endif
 }
