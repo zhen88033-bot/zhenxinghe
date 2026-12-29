@@ -122,6 +122,10 @@ func make_ticket()->bool:
 		var kind_idx:int=posmod(serial-1,Book.PRICES[unit.kind].size())
 		ticket.item=["小份","标准","加量","套餐"][kind_idx]+base_item
 		ticket.size=[.85,1.0,1.12,1.18][kind_idx]
+		if unit.kind==6:
+			# 每九份形成九种糖奶组合，旧价目、原料库存与份量不变。
+			ticket.merge(Job.drink_order(serial))
+			ticket.item+=" · 糖%d/奶%d份"%[ticket.sugar,ticket.milk]
 	if not clean:
 		spawn_guest(entry());guest_mode="入店"
 		if is_instance_valid(guest_note):guest_note.text="等接待" if unit.kind==14 else ticket.item
@@ -137,8 +141,12 @@ func claim_player()->Dictionary:
 	ticket.owner="player";clear_prop();refresh();return ticket
 func can_step(q:Dictionary)->bool:
 	return q==ticket and not q.is_empty() and (q.started or (unit.kind==14 and not q.clean) or ledger.stock>0)
-func step_done(q:Dictionary,row:Array,at_stage:int)->bool:
-	if q.is_empty() or q!=ticket or q.stage!=at_stage or not can_step(q):return false
+func step_done(q:Dictionary,row:Array,at_stage:int,dose: int=-1)->bool:
+	if q.is_empty() or q!=ticket or q.stage!=at_stage or at_stage<0 or at_stage>=q.rows.size() or q.rows[at_stage]!=row or not can_step(q):return false
+	if Job.is_dose(row[3]):
+		if unit.kind!=6 or not q.get("started",false) or dose!=int(q.get(row[3],-2)):return false
+		q["measured_"+String(row[3])]=dose
+	if unit.kind==6 and row[3]=="put" and (q.get("measured_sugar",-1)!=q.get("sugar",-2) or q.get("measured_milk",-1)!=q.get("milk",-2)):return false
 	if not q.started:
 		keep()
 		if (unit.kind!=14 or q.clean) and not Book.use(ledger):return false
@@ -166,9 +174,16 @@ func handed(q:Dictionary,item:Node3D=null)->bool:
 	if q.is_empty() or q!=ticket or q.done:return false
 	q.owner="";q.handoff=true
 	# 玩家手中这份回到上一次取料台，同事先从台面接过实体，非凭空放下一盘。
-	if q.stage>0 and q.rows[q.stage-1][3]=="take":
-		q.recover=true
-		var prev:Array=q.rows[q.stage-1]
+	# 配制时空杯始终在手，连续量糖/奶并没有转交物件。
+	var carry_stage: int=-1
+	for i in range(q.stage-1,-1,-1):
+		if q.rows[i][3]=="put":break
+		if q.rows[i][3]=="take":
+			carry_stage=i;break
+		if not Job.is_dose(q.rows[i][3]):break
+	if carry_stage>=0:
+		q.recover=true;q.recover_stage=carry_stage
+		var prev:Array=q.rows[carry_stage]
 		if is_instance_valid(item):
 			clear_prop();station_prop=item
 			item.reparent(self,false);item.position=unit.positions[prev[1]];item.rotation=Vector3.ZERO
@@ -197,12 +212,12 @@ func npc_claim()->void:
 	if ticket.is_empty() or ticket.owner!="":return
 	ensure_worker();ticket.owner="npc";work_time=0
 	if not ticket.get("recover",false) or not is_instance_valid(station_prop):
-		put_prop(ticket.rows[ticket.stage-1] if ticket.get("recover",false) else ticket.rows[ticket.stage])
+		put_prop(ticket.rows[ticket.get("recover_stage",ticket.stage-1)] if ticket.get("recover",false) else ticket.rows[ticket.stage])
 	refresh()
 func npc_tick(dt:float)->void:
 	if ticket.is_empty() or ticket.owner!="npc":return
 	if ticket.get("recover",false):
-		var prev:Array=ticket.rows[ticket.stage-1]
+		var prev:Array=ticket.rows[ticket.get("recover_stage",ticket.stage-1)]
 		if not work_move(work_at(prev[1]),dt):return
 		var aim_:Vector3=unit.positions[prev[1]]-worker.position
 		worker.pose(atan2(-aim_.x,-aim_.z),-.2,0,false,false)
@@ -213,7 +228,7 @@ func npc_tick(dt:float)->void:
 		held=station_prop;station_prop=null
 		if is_instance_valid(held):
 			held.reparent(worker);held.position=Vector3(0,.86,-.42)
-		ticket.recover=false;work_time=0
+		ticket.recover=false;ticket.erase("recover_stage");work_time=0
 		put_prop(ticket.rows[ticket.stage]);return
 	var row:Array=ticket.rows[ticket.stage]
 	var to:=work_at(row[1])
@@ -232,11 +247,16 @@ func npc_tick(dt:float)->void:
 		clear_held()
 		if row[1]=="serve" and unit.kind!=14:
 			if is_instance_valid(dish):dish.queue_free()
-			dish=Job._model("饭菜" if unit.kind in [4,7] else "奶茶" if unit.kind==6 else "烧麦")
+			dish=Job._model("饭菜" if unit.kind in [4,7] else ("咖啡" if "咖啡" in unit.venue_title else "奶茶") if unit.kind==6 else "烧麦")
 			add_child(dish);dish.position=unit.positions.serve+Vector3(.12,.015,.11)
 			dish.layers=1<<13 if unit.kind==4 else 1<<11
 			dish.scale=Vector3.ONE*float(ticket.get("size",1.0))
-	if not step_done(ticket,row,ticket.stage):return
+	# NPC 必须实际走到量杯台、持杯后执行订单要求，不给玩家记工。
+	var dose: int=-1
+	if Job.is_dose(row[3]):
+		if not is_instance_valid(held):return
+		dose=int(ticket.get(row[3],-1))
+	if not step_done(ticket,row,ticket.stage,dose):return
 	if ticket.stage==ticket.rows.size():finish_ticket(ticket,false)
 	else:put_prop(ticket.rows[ticket.stage])
 	work_time=0

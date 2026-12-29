@@ -147,6 +147,23 @@ func complete(u) -> void:
 			piece._cash_pick(piece.change_due)
 			check(piece.stage==old+1,"正确找零")
 			continue
+		if piece.is_dose(piece.rows[i][3]):
+			var action:String=piece.rows[i][3]
+			var required:int=piece.ticket[action]
+			var correct:Node3D
+			var wrong:Node3D
+			check(piece.target.collision_layer==0 and piece.choices.size()==3,"实体量杯三种剂量")
+			for choice in piece.choices:
+				if choice.get_meta("dose")==required:correct=choice
+				else:wrong=choice
+			if not is_instance_valid(correct) or not is_instance_valid(wrong):
+				check(false,"实际剂量实体存在");return
+			wrong.use()
+			check(piece.stage==old and not piece.ticket.has("measured_"+action),"错误剂量拒绝，不倒入杯中")
+			correct.use()
+			check(piece.stage==old+1 and piece.ticket.get("measured_"+action)==required,"正确实体计量")
+			await process_frame
+			continue
 		check(piece.target.collision_layer==2 and piece._prompt()!="","现场互动 "+piece.step())
 		if piece.rows[i][4]>0:
 			piece._use()
