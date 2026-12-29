@@ -18,6 +18,21 @@ static func hull() -> Mesh:
 	s.box(-1.8,3.1,-0.9,0.25,3.2,0.9,Shaper.CAR_PAINT,YELLOW)
 	s.box(-1.4,1.8,-0.3,-0.9,2.1,0.3,Shaper.CLOTH,DARK)
 	s.tube(Vector3(0.9,1.7,0.4),Vector3(0.9,2.7,0.4),0.06,0.06,8,Shaper.METAL,DARK,true)
+	# 履带外露的驱动轮、导向轮和支重轮
+	for d: float in [-1,1]:
+		for x: float in [-1.55,-0.93,-0.38,0.17,0.72,1.30]:
+			var r := 0.39 if absf(x)>1 else 0.24
+			var p := Vector3(x,0.12+r,1.246*d)
+			var n := Vector3.BACK*d
+			s.tube(p,p+n*0.056,r,r,20,Shaper.PLAIN,DARK,true)
+			s.tube(p+n*0.055,p+n*0.078,r*0.78,r*0.70,18,Shaper.METAL,YELLOW,true)
+			s.tube(p+n*0.078,p+n*0.105,r*0.36,r*0.3,12,Shaper.METAL,DARK,true)
+		for j in 7: s.box(0.3+j*0.16,1.1,d*0.75-0.017,0.36+j*0.16,1.57,d*0.75+0.017,Shaper.PLAIN,DARK)
+	# 防护顶架上的双工作灯
+	for side: float in [-1,1]:
+		var p := Vector3(0.23,3.14,side*0.67)
+		s.tube(p-Vector3.RIGHT*0.11,p+Vector3.RIGHT*0.065,0.088,0.105,12,Shaper.METAL,DARK,true)
+		s.tube(p+Vector3.RIGHT*0.065,p+Vector3.RIGHT*0.083,0.084,0.071,12,Shaper.CHROME,Color("b3bdc4"),true,Shaper.GLOSS,Color("fff2bf"))
 	_hull = s.mesh()
 	return _hull
 

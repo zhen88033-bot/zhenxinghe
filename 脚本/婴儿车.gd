@@ -96,6 +96,11 @@ func _build() -> void:
 				var e := Vector3(t * x, 0, 0)
 				s.quad(a + w + e, b + w + e, b + w + e + lift, a + w + e + (Vector3(0, .15, 0) if i < 2 else Vector3(0, .15, 0)), Vector3(x if t else -x, 0, 0), Shaper.CLOTH, cloth if t else cloth.lightened(.25))
 	s.box(-.13, .28, -.40, .13, .295, -.30, Shaper.PLAIN, Color("3a3e42"))
+	for d: float in [-1,1]:
+		var x := d*.20
+		s.path([Vector3(x,.58,-.34),Vector3(x,.55,-.10),Vector3(x,.59,.10),Vector3(x,.91,.24)],.009,8,Shaper.CLOTH,Color("ffe6bc"))
+		var p := Vector3(d*.21,.375,-.09)
+		s.tube(p,p+Vector3.RIGHT*d*.025,.039,.032,14,Shaper.METAL,steel,true,Shaper.GLOSS,cloth)
 	# 车底的网兜，里头塞着奶瓶和一卷尿布
 	s.box(-.18, .17, -.16, .18, .185, .24, Shaper.CLOTH, Color("4a4f55"))
 	for q in [[-.18, -.16, -.172, .24], [.172, -.16, .18, .24], [-.18, -.16, .18, -.152], [-.18, .232, .18, .24]]: s.box(q[0], .185, q[1], q[2], .27, q[3], Shaper.CLOTH, Color("565c63"))

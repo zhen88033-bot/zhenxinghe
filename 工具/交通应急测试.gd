@@ -463,6 +463,11 @@ func _收拾() -> void:
 		if not await road_event(kind): continue
 		var v = e.event
 		await frames(30)
+		# 物流、公交等也会登记在 guests 中，单独跟踪这次事故的占道物和出动车。
+		var involved := []
+		if v.lane.has("block"): involved.append(v.lane.block)
+		for team in e.teams.values():
+			if team.car.ride: involved.append(team.car.ride)
 		p.life.restored.emit()
 		await frames(5)
-		check(e.event==null and v.cars.all(func(a): return not a.held_up) and not (v.j and v.j.fault) and flow.guests.is_empty(),"读档收走："+kind)
+		check(e.event==null and v.cars.all(func(a): return not a.held_up) and not (v.j and v.j.fault) and e.teams.is_empty() and not v.lane.has("block") and involved.all(func(a): return not flow.guests.has(a)),"读档收走："+kind)

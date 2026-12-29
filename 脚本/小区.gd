@@ -798,6 +798,12 @@ func _ambulance(s: Shaper) -> void:
 		s.box(minf(k*0.03,k*0.86),0.5,-2.77,maxf(k*0.03,k*0.86),2.3,-2.74,Shaper.GLOSS,white)
 		s.box(minf(k*0.12,k*0.76),1.4,-2.78,maxf(k*0.12,k*0.76),2.1,-2.765,Shaper.GLOSS,glass)
 	s.box(-0.55,0.6,2.54,0.55,0.86,2.6,Shaper.METAL,DARK)
+	for i in 4: s.box(-0.5,0.63+i*0.06,2.598,0.5,0.65+i*0.06,2.62,Shaper.CHROME,Color("a4b2bc"))
+	for d: float in [-1,1]:
+		var x := d*0.72
+		s.box(x-0.185,0.66,2.54,x+0.185,0.95,2.59,Shaper.PLAIN,DARK)
+		s.path([Vector3(d*0.88,1.2,1.775),Vector3(d*0.805,2.26,1.09),Vector3(0,2.26,1.09)],0.042,8,Shaper.PLAIN,DARK)
+		s.box(d*0.98-0.035,0.39,-1.25,d*0.98+0.035,0.49,1.25,Shaper.PLAIN,DARK)
 	s.box(-0.99,0.36,2.45,0.99,0.6,2.75,Shaper.GLOSS,Color("d9dbd8"))
 	s.box(-0.99,0.36,-2.88,0.99,0.56,-2.72,Shaper.METAL,DARK)
 	s.box(-0.26,0.42,2.75,0.26,0.56,2.76,Shaper.PLAIN,Color("2d5ca8"))

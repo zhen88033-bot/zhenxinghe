@@ -240,6 +240,11 @@ func _car(front: bool) -> Mesh:
 	s.box(-0.72,0.12,-1.35,0.72,0.3,1.35,Shaper.PAINT,DARK)
 	for x: float in [-0.76,0.76]:
 		s.box(minf(x,x*0.88),0.25,-1.35,maxf(x,x*0.88),0.82,1.4,Shaper.GLOSS,paint)
+		for i in 4:
+			var z := -1.28+i*.66
+			var u := x*1.011
+			s.quad(Vector3(u,.34,z),Vector3(u,.69,z+.23),Vector3(u,.69,z+.53),Vector3(u,.34,z+.30),Vector3.RIGHT*signf(x),Shaper.GLOSS,GOLD)
+		s.box(x-.022,.25,-1.33,x+.022,.31,1.39,Shaper.METAL,STEEL)
 		s.tube(Vector3(x,0.84,-1.35),Vector3(x,0.84,1.4),0.05,0.05,8,Shaper.CHROME,GOLD)
 	for z: float in [-0.62,0.62]:
 		s.box(-0.68,0.28,z-0.2,0.68,SEAT_Y,z+0.3,Shaper.PAINT,DARK)

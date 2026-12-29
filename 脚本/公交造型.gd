@@ -272,6 +272,14 @@ func _coachwork() -> void:
 			var na := Vector3(side*tail[i][1].x,0,tail[i][1].y)
 			var nb := Vector3(side*tail[i+1][1].x,0,tail[i+1][1].y)
 			patch(Vector3(side*a.x,0.27,a.y),Vector3(side*b.x,0.27,b.y),Vector3(side*b.x,HEAD,b.y),Vector3(side*a.x,HEAD,a.y),na,nb,nb,na,WHITE,BODY_PLAIN)
+		# 轮拱之间的双色斜纹，右边留出门扇和坡板
+		for span in ([[-2.86,2.61]] if side<0 else [[-2.86,-0.34],[1.04,2.61]]):
+			var x := side*(WIDE+0.009)
+			for j in 2:
+				var a: float = span[0]+0.02+j*0.20
+				var b: float = span[1]-0.24+j*0.20
+				var h := 0.32+j*0.16
+				quad(Vector3(x,h,a),Vector3(x,h+0.115,a+0.18),Vector3(x,0.72+j*0.06,b),Vector3(x,0.58+j*0.11,b-0.18),Vector3.RIGHT*side,GLOSS,Color("116587") if j==0 else Color("27bbb0"))
 		# 侧标志灯、裙板缝、轮眉边上的反光贴
 		for z: float in [-4.98,-2.2,-0.6,1.7,4.6]:
 			if side>0 and DOORS.any(func(d: float) -> bool: return absf(d-z)<GAP+0.05): continue
@@ -294,9 +302,10 @@ func _coachwork() -> void:
 		tube(root+Vector3(0,0,0.02),root-Vector3(0,0,0.015),0.022,0.018,10,PLAIN,BLACK,true)
 		tube(root,tip,0.010,0.007,6,PLAIN,BLACK)
 		tube(tip-Vector3(side*-0.08,0.40,0.022),tip+Vector3(side*-0.07,0.36,0.022),0.007,0.006,6,PLAIN,BLACK)
+	pod(Vector3(0,0.79,-5.58),Vector3(0.62,0.112,0.009),GLOSS,Color("163747"),0.45,24,6)
 	K.badge(self,Vector3(0,0.80,-5.592),Vector3.FORWARD,0.085,STEEL)
-	box(-0.52,0.795,-5.588,-0.11,0.805,-5.578,CHROME,SILVER)
-	box(0.11,0.795,-5.588,0.52,0.805,-5.578,CHROME,SILVER)
+	box(-0.52,0.795,-5.594,-0.11,0.805,-5.578,CHROME,SILVER)
+	box(0.11,0.795,-5.594,0.52,0.805,-5.578,CHROME,SILVER)
 	# 车尾
 	box(-1.14,0.27,B,1.14,1.5,5.56,BODY_PLAIN,WHITE)
 	box(-0.72,2.51,5.551,0.72,2.81,5.573,PLAIN,BLACK)

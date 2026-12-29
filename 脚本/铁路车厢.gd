@@ -42,6 +42,7 @@ func build(owner, id: int) -> void:
 		car.name = ["一端驾驶车","乘客车厢","另一端驾驶车"][i]
 		add_child(car)
 		cars.append(car)
+		if i!=1: _cab_end(car,float(i-1))
 		make_car(car,i==1)
 	passenger_car = cars[1]
 	place()
@@ -71,6 +72,19 @@ func collider(parent: Node3D, at: Vector3, size: Vector3) -> CollisionShape3D:
 	c.position = at
 	return c
 
+## 只在编组的两个外端加驾驶室面罩，车厢连接处保留贯通门。
+func _cab_end(car: Node3D, end: float) -> void:
+	var x := end*(LENGTH/2+.185)
+	var band := "275e93" if track==0 else "315a45"
+	block(car,Vector3(x,2.12,0),Vector3(.13,1.23,2.54),"192e40")
+	block(car,Vector3(x,1.18,0),Vector3(.14,.65,2.55),band)
+	block(car,Vector3(x,.64,0),Vector3(.16,.40,2.47),"36414a")
+	for d: float in [-1,1]:
+		block(car,Vector3(x+end*.073,2.115,d*.59),Vector3(.028,.95,1.07),"426278")
+		block(car,Vector3(x+end*.08,1.21,d*.92),Vector3(.035,.18,.5),"fff2ce")
+		block(car,Vector3(x+end*.08,.94,d*1.06),Vector3(.034,.085,.22),"cc4833")
+	block(car,Vector3(x+end*.11,.60,0),Vector3(.31,.19,.45),"1f2930")
+
 func make_car(car: Node3D, open_inside: bool) -> void:
 	var colors := ["dee2e5","4672a5","253450"] if track==0 else ["c9c4aa","38694d","63583c"]
 	var body: String = colors[0]
@@ -84,6 +98,12 @@ func make_car(car: Node3D, open_inside: bool) -> void:
 	block(car,Vector3(0,FLOOR-.10,0),Vector3(LENGTH,.20,2.64),"9d9b91",true)
 	block(car,Vector3(0,2.98,0),Vector3(LENGTH,.24,2.64),body,true)
 	block(car,Vector3(0,3.12,0),Vector3(LENGTH-.4,.12,2.40),"b8bfc4")
+	for roof_x: float in [-5.8,5.8]:
+		block(car,Vector3(roof_x,3.28,0),Vector3(3.1,.22,1.75),"828f96")
+		block(car,Vector3(roof_x,3.405,0),Vector3(2.82,.042,1.49),"59646e")
+	for flank: float in [-1,1]:
+		block(car,Vector3(0,2.91,flank*1.324),Vector3(LENGTH-.04,.065,.025),stripe)
+		block(car,Vector3(0,.24,flank*1.15),Vector3(8.75,.38,.19),"414c57")
 	for x in [-6.6,6.6]:
 		block(car,Vector3(x,.24,0),Vector3(2.3,.18,2.2),"32363a")
 		for axle in [-.65,.65]:

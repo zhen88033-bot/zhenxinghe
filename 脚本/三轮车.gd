@@ -19,6 +19,7 @@ func _ready() -> void:
 	_bar_rest = _bar.basis
 	$车架/货.mesh = cargo
 	super()
+	preload("res://脚本/车辆外饰.gd").fit(_frame,model)
 
 ## 骑手怎么坐：[坐垫顶面, [左右脚踝], [左右把套]]，都是车架里的坐标。把套跟着车把转。第三人称照着摆人
 func saddle() -> Array:

@@ -119,6 +119,28 @@ static func _body(coat: Color) -> Mesh:
 	s.box(-1.26,0.5,-4.2,1.26,0.85,-4.05,Shaper.PAINT,dark)
 	s.box(-0.8,1.05,-4.13,0.8,1.6,-4.09,Shaper.PAINT,dark)
 	for x: float in [-1.1,0.75]: s.box(x,0.95,-4.14,x+0.35,1.2,-4.09,Shaper.GLOSS,Color("f3efdc"))
+	# 防晒檐、双臂外后视镜、分层进气格栅和护灯框
+	s.box(-1.24,2.79,-4.16,1.24,2.91,-3.88,Shaper.PLAIN,dark)
+	s.box(-1.19,2.91,-4.13,1.19,2.98,-3.86,Shaper.CAR_PAINT,coat)
+	s.box(-1.17,1.8,-4.118,1.17,1.91,-4.08,Shaper.PLAIN,dark)
+	for j in 5:
+		var y := 1.09+j*0.108
+		s.box(-0.72,y,-4.152,0.72,y+0.032,-4.12,Shaper.CHROME,Color("a8b3bb"))
+	s.box(-0.24,0.58,-4.218,0.24,0.74,-4.198,Shaper.GLOSS,Color("f2b72d"))
+	for d: float in [-1,1]:
+		var x := d*1.405
+		s.path([Vector3(d*1.15,2.74,-3.94),Vector3(x,2.68,-3.94),Vector3(x,1.91,-3.94),Vector3(d*1.19,1.84,-3.94)],0.026,8,Shaper.METAL,dark)
+		s.box(x-0.105,2.06,-4.02,x+0.105,2.53,-3.885,Shaper.PLAIN,dark)
+		s.box(x-0.085,2.09,-3.884,x+0.085,2.5,-3.875,Shaper.CHROME,Color("94acbe"))
+		var lamp := d*0.945
+		s.box(lamp-0.22,0.88,-4.128,lamp+0.22,1.32,-4.09,Shaper.PLAIN,dark)
+		s.box(lamp-0.18,1.225,-4.14,lamp+0.18,1.283,-4.116,Shaper.GLOSS,Color("ff9828"))
+		for i in 2:
+			var lens := Vector3(lamp-0.088+0.176*i,1.074,-4.142)
+			s.tube(lens,lens+Vector3.FORWARD*0.025,0.087,0.07,12,Shaper.CHROME,Color.WHITE,true,Shaper.GLOSS,Color("afc9d8"))
+		for j in 2:
+			var y := 0.42+j*0.22
+			s.box(d*1.12-0.16,y,-2.37,d*1.12+0.16,y+0.05,-1.81,Shaper.METAL,dark)
 	# 坐着的司机
 	s.box(-0.72,1.5,-3.1,-0.22,2.2,-2.8,Shaper.CLOTH,Color("46553f"))
 	s.ell(Vector3(-0.47,2.42,-2.98),Vector3(0.13,0.17,0.15),12,8,Shaper.PLAIN,Color("c99a77"))

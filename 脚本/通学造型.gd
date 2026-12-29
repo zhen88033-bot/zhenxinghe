@@ -78,6 +78,20 @@ static func bus(coat := PAINT, trim := TRIM) -> ArrayMesh:
 	for n: float in [-1, 1]:
 		s.glass(Vector3(-w, 1.2, -h + .03), Vector3(w, 1.2, -h + .03), Vector3(w, 2.3, -h + .03), Vector3(-w, 2.3, -h + .03), Vector3(0, 0, n))
 		s.glass(Vector3(-w, 1.4, h - .03), Vector3(w, 1.4, h - .03), Vector3(w, 2.25, h - .03), Vector3(-w, 2.25, h - .03), Vector3(0, 0, n))
+	# 通学车前围与双圆灯，标志灯让开中间的线路牌
+	s.box(-.63,.61,-h-.035,.63,.98,-h,Shaper.PLAIN,DARK)
+	for j in 4:
+		var y := .65+j*.093
+		s.box(-.56,y,-h-.057,.56,y+.022,-h-.03,Shaper.CHROME,STEEL)
+	s.box(-w,1.14,-h-.028,w,1.205,-h,Shaper.PAINT,trim)
+	for d: float in [-1,1]:
+		var x := d*.92
+		s.box(x-.22,.64,-h-.018,x+.22,.96,-h+.01,Shaper.PLAIN,DARK)
+		for j in [-1,1]:
+			var lens := Vector3(x+j*.085,.79,-h-.024)
+			s.tube(lens,lens+Vector3.FORWARD*.025,.08,.065,12,Shaper.CHROME,STEEL,true,Shaper.GLOSS,PALE)
+			s.ell(Vector3(x+j*.093,2.45,-h-.025),Vector3(.073,.073,.04),10,5,Shaper.GLOSS,Color("ff8f20") if j<0 else Color("c32425"))
+		s.path([Vector3(d*.67,1.19,-h-.04),Vector3(d*.43,1.51,-h-.04),Vector3(d*.16,1.7,-h-.04)],.015,6,Shaper.PLAIN,DARK)
 	# 司机这块：座椅、仪表台、方向盘、投币箱、隔挡
 	s.box(-1.12, FLOOR, -h + .1, .75, 1.18, -h + .5, Shaper.PAINT, Color("33383e"))
 	s.box(-1.05, 1.18, -h + .28, -.3, 1.3, -h + .5, Shaper.PAINT, DARK)

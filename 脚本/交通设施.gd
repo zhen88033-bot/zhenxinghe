@@ -158,6 +158,11 @@ func _bike_body(electric: bool) -> Mesh:
 	s.tube(head + Vector3(0.04,-0.04,0), basket + Vector3(-0.15,-0.05,0), 0.01, 0.01, 6, Shaper.PAINT, dark)
 	s.ell(basket + Vector3(0.18,-0.12,0), Vector3(0.035,0.035,0.045), 12, 8, Shaper.PAINT, dark)
 	C.disc(s, basket + Vector3(0.214,-0.12,0), Vector3.RIGHT, 0.03, Color("fff6dc"), Shaper.GLOW, 0.8, 14)
+	# 前筐识别牌和反光条，车灯留在下方。
+	s.pod(basket+Vector3(.173,.018,0),Vector3(.012,.059,.125),Shaper.GLOSS,paint,.38,12,6)
+	for d: float in [-1,1]:
+		s.pod(basket+Vector3(.186,.015,d*.057),Vector3(.006,.012,.042),Shaper.GLOSS,Color("fff3ce"),.5,8,4)
+		s.path([Vector3(.42,1.13,d*.18),Vector3(.53,1.05,d*.21),Vector3(.54,.88,d*.135),Vector3(.55,.82,d*.025)],.004,5,Shaper.PLAIN,dark)
 	# 挡泥板
 	s._fender(Vector3(0.61,0.34,0), 0.392, 25, 153, 0.042, Shaper.GLOSS, Color("e8e6df"))
 	s._fender(Vector3(-0.61,0.34,0), 0.392, 21, 172, 0.042, Shaper.GLOSS, Color("e8e6df"))
@@ -245,47 +250,56 @@ func coach(kind: String, title: String) -> Node3D:
 			box(body,Vector3(side*1.43,0.5,-10.0),Vector3(0.26,0.58,1.3),GLASS).rotation.y = side*0.2
 		box(body,Vector3(0,2.2,12),Vector3(0.2,4,3),TEAL).rotation.x = 0.42
 		return body
-	var bus := kind == "公交"
-	var paint := TEAL if bus else ("305841" if kind == "普速" else WHITE)
-	var length := 10 if bus else 22
+	if kind=="公交":
+		var shell := MeshInstance3D.new()
+		const Coach := preload("res://脚本/公交造型.gd")
+		var kit := Coach.assemble(shell)
+		Coach.destination(kit.signs,"",title)
+		shell.set_instance_shader_parameter("coat",Color(TEAL))
+		shell.scale = Vector3(1,1,10.0/11.2)
+		body.add_child(shell)
+		return body
+	var paint := "305841" if kind == "普速" else WHITE
+	var length := 22
 	box(body,Vector3(0,1.7,0),Vector3(2.5,2.72,length),paint)
 	box(body,Vector3(0,2,0),Vector3(2.52,1.19,length+0.04),GLASS)
 	box(body,Vector3(0,1.28,0),Vector3(2.54,0.16,length+0.06),GOLD if kind == "普速" else BLUE)
 	box(body,Vector3(0,3.1,0),Vector3(2.5,0.14,length),WHITE)
-	if bus:
-		box(body,Vector3(0,3.28,0.2),Vector3(1.95,0.28,4.3),SILVER)
-		for z in range(-1,2):
-			box(body,Vector3(0,3.43,z),Vector3(1.65,0.04,0.56),"637584")
-		box(body,Vector3(0,0.35,5),Vector3(2.5,0.2,0.12),INK)
-		box(body,Vector3(0,0.7,5),Vector3(0.5,0.18,0.08),GOLD)
+	for i in 2:
+		box(body,Vector3(0,3.28,6*i-3),Vector3(2,0.32,4.5),SILVER)
+	for side in [-1,1]:
+		box(body,Vector3(side*1.265,0.7,0),Vector3(0.045,0.3,length),BLUE if kind=="高铁" else GOLD)
+	for car_id in [1,2,3]:
+		var z: float = car_id*22.4
+		box(body,Vector3(0,1.7,z-11.2),Vector3(2.1,2.5,0.5),INK)
+		box(body,Vector3(0,1.7,z),Vector3(2.5,2.72,22),paint)
+		box(body,Vector3(0,3.1,z),Vector3(2.5,0.14,22),WHITE)
 		for side in [-1,1]:
-			box(body,Vector3(side*1.04,0.83,5.01),Vector3(0.22,0.54,0.1),"da3836")
-			box(body,Vector3(side*1.44,2.22,-4.92),Vector3(0.26,0.42,0.2),INK)
-			box(body,Vector3(side*1.25,2.5,-4.92),Vector3(0.54,0.12,0.13),INK)
-		for z in [-3.92,1.2]:
-			for dz in [-0.36,0.36]:
-				box(body,Vector3(1.29,1.48,z+dz),Vector3(0.055,2.42,0.68),INK)
-				box(body,Vector3(1.33,1.6,z+dz),Vector3(0.03,1.93,0.54),"426779")
-		for i in 4:
-			box(body,Vector3(0,0.86+i*0.09,5.02),Vector3(1.28,0.045,0.06),GLASS)
-	else:
-		for i in 2:
-			box(body,Vector3(0,3.28,6*i-3),Vector3(2,0.32,4.5),SILVER)
-		for side in [-1,1]:
-			box(body,Vector3(side*1.265,0.7,0),Vector3(0.045,0.3,length),BLUE if kind=="高铁" else GOLD)
-		for car_id in [1,2,3]:
-			var z: float = car_id*22.4
-			box(body,Vector3(0,1.7,z-11.2),Vector3(2.1,2.5,0.5),INK)
-			box(body,Vector3(0,1.7,z),Vector3(2.5,2.72,22),paint)
-			box(body,Vector3(0,3.1,z),Vector3(2.5,0.14,22),WHITE)
-			for side in [-1,1]:
-				box(body,Vector3(side*1.25,1.3,z),Vector3(0.04,0.18,22),BLUE if kind=="高铁" else GOLD)
-				for window in range(-9,10,2):
-					box(body,Vector3(side*1.25,2.1,z+window),Vector3(0.05,0.86,1.6),GLASS)
-				for bogie in [-8,8]:
-					box(body,Vector3(side,0.4,z+bogie),Vector3(0.42,0.76,3),INK)
+			box(body,Vector3(side*1.25,1.3,z),Vector3(0.04,0.18,22),BLUE if kind=="高铁" else GOLD)
+			for window in range(-9,10,2):
+				box(body,Vector3(side*1.25,2.1,z+window),Vector3(0.05,0.86,1.6),GLASS)
+			for bogie in [-8,8]:
+				box(body,Vector3(side,0.4,z+bogie),Vector3(0.42,0.76,3),INK)
 	if kind == "高铁":
-		box(body,Vector3(0,1.44,-12),Vector3(2.45,1.44,4),WHITE).rotation.x = -0.35
+		# 从驾驶室向前收窄的车鼻、双灯和倾斜风挡
+		var nose := Bikes.new()
+		nose._hull([[-14.12,.83,.001,.001],[-14.1,.83,.16,.12],[-13.94,.86,.62,.28],[-13.55,.95,1.00,.44],[-12.42,1.15,1.18,.70],[-11.2,1.49,1.25,1.11],[-10.6,1.62,1.25,1.37]],Color(WHITE),Shaper.GLOSS,24,.72)
+		nose.pod(Vector3(0,1.17,-13.78),Vector3(.735,.112,.147),Shaper.GLOSS,Color(INK),.55,20,8)
+		for d: float in [-1,1]:
+			nose.pod(Vector3(.48*d,1.17,-13.89),Vector3(.15,.048,.046),Shaper.GLOSS,Color("fff4de"),.6,12,6)
+		var front := MeshInstance3D.new()
+		front.mesh = nose._body_mesh()
+		body.add_child(front)
+		box(body,Vector3(0,2.20,-11.89),Vector3(1.98,.086,1.58),GLASS).rotation.x = -.56
+	else:
+		box(body,Vector3(0,2,-11.04),Vector3(.065,1.18,.065),paint)
+		box(body,Vector3(0,2.6,-11.08),Vector3(2.46,.08,.33),INK)
+		box(body,Vector3(0,.47,-11.08),Vector3(2.46,.25,.22),INK)
+		box(body,Vector3(0,.86,-11.04),Vector3(1.12,.43,.09),INK)
+		for i in 4: box(body,Vector3(0,.71+i*.10,-11.1),Vector3(1.02,.026,.035),SILVER)
+		for d in [-1,1]:
+			box(body,Vector3(d*1.12,1.9,-11.10),Vector3(.047,1.21,.06),GOLD)
+			box(body,Vector3(d*.89,.84,-11.025),Vector3(.56,.38,.04),INK)
 	for side in [-1,1]:
 		for z in range(-length/2+1,length/2,2):
 			box(body,Vector3(side*1.27,2,z),Vector3(0.04,1.25,0.09),paint)

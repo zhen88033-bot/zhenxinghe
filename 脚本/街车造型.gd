@@ -416,6 +416,43 @@ func number(at_: Vector3, front: bool, green := false, size := Vector2(0.44,0.14
 
 # 号牌、车标、后视镜、门把手、高位刹车灯、鲨鱼鳍、行李架
 func _fittings(t: Dictionary, paint: Color) -> void:
+	# 沿真实前围放样，饰框靠近拐角也贴着车漆。避开中间车牌。
+	var utility: bool = t.face in ["货","越"] or t.half>2.4
+	var lip: float = t.chin.y-0.035
+	for d: float in [-1,1]:
+		var edge := []
+		for i in 13:
+			var u := i/12.0
+			edge.append(_nose(d*t.wide*0.87*u,lip+0.055*pow(u,5),-1,0.025))
+		path(edge,0.034 if utility else 0.024,6,PLAIN,BLACK)
+		var blade := []
+		for pt: Vector3 in edge:
+			blade.append(pt+Vector3(0,0.018,-0.024))
+		path(blade,0.009,5,CHROME,SILVER)
+		if t.mouth.x>0:
+			var surround := []
+			for i in 9:
+				var u := i/8.0
+				surround.append(_nose(d*t.mouth.x*u,t.mouth.w-0.01,-1,0.016))
+			surround.append(_nose(d*t.mouth.y,t.mouth.z+0.012,-1,0.018))
+			path(surround,0.016,6,CHROME,SILVER)
+		if t.face=="货": continue
+		var rail := []
+		for i in 13:
+			var z: float = lerpf(t.axles[0]+t.r+0.09,t.axles[1]-t.r-0.09,i/12.0)
+			var y: float = t.clad-0.035
+			rail.append(Vector3(d*(_flank(y,z,t.axles,t.r+ARCH)+0.008),y,z))
+		path(rail,0.055 if utility else 0.028,6,PLAIN,BLACK)
+		for i in rail.size(): rail[i]+=Vector3(d*(0.05 if utility else 0.024),0.009,0)
+		path(rail,0.012,5,CHROME,SILVER)
+		if utility:
+			for axle: float in t.axles:
+				var arch := []
+				for j in 21:
+					var y: float = t.r+(t.r+ARCH+0.012)*sin(PI*j/20)
+					var z: float = axle+(t.r+ARCH+0.012)*cos(PI*j/20)
+					arch.append(Vector3(d*_flank(y,z,t.axles,t.r+ARCH),y,z))
+				path(arch,0.026,6,PLAIN,RUBBER)
 	var small: bool = t.half<2.8
 	number(_nose(0,t.tag[0],-1,0.022),true,t.face=="电")
 	if t.face!="货": number(_nose(0,t.tag[1],1,0.016),false,t.face=="电")
@@ -562,7 +599,8 @@ func _cargo(t: Dictionary, paint: Color) -> void:
 	var shell := Color("e4e3dd")
 	for x: float in [-0.42,0.42]: box(x-0.05,0.5,-0.95,x+0.05,0.68,end-0.05,PLAIN,BLACK)
 	box(-w,0.78,-0.82,w,top,end,GLOSS,shell)
-	box(-0.62,2.1,-0.98,0.62,2.42,-0.82,GLOSS,WHITE)   # 驾驶室顶上的导流包
+	hexa([Vector3(-0.81,2.06,-1.99),Vector3(0.81,2.06,-1.99),Vector3(0.89,2.06,-0.84),Vector3(-0.89,2.06,-0.84),
+		Vector3(-0.74,2.14,-1.98),Vector3(0.74,2.14,-1.98),Vector3(0.85,2.53,-0.84),Vector3(-0.85,2.53,-0.84)],BODY_PLAIN,paint)   # 驾驶室顶上的导流包
 	for side: float in [-1,1]:
 		# 瓦楞侧板：一道道压筋，中间一条同色腰带
 		for i in 20:

@@ -66,6 +66,7 @@ func run() -> void:
 			v.set_terrain(travel.get_node("../村子/地面/碰撞"),travel.wild.get_node("碰撞"),travel.wild.get_node("公路碰撞"))
 			await physics_frame
 			await physics_frame
+		var parking := v.transform
 		var c = v.cabin
 		check(c!=null,title+"有内饰")
 		if c==null: continue
@@ -148,6 +149,9 @@ func run() -> void:
 		check(p.target==null,title+"第三人称不碰车里的东西")
 		p.third_person = false
 		v.release()
+		# 路试刹停处可能有路障，回原车位验证左右门，避免自动改从另一侧下车。
+		v.park(parking)
+		await physics_frame
 		# 对着门把手按一下，从那一侧开门下车
 		for s in c.spots:
 			if not s.kind.begins_with("开门"): continue
@@ -160,6 +164,7 @@ func run() -> void:
 			for i in 200: p.step_move(0,0,0,false,1.0/60)
 			check(not p.climbing() and p._slip.length()<0.02,title+"下车站稳了")
 		if not CARS[title]: v.queue_free()
+		elif title=="跑车" and not only.size(): v.global_position += Vector3(0,0,400)  # 给紧挨着的流星留出试车路线
 		print(title," 查完")
 	if only.size():
 		print("车内测试失败数 ",failures)
@@ -177,6 +182,7 @@ func run() -> void:
 	check(not night.cabin._dome_light.visible,"按一下顶灯就灭")
 	night.release()
 	check(travel.city.get_node("广场皮卡").cabin!=null,"城里的皮卡也有内饰")
-	check(travel.city.get_node("生活公交").cabin==null,"生活公交不套皮卡的内饰")
+	var bus := travel.city.get_node("生活公交")
+	check(bus.get("cabin")==null and bus.get_node("车架/车身").mesh==preload("res://脚本/公交造型.gd").kit().body,"生活公交使用公交专用车身和乘客区")
 	print("车内测试失败数 ",failures)
 	quit(failures)

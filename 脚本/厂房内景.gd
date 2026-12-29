@@ -369,5 +369,14 @@ static func tanker() -> MeshInstance3D:
 	Entity.bevel(s,Vector3(0,1.13,3.475),Vector3(1.14,0.27,0.09),0.017,Shaper.INDUSTRIAL_POLYMER,DARK)
 	for k in 6: Entity.b(s,Vector3(0,1.03+k*0.037,3.526),Vector3(1.04,0.015,0.016),Shaper.INDUSTRIAL_STEEL,STEEL)
 	Entity.b(s,Vector3(0,0.76,3.45),Vector3(2.16,0.12,0.13),Shaper.INDUSTRIAL_STEEL,STEEL)
+	s.box(-1.1,2.52,3.33,1.1,2.62,3.61,Shaper.PAINT,Color("25678b"))
+	s.box(-0.032,1.65,3.429,0.032,2.52,3.45,Shaper.PLAIN,DARK)
+	for d: float in [-1,1]:
+		var x := d*1.26
+		s.path([Vector3(d*1.05,2.44,3.32),Vector3(x,2.41,3.36),Vector3(x,1.65,3.36),Vector3(d*1.07,1.61,3.32)],0.022,8,Shaper.METAL,DARK)
+		Entity.bevel(s,Vector3(x,2.06,3.36),Vector3(0.19,0.39,0.12),0.026,Shaper.INDUSTRIAL_POLYMER,DARK)
+		s.path([Vector3(d*0.51,2.74,-3.34),Vector3(d*0.51,3.16,-3.26),Vector3(d*0.51,3.16,0.96),Vector3(d*0.51,2.74,1.05)],0.03,8,Shaper.METAL,STEEL)
+		for z: float in [-2.5,-1.2,0.2]:
+			s.tube(Vector3(d*0.51,2.74,z),Vector3(d*0.51,3.16,z),0.02,0.02,8,Shaper.METAL,STEEL)
 	s.col(-1.1,0.2,-3.7,1.1,2.9,3.4)
 	return s.build("奶罐车")

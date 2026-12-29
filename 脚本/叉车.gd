@@ -78,6 +78,11 @@ func _build(tint: Color) -> void:
 	for z: float in [-0.23,0.23]:
 		s.tube(Vector3(0.80,0.30,z),Vector3(0.80,2.16,z),0.043,0.043,16,Shaper.INDUSTRIAL_STEEL,Color("a2acaf"),true)
 		for y: float in [0.48,2.02]: Entity.b(s,Vector3(0.86,y,z),Vector3(0.105,0.08,0.11),Shaper.INDUSTRIAL_STEEL,DARK)
+	# 防护顶架上的双工作灯
+	for side: float in [-1,1]:
+		var p := Vector3(0.66,2.14,side*0.39)
+		s.tube(p-Vector3.RIGHT*0.11,p+Vector3.RIGHT*0.065,0.088,0.105,12,Shaper.METAL,DARK,true)
+		s.tube(p+Vector3.RIGHT*0.065,p+Vector3.RIGHT*0.083,0.084,0.071,12,Shaper.CHROME,Color("b3bdc4"),true,Shaper.GLOSS,Color("fff2bf"))
 	var body := MeshInstance3D.new()
 	body.name = "车身"
 	body.mesh = s.mesh()

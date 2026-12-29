@@ -298,6 +298,24 @@ func _robot() -> void:
 	s.lathe(Vector3(0,1.18,-0.4),[[0.09,0],[0.09,0.09],[0.0,0.12]],14,Shaper.PLAIN,Color("22262c"))
 	s.tube(Vector3(0.34,1.18,0.6),Vector3(0.34,1.85,0.6),0.012,0.012,5,Shaper.PLAIN,Color("22262c"))
 	s.box(0.1,1.68,0.595,0.33,1.84,0.605,Shaper.CLOTH,Color("e07b2a"))
+	# 分舱门、电子锁、环形雷达和前后防撞胶条
+	var rubber := Color("253244")
+	var alloy := Color("aabccb")
+	for d: float in [-1,1]:
+		var x := d*0.452
+		for i in 3:
+			var z := (i-1)*0.397
+			s.box(x-0.009,0.775,z-0.187,x+0.009,1.112,z+0.187,Shaper.GLOSS,Color("f2f4ef"))
+			s.box(x-0.014,1.004,z+0.045,x+0.014,1.061,z+0.154,Shaper.PLAIN,rubber)
+			s.box(x-0.016,1.018,z+0.069,x+0.016,1.045,z+0.13,Shaper.GLOSS,Color("3cd7bd"))
+		for z: float in [-0.48,0.48]:
+			var p := Vector3(d*0.473,0.19,z)
+			s.tube(p,p+Vector3.RIGHT*d*0.018,0.125,0.114,18,Shaper.METAL,alloy,true)
+			s.tube(p,p+Vector3.RIGHT*d*0.03,0.07,0.063,12,Shaper.PAINT,rubber,true)
+		s.path([Vector3(-.426,.37,d*.63),Vector3(-.416,.37,d*.745),Vector3(-.32,.37,d*.769),Vector3(.32,.37,d*.769),Vector3(.416,.37,d*.745),Vector3(.426,.37,d*.63)],.043,8,Shaper.PLAIN,rubber)
+		var light := Vector3(d*.34,.512,-.734)
+		s.ell(light,Vector3(.065,.024,.021),10,5,Shaper.GLOSS,Color("bdf7ff"))
+	s.lathe(Vector3(0,1.18,-.4),[[.092,.046],[.092,.067],[.09,.07]],16,Shaper.GLOSS,Color("59d8fb"))
 	robot = StaticBody3D.new()
 	robot.name = "无人配送车"
 	robot.collision_layer = DriveVehicle.CROWD_MASK

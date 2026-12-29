@@ -94,6 +94,15 @@ static func van(s: Shaper,p: Vector3,tint: Color, cargo: bool) -> void:
 		box(s,Vector3(side*.62,.82,1.95),Vector3(.34,.16,.04),Shaper.GLOSS,IVORY)
 		box(s,Vector3(side*.72,.84,-1.97),Vector3(.16,.18,.04),Shaper.GLOSS,RED)
 	box(s,Vector3(0,.47,1.95),Vector3(1.73,.15,.12),Shaper.PAINT,INK)
+	box(s,Vector3(0,.80,1.95),Vector3(.80,.29,.05),Shaper.PLAIN,INK)
+	for i in 3: box(s,Vector3(0,.71+i*.088,1.98),Vector3(.73,.016,.02),Shaper.SATIN_STEEL,STEEL)
+	for d: float in [-1,1]:
+		box(s,Vector3(d*.905,1.28,.85),Vector3(.20,.14,.09),Shaper.GLOSS,INK)
+		box(s,Vector3(d*.844,1.46,-.72),Vector3(.036,.48,1.39),Shaper.GLOSS,STEEL if cargo else Color("365764"))
+		box(s,Vector3(d*.884,.9,-.65),Vector3(.02,.055,2.47),Shaper.SATIN_STEEL,STEEL)
+		for z: float in [-1.21,1.15]:
+			var hub := Vector3(d*.96,.36,z)
+			s.tube(hub,hub+Vector3.RIGHT*d*.035,.106,.087,12,Shaper.METAL,INK,true)
 	s.col(-.89,0,-1.96,.89,1.89,1.96)
 	s.pop()
 

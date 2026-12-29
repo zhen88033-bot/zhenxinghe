@@ -90,6 +90,16 @@ static func _engine() -> Mesh:
 		s.box(-1.15,SKY+2.45,z-0.03,1.15,SKY+3.3,z+0.03,Shaper.PLAIN,Color("1c2a33"))
 		for x: float in [-1.1,0.8]: s.box(x,SKY+1.15,z-0.05,x+0.3,SKY+1.4,z+0.05,Shaper.GLOSS,Color("f6efcf"))
 		for k in 6: s.box(side*1.46-0.02,SKY+2.2,-6+k*2.1,side*1.46+0.02,SKY+3.1,-4.8+k*2.1,Shaper.PLAIN,Color("26352c"))
+		s.box(-0.05,SKY+2.44,z-0.052,0.05,SKY+3.34,z+0.052,Shaper.METAL,green)
+		s.box(-1.33,SKY+3.31,z-0.22,1.33,SKY+3.4,z+0.22,Shaper.METAL,green)
+		for x: float in [-1.25,1.25]:
+			s.path([Vector3(x,SKY+1.02,z),Vector3(x,SKY+1.08,z+side*0.22),Vector3(x,SKY+2.23,z+side*0.22),Vector3(x,SKY+2.28,z)],0.034,6,Shaper.METAL,cream)
+		for k in 6:
+			var x := side*1.485
+			for j in 4:
+				var y := SKY+2.31+j*0.19
+				s.box(x-0.02,y,-5.97+k*2.1,x+0.02,y+0.047,-4.83+k*2.1,Shaper.METAL,green)
+		s.tube(Vector3(0,SKY+2.13,z),Vector3(0,SKY+2.13,z+side*0.12),0.19,0.16,18,Shaper.CHROME,cream,true,Shaper.GLOSS,Color("fff3ba"))
 	for z: float in [-h+4,h-4]: _bogie(s,z)
 	s.box(-0.8,SKY+0.35,-2.6,0.8,SKY+0.75,2.6,Shaper.METAL,Color("2a2c2f"))
 	return s.mesh()

@@ -768,6 +768,7 @@ func _garage() -> void:
 	car = _model(scene,Vector3(0,0,1.25))
 	var frame := _model(car,Vector3.ZERO)
 	frame.rotation.y = -PI/2
+	preload("res://脚本/车辆外饰.gd").fit(frame,"皮卡")
 	_mesh(frame,BODY,Vector3.ZERO)
 	for x in [-1.34,1.34]:
 		for z in [-.81,.81]:

@@ -140,7 +140,7 @@ func _spoked(x: float, rolling: bool, rear: bool) -> void:
 	var first := _count()
 	var tire := 0.021
 	_hoop(c,BIKE_R-tire,tire,36,8,PLAIN,Color("1b1c1f"))
-	_hoop(c,BIKE_R-tire,tire*0.86,36,5,PLAIN,Color("3a3028"),1.24)   # 胎侧一圈棕
+	_hoop(c,BIKE_R-tire,tire*0.84,36,5,PLAIN,Color("d5aa72"),1.32)   # 胎侧一圈棕
 	_hoop(c,BIKE_R-0.047,0.011,32,6,CHROME,Color("c6ccd1"),0.95)
 	var rim := BIKE_R-0.056
 	tube(c-Vector3.BACK*0.045,c+Vector3.BACK*0.045,0.014,0.014,12,CHROME,STEEL,true)
@@ -184,6 +184,9 @@ func _bicycle(paint: Color, rolling: bool) -> void:
 	var head := Vector3(0.362,0.86,0)
 	var foot := Vector3(0.405,0.70,0)
 	var post := Vector3(-0.20,0.80,0)
+	# 车首识别牌
+	pod(Vector3(0.67,0.89,0),Vector3(0.009,0.045,0.102),BODY_PLAIN,paint,0.45,12,6)
+	pod(Vector3(0.68,0.89,0),Vector3(0.006,0.014,0.073),GLOSS,Color("ffeaca"),0.4,10,5)
 	# 车架：头管、上管、下管、立管、后上叉、后下叉，接头包一圈
 	tube(foot,head,0.024,0.023,14,BODY_PLAIN,paint,true)
 	for p: Vector3 in [foot,head]: tube(p-Vector3(-0.002,0.006,0),p+Vector3(-0.002,0.006,0),0.027,0.027,14,CHROME,STEEL,true)
@@ -283,6 +286,7 @@ func _cast(c: Vector3, axis: Vector3, r: float, wide: float, motor: bool) -> voi
 		var n := axis*side
 		spin2(c,n,[[wide*0.42,rim],[wide*0.52,lerpf(rim,r,0.45)],[wide*0.46,r*0.90],[wide*0.24,r*0.985],[0.0,r]],34,TYRE if surf_rolls else PLAIN,Color("1d1e21"))
 		spin2(c,n,[[0.0,rim*0.90],[wide*0.30,rim*0.91],[wide*0.44,rim*0.97],[wide*0.44,rim*1.01]],30,ALLOY,Color("b9c0c6"),1.0)
+		spin2(c,n,[[wide*0.505,r*0.75],[wide*0.555,r*0.78],[wide*0.535,r*0.81]],30,ALLOY,Color("e6bf79"),1.0)
 		var hub := r*(0.44 if motor else 0.24)
 		spin2(c,n,[[wide*0.28,hub],[wide*0.50,hub*0.90],[wide*0.56,hub*0.55],[wide*0.62,hub*0.3],[wide*0.62,0.0]],22,ALLOY,Color("878f97"),0.9)
 		var u := axis.cross(Vector3.UP).normalized()
@@ -355,6 +359,8 @@ func _moped(paint: Color, rolling: bool) -> void:
 	_fender(rear,0.270,40,190,0.055,PLAIN,Color("2a2e35"))
 	push(Transform3D(Basis(Vector3.UP,-PI/2),Vector3.ZERO))   # 这一段用踏板车的朝向：前 -Z
 	# 前围：窄窄一片护板，连着脚踏板
+	for d: float in [-1,1]:
+		path([Vector3(d*0.115,0.43,0.13),Vector3(d*0.135,0.5,0.28),Vector3(d*0.124,0.56,0.42),Vector3(d*0.095,0.60,0.60)],0.016,6,GLOSS,Color("f7e3b5"))
 	_shield([[0.80,-0.445,0.075],[0.72,-0.450,0.115],[0.60,-0.435,0.135],[0.46,-0.385,0.130],[0.36,-0.310,0.120],[0.30,-0.235,0.115]],paint)
 	box(-0.125,0.255,-0.27,0.125,0.300,0.16,BODY_PLAIN,paint)
 	pod(Vector3(0,0.262,-0.05),Vector3(0.138,0.030,0.235),PLAIN,Color("2a2e35"),0.4,14,6)
@@ -465,6 +471,8 @@ func _scooter(paint: Color, rolling: bool) -> void:
 		tube(Vector3(x*0.105,0.27,0.60),Vector3(x*0.115,0.55,0.47),0.010,0.010,8,CHROME,steel)
 		for i in 10: _coil(Vector3(x*0.107,0.31+i*0.021,0.580-i*0.0100),0.025,Color("b5402f"))
 	# 前围、龙头罩、脚踏板
+	for d: float in [-1,1]:
+		path([Vector3(d*0.14,0.44,0.14),Vector3(d*0.165,0.5,0.28),Vector3(d*0.163,0.545,0.44),Vector3(d*0.14,0.59,0.60)],0.021,6,PLAIN,DARK)
 	_shield([[0.90,-0.560,0.105],[0.80,-0.585,0.170],[0.66,-0.565,0.198],[0.50,-0.490,0.195],[0.37,-0.400,0.175],[0.285,-0.310,0.165]],paint)
 	pod(Vector3(0,0.262,-0.10),Vector3(0.178,0.036,0.290),BODY_PLAIN,paint,0.4,16,6)
 	box(-0.150,0.285,-0.350,0.150,0.302,0.13,SOFT,Color("23262c"))

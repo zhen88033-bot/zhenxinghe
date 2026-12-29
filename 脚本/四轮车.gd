@@ -13,6 +13,7 @@ func _turn_wheels() -> void:
 
 func _ready() -> void:
 	super()
+	preload("res://脚本/车辆外饰.gd").fit(_frame,model)
 	_fit_cabin()
 	var blades := preload("res://脚本/雨刷.gd").new()
 	_frame.add_child(blades)

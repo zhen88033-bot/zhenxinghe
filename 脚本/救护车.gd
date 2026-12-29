@@ -172,6 +172,25 @@ static func _hull(s: Shaper) -> void:
 		# 前后灯
 		b.call(k*0.55,0.72,-2.79,k*0.9,0.92,-2.74,Color("fff3d6"),Shaper.SCREEN)
 		b.call(k*0.8,0.62,2.76,k*0.95,1.0,2.8,Color("d8261c"),Shaper.GLOSS)
+	# 风挡包边、医疗舱窗框和轮眉。后门独立运动，不跨过铰链。
+	for d: float in [-1,1]:
+		var x := d*0.995
+		s.path([Vector3(x,1.29,-0.91),Vector3(x,2.21,-0.91),Vector3(x,2.21,0.21),Vector3(x,1.29,0.21),Vector3(x,1.29,-0.91)],0.031,6,Shaper.PLAIN,DARK)
+		s.path([Vector3(d*0.955,1.29,-2.21),Vector3(d*0.89,2.42,-1.435),Vector3(0,2.42,-1.435)],0.046,8,Shaper.PLAIN,DARK)
+		s.path([Vector3(x,2.36,-1.08),Vector3(x,2.36,2.72)],0.045,6,Shaper.GLOSS,BLUE)
+		for z: float in [-1.75,1.75]:
+			var points := []
+			for j in 17: points.append(Vector3(x,0.41+0.43*sin(j*PI/16),z+0.435*cos(j*PI/16)))
+			s.path(points,0.036,6,Shaper.PLAIN,DARK)
+		b.call(d*0.955,0.36,-1.28,d*1.04,0.46,1.28,DARK)
+		b.call(d*0.51,0.67,-2.77,d*0.925,0.96,-2.745,DARK)
+		b.call(d*0.83,0.72,-2.8,d*0.9,0.92,-2.79,Color("ff982a"))
+		for i in 2:
+			var lens := Vector3(d*(0.61+i*0.14),0.82,-2.795)
+			s.tube(lens,lens+Vector3.FORWARD*0.018,0.068,0.055,14,Shaper.CHROME,STEEL,true,Shaper.GLOSS,Color("badbea"))
+	for j in 4: s.box(-0.47,0.65+j*0.056,-2.795,0.47,0.667+j*0.056,-2.777,Shaper.CHROME,STEEL)
+	s.box(-0.95,0.36,-2.87,0.95,0.43,-2.62,Shaper.PLAIN,DARK)
+	s.box(-0.92,1.26,-2.224,0.92,1.325,-2.17,Shaper.PLAIN,DARK)
 	# 车头
 	s.hexa([Vector3(-0.96,0.42,-2.75),Vector3(0.96,0.42,-2.75),Vector3(0.96,0.42,-2.2),Vector3(-0.96,0.42,-2.2),Vector3(-0.92,1.12,-2.75),Vector3(0.92,1.12,-2.75),Vector3(0.95,1.3,-2.2),Vector3(-0.95,1.3,-2.2)],Shaper.GLOSS,WHITE)
 	b.call(-0.5,0.62,-2.78,0.5,0.86,-2.74,DARK,Shaper.METAL)

@@ -117,6 +117,10 @@ func build() -> void:
 		var x: float = i*21.1
 		box(carriage,Vector3(x,1.12,0),Vector3(20.98,2.85,2.8),"d8e0e3")
 		box(carriage,Vector3(x,1.46,-1.42),Vector3(20.6,0.95,0.04),INK)
+		box(carriage,Vector3(x,2.28,-1.414),Vector3(20.93,0.13,0.036),BLUE)
+		box(carriage,Vector3(x,0.35,-1.414),Vector3(20.93,0.09,0.036),"1b9ead")
+		for pillar in [-5,0,5]:
+			box(carriage,Vector3(x+pillar,1.46,-1.454),Vector3(.21,.97,.035),SILVER)
 		for offset in [-7.5,-2.5,2.5,7.5]:
 			box(carriage,Vector3(x+offset,1.05,-1.45),Vector3(1.55,2.1,0.04),BLUE)
 			for side in [-1,1]:

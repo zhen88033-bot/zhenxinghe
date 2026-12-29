@@ -230,6 +230,16 @@ static func _hull(s: Shaper, pumper: bool) -> void:
 		K.ring(s,Vector3(4.03,1.08,z*1.12),Vector3.RIGHT,0.135,0.014,STEEL)
 		K.panel(s,Vector3(4.03,1.3,z*1.12),Vector3.RIGHT,0.24,0.06,Color("ffa21c"),S.GLOW,0.5)
 	s.glass(Vector3(3.96,1.72,-1.1),Vector3(3.96,1.72,1.1),Vector3(3.8,2.72,1.08),Vector3(3.8,2.72,-1.08),Vector3.RIGHT)
+	# 遮阳檐、灯座和保险杠下的拖车环
+	b.call(3.78,2.66,-1.19,4.055,2.73,1.19,DARK)
+	b.call(4.04,2.685,-1.18,4.07,2.725,1.18,STEEL,S.CHROME)
+	for d: float in [-1,1]:
+		var z := d*0.94
+		b.call(3.975,0.85,z-0.187,4.012,1.39,z+0.187,DARK)
+		b.call(3.99,1.41,z-0.19,4.016,1.435,z+0.19,WHITE)
+		K.ring(s,Vector3(4.11,0.436,d*0.66),Vector3.RIGHT,0.075,0.021,RED,S.METAL)
+		for i in 3:
+			b.call(3.8,2.9,d*0.76+i*0.105-0.14,3.86,2.965,d*0.76+i*0.105-0.07,Color("ffac38"))
 	K.plate(s,Vector3(4.13,0.57,0),1)
 	for d: float in [-1,1]:
 		var out := Vector3(0,0,d)

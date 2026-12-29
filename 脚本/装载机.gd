@@ -74,6 +74,11 @@ func _build() -> void:
 	s.ell(Vector3(-0.2,3.16,0),Vector3(0.1,0.09,0.1),10,6,Shaper.GLOSS,Color("ff9a2c"))
 	for x: float in [1.5,-1.5]: s.tube(Vector3(x,0.72,-0.8),Vector3(x,0.72,0.8),0.14,0.14,10,Shaper.METAL,DARK,true)
 	for z: float in [-1.36,0.82]: s.box(-2.15,1.5,z,-0.8,1.56,z+0.54,Shaper.METAL,DARK)
+	# 防护顶架上的双工作灯
+	for side: float in [-1,1]:
+		var p := Vector3(0.67,3.04,side*0.62)
+		s.tube(p-Vector3.RIGHT*0.11,p+Vector3.RIGHT*0.065,0.088,0.105,12,Shaper.METAL,DARK,true)
+		s.tube(p+Vector3.RIGHT*0.065,p+Vector3.RIGHT*0.083,0.084,0.071,12,Shaper.CHROME,Color("b3bdc4"),true,Shaper.GLOSS,Color("fff2bf"))
 	var body := MeshInstance3D.new()
 	body.name = "车身"
 	body.mesh = s.mesh()
@@ -82,6 +87,13 @@ func _build() -> void:
 	s.tube(Vector3(0,0,-0.27),Vector3(0,0,0.27),0.72,0.72,24,Shaper.PLAIN,Color("222224"),true)
 	s.tube(Vector3(0,0,-0.29),Vector3(0,0,0.29),0.36,0.36,16,Shaper.METAL,YELLOW,true)
 	for k in 14: s.box(cos(k*TAU/14)*0.71-0.05,sin(k*TAU/14)*0.71-0.05,-0.26,cos(k*TAU/14)*0.71+0.05,sin(k*TAU/14)*0.71+0.05,0.26,Shaper.PLAIN,Color("1a1a1b"))
+	for d: float in [-1,1]:
+		var n := Vector3.BACK*d
+		s.tube(n*0.29,n*0.304,0.295,0.28,24,Shaper.METAL,DARK,true)
+		s.tube(n*0.30,n*0.365,0.155,0.125,16,Shaper.METAL,YELLOW,true)
+		for j in 8:
+			var p := n*0.302+Vector3(cos(j*PI/4),sin(j*PI/4),0)*0.215
+			s.tube(p,p+n*0.034,0.032,0.032,6,Shaper.CHROME,Color("aeb4be"),true)
 	var tyre := s.mesh()
 	for i in 4:
 		var hub := Node3D.new()

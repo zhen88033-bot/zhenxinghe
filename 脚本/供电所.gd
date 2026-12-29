@@ -157,6 +157,20 @@ func _van(s: Shaper, p: Vector3) -> void:   # 车头朝 +X
 	for z: float in [-0.965,0.955]: s.box(p.x-2.4,1.0,p.z+z,p.x+2.6,1.18,p.z+z+0.01,Shaper.PLAIN,TINT)
 	for x: float in [-1.6,1.7]:
 		for z: float in [-0.98,0.76]: s.tube(Vector3(p.x+x,0.38,p.z+z),Vector3(p.x+x,0.38,p.z+z+0.22),0.38,0.38,18,Shaper.PLAIN,Color("1c1d1f"),true)
+	s.at(p.x,0,p.z)
+	s.box(2.59,0.62,-0.52,2.63,1.05,0.52,Shaper.PLAIN,Color("202932"))
+	for i in 4: s.box(2.629,0.68+i*0.1,-0.48,2.65,0.705+i*0.1,0.48,Shaper.CHROME,STEEL)
+	s.box(2.54,0.39,-0.95,2.7,0.55,0.95,Shaper.PLAIN,Color("202932"))
+	for d: float in [-1,1]:
+		var z := d*0.72
+		s.box(2.592,0.73,z-0.155,2.64,0.97,z+0.155,Shaper.GLOSS,Color("ffe6ac"))
+		s.box(0.58,1.28,d*0.95-0.01,1.48,2.1,d*0.95+0.01,Shaper.GLOSS,Color("2f4652"))
+		s.box(1.31,1.33,d*1.025-0.12,1.46,1.56,d*1.025+0.12,Shaper.PLAIN,Color("202932"))
+		for x: float in [-1.6,1.7]:
+			var hub := Vector3(x,0.38,d*0.98)
+			s.tube(hub,hub+Vector3.BACK*d*0.03,0.23,0.19,18,Shaper.CHROME,STEEL,true)
+			s.tube(hub,hub+Vector3.BACK*d*0.055,0.09,0.07,10,Shaper.METAL,Color("202932"),true)
+	s.pop()
 	s.box(p.x-2.2,2.3,p.z-0.6,p.x+1.2,2.36,p.z+0.6,Shaper.METAL,STEEL)
 	for z: float in [-0.35,-0.05]: s.box(p.x-2.4,2.36,p.z+z,p.x+1.4,2.42,p.z+z+0.05,Shaper.METAL,WARN)
 
