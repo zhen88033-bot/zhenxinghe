@@ -17,7 +17,7 @@ const AREAS := [["场部","res://脚本/农场场部.gd",Vector3(-112,0,-17)],["
 	["大田","res://脚本/大田.gd",Vector3(-56,0,-52)],["菜园","res://脚本/菜园.gd",Vector3(-240,0,185)]]   # 菜园在村里东院，位置它自己摆
 const NEAR := 230.0
 ## 这几块地上的野草要拔掉，农场坐标
-const CLEAR := [Rect2(-179,5,20,12),Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-136,3,54,40),Rect2(-48,3,30,28),Rect2(46,14,56,42),
+const CLEAR := [Rect2(-179,5,20,12),Rect2(-206,-5,360,10),Rect2(-126,-34,32,34),Rect2(-92,-46,34,46),Rect2(-54,-52,64,52),Rect2(36,-62,54,62),Rect2(-137,3,55,40),Rect2(-137,43,23,7),Rect2(-60,3,12,56),Rect2(-48,3,30,28),Rect2(38,14,72,42),Rect2(38,3,4,11),Rect2(106,3,4,11),
 	Rect2(-93,-77,36,26),Rect2(-55,-81,72,22),Rect2(-90,-54,50,7),Rect2(-58,-50,4,48)]
 
 class Down extends Node3D:
@@ -166,7 +166,7 @@ func _ground() -> void:
 		Dress.lamp(self,Vector3(x,3.24,z-signf(z)*0.53),9.2,1.15)
 	add_child(s.build("农场路"))
 	var verges := Shaper.quick(905)
-	for segment in [Vector2(-180,-131),Vector2(-113,-85),Vector2(-73,-60),Vector2(-7,32),Vector2(101,137)]:
+	for segment in [Vector2(-180,-137),Vector2(-133,-131),Vector2(-113,-85),Vector2(-73,-60),Vector2(-7,32),Vector2(101,106),Vector2(110,137)]:
 		for z: float in [-4.4,3.52]:
 			Dress.verge(verges,Rect2(segment.x,z,segment.y-segment.x,0.86),roundi((segment.y-segment.x)*2.4))
 	_roadside_grass = verges.build("路肩草")

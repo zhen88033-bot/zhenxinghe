@@ -1064,7 +1064,8 @@ func produce() -> void:
 	check(not Book.valid(f.book()),"识别末组超量记录")
 	f.today().erase("采收")
 	h.refresh()
-	for station in [["菜地",10.5,8.45],["苗圃",-19.8,18.45],["羊圈",-19.55,18.45],["鱼塘",-11,14.3],["鱼塘",11,14.3]]:
+	for station in [["菜地",10.5,8.45],["苗圃",-19.8,18.45],["羊圈",-19.55,18.45],["鱼塘",-11,14.3],["鱼塘",11,14.3],
+			["菜地",10.5,-17.45],["苗圃",-10.8,25.45],["羊圈",-19.55,32.45],["鱼塘",-27,1],["鱼塘",27,1]]:
 		await put(f.areas[station[0]],Vector3(station[1],0.1,station[2]+1.2))
 		check(await use("拿个空筐") and f.hand.has("q"),station[0]+"筐架能取筐")
 		check(await use("归还空筐") and f.empty(),station[0]+"筐架能还筐")
@@ -1113,9 +1114,28 @@ func shipping() -> void:
 	h.refresh()
 	f.sync()
 	check(h.docks.size()==10,"十座集货台")
+	# 车位沿支路横放，留出车斗、车把和下车所需的净空。
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.1,1.8,1.85)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.collision_mask = 1
+	query.exclude = [p.get_rid()]
+	for i in h.docks.size():
+		var offset := Vector3(1.56 if i==8 else -1.56,1.02,-2.95 if i==3 else (2.1 if i==2 else 2.9))
+		query.transform = Transform3D(Basis.IDENTITY,f.to_global(h.docks[i]+offset))
+		var hits := p.get_world_3d().direct_space_state.intersect_shape(query)
+		for hit in hits: print("车位碰撞 ",i," ",hit.collider.get_path())
+		check(hits.is_empty() and offset.length()<6,"装车位%d在装货范围且无障碍"%(i+1))
+	for rect: Rect2 in h.APPROACHES+h.CROSSINGS:
+		box.size = Vector3(rect.size.x if rect.size.x>rect.size.y else 1.85,1.8,rect.size.y if rect.size.y>rect.size.x else 1.85)
+		query.transform = Transform3D(Basis.IDENTITY,f.to_global(Vector3(rect.get_center().x,1.02,rect.get_center().y)))
+		var obstacles := p.get_world_3d().direct_space_state.intersect_shape(query)
+		for hit in obstacles: print("支路碰撞 ",rect," ",hit.collider.get_path())
+		check(obstacles.is_empty(),"装货支路可通行 "+str(rect.position))
 	f.new_basket()
 	var q: Dictionary = f.hand.q
-	check(await at(f.areas["菜地"],Vector3(9.25,0.1,7.12),"摘黄瓜",func(): return q.n==4,3),"按住连续采完一架黄瓜")
+	check(await at(f.areas["菜地"],h.sites[0][1]+Vector3(0,0.1,1.12),"摘黄瓜",func(): return q.n==4,3),"按住连续采完一架黄瓜")
 	await put(f,dock+Vector3(0,0.1,1.35))
 	check(await use("放上集货台") and h._stored(dock).size()==1,"货筐入台")
 	check(await use("抱起一筐黄瓜") and f.hand.has("q"),"能从台上取回货筐")

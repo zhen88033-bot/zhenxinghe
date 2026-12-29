@@ -16,10 +16,14 @@ func build() -> void:
 			var column := group%2
 			var line := (group%8)/2
 			var yaw := 0.0
+			# 先按品种分到走道两侧，再按原组号分内外列；存档序号不变。
+			var offset := 1.75+column*1.55
 			match row[0]:
-				"菜地": row[1] += Vector3(4*column,0,-3*line-(12 if group>=8 else 0))
-				"苗圃": row[1] += Vector3(-4.5*column,0,3*line) + (Vector3(9,0,7) if group>=8 else Vector3.ZERO)
-				"羊圈": row[1] += Vector3(-4*column,0,3*line+(14 if group>=8 else 0))
+				"菜地","苗圃","羊圈":
+					var block := _block(row[0],group>=8)
+					var side := -1 if row[2] in ["黄瓜","红枣","蜂蜜"] else 1
+					var z: float = (1.5-line)*block.pitch
+					row[1] = block.center+Vector3(side*offset,0,z if row[0]=="菜地" else -z)
 				"鱼塘":
 					if group<8:
 						row[1] += Vector3(BANK[group],0,0)
@@ -63,43 +67,139 @@ func build() -> void:
 		handle.rotation.y = row[5]
 		handles.append(handle)
 
-	_lanes("菜地",Vector3(12.05,0,1.5),"瓜菜区")
-	_lanes("苗圃",Vector3(-18.25,0,11.5),"林下菌果")
-	_lanes("羊圈",Vector3(-18,0,11.5),"养蜂区")
-	_lanes("菜地",Vector3(12.05,0,-10.5),"北瓜菜区",true)
-	_lanes("苗圃",Vector3(-9.25,0,18.5),"南菌果区")
-	_lanes("羊圈",Vector3(-18,0,25.5),"南蜂场")
+	for second in [false,true]:
+		for zone in ["菜地","苗圃","羊圈"]:
+			_lanes(zone,_block(zone,second))
+
+	var pond: Vector3 = farm.areas["鱼塘"].position
 	for x in [-11,11]:
-		_station(farm.areas["鱼塘"].position+Vector3(x,0,14.3),"塘边收鲜")
-
+		_station(pond+Vector3(x,0,14.3),"塘边收鲜")
 	for side in [-1,1]:
-		_station(farm.areas["鱼塘"].position+Vector3(27*side,0,1),"东埂" if side>0 else "西埂",side)
+		_station(pond+Vector3(27*side,0,1),"东埂" if side>0 else "西埂",side)
+	_roads()
 
-func _lanes(zone: String, center: Vector3, title: String, north := false) -> void:
+# 货台原位保留，避免旧档地面筐失去对应货位。南蜂场第一排后撤，让出横向装车道。
+func _block(zone: String, second: bool) -> Dictionary:
+	var x := 12.05
+	var z := -10.5 if second else 1.5
+	var pitch := 3.0
+	var title := "北瓜菜区" if second else "瓜菜区"
+	if zone=="苗圃":
+		x = -9.25 if second else -18.25
+		z = 18.5 if second else 11.5
+		title = "南菌果区" if second else "林下菌果"
+	elif zone=="羊圈":
+		x = -18
+		z = 25.5 if second else 11.5
+		if second: pitch = 2.45
+		title = "南蜂场" if second else "养蜂区"
+	var center := Vector3(x,0,z)
+	var north := zone=="菜地" and second
+	var rack := center+Vector3(-1.55,0,-6.95 if north else 6.95)
+	if zone=="羊圈" and second: center.z += 0.9
+	return {center=center,pitch=pitch,title=title,rack=rack,north=north}
+
+func _lanes(zone: String, block: Dictionary) -> void:
 	var s := Shaper.new(1743)
-	var at: Vector3 = farm.areas[zone].position+center
-	Dress.headland(s,Rect2(-0.68,-7.2 if north else -5.6,1.36,12.8),0.034,Color("b09b78"))
-	for j in 4:
-		for side in [-1,1]:
-			var x: float = side*2.02
-			var z := j*3.0-4.5
-			Dress.headland(s,Rect2(x-1.55,z-0.65,3.1,1.3),0.025,Color("887252" if zone!="羊圈" else "988764"))
-			if zone=="羊圈":
-				for k in 16:
-					var base := Vector3(x+s.rnd(-1.4,1.4),0.03,z-0.64)
-					var tip := base+Vector3(0,s.rnd(0.22,0.48),0)
-					s.tube(base,tip,0.007,0.005,4,Shaper.LEAF,Color("678544"))
-					s.leaf(base,Vector3(0.3,1,0.4),0.23,0.075,Color("72944a"),0,2)
-					s.ell(tip,Vector3(0.055,0.032,0.055),6,4,Shaper.LEAF,Color("ffca37" if k%3 else "fff3c7"))
-	put(s,title+"作业道",65).position = at
-	_station(at+Vector3(-1.55,0,-6.95 if north else 6.95),title)
+	var area: Vector3 = farm.areas[zone].position
+	var at: Vector3 = area+block.center
+	var pitch: float = block.pitch
+	var half := 1.5*pitch
+	var lo := -half-1.45
+	var hi := half+1.45
+	if block.north: lo = block.rack.z-block.center.z
+	else: hi = block.rack.z-block.center.z
+	# 从空筐架与货台中间穿进去，每两垄间有横向步道。
+	Dress.headland(s,Rect2(-0.99,lo,1.98,hi-lo),0.035,Color("b9a483"))
+	for side: int in [-1,1]:
+		var x := side*2.525
+		for j in 4:
+			var z := j*pitch-half
+			Dress.headland(s,Rect2(x-1.59,z-0.68,3.18,1.36),0.029,Color("796348" if zone!="羊圈" else "9b875c"))
+			if j<3:
+				Dress.headland(s,Rect2(x-1.57,z+pitch*0.5-0.42,3.14,0.84),0.026,Color("a69170"))
+		if zone=="羊圈":
+			_flowers(s,side*4.28,half)
+		elif zone=="苗圃" and side==1:
+			_shade(s,x,half)
+		else:
+			_edge(s,side*4.22,half)
+	put(s,block.title+"田间步道",74).position = at
+	_station(area+block.rack,block.title,1,block.north)
 
-func _station(at: Vector3, title: String, side := 1) -> void:
+# 地边木栏分段留口，端头和中间可以横穿。
+func _edge(s: Shaper, x: float, half: float) -> void:
+	for sign_z in [-1,1]:
+		var z: float = sign_z*(half-0.9)
+		for end in [-1,1]:
+			var p: float = z+end*1.55
+			s.solid_box(x-0.045,0,p-0.045,x+0.045,0.77,p+0.045,Shaper.GREY_WOOD,Art.WOOD)
+		for y in [0.28,0.6]:
+			s.box(x-0.034,y,z-1.58,x+0.034,y+0.08,z+1.58,Shaper.PLANK,Color("997950"))
+		Dress.verge(s,Rect2(x-0.16,z-1.45,0.32,2.9),17)
+
+func _flowers(s: Shaper, x: float, half: float) -> void:
+	for j in 4:
+		var z := lerpf(-half,half,j/3.0)
+		Dress.verge(s,Rect2(x-0.32,z-1,0.64,2),32)
+		for k in 32:
+			var base := Vector3(x+s.rnd(-0.3,0.3),0.03,z+s.rnd(-1,1))
+			var tip := base+Vector3(0,s.rnd(0.32,0.68),0)
+			s.tube(base,tip,0.008,0.005,4,Shaper.LEAF,Color("678544"))
+			s.leaf(base,Vector3(0.3,1,0.4),0.25,0.085,Color("72944a"),0,2)
+			s.ell(tip,Vector3(0.075,0.036,0.075),6,4,Shaper.LEAF,Color("ffbf29" if k%3 else "fff3c7"))
+
+# 菌木一侧搭疏竹帘，留出采摘面。
+func _shade(s: Shaper, x: float, half: float) -> void:
+	for dx in [-1.62,1.62]:
+		for i in 4:
+			var z := lerpf(-half,half,i/3.0)
+			s.solid_box(x+dx-0.044,0,z-0.044,x+dx+0.044,2.36,z+0.044,Shaper.WOOD,Art.WOOD)
+		s.box(x+dx-0.045,2.28,-half-0.6,x+dx+0.045,2.38,half+0.6,Shaper.GREY_WOOD,Art.WOOD)
+	for i in 46:
+		var z := lerpf(-half-0.55,half+0.55,i/45.0)
+		s.box(x-1.72,2.38,z-0.052,x+1.72,2.42,z+0.052,Shaper.STRAW,s.vary(Color("a18a59"),0.13))
+
+## 农场局部坐标。菜地接既有大田土路，另外几区外侧行车，避开鸡舍和塘埂拉网线。
+const APPROACHES := [
+	Rect2(-136.6,2.6,3.4,46.8),Rect2(-59.55,2.6,3.4,56.15),
+	Rect2(38.3,2.6,3.4,50.5),Rect2(106.3,2.6,3.4,50.5)]
+const CROSSINGS := [
+	Rect2(-66,-10.35,10,3.4),Rect2(-66,-42.1,10,3.4),
+	Rect2(-135,39.65,10.8,3.4),Rect2(-135,46.1,20.5,3.4),
+	Rect2(-57.85,41.2,9.85,2.65),Rect2(-57.85,55.35,9.85,3.4),
+	Rect2(40,49.7,68,3.4),Rect2(40,36.2,8.8,3.4),Rect2(99.2,36.2,8.8,3.4)]
+
+func _roads() -> void:
+	for rect: Rect2 in APPROACHES:
+		Dress.track(self,rect,0.043,Color("988464"),Vector4(1.36,0.32,0,0.4))
+	for rect: Rect2 in CROSSINGS:
+		Dress.track(self,rect,0.046,Color("a18c6e"),Vector4(1.36,0.32,1,0.4))
+
+func _station(at: Vector3, title: String, side := 1, north := false) -> void:
 	var s := Shaper.new(225)
 	for x in [-0.8,0.8]:
 		s.solid_box(x-0.05,0,-0.32,x+0.05,1.45,-0.22,Shaper.WOOD,Art.WOOD)
 	s.solid_box(-0.94,0,-0.37,0.94,0.14,0.42,Shaper.PLANK,Art.WOOD)
-	s.box(-1.05,1.45,-0.51,1.05,1.53,0.52,Shaper.CORRUGATED,Color("546d60"))
+	# 取筐和交货共用雨棚，后侧立柱不占正面搬运空间。
+	var mid := 1.56*side
+	var bay := -2.95 if north else (2.1 if title=="养蜂区" else 2.9)
+	Dress.headland(s,Rect2(mid-3.02,-1.05,6.04,2.35),0.048,Color("98836a"))
+	for e in [-1,1]:
+		var x: float = mid+2.72*e
+		s.solid_box(x-0.065,0,-0.86,x+0.065,2.44,-0.73,Shaper.WOOD,Art.WOOD)
+		s.tube(Vector3(x,1.6,-0.8),Vector3(x,2.31,0.61),0.048,0.048,6,Shaper.WOOD,Art.WOOD)
+		s.box(x-0.06,2.29,-0.96,x+0.06,2.38,1.1,Shaper.WOOD,Art.WOOD)
+		for dz in [-1,1]:
+			var z: float = bay+dz*1.06
+			s.box(x-0.045,0.05,minf(z,z-dz*0.62),x+0.045,0.058,maxf(z,z-dz*0.62),Shaper.PAINT,Dress.CREAM)
+			s.box(minf(x,x-e*0.82),0.05,z-0.045,maxf(x,x-e*0.82),0.058,z+0.045,Shaper.PAINT,Dress.CREAM)
+	s.box(mid-2.87,2.36,-0.89,mid+2.87,2.46,-0.72,Shaper.WOOD,Art.WOOD)
+	s.slope(Vector3(mid-3.04,2.48,-1.04),Vector3(6.08,0,0),Vector3(0,-0.11,2.3),Color("45665d"),0.065,Shaper.CORRUGATED,false)
+	s.box(mid-3.05,2.29,1.21,mid+3.05,2.41,1.3,Shaper.PAINT,Color("d1b983"))
+	for dx in [-0.46,0.46]:
+		s.tube(Vector3(mid+dx,2.22,0.2),Vector3(mid+dx,2.45,0.2),0.018,0.018,5,Shaper.METAL,Dress.STEEL)
+	Dress.lamp(self,at+Vector3(mid,2.07,0.2),5.4,0.7)
 	put(s,title+"筐架",55).position = at
 	plaque(title+" · 取筐",at+Vector3(0,1.19,-0.18),0.16,1.56,Color("395848"))
 	for x in [-0.46,0.35]:
