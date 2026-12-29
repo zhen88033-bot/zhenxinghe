@@ -998,6 +998,7 @@ static func valid(s: Variant) -> bool:
 	if not s is Dictionary: return false
 	if s.has("time_flow") and not preload("res://脚本/人生时间.gd").valid(s.time_flow):return false
 	if s.has("school_growth") and not preload("res://脚本/校园成长账.gd").valid(s.school_growth):return false
+	if not preload("res://脚本/校园约定账.gd").valid(s):return false
 	if s.has("early_play") and not preload("res://脚本/童年活动账.gd").valid(s.early_play):return false
 	if s.has("travel_life") and not preload("res://脚本/人生旅行账.gd").valid(s.travel_life):return false
 	if s.has("study_path") and not preload("res://脚本/人生升学账.gd").valid(s.study_path):return false

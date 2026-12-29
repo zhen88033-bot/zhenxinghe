@@ -69,7 +69,19 @@ func _talk()->void:
 		words="还记得%d年前那件事吗？%s。"%[elapsed,old.detail]
 		if String(old.detail).contains("真实同学互助"):words="还记得%d年前咱们在%s课间交换练习本、一起做题吗？"%[elapsed,where]
 		elif old.event in ["失约","冲突"]:words="那次的事我还记得：%s。咱们慢慢聊。"%old.detail
+	var promise_result:Dictionary=life.promise.result_for(p)
+	if not promise_result.is_empty():
+		if promise_result.state=="守约":words="那本实训手册我还记得，你当时"+("提前改约又按时" if promise_result.rescheduled else "按时")+"把它送回来了。谢谢你！"
+		else:words="那次说好了还手册，结果没按时来，我还记得。"+("后来你补交道歉了。" if promise_result.apologized else "咱们慢慢聊。")
 	life.hud.say("%s：好久不见！%s%s"%[p.name,words,now_line],7)
+	var clue:Node3D=life.promise.nearby_vacancy(visitor,p)
+	if is_instance_valid(clue):
+		var old_id:=visitor_id
+		var near_:Callable=func():return is_instance_valid(visitor) and visitor_id==old_id and life.world.in_city and visitor.global_position.distance_to(life.player.global_position)<3.2
+		life.hud.asks.ask(p.name,"我刚看到附近的"+String(clue.name)+"有招工牌，要找工作的话可以去试试。录用还得靠你自己。",["请标记招工地点","谢谢，不用了"],func(i:int):
+			if i==0 and near_.call() and is_instance_valid(clue) and life.promise.nearby_vacancy(visitor,p)==clue:
+				life.promise._guide(clue,String(clue.name)+" · 实际招工牌")
+				life.hud.say("已标记招工地点。到现场和管事的谈并亲自试工。",5),near_)
 	Npc.encounter(life.player.life,p,life.day.date,"星华广场","和旧同学重逢","同学","聊天")
 
 func _process(dt:float)->void:

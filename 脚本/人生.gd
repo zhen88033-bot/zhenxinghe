@@ -43,6 +43,7 @@ var classrooms: Array[Node3D] = []  # 初中、小学
 var hospital := preload("res://脚本/附属医院.gd").new()
 var kinder: Node3D
 var reunion_world:=preload("res://脚本/NPC重逢.gd").new()
+var promise:=preload("res://脚本/校园约定现场.gd").new()
 var family_world:=preload("res://脚本/人生家庭场景.gd").new()
 var study_hub:=preload("res://脚本/人生大学实训.gd").new()
 var home_scenes := preload("res://脚本/人生家中.gd").new()  # 写作业、查分、爸妈数落
@@ -112,6 +113,7 @@ func setup(ui: CanvasLayer) -> void:
 		world.city.get_node(spec[0]).add_child(room)
 		room.setup(self, spec[1], spec[2])
 		classrooms.append(room)
+	promise.setup(self)
 	kinder = Kindergarten.new()
 	world.city.get_node(GARDEN).add_child(kinder)
 	kinder.setup(self)
@@ -222,6 +224,7 @@ func _restored() -> void:
 	family_world.reset()
 	reunion_world.reset()
 	study_hub._reset()
+	promise.restore()
 	if on and (s.married or s.kids>0):FamilyLife.ensure(s,day.date)
 	_residence(on)
 	if hud.settings.life_lock != on: hud.settings.set_life_lock(on)
@@ -403,6 +406,7 @@ func _talk(i: int) -> void:
 
 func _process(dt: float) -> void:
 	if not active() or get_tree().paused or not s.alive or world.dream.state != Dream.AWAKE: return
+	promise.tick()
 	# 过了零点就结算前一天。最近这一天算亲手过的
 	var today := day.date
 	if s.last < today - 1:
@@ -502,6 +506,8 @@ func pass_days(asleep := false) -> void:
 	if Flow.explicit(s):
 		if not asleep and _time_busy():
 			close();hud.say("先放回或交付手里的实物、结束实际工作、停好车，再推进行程。",4);return
+		if not asleep and promise.waiting_today():
+			close();hud.say("今天还有与"+promise.current().name+"的实训手册约定。可以赴约，也可以自由行动；到期后按实际结果结算。",6);return
 		if Flow.mode(s)==Flow.FREE:
 			if not Flow.free_sleep_available(day.hour):
 				close();hud.say("自由生活模式下，先亲自度过今天，晚上再休息。",4);return
@@ -517,6 +523,8 @@ func pass_days(asleep := false) -> void:
 	var stop := start + _gap()
 	if start < Story.birthday(s): stop = mini(stop, Story.birthday(s))   # 周岁那天停下来抓周
 	stop = keep.halt(s, start, stop)   # 收拾东西、搬家的日子也停
+	var appointment_day:int=promise.upcoming()
+	if Flow.explicit(s) and appointment_day>start:stop=mini(stop,appointment_day)
 	var d := maxi(start,int(s.last)+1)
 	if d>=stop:stop=d+1
 	var events := []

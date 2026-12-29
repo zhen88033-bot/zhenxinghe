@@ -436,6 +436,7 @@ func _chat(i: int) -> void:
 	var info: Dictionary = m[1]
 	var pf:=Npc.mate(life.player.life,story(),info,String(get_parent().name),life.day.date)
 	if not pf.is_empty():Npc.encounter(life.player.life,pf,life.day.date,String(get_parent().name),"课间聊天","同学")
+	if high and life.promise.chat(m,pf):return
 	if small:
 		_face(m,life.player.global_position)
 		life.schoolday.talk(info)
