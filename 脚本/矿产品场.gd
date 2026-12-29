@@ -100,7 +100,7 @@ static func build(c) -> void:
 		center = Vector3(38,0.12,40) if code=="B1" else Vector3(32,0.12,51.55)
 		pitch = 6.0
 	else:
-		if code!="B5":
+		if code not in ["B4","B5"]:
 			s.at(center.x,center.y,10)
 			_dispatch(s,code)
 			s.pop()

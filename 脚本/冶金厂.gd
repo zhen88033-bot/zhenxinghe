@@ -14,6 +14,7 @@ var spots: Array[StaticBody3D] = []
 var heat: Array[Node3D] = []
 var ladle: Node3D
 var stock: Label3D
+var ore_dock := preload("res://脚本/铁矿转运.gd").new()
 var crew: Array = []
 var crew_spots: Array[StaticBody3D] = []
 var refresh_in := 0.0
@@ -31,6 +32,7 @@ func link(t: Travel, ui) -> void:
 func build() -> void:
 	get_parent().clear_site(transform*Transform3D(Basis.IDENTITY,Vector3(0,0,-44)),Vector2(39,37))
 	Yard.new().build(self)
+	ore_dock.build(self,false,Vector3(-10,.12,-14))
 	_chief(_person(false,"工程师",51,391),Vector3(6,.12,-14),PI)
 	_red_paper(Transform3D(Basis.IDENTITY,Vector3(3.8,1.46,-13.6)),"招冶金工","满十八岁　7—23 时\n底薪45＋计件\n找邵工试工")
 	var locker := Spot.make(self,Vector3(8.3,.12,-13.55),Vector3(1.35,2,.6),"",post.locker)
@@ -94,6 +96,7 @@ func _physics_process(dt: float) -> void:
 		post.remind()
 		_awake = world.in_city and player.global_position.distance_to(global_position)<AWAKE
 		if _awake:
+			ore_dock.refresh()
 			stock.text = "成品库    圆钢 %d 捆    钢筋 %d 捆"%[Supply.available(player.life,"c10","round_bar"),Supply.available(player.life,"c10","rebar")]
 	if not _awake: return
 	_tick_chief(dt)
@@ -142,9 +145,17 @@ class Batch extends "res://脚本/活计.gd":
 			return
 		var sku := "round_bar" if i==6 else "rebar"
 		var hour: int = post.today()*24+floori(post.world.day_night.hour)
-		if not Supply.deposit(post.player.life,"c10",sku,1,"c10:heat:%d"%post.row().count,hour):
+		var event := "c10:heat:%d"%post.row().count
+		var ore := ""
+		for key in Supply.ORES:
+			if Supply.available(post.player.life,"c10",key)>0:
+				ore = key
+				break
+		var ok := Supply.deposit(post.player.life,"c10",sku,1,event,hour) if ore=="" else Supply.convert(post.player.life,"c10",ore,1,sku,1,event,hour)
+		if not ok:
 			post.say("入库未成功，检查库存后再试")
 			return
+		if ore!="": post.unit.ore_dock.refresh()
 		title = STEPS[i]
 		finish()
 	func clear() -> void:

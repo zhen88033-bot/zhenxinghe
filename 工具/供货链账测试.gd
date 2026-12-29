@@ -59,5 +59,12 @@ func run()->void:
 	copy=S.data(life,false).duplicate(true);copy.ships[id].leg="bad"
 	check(not S.valid(copy),"拒绝虚构路线")
 	check(S.valid(S.data(life,false).duplicate(true)),"读档完整保留来源/运输/签收/消费")
+	var mine := Life.new()
+	check(not S.receive_ore(mine,"hematite",12) and not S.receive_ore(mine,"rebar",12),"无矿和错货均拒收")
+	check(S.deposit(mine,"b4","hematite",1,"b4:1",12) and not S.deposit(mine,"b4","hematite",1,"b4:1",12),"矿箱入架不重复")
+	check(S.receive_ore(mine,"hematite",13) and not S.receive_ore(mine,"hematite",13),"一箱只签收一次")
+	check(S.totals(mine,"b4","hematite").sent==1 and S.totals(mine,"c10","hematite").accepted==1,"北山发运和枕钢签收相符")
+	check(S.convert(mine,"c10","hematite",1,"rebar",1,"ore:heat",14) and S.available(mine,"c10","hematite")==0,"矿料转钢筋")
+	check(S.valid(S.data(mine).duplicate(true)),"矿料供货存档合法")
 	print("供货链账专项通过 ",passed,"，失败 ",errors)
 	quit(0 if errors==0 else 1)

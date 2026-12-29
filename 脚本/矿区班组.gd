@@ -60,6 +60,8 @@ var racks := []
 var stock_labels: Array[Label3D] = []
 var goods_spots: Array[StaticBody3D] = []
 var product := -1
+const Supply := preload("res://脚本/供货链账.gd")
+var ore_dock
 var _slow := 0.0
 
 func at(x: float,z: float) -> Vector3: return anchor+Vector3(x,0,z)
@@ -75,6 +77,9 @@ func setup(owner,site: String,where_: Vector3) -> void:
 	anchor = where_
 	built = true
 	Yard.build(self)
+	if code=="B4":
+		ore_dock = preload("res://脚本/铁矿转运.gd").new()
+		ore_dock.build(unit,true,Vector3(-42,yard_height,10))
 	var s := Shaper.quick()
 	for z in [-1.25,1.25]:
 		s.at(anchor.x,anchor.y,anchor.z+z)
@@ -144,6 +149,7 @@ func _try_link() -> void:
 	linked = true
 	carry.setup(player)
 	player.life.restored.connect(reset)
+	if ore_dock: ore_dock.link(player)
 
 func row() -> Dictionary: return Book.row(player.life,code,unit.world.day_night.date)
 
@@ -253,9 +259,14 @@ func _check() -> void:
 		var r := row()
 		var shipped: Array = r.get_or_add("shipped",[0,0,0,0])
 		if held_day==r.day and shipped[product]<Book.LOTS:
+			if ore_dock:
+				var event := "b4:stock:%d:%d:%d"%[held_day,product,shipped[product]]
+				if not Supply.deposit(player.life,"b4",Supply.ORES[product],1,event,held_day*24+floori(unit.world.day_night.hour)):
+					unit.hud.say("发运库暂时无法入账，货还在手里。")
+					return
 			shipped[product] += 1
 			player.life.data.cash += 12
-			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS],4)
+			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS]+(" 可到料仓对面提货送枕钢。" if ore_dock else ""),5)
 		reset_held()
 		return
 	checked = true
@@ -312,6 +323,7 @@ func _refresh() -> void:
 	if not linked: return
 	var r := row()
 	var ids: Array = r.ready
+	if ore_dock: ore_dock.refresh()
 	var shipped: Array = r.get("shipped",[0,0,0,0])
 	for i in racks.size():
 		var left: int = Book.LOTS-shipped[i]-int(product==i)
