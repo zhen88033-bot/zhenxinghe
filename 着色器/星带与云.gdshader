@@ -4,6 +4,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #include "res://着色器/噪声.gdshaderinc"
 #include "res://着色器/昼夜.gdshaderinc"
 uniform samplerCube sky_cube : filter_linear_mipmap;
+global uniform vec4 weather_sky;
 varying vec3 vd;
 const float BELT_H=1500.,CLOUD_H=1050.;
 vec2 beltUV(vec2 p){vec2 A=normalize(vec2(.90,.44)),B=vec2(-A.y,A.x);vec2 q=p-vec2(-250.,-1150.);return vec2(dot(q,A)/2500.,dot(q,B)/1000.);}
@@ -44,6 +45,22 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  cc=mix(vec3(.0075,.0086,.0112),cc,star_dream);  // 醒着时没有星河照亮，云只是黑影
  // 月亮照着的云：薄处透亮，靠近月亮的地方镶一圈银边
  cc+=moon_light*vec3(.034,.039,.050)*(1.-.45*smoothstep(.12,.6,n))*(1.+5.*pow(max(dot(d,moon_dir),0.),60.));
- cc=cc*star_night+day_cloud*(1.-.34*smoothstep(.12,.6,n))*(1.+.7*pow(max(dot(d,day_sun_dir),0.),10.));
+ vec3 cloud_night=cc*star_night;
+ vec3 original_day=day_cloud*(1.-.34*smoothstep(.12,.6,n))*(1.+.7*pow(max(dot(d,day_sun_dir),0.),10.));
+ // 醒着的天空：用已有密度噪声塑造厚云的阴面和薄边的日光散射。
+ // 雷雨增强低云覆盖、压低亮度；雨后保留云层，随湿度变化渐退。梦中的星带与云保留原貌。
+ float waking=1.-star_dream;
+ float storm=clamp(weather_sky.y,0.,1.)*waking;
+ float clearing=clamp(weather_sky.z,0.,1.)*waking;
+ float thickness=smoothstep(.04,.38,n);
+ float backlight=pow(max(dot(d,day_sun_dir),0.),8.);
+ float rim=4.*thickness*(1.-thickness);
+ float daylight=1.-star_night;
+ vec3 cloud_day=day_cloud*mix(.68,1.10,1.-thickness);
+ cloud_day+=day_cloud*(.20*rim+.32*rim*backlight);
+ cloud_day=mix(cloud_day,vec3(.20,.24,.30)*(.65+.35*day_cloud),storm*.78);
+ cc=cloud_night+mix(original_day,cloud_day*daylight,waking);
+ float bank=hz*fade*smoothstep(-.18,.27,n+.16*storm);
+ ca=max(ca,bank*(storm*.78+clearing*.22));
  ca*=.86;
- ALBEDO=glow*hz*(1.-ca)+cc*ca;ALPHA=ca;}
+ ALBEDO=glow*hz*(1.-ca)+max(cc,vec3(0.))*ca;ALPHA=ca;}
