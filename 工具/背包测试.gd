@@ -45,12 +45,21 @@ func run() -> void:
 	ui.day_night.hour = 11
 	p.look_to(p.cam.rotation.y,-.16)
 	life.data.medicine = 1
+	for title in ["苹果","香蕉","橙子","葡萄","番茄","鸡蛋","土豆","牛腱子","黄瓜","鲤鱼"]:
+		life.data.pantry[title] = {"liang":3+life.data.pantry.size(),"fresh":.98-life.data.pantry.size()*.025}
 	key(KEY_F2)
 	check(bag.visible and not paused,"背包不暂停世界")
 	await shot("bag")
-	bag.tap(bag.position+Vector2(120,202))
+	check(bag.pages()==2,"自动分页")
+	bag.tap(bag.position+bag.NEXT.get_center())
+	check(bag.page==1 and bag.selected==bag.rows[9],"翻页自动选中")
+	bag.tap(bag.position+bag.category(2).get_center())
+	check(bag.rows.size()==4 and bag.keys[bag.selected]=="苹果","筛选水果")
+	await shot("fruit")
+	bag.tap(bag.position+bag.category(0).get_center())
+	bag.tap(bag.position+bag.cell(1).get_center())
 	check(bag.selected == 1,"选中水")
-	bag.tap(bag.position+Vector2(300,390))
+	bag.tap(bag.position+bag.DROP.get_center())
 	check(life.data.water == 2 and bag.ground.size()==1,"放下一瓶水")
 	if bag.ground.is_empty():
 		print("放置失败 ",bag.put_down(),p.global_position)
@@ -80,6 +89,7 @@ func run() -> void:
 	body.use()
 	body.use()
 	check(bag.ground.is_empty() and life.data.water==3 and life.data.drops.is_empty(),"只拾取一次")
+	await groceries(bag,life)
 	bag.selected = 2
 	bag.consume()
 	check(life.data.medicine==1,"健康不消耗")
@@ -111,3 +121,62 @@ func run() -> void:
 	check(not paused and not bag.visible,"退出背包")
 	print("背包检查 ",checks," 失败 ",failures)
 	quit(int(failures>0))
+
+func groceries(bag,life: Life) -> void:
+	var d := life.data
+	var original: Dictionary = d.pantry.duplicate(true)
+	check(bag.keys.size()==33,"三种补给和三十种食材")
+	for title in bag.keys.slice(3):
+		d.pantry[title] = {"liang":8,"fresh":.8}
+		bag.selected = bag.keys.find(title)
+		bag.put_down()
+		check(bag.ground.size()==1 and d.pantry[title].liang==3,"分份放下"+title)
+		if bag.ground.is_empty(): return
+		var body = bag.ground[0]
+		check(body.get_child_count()>=3 and Life.valid(d),"模型和存档 "+title)
+		if title=="苹果":
+			await physics_frame
+			await shot("apple")
+			d.pantry[title].liang = 998
+			body.use()
+			check(bag.ground.size()==1 and d.pantry[title].liang==998,"食材满格不丢失")
+			d.pantry[title] = {"liang":3,"fresh":.4}
+			var disk: Array = bytes_to_var(var_to_bytes(d.drops))
+			check(disk[0].liang==5 and is_equal_approx(disk[0].fresh,.8),"重量和鲜度序列化")
+			disk[0].fresh = NAN
+			var malformed := d.duplicate(true)
+			malformed.drops = disk
+			check(not Life.valid(malformed),"拒绝异常鲜度")
+		body.use()
+		check(bag.ground.is_empty() and d.pantry[title].liang==8,"收回"+title)
+		if title=="苹果": check(is_equal_approx(d.pantry[title].fresh,.65),"加权合并")
+	d.pantry = original
+	bag.selected = bag.keys.find("苹果")
+	d.needs[1] = 50.0
+	bag.consume()
+	check(not d.pantry.has("苹果") and d.needs[1]==59.0,"不足五两按实吃完")
+	bag.selected = bag.keys.find("番茄")
+	var weight: int = d.pantry["番茄"].liang
+	bag.consume()
+	check(d.pantry["番茄"].liang==weight,"不能隔空做菜")
+	check(life.dish("番茄")[0]=="番茄炒鸡蛋","指定组合菜")
+	var home = ui.daily.actions.home_daily
+	var p: Player = ui.player
+	var start := p.global_position
+	var basket: StaticBody3D = home.homes["老家"].spots["领菜"]
+	p.global_position = current_scene.get_node("东院").to_global(Vector3(6.18,.22,-12.6))
+	p.velocity = Vector3.ZERO
+	for i in 12: await physics_frame
+	var delta := basket.global_position+Vector3.UP*.05-p.eye()
+	p.look_to(atan2(-delta.x,-delta.z),atan2(delta.y,Vector2(delta.x,delta.z).length()))
+	for i in 3: await physics_frame
+	p._find_target()
+	check(home.basket_target()=="老家","准星对准厨房菜篮")
+	key(KEY_F2)
+	bag.tap(bag.position+bag.category(3).get_center())
+	bag.tap(bag.position+bag.USE.get_center())
+	check(home.held_type=="领菜" and d.pantry["番茄"].liang==weight-5 and d.home_daily["老家"].dish=="番茄炒鸡蛋","背包选择菜篮食材")
+	home.drop()
+	bag.close()
+	p.global_position = start
+	for i in 6: await physics_frame
