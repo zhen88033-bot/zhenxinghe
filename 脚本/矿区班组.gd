@@ -1,5 +1,10 @@
 extends RefCounted
 ## 七处矿业公共样件班组。动作只发生在隔离交接区；不控制现实矿机、轨道、危险工序。
+const Feed := preload("res://脚本/冶金原料账.gd")
+var out_spot: StaticBody3D
+var out_box: Node3D
+var out_label: Label3D
+var feed_id := -1
 const Book := preload("res://脚本/矿区班组账.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Art := preload("res://脚本/远郊行业陈设.gd")
@@ -93,6 +98,21 @@ func setup(owner,site: String,where_: Vector3) -> void:
 	# 背板和班组牌，视线朝向两桌之间，不拦开放步道。
 	var b := at(0.0,1.66)
 	s.box(b.x-1.35,b.y+1.08,b.z-0.065,b.x+1.35,b.y+1.85,b.z+0.025,Shaper.INDUSTRIAL_PAINT,Color("394f4b"))
+	feed_id = Feed.CODES.find(code) if code in ["B1","B2"] else -1
+	if feed_id>=0:
+		var loading := at(-1.87,1.25)
+		s.at(loading.x,loading.y,loading.z)
+		for x in [-.36,.36]: s.solid_box(x-.04,0,-.32,x+.04,1.43,.32,Shaper.METAL,Color("f0ac36"))
+		s.solid_box(-.4,.74,-.32,.4,.83,.32,Shaper.METAL,Color("495864"))
+		s.box(-.43,1.21,-.26,.43,1.62,-.2,Shaper.METAL,Color("243844"))
+		s.pop()
+		out_box = Carry.carton(Feed.GOODS[feed_id])
+		out_box.mesh = racks[Feed.PRODUCTS[feed_id]][0].mesh
+		out_box.position = loading+Vector3.UP*.83
+		unit.add_child(out_box)
+		out_box.hide()
+		out_label = unit._word("枕钢领运",loading+Vector3(0,1.42,-.27),.104,WHITE,PI)
+		out_spot = Carry.handle(unit,loading+Vector3.UP*.75,Vector3(.82,.95,.76),_out_words,_pickup)
 	unit._done(s,"公共样件复核与档案台")
 	board = unit._word(TITLES[code][0],b+Vector3(0,1.48,-0.075),0.14,WHITE,PI)
 	readout = unit._word("班组检查 · 等待样件",at(-0.90,1.58)+Vector3.UP*0.99,0.099,WHITE,PI)
@@ -248,6 +268,21 @@ func take_goods(i: int) -> void:
 	unit.hud.say("把%s送到%s的班组复核台，按 E 交货。"%[title,unit.name],5)
 	_refresh()
 
+func _out_words() -> String:
+	if not linked or not awake or not _open() or not safe_now() or not _free_player() or is_instance_valid(player.spare): return ""
+	if Feed.waiting(Feed.book(player.life),feed_id)==0: return "先将"+Feed.GOODS[feed_id]+"送到复核台"
+	return "领运"+Feed.GOODS[feed_id]+"去枕钢冶金联合厂"
+
+func _pickup() -> void:
+	if _out_words().is_empty(): return
+	var mill = unit.get_parent().get_node_or_null("枕钢冶金联合厂")
+	if not mill: return
+	if Feed.waiting(Feed.book(player.life),feed_id)==0:
+		unit.hud.say(_out_words())
+		return
+	mill.bins.pickup(feed_id,self)
+	_refresh()
+
 func _check_words() -> String:
 	if product>=0 and carry.held and awake and safe_now() and _open() and _free_player():
 		return "交货 · "+Yard.GOODS[code][product]
@@ -265,8 +300,12 @@ func _check() -> void:
 					unit.hud.say("发运库暂时无法入账，货还在手里。")
 					return
 			shipped[product] += 1
+			if feed_id>=0 and product==Feed.PRODUCTS[feed_id]:
+				Feed.release(player.life,feed_id)
 			player.life.data.cash += 12
-			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS]+(" 可到料仓对面提货送枕钢。" if ore_dock else ""),5)
+			var tip := " 到旁边黄架可领运至冶金厂。" if feed_id>=0 and product==Feed.PRODUCTS[feed_id] else ""
+			if ore_dock: tip = " 可到料仓对面提货送枕钢。"
+			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS]+tip,5)
 		reset_held()
 		return
 	checked = true
@@ -322,6 +361,12 @@ func _talk() -> void:
 func _refresh() -> void:
 	if not linked: return
 	var r := row()
+	if out_label:
+		var n := Feed.waiting(Feed.book(player.life),feed_id)
+		var mill = unit.get_parent().get_node_or_null("枕钢冶金联合厂")
+		if mill and mill.bins.load_index==feed_id: n -= 1
+		out_label.text = "枕钢领运\n%s %d箱"%[Feed.GOODS[feed_id],maxi(0,n)]
+		out_box.visible = n>0
 	var ids: Array = r.ready
 	if ore_dock: ore_dock.refresh()
 	var shipped: Array = r.get("shipped",[0,0,0,0])

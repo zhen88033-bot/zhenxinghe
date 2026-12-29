@@ -21,6 +21,7 @@ static func valid(d: Variant) -> bool:
 		for style in patterns[title]:
 			if not style is int or style not in [0,1]: return false
 	if d.has("bulk") and not preload("res://脚本/大宗货.gd").valid(d.bulk): return false
+	if d.has("mill_feed") and not preload("res://脚本/冶金原料账.gd").valid(d.mill_feed): return false
 	if d.has("mine_crew") and not preload("res://脚本/矿区班组账.gd").valid(d.mine_crew): return false
 	if d.has("factory_orders") and not preload("res://脚本/制造订单账.gd").valid(d.factory_orders): return false
 	if d.has("railway") and not preload("res://脚本/铁路票账.gd").valid(d.railway): return false

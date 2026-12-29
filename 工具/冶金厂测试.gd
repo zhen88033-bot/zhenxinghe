@@ -31,6 +31,7 @@ func run() -> void:
 	print("C10 ready ",u.transform)
 	job._try()
 	if "--photo" in OS.get_cmdline_user_args():
+		for n in job.piece.order: job.piece.feed(n)
 		var cam := Camera3D.new()
 		u.add_child(cam)
 		cam.current = true
@@ -61,11 +62,20 @@ func run() -> void:
 		if end==7:
 			check(Book.deposit(p.life,"b4","magnetite",2,"ore:test",job.today()*24) and Book.receive_ore(p.life,"magnetite",job.today()*24),"北山来矿签收")
 		var batch = job.piece
+		for n in batch.order:
+			p.global_position = u.bins.docks[n].global_position+Vector3(0,0,-1.3)
+			u.bins.docks[n].use()
+		check(batch.charge==3,"三仓给料")
 		for i in 6:
 			p.global_position = u.to_global(Vector3(u.X[i],.14,-34.6))
 			u.spots[i+1].use()
 			u.spots[i].use()
 			check(batch.stage==i,"乱序或错过绿区")
+			if i==3:
+				check(batch.moving,"手动启动")
+				u.spots[i].use()
+				check(not batch.moving and batch.stage==3,"过早制动不能交件")
+				u.spots[i].use()
 			batch.tick(.5/(.45+.045*i))
 			u.spots[i].use()
 			check(batch.stage==i+1,"工序 "+str(i))
