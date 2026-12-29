@@ -202,6 +202,10 @@ func _furniture(item: Array) -> void:
 			light.omni_range = 2.4
 			unit.add_child(light)
 			light.position.y = 1.4
+		"纸鸢摆件":
+			_box(unit,Vector3.UP*.04,Vector3(.51,.08,.32),"67452e")
+			_box(unit,Vector3.UP*.48,Vector3(.034,.88,.034),"cca159")
+			preload("res://脚本/河畔纸鸢.gd").paper(unit,Vector3(0,.91,.035),.45,color)
 		"盆栽":
 			_box(unit,Vector3.UP*.17,Vector3(.32,.34,.32),color)
 			for i in 7:

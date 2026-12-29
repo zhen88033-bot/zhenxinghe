@@ -7,7 +7,7 @@ const START := {
 	"fish":0, "festival":0, "year":-1, "ledger":[], "camp":false
 }
 const RIDES := {"出租":["星华广场","望山路"],"公交":["附属医院","星华广场","万民会堂"]}
-const GOODS := {"茶几":65,"矮凳":32,"地毯":45,"落地灯":80,"盆栽":38}
+const GOODS := {"茶几":65,"矮凳":32,"地毯":45,"落地灯":80,"盆栽":38,"纸鸢摆件":24}
 const COLORS := ["cf7858","42a89a","e6b964","7293bc"]
 
 static func valid(a: Variant) -> bool:
@@ -26,6 +26,9 @@ static func valid(a: Variant) -> bool:
 	for s in a.chat + a.ledger:
 		if not s is String or s.length() > 100: return false
 	if a.has("spring_home") and not preload("res://脚本/乡村春节账.gd").valid(a.spring_home):return false
+	if a.has("kite") and a.kite not in ["bag","truck"]: return false
+	if a.has("kite_day") and (not a.has("kite") or not a.kite_day is int or a.kite_day<0): return false
+	if a.has("kite_friend_day") and (not a.kite_friend_day is int or a.kite_friend_day<0 or a.kite_friend_day>a.get("kite_day",-1)):return false
 	if a.items.size() > 40: return false
 	for item in a.items:
 		if not item is Array or item.size() != 4 or not GOODS.has(item[0]): return false

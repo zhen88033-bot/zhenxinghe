@@ -162,7 +162,7 @@ func _process(_dt: float) -> void:
 	var view := get_viewport_rect().size
 	position = (view-Vector2(WIDTH,HEIGHT))*.5 + Vector2(190,0)
 	var d := life.data
-	var next := [d.food,d.water,d.medicine,int(d.needs[1]),int(d.needs[2]),int(d.needs[0])]
+	var next := [d.food,d.water,d.medicine,int(d.needs[1]),int(d.needs[2]),int(d.needs[0]),d.city.get("kite","")]
 	if snapshot != next:
 		snapshot = next
 		queue_redraw()
@@ -212,7 +212,8 @@ func _draw() -> void:
 	panel(0,0,WIDTH,HEIGHT,INK,16)
 	panel(2,68,WIDTH-4,HEIGHT-70,PAPER,14)
 	words(24,46,"随身背包",28,PAPER)
-	words(172,45,"每格限带 9 件",18,Color("b4d6ca"))
+	var extra: String = {"bag":"纸鸢 · 随身携带","truck":"纸鸢 · 广场皮卡"}.get(snapshot[6],"每格限带 9 件")
+	words(172,45,extra,18,Color("b4d6ca"))
 	words(378,48,"×",34,PAPER)
 	for i in 3:
 		var y := 88+i*86

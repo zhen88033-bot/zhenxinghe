@@ -22,6 +22,7 @@ const HELP := {"110":"报警","119":"火警","120":"急救","122":"交通事故"
 const LESSONS := ["地理课  ·  揽月河流经枕川","交通课  ·  星华广场是两条地铁线的换乘站","实践课  ·  公交到站要先停稳再开门"]
 const Devices := preload("res://脚本/数码设备.gd")
 var city := CityLife.new()
+var kite := preload("res://脚本/河畔纸鸢.gd").new()
 var world: Travel
 var hud: CanvasLayer
 var game := preload("res://脚本/手机元安末路.gd").new()
@@ -69,6 +70,8 @@ func setup(map: Control) -> void:
 	hud = get_parent()
 	add_child(city)
 	city.setup(map)
+	city.add_child(kite)
+	kite.setup(self)
 	preload("res://脚本/运输班.gd").install(city,hud)
 	preload("res://脚本/便民服务班.gd").install(city,hud)
 	for u in world.city.units:
@@ -1023,7 +1026,9 @@ func _decor() -> void:
 		add("换个颜色","色")
 		add("回售","卖",true,{right="+¥%d"%floori(Profile.GOODS[item[0]]*.5)})
 	head("家具，购买后送到附近空地")
-	for thing in Profile.GOODS: goods(thing,"附近有空位才扣款",Profile.GOODS[thing],"购"+thing,a.items.size()<40,"家具")
+	for thing in Profile.GOODS:
+		if thing=="纸鸢摆件" and not a.has("kite_day"):continue
+		goods(thing,"附近有空位才扣款",Profile.GOODS[thing],"购"+thing,a.items.size()<40,"家具")
 
 func _school() -> void:
 	say_row("星河大学南校区  ·  城市研修班\n在北门附近办理入学、上课、考试。")
@@ -1127,6 +1132,9 @@ func execute(code: String) -> void:
 		"订": note = hud.freight.buy(value)
 		"点": note = hud.freight.order(value)
 		"购":
+			if value=="纸鸢摆件" and not a.has("kite_day"):
+				note="先去河畔营地放飞纸鸢"
+				return
 			var spot:Vector3=world.house.furniture.purchase_point(value)
 			if not spot.is_finite():
 				note="没有安全放置的空地。请到家里腾出位置再买，不扣款。";return
