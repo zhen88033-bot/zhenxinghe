@@ -365,8 +365,10 @@ func _look(dt := 0.0) -> void:
 
 var secondary_keys := {}
 var touch_keys := {}
+var phone_game_active := false
 
 func _key(k: Key) -> float:
+	if phone_game_active and k not in [KEY_W,KEY_A,KEY_S,KEY_D]: return 0.0
 	if Input.is_physical_key_pressed(k): return 1.0
 	if not secondary_keys.is_empty():
 		var alternate = secondary_keys.find_key(k)

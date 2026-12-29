@@ -14,7 +14,7 @@ const Social := preload("res://脚本/社交账.gd")
 const Parcels := preload("res://脚本/物流账.gd")
 const Climate := preload("res://脚本/日历天气.gd")
 const Setting := preload("res://脚本/设置.gd")
-const GRID := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","钱包","网购","点外卖","相册","天气","手电筒","设置"]
+const GRID := ["求职","出车","住房与车辆","装修","朋友","学业","休闲","过年","钱包","网购","点外卖","相册","天气","手电筒","设置","元安末路"]
 const SHORT := {"住房与车辆":"住房","点外卖":"外卖"}
 const PAID := ["求职","出车","住房与车辆","装修","网购","点外卖","过年"]
 const ALWAYS := ["电话","信息","相机","地图","相册","天气","手电筒","设置","钱包","出车"]   # 坐在车里也能点开的
@@ -24,6 +24,7 @@ const Devices := preload("res://脚本/数码设备.gd")
 var city := CityLife.new()
 var world: Travel
 var hud: CanvasLayer
+var game := preload("res://脚本/手机元安末路.gd").new()
 var page := ""
 var trail := []            # 从哪几页点进来的，返回时倒着走
 var note := ""
@@ -77,6 +78,9 @@ func setup(map: Control) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	process_mode = PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(game)
+	game.z_index = 50
+	game.visibility_changed.connect(func(): world.player.phone_game_active = game.is_visible_in_tree())
 	body = Body.new()
 	world.player.cam.add_child(body)
 	world.player.cam.add_child(body.torch)
@@ -171,6 +175,7 @@ func close() -> void:
 ## 只把手机放下，鼠标归谁由叫它的管
 func stow() -> void:
 	if not visible: return
+	game.hide()
 	hide()
 	page = ""
 	_look = false
@@ -218,7 +223,7 @@ func _process(dt: float) -> void:
 		body.stance = stance
 	body.open_back(stance=="拍")
 	body.move(dt)
-	body.visible = not idle and not body.gone()
+	body.visible = not game.visible and not idle and not body.gone()
 	face.visible = body.visible
 	_lens.visible = body.visible and page=="相机" and zoom>1
 	body.torch.visible = lit and not p.locked and p.baby==null
@@ -272,6 +277,9 @@ func _uv(at: Vector2) -> Vector2: return body.to_screen(at,world.player.cam.fov,
 
 func _input(e: InputEvent) -> void:
 	if not visible or not world or get_tree().paused: return
+	if game.visible:
+		if game.send(e): get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		var uv := _uv(e.position)
 		if e is InputEventScreenTouch and e.pressed:
@@ -327,6 +335,7 @@ func key(code: int) -> bool:
 	return true
 
 func help() -> Dictionary:
+	if game.visible: return {"方向键":"游戏移动","鼠标":"触控","退格":"游戏返回","Esc":"手机桌面","Y":"收起"}
 	if page=="相机": return {"鼠标":"取景","左键":"拍照","滚轮":"变焦","WASD":"走动","Esc":"返回","Y":"收起手机"}
 	return {"鼠标":"点手机屏幕","空处拖动":"转头","滚轮":"翻页","WASD":"走动","Esc":"返回","Y":"收起手机"}
 
@@ -342,6 +351,9 @@ func go(title: String) -> void:
 	var from := page
 	trail.append(page)
 	page = title
+	if title=="元安末路": game.open()
+	else: game.hide()
+	if "元安末路" in [from,title]: hud._help(9)
 	if title=="电话": dialed = ""
 	if title=="人物名录":npc_list_offset=0
 	if title=="现实联系人":social_offset=0
@@ -358,6 +370,9 @@ func back() -> void:
 	if page=="": return
 	var from := page
 	page = trail.pop_back() if trail else ""
+	if page=="元安末路": game.open()
+	else: game.hide()
+	if "元安末路" in [from,page]: hud._help(9)
 	if page=="":
 		screen.leave()
 		trail.clear()
