@@ -57,10 +57,12 @@ func move(dt: float) -> void:
 	for i in 4: now[i] = lerp(now[i],to[i],k)
 
 ## 摆到镜头前。size 是画面大小（界面用的单位）
-func place(fov: float, size: Vector2) -> void:
+func place(fov: float, size: Vector2, safe := Rect2()) -> void:
 	var t := tan(deg_to_rad(fov)/2)
-	var d: float = H/(now[0]*2*t)
-	position = Vector3(((now[1]-0.5)*size.x/size.y*2+sway.x)*d*t,(1-now[2]*2+sway.y)*d*t,-d)
+	if not safe.has_area(): safe = Rect2(Vector2.ZERO,size)
+	var d: float = H/(now[0]*2*t*safe.size.y/size.y)
+	var center := (safe.position+Vector2(now[1],now[2])*safe.size)/size
+	position = Vector3(((center.x-0.5)*size.x/size.y*2+sway.x)*d*t,(1-center.y*2+sway.y)*d*t,-d)
 	rotation = now[3]
 
 ## 屏幕上 uv（0 到 1，左上角起）落在画面哪儿

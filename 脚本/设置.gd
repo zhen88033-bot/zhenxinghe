@@ -8,6 +8,20 @@ signal quitting  ## 退出前通知一声，村里借此自动存档
 static func mobile() -> bool:
 	return OS.has_feature("android") or OS.has_environment("DREAM_TOUCH")
 
+## 横屏 expand 下，用实际画布大小换算四边内缩；切换方向时可能短暂拿到旧尺寸。
+static func safe_rect(view: Vector2) -> Rect2:
+	var full := Rect2(Vector2.ZERO,view)
+	if OS.has_environment("DREAM_TEST") and Engine.has_meta("test_safe_rect"):
+		return Engine.get_meta("test_safe_rect")
+	if not OS.has_feature("android"): return full
+	var win := Vector2(DisplayServer.window_get_size())
+	if win.x <= 0 or win.y <= 0: return full
+	var area := Rect2(DisplayServer.get_display_safe_area())
+	area.position -= Vector2(DisplayServer.window_get_position())
+	area = area.intersection(Rect2(Vector2.ZERO,win))
+	if area.size.x < win.x*0.7 or area.size.y < win.y*0.7: return full
+	return Rect2(area.position*view/win,area.size*view/win)
+
 ## 不锁鼠标：触屏，或者在跑测试。用 --script 启动时主循环上挂着脚本，忘了设 DREAM_TEST 也认得出来
 static func free_mouse() -> bool:
 	return mobile() or OS.has_environment("DREAM_TEST") or Engine.get_main_loop().get_script() != null
@@ -595,6 +609,11 @@ func _exit_tree() -> void:
 	if not _save.is_stopped(): _flush()
 
 func _process(dt: float) -> void:
+	if mobile() and panel.visible:
+		var card := panel.get_child(0) as Control
+		var area := safe_rect(panel.size)
+		card.scale = Vector2.ONE*minf(1.0,(area.size.y-12)/card.size.y)
+		card.position = (area.get_center()-card.size*card.scale/2).round()
 	if player: player.life.endless(v.rich)
 	_elapsed += dt
 	if _elapsed >= 0.5:
@@ -617,6 +636,9 @@ func _update_stats() -> void:
 	var bottom: bool = v.corner >= 2
 	stats.set_anchors_and_offsets_preset([Control.PRESET_TOP_LEFT, Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT][v.corner], Control.PRESET_MODE_KEEP_SIZE)
 	stats.position += Vector2(-22 if right else 22, -18 if bottom else 18)
+	if mobile():
+		var area := safe_rect(panel.size)
+		stats.position += Vector2(area.end.x-panel.size.x if right else area.position.x,area.end.y-panel.size.y if bottom else area.position.y)
 	dot.visible = player != null and v.dot and not panel.visible and not player.locked
 	dot.size = Vector2.ONE * v["size"]
 	dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
@@ -793,6 +815,14 @@ func _build() -> void:
 		var list := VBoxContainer.new()
 		scroll.add_child(list)
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if mobile() and page == "显示":
+			var row := HBoxContainer.new()
+			list.add_child(row)
+			row.add_theme_constant_override("separation",12)
+			var names := ["省电 55% · 30帧","均衡 70% · 30帧（默认）","清晰 90% · 60帧"]
+			for i in names.size():
+				var b := _button(row,names[i],mobile_quality.bind(i))
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for key in PAGES[page]: _add_row(list, key, PAGES[page][key])
 	_guide.name = "指南"
 	_guide.touch = mobile()
@@ -819,6 +849,17 @@ func _build() -> void:
 	slip.set_border_width_all(2)
 	slip.border_color = INK
 	stats.add_theme_stylebox_override("normal", slip)
+
+## 快捷档只改列出的选项，仍可逐项微调，沿用原有存取和校验。
+func mobile_quality(level: int) -> void:
+	if not mobile(): return
+	var profile := [
+		{"scale":55,"cap":1,"shadow":false,"distance":18,"msaa":0,"lod":3},
+		{"scale":70,"cap":1,"shadow":true,"distance":30,"msaa":0,"lod":1},
+		{"scale":90,"cap":3,"shadow":true,"distance":46,"msaa":0,"lod":1}
+	][level if level in [0,1,2] else 1] as Dictionary
+	for key in profile: change(key,profile[key])
+	tell("渲染 %d%% · 上限 %d 帧 · %s" % [v.scale,CAPS[v.cap],"阴影 %d 米"%v.distance if v.shadow else "无阴影"])
 
 func _add_row(parent: Control, key: String, spec: Array) -> void:
 	var row := HBoxContainer.new()
