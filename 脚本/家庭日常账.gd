@@ -18,10 +18,10 @@ static func valid(all: Variant) -> bool:
 		if not r.get("dirt") is int or r.dirt<0 or r.dirt>3 or not r.get("day") is int or r.day < -1: return false
 	return true
 
-static func withdraw(body,key:String) -> bool:
+static func withdraw(body,key:String,preferred := "") -> bool:
 	var r:=row(body,key)
 	if r.stage!=0:return false
-	var dish:Array=body.dish()
+	var dish:Array=body.dish(preferred)
 	if dish.is_empty():return false
 	r.fresh=body.take(dish[1])
 	r.dish=dish[0]

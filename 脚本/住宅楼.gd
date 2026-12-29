@@ -404,7 +404,8 @@ func _level(ground: bool, top: bool, mine: bool, mess: int, zl: float, zs: float
 	# 右墙：高层这边开口通电梯厅
 	if high():
 		s.wall_z(zl, zf, X + 0.05, 0.1, 0, y1 + 0.2, [[zl, zl + LOBBY, 0, 2.5]], wall, paint)
-		s.wall_z(zl, zl + LOBBY, xr + 0.05, 0.1, 0, y1 + 0.2, [], wall, paint)
+		# 边单元的开间止于山墙，内墙背面退两厘米，避免整列楼层与外立面叠面。
+		s.wall_z(zl, zl + LOBBY, xr + 0.04, 0.08, 0, y1 + 0.2, [], wall, paint)
 		strip.call(xr, zl, xr, zl + LOBBY, -1, 0)
 		_neighbour(s, xr, zl + LOBBY / 2, -PI / 2, Color("5b4634"))
 		s.wall_x(X + 0.1, xr, zl + LOBBY + 0.12, 0.24, 0, y1 + 0.2, [[cw - 0.47, cw + 0.47, 0, 2.12]], Shaper.WALL_TILE, Color("d9d2c4"))

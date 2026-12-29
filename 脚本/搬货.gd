@@ -1,7 +1,7 @@
 extends Node3D
 ## 手里抱着的一箱东西：快递、店里的货、要派的件都走这里，一回抱一件。抱着照样能走、能跑、能上车（上了车就搁在副驾）。
 ## 眼前没有别的可按时，按 E 归手里这件：info.down 给了就叫它，提示写 info.down_words。
-const FONT := preload("res://资源/字体.tres")
+const FONT := preload("res://资源/标牌字体.tres")
 const CARD := Color("bd9160")
 const SIZE := Vector3(0.44,0.32,0.34)
 
@@ -45,6 +45,7 @@ static func handle(parent: Node3D, at: Vector3, extent: Vector3, words: Callable
 static func text(parent: Node3D, words: String, at: Vector3, h: float, tint: Color, yaw := 0.0, far := 40.0) -> Label3D:
 	var l := Label3D.new()
 	l.font = FONT
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	l.text = words
 	l.font_size = 72
 	l.pixel_size = h/72

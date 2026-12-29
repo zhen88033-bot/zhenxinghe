@@ -41,7 +41,11 @@ static func valid(d: Variant) -> bool:
 	var drops = d.get("drops",[])
 	if not drops is Array or drops.size() > DROP_LIMIT: return false
 	for item in drops:
-		if not item is Dictionary or item.get("key") not in SUPPLIES: return false
+		if not item is Dictionary or not item.get("key") is String: return false
+		if item.key not in SUPPLIES:
+			if item.key not in FRUIT and not SOLO.has(item.key): return false
+			if not item.get("liang") is int or item.liang < 1 or item.liang > PORTION: return false
+			if not item.get("fresh") is float or not is_finite(item.fresh) or item.fresh < 0 or item.fresh > 1: return false
 		if not item.get("at") is Vector3 or not item.at.is_finite() or item.at.length() > 1000000: return false
 		if not item.get("city") is bool: return false
 	if d.has("npc_lives") and not NpcBook.validate(d.npc_lives): return false
@@ -143,9 +147,13 @@ const SOLO := {"蜂蜜":"蜂蜜水","鲫鱼":"清炖鲫鱼","五花肉":"红烧�
 const FRUIT := ["苹果","橙子","香蕉","葡萄"]
 const PORTION := 5   ## 做一顿每样最多用几两
 
-func dish() -> Array:
+func dish(preferred := "") -> Array:
 	var shelf: Dictionary = data.get("pantry",{})
-	for row in DISHES: if row[1].all(func(k): return shelf.has(k)): return row
+	for row in DISHES:
+		if preferred and preferred not in row[1]: continue
+		if row[1].all(func(k): return shelf.has(k)): return row
+	if preferred:
+		return [SOLO[preferred],[preferred]] if SOLO.has(preferred) and shelf.has(preferred) else []
 	for k in SOLO: if shelf.has(k): return [SOLO[k],[k]]
 	return []
 
