@@ -56,7 +56,7 @@ func entry()->Vector3:
 	return Vector3(d.x*.30,.02,.15 if unit.kind!=4 else d.z-.4)
 func queue_at()->Vector3:
 	var v:Vector3=unit.positions.serve
-	if unit.kind==14:return Vector3(-.48,.02,-5.25)
+	if unit.kind==14:return unit.positions.get("queue",Vector3(-.48,.02,-5.25))
 	return Vector3(clampf(v.x*.76,-1.30,1.30),.02,v.z+.67)
 func bed_at()->Vector3:
 	var v:Vector3=unit.positions.get("bed",Vector3(-1,.5,-3))

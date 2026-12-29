@@ -62,7 +62,7 @@ const MENU := {
 	7:[["烤肉",["烤羊肉",36,52,4,14,"吃一口"]],["",["涮羊肉",38,54,10,14,"涮一片"]]],
 	21:[["",["新茶",0,0,16,6,"抿一口"]]]}
 const CHAT := {5:"里边坐，想吃啥坐下说。",6:"坐吧台那边，点好我给您端过去。",7:"几位？随便坐，锅子马上来。",9:"剪头发坐镜子跟前。",11:"样机随便玩，不买也没事。",13:"洗衣机空着呢，自己投就行。",
-	14:"住店还是歇脚？沙发随便坐。",15:"猫可以摸，手轻一点。",16:"书随便翻，站着看也行。",17:"钢琴能弹，试试音。",18:"孩子们放学才来，这会儿清静。",19:"节哀。需要什么跟我说。",20:"今早刚到的，新鲜。",21:"坐下喝泡茶，不收钱。",24:"复印一块一张，自己按就行。"}
+	14:"住店请到前台登记，退房时记得还卡。",15:"猫可以摸，手轻一点。",16:"书随便翻，站着看也行。",17:"钢琴能弹，试试音。",18:"孩子们放学才来，这会儿清静。",19:"节哀。需要什么跟我说。",20:"今早刚到的，新鲜。",21:"坐下喝泡茶，不收钱。",24:"复印一块一张，自己按就行。"}
 
 class Spot extends StaticBody3D:
 	var words: Callable
@@ -166,7 +166,7 @@ func _glow(s: Dictionary) -> void:
 	s.spill.light_energy = 0.9*(1-smoothstep(-5.0,4.0,sun))*float(s.open)
 	s.spill.visible = s.spill.light_energy>0.01
 
-func _open(b: Dictionary) -> bool: return false if stream.alight(b) else stream.hour>=10 and stream.hour<22 if b.has("mall") else stream.business(b.seed_id,b.index,stream.hour)
+func _open(b: Dictionary) -> bool: return false if stream.alight(b) else stream.hour>=10 and stream.hour<22 if b.has("mall") else b.layout==14 or stream.business(b.seed_id,b.index,stream.hour)
 
 func drop_all() -> void:
 	for s in shops.values(): close(s)
@@ -184,6 +184,7 @@ func close(s: Dictionary) -> void:
 
 func open(b: Dictionary) -> void:
 	var s := {b=b,open=_open(b),root=Node3D.new(),people=[],clerk={},orders={},drum={},phones={},rng=RandomNumberGenerator.new(),todo=[],seats=SEATS.get(b.layout,[]),taken={}}
+	if b.has("hotel_floors"):s.seats=[]
 	s.rng.seed = hash([b.seed_id,b.index,floori(stream.hour/2)])
 	s.root.name = "人·"+b.title
 	s.root.transform = b.face
@@ -243,7 +244,7 @@ func _hire(s: Dictionary) -> void:
 	var p := person(STAFF[b.layout])
 	s.root.add_child(p)
 	_lit(p)
-	p.position = HOME
+	p.position = Vector3(-1.25,.11,-3.16) if b.has("hotel_floors") else HOME
 	var pick := absi(hash([b.seed_id,b.index]))
 	s.clerk = {node=p,name=Resident.SURNAMES[pick%20]+Resident.LAST[pick/20%20],path=[],yaw=PI,phase=0.0,job={},dish=null}
 	if is_instance_valid(city.travel):
@@ -356,7 +357,7 @@ func _tick(s: Dictionary,dt: float) -> void:
 			s.orders[i].step = "做"
 			c.job = {kind="做",i=i,t=0.0}
 			return
-	if p.position.distance_to(HOME)>0.05: return _go(s,HOME)
+	if not s.b.has("hotel_floors") and p.position.distance_to(HOME)>0.05: return _go(s,HOME)
 	# 闲着：有人进来就看着他
 	var look := PI
 	if here==s: look = _yaw(p.position,s.root.to_local(player.global_position))

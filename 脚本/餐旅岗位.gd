@@ -97,6 +97,12 @@ static func shop(world_: Travel,s: Dictionary):
 		pts.cook = Vector3(-.57,1.08,-6.82)
 		pts.serve = Art.spot(b,false,-.85,1.09,.40)
 		pts.clean = Art.spot(b,false,.85,1.09,.40)
+	elif k==14 and b.has("hotel_floors"):
+		pts.merge({boss=Vector3(-.78,1.1,-2.48),lock=Vector3(-1.86,1.11,-2.61),
+			pick=Vector3(-1.05,1.14,-2.41),prep=Vector3(-.89,1.53,-3.52),
+			cook=Vector3(-1.74,.57,-1.73),serve=Vector3(-.69,1.13,-2.32),
+			clean=Vector3(1.51,.74,-2.25),bed=Vector3(1.54,.77,-3.14),
+			cash=Vector3(-1.08,1.14,-2.29),queue=Vector3(-.83,.11,-1.7)},true)
 	elif k==14:
 		pts.pick = Art.spot(b,true,-1.80,.82,.42)
 		pts.prep = Art.spot(b,true,-.80,1.45,.17)

@@ -36,6 +36,7 @@ static func valid(d: Variant) -> bool:
 		for key in switches:
 			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	if d.has("hotel_card") and not preload("res://脚本/宾馆房卡.gd").valid(d.hotel_card):return false
 	if d.has("npc_lives") and not NpcBook.validate(d.npc_lives): return false
 	if not preload("res://脚本/校园约定账.gd").cross_valid(d):return false
 	if d.has("career_development") and not preload("res://脚本/代表职业账.gd").valid(d.career_development):return false
