@@ -11,6 +11,7 @@ extends Node3D
 ## [反射探针, 管它的灯, 窗帘, 窗有多亮]；没写灯的一直亮着
 const ROOMS := [["室内卧室", "家/卧室灯", "家/卧室窗帘", 0.8], ["室内客厅", "家/客厅灯", "家/客厅窗帘", 0.8], ["室内入户", "家/入户灯", "", 0.35], ["室内卫生间", "家/卫生间灯", "", 0.4],
 	["室内厨房", "家/厨房灯", "", 0.75], ["室内厨房南", "家/厨房灯", "", 0.6], ["室内楼道", "", "", 0.0], ["室内门厅", "", "", 0.5]]
+const HALL_LAYER := 1 << 12  # 封闭门厅和楼道由顶灯、反射探针照亮，门口天光由 ROOMS 控制
 const LAMP_AMBIENT := 0.38
 
 var _rooms := []  # [探针, 灯, 窗帘, 窗有多亮, 灯下的颜色, 现在的灯, 现在的强度]
@@ -33,6 +34,8 @@ var _clock_t := 0.0
 func _ready() -> void:
 	var city := get_parent() as City
 	if city: city.clear_site(transform, site + Vector2(2.5, 4.0))
+	$单元门厅.layers = HALL_LAYER
+	$楼道.layers = HALL_LAYER
 	for q in ROOMS:
 		var p: ReflectionProbe = get_node(q[0])
 		_rooms.append([p, get_node(q[1] + "/光") if q[1] else null, get_node(q[2]) if q[2] else null, q[3], p.ambient_color, true, 0.0])
@@ -82,6 +85,7 @@ func _process(dt: float) -> void:
 		var dream := get_tree().get_first_node_in_group("枕河") as Dream
 		if dream == null: return
 		_day = dream.day_night
+		for sun: Light3D in [_day.sunlight, _day.starlight]: sun.light_cull_mask &= ~HALL_LAYER
 		_light_rooms(true)
 	_hour.rotation.z = -TAU * fposmod(_day.hour, 12.0) / 12.0
 	_minute.rotation.z = -TAU * fposmod(_day.hour, 1.0)
