@@ -23,6 +23,7 @@ func _ready() -> void:
 	day.preview = -1
 	day.hour = 14
 	$"../界面".settings.set_process(false)
+	$"../界面".settings.stats.hide()
 	player.life.endless(false)
 	player.walk_speed = 2.6
 	player.run_speed = 5.4
