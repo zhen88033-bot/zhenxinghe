@@ -693,7 +693,10 @@ func _clinic_door(s: Shaper,real := false) -> void:
 	# 门厅：玻璃隔断、横披、感应门
 	s.box(-9,2.72,0,9,3.16,0.32,Shaper.GLOSS,teal)
 	Parts.lit(s,-9,3.16,0,9,4.2,0.16,Color("dfeaf0"),-0.32)
-	for i in 13: s.box(-9.03+i*1.5,0,0,-8.97+i*1.5,4.2,0.24,Shaper.GLOSS,white)
+	for i in 13:
+		var x := (i-6)*1.5
+		# 中间三根只分隔上亮窗，下方留给双扇门及两侧滑轨。
+		s.box(x-.03,3.16 if absf(x)<=1.5 else 0.0,0,x+.03,4.2,.24,Shaper.GLOSS,white)
 	for q in [[-9.0,-3.0],[3.0,9.0]]:
 		s.box(q[0],0,0,q[1],0.35,0.2,Shaper.QUARTZ,Color("5a5f62"))
 		if real:
@@ -719,7 +722,7 @@ func _clinic_door(s: Shaper,real := false) -> void:
 		s.tube(Vector3(k*0.75,1.35,0.1),Vector3(k*0.75,1.35,0.11),0.14,0.14,18,Shaper.PLAIN,teal,true)
 		s.box(minf(k*1.5,k*3.0),0.06,0.0,maxf(k*1.5,k*3.0),2.72,0.08,Shaper.GLOSS,Color("33505c"))
 		_ramp_rail(s,k)
-	s.box(-0.25,2.55,0.16,0.25,2.66,0.26,Shaper.GLOSS,DARK)
+	s.box(-0.25,2.6,0.24,0.25,2.72,0.32,Shaper.GLOSS,DARK)
 
 func _ramp_rail(s: Shaper,k: float) -> void:   # 坡道扶手
 	var alu := Color("c9ced0")

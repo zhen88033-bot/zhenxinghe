@@ -657,6 +657,8 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 					_fit(groups,face,"窗窄",Vector3((i+0.48)*w-width/2 if width==size.z else x,at.y,0),w*0.28,fh*0.52)
 					continue
 				if clinic:
+					# 真门脸自带玻璃和门框，首层相交的整扇带窗要让开。
+					if f==0 and side==2 and real.has("ward") and absf(x)-w*.5<real.facade_half-.001: continue
 					_fit(groups,face,"带窗",at,w,fh)
 					continue
 				if modern:

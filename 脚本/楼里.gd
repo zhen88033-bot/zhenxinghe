@@ -280,7 +280,8 @@ func _choose_ward() -> bool:
 
 func _open_ward(t: Dictionary) -> bool:
 	var front: Transform3D = t.form * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, -t.size.z / 2))
-	if not city._details.take(city, t, front, Vector2(4.5, 5.0), {ward = true}): return false
+	var facade_half := 9.0 if t.kind == "门诊" else 2.6
+	if not city._details.take(city, t, front, Vector2(4.5, 5.0), {ward = true, facade_half = facade_half}): return false
 	_ward_boxes = city.lift_box(t.at)
 	if _ward_boxes.is_empty():
 		city._details.give(city, t.at)

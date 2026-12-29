@@ -125,7 +125,8 @@ func _entrance() -> void:
 		var leaf := MeshInstance3D.new()
 		leaf.name = "自动门"
 		leaf.mesh = mesh
-		leaf.position = Vector3(-w if k==0 else 0.0,-.03,hz+.05)
+		# 固定侧窗框最外沿在 .16，门扇框厚 .06，沿外侧独立轨道滑动。
+		leaf.position = Vector3(-w if k==0 else 0.0,-.03,hz+.20)
 		leaf.set_meta("x",leaf.position.x)
 		leaf.set_meta("k",(-1.0 if k==0 else 1.0)*w*.94)
 		add_child(leaf)
