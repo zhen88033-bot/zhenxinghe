@@ -89,7 +89,7 @@ func chat(w: Walker) -> void:
 
 func tick(dt: float, here: Vector3) -> void:
 	elapsed += dt
-	if elapsed<(0.05 if here.distance_to(Vector3(-40,4,-20))<100 else 0.25): return
+	if elapsed<(0.033 if here.distance_to(Vector3(-40,4,-20))<100 else 0.25): return
 	var step := elapsed
 	elapsed = 0
 	var clock = deck.park.travel.day_night
@@ -123,6 +123,7 @@ func _update(g: Party, dt: float, allowed: bool) -> void:
 			g.pos = r.position+Vector3(2.6,0,6.6)
 			g.path = [Vector3(g.pos.x,Y,-24),g.trail.back()]
 			g.state = "下车"
+			g.delay = 32
 		"排队":
 			if not allowed:
 				r.line.erase(g)
@@ -130,6 +131,7 @@ func _update(g: Party, dt: float, allowed: bool) -> void:
 				return
 			var rank: int = r.line.find(g)
 			var front: Vector3 = r.position+Vector3(0,0,7.2+rank*1.4)
+			if g.pos!=front: g.phase += dt*g.pace*4.9
 			g.pos = g.pos.move_toward(front,dt*g.pace)
 			if rank==0 and g.pos==front and not r.running and r.rider<0 and not r.seats[0].guest:
 				r.line.pop_front()
@@ -160,13 +162,14 @@ func _update(g: Party, dt: float, allowed: bool) -> void:
 		"下车":
 			if g.bench<0 and allowed:
 				for j in deck.BENCHES.size():
-					if benches.has(j): continue
+					if benches.has(j) or deck.park.to_local(deck.park.player.global_position).distance_to(Vector3(deck.BENCHES[j],Y,-13))<1.4: continue
 					benches[j] = g
 					g.bench = j
 					var x: float = deck.BENCHES[j]
 					g.path = [Vector3(x,Y,-24),Vector3(x,Y,-13)]
 					g.state = "找座"
 					return
+				if g.delay>0: return
 			_return(g)
 		"找座":
 			g.state = "休息"
@@ -209,3 +212,15 @@ func _draw(g: Party, here: Vector3) -> void:
 				w.limbs[k*2+1].get_child(0).rotation.x = -1.4
 				w.limbs[k*2].rotation.x = 0.7
 		else: Models.walk_cycle(w.limbs,g.phase,0 if g.path.is_empty() else 1)
+
+func clear_visit() -> void:
+	benches.clear()
+	for g in groups:
+		g.game.line.clear()
+		for seat in g.game.seats: seat.guest = null
+		g.state = "未到"
+		g.bench = -1
+		g.delay = groups.find(g)*4.3
+		for w in g.members:
+			w.hide()
+			w.collision_layer = 0

@@ -131,6 +131,7 @@ func link(world: Travel) -> void:
 	travel = world
 	player = world.player
 	player.life.restored.connect(_drop)
+	player.life.restored.connect(deck.visitors.clear_visit)
 
 # ───────── 地面、围栏、大门 ─────────
 ## p 在不在路上（柱子、树不能挡）。grow 往外多算几米
@@ -367,6 +368,9 @@ func _bench(s: Shaper, o: Vector3, yaw: float) -> void:
 	s.pop()
 	var plaza: Node3D = get_parent().get_node("星华广场实景")
 	var spot := Spot.make(self,o,Vector3(2.0,0.95,0.7),"坐下歇会儿",func() -> void:
+		if o.y==Deck.Y and deck.visitors.benches.has(Deck.BENCHES.find(o.x)):
+			travel.notice.emit("这张长椅有人了")
+			return
 		var at := transform*(o+Vector3.UP*0.46)
 		plaza.sit(plaza.transform.affine_inverse()*at,rotation.y-plaza.rotation.y+yaw+PI))
 	spot.rotation.y = yaw
@@ -605,7 +609,7 @@ func started(r: Node3D) -> void:
 
 func over(r: Node3D) -> void:
 	if r!=ride: return
-	if player.life.data.enabled and not _asked: player.life.change(5,12)   # 玩完一趟，心里舒坦
+	if player.life.data.enabled and (r not in deck.games or not _asked): player.life.change(5,12)   # 玩完一趟，心里舒坦
 	if r not in deck.games and r!=rides[4]: travel.notice.emit("停稳了，按 E 下来；坐着不动就再来一趟" if not _asked else "停稳了")
 
 func _eye() -> Vector3:
@@ -706,6 +710,7 @@ func _physics_process(dt: float) -> void:
 		_late = 0
 		deck.visitors.visible = near
 		if not near:
+			deck.visitors.clear_visit()
 			_roar.stop()
 			for l in _lamps: l.hide()
 			crowd.appear(false)

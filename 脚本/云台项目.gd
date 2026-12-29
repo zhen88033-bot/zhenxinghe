@@ -103,8 +103,9 @@ func _gallery(s: Shaper) -> void:
 
 func _offer() -> String:
 	var why: String = park._why(self,0)
-	if why!="": return title+"　"+why
-	if not line.is_empty() and line.front()==park.player and seats[0].guest==null: return "购票上场  "+title+(" ¥%d"%price if park.player.life.data.enabled else "")
+	if why!="" and not (running and park.runs(self)): return title+"　"+why
+	if not line.is_empty() and line.front()==park.player and not running and seats[0].guest==null: return "购票上场  "+title+(" ¥%d"%price if park.player.life.data.enabled else "")
+	if not line.is_empty() and line.front()==park.player: return "已排到，停稳后按 E 购票"
 	return "前面还有 %d 人，离开队道取消"%line.find(park.player) if park.player in line else "排队  "+title
 
 func _ticket() -> void:
