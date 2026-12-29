@@ -203,6 +203,9 @@ func clear() -> void:
 	placed_linen = null
 
 static func _model(label: String) -> MeshInstance3D:
+	var food:=preload("res://脚本/堂食菜谱.gd")
+	for row in food.MENU:
+		if label==row[0]:return food.plate(row)
 	var s := Shaper.quick()
 	var steel := Color("aabac0")
 	var cream := Color("f2e4c7")
