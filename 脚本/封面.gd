@@ -49,6 +49,12 @@ func _ready() -> void:
 	settings.closed.connect(_enable.bind(true))
 	_items.append($进入)
 	_items.append(free)
+	if not settings.mobile():
+		var online := $进入.duplicate(0)
+		online.text = "多人同游"
+		add_child(online)
+		online.pressed.connect(_online)
+		_items.append(online)
 	_items.append(_setup)
 	if not settings.mobile():  # 安卓用返回键退出
 		_quit = $进入.duplicate(0)
@@ -58,7 +64,7 @@ func _ready() -> void:
 		_items.append(_quit)
 	# 五个按钮时收紧一点、往上提，免得压到底下的按键说明
 	var step := 68 if _items.size() > 4 else 73
-	var lift := -30 if _items.size() > 4 else 0
+	var lift := -30 - maxi(0,_items.size()-5)*68 if _items.size() > 4 else 0
 	for i in _items.size():
 		var b := _items[i]
 		b.offset_top += step * i + lift
@@ -75,6 +81,24 @@ func _ready() -> void:
 	$题花.draw.connect(_ornaments)
 	_enable(true)
 	_arrive()
+	if get_tree().has_meta("room_notice"):
+		$状态.text = get_tree().get_meta("room_notice")
+		get_tree().remove_meta("room_notice")
+		$状态.position.y = _items[0].position.y - 60
+		$状态.show()
+
+func _online() -> void:
+	_enable(false)
+	$状态.hide()
+	var panel := preload("res://脚本/同游入口.gd").new()
+	add_child(panel)
+	panel.back.connect(func():
+		panel.queue_free()
+		_enable(true))
+	panel.chosen.connect(func(options: Dictionary):
+		panel.queue_free()
+		get_tree().set_meta("room_options",options)
+		_enter(true))
 
 func _arrive() -> void:
 	# 进封面时红条从上面垂下来，按钮一块块挂上去。挪 offset，不碰 position，免得锚点把尺寸算歪。
@@ -206,6 +230,7 @@ func _build_world() -> void:
 	tree.scene_changed.connect(cover.lower, CONNECT_ONE_SHOT)
 
 func _fail() -> void:
+	get_tree().remove_meta("room_options")
 	Saves.pending = false
 	Saves.fresh_life = false
 	set_process(true)
