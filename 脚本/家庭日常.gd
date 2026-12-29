@@ -202,7 +202,27 @@ func age_ok(k:String,t:String)->bool:
 	if story==null or not story.active():return true
 	return story.years()>=10 if t in ["领菜","备菜","灶"] else story.years()>=3
 
-func use(k:String,t:String)->void:
+func basket_target() -> String:
+	if not is_instance_valid(p.target): return ""
+	for k in homes:
+		if p.target == homes[k].spots.get("领菜") and near(p.target): return k
+	return ""
+
+func take_selected(title: String) -> void:
+	var k := basket_target()
+	if k.is_empty():
+		p.notice.emit("请对准厨房的菜篮，再打开背包取菜")
+	elif not age_ok(k,"领菜"):
+		p.notice.emit("还够不到灶台，请家人帮忙")
+	elif Book.row(body,k).stage != 0:
+		p.notice.emit("先做完这一餐再取新菜")
+	elif held_type!="" or p.spare!=null or p.held:
+		p.notice.emit("请先腾出双手")
+	else:
+		use(k,"领菜",title)
+		if held_key==k: p.notice.emit("已取出%s的食材，拿到菜板上备菜" % Book.row(body,k).dish)
+
+func use(k:String,t:String,preferred := "")->void:
 	if not homes.has(k):return
 	var s:StaticBody3D=homes[k].spots[t]
 	if not near(s) or not age_ok(k,t):return
@@ -213,7 +233,7 @@ func use(k:String,t:String)->void:
 	var r:=Book.row(body,k)
 	if t=="领菜":
 		if held_type!="" or p.spare!=null or p.held:return
-		if r.stage==0 and not Book.withdraw(body,k):
+		if r.stage==0 and not Book.withdraw(body,k,preferred):
 			p.notice.emit("没有能做菜的食材，先去菜市场")
 			return
 		if r.stage!=1:return
