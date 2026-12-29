@@ -703,7 +703,7 @@ func handle(e: InputEvent) -> bool:
 	if e.physical_keycode == KEY_TAB and not get_tree().paused and not hud._midway():
 		open()
 		return true
-	if years() < 3 and e.physical_keycode in [KEY_O, KEY_I, KEY_1, KEY_2] and not get_tree().paused:
+	if years() < 3 and e.physical_keycode in [KEY_O, KEY_I, KEY_F2, KEY_1, KEY_2] and not get_tree().paused:
 		hud.say("你还太小，要什么就哭一声" if player.crawling else "你还太小，得大人带着")
 		return true
 	if e.physical_keycode == KEY_Y and years() < 12:
@@ -826,7 +826,7 @@ func _continue_child(index:int)->void:
 	d.story=next;d.cash=maxi(0,(int(d.get("purse",d.get("cash",0)))+FamilyLife.estate(old))/share);d.bank=maxi(0,int(d.get("bank",0))/share)
 	d.erase("purse");d.erase("career_development");d.needs=Survival.INITIAL.needs.duplicate()
 	d.food=2;d.water=3;d.medicine=0;d.city=Survival.INITIAL.city.duplicate(true)
-	for key in ["phone","visit","station","firehouse"]:d.erase(key)
+	for key in ["phone","visit","station","firehouse","drops"]:d.erase(key)
 	var trade:Dictionary=d.get_or_add("trade",{})
 	for key in ["railway","airport"]:trade.erase(key)
 	# 实际店铺与存货仍属家庭资产；新一代需重新亲自销售、盘点和核账才能积累店员证据。

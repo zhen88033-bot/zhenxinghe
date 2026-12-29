@@ -248,7 +248,7 @@ func transact(action: String,take_away := false) -> String:
 			if action=="补给" and (d.food>=9 or d.water>=9): return "背包已满"
 			d.food += 1
 			if action=="补给": d.water += 1
-			message = "已装入背包，按 I 食用"
+			message = "已装入背包，打开背包即可食用" if daily.touch else "已装入背包，按 F2 查看"
 		"淋浴":
 			if not d.room: return "请先在前台开房"
 			life.change(4,80)
@@ -261,9 +261,8 @@ func transact(action: String,take_away := false) -> String:
 				life.change(3,25)
 				hours = 0.5
 		"服药":
-			if d.get("story",{}).get("injury","") != "" or not d.get("visit",{}).is_empty(): return "请到附属医院完成诊疗"
-			if d.needs[0] >= 100: return "身体健康，无需治疗"
-			if not d.medicine: return "请先买药"
+			var block := life.medicine_block()
+			if block: return block
 			d.medicine -= 1
 			life.change(0,30)
 			message = "健康恢复至 %d" % d.needs[0]
