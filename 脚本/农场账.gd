@@ -16,9 +16,25 @@ const Supply := preload("res://脚本/供货链账.gd")
 const HANDFUL := 10
 ## 筐里的货：[一份几两, 收购价一斤几块, 一筐装几份, 颜色, 菜篮子里认不认]
 const GOODS := {
+	"黄瓜":[8,2.5,12,"477934",true], "菠菜":[6,2.6,12,"60943d",true],
+	"香菇":[4,6.0,14,"865336",true], "红枣":[5,7.0,14,"ac3323",true],
+	"蜂蜜":[5,18.0,8,"e59b23",true], "蜂蜡":[3,14.0,10,"f2ce74",false],
+	"大虾":[5,22.0,10,"729897",true], "鲫鱼":[9,8.0,8,"73878a",true],
 	"大白菜":[22,0.9,10,"a9c47a",true], "土豆":[24,1.3,10,"b8935a",true], "大葱":[16,2.0,10,"8fb56a",true],
 	"番茄":[16,2.6,10,"cf3a28",true], "茄子":[16,2.8,10,"4b2a5a",true], "辣椒":[12,3.6,10,"c22a20",false],
 	"玉米":[18,1.8,10,"e0b040",false], "鸡蛋":[1,4.0,30,"d9b08c",true], "鲤鱼":[18,6.5,8,"9a8a5a",true], "羊绒":[4,55.0,8,"e8e0d0",false]}
+## 共享采收点。顺序对应当天已采份数，旧档缺项即未采。
+const HARVEST := [
+	["菜地",Vector3(9.25,0,6),"黄瓜","摘",4],
+	["菜地",Vector3(10.85,0,6),"菠菜","拔",5],
+	["苗圃",Vector3(-16.85,0,7),"红枣","摘",4],
+	["苗圃",Vector3(-15.15,0,7),"香菇","采",4],
+	["羊圈",Vector3(-16.75,0,7),"蜂蜜","取",2],
+	["羊圈",Vector3(-15.25,0,7),"蜂蜡","收",3],
+	["鱼塘",Vector3(6.25,0.72,10.32),"大虾","起笼收",2],
+	["鱼塘",Vector3(7.75,0.72,10.32),"鲫鱼","抄",3]]
+## 每组按同样顺序追加八个点，旧档的第一组编号不变。
+const HARVEST_GROUPS := 8
 const RETAIL := 1.5          ## 自己摆摊比收购价贵几成
 const RENT := {"地":40,"棚":90}
 const TERM := 30             ## 包一回管多少天
@@ -246,6 +262,10 @@ static func valid(d: Variant) -> bool:
 		if r.ready+r.done!=r.delivered+r.auto: return false
 	var t: Variant = d.get("today")
 	if not t is Dictionary or not _int(t.get("date"),-1,10000000) or t.size()>28: return false
+	var picked: Variant = t.get("采收",[])
+	if not picked is Array or picked.size()>HARVEST_GROUPS*HARVEST.size(): return false
+	for i in picked.size():
+		if not _int(picked[i],0,HARVEST[i%HARVEST.size()][4]): return false
 	for k in t:
 		if not k is String: return false
 		var v: Variant = t[k]

@@ -8,6 +8,7 @@ const Dress := preload("res://脚本/农场陈设.gd")
 const Art := preload("res://脚本/农场造型.gd")
 const Carry := preload("res://脚本/搬货.gd")
 const Cooperation := preload("res://脚本/农场班组.gd")
+var harvest := preload("res://脚本/农场采收.gd").new()
 const NAME := "星兜沟农场"
 const AT := Vector3(300,0,-185.6)     ## 路口正好从大路边两棵杨树中间穿出去
 const GATE := Vector3(-198,0,0)       ## 农场路接大路的口
@@ -74,6 +75,10 @@ func setup(travel: Travel, owner_hud) -> void:
 		areas[q[0]] = a
 		a.build()
 		a.staff()
+	add_child(harvest)
+	harvest.farm = self
+	harvest.player = player
+	harvest.build()
 	cooperation.setup(self)
 	var market=load("res://脚本/村集.gd").new()
 	market.name="星兜沟周一集"
@@ -471,6 +476,7 @@ func _crate_use(q: Dictionary) -> void: lift(q)
 var _city_milk_checked := false
 
 func reset() -> void:
+	harvest.stamp = -1
 	_city_milk_checked = false
 	_press = {}
 	clear()
@@ -528,6 +534,7 @@ func _physics_process(dt: float) -> void:
 	clock += dt
 	_dress_season()
 	_pass()
+	if harvest.stamp!=day.date or harvest.winter!=frozen(): harvest.refresh()
 	var at := to_local(player.global_position)
 	_light_check -= dt
 	if _light_check<=0:

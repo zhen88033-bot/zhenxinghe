@@ -159,6 +159,36 @@ static func basket(what: String, n: int) -> Mesh:
 static func item(s: Shaper, what: String, o: Vector3, a := 0.0) -> void:
 	var c := s.vary(Color(Book.GOODS[what][3]),0.12)
 	match what:
+		"黄瓜":
+			var d := Vector3(cos(a),0.06,sin(a))
+			s.tube(o-d*0.11,o+d*0.09,0.022,0.016,9,Shaper.GLOSS,c,true)
+			s.ell(o-d*0.11,Vector3.ONE*0.022,7,4,Shaper.GLOSS,c)
+		"菠菜":
+			for k in 7:
+				var d := Vector3(cos(a+k*2.4),0.65+0.2*k,sin(a+k*2.4))
+				s.leaf(o,d,0.18,0.072,s.vary(c,0.22),0,2)
+		"红枣": s.ell(o,Vector3(0.023,0.033,0.023),8,5,Shaper.GLOSS,c)
+		"香菇":
+			s.tube(o,o+Vector3.UP*0.05,0.016,0.013,7,Shaper.PLAIN,Color("ecdabe"))
+			s.ell(o+Vector3.UP*0.05,Vector3(0.055,0.026,0.055),10,5,Shaper.SOIL,c)
+		"蜂蜜":
+			s.lathe(o,[[0.0,0],[0.045,0],[0.045,0.085],[0.036,0.1],[0,0.1]],10,Shaper.GLOSS,c)
+			s.tube(o+Vector3.UP*0.1,o+Vector3.UP*0.115,0.04,0.04,10,Shaper.METAL,Color("933c20"),true)
+			s.tube(o+Vector3.UP*0.026,o+Vector3.UP*0.068,0.046,0.046,10,Shaper.PLAIN,Color("fff0bf"))
+		"蜂蜡": s.tube(o,o+Vector3.UP*0.04,0.062,0.062,6,Shaper.PLAIN,c,true)
+		"大虾":
+			s.push(Transform3D(Basis(Vector3.UP,a),o))
+			for i in 7:
+				var r := 0.02-i*0.0017
+				s.ell(Vector3(0.07-i*0.022,0,sin(i*0.52)*0.044),Vector3(0.023,r,r),7,5,Shaper.GLOSS,c)
+			for e: float in [-1,1]:
+				s.ell(Vector3(0.08,0.012,e*0.012),Vector3.ONE*0.005,6,4,Shaper.GLOSS,Color.BLACK)
+				s.tube(Vector3(0.08,0,0),Vector3(0.17,0,e*0.05),0.002,0.001,4,Shaper.PLAIN,c)
+			s.pop()
+		"鲫鱼":
+			s.push(Transform3D(Basis(Vector3.UP,a).scaled_local(Vector3(0.72,0.95,0.8)),o))
+			_fish(s,c)
+			s.pop()
 		"番茄":
 			s.ell(o,Vector3(0.042,0.036,0.042),9,6,Shaper.GLOSS,c)
 			for k in 4: s.leaf(o+Vector3(0,0.034,0),Vector3(cos(a+k*1.57),0.2,sin(a+k*1.57)),0.03,0.012,Color("5f8a3a"),0,1)
@@ -192,8 +222,7 @@ static func item(s: Shaper, what: String, o: Vector3, a := 0.0) -> void:
 			s.pop()
 		"羊绒": s.ell(o,Vector3(0.075,0.05,0.07),9,6,Shaper.WOOL,c,0.012)
 
-static func _fish(s: Shaper) -> void:
-	var c := Color("8f8050")
+static func _fish(s: Shaper, c := Color("8f8050")) -> void:
 	s.ell(Vector3.ZERO,Vector3(0.15,0.052,0.034),12,7,Shaper.GLOSS,c)
 	s.ell(Vector3(0,-0.016,0),Vector3(0.12,0.038,0.031),10,6,Shaper.GLOSS,Color("d8cfa8"))
 	for e: float in [-1,1]:

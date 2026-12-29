@@ -212,7 +212,10 @@ func _scale_use() -> void:
 func _sell() -> void:
 	var q := on_scale()
 	if q.is_empty(): return
-	var sku := "wool" if q.what=="羊绒" else "fish" if q.what=="鲤鱼" else "veg" if Book.CROPS.any(func(c): return c[3]==q.what) else ""
+	var sku := ""
+	if q.what=="羊绒": sku = "wool"
+	elif q.what in ["鲤鱼","鲫鱼"]: sku = "fish"
+	elif q.what in ["黄瓜","菠菜","香菇"] or Book.CROPS.any(func(c): return c[3]==q.what): sku = "veg"
 	var site := {"wool":"farm_wool","fish":"farm_fish","veg":"farm_veg"}.get(sku,"") as String
 	var weights: Array=[]
 	if q.what=="番茄":weights.resize(q.n);weights.fill(Book.GOODS["番茄"][0])

@@ -1,6 +1,6 @@
 extends SceneTree
 ## 农、林、牧、渔：包地种菜收菜、修水泵、过秤、三轮车摆摊、大棚、奶牛、羊和鸡、栽树、拉网、冬天的活、存档。都用真的按键走一遍。
-##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档 现场反馈 物件交接]
+##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/农场测试.gd [-- 种地 水泵 过秤 摆摊 大棚 牧场 羊圈 苗圃 鱼塘 冬天 运奶 大田 菜园 存档 现场反馈 物件交接 新品]
 const Book := preload("res://脚本/农场账.gd")
 var failed := 0
 var p: Player
@@ -165,7 +165,7 @@ func run() -> void:
 	p.global_position = f.to_global(Vector3(-20,0.1,0))
 	await season(1)
 	var args := OS.get_cmdline_user_args()
-	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work],["班组",cooperation]]:
+	for part in [["场地",ground],["种地",planting],["水泵",pump],["过秤",scale],["摆摊",stall],["大棚",house],["牧场",dairy],["羊圈",sheep],["苗圃",trees],["鱼塘",pond],["冬天",winter],["运奶",haul],["大田",fields],["菜园",garden],["存档",saves],["现场反馈",work_feedback],["物件交接",new_work],["班组",cooperation],["新品",produce]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])
 		await drop()
@@ -1043,3 +1043,57 @@ func cooperation() -> void:
 		field.leave()
 		check(f.today().get("斗",0)==saved_load+2 and ledger.crew_haul==0,"读档重建能接续收好的在途货，不丢不重")
 	check(Book.valid(f.book()),"含协作进度的存档合法")
+
+func produce() -> void:
+	await season(1)
+	var h = f.harvest
+	var market = f.areas["场部"]
+	f.book().baskets.clear()
+	check(h.sites.size()==64 and h.batches.size()==64,"四区共有64个独立采收点")
+	f.today()["采收"] = [1,2,3,4,1,2,1,3]
+	h.refresh()
+	check(Book.valid(f.book()) and h._count(7)==3 and h._count(8)==0 and h.batches[63][0].visible,"扩建前的采收记录仍有效")
+	f.today()["采收"].resize(64)
+	f.today()["采收"].fill(0)
+	f.today()["采收"][63] = 4
+	check(not Book.valid(f.book()),"识别末组超量记录")
+	f.today().erase("采收")
+	h.refresh()
+	for station in [["菜地",10.5,8.45],["苗圃",-19.8,18.45],["羊圈",-19.55,18.45],["鱼塘",-11,14.3],["鱼塘",11,14.3]]:
+		await put(f.areas[station[0]],Vector3(station[1],0.1,station[2]+1.2))
+		check(await use("拿个空筐") and f.hand.has("q"),station[0]+"筐架能取筐")
+		check(await use("归还空筐") and f.empty(),station[0]+"筐架能还筐")
+	for i in h.sites.size():
+		var row: Array = h.sites[i]
+		var kind: String = row[2]
+		var zone = f.areas[row[0]]
+		var where: Vector3 = row[1]+Vector3(0,0.1,1.12)
+		await put(zone,where)
+		f.new_basket()
+		var q: Dictionary = f.hand.q
+		check(await use(row[3]+kind) and q.n==1 and q.what==kind and not h.batches[i][0].visible,kind+"亲手采收入筐")
+		if q.n==0:
+			f.lose(q)
+			continue
+		h._pick(i^1,zone.position+row[1])
+		check(h._count(i^1)==(0 if i%2==0 else h.sites[i-1][4]) and q.n==1,kind+"不能混筐")
+		for k in row[4]: h._pick(i,zone.position+row[1])
+		h.refresh()
+		check(q.n==row[4] and not h.batches[i][-1].visible and p.life.valid(p.life.data),kind+"限量、重摆与存档")
+		f.clear()
+		q.at = "秤"
+		f.sync()
+		if Book.GOODS[kind][4]:
+			var old: int = p.life.data.pantry.get(kind,{}).get("liang",0)
+			market._keep()
+			check(p.life.data.pantry[kind].liang==old+2*Book.GOODS[kind][0],kind+"自留入厨")
+		if q.n>0:
+			var cash := money()
+			var price := Book.price(q)
+			market._sell()
+			check(money()==cash+price and market.on_scale().is_empty(),kind+"过秤结算")
+	await hours(24)
+	check(h.batches[0][0].visible and h._count(0)==0 and h.batches[63][0].visible,"隔日恢复采收")
+	await season(3)
+	check(not h.batches[0][0].visible and not h.batches[7][0].visible,"冬季休采")
+	await season(1)
