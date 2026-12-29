@@ -55,6 +55,7 @@ const JOBS := {
 	"车工": {"trade":"C6", "grade":1.3, "base":45, "full":6, "age":18, "uniform":"车间安全帽", "from":7.0, "to":23.0},
 	"印刷工": {"trade":"C7", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间蓝衣", "from":7.0, "to":23.0},
 	"包装工": {"trade":"C8", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"车间白衣", "from":7.0, "to":23.0},
+	"冶金工": {"trade":"C10", "grade":1.45, "base":45, "full":5, "age":18, "uniform":"车间安全帽", "from":7.0, "to":23.0},
 	"装配工": {"trade":"C9", "grade":1.0, "base":45, "full":6, "age":18, "uniform":"防静电服", "from":7.0, "to":23.0},
 	"油气巡查员": {"trade":"B3","grade":1.3,"base":45,"full":4,"age":18,"uniform":"石料场工","from":7.0,"to":19.0},
 	"铁矿样本员": {"trade":"B4","grade":1.3,"base":45,"full":4,"age":18,"uniform":"石料场工","from":7.0,"to":19.0},

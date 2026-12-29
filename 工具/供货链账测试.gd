@@ -13,7 +13,7 @@ func run()->void:
 	var life:=Life.new()
 	check(S.valid({}) and not life.data.has("trade"),"旧档兼容，未用供应链不写字段")
 	check(S.available(life,"farm_milk","milk_raw")==0 and not life.data.has("trade"),"查询不生成库存")
-	check(S.CHAINS.size()==10,"恰好十条有定义的跨行业链")
+	check(S.CHAINS.size()==12,"十二条有定义的跨行业链")
 	check(S.reserve(life,"milk_raw",14,"empty",0)<0,"无实物库存不能领运单")
 	check(not S.deposit(life,"fake","milk_raw",14,"badsite",0),"拒绝无效源地点")
 	check(S.deposit(life,"farm_milk","milk_raw",84,"milk.actual.1",0),"真实挤奶批次实物来源入库")

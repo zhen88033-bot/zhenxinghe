@@ -25,6 +25,8 @@ class Task extends Piece:
 		if over: return
 		if "crew" in unit and is_instance_valid(unit.crew): unit.crew.player_work(kind,contribution.x,contribution.y)
 		if unit.info.get("id","")=="C6" and post.piece==self and (post.duty or post.trying):
+			if kind=="机台" and contribution.x>0:
+				preload("res://脚本/供货链账.gd").consume(unit.player.life,"c6","round_bar",1,"c6:bar:%d"%post.row().count,post.today()*24+floori(unit.world.day_night.hour))
 			var event:="合格质检" if kind=="抽检" else "加工" if kind in ["机台","合装"] else ""
 			if event!="":
 				for i in (career_good if kind=="抽检" else contribution.x):

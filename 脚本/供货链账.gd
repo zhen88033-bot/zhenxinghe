@@ -6,8 +6,8 @@ const MAX_QTY := 1000000
 const MAX_SHIPS := 160
 const MAX_EVENTS := 2048
 # 站点ID -> 实际地点名称（定位由供货调度实现；不是临时菜单选项）。
-const SITES := {"farm_milk":"星兜沟牧场","farm_veg":"星兜沟农场","farm_wool":"星兜沟羊圈","farm_fish":"星兜沟鱼塘","stone_yard":"苍岚山石料场","coal_yard":"枕钢煤场","c1":"水岸乳品厂","c2":"光明食品厂","c3":"白桦绒纺服装厂","c4":"星月家具厂","c5":"东篱水泥制品厂","c7":"马兰印刷厂","c9":"丁香电子厂","hub":"枕川物流园","f1":"光明农产品批发市场","f2":"东篱便民菜市场","f3":"星华便利夜柜","f4":"云裳专柜","h":"餐饮收货点","e1":"春晖新居工地","e3":"春晖装修队","p":"桃李实验小学","d1":"枕钢热电厂","d3":"供电营业所"}
-const GOODS := {"milk_raw":["生奶","公斤"],"veg":["新鲜蔬菜","份"],"wool":["羊绒","份"],"fish":["鲜鱼","条"],"stone":["石料","公斤"],"coal":["炼供煤","游戏煤量单位"],"milk_box":["乳品箱","箱"],"clothes":["成衣箱","箱"],"block":["砌块捆","捆"],"food":["食品箱","箱"],"furniture":["家具包","包"],"books":["图书捆","捆"],"display":["民用展示模块箱","箱"]}
+const SITES := {"c6":"枕钢机械厂","c10":"枕钢冶金联合厂","farm_milk":"星兜沟牧场","farm_veg":"星兜沟农场","farm_wool":"星兜沟羊圈","farm_fish":"星兜沟鱼塘","stone_yard":"苍岚山石料场","coal_yard":"枕钢煤场","c1":"水岸乳品厂","c2":"光明食品厂","c3":"白桦绒纺服装厂","c4":"星月家具厂","c5":"东篱水泥制品厂","c7":"马兰印刷厂","c9":"丁香电子厂","hub":"枕川物流园","f1":"光明农产品批发市场","f2":"东篱便民菜市场","f3":"星华便利夜柜","f4":"云裳专柜","h":"餐饮收货点","e1":"春晖新居工地","e3":"春晖装修队","p":"桃李实验小学","d1":"枕钢热电厂","d3":"供电营业所"}
+const GOODS := {"round_bar":["圆钢","捆"],"rebar":["钢筋","捆"],"milk_raw":["生奶","公斤"],"veg":["新鲜蔬菜","份"],"wool":["羊绒","份"],"fish":["鲜鱼","条"],"stone":["石料","公斤"],"coal":["炼供煤","游戏煤量单位"],"milk_box":["乳品箱","箱"],"clothes":["成衣箱","箱"],"block":["砌块捆","捆"],"food":["食品箱","箱"],"furniture":["家具包","包"],"books":["图书捆","捆"],"display":["民用展示模块箱","箱"]}
 # [起点,终点,货物,min_dispatch,max_dispatch,运输类型,需桥接旧账]。external 由既有实体车辆专属适配器调用，自动调度不得抢它。
 const LEGS := {
 	"milk_raw":["farm_milk","c1","milk_raw",1,1000,"external",false],
@@ -28,9 +28,11 @@ const LEGS := {
 	"books_out":["c7","hub","books",1,24,"truck",false],
 	"books_school":["hub","p","books",1,24,"truck",false],
 	"display_out":["c9","hub","display",1,24,"truck",false],
+	"steel_machine":["c10","c6","round_bar",1,12,"truck",false],
+	"steel_build":["c10","e1","rebar",1,12,"truck",false],
 	"display_notice":["hub","d3","display",1,24,"truck",false]}
-const CHAINS := [["milk_raw","milk_out","milk_shop"],["veg_farm","veg_market","veg_meal"],["wool_raw","clothes_shop"],["fish_meal"],["stone_raw","blocks_build"],["coal_heat"],["food_out","food_shop"],["furniture_decor"],["books_out","books_school"],["display_out","display_notice"]]
-const LABELS := ["奶链","菜链","羊绒服装链","鲜鱼餐饮链","石料建材链","煤场热电链","食品零售链","家具装修链","印刷教育链","民用展示模块链"]
+const CHAINS := [["milk_raw","milk_out","milk_shop"],["veg_farm","veg_market","veg_meal"],["wool_raw","clothes_shop"],["fish_meal"],["stone_raw","blocks_build"],["coal_heat"],["food_out","food_shop"],["furniture_decor"],["books_out","books_school"],["display_out","display_notice"],["steel_machine"],["steel_build"]]
+const LABELS := ["奶链","菜链","羊绒服装链","鲜鱼餐饮链","石料建材链","煤场热电链","食品零售链","家具装修链","印刷教育链","民用展示模块链","圆钢机械链","钢筋房建链"]
 
 static func fresh() -> Dictionary:
 	return {"version":1,"next":1,"stock":{},"ships":{},"events":{},"stats":{}}

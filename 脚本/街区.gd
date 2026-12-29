@@ -152,6 +152,14 @@ static func place_square(city: City) -> void:
 	city.units = [city.sanitation,shop,Theatre.new(),Quarry.new()] as Array[Node3D]
 	city.units.append_array(preload("res://脚本/远郊行业站.gd").settle())
 	city.units.append_array(Plant.settle(city.places))
+	# C10 使用独立露天高炉和轧钢跨，保留原地块大门。
+	for plot in city.places:
+		if plot.k=="厂房" and plot.has("gx") and Vector2(plot.gx,plot.gz).distance_to(Vector2(-3707.008,3120.687))<3:
+			var mill := preload("res://脚本/冶金厂.gd").new()
+			plot.n = String(mill.name)
+			mill.transform = Transform3D(Basis(Vector3.UP,plot.gyaw),Vector3(plot.gx,0,plot.gz))
+			city.units.append(mill)
+			break
 	Works.settle(city.places)
 	city.units.append_array([Power.new(),Grid.new(),Waterworks.new()])
 	for p in city.places:

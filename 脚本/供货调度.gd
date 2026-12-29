@@ -60,13 +60,13 @@ func make_sites() -> void:
 	for spec in [["farm_veg",Vector3(192.0,.06,-196.0)],["farm_wool",Vector3(192.0,.06,-198.7)],["farm_fish",Vector3(192.0,.06,-201.4)]]:
 		var out := [Vector3(195,.07,-192),Vector3(195,.06,-188),Vector3(190,.07,-185.6),Vector3(102,.06,-185.6)]
 		make_site(spec[0],spec[1],RURAL_GATE,PI/2,out,[])
-	for id in ["c1","c2","c3","c4","c5","c7","c9"]:
+	for id in ["c1","c2","c3","c4","c5","c7","c9","c6","c10"]:
 		var u := unit(Book.SITES[id])
 		if u:
 			var gate: Vector3 = u.transform*u.gate
 			# C1 发货交接架位于厂门外侧公共装卸边缘，而非门柱背后的封闭厂区。
 			# 厂内真实叉车入库仍是原统一货账；司机不需要穿越关闭的厂门或门卫碰撞。
-			var rack:=Vector3(-5.3,.12,2.65) if id=="c1" else Vector3(-5.3,.12,-3.0)
+			var rack:=Vector3(-5.3,.12,2.65) if id in ["c1","c6","c10"] else Vector3(-5.3,.12,-3.0)
 			make_site(id,urban(u.transform*rack),urban(gate),u.rotation.y,[],[])
 	var hub_point: Vector3 = yard.transform*Vector3(-27.3,.14,-13.3)
 	var hub_gate: Vector3 = yard.transform*Vector3(0,.14,3)
@@ -244,10 +244,27 @@ func parcel(row: Dictionary) -> Node3D:
 	if sku in ["veg","fish"]: tone=Color("378351")
 	elif sku in ["wool","clothes"]: tone=Color("8a497c")
 	elif sku in ["block","furniture"]: tone=Color("876349")
-	for i in 2:
-		var c := Carry.carton(Book.GOODS[sku][0],tone)
-		cargo.add_child(c)
-		c.position = Vector3(0,i*.32,0)
+	if sku in ["round_bar","rebar"]:
+		var bundle := Shaper.quick()
+		var steel := Color("839aa9") if sku=="round_bar" else Color("66544d")
+		for layer in 3:
+			for k in 5-layer:
+				var y := .06+layer*.105
+				var z := (k+.5*layer-2)*.12
+				bundle.tube(Vector3(-.72,y,z),Vector3(.72,y,z),.058,.058,10,Shaper.METAL,steel,true)
+				if sku=="rebar":
+					for n in 14:
+						var x := -.68+.1*n
+						bundle.tube(Vector3(x,y,z),Vector3(x+.014,y,z),.063,.063,8,Shaper.METAL,steel.lightened(.18))
+		for x in [-.45,.45]:
+			bundle.box(x-.035,0,-.31,x+.035,.34,.31,Shaper.METAL,Color("eca437"))
+		cargo.add_child(bundle.build(Book.GOODS[sku][0]))
+		Carry.text(cargo,Book.GOODS[sku][0],Vector3(0,.46,.1),.14,tone,0.0,25)
+	else:
+		for i in 2:
+			var c := Carry.carton(Book.GOODS[sku][0],tone)
+			cargo.add_child(c)
+			c.position = Vector3(0,i*.32,0)
 	cargo.scale = Vector3(.86,.86,.86)
 	for side: float in [-1,1]:
 		Carry.text(cargo,"#%d · %d%s"%[row.id,row.qty,Book.GOODS[sku][1]],Vector3(0,.78,side*.18),.16,tone,0.0 if side>0 else PI,25)

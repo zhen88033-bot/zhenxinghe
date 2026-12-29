@@ -60,7 +60,7 @@ func run() -> void:
 	world.day_night.hour=11.0
 	p.life.data.enabled=true
 	await frames(12)
-	check(s.stations.size()==20,"实际收货点数量 "+str(s.stations.size()))
+	check(s.stations.size()==22,"实际收货点数量 "+str(s.stations.size()))
 	for id in s.stations: print("站点 ",id," gate ",s.stations[id].gate," rack ",s.stations[id].point)
 	check(not s.start("milk_shop") and s.active.is_empty(),"无货不发车")
 	check(not s.start("milk_raw") and s.active.is_empty(),"不抢外部实体车的单")

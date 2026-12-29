@@ -28,8 +28,8 @@ func transfer(life,leg_id:String,qty:int)->void:
 func run()->void:
 	var life:=Life.new()
 	# 每种生产原料由显式独立夹具记录。转化值均与工厂玩法批次单位一致。
-	var inputs:=[24,4,2,3,48,10,2,2,2,2]
-	var outputs:=[2,4,2,3,2,10,2,2,2,2]
+	var inputs:=[24,4,2,3,48,10,2,2,2,2,1,1]
+	var outputs:=[2,4,2,3,2,10,2,2,2,2,1,1]
 	var seen:Dictionary={}
 	for i in S.CHAINS.size():
 		var chain:Array=S.CHAINS[i]
@@ -62,7 +62,7 @@ func run()->void:
 	real_life.data.trade.airport={"state":1,"service":1,"seat":-1,"paid":28,"completed":0}
 	real_life.data.trade.factory_supply={"c2":{"raw":4,"wip":1,"passed":1,"boxes":2,"stack":1,"real":{"wip":1,"passed":1,"boxes":1,"stack":1},"bays":[false,true,false],"bay_real":[0,8,0]}}
 	var serialized:Dictionary=preload("res://脚本/旧地名.gd").fix(bytes_to_var(var_to_bytes(real_life.data)))
-	check(real_life.valid(serialized),"real life serializer preserves all ten chains and both passenger ticket records")
+	check(real_life.valid(serialized),"real life serializer preserves all configured chains and both passenger ticket records")
 	real_life.restore({"life":serialized})
 	check(real_life.data.trade.supply==life.data.trade.supply,"restored cargo quantities, integer shipment IDs and events unchanged")
 	var tampered:=serialized.duplicate(true)

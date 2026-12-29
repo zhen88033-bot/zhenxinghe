@@ -210,7 +210,10 @@ func update_day() -> void:
 		if cal.month in [11,12,1,2] or (cal.month==6 and cal.day in [7,8]): continue
 		if days>=270: break
 		# 各施工日是不同业务，确实消耗仓库的一捆才推进楼龄；不是读上游石子仓。
-		if Supply.consume(player.life,"e1","block",1,"e1:npc-build:%d"%date,Bulk.clock(day)): days += 1
+		if Supply.consume(player.life,"e1","block",1,"e1:npc-build:%d"%date,Bulk.clock(day)):
+			days += 1
+			# 有本地钢筋时优先领用，旧档仍可沿用外购材料。
+			Supply.consume(player.life,"e1","rebar",1,"e1:steel:%d"%date,Bulk.clock(day))
 	r.date = maxi(last,day.date)
 	r.days = days
 	progress_days = days

@@ -1,5 +1,5 @@
 extends Node3D
-## 十条真实供货总览只读观察牌。每行由实际唯一批次、已签收库存、消费生成，不执行运输或造货。
+## 真实供货总览只读观察牌。每行由实际唯一批次、已签收库存、消费生成，不执行运输或造货。
 const S := preload("res://脚本/供货链账.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const FONT := preload("res://资源/字体.tres")
@@ -29,8 +29,8 @@ func setup(parent: Node3D,travel: Travel,pos: Vector3,yaw:=0.0) -> void:
 		s.solid_box(x-.05,0,-.12,x+.05,.44,.08,Shaper.INDUSTRIAL_STEEL,Color("63777b"))
 		_post_foot(s,x)
 	add_child(s.build("实时供货公告板"))
-	header=_word("十条行业供货观察 · 按 E 查看下一条",Vector3(0,3.11,.045),.172,IVORY)
-	for i in 10: rows.append(_word("",Vector3(0,2.84-i*.218,.045),.128,IVORY))
+	header=_word("行业供货观察 · 按 E 查看下一条",Vector3(0,3.11,.045),.172,IVORY)
+	for i in S.CHAINS.size(): rows.append(_word("",Vector3(0,2.84-i*.18,.045),.119,IVORY))
 	detail=_word("",Vector3(0,.67,.045),.100,AMBER)
 	var h:=Spot.make(self,Vector3(0,.40,.04),Vector3(5.05,2.9,.13),"查看下一条供货链",_next)
 	# 站牌模型仅作观察，交互不会暂停或锁定玩家。
@@ -87,7 +87,7 @@ func _refresh() -> void:
 	var life=world.player.life
 	var ships:=S.shipments(life)
 	var active:=ships.filter(func(r):return r.stage in ["reserved","loaded","transit","arrived"]).size()
-	header.text="十条真实供货链 · 活跃运单 %d  |  E 查看详情"%active
+	header.text="%d 条供货链 · 活跃运单 %d  |  E 查看详情"%[rows.size(),active]
 	for i in rows.size():
 		var m:=summary(life,i,ships)
 		rows[i].text="%02d %s  %s  源 %d%s  末库 %d%s  已用 %d%s"%[i+1,m.name,m.phase,m.source,m.source_unit,m.end,m.end_unit,m.used,m.end_unit]
@@ -101,7 +101,7 @@ func _refresh() -> void:
 	detail.text="%s：%s"%[d.name," → ".join(places)]
 	if not d.route.is_empty():detail.text+="\n"+d.route
 func _next()->void:
-	selected=(selected+1)%10
+	selected=(selected+1)%rows.size()
 	_refresh()
 func _physics_process(dt:float)->void:
 	if not world or not is_instance_valid(world.player) or not world.in_city:return

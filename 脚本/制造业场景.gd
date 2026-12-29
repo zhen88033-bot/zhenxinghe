@@ -308,7 +308,7 @@ static func _warehouse_detail(s: Shaper, p: Dictionary) -> void:
 	_b(s,Vector3(21.73,3.45,-42.0),Vector3(0.21,0.20,4.50),Shaper.INDUSTRIAL_PAINT,tint)
 	for k in 7: _b(s,Vector3(21.60,3.45,-44.0+k*0.63),Vector3(0.035,0.14,0.32),Shaper.INDUSTRIAL_PAINT,WARN)
 
-## C10 月下老街的纯装饰：榫卯梁、织物案垫、墙面木饰及灯罩。
+## C11 月下老街的纯装饰：榫卯梁、织物案垫、墙面木饰及灯罩。
 static func craft(s: Shaper) -> void:
 	var wood := Color("725039")
 	var dark := Color("483226")
