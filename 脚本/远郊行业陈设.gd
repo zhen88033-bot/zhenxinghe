@@ -12,7 +12,7 @@ const GREEN := Color("63885a")
 const RED := Color("c55b49")
 const Parts := preload("res://脚本/楼房细部.gd")
 
-static func pad(s: Shaper,down: float,tint: Color) -> void:
+static func pad(s: Shaper,down: float,tint: Color,exit_side := 0) -> void:
 	if down<-1.0:
 		# 山地平台用当地石色的分段挡墙，顶部只留薄铺装；不把一整块高混凝土当悬空地板。
 		s.solid_box(-7.4,down,-8.0,7.4,0.0,8.0,Shaper.PLAIN,ROCK)
@@ -37,8 +37,9 @@ static func pad(s: Shaper,down: float,tint: Color) -> void:
 	for side: float in [-1,1]:
 		for z: float in [-7.5,-4.5,-1.5,1.5,4.5,7.5]:
 			s.tube(Vector3(side*7.14,0,z),Vector3(side*7.14,0.92,z),0.032,0.032,8,Shaper.PAINT,tint)
-		for y: float in [0.4,0.89]: s.tube(Vector3(side*7.14,y,-7.5),Vector3(side*7.14,y,7.5),0.027,0.027,8,Shaper.METAL,STEEL)
-		s.col(side*7.14-0.05,0,-7.5,side*7.14+0.05,0.92,7.5)
+		for span: Vector2 in ([Vector2(-7.5,-1.5),Vector2(1.5,7.5)] if side==exit_side else [Vector2(-7.5,7.5)]):
+			for y: float in [0.4,0.89]: s.tube(Vector3(side*7.14,y,span.x),Vector3(side*7.14,y,span.y),0.027,0.027,8,Shaper.METAL,STEEL)
+			s.col(side*7.14-0.05,0,span.x,side*7.14+0.05,0.92,span.y)
 
 static func hut(s: Shaper,tint: Color,public: bool) -> void:
 	# 班房在前侧左边，桌柜有碰撞，其他小物件保持脚下净空。
