@@ -43,7 +43,7 @@ func tap() -> void:
 
 func use(u: Node3D,spot: StaticBody3D,raw: bool) -> bool:
 	var at := u.to_local(spot.get_child(0).global_position)
-	var goods: bool = spot in u.mine_crew.goods_spots
+	var goods: bool = spot in u.mine_crew.goods_spots or spot in u.mine_crew.lines.spots
 	var z := 1.35 if goods else (0.99 if raw else -0.99)
 	for dx in [0.0,0.42,-0.42]:
 		await put(u,Vector3(at.x+dx,(spot.position.y-0.8 if goods else u.mine_crew.anchor.y)+0.25,at.z+z))
@@ -96,6 +96,39 @@ func freight(mine) -> void:
 		check(p.life.data.cash==before+68 and Supply.available(p.life,"b4",sku)==1 and Supply.available(p.life,"c10",sku)==1,"转账一次 "+sku)
 		check(dest.stacks[i][0].visible and Supply.valid(Supply.data(p.life)),"到货入架与存档校验")
 		dock.cargo.release()
+
+func production(u,key: String,c,r: Dictionary) -> void:
+	var old := r.duplicate(true)
+	old.erase("line")
+	check(Book.valid({key:old}),key+" 旧档可继续领生产线整组货")
+	old.line = [1,0,0,0]
+	check(not Book.valid({key:old}),key+" 拒绝半组账")
+	if key not in ["B1","B2"]:
+		var side := -1 if key=="B4" else 1
+		var a := Vector3(side*64,c.yard_height,0)
+		var b := Vector3(side*80,c.lines.center.y,0)
+		var clear := true
+		for j in 17:
+			var pos: Vector3 = u.to_global(a.lerp(b,j/16.0))
+			var hit := root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pos+Vector3.UP*.6,pos-Vector3.UP*.6,1))
+			if hit.is_empty() or absf(hit.position.y-pos.y)>.08: clear = false
+		check(clear and absf(b.y-a.y)<8,key+" 新旧工区连桥全程有连续路面")
+		var query := PhysicsRayQueryParameters3D.create(u.to_global(a+Vector3.UP),u.to_global(b+Vector3.UP),1)
+		check(root.world_3d.direct_space_state.intersect_ray(query).is_empty(),key+" 侧门通畅")
+	for i in 4:
+		var before: int = p.life.data.cash
+		var spot = c.lines.spots[i]
+		check(await use(u,spot,true) and c.bulk and c.product==i,key+" 生产线提货 "+str(i))
+		c.reset_held()
+		check(r.line[i]==0 and c.lines.racks[i][-1].visible and p.life.data.cash==before,key+" 取消还原整组")
+		for k in 2:
+			await use(u,spot,true)
+			await use(u,c.check_spot,false)
+			c._check()
+			check(r.line[i]==(k+1)*3 and r.shipped[i]==2 and p.life.data.cash==before+36*(k+1),key+" 整组交接仅结一次")
+		check(c.goods_words(i,true)=="" and not c.lines.racks[i][0].visible,key+" 领完不超发")
+		if key=="B4": check(Supply.available(p.life,"b4",Supply.ORES[i])==7,"北山成组入发运棚")
+	check(Trade.valid(p.life.data.trade),key+" 整组出货后行业存档合法")
 
 func run() -> void:
 	if not OS.get_user_data_dir().replace("\\","/").contains("/.godot/test/"):
@@ -187,7 +220,12 @@ func run() -> void:
 				c._check()
 				check(r.shipped[i]==j+1 and p.life.data.cash==before+12*(j+1),"%s 仓%d第%d箱仅付一次"%[key,i+1,j+1])
 			check(c.goods_words(i)=="" and not c.racks[i][0].visible,"%s 售罄不再领取"%key)
-		if key=="B4": await freight(u)
+		if key=="B4":
+			await freight(u)
+			travel._rebase(travel._base_for(u.position))
+			await put(u,c.home()+Vector3(-.9,.25,1.1))
+			await frames(48)
+		await production(u,key,c,r)
 		check(Book.valid(p.life.data.trade.mine_crew),"%s 成品出库可存档"%key)
 		var old := r.duplicate(true)
 		old.erase("shipped")

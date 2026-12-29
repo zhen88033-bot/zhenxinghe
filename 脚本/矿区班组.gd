@@ -65,6 +65,8 @@ var racks := []
 var stock_labels: Array[Label3D] = []
 var goods_spots: Array[StaticBody3D] = []
 var product := -1
+var bulk := false
+var lines := preload("res://脚本/矿区生产线.gd").new()
 const Supply := preload("res://脚本/供货链账.gd")
 var ore_dock
 var _slow := 0.0
@@ -82,6 +84,7 @@ func setup(owner,site: String,where_: Vector3) -> void:
 	anchor = where_
 	built = true
 	Yard.build(self)
+	lines.build(self)
 	if code=="B4":
 		ore_dock = preload("res://脚本/铁矿转运.gd").new()
 		ore_dock.build(unit,true,Vector3(-42,yard_height,10))
@@ -249,22 +252,36 @@ func _pick(slot: int) -> void:
 	unit.hud.say("把 "+batch(id)+" 拿到复核台，核对记录后放进对应档案盒。")
 	_refresh()
 
-func goods_words(i: int) -> String:
+func goods_words(i: int,group := false) -> String:
 	if not linked or not awake or not safe_now() or not _open() or not _free_player() or carry.held: return ""
 	var r := row()
+	if group:
+		if r.get("line",[0,0,0,0])[i]>=Book.EXTRA: return ""
+		return "整组领%s × %d · 送班组复核台 ¥%d"%[Yard.GOODS[code][i],Book.PACK,Book.PACK*12]
 	if r.get("shipped",[0,0,0,0])[i]>=Book.LOTS: return ""
 	return "领取%s · 送班组复核台 ¥12"%Yard.GOODS[code][i]
 
-func take_goods(i: int) -> void:
-	if goods_words(i).is_empty(): return
+func take_goods(i: int,group := false) -> void:
+	if goods_words(i,group).is_empty(): return
 	var title: String = Yard.GOODS[code][i]
 	var why := carry.take({"title":title,"tag":title,"down_words":"退回成品库","down":reset_held})
 	if why!="":
 		unit.hud.say(why)
 		return
 	product = i
+	bulk = group
 	held_day = row().day
-	carry._node.mesh = racks[i][0].mesh
+	if bulk:
+		# 三件并排捆放在同一托盘，留出第一人称视野。
+		carry._node.mesh = null
+		for child in carry._node.get_children(): child.hide()
+		for j in Book.PACK:
+			var box := Carry.carton(title)
+			box.scale = Vector3(.49,.68,.92)
+			box.position = Vector3((j-1)*.22,0,0)
+			carry._node.add_child(box)
+		title += " × %d"%Book.PACK
+	else: carry._node.mesh = racks[i][0].mesh
 	unit.hud.say("把%s送到%s的班组复核台，按 E 交货。"%[title,unit.name],5)
 	_refresh()
 
@@ -292,20 +309,22 @@ func _check() -> void:
 	if _check_words().is_empty(): return
 	if product>=0:
 		var r := row()
-		var shipped: Array = r.get_or_add("shipped",[0,0,0,0])
-		if held_day==r.day and shipped[product]<Book.LOTS:
+		var shipped: Array = r.get_or_add("line" if bulk else "shipped",[0,0,0,0])
+		var qty := Book.PACK if bulk else 1
+		var cap := Book.EXTRA if bulk else Book.LOTS
+		if held_day==r.day and shipped[product]+qty<=cap:
 			if ore_dock:
-				var event := "b4:stock:%d:%d:%d"%[held_day,product,shipped[product]]
-				if not Supply.deposit(player.life,"b4",Supply.ORES[product],1,event,held_day*24+floori(unit.world.day_night.hour)):
+				var event := ("b4:line:" if bulk else "b4:stock:")+"%d:%d:%d"%[held_day,product,shipped[product]]
+				if not Supply.deposit(player.life,"b4",Supply.ORES[product],qty,event,held_day*24+floori(unit.world.day_night.hour)):
 					unit.hud.say("发运库暂时无法入账，货还在手里。")
 					return
-			shipped[product] += 1
+			shipped[product] += qty
 			if feed_id>=0 and product==Feed.PRODUCTS[feed_id]:
-				Feed.release(player.life,feed_id)
-			player.life.data.cash += 12
+				for j in qty: Feed.release(player.life,feed_id)
+			player.life.data.cash += 12*qty
 			var tip := " 到旁边黄架可领运至冶金厂。" if feed_id>=0 and product==Feed.PRODUCTS[feed_id] else ""
 			if ore_dock: tip = " 可到料仓对面提货送枕钢。"
-			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS]+tip,5)
+			unit.hud.say("%s已出库 · %s今日 %d/%d 箱，搬运费 ¥%d。"%[Yard.GOODS[code][product],"生产线" if bulk else "料仓",shipped[product],cap,12*qty]+tip,5)
 		reset_held()
 		return
 	checked = true
@@ -339,6 +358,7 @@ func _deliver(review: bool) -> void:
 func reset_held() -> void:
 	if carry.held: carry.clear()
 	product = -1
+	bulk = false
 	held_id = -1
 	held_day = -1
 	checked = false
@@ -354,7 +374,7 @@ func _context() -> String:
 func _talk() -> void:
 	chat = 2.0
 	var r := row()
-	var words := "已检 %d 批，待归档 %d 批。可帮我分类归档，也能从四个料仓搬成品到复核台，每箱十二块。"%[r.made,r.ready.size()]
+	var words := "已检 %d 批，待归档 %d 批。可帮我分类归档，也能从四个料仓搬成品到复核台，每箱十二块，生产线能一次领三箱。"%[r.made,r.ready.size()]
 	if not safe_now(): words = "现在暂停样件周转，等现场安全状态恢复。"
 	unit.hud.say(TITLES[code][1]+"："+words+"　"+_context(),5)
 
@@ -369,9 +389,10 @@ func _refresh() -> void:
 		out_box.visible = n>0
 	var ids: Array = r.ready
 	if ore_dock: ore_dock.refresh()
+	lines.refresh(r,product if bulk else -1)
 	var shipped: Array = r.get("shipped",[0,0,0,0])
 	for i in racks.size():
-		var left: int = Book.LOTS-shipped[i]-int(product==i)
+		var left: int = Book.LOTS-shipped[i]-int(product==i and not bulk)
 		for j in Book.LOTS: racks[i][j].visible = j<left
 		stock_labels[i].text = "%s · 余 %d 箱"%[Yard.GOODS[code][i],left]
 	raw_model.visible = r.made<Book.MAX and not (mode=="检验" and carrying)
@@ -460,6 +481,7 @@ func tick(dt: float,near: bool) -> void:
 		awake = false
 		return
 	awake = true
+	lines.tick(dt)
 	var r := row()
 	if day!=r.day:
 		day = r.day

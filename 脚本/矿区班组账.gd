@@ -3,11 +3,13 @@ extends RefCounted
 const SITES := ["B1","B2","B3","B4","B5","B6","B7"]
 const MAX := 8
 const LOTS := 2
+const PACK := 3
+const EXTRA := PACK*2
 const BAYS := 4
 const CAPACITY := 3
 
 static func fresh(date: int) -> Dictionary:
-	return {"shipped":[0,0,0,0],"day":date,"made":0,"tasks":[],"ready":[],"archive":[],"review":[],"player":0}
+	return {"line":[0,0,0,0],"shipped":[0,0,0,0],"day":date,"made":0,"tasks":[],"ready":[],"archive":[],"review":[],"player":0}
 
 static func row(life,code: String,date: int) -> Dictionary:
 	var all: Dictionary = life.data.get_or_add("trade",{}).get_or_add("mine_crew",{})
@@ -34,6 +36,10 @@ static func valid(all: Variant) -> bool:
 			if not r.shipped is Array or r.shipped.size()!=BAYS: return false
 			for n in r.shipped:
 				if not n is int or n<0 or n>LOTS: return false
+		if r.has("line"):
+			if not r.line is Array or r.line.size()!=BAYS: return false
+			for n in r.line:
+				if not n is int or n<0 or n>EXTRA or n%PACK!=0: return false
 		var seen := []
 		for key in ["ready","archive","review"]:
 			if not r.get(key) is Array or r[key].size()>MAX: return false
