@@ -323,7 +323,9 @@ func _home(on: Control) -> void:
 func _icon(on: Control, title: String, box: Rect2, named: bool) -> void:
 	var ok: bool = phone.can_open(title)
 	if _held=="页"+title: box = box.grow(-3)
-	Icons.draw(on,title,box,1.0 if ok else 0.45)
+	if title=="元安末路":
+		on.draw_texture_rect(phone.game.ICON,box,false,Color(1,1,1,1.0 if ok else 0.45))
+	else: Icons.draw(on,title,box,1.0 if ok else 0.45)
 	if title=="手电筒" and phone.lit: on.draw_circle(box.position+Vector2(43,9),4,Color("ffe27a"),true,-1,true)
 	var n: int = phone.news(1000).size() if title=="信息" else 0
 	if n>0:

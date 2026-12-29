@@ -114,6 +114,13 @@ func run() -> void:
 	check(phone.screen.scroll<5 and phone.page=="网购","按着往下拖翻回顶上，不算点")
 	await click("返回")
 	check(phone.page=="","点返回回桌面")
+	if DisplayServer.get_name()=="headless":
+		await click("页元安末路")
+		check(phone.page=="元安末路" and phone.game.visible and p.phone_game_active,"桌面打开元安末路，方向键交给游戏")
+		check(phone.game.pid<0 and not phone.game.status.is_empty(),"无画面测试不拉起子游戏")
+		await key(KEY_ESCAPE)
+		check(phone.page=="" and not phone.game.visible and not p.phone_game_active,"退出游戏还原手机与移动按键")
+		await frames(30)
 	# 地图
 	await click("页地图")
 	phone.tap("去望山路")
