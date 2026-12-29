@@ -74,6 +74,7 @@ var sky_state := Vector4.ZERO # 沙尘、雷雨、虹、时刻
 var weather_mode := 2
 var weather := ""
 var flash := 0.0
+var snowfall := 0.0 # 只在飘雪时遮光，晴雪仍保留地面积雪
 
 func _forecast() -> void:
 	var mode := Climate.forecast(date,hour,preview)
@@ -87,6 +88,8 @@ func _forecast() -> void:
 	sky_state = Vector4(float(mode == 1)*awake,float(mode == 3)*awake,float(mode == 4)*wet*awake,hour)
 	RenderingServer.global_shader_parameter_set("climate",climate)
 	RenderingServer.global_shader_parameter_set("weather_sky",sky_state)
+	snowfall = float(mode == 6) * awake
+	RenderingServer.global_shader_parameter_set("weather_air", Vector4(snowfall, float(mode == 0) * awake, flash * sky_state.y, float(mode == 2) * awake))
 
 ## 北京时间今天是 1970-01-01 以来第几天
 static func today() -> int:
@@ -449,7 +452,7 @@ func set_town(v: float) -> void:
 
 func _apply() -> void:
 	_forecast()
-	var shade := 1.0-0.72*sky_state.y-0.53*sky_state.x
+	var shade := 1.0-0.82*sky_state.y-0.63*sky_state.x-0.71*snowfall
 	var city := town * (1.0 - dream)
 	season = rad_to_deg(asin(sin(TILT) * sin(_sun_longitude())))
 	var dir := sun_direction()
@@ -481,6 +484,8 @@ func _apply() -> void:
 		# 斜阳照进街里更金一些，向阳的墙和背阴的街一暖一冷
 		var gold := Color.WHITE.lerp(Color(1.0, .80, .56), city * (1.0 - smoothstep(9.0, 26.0, sun_height)))
 		sunlight.light_color = (_color("sun") * gold).linear_to_srgb()
+		var season_tint := Color.WHITE.lerp(Color(1,.91,.77),climate.z).lerp(Color(.91,.96,1),climate.w)
+		sunlight.light_color *= season_tint.lerp(Color(1,.82,.60),sky_state.x)
 		sunlight.light_energy = lerpf(2.35, 2.75, city) * sun * shade
 	sunlight.visible = sun > 0
 
@@ -519,6 +524,7 @@ func _apply() -> void:
 	_env.ambient_light_sky_contribution = lerpf(_env.ambient_light_sky_contribution, 0.6, city * day)
 	_env.ambient_light_energy *= lerpf(1.0, lerpf(0.72, 0.92, day), city)
 	_env.ambient_light_energy += flash
+	_env.ambient_light_energy += .28*snowfall*day
 	_env.volumetric_fog_density = lerpf(_fog_density, _fog_density * 0.35, day) * volume_scale
 
 	for q in _lamps:

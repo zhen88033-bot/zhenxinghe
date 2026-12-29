@@ -5,6 +5,7 @@ global uniform vec3 day_zenith;    // 头顶的天色
 global uniform vec3 day_horizon;   // 天边的天色
 global uniform vec3 day_glow;      // 朝霞、晚霞
 global uniform vec3 day_cloud;     // 云被照亮的颜色
+global uniform vec4 weather_air;   // 飘雪、春絮、闪光、夏晴
 global uniform float star_night;   // 1 满天星，0 看不见星
 global uniform float star_dream;   // 1 枕河入梦，天上是星河；0 醒着，是真实的夜空
 global uniform vec3 moon_dir;      // 指向月亮

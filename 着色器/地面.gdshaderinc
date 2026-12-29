@@ -19,6 +19,17 @@ vec3 gbump(vec3 N,vec3 P,vec2 g,vec2 gx,vec2 gy){
 
 vec2 ghash(vec2 i){i=mod(i,1021.);return vec2(dh21(i),dh21(i+57.3));}
 
+// 每个雨点先溅起亮边，再扩散为一圈波纹。只在近处的露天积水调用。
+vec3 rain_ring(vec2 uv,float footprint,float wet,float seconds){
+	vec2 cell=uv*2.6,h=ghash(floor(cell));
+	float age=fract(seconds*1.56+13.*h.x);
+	vec2 q=fract(cell)-.5-(h-.5)*.35;
+	float r=length(q),width=.025+footprint*1.6;
+	float wave=(r-.035-age*.275)/width;
+	float ring=(1.-smoothstep(0.,1.,abs(wave)))*(1.-age)*wet*(1.-smoothstep(.014,.065,footprint));
+	return vec3(q/max(.001,r)*wave*.58, .105)*ring;
+}
+
 // 一粒一粒的石子：xy 从这粒中心指过来，z 距离，w 这粒的随机数
 vec4 gstone(vec2 p){vec2 i=floor(p),c=p-i,best=vec2(0.);float d=9.,id=0.;
 	for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),h=ghash(i+o);

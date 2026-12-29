@@ -397,7 +397,8 @@ func _surround(now: bool) -> void:
 	var away := smoothstep(700, 4500, p.length())
 	var up := clampf(player.global_position.y / 2500.0, 0, 1)  # 飞得高，空气清
 	_env.fog_density = lerpf(_fog, open_fog * (1.0 - 0.55 * up), away)
-	_env.fog_density += 0.009*day_night.sky_state.x + 0.002*day_night.sky_state.y + 0.0006*day_night.climate.w
+	var haze := 0.013*day_night.sky_state.x + 0.0035*day_night.sky_state.y + 0.004*day_night.snowfall
+	_env.fog_density += (haze + 0.00024*day_night.climate.w) * (1.0 - 0.85*up)
 	_env.fog_density *= day_night.fog_scale
 	player.cam.far = lerpf(_far, open_far, away)
 	var to := _flat(_city_at) - p

@@ -27,6 +27,9 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
   glow=c*g*(.16+.85*pow(clamp(n*n2*1.9,0.,1.5),1.6))*.60*star_night*star_dream;}
  vec3 pc=hit(eye,d,CLOUD_H);vec2 cu=pc.xz/1500.+vec2(t*.0011,t*.0004);
  mat2 rot=mat2(vec2(.94,.34),vec2(-.34,.94));vec2 s=rot*cu*vec2(1.,2.9);
+ // 雨雪云底更低，云团沿风向平移。沿用原来的噪声采样次数。
+ float low=max(weather_sky.y,weather_air.x);
+ s=mix(s,rot*(cu*.66-vec2(.004,.005)*t),low);
  float wq=fbm(vec3(s*.9,3.),3);
  float n=fbm(vec3(s*1.25+wq*1.3,t*.003),6)+.22*fbm(vec3(s*.45+9.,1.),2);
  float fade=exp(-length(pc.xz-eye.xz)/5200.);
@@ -52,15 +55,21 @@ void fragment(){vec3 d=normalize(vd);vec3 eye=CAMERA_POSITION_WORLD;float t=TIME
  float waking=1.-star_dream;
  float storm=clamp(weather_sky.y,0.,1.)*waking;
  float clearing=clamp(weather_sky.z,0.,1.)*waking;
- float thickness=smoothstep(.04,.38,n);
+ float thickness=smoothstep(.04-.22*low,.38-.14*low,n);
  float backlight=pow(max(dot(d,day_sun_dir),0.),8.);
  float rim=4.*thickness*(1.-thickness);
  float daylight=1.-star_night;
  vec3 cloud_day=day_cloud*mix(.68,1.10,1.-thickness);
  cloud_day+=day_cloud*(.20*rim+.32*rim*backlight);
- cloud_day=mix(cloud_day,vec3(.20,.24,.30)*(.65+.35*day_cloud),storm*.78);
+ cloud_day=mix(cloud_day,vec3(.055,.074,.102)*(.54+1.45*(1.-thickness)),storm);
+ cloud_day=mix(cloud_day,vec3(.48,.55,.65)*(1.-.46*thickness),weather_air.x);
+ cloud_day+=day_cloud*vec3(.42,.27,.12)*rim*clearing;
  cc=cloud_night+mix(original_day,cloud_day*daylight,waking);
  float bank=hz*fade*smoothstep(-.18,.27,n+.16*storm);
  ca=max(ca,bank*(storm*.78+clearing*.22));
- ca*=.86;
+ // 低云铺满雨雪天空，云间闪光随原有的雷声计时和亮度设置变化。
+ float cover=max(storm,weather_air.x);
+ ca=max(ca,hz*cover*(.58+.38*smoothstep(-.35,.19,n)));
+ cc+=vec3(.54,.68,1.)*weather_air.z*(.45+1.4*rim);
+ ca*=.86*(1.-.94*weather_sky.x);
  ALBEDO=glow*hz*(1.-ca)+max(cc,vec3(0.))*ca;ALPHA=ca;}

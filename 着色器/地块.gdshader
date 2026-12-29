@@ -1,5 +1,6 @@
 shader_type spatial;
 global uniform vec4 climate;
+global uniform vec4 weather_sky;
 global uniform float lamp_night;
 // 小区、学校、商场的地面，步道底色和小街。UV=地块里的米，UV2.x=种类，与 工具/城区规划.gd 的 enum 一致：
 // 0 草坪 1 人行道砖 2 沥青 3 塑胶跑道 4 停车位 5 广场石板 6 足球草坪 7 土地
@@ -54,6 +55,11 @@ void fragment(){
 	a=mix(a,vec3(.70,.77,.85),snow);
 	ALBEDO=a;ROUGHNESS=mix(rough,.12,wet*hard);SPECULAR=.15+.4*wet*hard;
 	g*=(1.-wet*hard*.8)*(1.-snow*.7);
+	if(weather_sky.y>0. && hard*wet>.15 && f<.065){
+		vec3 ripple=rain_ring(UV,f,wet,TIME);
+		g+=ripple.xy;
+		ALBEDO+=ripple.z*vec3(.73,.85,1.);
+	}
 	NORMAL=gbump(normalize(NORMAL),VERTEX,g,gx,gy);
 	EMISSION=a*vec3(1.,.62,.32)*.13*lamp_night;
 }

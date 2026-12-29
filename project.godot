@@ -77,6 +77,10 @@ climate={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+weather_air={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 weather_sky={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

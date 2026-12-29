@@ -64,11 +64,18 @@ void sky(){
 		COLOR*=1.+(fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))-.5)*.012;}  // 打散霞光里的色带
 	COLOR+=m.rgb*(1.-star_dream);
 	float daylight=1.-star_night;
-	COLOR=mix(COLOR,vec3(.49,.292,.126)*(.038+daylight),weather_sky.x*.83);
-	COLOR=mix(COLOR,vec3(.115,.142,.185)*(.08+daylight),weather_sky.y*.86);
+	float high=smoothstep(0.,.72,EYEDIR.y);
+	COLOR*=mix(vec3(1.),vec3(.67,.88,1.12),weather_air.w*high*daylight);
+	COLOR=mix(COLOR,vec3(.77,.86,.83)*daylight,weather_air.y*.22*(1.-high)*daylight);
+	COLOR=mix(COLOR,mix(vec3(.58,.302,.108),vec3(.29,.17,.094),high)*(.026+daylight),weather_sky.x*.94);
+	COLOR=mix(COLOR,mix(vec3(.16,.206,.26),vec3(.04,.055,.082),high)*(.06+daylight),weather_sky.y*.95);
+	COLOR=mix(COLOR,mix(vec3(.68,.75,.81),vec3(.25,.31,.42),high)*(.024+daylight),weather_air.x*.94);
+	COLOR+=vec3(.52,.66,1.)*weather_air.z;
 	if(!AT_CUBEMAP_PASS && weather_sky.z>0.){
-		float arc=(dot(EYEDIR,-day_sun_dir)-.743)*42.;
-		vec3 spectrum=.5+.5*cos(4.6*arc+vec3(0.,2.1,4.2));
-		COLOR+=spectrum*.32*exp(-arc*arc*2.)*weather_sky.z*smoothstep(.01,.1,day_sun_dir.y)*smoothstep(0.,.08,EYEDIR.y);
+		// 反日点外侧红、内侧紫。主虹以内的雨幕散射略亮。
+		float arc=(dot(EYEDIR,-day_sun_dir)-.753)*58.;
+		vec3 spectrum=exp(-pow(abs(vec3(arc)+vec3(.65,0.,-.65))*1.72,vec3(2.)));
+		float visibility=weather_sky.z*smoothstep(.01,.1,day_sun_dir.y)*smoothstep(0.,.06,EYEDIR.y);
+		COLOR+=(spectrum*.44+vec3(.055)*smoothstep(-1.,1.,arc))*visibility;
 	}
 	if(AT_CUBEMAP_PASS)COLOR*=ambient_gain;}

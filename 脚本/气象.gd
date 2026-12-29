@@ -25,11 +25,34 @@ func _ready() -> void:
 	speech.bus = "Announcements"
 	thunder.bus = "Thunder"
 	for audio in [bed,speech,thunder]: add_child(audio)
-	layers[0] = _layer(205,Vector3(6,-0.7,1),Vector2(.042,.042),Color(1,1,.94,.82))
-	layers[1] = _layer(360,Vector3(14,-1,2),Vector2(.065,.028),Color(.82,.57,.31,.6))
-	layers[3] = _layer(1750,Vector3(2,-19,0),Vector2(.013,.48),Color(.72,.84,.98,.52))
-	layers[5] = _layer(115,Vector3(2,-1.9,.35),Vector2(.085,.14),Color("ef9d26"))
-	layers[6] = _layer(780,Vector3(1,-2.4,.3),Vector2(.049,.049),Color.WHITE)
+	layers[0] = _layer(205,Vector3(3.2,-.55,1),Vector2(.081,.072),Color(1,1,.94,.93))
+	layers[1] = _layer(360,Vector3(12,-.8,3),Vector2(.21,.085),Color(.91,.64,.38,.42))
+	layers[3] = _layer(1750,Vector3(3,-19,4),Vector2(.023,.45),Color(.83,.91,1,.69))
+	layers[5] = _layer(115,Vector3(2,-1.6,.65),Vector2(.13,.21),Color.WHITE)
+	layers[6] = _layer(780,Vector3(1,-2.1,.6),Vector2(.076,.076),Color.WHITE)
+	for mode: int in layers:
+		var p: CPUParticles3D = layers[mode]
+		var mat := p.mesh.material as StandardMaterial3D
+		mat.albedo_texture = _sprite(mode)
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.proximity_fade_enabled = true
+		mat.proximity_fade_distance = .17
+		p.color_ramp = Gradient.new()
+		p.color_ramp.colors = PackedColorArray([Color.TRANSPARENT,Color.WHITE,Color.WHITE,Color.TRANSPARENT])
+		p.color_ramp.offsets = PackedFloat32Array([0,.09,.8,1])
+		if mode != 3:
+			p.emission_box_extents = Vector3(8,4,8)
+			p.scale_amount_min = .36
+			p.scale_amount_max = 1.55
+		if mode == 1:
+			p.lifetime = 1.8
+			p.angle_min = -15
+			p.angle_max = 15
+			p.angular_velocity_min = -9
+			p.angular_velocity_max = 9
+		if mode == 5:
+			p.hue_variation_min = -.045
+			p.hue_variation_max = .052
 	breath = _layer(26,Vector3(0,.13,-.45),Vector2(.18,.14),Color(.94,.98,1,.19))
 	breath.emission_box_extents = Vector3.ONE*.017
 	breath.lifetime = .96
@@ -40,6 +63,36 @@ func _ready() -> void:
 	breath.scale_amount_curve.add_point(Vector2(1,1))
 	breath.color_ramp = Gradient.new()
 	breath.color_ramp.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+
+# 小贴图只在初始化时绘制一次，远处让 mipmap 滤掉细纹。
+func _sprite(mode: int) -> ImageTexture:
+	var img := Image.create(48,48,false,Image.FORMAT_RGBA8)
+	for j in 48:
+		for i in 48:
+			var x := (i-23.5)/24.0
+			var y := (j-23.5)/24.0
+			var r := Vector2(x,y).length()
+			var a := atan2(y,x)
+			var c := Color.WHITE
+			match mode:
+				0:
+					c.a = (1.0-smoothstep(.05,1,r))*(.76+.24*cos(13*a+3*r))
+				1:
+					c.a = 1.0-smoothstep(.04,1,r)
+				3:
+					c.a = (1.0-smoothstep(.04,.95,absf(x)))*(1.0-y*y)*(.76+.24*y)
+				5:
+					var vein := absf(x-.13*sin(3*y))
+					var edge := .73*(1.0-absf(y+.12)*.91)+.055*sin(27*y)
+					c = Color("c35618").lerp(Color("ffc045"),.5+.48*x)
+					if vein < .042 or absf(sin(15*(y+.48*vein))) < .11:
+						c = Color("ffdc70")
+					c.a = 1.0-smoothstep(edge-.06,edge,vein)
+				6:
+					c.a = 1.0-smoothstep(.28,.83+.16*cos(6*a),r)
+			img.set_pixel(i,j,c)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _layer(count: int, speed: Vector3, size: Vector2, tint: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
@@ -66,20 +119,20 @@ func _layer(count: int, speed: Vector3, size: Vector2, tint: Color) -> CPUPartic
 	mat.vertex_color_use_as_albedo = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = tint
-	if speed.y > -10:
+	if count == 26:
 		var texture := GradientTexture2D.new()
 		texture.fill = GradientTexture2D.FILL_RADIAL
 		texture.fill_from = Vector2(.5,.5)
 		texture.fill_to = Vector2(1,.5)
 		texture.gradient = Gradient.new()
 		texture.gradient.colors = PackedColorArray([Color.WHITE,Color(1,1,1,0)])
-		texture.gradient.offsets = PackedFloat32Array([.08 if count == 26 else .69,1])
+		texture.gradient.offsets = PackedFloat32Array([.08,1])
 		mat.albedo_texture = texture
+	if speed.y > -10:
 		p.angle_min = -180
 		p.angle_max = 180
 		p.angular_velocity_min = -190
 		p.angular_velocity_max = 190
-		p.hue_variation_max = .068 if count == 115 else 0.0
 	quad.material = mat
 	p.mesh = quad
 	add_child(p)
@@ -124,8 +177,16 @@ func _physics_process(dt: float) -> void:
 		p.visible = active
 		if active:
 			p.local_coords = world.player.riding != null or world.player.flying
-			p.global_position = eye + Vector3(0,3,0)-p.direction*p.initial_velocity_min*p.lifetime*.33
-			if mode in [0,1,5,6]: p.gravity = Vector3(sin(gust*1.6),0,cos(gust*2.1))*.85
+			var lift := 2.5 if mode == 3 else .7
+			p.global_position = eye + Vector3.UP*lift-p.direction*p.initial_velocity_min*p.lifetime*.46
+			if mode == 3:
+				# 将风向投到相机横轴，迎风时雨丝趋直，侧风时倾斜。
+				var slant := -rad_to_deg(atan2(p.direction.dot(cam.global_basis.x),-p.direction.y))
+				p.angle_min = slant-1.5
+				p.angle_max = slant+1.5
+			else:
+				var flutter := .88 if mode in [0,5] else .24
+				p.gravity = Vector3(.72*sin(gust*1.6),flutter*sin(gust*2.6),.82*cos(gust*2.1))
 			if not p.emitting or eye.distance_to(last)>15: p.restart()
 		p.emitting = active
 	last = eye

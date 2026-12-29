@@ -57,6 +57,10 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(day.weather_mode==mode and flow.people[0].umbrella.visible==(mode==3),day.weather+" 行人")
+		check(day.snowfall == float(mode == 6) and day.climate.w == float(mode >= 6),day.weather+" 雪云与积雪分开")
+		for key: int in air.layers:
+			var layer: CPUParticles3D = air.layers[key]
+			check(layer.emitting == (mode == key) and layer.mesh.material.albedo_texture != null,day.weather+" 粒子层 "+str(key))
 		for car in flow.cars:
 			if car.visible:
 				check(car.get_node("雨刷").visible==(mode==3),"雨刷")
@@ -87,10 +91,19 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(air.breath.visible and air.layers[6].emitting,"冬日白气与雪")
+	world._surround(true)
+	var snow_fog: float = world._env.fog_density
+	var snow_light := day.sunlight.light_energy
+	day.preview = 7
+	day.refresh_settings()
+	world._surround(true)
+	check(world._env.fog_density < snow_fog and day.sunlight.light_energy > snow_light,"雪后放晴，雾散光照增强")
+	day.preview = 6
+	day.refresh_settings()
 	day.enter_dream()
 	await physics_frame
 	await physics_frame
-	check(day.climate==Vector4.ZERO and not air.breath.visible,"入梦停天气")
+	check(day.climate==Vector4.ZERO and day.snowfall==0 and not air.breath.visible and not air.layers[6].emitting,"入梦停天气")
 	day.leave_dream()
 	world.arrange(false)
 	world.player.global_position = world._home

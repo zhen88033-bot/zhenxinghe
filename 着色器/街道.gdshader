@@ -1,5 +1,6 @@
 shader_type spatial;
 global uniform vec4 climate;
+global uniform vec4 weather_sky;
 // UV2.x 小于 0 是路口的铺面：只有沥青，不画线。
 // 市区和旷野里的路。UV=(离路中心多远, 沿路走了多远)，UV2=(半宽, 1 单行 0 双向)，顶点色 r=有没有路灯，g=1 是桥的侧面
 #include "res://着色器/地面.gdshaderinc"
@@ -72,14 +73,20 @@ void fragment(){
 	if(plate)pool=.45;  // 路口铺面上没有灯杆，靠四周的灯一起照
 	EMISSION=(a+.012)*vec3(1.,.66,.36)*(.10+1.15*pool*(plate?1.:mix(1.,mix(.32,1.,smoothstep(45.,80.,length(VERTEX))),lamp_real)))*COLOR.r*lamp_night*(1.-blackout.w*step(distance(town,blackout.xy),blackout.z));
 	AO=mix(1.,plate?.88:mix(.62,.88,smoothstep(0.,.55,verge)),town_light);  // 路牙根下照不到多少天光
-	float basin=.84*n.x+.16*m.y+.065*smoothstep(.45,.9,(plate?.3:abs(x)/hw));
+	float drift=texture(noise_tex,p*.0047).z;
+	float basin=.65*drift+.28*n.x+.07*m.y+.065*smoothstep(.45,.9,(plate?.3:abs(x)/hw));
 	float wet=climate.y*(.13+.87*smoothstep(.53,.61,basin));
 	float ice=climate.w*smoothstep(.48,.62,m.x);
-	float snow=climate.w*smoothstep(.35,.74,n.y*.45+.18*m.x+.38*(plate?.3:abs(x)/hw));
+	float snow=climate.w*smoothstep(.29,.67,drift*.39+n.y*.20+.08*m.x+.33*(plate?.42:abs(x)/hw));
 	a=mix(a,a*.52+vec3(.009,.014,.023),wet);
 	a=mix(a,vec3(.24,.315,.38),ice*.65);
 	snow*=1.-.64*(1.-smoothstep(.08,.34,track))*(1.-far)*COLOR.r;
 	ALBEDO=mix(a,vec3(.67,.74,.81),snow);
 	ROUGHNESS=mix(rough,.06,max(wet,ice)*(1.-snow));SPECULAR=.25+.45*max(wet,ice);
 	g*=(1.-max(wet,ice)*.85)*(1.-snow*.7);
+	if(weather_sky.y>0. && wet>.15 && px<.065 && COLOR.g<.5){
+		vec3 ripple=rain_ring(p,px,wet, TIME);
+		g+=ripple.xy;
+		ALBEDO+=ripple.z*vec3(.73,.85,1.);
+	}
 	NORMAL=gbump(normalize(NORMAL),VERTEX,g,gx,gy);}
