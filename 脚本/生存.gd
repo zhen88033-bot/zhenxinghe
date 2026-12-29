@@ -85,6 +85,7 @@ func restore(saved: Dictionary) -> void:
 	_npc_day=-1000001
 	data = INITIAL.duplicate(true)
 	data.merge(saved.get("life",{}).duplicate(true),true)
+	if data.has("npc_lives") and NpcBook.validate(data.npc_lives):NpcBook.migrate(data.npc_lives)
 	preload("res://脚本/行业账.gd").adopt(data)
 	restored.emit()
 

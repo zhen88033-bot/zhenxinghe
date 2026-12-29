@@ -58,13 +58,18 @@ func _talk()->void:
 	if visitor.global_position.distance_to(life.player.global_position)>3.2:return
 	var p:=Npc.get_(life.player.life,visitor_id)
 	if p.is_empty() or not p.alive:return
-	var r:=Book.impression(p,Npc.player_id(life.player.life))
-	if r.memory.is_empty():return
-	var old:Dictionary=r.memory[0]
+	var who:=Npc.player_id(life.player.life)
+	var old:=Book.reunion_memory(p,who,life.day.date)
+	if old.is_empty():return
 	var where:=String(old.detail).split(" · ")[0]
 	var now_line: String="这几年"+("还在读书" if p.phase=="进修" else "在做"+p.job)+"，你呢？"
 	var elapsed:=maxi(1,(life.day.date-int(old.day))/365)
-	life.hud.say("%s：好久不见！还记得%d年前在%s的日子吗？%s"%[p.name,elapsed,where,now_line],7)
+	var words:="还记得%d年前在%s的日子吗？"%[elapsed,where]
+	if old in Book.key_memories(p,who):
+		words="还记得%d年前那件事吗？%s。"%[elapsed,old.detail]
+		if String(old.detail).contains("真实同学互助"):words="还记得%d年前咱们在%s课间交换练习本、一起做题吗？"%[elapsed,where]
+		elif old.event in ["失约","冲突"]:words="那次的事我还记得：%s。咱们慢慢聊。"%old.detail
+	life.hud.say("%s：好久不见！%s%s"%[p.name,words,now_line],7)
 	Npc.encounter(life.player.life,p,life.day.date,"星华广场","和旧同学重逢","同学","聊天")
 
 func _process(dt:float)->void:

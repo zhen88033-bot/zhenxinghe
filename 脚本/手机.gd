@@ -32,6 +32,7 @@ var codes := {}            # 能点的编号 -> 现在行不行
 var person := 0
 var npc_file := ""
 var npc_list_offset := 0
+var npc_memory_offset := 0
 var selected := 0
 var thread := ""           # 正看着谁的短信
 var dialed := ""
@@ -413,6 +414,8 @@ func tap(code: String) -> void:
 		"没事": return
 		"人物更多": npc_list_offset+=24
 		"人物上一页": npc_list_offset=maxi(0,npc_list_offset-24)
+		"往事更多": npc_memory_offset+=10
+		"往事上一页": npc_memory_offset=maxi(0,npc_memory_offset-10)
 		"主屏": return main_page()
 		"返回": return back()
 		"快门":
@@ -463,7 +466,7 @@ func tap(code: String) -> void:
 				"信": return _read(rest)
 				"档":
 					if not Npc.get_(world.player.life,rest).is_empty():
-						npc_file=rest
+						npc_file=rest;npc_memory_offset=0
 						return go("人物档案")
 				"联":
 					if Social.of(world.player.life).contacts.has(rest) or Social.register(world.player.life,rest,world.day_night.date):
@@ -877,7 +880,17 @@ func _npc_details() -> void:
 	for words in relationship_words:say_row(words)
 	head("与我的关系与共同记忆")
 	say_row("%s · 熟悉%d / 信任%d / 好感%d"%["、".join(r.roles) if not r.roles.is_empty() else "认识的人",r.familiarity,r.trust,r.affection])
-	if r.memory.is_empty():say_row("还没有共同经历。")
+	var key_rows:=Npc.Book.key_memories(p,who)
+	if not key_rows.is_empty():
+		head("关键往事 · %d 件（跨年保留）"%key_rows.size())
+		npc_memory_offset=clampi(npc_memory_offset,0,maxi(0,((key_rows.size()-1)/10)*10))
+		for m in key_rows.slice(npc_memory_offset,npc_memory_offset+10):
+			var date:=Time.get_date_dict_from_unix_time(int(m.day)*86400)
+			say_row("%04d-%02d-%02d · %s\n%s"%[date.year,date.month,date.day,m.event,m.detail])
+		if npc_memory_offset>0:button("往事上一页","往事上一页")
+		if npc_memory_offset+10<key_rows.size():button("往事下一页","往事更多")
+	head("近期共同记忆")
+	if r.memory.is_empty() and key_rows.is_empty():say_row("还没有共同经历。")
 	for m in r.memory.slice(maxi(0,r.memory.size()-10)):
 		var date:=Time.get_date_dict_from_unix_time(int(m.day)*86400)
 		say_row("%04d-%02d-%02d · %s\n%s"%[date.year,date.month,date.day,m.event,m.detail])

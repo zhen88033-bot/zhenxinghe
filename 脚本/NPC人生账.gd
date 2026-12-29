@@ -6,6 +6,8 @@ const MAX_PROFILES:=800
 const MAX_LINKS:=40
 const MAX_PLAYERS:=6
 const MAX_MEMORIES:=32
+# 关键任务终态不滚动删除；达到保护上限时不再接受新关键结算，避免旧编号复活。
+const MAX_OUTCOMES:=512
 const MAX_BALANCE:=1000000000
 const TRAITS:=["外向","随和","谨慎","勤勉","敏感"]
 const SKILLS:=["学习","手艺","沟通","体能","艺术"]
@@ -279,37 +281,87 @@ static func social(book:Dictionary,a:String,b:String,day:int,positive:bool)->boo
 	if ra.bond>=65 and rb.bond>=65 and ra.trust>=60 and rb.trust>=60:
 		_link(pa,b,"朋友",day);_link(pb,a,"朋友",day)
 	return true
+static func _empty_impression(day:int)->Dictionary:
+	return {"roles":[],"familiarity":0,"trust":50,"affection":50,"last":day,"memory":[],"outcomes":{},"day_events":[]}
+static func _important(m:Dictionary)->bool:
+	return m.has("task") or m.event in ["帮助","失约","冲突","家庭庆祝"] or (m.event=="合作" and String(m.detail).contains("真实同学互助"))
+static func _outcome_key(m:Dictionary)->String:return String(m.get("task",m.id))
+## 旧档只保留仍然存在的真实记录；已被淘汰的旧事保持未知。
+static func _migrate_impression(r:Dictionary)->void:
+	if not r.has("outcomes"):
+		r.outcomes={}
+		for m in r.memory:
+			if _important(m):r.outcomes[_outcome_key(m)]=m.duplicate(true)
+	if not r.has("day_events"):
+		r.day_events=[]
+		for m in r.memory:r.last=maxi(r.last,m.day)
+		for m in r.memory:
+			if m.day==r.last and not m.has("task") and m.event not in r.day_events:r.day_events.append(m.event)
+static func migrate(book:Dictionary)->void:
+	for p in book.people.values():
+		for r in p.players.values():_migrate_impression(r)
 static func relation_player(p:Dictionary,player_id:String,role:String,day:int)->bool:
 	if role not in PLAYER_ROLES or not _text(player_id,120,false):return false
 	if not p.players.has(player_id) and p.players.size()>=MAX_PLAYERS:return false
-	var r:Dictionary=p.players.get_or_add(player_id,{"roles":[],"familiarity":0,"trust":50,"affection":50,"last":day,"memory":[]})
-	if not role in r.roles:r.roles.append(role)
+	var r:Dictionary=p.players.get_or_add(player_id,_empty_impression(day));_migrate_impression(r)
+	if role not in r.roles:r.roles.append(role)
 	return true
 
-static func interaction(p:Dictionary,player_id:String,day:int,event:String,detail:String,unique:String)->bool:
-	if not _number(day,-1000000,1000000) or not EVENTS.has(event) or not _text(player_id,120,false) or not _text(unique,140,false):return false
+## unique 是一次现场回调编号；task 是原任务的稳定编号，跨回调、读档、日期不变。
+## 常规互动只按当日类型记录，历史普通互动不倒拨结算；显式任务可按原日期补记一次。
+static func interaction(p:Dictionary,player_id:String,day:int,event:String,detail:String,unique:String,task:="")->bool:
+	if not _number(day,-1000000,1000000) or not EVENTS.has(event) or not _text(player_id,120,false) or not _text(unique,140,false) or not _text(task,140) or not p.get("alive",false):return false
 	if not p.players.has(player_id) and p.players.size()>=MAX_PLAYERS:return false
-	var r:Dictionary=p.players.get_or_add(player_id,{"roles":[],"familiarity":0,"trust":50,"affection":50,"last":day,"memory":[]})
-	# 同一实际互动重复触发不改变印象；同一天同类型只计一次，避免刷好感。
-	for m in r.memory:
-		if m.id==unique or (m.day==day and m.event==event):return false
+	var r:Dictionary=p.players.get_or_add(player_id,_empty_impression(day));_migrate_impression(r)
+	var m:Dictionary={"id":unique,"day":day,"event":event,"detail":detail.left(120)}
+	if not task.is_empty():m.task=task
+	var key:=_outcome_key(m)
+	# 原结果永不因滚动日志而失效。旧回调名也保留，防止改任务名重放旧记录。
+	if r.outcomes.has(key) or r.outcomes.has(unique):return false
+	for previous in r.outcomes.values():
+		if previous.id==unique:return false
+	for previous in r.memory:
+		if previous.id==unique or (not task.is_empty() and previous.get("task","")==task):return false
+	if task.is_empty():
+		if day<r.last or (day==r.last and event in r.day_events):return false
+	# 容量耗尽时宁可拒绝新关键结算，也不遗忘已经结算的编号。
+	if _important(m) and r.outcomes.size()>=MAX_OUTCOMES:return false
+	if day>r.last:r.last=day;r.day_events.clear()
+	if task.is_empty():r.day_events.append(event)
 	var delta:Array=EVENTS[event]
-	r.familiarity=_score(r.familiarity+delta[0]);r.trust=_score(r.trust+delta[1]);r.affection=_score(r.affection+delta[2]);r.last=day
-	r.memory.append({"id":unique,"day":day,"event":event,"detail":detail.left(120)})
+	r.familiarity=_score(r.familiarity+delta[0]);r.trust=_score(r.trust+delta[1]);r.affection=_score(r.affection+delta[2])
+	r.memory.append(m)
 	if r.memory.size()>MAX_MEMORIES:r.memory.pop_front()
+	if _important(m):r.outcomes[key]=m.duplicate(true)
 	p.mood=_score(p.mood+delta[2]);return true
 static func impression(p:Dictionary,player_id:String)->Dictionary:
-	return p.players.get(player_id,{"roles":[],"familiarity":0,"trust":50,"affection":50,"last":-1,"memory":[]}).duplicate(true)
+	var result:Dictionary=p.players.get(player_id,_empty_impression(-1)).duplicate(true)
+	_migrate_impression(result)
+	return result
+static func key_memories(p:Dictionary,player_id:String)->Array:
+	var r:=impression(p,player_id);var rows:Array=r.outcomes.values()
+	rows.sort_custom(func(a,b):return a.day<b.day if a.day!=b.day else _outcome_key(a)<_outcome_key(b))
+	return rows
+static func reunion_memory(p:Dictionary,player_id:String,day:int)->Dictionary:
+	var rows:=key_memories(p,player_id)
+	for i in range(rows.size()-1,-1,-1):
+		if rows[i].day<day and not rows[i].detail.is_empty():return rows[i]
+	var r:=impression(p,player_id)
+	for m in r.memory:
+		if m.day<day and not m.detail.is_empty():return m
+	return {}
 static func reunion_candidates(book:Dictionary,player:String,day:int)->Array:
 	var ids:Array=[]
 	for p in book.people.values():
 		if not p.alive or not p.autonomy or age_at(p,day)<18 or day-int(p.school_seen)<180:continue
 		if not p.players.has(player):continue
 		var r:Dictionary=p.players[player]
-		if "同学" in r.roles and "伴侣" not in r.roles and not r.memory.is_empty():ids.append(p.id)
+		if "同学" in r.roles and "伴侣" not in r.roles and not reunion_memory(p,player,day).is_empty():ids.append(p.id)
 	ids.sort()
 	return ids
 
+static func _valid_memory(m:Variant)->bool:
+	return m is Dictionary and _text(m.get("id"),140,false) and _number(m.get("day"),-1000000,1000000) and m.get("event") in EVENTS and _text(m.get("detail"),120) and (not m.has("task") or _text(m.task,140,false))
 static func validate(book:Variant)->bool:
 	if not book is Dictionary or book.get("v")!=VERSION or not book.get("people") is Dictionary or book.people.size()>MAX_PROFILES:return false
 	for id in book.people:
@@ -358,6 +410,22 @@ static func validate(book:Variant)->bool:
 				if not _number(r.get(k),0,100):return false
 			var ids:Dictionary={}
 			for m in r.memory:
-				if not m is Dictionary or not _text(m.get("id"),140,false) or ids.has(m.id) or not _number(m.get("day"),-1000000,1000000) or m.get("event") not in EVENTS or not _text(m.get("detail"),120):return false
+				if not _valid_memory(m) or ids.has(m.id):return false
 				ids[m.id]=true
+			# 旧存档允许字段缺失，不允许伪造或损坏的关键结果通过校验。
+			if r.has("day_events"):
+				if not r.day_events is Array or r.day_events.size()>EVENTS.size():return false
+				var days:Dictionary={}
+				for event in r.day_events:
+					if event not in EVENTS or days.has(event):return false
+					days[event]=true
+			if r.has("outcomes"):
+				if not r.outcomes is Dictionary or r.outcomes.size()>MAX_OUTCOMES:return false
+				var callbacks:Dictionary={}
+				for key in r.outcomes:
+					var m:Variant=r.outcomes[key]
+					if not _text(key,140,false) or not _valid_memory(m) or not _important(m) or _outcome_key(m)!=key or callbacks.has(m.id):return false
+					callbacks[m.id]=true
+				for m in r.memory:
+					if _important(m) and (not r.outcomes.has(_outcome_key(m)) or r.outcomes[_outcome_key(m)]!=m):return false
 	return true

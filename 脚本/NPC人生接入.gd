@@ -17,13 +17,15 @@ static func tick(life,day:int)->void:
 	if life.data.has("npc_lives"):Book.advance(book(life),day,player_id(life))
 static func link(life,a:String,b:String,role:String,day:int)->bool:
 	return Book.link(book(life),a,b,role,day)
-static func encounter(life,p:Dictionary,day:int,place:String,action:String,role:="",event:="聊天")->bool:
+static func encounter(life,p:Dictionary,day:int,place:String,action:String,role:="",event:="聊天",task:="")->bool:
 	if p.is_empty() or not p.alive:return false
 	var who:=player_id(life)
-	if not role.is_empty():Book.relation_player(p,who,role,day)
+	if not role.is_empty() and task.is_empty():Book.relation_player(p,who,role,day)
 	var seen:=Book.impression(p,who)
 	if seen.familiarity==0 and event=="聊天":event="初次见面"
-	var accepted:=Book.interaction(p,who,day,event,place+" · "+action,"%d:%s:%s"%[day,event,place])
+	var callback:=task if not task.is_empty() else "%d:%s:%s"%[day,event,place]
+	var accepted:=Book.interaction(p,who,day,event,place+" · "+action,callback,task)
+	if accepted and not role.is_empty():Book.relation_player(p,who,role,day)
 	var r:=Book.impression(p,who)
 	if accepted and r.familiarity>=25 and r.trust>=55 and not r.roles.any(func(v):return v in ["父母","子女","伴侣","孙辈","祖父母","雇员","雇主"]):Book.relation_player(p,who,"朋友",day)
 	return accepted

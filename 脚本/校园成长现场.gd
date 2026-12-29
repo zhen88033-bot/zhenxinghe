@@ -319,7 +319,11 @@ func finish()->void:
 			peer.f=mini(100,peer.f+4)
 			Story.remember(life.s,life.day.date,"和"+peer.n+"完成同学互助")
 			var pf:=preload("res://脚本/NPC人生接入.gd").mate(life.player.life,life.s,peer,String(c.get_parent().name),life.day.date)
-			if not pf.is_empty():preload("res://脚本/NPC人生接入.gd").encounter(life.player.life,pf,life.day.date,String(c.get_parent().name),"真实同学互助","同学","合作")
+			if not pf.is_empty():
+				var school:=String(c.get_parent().name)
+				# 与原存档可靠的该日校园互助编号一致，按任务原始日期固定。
+				var task:="%d:合作:%s"%[start_day,school]
+				preload("res://脚本/NPC人生接入.gd").encounter(life.player.life,pf,life.day.date,school,"真实同学互助","同学","合作",task)
 		if active=="小学班务":life.hud.say("班书已经归齐 · "+Book.role(life.s))
 		else:life.hud.say("完成："+key+" · 累计%d次"%Book.count(life.s,key))
 	else:life.hud.say("今天这项已经完成，可以练习，但不重复增长。")
