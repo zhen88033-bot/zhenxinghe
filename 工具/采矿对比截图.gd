@@ -64,8 +64,17 @@ func run() -> void:
 				"B2": view = [Vector3(29,10.9,-43),Vector3(-7,3.5,-66),9.8]
 				"B5": view = [Vector3(-2.5,2.38,2.8),Vector3(-3.9,1.44,-4.35),19.4]
 				_: view = [Vector3(0.2,4.1,8.7),Vector3(0.2,1.2,-5.1),10.2]
+		if "扩建" in args:
+			view = [Vector3(-7,27,39),Vector3(26,3,0),10.2]
+			if code=="B4": view = [Vector3(7,27,39),Vector3(-26,3,0),10.2]
+			if code=="B1": view = [Vector3(14,14,60),Vector3(36,2,39),10.2]
+			if code=="B2": view = [Vector3(6,13,60),Vector3(26,2,44),10.2]
 		var ok := await _shot(travel,cam,u,view,out+"/"+code+".png")
 		failed = failed or not ok
+		if "货架" in args and code in ["B1","B4","B7"]:
+			var point: Vector3 = u.mine_crew.goods_spots[0].position
+			ok = await _shot(travel,cam,u,[point+Vector3(-3,1.7,5.5),point+Vector3(1.9,1.1,0),10.2],out+"/"+code+"-货架.png")
+			failed = failed or not ok
 		if "细部" in args and code in DETAILS:
 			ok = await _shot(travel,cam,u,DETAILS[code],out+"/"+code+"-细部.png")
 			failed = failed or not ok

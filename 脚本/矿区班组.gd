@@ -54,6 +54,12 @@ var good_spot: StaticBody3D
 var review_spot: StaticBody3D
 var tray_models: Array[MeshInstance3D] = []
 var meshes := {}
+const Yard := preload("res://脚本/矿产品场.gd")
+var yard_height := 0.0
+var racks := []
+var stock_labels: Array[Label3D] = []
+var goods_spots: Array[StaticBody3D] = []
+var product := -1
 var _slow := 0.0
 
 func at(x: float,z: float) -> Vector3: return anchor+Vector3(x,0,z)
@@ -68,6 +74,7 @@ func setup(owner,site: String,where_: Vector3) -> void:
 	code = site
 	anchor = where_
 	built = true
+	Yard.build(self)
 	var s := Shaper.quick()
 	for z in [-1.25,1.25]:
 		s.at(anchor.x,anchor.y,anchor.z+z)
@@ -216,11 +223,41 @@ func _pick(slot: int) -> void:
 	unit.hud.say("把 "+batch(id)+" 拿到复核台，核对记录后放进对应档案盒。")
 	_refresh()
 
+func goods_words(i: int) -> String:
+	if not linked or not awake or not safe_now() or not _open() or not _free_player() or carry.held: return ""
+	var r := row()
+	if r.get("shipped",[0,0,0,0])[i]>=Book.LOTS: return ""
+	return "领取%s · 送班组复核台 ¥12"%Yard.GOODS[code][i]
+
+func take_goods(i: int) -> void:
+	if goods_words(i).is_empty(): return
+	var title: String = Yard.GOODS[code][i]
+	var why := carry.take({"title":title,"tag":title,"down_words":"退回成品库","down":reset_held})
+	if why!="":
+		unit.hud.say(why)
+		return
+	product = i
+	held_day = row().day
+	carry._node.mesh = racks[i][0].mesh
+	unit.hud.say("把%s送到%s的班组复核台，按 E 交货。"%[title,unit.name],5)
+	_refresh()
+
 func _check_words() -> String:
+	if product>=0 and carry.held and awake and safe_now() and _open() and _free_player():
+		return "交货 · "+Yard.GOODS[code][product]
 	if not awake or held_id<0 or not carry.held or not safe_now() or not _open(): return ""
 	return "复核 "+batch(held_id) if not checked else "检测记录已核对"
 func _check() -> void:
 	if _check_words().is_empty(): return
+	if product>=0:
+		var r := row()
+		var shipped: Array = r.get_or_add("shipped",[0,0,0,0])
+		if held_day==r.day and shipped[product]<Book.LOTS:
+			shipped[product] += 1
+			player.life.data.cash += 12
+			unit.hud.say("%s已出库 · 今日交付 %d/%d 箱，搬运费 ¥12。"%[Yard.GOODS[code][product],shipped[product],Book.LOTS],4)
+		reset_held()
+		return
 	checked = true
 	var review := Book.needs_review(code,held_day,held_id)
 	unit.hud.say("%s · %s。%s"%[batch(held_id),detail(held_id),"待复核，送橙色档案盒" if review else "合格，送绿色档案盒"],4)
@@ -251,6 +288,7 @@ func _deliver(review: bool) -> void:
 
 func reset_held() -> void:
 	if carry.held: carry.clear()
+	product = -1
 	held_id = -1
 	held_day = -1
 	checked = false
@@ -266,7 +304,7 @@ func _context() -> String:
 func _talk() -> void:
 	chat = 2.0
 	var r := row()
-	var words := "已检 %d 批，待归档 %d 批。可帮我拿已检样件去复核台，分到两个盒里。"%[r.made,r.ready.size()]
+	var words := "已检 %d 批，待归档 %d 批。可帮我分类归档，也能从四个料仓搬成品到复核台，每箱十二块。"%[r.made,r.ready.size()]
 	if not safe_now(): words = "现在暂停样件周转，等现场安全状态恢复。"
 	unit.hud.say(TITLES[code][1]+"："+words+"　"+_context(),5)
 
@@ -274,6 +312,11 @@ func _refresh() -> void:
 	if not linked: return
 	var r := row()
 	var ids: Array = r.ready
+	var shipped: Array = r.get("shipped",[0,0,0,0])
+	for i in racks.size():
+		var left: int = Book.LOTS-shipped[i]-int(product==i)
+		for j in Book.LOTS: racks[i][j].visible = j<left
+		stock_labels[i].text = "%s · 余 %d 箱"%[Yard.GOODS[code][i],left]
 	raw_model.visible = r.made<Book.MAX and not (mode=="检验" and carrying)
 	if raw_model.visible: raw_model.mesh = _sample(r.made)
 	for i in slot_models.size():
@@ -290,11 +333,13 @@ func _refresh() -> void:
 	good_label.text = "合格归档 %d"%r.archive.size()
 	review_label.text = "待复核 %d"%r.review.size()
 	board.text = "%s\n已检 %d/%d · 待归档 %d\n%s"%[TITLES[code][0],r.made,Book.MAX,r.ready.size(),"现场暂停" if not safe_now() else "%s · 玩家交接 %d"%[phase,r.player]]
-	if held_id>=0 and checked:
+	if product>=0:
+		readout.text = "交货 · "+Yard.GOODS[code][product]
+	elif held_id>=0 and checked:
 		readout.text = "%s · %s"%[batch(held_id),"待复核" if Book.needs_review(code,r.day,held_id) else "合格"]
 	elif phase=="核对记录" and npc_id>=0:
 		readout.text = "班组复核 %s · %s"%[batch(npc_id),"待复核" if Book.needs_review(code,r.day,npc_id) else "合格"]
-	else: readout.text = "先核对样件"
+	else: readout.text = "复核台 · 成品交货"
 
 func _path(goal: Vector3,stage: String) -> void:
 	phase = stage

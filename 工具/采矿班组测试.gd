@@ -43,9 +43,10 @@ func tap() -> void:
 
 func use(u: Node3D,spot: StaticBody3D,raw: bool) -> bool:
 	var at := u.to_local(spot.get_child(0).global_position)
-	var z := 0.99 if raw else -0.99
+	var goods: bool = spot in u.mine_crew.goods_spots
+	var z := 1.35 if goods else (0.99 if raw else -0.99)
 	for dx in [0.0,0.42,-0.42]:
-		await put(u,Vector3(at.x+dx,u.mine_crew.anchor.y+0.25,at.z+z))
+		await put(u,Vector3(at.x+dx,(spot.position.y-0.8 if goods else u.mine_crew.anchor.y)+0.25,at.z+z))
 		aim(spot.get_child(0).global_position)
 		await frames(4)
 		if p.target==spot:
@@ -127,6 +128,29 @@ func run() -> void:
 			await use(u,c.slot_spots[0],true)
 			c.reset_held()
 			check(not c.carry.held and next_id in r.ready and r.player==1,"%s 中途放回，库存及工资没有重复"%key)
+		if key not in ["B1","B2"]:
+			var side := -1 if key=="B4" else 1
+			var a := u.to_global(Vector3(side*6.1,0.7,0))
+			var b := u.to_global(Vector3(side*21,0.7+c.yard_height,0))
+			var hit := root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,1))
+			check(hit.is_empty(),"%s 原平台侧门和成品库连桥畅通 %s"%[key,hit.get("collider","")])
+		for i in Book.BAYS:
+			var before: int = p.life.data.cash
+			check(await use(u,c.goods_spots[i],true) and c.product==i,"%s 第%d仓实物领取"%[key,i+1])
+			c.reset_held()
+			check(r.shipped[i]==0 and c.racks[i][1].visible,"%s 放回恢复实物"%key)
+			for j in Book.LOTS:
+				await use(u,c.goods_spots[i],true)
+				await use(u,c.check_spot,false)
+				c._check()
+				check(r.shipped[i]==j+1 and p.life.data.cash==before+12*(j+1),"%s 仓%d第%d箱仅付一次"%[key,i+1,j+1])
+			check(c.goods_words(i)=="" and not c.racks[i][0].visible,"%s 售罄不再领取"%key)
+		check(Book.valid(p.life.data.trade.mine_crew),"%s 成品出库可存档"%key)
+		var old := r.duplicate(true)
+		old.erase("shipped")
+		check(Book.valid({key:old}),"旧档兼容")
+		old.shipped = [3,0,0,0]
+		check(not Book.valid({key:old}),"拒绝超额出库")
 		c.reset()
 	# 实际露天矿区的安全停工状态（只测试游戏旗标，不触碰危险作业）。
 	var s: Node3D = sites["B1"]

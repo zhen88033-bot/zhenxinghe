@@ -105,15 +105,15 @@ static func spring_trickle(owner: Node3D) -> CPUParticles3D:
 	return stream
 
 static func coal_heap(half: Vector2,height: float,seed_: int) -> Mesh:
+	return mineral_heap(half,height,seed_,Color("262527"),Color("484443"),40)
+
+static func mineral_heap(half: Vector2,height: float,seed_: int,dark: Color,ash: Color,n: int) -> Mesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_
 	noise.frequency = 1.9
-	var n := 40
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
-	const DARK := Color("262527")
-	const ASH := Color("484443")
 	for j in n+1:
 		for i in n+1:
 			var p := (Vector2(i,j)*(2.0/n)-Vector2.ONE)*half
@@ -123,7 +123,7 @@ static func coal_heap(half: Vector2,height: float,seed_: int) -> Mesh:
 			var tone := clampf(0.33+noise.get_noise_2d(p.x*0.40,p.y*0.40)*0.54+(1.0-y/height)*0.19,0,1)
 			points.append(Vector3(p.x,y,p.y))
 			normals.append(Vector3(-dx,1,-dz).normalized())
-			colors.append(DARK.lerp(ASH,tone).srgb_to_linear()*0.78)
+			colors.append(dark.lerp(ash,tone).srgb_to_linear()*0.78)
 	var indices := PackedInt32Array()
 	for j in n:
 		for i in n:

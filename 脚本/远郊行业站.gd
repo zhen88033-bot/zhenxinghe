@@ -132,7 +132,9 @@ func _foundation() -> void:
 	position.y = hi+0.075
 	ramp_end = Vector3(0,down+0.09-position.y,19.0)
 	var s := Shaper.quick()
-	Art.pad(s,lo-position.y-0.08,tint)
+	var side := -1 if code=="B4" else 1
+	Art.pad(s,lo-position.y-0.08,tint,side if mine_crew else 0)
+	if mine_crew: mine_crew.yard_height = preload("res://脚本/矿产品场.gd").extend_yard(self,s,side)
 	# 由平台向外延伸的可走坡道，不悬浮、不锁人；同源采样。
 	var a := Vector3(0,0.005,8.0)
 	var b := ramp_end
