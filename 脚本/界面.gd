@@ -32,6 +32,7 @@ var asks := preload("res://脚本/问答.gd").new()  ## 跟人当面谈事，按
 var freight := preload("res://脚本/物流.gd").new()  ## 物流：货车、快递、外卖
 var atlas := preload("res://脚本/地图.gd").new()
 var touch: Control  ## 触屏按钮，只有手机上有
+var bag: Control
 var life_story: Control  ## 人生模式，Tab 打开
 var _sample_age := 0.0
 var _showing_skip := false
@@ -81,6 +82,9 @@ func _ready() -> void:
 		life_story = preload("res://脚本/人生.gd").new()
 		add_child(life_story)
 		life_story.setup(self)
+		bag = preload("res://脚本/背包.gd").new()
+		add_child(bag)
+		bag.setup(self)
 	else:
 		emergency.talk.free()
 		emergency.free()
@@ -210,6 +214,7 @@ func _help(sec: float) -> void:
 	elif travel:
 		if not player.riding and not player.flying:
 			keys["I"] = "生活"
+			keys["F2"] = "背包"
 			if player.life.data.enabled: keys["1/2"] = "吃喝"
 		if player.life.data.enabled: keys["Y"] = "手机"
 		if travel.in_city: keys["G"] = "回村"
@@ -247,6 +252,7 @@ func say(s: String, sec := 2.6) -> void:
 	_msg_t = sec * settings.v.message_time / 100.0
 
 func toggle_map() -> void:
+	if bag: bag.close()
 	if not atlas.expanded and (get_tree().paused or _midway()): return
 	if not atlas.expanded: atlas.update_map(1,true)
 	atlas.set_expanded(not atlas.expanded)
@@ -258,6 +264,7 @@ func toggle_map() -> void:
 		atlas.update_map(1,settings.v.hud)
 
 func _pause(v: bool, guide := false) -> void:
+	if bag: bag.close()
 	if travel and phone.visible: phone.stow()
 	if travel and daily.opened: daily.show_menu(false)
 	if travel and atlas.expanded: atlas.set_expanded(false)
@@ -391,6 +398,16 @@ func open_daily() -> void:
 var computer: Node2D
 
 func _input(e: InputEvent) -> void:
+	if bag and bag.visible and not get_tree().paused:
+		if e is InputEventMouseButton and e.pressed:
+			if e.button_index == MOUSE_BUTTON_LEFT and not bag.tap(e.position): bag.close()
+			get_viewport().set_input_as_handled()
+			return
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE,KEY_F2,KEY_I,KEY_TAB,KEY_N,KEY_Y,KEY_O,KEY_E,KEY_F1,KEY_F9]:
+			bag.close()
+			if e.physical_keycode in [KEY_ESCAPE,KEY_F2]:
+				get_viewport().set_input_as_handled()
+				return
 	if is_instance_valid(computer) and not get_tree().paused:
 		computer.handle(e)
 		get_viewport().set_input_as_handled()
@@ -443,6 +460,10 @@ func _input(e: InputEvent) -> void:
 		if daily.opened:
 			if e.physical_keycode in [KEY_I,KEY_ESCAPE]: _pause(false)
 			get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode == KEY_F2 and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
+			get_viewport().set_input_as_handled()
+			bag.toggle()
 			return
 		if e.physical_keycode == KEY_I and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE:
 			get_viewport().set_input_as_handled()

@@ -12,7 +12,9 @@ const Shops := preload("res://脚本/店铺经营.gd")
 const NpcLives := preload("res://脚本/NPC人生接入.gd")
 const MilkMarket := preload("res://脚本/奶链市场.gd")
 const NpcBook := preload("res://脚本/NPC人生账.gd")
-const INITIAL := {"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const SUPPLIES := ["food","water","medicine"]
+const DROP_LIMIT := 48
+const INITIAL := {"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}, "trade":{}, "logistics":{}, "farm":{}, "phone":{}}
@@ -36,6 +38,12 @@ static func valid(d: Variant) -> bool:
 		for key in switches:
 			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	var drops = d.get("drops",[])
+	if not drops is Array or drops.size() > DROP_LIMIT: return false
+	for item in drops:
+		if not item is Dictionary or item.get("key") not in SUPPLIES: return false
+		if not item.get("at") is Vector3 or not item.at.is_finite() or item.at.length() > 1000000: return false
+		if not item.get("city") is bool: return false
 	if d.has("npc_lives") and not NpcBook.validate(d.npc_lives): return false
 	if not preload("res://脚本/校园约定账.gd").cross_valid(d):return false
 	if d.has("career_development") and not preload("res://脚本/代表职业账.gd").valid(d.career_development):return false
@@ -79,6 +87,12 @@ static func valid(d: Variant) -> bool:
 		if not car.get("blue") is bool or not car.get("tuned") is bool: return false
 	return d.get("enabled") is bool and d.get("job") is String and (d.job == "" or d.job in STOPS) \
 		and d.get("bonus") is float and is_finite(d.bonus) and d.bonus >= 0 and d.bonus <= 3
+
+func medicine_block() -> String:
+	if data.get("story",{}).get("injury","") != "" or not data.get("visit",{}).is_empty(): return "请到附属医院完成诊疗"
+	if data.needs[0] >= 100: return "身体健康，无需治疗"
+	if not data.medicine: return "请先买药"
+	return ""
 
 func restore(saved: Dictionary) -> void:
 	held.clear()

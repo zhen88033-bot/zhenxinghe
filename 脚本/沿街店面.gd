@@ -305,13 +305,15 @@ func _clerk_use(s: Dictionary) -> void:
 			Devices.equip(book,id)
 			_clear_hand()
 			return say("已启用%s · "%id+("打开手机相机试试变焦" if id in Devices.PHONES else "打开手机相册，选照片交给电脑处理"))
-		if not pay(g[1]): return
-		carry.paid = true
 		var what: String = g[2]
 		var d: Dictionary = player.life.data
+		var supply := what in preload("res://脚本/生存.gd").SUPPLIES
+		if d.enabled and supply and d[what] >= 9: return say("背包这一格已满，先腾出位置再结账")
+		if not pay(g[1]): return
+		carry.paid = true
 		if what=="鱼干": return say("%s：¥%d，拿好。去喂喂猫吧。" % [s.clerk.name,g[1]])
 		if d.enabled:
-			if what in ["food","water","medicine"]: d[what] = mini(9,d.get(what,0)+1) if what=="medicine" else d[what]+1
+			if supply: d[what] += 1
 			else: feel(5,float(what.trim_prefix("心情")))
 		_clear_hand()
 		return say("%s：¥%d，慢走啊。　%s收进包里了" % [s.clerk.name,g[1],g[0]])

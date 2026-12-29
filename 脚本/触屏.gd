@@ -224,6 +224,7 @@ func _process(_dt: float) -> void:
 			if age >= 12: tops.append([KEY_Y,"手机"])
 			if not player.riding and not player.flying and age >= 3:
 				tops.append([KEY_I,"生活"])
+				tops.append([KEY_F2,"背包"])
 				if player.life.data.enabled:
 					if not extras.has(KEY_1): tops.append([KEY_1,"吃饭"])
 					if not extras.has(KEY_2): tops.append([KEY_2,"喝水"])
@@ -403,6 +404,7 @@ func _input(event: InputEvent) -> void:
 			fingers.erase(id)
 			_sync()
 			return
+		if hud.bag and hud.bag.tap(pos): return
 		for code in buttons:
 			if buttons[code][0].has_point(pos):
 				fingers[id] = code
