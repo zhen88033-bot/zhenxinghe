@@ -85,6 +85,7 @@ func run() -> void:
 			check(peak>3 and flipped and car.speed>22,"铲车掀翻并继续走")
 			if not photo:
 				await frames(420)
+				check(a.wreck and a.wreck.damage and a.wreck.damage.stage==4,"铲飞后重摔爆炸")
 				print("落地 ",a.position," ",a.wreck.rest if a.wreck else -1)
 				check(a.wreck!=null and a.wreck.rest>0 and absf(to_world(a.position).y-at.y)<3,"落地停稳")
 		car.release()

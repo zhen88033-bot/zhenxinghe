@@ -613,7 +613,23 @@ func _shell(a: Actor) -> void:
 	a.add_child(a.shell)
 
 # 只给脱离车道的车建刚体。普通车仍使用共享的静态碰撞盒。
+const FallDamage := preload("res://脚本/街车落地.gd")
+const PASSENGER_CARS := ["轿车","越野","两厢","面包"]
+
 class Wreck extends RigidBody3D:
+	var damage: FallDamage
+	var landing := 0.0
+
+	# 刚体求解后速度已反向。保留上一帧入射速度，只认承托车身的静态地面。
+	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		if incoming.y > -2: return
+		for i in state.get_contact_count():
+			if state.get_contact_local_normal(i).y < .6: continue
+			var surface := state.get_contact_collider_object(i)
+			if surface is StaticBody3D and not surface is Shell:
+				landing = maxf(landing,-incoming.y)
+				return
+
 	var elapsed := 0.0
 	var rest := 0.0
 	var force := 0.0
@@ -681,14 +697,50 @@ func _throw(a: Actor,v: Vector3,spin: Vector3,source: DriveVehicle,hit: float) -
 	a.lamps = 6
 	a.set_instance_shader_parameter("signal",6.0)
 
+func _damage_car(a: Actor, level: int) -> void:
+	var body := a.wreck
+	if not body.damage:
+		body.damage = FallDamage.new()
+		body.add_child(body.damage)
+		body.damage.attach(a)
+	body.damage.raise_stage(a,level)
+
+## 近处街车受到向外的冲量；连锁起火只传播两轮，给车流留出缓冲距离。
+func _shock(a: Actor) -> void:
+	var depth := a.wreck.damage.generation
+	for b in cars:
+		if b == a or not b.visible or b.held_up or not b.shell: continue
+		var delta := b.position-a.position
+		var distance := delta.length()
+		if distance >= 9 or absf(delta.y)>3: continue
+		if b.wreck and b.wreck.damage and b.wreck.damage.stage >= 4: continue
+		var force := (9-distance)*1.6/_mass(b)
+		var kick := (Vector3(delta.x,0,delta.z).normalized()+Vector3.UP*.54)*force
+		if not b.wreck:
+			_throw(b,-b.basis.z*b.speed+kick,Vector3.UP.cross(kick)*.32,null,0)
+		else:
+			b.wreck.apply_central_impulse(kick*b.wreck.mass)
+		if b.style not in PASSENGER_CARS: continue
+		var ignite := distance<5.5 and depth<2
+		_damage_car(b,3 if ignite else 2 if distance<7 else 1)
+		var fx := b.wreck.damage
+		if ignite and fx.age == 0:
+			fx.generation = depth+1
+			fx.age = FallDamage.FUSE-1.6
+
 func _wreck_step(a: Actor,dt: float,player: Vector3) -> void:
 	var body := a.wreck
 	body.elapsed += dt
 	a.transform = body.transform
-	if a.held_up: return
-	if not a.visible or a.position.distance_squared_to(player)>120*120:
+	if not a.held_up and (not a.visible or a.position.distance_squared_to(player)>120*120):
 		_drop(a)
 		return
+	if body.landing > 0 and a.style in PASSENGER_CARS:
+		var speed := body.landing
+		body.landing = 0
+		_damage_car(a,4 if speed>=11 else 3 if speed>=7.5 else 2 if speed>=4.5 else 1)
+	if body.damage and body.damage.step(a,dt): _shock(a)
+	if a.held_up: return
 	if is_instance_valid(body.source) and body.elapsed>.65:
 		body.remove_collision_exception_with(body.source)
 		body.source = null
@@ -1382,6 +1434,7 @@ func _stop_turn(a: Actor) -> void:
 
 func _drop(a: Actor) -> void:
 	if a.wreck:
+		if a.wreck.damage: a.wreck.damage.recycle(a)
 		a.wreck.collision_layer = 0
 		a.wreck.queue_free()
 		a.wreck = null

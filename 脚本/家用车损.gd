@@ -67,9 +67,12 @@ func _process(dt: float):
 		stage = level
 		_scorch(stage == 4)
 		for part in originals:
-			part.mesh = _crumple(part,originals[part]) if stage else originals[part]
+			part.mesh = crumple(part.transform,originals[part],car.lamp_position.x,stage) if stage else originals[part]
+	show_effects(car.condition <= 40)
+
+func show_effects(smoking: bool):
 	if age >= END: return
-	if car.condition > 40:
+	if not smoking:
 		if plume: _clear()
 		return
 	if not plume:
@@ -122,12 +125,10 @@ func _scorch(active: bool):
 			node.material_overlay = dark
 
 ## 只改这辆车的网格，轮轴、车门和驾驶碰撞盒仍用原来的位置。
-func _crumple(part: MeshInstance3D, src: Mesh) -> ArrayMesh:
+static func crumple(local: Transform3D, src: Mesh, nose: float, severity: int) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var local := part.transform
 	var inv := local.affine_inverse()
-	var nose := car.lamp_position.x
-	var amount := stage*.25
+	var amount := severity*.25
 	for i in src.get_surface_count():
 		var a := src.surface_get_arrays(i)
 		var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -143,7 +144,7 @@ func _crumple(part: MeshInstance3D, src: Mesh) -> ArrayMesh:
 			points[j] = inv*p
 			if j < colors.size():
 				var c := colors[j]
-				colors[j] = c.darkened(.91 if stage==4 else d*(.7+.23*fold))
+				colors[j] = c.darkened(.91 if severity==4 else d*(.7+.23*fold))
 		a[Mesh.ARRAY_VERTEX] = points
 		if colors.size(): a[Mesh.ARRAY_COLOR] = colors
 		mesh.add_surface_from_arrays(src.surface_get_primitive_type(i),a)
