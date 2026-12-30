@@ -359,3 +359,62 @@ func skirt(split: bool) -> void:
 		out.append(line)
 	sheet(out, c, CLOTH, true)
 	shell(rows, rows[0][0], rows[0][0] + .02, .002 if split else .008, c.darkened(.18), CLOTH)
+
+
+# 在同一胸廓曲面上生成皮肤和内衣。以绕胸廓的角度取样，避免侧面出现悬空的杯沿。
+func _bust(rows: Array, phi: float, y: float, offset: float) -> Vector3:
+	var point := spot(rows,phi,y,offset)
+	var u := (absf(phi)-.53)/.61
+	var v := (y-1.236)/(.086 if y > 1.236 else .062)
+	var fullness := exp(-1.42*(u*u+v*v))*smoothstep(1.164,1.205,y)
+	point.z -= .057*fullness
+	point.x += .016*sin(phi)*fullness
+	return point
+
+func fitted_torso(rows: Array, tone: Color) -> void:
+	var surface := []
+	for y in steps(rows[0][0],rows[-1][0],.009):
+		var ring := PackedVector3Array()
+		for i in 64: ring.append(_bust(rows,TAU*i/64.0-PI,y,0))
+		surface.append(ring)
+	sheet(surface,tone,SKIN,true)
+	# 与底模共用绑定姿势坐标，腰带跨过两片网格时高度保持一致。
+	for i in _p.size(): _u[i] = Vector2(absf(_p[i].x),_p[i].y)
+
+func bra(rows: Array, fabric: Color) -> void:
+	var binding := fabric.darkened(.24)
+	var panels := []
+	var lower := []
+	var edging := []
+	for j in 17:
+		var ring := PackedVector3Array()
+		for i in 96:
+			var phi := TAU*i/96.0-PI
+			var angle := absf(phi)
+			var rise := sqrt(maxf(0,1.0-pow((angle-.59)/.72,2)))
+			var top := 1.234+.058*rise-.043*(1.0-smoothstep(0,.45,angle))
+			top = lerpf(top,1.244,smoothstep(.94,1.31,angle))
+			var bottom := 1.199-.020*sin(minf(1.0,angle/1.24)*PI)
+			var point := _bust(rows,phi,lerpf(bottom,top,j/16.0),.005)
+			ring.append(point)
+			if j == 0:
+				lower.append(point)
+			if j == 16: edging.append(point)
+		panels.append(ring)
+	sheet(panels,fabric,CLOTH,true)
+	var base := PackedVector3Array()
+	for i in 96: base.append(_bust(rows,TAU*i/96.0-PI,1.166,.005))
+	sheet([base,panels[0]],binding,CLOTH,true)
+	edging.append(edging[0])
+	lower.append(lower[0])
+	seam(edging,.0025,fabric.lightened(.26))
+	seam(lower,.0025,fabric.lightened(.12))
+	for side in [-1,1]:
+		var path := []
+		for y in [1.28,1.293,1.306,1.32,1.334,1.345]:
+			var angle := asin(.084/at_y(rows,y).x)
+			path.append(_bust(rows,angle*side,y,.006))
+		path.append(Vector3(.084*side,1.355,.022))
+		for y in [1.345,1.334,1.32,1.30,1.27,1.238]:
+			path.append(front(.084*side,y,.005,rows,true))
+		seam(path,.008,fabric,CLOTH)

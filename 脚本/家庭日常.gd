@@ -88,7 +88,7 @@ func attach_life()->void:
 		var clothes := Spot.make(homes[home_key(h)].root,spots["叠衣"].at,Vector3(.32,.31,.064),"",func():
 			if door.opened: acts.change_clothes())
 		clothes.name = "叠衣"
-		clothes.words = func():return "穿上外套" if not body.data.outerwear else "脱下外套"
+		clothes.words = func():return "换成贴身衣物" if acts.world.player.undress_more() else "穿回日常服" if not body.data.outerwear else "脱下外套"
 		wardrobe = clothes
 		clothes.collision_layer = 0
 	if spots.has("如厕"):

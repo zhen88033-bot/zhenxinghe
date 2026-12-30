@@ -49,9 +49,12 @@ var _turn := randi()%8
 static var _paints := {}  # 一样的材质大家共用
 var _smile := {"Fcl_MTH_Fun":.6,"Fcl_BRW_Fun":.6}
 
+static func _skin_tint(tone: Color) -> Color:
+	return Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
+
 ## actor 是已经放进场景的 旅人.gd；hair、skin 不给就用底模本来的颜色
 func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 0.0) -> void:
-	var skin := Color(minf(1.1,tone.r/BASE_SKIN.r),minf(1.1,tone.g/BASE_SKIN.g),minf(1.1,tone.b/BASE_SKIN.b))
+	var skin := _skin_tint(tone)
 	who = actor
 	look = actor.look
 	boy = actor.male and look.is_empty()
@@ -80,7 +83,7 @@ func wear(actor: Node3D, hair := Color.TRANSPARENT, tone := BASE_SKIN, short := 
 		if m.find_blend_shape_by_name("短发") >= 0: _locks.append(m)
 		if m.find_blend_shape_by_name("坐下") >= 0: _skirt = m
 		# 无渲染设备时保留骨架和表情，跳过材质覆盖。
-		if DisplayServer.get_name() == "headless": continue
+		if DisplayServer.get_name() == "headless" or (look.get("underwear",false) and m.name == "Body"): continue
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
 			m.set_surface_override_material(i,_paint(old,hair,skin,_dye(old.resource_name,m.name)))
@@ -181,7 +184,86 @@ func _paint(old: BaseMaterial3D, hair: Color, skin: Color, dye := Color.TRANSPAR
 ## 三十出头还看不出，六十以后皱纹就深了
 func _age() -> float: return snappedf(smoothstep(38,68,look.age),.1) if adult else 0.0
 
-## 大人的行头：m 是 旅人.gd 的 _tailor() 做好的
+var skin_material: ShaderMaterial
+var _body_material: ShaderMaterial
+# 只取成年底模的皮肤表面，保留原来的蒙皮权重，去掉同一网格里的鞋。
+static var _inner_mesh := {}
+func _underwear(body_mesh: MeshInstance3D) -> void:
+	var woman: bool = look.woman
+	if not _inner_mesh.has(woman):
+		var source := body_mesh.mesh
+		var surface := 0
+		for i in source.get_surface_count():
+			if "Body_00_SKIN" in source.surface_get_material(i).resource_name: surface = i
+		var arrays := source.surface_get_arrays(surface)
+		var coords := PackedVector2Array()
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var v := vertices[i]
+			coords.append(Vector2(absf(v.x),v.y))
+			# 女底模原有腰腹收进新躯干，重合区只留在腰带下方。
+			if woman and v.y > .988 and v.y < 1.15 and absf(v.x) < .18:
+				var inset := .32*smoothstep(.988,1.025,v.y)
+				vertices[i] = v.lerp(Vector3(0,v.y,.022),inset)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_TEX_UV] = coords
+		var shape := ArrayMesh.new()
+		shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},source.surface_get_format(surface)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		_inner_mesh[woman] = shape
+	body_mesh.mesh = _inner_mesh[woman]
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://着色器/贴身衣物.gdshader")
+	mat.set_shader_parameter("woman",woman)
+	# 与脸部共用肤色倍率和底模脸颊的基础色。
+	mat.set_shader_parameter("tint",_skin_tint(look.skin))
+	mat.set_shader_parameter("fabric",Color("497679") if woman else Color("344564"))
+	body_mesh.material_override = mat
+	_body_material = mat
+	skin_material = mat.duplicate()
+	skin_material.set_shader_parameter("plain",true)
+
+func _skin_part(shape: Mesh, bone: String, waistband := false) -> void:
+	var mesh := _hang(shape)
+	mesh.material_override = _body_material if waistband else skin_material
+	_carried.append([mesh,bone,1.0])
+
+# 底模裁掉了上衣下的网格，沿绑定姿势补齐，分别挂在胸、上臂和小臂。
+func _inner_body() -> void:
+	var f := Kin.new()
+	var skin: Color = look.skin
+	var woman: bool = look.woman
+	var rows := [[.96,.124,.085,-.008],[.988,.12,.084,-.014],
+		[1.008,.116,.083,-.019],[1.045,.109,.081,-.025],[1.08,.109,.082,-.025],
+		[1.125,.116,.085,-.021],[1.17,.124,.087,-.011],[1.23,.135,.091,-.004],
+		[1.28,.138,.087,-.002],[1.32,.129,.072,.012],
+		[1.345,.097,.054,.022],[1.37,.048,.046,.028]] if woman else [
+		[1.045,.114,.073,0],[1.105,.139,.095,0],[1.18,.15,.104,0],
+		[1.27,.17,.109,0],[1.33,.182,.098,.006],[1.365,.17,.079,.015],
+		[1.39,.12,.064,.023],[1.418,.056,.05,.03]]
+	if woman:
+		f.fitted_torso(rows,skin)
+	else:
+		f.loft(rows,skin,f.SKIN)
+	_skin_part(f.mesh(),"C_UpperChest",woman)
+	if woman:
+		f = Kin.new()
+		f.bra(rows,Color("497679"))
+		_carried.append([_hang(f.mesh()),"C_UpperChest",1.0])
+	for side in ["L_","R_"]:
+		for pair in [["UpperArm","LowerArm"],["LowerArm","Hand"]]:
+			var a: Vector3 = TURN*_rest[side+pair[0]].origin*SIZE
+			var b: Vector3 = TURN*_rest[side+pair[1]].origin*SIZE
+			var upper: bool = pair[0] == "UpperArm"
+			var r := (.048 if woman else .06) if upper else (.036 if woman else .041)
+			var end := (.036 if woman else .041) if upper else .018
+			f = Kin.new()
+			f.ell(a,Vector3.ONE*r,20,12,f.SKIN,skin)
+			if not upper:
+				b = a.lerp(b,.86)
+				f.ell(b,Vector3.ONE*end,16,8,f.SKIN,skin)
+			f.tube(a,b,r,end,20,f.SKIN,skin)
+			_skin_part(f.mesh(),side+pair[0])
+
 func dress(m: Dictionary) -> void:
 	var other: bool = look.style in ["长直发","麻花辫","马尾","大波浪","碎发"]
 	var none: bool = look.style in ["寸头","秃顶"]
@@ -189,6 +271,11 @@ func dress(m: Dictionary) -> void:
 	var wide := {"Torso":own,"Tie":own and "领带" in look.gear,"Cuff":look.sleeves == "长","BareArm":look.sleeves != "长","Bottom":look.legs != "裙",
 		"Hair":not other and not none,"OtherHair":other,"CapTop":look.style != "秃顶"}
 	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
+		if look.get("underwear",false):
+			if part.name == "Body": _underwear(part)
+			if part.name in ["Torso","Tie","Sleeve","Cuff","BareArm","Bottom"]:
+				part.hide()
+				continue
 		if wide.has(String(part.name)): part.visible = wide[String(part.name)]
 		var tuck := part.find_blend_shape_by_name("收肩")
 		if tuck >= 0: part.set_blend_shape_value(tuck,0.0 if own else 1.0)
@@ -199,6 +286,7 @@ func dress(m: Dictionary) -> void:
 	_carried.append([hat,"C_Head",1.0])
 	var drop := DROP if look.woman else 1.0
 	_carried.append([_hang(m.garment),"C_UpperChest",drop])
+	if look.get("underwear",false): _inner_body()
 	if look.legs == "裙":
 		_carried.append([_hang(m.skirt),"C_UpperChest",drop])
 		for i in 2: _flap.append(_hang(m.split))

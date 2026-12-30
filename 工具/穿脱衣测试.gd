@@ -19,6 +19,7 @@ func run() -> void:
 	var actor := p._avatar
 	var original := p.life.data.duplicate(true)
 	original.erase("outerwear")
+	original.erase("inner")
 	check(p.life.valid(original),"兼容旧穿着")
 	var bad := original.duplicate(true)
 	bad.outerwear = "1"
@@ -103,6 +104,24 @@ func run() -> void:
 	check(not actor.outerwear and actor.look.get("top")=="圆领","成人圆领衫")
 	press(KEY_3)
 	a.finish()
-	check(actor.outerwear and not p.locked,"穿回日常服")
+	check(actor.inner and actor.look.get("underwear",false) and not actor.kit.visible,"成人脱到贴身衣物")
+	var inner_save := p.life.data.duplicate(true)
+	actor.uniform("消防员")
+	check(not actor.look.get("underwear",false),"工作服覆盖贴身衣物")
+	actor.uniform("")
+	check(actor.look.get("underwear",false),"下班恢复贴身衣物")
+	press(KEY_3)
+	a.finish()
+	check(actor.outerwear and not actor.inner and not p.locked,"穿回日常服")
+	p.life.restore({"life":inner_save})
+	check(actor.inner and actor.look.get("underwear",false),"读档恢复贴身衣物")
+	for sex in ["女","男"]:
+		var info := story.duplicate(true)
+		info.sex = sex
+		actor.player_look(info,28)
+		actor.reset_pose(true)
+		check(actor.look.woman == (sex=="女") and actor.look.underwear and actor.hands[0].mesh != null,sex+"性贴身衣物及第一人称")
+		actor.player_look(info,16,"高中")
+		check(not actor.can_undress() and actor.look.is_empty(),"未成年保留校服模型")
 	print("穿脱衣测试失败数 ",failures)
 	quit(int(failures>0))

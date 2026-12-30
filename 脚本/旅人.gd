@@ -127,6 +127,11 @@ func _ready() -> void:
 
 ## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
 var outerwear := true
+var inner := false
+
+func can_undress() -> bool:
+	return duty.is_empty() and not _mine[0].is_empty() and _mine[1] >= 18 and school_of(_mine[2]) == ""
+
 const SHIRT := Color("f2e6ce")
 var _appearance := []
 var _mine := [{},0.0,""]
@@ -157,7 +162,8 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 	var grown_up := duty != "" or age >= 18 and not story.is_empty() and at_school == ""
 	var woman: bool = story.get("sex","男") == "女"
 	var casual := not outerwear and duty.is_empty()
-	var key := [casual,story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school,_put_coat]
+	var underwear := casual and inner and can_undress()
+	var key := [casual,underwear,story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school,_put_coat]
 	if key == _appearance: return
 	_appearance = key
 	# 同帧读档或换制服时，先让旧模型退出场景，等渲染帧结束再释放材质。
@@ -170,10 +176,12 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 	school = at_school
 	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _put_coat if _put_coat.a > 0 else _plain_coat
 	if duty: sleeve = Color(load("res://脚本/父母造型.gd").UNIFORMS[duty][1])   # 上着班，第一人称露的也是工服袖子
-	if casual: sleeve = SHIRT
-	if sleeve != coat:
+	if casual: sleeve = skin_tone if underwear else SHIRT
+	if sleeve != coat or underwear or hands[0].material_override != null:
 		coat = sleeve
-		for part in arms+sleeves+hands: part.mesh = null   # 第一人称的袖子下次露面时照新颜色做
+		for part in arms+sleeves+hands:
+			part.material_override = null
+			part.mesh = null   # 第一人称的袖子下次露面时照新颜色做
 	shoulder = .190 if woman else .216
 	kit.visible = story.is_empty() and duty == "" and outerwear
 	tail.visible = kit.visible
@@ -188,6 +196,9 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 			look.cuff = SHIRT.darkened(.15)
 			look.hat = ""
 			look.gear = []
+			if underwear:
+				look.underwear = true
+				look.legs = "裤"
 		if look.legs == "裙" and not skirts:
 			skirts.append(_part(body,null))
 			for leg in legs: skirts.append(_part(leg,null))
@@ -196,6 +207,8 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 		hair_and_hat = _part(head,m.face)
 		suit.wear(self,look.hair,look.skin)
 		suit.dress(m)
+		if underwear:
+			for part in arms+sleeves+hands: part.material_override = suit.skin_material
 	else:
 		suit.wear(self,hair,skin_tone,.75 if woman else 0.0)
 
@@ -250,7 +263,7 @@ static func tailor_data(look: Dictionary) -> Dictionary:
 		top.trinkets()
 		made["face" if is_same(l,look) else "bare"] = top.mesh_data() if top._p else []
 	var f := Kin.new(look)
-	f.garment()
+	if not look.get("underwear",false): f.garment()
 	made.garment = f.mesh_data() if f._p else []
 	if look.legs == "裙":
 		for split in [false,true]:
@@ -318,8 +331,15 @@ func reset_pose(first: bool) -> void:
 	# 第一人称只显示手和袖子，避免镜头钻进底模。
 	if first and not hands[0].mesh:
 		for i in 2:
-			arms[i].mesh = _shape(["上袖",coat],func(f): f.sleeve(coat,false))
-			sleeves[i].mesh = _shape(["下袖",coat],func(f): f.sleeve(coat,true))
+			if look.get("underwear",false):
+				for lower in [false,true]:
+					var part := sleeves[i] if lower else arms[i]
+					part.mesh = _shape(["手臂",lower,skin_tone],func(f):
+						var r := .35 if lower else .39
+						f.loft([[-.55,.08,.08,0],[-.43,r,r,0],[0,r,r,0],[.42,.28,.28,0],[.54,.06,.06,0]],skin_tone,f.SKIN))
+			else:
+				arms[i].mesh = _shape(["上袖",coat],func(f): f.sleeve(coat,false))
+				sleeves[i].mesh = _shape(["下袖",coat],func(f): f.sleeve(coat,true))
 			var side := i*2-1
 			hands[i].mesh = _shape(["手",side,skin_tone],func(f): f.hand(side,skin_tone))
 	if hands[0].mesh:

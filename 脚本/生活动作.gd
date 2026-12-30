@@ -277,12 +277,14 @@ func change_clothes() -> void:
 	if not _free() or p.held or p.spare or p.full or p.shop_seated:
 		p.notice.emit("先站稳，腾出双手再换衣服")
 		return
-	var on: bool = not life.data.outerwear
-	showtime.start("穿衣" if on else "脱衣",_dress.bind(on))
+	var inner := p.undress_more()
+	var on: bool = not life.data.outerwear and not inner
+	showtime.start("穿衣" if on else "脱衣",_dress.bind(on,inner))
 
-func _dress(on: bool) -> String:
-	world.player.set_outerwear(on)
-	return "穿好了外套" if on else "脱下外套，换成打底衫"
+func _dress(on: bool, inner: bool) -> String:
+	world.player.set_outerwear(on,inner)
+	if inner: return "已换成贴身衣物，再按 3 穿回日常服"
+	return "穿好了外套" if on else "脱下外套，换成打底衫" + ("，可继续脱衣" if world.player.undress_more() else "")
 
 ## 快捷键：1 吃便当，2 喝水。
 func quick(slot: int) -> void:

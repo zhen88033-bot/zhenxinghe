@@ -14,7 +14,7 @@ const MilkMarket := preload("res://脚本/奶链市场.gd")
 const NpcBook := preload("res://脚本/NPC人生账.gd")
 const SUPPLIES := ["food","water","medicine"]
 const DROP_LIMIT := 48
-const INITIAL := {"outerwear":true,"bladder":25.0,"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const INITIAL := {"outerwear":true,"inner":false,"bladder":25.0,"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}, "trade":{}, "logistics":{}, "farm":{}, "phone":{}}
@@ -38,7 +38,8 @@ static func valid(d: Variant) -> bool:
 		for key in switches:
 			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
-	if not d.get("outerwear",true) is bool: return false
+	if not d.get("outerwear",true) is bool or not d.get("inner",false) is bool: return false
+	if d.get("inner",false) and d.get("outerwear",true): return false
 	var bladder = d.get("bladder",25.0)
 	if not (bladder is float or bladder is int) or not is_finite(bladder) or bladder < 0 or bladder > 100: return false
 	var drops = d.get("drops",[])

@@ -127,7 +127,7 @@ func _ready() -> void:
 	_avatar.name = "旅人"
 	_avatar.hide()
 	add_child(_avatar)
-	life.restored.connect(func(): set_outerwear(life.data.outerwear))
+	life.restored.connect(func(): set_outerwear(life.data.outerwear,life.data.inner))
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.16
 	_camera_probe.shape = sphere
@@ -140,9 +140,14 @@ func _ready() -> void:
 	_reach = ray.target_position
 	_look()
 
-func set_outerwear(on: bool) -> void:
+func undress_more() -> bool:
+	return not life.data.outerwear and not life.data.inner and _avatar.can_undress()
+
+func set_outerwear(on: bool, inner := false) -> void:
+	life.data.inner = inner and not on
 	life.data.outerwear = on
-	if _avatar.outerwear == on: return
+	if _avatar.outerwear == on and _avatar.inner == life.data.inner: return
+	_avatar.inner = life.data.inner
 	_avatar.outerwear = on
 	_avatar.refresh_outfit()
 
