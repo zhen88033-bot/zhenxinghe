@@ -1,12 +1,28 @@
 extends Node3D
 ## 地点统一转到村庄坐标。按游戏时钟排班，步态和信号用物理秒，暂停天色时仍能过街。
 const Story := preload("res://脚本/人生档案.gd")
-const Resident := preload("res://脚本/居民.gd")
+const Resident := preload("res://脚本/街坊日程.gd")
+const Actor := preload("res://脚本/居民.gd")
+@export var enter_radius := 110.0
+@export var exit_margin := 18.0
+@export var actor_limit := 40
+@export var spawn_budget := 3
+var residents: Array[Actor] = []
+var _day := -1000002
+var _until := -1.0
+var _previous := -1.0
+var _festival := false
+var _poll := 0.0
+var _center := Vector3.INF
+var _outdoors := {}
+var _extent := {}
+var _walking_seconds := 0.0
+var batches := 0
 const Npc := preload("res://脚本/NPC人生接入.gd")
 const Models := preload("res://脚本/街景造型.gd")
 const PAL := ["b8424c","38798b","c79457","615586","467258","963f67","5375a4","e68b6e"]
 var world: Travel
-var residents: Array[Resident] = []
+var roster: Array[Resident] = []
 var sites := {}
 var stalls: Array[Node3D] = []
 var road := Node3D.new()
@@ -22,10 +38,13 @@ func register_npcs(date:int)->void:
 	var life=world.player.life
 	var stamp:=Npc.player_id(life)+":"+str(life.npc_generation)
 	if stamp==_npc_stamp:return
+	while not residents.is_empty(): _retire(residents.back())
 	_npc_stamp=stamp
+	_until = -1.0
 	var groups:Dictionary={}
 	var plaza_family:Dictionary={}
-	for r in residents:
+	for r in roster:
+		r.last_chat = -10000
 		var p:=r.register_npc(date)
 		if p.is_empty():continue
 		if not r.npc_group.is_empty():groups.get_or_add(r.npc_group,[]).append(r)
@@ -46,9 +65,8 @@ func register_npcs(date:int)->void:
 
 func _person(title: String, job: String, room: int, coat := "", height := 1.0) -> Resident:
 	var person := Resident.new()
-	person.setup(world,title,job,room,Color(coat if coat else PAL[residents.size()%PAL.size()]),height)
-	add_child(person)
-	residents.append(person)
+	person.setup(world,title,job,room,Color(coat if coat else PAL[roster.size()%PAL.size()]),height)
+	roster.append(person)
 	return person
 
 func setup(travel: Travel, flow) -> void:
@@ -77,12 +95,12 @@ func setup(travel: Travel, flow) -> void:
 	_plaza()
 	festival=preload("res://脚本/社区节日活动.gd").new()
 	add_child(festival)
-	var hosts:=residents.filter(func(r):return String(r.name)=="韩姨")
+	var hosts:=roster.filter(func(r):return String(r.name)=="韩姨")
 	if not hosts.is_empty():festival.setup(world,sites["星华广场"],hosts[0])
 	_crosswalk(flow)
 	# 同一户的人从同一栋楼出发。只模拟楼外可见的路程。
-	for i in residents.size():
-		var r := residents[i]
+	for i in roster.size():
+		var r := roster[i]
 		for off in [false,true]:
 			var first := 24.0
 			var last := 0.0
@@ -100,6 +118,8 @@ func setup(travel: Travel, flow) -> void:
 func _leisure(person: Resident, i: int) -> void:
 	var z := -18.0+i*.91
 	person.plan(9.0+(i%4)*.25,11.5,"星华广场","跑步",Vector2(-32,z),Vector2(28,z),2.25,i)
+	person.schedule.back().holiday = true
+	person.plan(11.5,11.85,"星华广场","自由活动",Vector2(28,z))
 	person.schedule.back().holiday = true
 	person.plan(15.5,17.8+i%3*.26,"星华广场","散步",Vector2(31,z),Vector2(5,z),1.13,i*2)
 	person.schedule.back().holiday = true
@@ -205,7 +225,11 @@ func _plaza() -> void:
 		worker.route(7.45+shift,8.48+shift,plaza,"上班",[start,Vector3(x,0,32),desk])
 		worker.route(8.48+shift,11.2+shift,plaza,"办公",[desk],Vector2.UP)
 		worker.route(11.2+shift,11.6+shift,plaza,"去吃饭",[desk,Vector3(x,0,28),Vector3(lunch.x,0,28),lunch])
-		worker.route(11.6+shift,13.1+shift,plaza,"吃午饭",[lunch],Vector2.UP)
+		var rest := Vector3(lunch.x,0,29.5+floori(i/3.0)*1.25)
+		worker.route(11.6+shift,12.5+shift,plaza,"吃午饭",[lunch],Vector2.UP)
+		worker.route(12.5+shift,12.65+shift,plaza,"饭后散步",[lunch,rest])
+		worker.route(12.65+shift,12.95+shift,plaza,"自由活动",[rest],Vector2.RIGHT)
+		worker.route(12.95+shift,13.1+shift,plaza,"饭后散步",[rest,lunch])
 		worker.route(13.1+shift,13.65+shift,plaza,"返岗",[lunch,Vector3(lunch.x,0,28),Vector3(x,0,28),desk])
 		worker.route(13.65+shift,17+shift,plaza,"办公",[desk],Vector2.UP)
 		worker.route(17+shift,17.9+shift,plaza,"下班",[desk,Vector3(x,0,32),start])
@@ -220,6 +244,10 @@ func _plaza() -> void:
 		var spot := Vector2(-15+(i%3)*2.4,15+floori(i/3.0)*2.7)
 		dancer.plan(5.9+shift,7.4+shift,plaza,"散步",Vector2(-38,spot.y+i),Vector2(-4,spot.y+i),.84,i)
 		dancer.plan(7.4+shift,8.1+shift,plaza,"晨练",spot)
+		dancer.plan(8.1+shift,8.55+shift,plaza,"自由活动",spot)
+		var door_x := (roster.find(dancer)%9-4)*.87
+		dancer.plan(8.55+shift,9+shift,"城市的家","回家",Vector2(door_x,6),Vector2(door_x,-5),1.1,0,true)
+		dancer.plan(15.55+shift,16+shift,"城市的家","出门",Vector2(door_x,-5),Vector2(door_x,6),1.1,0,true)
 		dancer.plan(16+shift,18.5+shift,plaza,"遛弯",Vector2(-36,spot.y+i),Vector2(-4,spot.y+i),.91,i)
 		dancer.plan(18.5+shift,21.2+shift,plaza,"广场舞",spot)
 	for x in [-32.8,-22.95]:
@@ -330,16 +358,18 @@ func _crosswalk(flow) -> void:
 		walker.plan(6,22,"广场公交站","过马路",Vector2(-half-0.6,i-0.5),Vector2(half+0.6,i-0.5))
 
 func tick(dt: float, player: Vector3, awake: bool) -> void:
-	if not active and (not awake or not world.in_city): return
+	var date := world.day_night.date
+	var hour := world.day_night.hour
+	register_npcs(date)
 	var nearby := {}
 	if awake and world.in_city:
 		seconds += dt
 		for title in sites:
 			if player.distance_squared_to(sites[title].origin)<180*180: nearby[title] = sites[title]
 	if is_instance_valid(festival) and festival.world:festival.tick(nearby.has("星华广场"))
+	_dispatch(dt,player,awake and world.in_city,date,hour)
 	if not active and nearby.is_empty(): return
 	active = not nearby.is_empty()
-	var hour := world.day_night.hour
 	for i in stalls.size():
 		stalls[i].visible = nearby.has("星华广场") and hour >= (8 if i==0 else 18) and hour<22.5
 		var layer := DriveVehicle.CROWD_MASK if stalls[i].visible else 0  # 收了摊就不挡路
@@ -354,27 +384,91 @@ func tick(dt: float, player: Vector3, awake: bool) -> void:
 	var green := phase>=11 and phase<11+duration
 	stop_cars = road.visible and phase>=9
 	for i in lights.size(): lights[i].visible = green == (i%2==1)
-	var progress := clampf((phase-11)/duration,0,1)
+
+func _retire(actor: Actor) -> void:
+	actor.retire()
+	actor.routine.actor = null
+	actor.routine.source = "日程推演"
+	residents.erase(actor)
+	remove_child(actor)
+	actor.queue_free()
+
+func _dispatch(dt: float, player: Vector3, enabled: bool, date: int, hour: float) -> void:
+	var opened: bool = is_instance_valid(festival) and festival.opened
+	var reload := _until < 0
+	var changed := date != _day or hour < _previous or hour >= _until or opened != _festival
+	var jumped := absf(hour-_previous) > .08 or date != _day
+	# 来回散步以当天时钟为基准。暂停天色时继续迈步；跨日、读档及调时直接重定位。
+	if jumped or reload:
+		_walking_seconds = hour*world.day_night.day_minutes*2.5
+	else:
+		_walking_seconds += dt
+	_previous = hour
+	if changed:
+		batches += 1
+		_day = date
+		_festival = opened
+		_until = floorf(hour)+1.0
+		var story: Dictionary = world.player.life.data.get("story",{})
+		var high := not story.is_empty() and Story.stage(story,date) in ["高中","高三复读"]
+		var school := Story.school_day(date)
+		var weekend := posmod(date+3,7)>=5
+		_outdoors.clear()
+		_extent.clear()
+		for r in roster:
+			var off := (r.calendar=="上学日" and not school) or (r.calendar=="工作日" and weekend)
+			var hosting: bool = opened and festival.host_active(r)
+			_until = minf(_until,r.select_task(date,hour,off,hosting,high and r.has_meta("高中人生班")))
+			if r.event.is_empty(): continue
+			var site: String = r.event.site
+			_outdoors.get_or_add(site,[]).append(r)
+			_extent[site] = maxf(_extent.get(site,0.0),r.event.extent)
+	if not enabled:
+		while not residents.is_empty(): _retire(residents.back())
+		_poll = 0
+		return
+	var duration := (2*half+1.2)/1.48
+	var cycle := 13+duration
+	var progress := clampf((fposmod(seconds,cycle)-11)/duration,0,1)
 	var returning := int(seconds/cycle)%2 == 1
-	var date := world.day_night.date
-	register_npcs(date)
-	var school_day := Story.school_day(date)
-	var weekend := posmod(date+3,7)>=5
-	for person in residents:
-		var life_story:Dictionary=world.player.life.data.get("story",{})
-		if person.has_meta("高中人生班") and not life_story.is_empty() and Story.stage(life_story,date) in ["高中","高三复读"]:
-			person.retire();continue
-		person.holiday = (person.calendar=="上学日" and not school_day) or (person.calendar=="工作日" and weekend)
-		if nearby.is_empty(): person.retire()
-		elif is_instance_valid(festival) and festival.host_active(person):
-			var original:Array[Dictionary]=person.schedule
-			var off:bool=person.holiday
-			person.schedule=[];person.holiday=false
-			var at:Vector3=festival.OFFSET+festival.HOST
-			person.plan(0,24,"星华广场","节日主持",Vector2(at.x,at.z))
-			person.update(hour,seconds,nearby,progress,returning)
-			person.schedule=original;person.holiday=off
-		else: person.update(hour,seconds,nearby,progress,returning)
+	_poll -= dt
+	# 只在进入街区、换任务或短间隔筛选候选。平时只对近景演员求姿态。
+	if changed or jumped or _poll<=0 or player.distance_squared_to(_center)>16:
+		_poll = .22
+		_center = player
+		var candidates: Array[Resident] = []
+		for title in _outdoors:
+			var site: Transform3D = sites[title]
+			if player.distance_to(site.origin)>enter_radius+exit_margin+float(_extent[title]): continue
+			for r: Resident in _outdoors[title]:
+				var radius := enter_radius + (exit_margin if r.actor else 0.0)
+				r.sample(hour,_walking_seconds,site,progress,returning)
+				r.priority = player.distance_to(r.at)
+				if r.priority > radius: continue
+				if r.actor: r.priority -= 2.0
+				if r.action=="节日主持": r.priority -= enter_radius
+				candidates.append(r)
+		candidates.sort_custom(func(a,b):return a.priority<b.priority)
+		candidates.resize(mini(maxi(0,actor_limit),candidates.size()))
+		for actor in residents.duplicate():
+			if actor.routine not in candidates: _retire(actor)
+		var created := 0
+		for r in candidates:
+			if r.actor: continue
+			if created >= spawn_budget:
+				_poll = 0
+				break
+			var actor := Actor.new()
+			actor.setup(r)
+			add_child(actor)
+			r.actor = actor
+			r.source = "现场实体"
+			residents.append(actor)
+			created += 1
+	for actor in residents:
+		var r := actor.routine
+		r.sample(hour,_walking_seconds,sites[r.event.site],progress,returning)
+		actor.update(seconds)
 
 func stop_distance(car: Node3D) -> float:
 	var walker: float = world.city.tenants.ahead(car)   # 上下班过马路的人，见 楼里.gd

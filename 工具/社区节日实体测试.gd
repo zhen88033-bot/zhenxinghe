@@ -1,7 +1,7 @@
 extends "res://工具/楼宇岗位测试.gd"
 const Cal:=preload("res://脚本/社区节日历.gd")
 const Event:=preload("res://脚本/社区节日活动.gd")
-const Resident:=preload("res://脚本/居民.gd")
+const Resident:=preload("res://脚本/街坊日程.gd")
 const Story:=preload("res://脚本/人生档案.gd")
 const Street:=preload("res://脚本/街坊.gd")
 var street
@@ -35,13 +35,13 @@ func run()->void:
 	light_setup();p.set_physics_process(false);p.can_drive=true
 	world.day_night.date=DayNight.day_of(2026,2,17)
 	p.life.data.story=Story.born(321,world.day_night.date-22*366)
-	host=Resident.new();host.setup(world,"韩姨","退休居民",1101,Color("b8424c"),.9);world.city.add_child(host)
+	host=Resident.new();host.setup(world,"韩姨","退休居民",1101,Color("b8424c"),.9)
 	host.register_npc(world.day_night.date)
 	hub=Event.new();world.city.add_child(hub);hub.setup(world,Transform3D.IDENTITY,host)
 	# 实际街坊 tick 与原居民调度，不让测试凭手动摆主持位置通过。
 	street=Street.new();world.city.add_child(street);street.world=world
-	street.sites["星华广场"]=Transform3D.IDENTITY;street.residents.append(host);street.festival=hub
-	host.reparent(street);hub.reparent(street)
+	street.sites["星华广场"]=Transform3D.IDENTITY;street.roster.append(host);street.festival=hub
+	hub.reparent(street)
 	host.plan(18,23,"星华广场","广场舞",Vector2(-15,15))
 	var dance:=Node3D.new();dance.name="舞灯";street.add_child(dance)
 	p.global_position=Vector3(-25,0,9)

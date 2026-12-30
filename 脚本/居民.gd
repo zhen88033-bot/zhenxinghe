@@ -1,5 +1,5 @@
 extends StaticBody3D
-## 每个居民只建一次，调时、换区时根据日程重新定位。碰撞挡人挡车，也供互动射线使用。
+## 只在近景存在，日程由街坊名册持有。碰撞挡人挡车，也供互动射线使用。
 const Models := preload("res://脚本/街景造型.gd")
 const Fall := preload("res://脚本/跌倒.gd")
 const Npc := preload("res://脚本/NPC人生接入.gd")
@@ -12,43 +12,31 @@ var job: String
 var address: String
 var activity := ""
 var place := ""
-var schedule: Array[Dictionary] = []
 var bag: MeshInstance3D
 var body := MeshInstance3D.new()
 var limbs: Array[MeshInstance3D] = []
 var details: Array[MeshInstance3D] = []
-var calendar := "" # 上学日或工作日
-var holiday := false
-var subject := ""
-var hobby := ""
+const Routine := preload("res://脚本/街坊日程.gd")
+var routine: Routine
+var npc_profile: Dictionary:
+	get: return routine.npc_profile
+var last_chat: int:
+	get: return routine.last_chat
+	set(value): routine.last_chat = value
 var seated := false
-var last_chat := -10000
-var npc_id := ""
-var npc_room := 0
-var npc_group := ""
-var npc_profile:Dictionary={}
+var subject := ""
+var hobby: String
 
-func register_npc(date:int)->Dictionary:
-	var roles:Dictionary={"小学生":[6,11,"小学"],"初中生":[12,14,"初中"],"高中生":[15,17,"高中"],"大学生":[18,22,"本科"],"退休居民":[60,75,"未知"],"教师":[27,57,"本科"],"医生":[30,56,"本科"],"情侣":[21,32,"未知"],"一家三口":[28,43,"未知"],"顾客":[24,50,"未知"],"乘客":[19,59,"未知"]}
-	var jr:Array=roles.get(job,[19,59,"未知"])
-	var age:=int(jr[0])+posmod(hash(npc_id),int(jr[1])-int(jr[0])+1)
-	if job=="一家三口" and body.scale.y<.8:age=7
-	var role:=job if not job in ["情侣","一家三口","顾客","乘客","街坊"] else "未确认"
-	var md:Dictionary={"name":String(name),"age":age,"job":role,"home":address,"inferred":["age"]}
-	if jr[2]!="未知":md.education=jr[2]
-	if not npc_group.is_empty():md.group=npc_group
-	for pair in [["画","绘画"],["校队","篮球"],["口琴","口琴"],["跑步","运动"],["漫画","漫画"],["数学","读书"]]:
-		if hobby.contains(pair[0]):md.interest=pair[1];break
-	npc_profile=Npc.resident(world.player.life,npc_id,md,date)
-	return npc_profile
-
-func setup(travel: Travel, title: String, role: String, room: int, color: Color, height: float) -> void:
-	world = travel
-	name = title
-	npc_room=room
-	npc_id="街坊:%d:%s"%[room,title]
-	job = role
-	address = "城市的家 %d室" % room
+func setup(record) -> void:
+	routine = record
+	world = record.world
+	name = record.name
+	job = record.npc_profile.get("job",record.job)
+	if job=="未确认": job = record.job
+	address = record.address
+	hobby = record.hobby
+	var height: float = record.height
+	var room: int = record.npc_room
 	collision_layer = 0
 	collision_mask = 0
 	hide()
@@ -58,12 +46,12 @@ func setup(travel: Travel, title: String, role: String, room: int, color: Color,
 	shape.position.y = box.size.y/2
 	shape.shape = box
 	add_child(shape)
-	var removable := role in ["小学生","初中生","高中生","大学生","上班族"]
-	var parts := Models.walker(color,title.hash()%2 == 0,role,Models.DARK,room,removable)
+	var removable := job in ["小学生","初中生","高中生","大学生","上班族"]
+	var parts := Models.walker(record.color,name.hash()%2 == 0,job,Models.DARK,room,removable)
 	if removable:
 		bag = MeshInstance3D.new()
 		var pack := Models.Figure.new()
-		pack.pack(Models.bag_color(role,room))
+		pack.pack(Models.bag_color(job,room))
 		bag.mesh = pack.mesh()
 		details.append(bag)
 		body.add_child(bag)
@@ -73,15 +61,6 @@ func setup(travel: Travel, title: String, role: String, room: int, color: Color,
 	for limb in limbs:
 		for child in limb.find_children("*","MeshInstance3D",true,false):
 			details.append(child)
-
-func plan(begin: float, end: float, site: String, action: String, start: Vector2, finish := Vector2.INF, speed := 1.25, delay := 0.0, once := false) -> void:
-	schedule.append({begin=begin,end=end,site=site,action=action,start=start,finish=finish,speed=speed,delay=delay,one_way=once})
-
-# 单程沿折线按游戏时刻求位置，调时、重进街区和读档都落在同一点。
-func route(begin: float, end: float, site: String, action: String, points: PackedVector3Array, facing := Vector2.DOWN, sit := false) -> void:
-	var length := 0.0
-	for i in range(1,points.size()): length += points[i-1].distance_to(points[i])
-	schedule.append({begin=begin,end=end,site=site,action=action,points=points,length=length,facing=facing,sit=sit})
 
 func bumped(v: Vector3, _normal: Vector3) -> float:
 	if fall: return 1.0
@@ -127,88 +106,38 @@ func retire() -> void:
 		activity = ""
 		place = ""
 
-func update(hour: float, seconds: float, nearby: Dictionary, crossing: float, returning: bool) -> void:
-	for event in schedule:
-		if bool(event.get("holiday",false)) != holiday: continue
-		if hour < event.begin or hour >= event.end: continue
-		if not nearby.has(event.site): break
-		var p: Vector2 = event.get("start",Vector2.ZERO)
-		var y := 0.0
-		var direction := Vector2.DOWN
-		var action: String = event.action
-		# 身体状态和个人兴趣改变非必要的休闲节奏，不改变固定上学/工作/过街路线。
-		var leisure_walk:bool=action in ["跑步","晨练"] and not npc_profile.is_empty() and (npc_profile.health<55 or npc_profile.mood<25)
-		if leisure_walk:action="散步"
-		var moving := false
-		var fade := 0.0
-		seated = event.get("sit",false)
-		subject = ""
-		if action == "上课":
-			subject = ["语文","数学","英语","科学" if job=="小学生" else "物理","历史"][posmod(world.day_night.date+int(event.begin*10)+int(event.get("class_id",0)),5)]
-		if event.has("points"):
-			var points: PackedVector3Array = event.points
-			var remain: float = event.length*(hour-event.begin)/(event.end-event.begin)
-			var point := points[0]
-			direction = event.facing
-			for i in range(1,points.size()):
-				var segment := points[i]-points[i-1]
-				var length := segment.length()
-				if remain <= length:
-					point = points[i-1].move_toward(points[i],remain)
-					direction = Vector2(segment.x,segment.z)
-					moving = true
-					break
-				remain -= length
-			p = Vector2(point.x,point.z)
-			y = point.y
-		elif action == "过马路":
-			p = p.lerp(event.finish,1-crossing if returning else crossing)
-			direction = event.start.direction_to(event.finish)
-			if returning: direction *= -1
-			moving = crossing > 0 and crossing < 1
-			if not moving: action = "等红灯"
-		elif event.finish != Vector2.INF:
-			var length := p.distance_to(event.finish)
-			var pace:=1.0
-			if not npc_profile.is_empty() and action in ["跑步","散步","晨练","遛弯"]:
-				pace=0.55 if leisure_walk else (0.86+.045*float(npc_profile.habits.exercise)+(0.08 if "运动" in npc_profile.interests else 0.0))
-			var distance: float = (seconds+event.delay)*float(event.speed)*pace
-			var t := pingpong(distance,length)
-			if event.one_way:
-				t = length*clampf((hour-event.begin)/(event.end-event.begin),0,1)
-				fade = 1.0-smoothstep(0,0.7,minf(t,length-t))
-			direction = p.direction_to(event.finish)
-			p += direction*t
-			if not event.one_way and fposmod(distance,2*length) >= length: direction *= -1
-			moving = true
-		elif action == "等公交": direction = Vector2.LEFT if event.start.x>0 else Vector2.RIGHT
-		elif action in ["吃午饭","买夜宵","购物"]: direction = Vector2.UP
-		var site: Transform3D = nearby[event.site]
-		var at := site*Vector3(p.x,y,p.y)
-		var yaw := site.basis.get_euler().y+atan2(-direction.x,-direction.y)
-		if moving: at = _sidestep(at,Vector3(-sin(yaw),0,-cos(yaw)))
-		if fall or lag!=Vector3.ZERO: at = _stagger(at)
-		var jumped := not visible or position.distance_squared_to(at)>4
-		position = at
-		rotation.y = yaw if not fall else lerp_angle(rotation.y,fall.facing,0.3)
-		activity = action
-		place = event.site
-		if not visible:
-			show()
-		collision_layer = 2 | DriveVehicle.CROWD_MASK if fade<0.5 and not fall else 0
-		if body.transparency != fade:
-			body.transparency = fade
-			for limb in limbs: limb.transparency = fade
-			for part in details: part.transparency = fade
-		if bag: bag.visible = not seated and activity!="办公"
-		_pose(seconds,moving and (world.day_night.running or not (event.has("points") or event.one_way)))
-		if fall:
-			body.rotation.x = fall.lean()
-			body.position.y = fall.lift()
-			fall.sprawl(limbs)
-		if jumped: reset_physics_interpolation()
-		return
-	retire()
+func update(seconds: float) -> void:
+	var event := routine.event
+	var at := routine.at
+	var yaw := routine.yaw
+	var moving := routine.moving
+	var fade := routine.fade
+	var action := routine.action
+	seated = event.get("sit",false)
+	subject = ""
+	if action == "上课":
+		subject = ["语文","数学","英语","科学" if job=="小学生" else "物理","历史"][posmod(world.day_night.date+int(event.begin*10)+int(event.get("class_id",0)),5)]
+	if moving: at = _sidestep(at,Vector3(-sin(yaw),0,-cos(yaw)))
+	if fall or lag!=Vector3.ZERO: at = _stagger(at)
+	var jumped := not visible or position.distance_squared_to(at)>4
+	position = at
+	rotation.y = yaw if not fall else lerp_angle(rotation.y,fall.facing,0.3)
+	activity = action
+	place = event.site
+	if not visible:
+		show()
+	collision_layer = 2 | DriveVehicle.CROWD_MASK if fade<0.5 and not fall else 0
+	if body.transparency != fade:
+		body.transparency = fade
+		for limb in limbs: limb.transparency = fade
+		for part in details: part.transparency = fade
+	if bag: bag.visible = not seated and activity!="办公"
+	_pose(seconds,moving and (world.day_night.running or not (event.has("points") or event.one_way)))
+	if fall:
+		body.rotation.x = fall.lean()
+		body.position.y = fall.lift()
+		fall.sprawl(limbs)
+	if jumped: reset_physics_interpolation()
 
 func _pose(t: float, moving: bool) -> void:
 	var dance := activity == "广场舞"
@@ -245,6 +174,19 @@ func _pose(t: float, moving: bool) -> void:
 		elif activity == "办公":
 			arm.rotation.x = .42
 			elbow.rotation.x = 1.12+.12*sin(phase+side)
+		elif activity == "原地小跳":
+			var jump := maxf(0.0,sin(t*5.0))
+			body.position.y = .13*jump
+			arm.rotation.z = side*(.18+.83*jump)
+		elif activity == "远眺" and i == 2:
+			arm.rotation.x = 1.42
+			elbow.rotation.x = 1.54
+			arm.rotation.z = .32
+		elif activity in ["舒展筋骨","活动肩膀"]:
+			var stretch := .5-.5*cos(t*(.88 if activity=="舒展筋骨" else 1.45))
+			arm.rotation.z = side*(.22+1.7*stretch)
+			elbow.rotation.x = .42*stretch
+			body.rotation.z = .09*sin(t)*stretch
 		elif activity == "晨练":
 			arm.rotation.z = side*(1.2+.96*sin(t*1.8))
 		elif activity == "讲课" and i==2:
@@ -278,6 +220,7 @@ func prompt() -> String:
 
 func use() -> void:
 	if not is_visible_in_tree() or not collision_layer or world.player.riding: return
+	if global_position.distance_to(world.player.global_position)>3.5 or not npc_profile.get("alive",true): return
 	var records: Dictionary = world.player.life.data.get_or_add("neighbors",{})
 	var old: Dictionary = records.get(name,{})
 	var now := Time.get_ticks_msec()
@@ -297,7 +240,7 @@ func use() -> void:
 		score = mini(10,score+1)
 		records[name] = {score=score,place=place,action=activity}
 		last_chat = now
-	if npc_profile.is_empty():register_npc(world.day_night.date)
+	if npc_profile.is_empty(): routine.register_npc(world.day_night.date)
 	if not npc_profile.is_empty():
 		Npc.encounter(world.player.life,npc_profile,world.day_night.date,place,activity,"邻居")
 		if score>=1:
@@ -306,6 +249,7 @@ func use() -> void:
 	world.notice.emit("%s　好感 %d/10　%s" % [name,score,line])
 
 const WORDS := {
+	"原地小跳":"比比看谁跳得高！","远眺":"站这儿能看见广场那头的树。","舒展筋骨":"慢慢抬手，别着急。","活动肩膀":"坐久了，出来松松肩。","歇脚":"今天有点累，歇会儿再走。",
 	"上课":"嘘，老师刚讲到这儿。","课间":"终于下课啦，起来活动一下！","自习":"还差两道题就写完啦。","午休":"趴一会儿，下午还有课。","讲课":"有问题下课来问我。","办公":"正在整理今天的登记单。","晨练":"一起伸伸肩膀吧。","散步":"走慢点，看看沿路的花。","跑步":"再跑一圈就回家！","遛弯":"吃完饭出来消消食。",
 	"上学":"早读快开始了，得快点儿！","放学":"作业写完就去打球！","上班":"今天得赶上这班地铁。",
 	"下班":"总算下班了，去吃点热乎的。","吃午饭":"这家的烧麦得趁热吃。","等公交":"这趟车早上人可多了。",

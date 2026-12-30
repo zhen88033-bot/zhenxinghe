@@ -20,6 +20,8 @@ func visit(site: String, hour: float, seconds := 1.0) -> void:
 	travel.player.global_position = life.sites[site].origin-travel.origin()
 	life.seconds = seconds
 	flow._physics_process(0.0)
+	# 实体逐批入场，时钟和玩家位置保持不变。
+	for i in ceili(float(life.actor_limit)/life.spawn_budget): life.tick(0,travel.where(),true)
 
 func count(action: String) -> int:
 	var n := 0
@@ -43,8 +45,8 @@ func run() -> void:
 	travel.day_night.date = travel.day_night.day_of(2026,9,7)
 	for row in [["星河中学","许晴",16.85],["星河高级中学","孟晴",17.4],["星河大学北门","苏晴",16.65],["星河小学","林晴",15.82]]:
 		var school: String = row[0]
-		var student = life.get_node(row[1])
 		visit(school,7.5)
+		var student = life.get_node(row[1])
 		check(count("上学")==6 and count("看门")==1,school+" 进校")
 		visit(school,7.1)
 		var before: Vector3 = student.position
@@ -67,7 +69,7 @@ func run() -> void:
 		check(step.dot(student.position-before)<0,school+" 放学反向")
 		if school!="星河大学北门":
 			var clear := true
-			for pupil in life.residents:
+			for pupil in life.roster:
 				for event in pupil.schedule:
 					if event.site!=school or event.action!="上学": continue
 					var path: PackedVector3Array = event.points
@@ -100,12 +102,14 @@ func run() -> void:
 	visit("星华广场",8)
 	check(count("上班")==6 and count("清扫")==1,"早高峰")
 	var worker = life.get_node("郑秋")
+	travel.player.global_position = worker.global_position + Vector3.RIGHT
 	worker.use()
 	worker.use()
 	var records: Dictionary = travel.player.life.data.neighbors
 	check(records["郑秋"].score==1,"连续招呼不刷好感")
 	visit("星华广场",12)
 	check(count("吃午饭")==6 and count("送餐")==1 and count("上班")==0,"午饭")
+	travel.player.global_position = worker.global_position + Vector3.RIGHT
 	worker.last_chat -= 5000
 	worker.use()
 	check(records["郑秋"].score==2 and records["郑秋"].action=="吃午饭","记住上次相遇")
