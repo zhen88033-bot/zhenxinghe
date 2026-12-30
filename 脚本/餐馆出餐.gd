@@ -128,8 +128,8 @@ func work_move(to:Vector3,dt:float) -> bool:
 		return false
 	return move(worker,to,dt)
 
-func step_done(q:Dictionary,row:Array,at_stage:int) -> bool:
-	if not super(q,row,at_stage):return false
+func step_done(q:Dictionary,row:Array,at_stage:int,dose:int=-1) -> bool:
+	if not super(q,row,at_stage,dose):return false
 	if at_stage==0 and q.get("amount",1)==2:Book.use(ledger)
 	if shop and row[1]=="serve" and q.owner=="npc" and is_instance_valid(dish):
 		dish.queue_free()
