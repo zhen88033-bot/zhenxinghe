@@ -49,6 +49,8 @@ var rides: Array[Node3D] = []
 var ride: Node3D          # 玩家坐着的那台
 var coaster: Node3D
 var toss := preload("res://脚本/套圈摊.gd").new()
+const Deck := preload("res://脚本/星河云台.gd")
+var deck := Deck.new()
 var crowd := preload("res://脚本/游园人.gd").new()
 var open := false
 var fare := 0             # 这一趟付了多少，没开就下来的退
@@ -109,6 +111,9 @@ func build() -> void:
 	_green()
 	_stalls()
 	_lights()
+	add_child(deck)
+	deck.park = self
+	deck.build()
 	_zone()
 	_audio()
 	crowd.appear(false)
@@ -126,10 +131,12 @@ func link(world: Travel) -> void:
 	travel = world
 	player = world.player
 	player.life.restored.connect(_drop)
+	player.life.restored.connect(deck.visitors.clear_visit)
 
 # ───────── 地面、围栏、大门 ─────────
 ## p 在不在路上（柱子、树不能挡）。grow 往外多算几米
 func on_path(p: Vector2, grow := 0.0) -> bool:
+	if Deck.approach(p,grow): return true
 	for i in LINKS.size():
 		for j: int in LINKS[i]:
 			if j>i and Geometry2D.get_closest_point_to_segment(p,WALKS[i],WALKS[j]).distance_to(p)<1.9+grow: return true
@@ -285,6 +292,7 @@ func _green() -> void:
 		for i in int(box.get_area()/(105 if k==0 else 75)):
 			var p := box.position+Vector2(rng.randf(),rng.randf())*box.size
 			if not Geometry2D.is_point_in_polygon(p,poly) or on_path(p,1.2) or placed.any(func(o: Vector2) -> bool: return o.distance_to(p)<5.5): continue
+			if Rect2(-69,-57,62,50).has_point(p): continue
 			if coaster.clear_of(p)<3.8 or p.distance_to(Vector2(50,-42))<13 or p.distance_to(Vector2(50,48))<6.5: continue
 			placed.append(p)
 			Trees.plant(self,Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(0.5,0.75)),Vector3(p.x,TOP,p.y)),900)
@@ -360,6 +368,9 @@ func _bench(s: Shaper, o: Vector3, yaw: float) -> void:
 	s.pop()
 	var plaza: Node3D = get_parent().get_node("星华广场实景")
 	var spot := Spot.make(self,o,Vector3(2.0,0.95,0.7),"坐下歇会儿",func() -> void:
+		if o.y==Deck.Y and deck.visitors.benches.has(Deck.BENCHES.find(o.x)):
+			travel.notice.emit("这张长椅有人了")
+			return
 		var at := transform*(o+Vector3.UP*0.46)
 		plaza.sit(plaza.transform.affine_inverse()*at,rotation.y-plaza.rotation.y+yaw+PI))
 	spot.rotation.y = yaw
@@ -598,8 +609,8 @@ func started(r: Node3D) -> void:
 
 func over(r: Node3D) -> void:
 	if r!=ride: return
-	if player.life.data.enabled: player.life.change(5,12)   # 玩完一趟，心里舒坦
-	if r!=rides[4]: travel.notice.emit("停稳了，按 E 下来；坐着不动就再来一趟" if not _asked else "停稳了")
+	if player.life.data.enabled and (r not in deck.games or not _asked): player.life.change(5,12)   # 玩完一趟，心里舒坦
+	if r not in deck.games and r!=rides[4]: travel.notice.emit("停稳了，按 E 下来；坐着不动就再来一趟" if not _asked else "停稳了")
 
 func _eye() -> Vector3:
 	var g: Transform3D = ride.seats[_seat].frame()
@@ -697,7 +708,9 @@ func _physics_process(dt: float) -> void:
 		_awake = near
 		_clock = 0
 		_late = 0
+		deck.visitors.visible = near
 		if not near:
+			deck.visitors.clear_visit()
 			_roar.stop()
 			for l in _lamps: l.hide()
 			crowd.appear(false)
@@ -710,6 +723,7 @@ func _physics_process(dt: float) -> void:
 	if ride or _late>=0.012:   # 物理一秒 120 步时隔一步走一次；自己坐在上面就每步都走
 		for r in rides: r.tick(_late,runs(r))
 		toss.tick(_late)
+		deck.visitors.tick(_late,here)
 		if open and Vector2(here.x,here.z).length()<230: crowd.tick(_late,here)
 		_late = 0.0
 	_music(dt)
@@ -739,6 +753,7 @@ func _hours() -> void:
 	if was!=open or crowd.visible!=open:
 		crowd.appear(open)
 		for r in rides:
+			if r in deck.games: continue
 			for q in r.seats:
 				if q.guest:
 					q.guest.visible = open

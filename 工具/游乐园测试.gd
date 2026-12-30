@@ -93,7 +93,7 @@ func run() -> void:
 	await frames(20)
 	ui.day_night.climate = Vector4.ZERO
 	var parts := OS.get_cmdline_user_args()
-	for part in ["走路","木马","摩天轮","海盗船","跳楼机","碰碰车","过山车","套圈","规矩"]:
+	for part in ["云台","走路","木马","摩天轮","海盗船","跳楼机","碰碰车","过山车","套圈","规矩"]:
 		if parts.is_empty() or part in parts:
 			print("── ",part)
 			await call(part)
@@ -390,3 +390,78 @@ func 规矩() -> void:
 	check(not p.held and park.ride==null,"起飞就松开座位")
 	p.set_flying(false)
 	check(Vector2(travel.city.to_global(Vector3(-56,0,-3)).x-park.to_global(Vector3(64,0,76)).x,travel.city.to_global(Vector3(-56,0,-3)).z-park.to_global(Vector3(64,0,76)).z).length()<4,"地图落点在大门口")
+
+func 云台() -> void:
+	var deck = park.deck
+	var flow = deck.visitors
+	check(park.rides.size()==9 and deck.games.size()==3,"三台云台项目已接入")
+	await put(Vector3(-84,0.3,79))
+	for q in [Vector2(-84,56),Vector2(-84,31),Vector2(-84,13),Vector2(-54,13),Vector2(-54,8),Vector2(-54,-15),Vector2(-54,-24)]:
+		check(await walk(q,9),"西门步行至 %s，实际 %s"%[q,at()])
+	check(absf(at().y-4.16)<0.2,"走上云台")
+	var family = flow.groups[0]
+	var guest = family.members[0]
+	check(guest.visible and guest.position.z<74,"家庭从街边进园")
+	for r in deck.games:
+		check(await walk(Vector2(r.position.x,-24),9) and await walk(Vector2(r.position.x,-31.4),5,0.33),"步行至"+r.title)
+		aim(r.gate,1.2)
+		await frames(4)
+		check(p.target==r.gate,"准星对准售票口 "+str(p.target))
+		var cash: int = p.life.data.cash
+		press()
+		await frames(3)
+		check(park.ride==r and p.life.data.cash==cash-r.price,"现场购票上座 "+r.title)
+		if park.ride!=r: return
+		check(await until(func(): return r.running,6),"启动 "+r.title)
+		p.touch_keys[KEY_W if r.kind==0 else KEY_D] = 1.0
+		await frames(70)
+		p.touch_keys.clear()
+		check(r.control>0.5,"实际控制 "+r.title)
+		if r.kind==2:
+			await until(func(): return r.target.position.x>2.58,6)
+			press(KEY_SPACE)
+			p.touch_keys[KEY_SPACE] = 1.0
+			await frames(3)
+			p.touch_keys.clear()
+			check(r.score>0,"摘中流星")
+		press()
+		check(await until(func(): return not p.held,8),"E 中断 "+r.title)
+		await frames(25)
+		check(p.is_on_floor() and absf(at().y-4.16)<0.2,"安全落地 %s"%at())
+		check(await walk(Vector2(r.position.x+2.4,-24),5),"出口回到主路")
+	guest.use()
+	var id: String = guest.identity()
+	check(p.life.data.npc_lives.people[id].links.has(family.members[1].identity()),"亲子关系写入人生账")
+	var seen := {}
+	var start := Time.get_ticks_usec()
+	for i in 2000:
+		for r in deck.games: r.tick(0.1,park.runs(r))
+		flow.tick(0.1,at())
+		seen[family.state] = true
+		if family.state=="乘坐" and family.game.running:
+			seen["同乘"] = family.game.seats[0].guest==guest and family.game.seats[1].guest==family.members[1]
+		if seen.has("休息"): break
+	print("实测活动 ",seen," 耗时微秒 ",Time.get_ticks_usec()-start)
+	for key in ["排队","同乘","休息"]: check(seen.get(key,false),"家庭"+key)
+	var weekday: int = flow.limit
+	ui.day_night.date = DayNight.day_of(2026,6,20)
+	flow.tick(0.3,at())
+	check(flow.limit>weekday,"周末客流上限提高")
+	ui.day_night.climate = Vector4(0,1,0,0)
+	flow.tick(0.3,at())
+	check(flow.limit<weekday and not park.runs(deck.games[0]) and park.runs(deck.games[2]),"下雨减少客流，室内继续")
+	ui.day_night.climate = Vector4.ZERO
+	ui.day_night.hour = 22.1
+	park._hours()
+	for i in 1600:
+		for r in deck.games: r.tick(0.2,false)
+		flow.tick(0.2,at())
+	check(flow.groups.all(func(g): return g.state=="未到" and not g.members[0].visible),"闭园全部步行离场")
+	ui.day_night.hour = 11
+	park._hours()
+	var cash: int = p.life.data.cash
+	check(Saves.save_game(current_scene,ui.dream,travel),"保存云台游玩")
+	p.life.data.cash = 0
+	Saves.restore(current_scene,ui.dream,travel)
+	await frames(50)
+	check(p.life.data.cash==cash and p.life.data.get("npc_lives",{}).get("people",{}).has(id),"读回票款与游客记忆")
