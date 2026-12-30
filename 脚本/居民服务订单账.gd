@@ -2,7 +2,7 @@ extends RefCounted
 ## 门店自己的业务账，不是玩家钱包。用独立可选业务账字段，
 ## 老档没有就按零；只有实际完成的已受理工单才记营业收入、耗材与工单结果。
 const PRICE := {9:[48,9],13:[32,6],11:[180,94],3:[230,128],0:[75,12],1:[26,8],2:[120,42]}
-const LABEL := {9:"洗剪吹",13:"洗衣熨平",11:"更换屏幕并试机",3:"原规格换轮",0:"家政照料",1:"废品分类回收",2:"礼仪布置"}
+const LABEL := {9:"洗剪吹",13:"洗衣熨平",11:"更换屏幕、复检、交付",3:"原规格换轮",0:"家政照料",1:"废品分类回收",2:"礼仪布置"}
 const FRESH := {"next":1,"completed":0,"npc":0,"player":0,"gross":0,"materials":0,"paid_wages":0,"cancelled":0,"npc_day":-1,"last_order":0,"last_result":""}
 static func read(life, unit: String) -> Dictionary:
 	var raw: Variant = life.data.get("trade",{}).get("service_orders",{}).get(unit,{})
@@ -43,7 +43,7 @@ static func detail(kind: int,variant: int) -> String:
 	match kind:
 		9: return "洗剪吹 · 剪短"
 		13: return "衣签%s · 洗净熨平"%["A","B","C","D"][posmod(variant,4)]
-		11: return "%s口 · 换屏试机"%["A","B","C"][posmod(variant,3)]
+		11: return "%s口 · 换屏复检交付"%["A","B","C"][posmod(variant,3)]
 		3: return "原规格换轮 · 紧固复验"
 		0: return "入户清洁" if variant%2==0 else "陪老人到长椅"
 		1: return "称重、压纸、分拣"

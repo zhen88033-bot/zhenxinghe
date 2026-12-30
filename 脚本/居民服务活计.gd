@@ -10,10 +10,14 @@ const SKY := Color("4f8fa9")
 const STEEL := Color("b0b5bd")
 const CLOTH := Color("c6a9a0")
 const INK := Color("29323b")
+const PHONE_TOUCH := 5
+const PHONE_PICKUP := 6
+const PHONE_HANDOVER := 7
+const PHONE_TOUCH_NAMES := ["屏幕上半部", "屏幕下半部"]
 const STAGE := {
 	9:["拿喷壶","给顾客润洗","拿理发剪","按要求修剪","拿吹风机","吹干头发"],
 	13:["检查污渍并取衣服","装进洗衣机","启动滚筒","取出洗好的衣服","在工作台熨平"],
-	11:["接收坏屏手机","用工具拆下坏屏","取正确的替换屏","装好新的屏幕","按电源试机"],
+	11:["接收坏屏手机","用工具拆下坏屏","取正确的替换屏","装好新的屏幕","按电源试机","逐区试触","拿起已验手机","在交付盒放好手机"],
 	3:["摇起千斤顶","松开螺栓卸旧轮","取备胎","装上备胎并紧固","放下千斤顶"]
 }
 var npc_mode := false
@@ -56,6 +60,9 @@ var screen_icons: Node3D
 var screen_scrap: Node3D
 var suction: Node3D
 var screen_detached := false
+var phone_touch_mask := 0
+var phone_touch_spots: Array[StaticBody3D] = []
+var phone_handover: Node3D
 var spots_extra := []
 var phone_body: Node3D
 var old_screen: Node3D
@@ -178,6 +185,9 @@ func step() -> String:
 	if completed: return "已交付"
 	if kind==13 and index==3 and washing>0: return "滚筒清洗中 · 还剩 %.0f 秒"%ceilf(washing)
 	if kind==11 and index==2: return "读取工单，拿 %s 口替换屏"%["A","B","C"][correct_screen]
+	if kind==11 and index==PHONE_TOUCH:
+		if phone_touch_mask==0: return "用准星分别点屏幕上、下两区 · 0/2"
+		return "再试 " + PHONE_TOUCH_NAMES[1 if phone_touch_mask==1 else 0] + " · 1/2"
 	if kind==13 and index==0: return "核对工单 %s，托取同号衣物"%ticket_code
 	return STAGE[kind][mini(index,STAGE[kind].size()-1)]+(" · %d%%"%int(elapsed/_duration(index)*100) if elapsed>0 else "")
 
@@ -212,18 +222,21 @@ func _refresh() -> void:
 		return
 	for i in stage_spots.size():
 		if is_instance_valid(stage_spots[i]):
-			stage_spots[i].collision_layer = 2 if (i==index and not (kind==13 and i==3 and washing>0) and not (kind==11 and i==2)) or _other_tool(i) else 0
+			stage_spots[i].collision_layer = 2 if (i==index and not (kind==13 and i==3 and washing>0) and not (kind==11 and i in [2,PHONE_TOUCH])) or _other_tool(i) else 0
 		if is_instance_valid(labels[i]): labels[i].visible = i==index
 	for q in wrong_spots: q.node.collision_layer=2 if q.stage==index else 0
 	for i in spots_extra.size():
 		spots_extra[i].collision_layer = 2 if kind==11 and index==2 else 0
 	if kind==11 and index==2 and is_instance_valid(labels[2]): labels[2].text = "取 %s 口替换屏"%["A","B","C"][correct_screen]
+	for h in phone_touch_spots:
+		h.collision_layer=2 if index==PHONE_TOUCH else 0
+	if kind==11 and index==PHONE_TOUCH: labels[PHONE_TOUCH].text=step()
 
 func _duration(i: int) -> float:
 	match kind:
 		9: return [.25,1.0,.25,2.6,.25,1.1][i]
 		13: return [.7,.6,.5,.5,2.0][i]
-		11: return [.6,1.5,.25,1.4,.8][i]
+		11: return [.6,1.5,.25,1.4,.8,.35,.25,.45][i]
 		3: return [1.5,1.7,.4,1.5,1.2][i]
 	return 1.0
 
@@ -233,6 +246,7 @@ func _reachable(at: Node3D) -> bool:
 func use(i: int) -> void:
 	if over or fail or i>=stage_spots.size(): return
 	if kind==13 and i==3 and washing>0: return
+	if kind==11 and i==PHONE_TOUCH: return # 必须分别触碰真机上的两处
 	if not is_instance_valid(stage_spots[i]) or not _reachable(stage_spots[i]): return
 	if i!=index:
 		if _other_tool(i): post.say("先按工单做： "+STAGE[kind][index])
@@ -244,7 +258,7 @@ func use(i: int) -> void:
 	if kind==11 and i==4: _display_power(.12)
 
 func choose_screen(i: int) -> void:
-	if index!=2 or over or not _reachable(spots_extra[i]): return
+	if kind!=11 or index!=2 or over or fail or i<0 or i>=spots_extra.size() or not _reachable(spots_extra[i]): return
 	if i!=correct_screen:
 		post.say("接口形状对不上，看看工单上的字母")
 		return
@@ -252,6 +266,25 @@ func choose_screen(i: int) -> void:
 	if _take(new_screen,2):
 		_foley(Foley.CLICK,-12.0)
 		_advance()
+
+func _phone_touch_words(part: int) -> String:
+	if over or fail or index!=PHONE_TOUCH: return ""
+	return PHONE_TOUCH_NAMES[part]+(" · 已通过" if (phone_touch_mask & (1<<part))!=0 else " · 试触")
+
+func _test_phone_touch(part: int) -> void:
+	if kind!=11 or over or fail or index!=PHONE_TOUCH or part<0 or part>=phone_touch_spots.size(): return
+	if not screen_lamp.visible or not screen_icons.visible: return
+	if not npc_mode and not _reachable(phone_touch_spots[part]): return
+	var bit:=1<<part
+	if (phone_touch_mask & bit)!=0:
+		if not npc_mode: post.say("这一区已经响应，试试屏幕另一端")
+		return
+	phone_touch_mask |= bit
+	if not npc_mode: _foley(Foley.CLICK,-14.0)
+	panel_text.text = "两区通过 · 待交付" if phone_touch_mask==3 else "触点 1/2"
+	elapsed=0.0
+	if phone_touch_mask==3: _advance()
+	else: _refresh()
 
 func tick(dt: float) -> void:
 	if over or fail: return
@@ -355,9 +388,15 @@ func npc_tick(dt: float) -> void:
 			wash_bubbles.hide()
 			wash_led.material_override=Visual.material(Color("77b98e"),.4,.0,.9)
 		return
-	var spot: Node3D = spots_extra[correct_screen] if kind==11 and index==2 else stage_spots[index]
+	var spot: Node3D = stage_spots[index]
+	var touch_part := 0 if (phone_touch_mask & 1)==0 else 1
+	if kind==11:
+		if index==2: spot=spots_extra[correct_screen]
+		elif index==PHONE_TOUCH: spot=phone_touch_spots[touch_part]
 	var at: Vector3 = post.unit.to_local(spot.global_position)
 	var to := Vector3(at.x,.11,at.z+.65)
+	if kind==11 and index==PHONE_HANDOVER:
+		to=Vector3(at.x-signf(at.x)*.55,.11,at.z) # 从过道一侧靠近侧柜
 	# 固定车间从车轮架先绕到车头一侧，不卡在车体里。
 	if kind==3 and absf(a.position.x-to.x)>1.7 and a.position.x*to.x<0:
 		to=Vector3(a.position.x if absf(a.position.z-4.0)>.2 else to.x,.11,4.0)
@@ -393,6 +432,7 @@ func npc_tick(dt: float) -> void:
 	if kind==11 and index==2:
 		new_screen=props[2].get_child(correct_screen).get_node("屏件")
 		if _take(new_screen,2): _advance()
+	elif kind==11 and index==PHONE_TOUCH: _test_phone_touch(touch_part)
 	else: _done()
 
 func _foley(clip: AudioStream,db := -13.0,pitch := 1.0) -> void:
@@ -428,7 +468,7 @@ func _display_power(ratio: float) -> void:
 	m.albedo_color = Color("283647").lerp(Color("416f92"),ratio)
 	if is_instance_valid(panel_text):
 		panel_text.show()
-		panel_text.text = "启动..." if ratio<.72 else "测试正常"
+		panel_text.text = "启动..." if ratio<.72 else "已亮屏 · 待触检"
 	if is_instance_valid(screen_icons): screen_icons.visible=ratio>.72
 func _advance() -> void:
 	if is_instance_valid(wrench): wrench.hide()
@@ -570,6 +610,15 @@ func _done() -> void:
 				screen_lamp.show()
 			elif index==4:
 				_display_power(1.0)
+			elif index==PHONE_TOUCH: return # 两处试触各由自身交互提交
+			elif index==PHONE_PICKUP:
+				if phone_touch_mask!=3 or not _take(phone_body,PHONE_PICKUP): elapsed=0.0; return
+			elif index==PHONE_HANDOVER:
+				if phone_touch_mask!=3 or carried_from!=PHONE_PICKUP or not _has_payload(): elapsed=0.0; return
+				_put()
+				phone_body.reparent(phone_handover,false)
+				phone_body.transform=Transform3D(Basis.IDENTITY,Vector3(0,.030,0))
+				phone_body.show()
 		3:
 			if index==1:
 				wheel.hide()
@@ -701,7 +750,7 @@ func _laundry() -> void:
 	_stage(4,c+Vector3.UP*.11,Vector3(.48,.26,.52),fresh)
 	# 已装进去的一筒衣服由自己的任务控制，不与顾客自助投币串单。
 
-# ───────── O4 维修：看坏屏、露出电路板、按接口装件、通电 ─────────
+# ───────── O4 维修：换屏、通电、两区触检，拿整机到另一侧柜台交付 ─────────
 func _phone() -> void:
 	var u = post.unit
 	var pos: Vector3 = u.desk+Vector3(0,.02,.06)
@@ -754,6 +803,18 @@ func _phone() -> void:
 	stage_spots[2].collision_layer = 0
 	_stage(3,pos+Vector3.UP*.06,Vector3(.38,.24,.55))
 	_stage(4,pos+Vector3.UP*.06,Vector3(.38,.24,.55))
+	_stage(PHONE_TOUCH,pos+Vector3.UP*.06,Vector3(.38,.24,.55))
+	for i in 2:
+		# 与原手机面板的上、下半部对齐，两个碰撞体不会同时响应一次交互。
+		var at:=phone_body.position+Vector3(0,.025,(i*2-1)*.070)
+		phone_touch_spots.append(u._handle(scene,at,Vector3(.146,.035,.121),_phone_touch_words.bind(i),_test_phone_touch.bind(i)))
+	_stage(PHONE_PICKUP,pos+Vector3.UP*.06,Vector3(.38,.24,.55),phone_body)
+	var counter:=Art.spot(u.shop.b,false,.72,.845,.52)
+	phone_handover=_model(scene,counter)
+	Visual.storage_tray(phone_handover)
+	_label("成品交付",Vector3(0,.13,0),phone_handover)
+	# 原陈列柜的粗略碰撞体高于台面，交互区盖住托盘上方可够到的空间。
+	_stage(PHONE_HANDOVER,counter+Vector3.UP*.25,Vector3(.40,.20,.42))
 
 # ───────── O3 车间：复用游戏皮卡真实车身与独立轮子，换轮可见 ─────────
 func _mesh(parent: Node3D,m: Mesh,at: Vector3) -> MeshInstance3D:
@@ -844,7 +905,7 @@ func clear() -> void:
 		# 确保当帧卸载/下班就收干净。车的交付动画在玩家实际完成换轮才开始。
 		if completed and kind in [11,13]:
 			# 成品保留几秒给玩家看到交付结果；互动与工资早已结束。
-			var item: Node3D = phone_body if kind==11 else fresh
+			var item: Node3D = phone_handover if kind==11 else fresh
 			if is_instance_valid(item):
 				item.reparent(u,true)
 				var t: Tween = u.create_tween()
