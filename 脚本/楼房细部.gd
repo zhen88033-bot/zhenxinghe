@@ -40,6 +40,7 @@ func model(key: String) -> Mesh:
 		"阳台": _balcony(s,true)
 		"阳台简": _balcony(s,false)
 		"晾衣": _laundry(s)
+		"阳台花槽": _planter(s)
 		"空调": _aircon(s)
 		"水管":
 			s.tube(Vector3(0,0,0.09),Vector3(0,1,0.09),0.055,0.055,8,Shaper.PLAIN,Color("b9b8b0"))
@@ -183,6 +184,23 @@ func _balcony(s: Shaper,fine: bool) -> void:
 		for q: float in [0.06,z/2,z-0.05]:
 			s.box(x-0.03,0.985,q-0.02,x+0.03,2.6,q+0.03,Shaper.GLOSS,ALU)
 		s.box(x-0.025,2.12,0,x+0.025,2.17,z,Shaper.GLOSS,ALU)
+
+func _planter(s: Shaper) -> void:
+	for x: float in [-0.57,0.57]:
+		s.box(x-.024,-.32,0,x+.024,.02,.09,Shaper.METAL,DARK)
+		s.box(x-.024,-.025,.09,x+.024,.02,.43,Shaper.METAL,DARK)
+		s.tube(Vector3(x,-.29,.08),Vector3(x,-.02,.39),.017,.017,5,Shaper.METAL,DARK)
+	s.box(-.79,.02,.11,.79,.24,.41,Shaper.PLAIN,Color("a45135"))
+	s.box(-.81,.21,.095,.81,.26,.425,Shaper.PLAIN,Color("c57951"))
+	s.box(-.76,.26,.13,.76,.27,.39,Shaper.PLAIN,Color("493627"))
+	for i in 7:
+		var p := Vector3(-.66+.22*i,.27,.26)
+		for j in 8:
+			var dir := Vector3(s.rnd(-1,1),s.rnd(.22,1.2),s.rnd(-.38,1))
+			s.leaf(p,dir,s.rnd(.19,.42),.095,s.vary(Color("608338"),.32),.28,1)
+		if i%2==0:
+			s.tube(p,p+Vector3(.03,.21,.06),.008,.008,4,Shaper.PLAIN,Color("497034"))
+			s.ell(p+Vector3(.03,.21,.06),Vector3(.075,.056,.065),5,3,Shaper.PLAIN,Color("e45f51"))
 
 func _laundry(s: Shaper) -> void:
 	for x: float in [-1.35,1.35]: s.tube(Vector3(x,0,-0.1),Vector3(x,0.05,0.62),0.014,0.014,5,Shaper.CHROME,STEEL)
