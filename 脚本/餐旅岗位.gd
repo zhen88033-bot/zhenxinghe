@@ -91,7 +91,9 @@ static func shop(world_: Travel,s: Dictionary):
 		cook=Art.spot(b,true,.85,.89,.53),
 		serve=Art.spot(b,false,-1.15,.8,.72),
 		clean=Art.spot(b,false,1.15,.8,.72),cash=Vector3(.4,1.09,-6.88)}
-	if k==6:
+	if k==7:
+		preload("res://脚本/餐馆内装.gd").stations(b,pts)
+	elif k==6:
 		pts.pick = Vector3(-.30,1.12,-6.92)
 		pts.prep = Vector3(-.65,1.22,-6.92)
 		pts.cook = Vector3(-.57,1.08,-6.82)
@@ -154,7 +156,7 @@ func mount(parent: Node3D, pts: Dictionary) -> void:
 	locker.position = pts.lock
 	Handles.text(locker,"工牌",Vector3(0,.12,.11),.085,Color("263b42"))
 	Handles.handle(locker,Vector3(0,0,.11),Vector3(.36,.24,.12),func(): return post.locker_words() if near(locker.global_position) else "",func(): if near(locker.global_position): post.locker())
-	service=Business.new()
+	service=preload("res://脚本/餐馆出餐.gd").new() if kind==7 else Business.new()
 	stage_root.add_child(service)
 	service.setup(self)
 	if not player.life.restored.is_connected(_restore_business):player.life.restored.connect(_restore_business)

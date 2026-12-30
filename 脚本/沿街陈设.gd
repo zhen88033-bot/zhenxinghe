@@ -1,4 +1,5 @@
 extends RefCounted
+const Bistro := preload("res://脚本/餐馆内装.gd")
 ## 店内坐标与铺面一致，+Z 朝街。家具以标准开间为单位，碰撞按实宽另算。
 const CREAM := Color("ede4ce")
 const INK := Color("263139")
@@ -129,6 +130,7 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	var xf := Transform3D(Basis.from_scale(Vector3((w-0.08)/4.2,1,1)),Vector3.UP*0.11)
 	put(root,model(b.layout,b.variant,near),xf)
 	if not near: return
+	if b.layout==7:Bistro.lights(root)
 	var live: Dictionary = lives[Vector3i(b.layout,b.variant,1)]
 	if live.mesh: put(root,live.mesh,xf).name = "会动的"
 	if live.haze: put(root,live.haze,xf).name = "热气"
@@ -138,7 +140,8 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	label.font_size = 56
 	label.pixel_size = 0.0052
 	label.text = b.title
-	label.position = Vector3(0,2.55,-7.83)
+	label.position = Vector3(0,2.83,-5.05) if b.layout==7 else Vector3(0,2.55,-7.83)
+	if b.layout==7:label.pixel_size=.0026
 	if b.layout in [9,11,13]:
 		label.outline_size = 0
 		label.position.z = -7.851
@@ -161,13 +164,15 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 		block(body,k*(w/2-0.045),0,-4,0.09,3.4,8)
 		var edge := door+k*w*0.71/4.2
 		block(body,(edge+k*w/2)/2,0,0,w/2-k*edge,h,0.2)
+		if b.layout==7: continue
 		var right: bool = (k>0)!=(b.variant==1)
 		var depth: float = widths[b.layout][int(right)]
 		if b.layout==17 and not right:   # 琴键那一截只挡到键盘底下，伸手够得着键
 			block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,0.7,5.12)
 			depth = 0.46
 		block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,1.1,4.52 if b.layout in SERVE and not right else 5.12)
-	block(goods,0,0,-6.95,2,1.12,0.6)
+	if b.layout==7: Bistro.blocks(self,goods,(w-.08)/4.2)
+	else: block(goods,0,0,-6.95,2,1.12,0.6)
 	if Extra.ISLE.has(b.layout):
 		var q: Array = Extra.ISLE[b.layout]
 		block(goods,0,0,(q[1]+q[2])/2,q[0]*2*w/4.2,q[3],q[2]-q[1]).name = "中岛"
@@ -186,7 +191,7 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	block(body,door,-0.024,0.47,w*1.55/4.2,0.08,1.02,0.115)
 
 ## 一侧家具的正中在多深的地方
-static func middle(kind: int,right: bool) -> float: return -3.55 if kind in SERVE and not right else -3.88
+static func middle(kind: int,right: bool) -> float: return Bistro.MID if kind==7 else -3.55 if kind in SERVE and not right else -3.88
 
 ## 一侧家具的局部坐标（x 顺着墙、z 离墙多远）换成店里的坐标，互动点和人都靠它对上陈设
 static func spot(b: Dictionary,right: bool,x: float,y: float,z: float) -> Vector3:
@@ -284,7 +289,7 @@ func draw(kind: int,v: int,near: bool) -> void:
 			box(k*1.972,0.96,-4,0.050,0.035,7.9,wall.lerp(accent,0.35) if kind!=14 else WOOD.darkened(0.05),Shaper.GLOSS)
 	Extra.ceiling(self,kind)
 	if rig==1:   # 吃饭、喝茶、看书的地方挂吊灯
-		for j in 4:
+		for j in (2 if kind==7 else 4):
 			var o := Vector3(0,2.42,-1.0-j*1.9)
 			var c := accent.lightened(0.06) if kind!=7 else Color("2b2624")
 			if fine: alive(2,16,Vector3(0,2.9,o.z),Extra.pendant.bind(self,o,c))
@@ -301,6 +306,10 @@ func draw(kind: int,v: int,near: bool) -> void:
 			s.lathe(Vector3(0.55 if j%2 else -0.55,2.84,-1.95-j*1.9),[[0.0,0],[0.045,0.008],[0.055,0.03],[0.06,0.06]],14,Shaper.GLOSS,Color("f2f2ee"))
 		box(0,0,-0.62,1.56,0.010,0.74,accent.darkened(0.5),Shaper.WOOL)   # 地垫
 		flat("地垫",0,0.0115,-0.62,1.5,0.68)
+	if kind==7:
+		Bistro.draw(self)
+		molds = {}
+		return
 	rear(kind)
 	if fine: Extra.wall(self,kind)
 	if v: s.push(Transform3D(Basis.from_scale(Vector3(-1,1,1)),Vector3.ZERO))

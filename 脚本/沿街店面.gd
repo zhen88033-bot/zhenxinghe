@@ -25,7 +25,7 @@ const GUESTS := [8,10,11,6]
 ## 能坐的地方：[右侧?, 沿墙, 离墙, 座高, 看向(沿墙, 离墙), 桌面高]
 const SEATS := {
 	5:[[false,-2.01,0.72,0.48,-1.15,0.72,0.8],[false,-0.29,0.72,0.48,-1.15,0.72,0.8],[false,0.29,0.72,0.48,1.15,0.72,0.8],[false,2.01,0.72,0.48,1.15,0.72,0.8]],
-	7:[[false,-2.05,0.72,0.48,-1.15,0.72,0.8],[false,-0.25,0.72,0.48,-1.15,0.72,0.8],[false,0.25,0.72,0.48,1.15,0.72,0.8],[false,2.05,0.72,0.48,1.15,0.72,0.8]],
+	7:Art.Bistro.SEATS,
 	6:[[false,-1.7,1.09,0.74,-1.7,0.4,1.09],[false,-0.85,1.09,0.74,-0.85,0.4,1.09],[false,0.0,1.09,0.74,0.0,0.4,1.09],[false,0.85,1.09,0.74,0.85,0.4,1.09],[false,1.7,1.09,0.74,1.7,0.4,1.09]],
 	9:[[false,-1.45,0.95,0.54,-1.45,0.1,0.91],[false,0.0,0.95,0.54,0.0,0.1,0.91],[false,1.45,0.95,0.54,1.45,0.1,0.91]],
 	8:[[false,0.22,1.99,0.43,0.22,3.4,0.0],[false,-0.78,1.99,0.43,-0.78,3.4,0.0]],
@@ -215,7 +215,8 @@ func open(b: Dictionary) -> void:
 	# 先把活儿列出来，_tick 里一帧做一件，走过店门口不卡
 	if s.open:
 		s.todo.append(_hire.bind(s))
-		_guests(s)
+		if b.layout==7: s.taken[3]=true # 营业工单专座
+		else: _guests(s)
 	s.todo.append(_seats.bind(s))
 	var rows: Array = GOODS.get(b.layout,[])
 	var own := rows.filter(func(g): return g[0]!="" and g[0] in b.title)   # 店名对得上的优先，没有才摆通用的
@@ -250,6 +251,7 @@ func _hire(s: Dictionary) -> void:
 	if is_instance_valid(city.travel):
 		s.hospitality = load("res://脚本/餐旅岗位.gd").shop(city.travel,s)
 		if is_instance_valid(s.hospitality): s.hospitality.boss = s.clerk.name
+		if b.layout==7 and is_instance_valid(s.hospitality): s.hospitality.service.connect_shop(s,self)
 	_spot(s,p,Vector3.ZERO,Vector3(0.62,1.85,0.62),func(): return _clerk_words(s),func(): _clerk_use(s))
 
 static func _pick(rows: Array,title: String) -> Array:
@@ -359,7 +361,10 @@ func _tick(s: Dictionary,dt: float) -> void:
 			s.orders[i].step = "做"
 			c.job = {kind="做",i=i,t=0.0}
 			return
-	if not s.b.has("hotel_floors") and p.position.distance_to(HOME)>0.05: return _go(s,HOME)
+	if c.has("home") and p.position.distance_to(c.home)>.05:
+		c.path=[Vector3(0,.11,-4.32),c.home]
+		return
+	if not s.b.has("hotel_floors") and not c.has("home") and p.position.distance_to(HOME)>0.05: return _go(s,HOME)
 	# 闲着：有人进来就看着他
 	var look := PI
 	if here==s: look = _yaw(p.position,s.root.to_local(player.global_position))
@@ -376,6 +381,10 @@ func _work(s: Dictionary,dt: float) -> void:
 	var job: Dictionary = c.job
 	job.t += dt
 	match job.kind:
+		"接菜":
+			p.pose(0,-.2,0,false,false)
+			p.reach(1,Vector3(.12,1,-.46))
+			if job.t>.6:s.hospitality.service.collect()
 		"做":   # 转过身在台面上忙活
 			c.yaw = lerp_angle(c.yaw,PI,1-exp(-dt*8))
 			p.pose(c.yaw,0,0,false,false)
@@ -387,6 +396,11 @@ func _work(s: Dictionary,dt: float) -> void:
 			job.kind = "送"
 			_go(s,_beside(s,row))
 		"送":
+			if s.b.layout==7 and not s.hospitality.service.settle():
+				c.dish.queue_free()
+				c.dish=null
+				c.job={}
+				return
 			var order: Dictionary = s.orders.get(job.i,{})
 			var q: Array = s.seats[job.i]
 			if order:
@@ -502,6 +516,13 @@ func _seat_words(s: Dictionary,i: int) -> String:
 	if is_instance_valid(s.get("resident_work")) and s.resident_work.chair==i: return ""
 	if not seat or seat.shop!=s or seat.i!=i: return "坐下" if not carry or carry.paid else ""
 	var kind: int = s.b.layout
+	if kind==7 and is_instance_valid(s.get("hospitality")):
+		var kitchen=s.hospitality.service
+		var order:Dictionary=s.orders.get(i,{})
+		var selected:Array=kitchen.Food.MENU[kitchen.selected]
+		if not order:return "点%s ¥%d · 收银台可换菜"%[selected[0],selected[1]]
+		if order.step!="吃":return order.row[0]+" · "+order.step+" · 随时可起身"
+		return "%s · %s · 还剩 %d 口"%[order.row[0],order.row[5],order.left]
 	if MENU.has(kind):
 		var o: Dictionary = s.orders.get(i,{})
 		var row := _pick(MENU[kind],s.b.title)
@@ -521,6 +542,14 @@ func _seat_words(s: Dictionary,i: int) -> String:
 func _seat_use(s: Dictionary,i: int) -> void:
 	if not seat or seat.shop!=s or seat.i!=i: return sit(s,i)
 	var kind: int = s.b.layout
+	if kind==7:
+		if not is_instance_valid(s.get("hospitality")):return
+		var order:Dictionary=s.orders.get(i,{})
+		if order.is_empty():s.hospitality.service.request(i)
+		elif order.step=="吃" and not seat.has("bite"):
+			seat.bite=preload("res://脚本/堂食动作.gd").new()
+			seat.bite.start(player,order)
+		return
 	if MENU.has(kind) and s.clerk:
 		var o: Dictionary = s.orders.get(i,{})
 		var row := _pick(MENU[kind],s.b.title)
@@ -560,6 +589,7 @@ func stand() -> void:
 		return
 	var s: Dictionary = seat.shop
 	var q: Array = s.seats[seat.i]
+	if seat.has("bite"):seat.bite.stop()
 	player.shop_seated = false
 	if is_instance_valid(seat.body): player.remove_collision_exception_with(seat.body)
 	if is_instance_valid(s.root) and player.global_position.distance_to(seat.at)<1.5 and not player.riding:
@@ -571,6 +601,17 @@ func _sitting(dt: float) -> void:
 	seat.t += dt
 	if seat.t<0.15: return
 	if player.locked or player.flying or player.riding or player.held or Vector2(player.velocity.x,player.velocity.z).length()>0.4 or player.global_position.distance_to(seat.at)>0.5: return stand()
+	if seat.has("bite"):
+		var o:Dictionary=seat.shop.orders[seat.i]
+		if seat.bite.tick(dt):
+			seat.bite.stop()
+			seat.erase("bite")
+			for k in 3: feel([1,2,5][k],o.row[k+2]/4.0)
+			Foley.play(player,Foley.PLATE,-13.0)
+			if o.left==0:
+				o.dish.queue_free()
+				seat.shop.orders.erase(seat.i)
+				say("%s见底了"%o.row[0])
 	if seat.shop.b.layout==14: feel(3,dt*0.35)
 
 # ───────── 拿货 ─────────
