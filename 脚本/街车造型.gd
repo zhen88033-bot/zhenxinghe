@@ -38,6 +38,7 @@ static func paint_for(style := "") -> Array:
 		var span: Array = t.get("range",[-t.half,t.half])
 		var posts: Array = t.pillars+[99.0,99.0,99.0,99.0]
 		for m: ShaderMaterial in [body,pane]:
+			m.set_shader_parameter("sedan",style=="轿车")
 			m.set_shader_parameter("cowl",Vector4(t.front[0],t.front[1],t.back[0],t.back[1]))
 			m.set_shader_parameter("flank",Vector4(t.side[0],t.side[1],t.side[2],t.rail))
 			m.set_shader_parameter("posts",Vector4(posts[0],posts[1],posts[2],posts[3]))

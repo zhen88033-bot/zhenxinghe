@@ -3,6 +3,14 @@
 uniform vec4 cowl = vec4(99.0);   // 前风挡的下沿、上沿，后风挡的上沿、下沿，都是 z
 uniform vec4 flank = vec4(99.0);  // 侧窗前端、后端的 z，后端往前斜多少，上沿离车顶多高
 uniform vec4 posts = vec4(99.0);  // 侧窗立柱的 z
+uniform bool sedan = false;
+
+// 轿车的前柱从后视镜根部向车顶收。用同一个斜面裁风挡、侧窗和活动门框，
+// 不随车顶横截面的宽度左右摆动。正值朝风挡，负值朝侧窗。
+float sedan_pillar(vec3 p) {
+	float run = p.z + 0.90;
+	return dot(vec2(0.82 - 0.21 * run - abs(p.x), p.y - 0.959 - 0.448 * run), vec2(0.66, 0.75));
+}
 
 float rmin(float a, float b, float r) {   // 两个「里面为正」的距离取交，拐角带圆角
 	vec2 u = max(vec2(r - a, r - b), 0.0);
@@ -15,9 +23,11 @@ float panes(vec3 p, vec2 uv, float inner, out float glass, out float wind) {
 	float x2 = p.x * p.x;
 	// 风挡上下沿中间往外弧；陡的风挡在 z 上一共没多长，弧度和圆角跟着缩
 	float a = cowl.y - cowl.x, b = cowl.w - cowl.z;
-	float front = rmin(rmin(p.z - cowl.x - 0.19 * a * x2, cowl.y - 0.06 * a * x2 - p.z, 0.07 * a), inner - 0.04, 0.10 * a);
+	float pillar = sedan ? sedan_pillar(p) : inner;
+	float front = rmin(rmin(p.z - cowl.x - 0.19 * a * x2, cowl.y - 0.06 * a * x2 - p.z, 0.07 * a), pillar - 0.04, 0.10 * a);
 	float back = rmin(rmin(p.z - cowl.z - 0.07 * b * x2, cowl.w - 0.15 * b * x2 - p.z, 0.08 * b), inner - 0.05, 0.11 * b);
-	float side = rmin(rmin(uv.x - 0.03, uv.y - flank.w, 0.05), -inner - 0.04 + 2.5 * max(p.z - cowl.y - 0.04, 0.0), 0.04);
+	float leading = sedan ? -pillar - 0.04 : -inner - 0.04 + 2.5 * max(p.z - cowl.y - 0.04, 0.0);
+	float side = rmin(rmin(uv.x - 0.03, uv.y - flank.w, 0.05), leading, sedan ? 0.085 : 0.04);
 	side = rmin(side, rmin(p.z - flank.x, flank.y - flank.z * uv.x - p.z, 0.02), 0.05);
 	vec4 d = abs(vec4(p.z) - posts);
 	float post = min(min(d.x, d.y), min(d.z, d.w)) - 0.034;

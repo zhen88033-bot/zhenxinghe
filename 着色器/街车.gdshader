@@ -98,7 +98,10 @@ void fragment() {
 		float past = min(doors.y, doors.z);
 		vec2 arc = vec2(p.z - arches.x, p.y - arches.z);
 		bool mine = p.z > doors.x && p.z < past && p.y > ends.z + 0.035;
-		if (part == 40) mine = mine && UV.y > doors.w && UV2.y < 0.02 && length(arc) > arches.w + 0.02;
+		if (part == 40) {
+			bool below_pillar = sedan ? sedan_pillar(p) < -0.018 : UV2.y < 0.02;
+			mine = mine && UV.y > doors.w && below_pillar && length(arc) > arches.w + 0.02;
+		}
 		else mine = mine && abs(p.x) > ends.w * 0.955 && hub == vec3(0.0) && part != 42 && part != 43;   // 后视镜、把手
 		float side = p.x < 0.0 ? 1.0 : 2.0;
 		if (leaf < 0.0 ? !(mine && -leaf == side) : mine && mod(floor(leaf / side), 2.0) >= 1.0) discard;
