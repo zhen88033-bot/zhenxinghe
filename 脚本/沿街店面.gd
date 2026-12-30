@@ -24,7 +24,7 @@ const GUESTS := [8,10,11,6]
 
 ## 能坐的地方：[右侧?, 沿墙, 离墙, 座高, 看向(沿墙, 离墙), 桌面高]
 const SEATS := {
-	5:[[false,-2.01,0.72,0.48,-1.15,0.72,0.8],[false,-0.29,0.72,0.48,-1.15,0.72,0.8],[false,0.29,0.72,0.48,1.15,0.72,0.8],[false,2.01,0.72,0.48,1.15,0.72,0.8]],
+	5:Art.Bistro.SEATS,
 	7:Art.Bistro.SEATS,
 	6:[[false,-1.7,1.09,0.74,-1.7,0.4,1.09],[false,-0.85,1.09,0.74,-0.85,0.4,1.09],[false,0.0,1.09,0.74,0.0,0.4,1.09],[false,0.85,1.09,0.74,0.85,0.4,1.09],[false,1.7,1.09,0.74,1.7,0.4,1.09]],
 	9:[[false,-1.45,0.95,0.54,-1.45,0.1,0.91],[false,0.0,0.95,0.54,0.0,0.1,0.91],[false,1.45,0.95,0.54,1.45,0.1,0.91]],
@@ -215,8 +215,8 @@ func open(b: Dictionary) -> void:
 	# 先把活儿列出来，_tick 里一帧做一件，走过店门口不卡
 	if s.open:
 		s.todo.append(_hire.bind(s))
-		if b.layout==7: s.taken[3]=true # 营业工单专座
-		else: _guests(s)
+		if b.layout==7 or (b.layout==5 and is_instance_valid(city.travel)): s.taken[3]=true # 营业工单专座
+		if b.layout!=7: _guests(s)
 	s.todo.append(_seats.bind(s))
 	var rows: Array = GOODS.get(b.layout,[])
 	var own := rows.filter(func(g): return g[0]!="" and g[0] in b.title)   # 店名对得上的优先，没有才摆通用的
@@ -248,6 +248,9 @@ func _hire(s: Dictionary) -> void:
 	p.position = Vector3(-1.25,.11,-3.16) if b.has("hotel_floors") else HOME
 	var pick := absi(hash([b.seed_id,b.index]))
 	s.clerk = {node=p,name=Resident.SURNAMES[pick%20]+Resident.LAST[pick/20%20],path=[],yaw=PI,phase=0.0,job={},dish=null}
+	if b.layout==5:
+		s.clerk.home=Vector3(1.26*(b.w-.08)/4.2,.11,-4.32)
+		p.position=s.clerk.home
 	if is_instance_valid(city.travel):
 		s.hospitality = load("res://脚本/餐旅岗位.gd").shop(city.travel,s)
 		if is_instance_valid(s.hospitality): s.hospitality.boss = s.clerk.name
@@ -324,6 +327,9 @@ func _clerk_use(s: Dictionary) -> void:
 
 func _go(s: Dictionary,to: Vector3) -> void:
 	var c: Dictionary = s.clerk
+	if s.b.layout==5:
+		c.path=[Vector3(0,.11,c.node.position.z),Vector3(0,.11,to.z),to]
+		return
 	var side: float = signf(at(s,false,0,0,0).x)*1.5*(s.b.w-0.08)/4.2
 	var out := [Vector3(side,HOME.y,HOME.z),Vector3(side,HOME.y,-6.15),Vector3(0,HOME.y,-6.0)]
 	var from: Vector3 = c.node.position
@@ -360,9 +366,11 @@ func _tick(s: Dictionary,dt: float) -> void:
 		if s.orders[i].step=="下单":
 			s.orders[i].step = "做"
 			c.job = {kind="做",i=i,t=0.0}
+			if s.b.layout==5:_go(s,Vector3(.93*(s.b.w-.08)/4.2,.11,-6.69))
 			return
 	if c.has("home") and p.position.distance_to(c.home)>.05:
-		c.path=[Vector3(0,.11,-4.32),c.home]
+		if s.b.layout==5:_go(s,c.home)
+		else:c.path=[Vector3(0,.11,-4.32),c.home]
 		return
 	if not s.b.has("hotel_floors") and not c.has("home") and p.position.distance_to(HOME)>0.05: return _go(s,HOME)
 	# 闲着：有人进来就看着他
@@ -386,7 +394,7 @@ func _work(s: Dictionary,dt: float) -> void:
 			p.reach(1,Vector3(.12,1,-.46))
 			if job.t>.6:s.hospitality.service.collect()
 		"做":   # 转过身在台面上忙活
-			c.yaw = lerp_angle(c.yaw,PI,1-exp(-dt*8))
+			c.yaw = lerp_angle(c.yaw,0.0 if s.b.layout==5 else PI,1-exp(-dt*8))
 			p.pose(c.yaw,0,0,false,false)
 			for k in 2: p.reach(k,Vector3((k*2-1)*0.13+0.06*sin(job.t*7+k*2),1.08+0.03*sin(job.t*9+k),-0.4))
 			if job.t<4.0: return
@@ -448,7 +456,7 @@ func _guests(s: Dictionary) -> void:
 	var many := rng.randi_range(0,2)
 	if s.b.layout in [5,7] and (stream.hour>11.3 and stream.hour<13.5 or stream.hour>17.3 and stream.hour<20): many = 2
 	if s.seats: many = mini(many,s.seats.size()-1)   # 总给你留个座
-	var chairs := range(s.seats.size())
+	var chairs := range(s.seats.size()).filter(func(i):return not s.taken.has(i))
 	for j in many:
 		var g := {phase=rng.randf()*9,t=0.0,sit=false}
 		var kind: int = GUESTS[(rng.randi()%2)*2+j]

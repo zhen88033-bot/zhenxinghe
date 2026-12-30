@@ -42,10 +42,10 @@ static func lights(root:Node3D) -> void:
 		light.light_cull_mask=1|(1<<11)
 		light.light_specular=.18
 
-static func draw(a) -> void:
+static func draw(a,snack:bool) -> void:
 	var steel:=Color("a8bbc2")
 	var tile:=Color("d3e2dd")
-	var jade:=Color("225249")
+	var jade:=Color("943f2e" if snack else "225249")
 	var oak:=Color("995737")
 	var ink:=Color("252e31")
 	for k in [-1,1]:
@@ -53,15 +53,19 @@ static func draw(a) -> void:
 		a.s.at(0,.0,.72)
 		a.table(false)
 		a.s.pop()
-		a.framed("菜%d"%(2 if k<0 else 3),0,1.38,1.28,.81,oak)
+		a.framed("菜%d"%((0 if k<0 else 1) if snack else (2 if k<0 else 3)),0,1.38,1.28,.81,oak)
 		a.s.pop()
 		a.box(k*1.32,0,DIV,1.4,.91,.58,jade)
 		a.box(k*1.32,.91,DIV,1.44,.05,.68,oak,Shaper.WOOD)
 		a.box(k*1.32,1.95,DIV,1.4,.95,.14,jade)
 		a.box(k*.64,0,DIV,.07,2.9,.17,oak,Shaper.WOOD)
 		for i in 12: a.box(k*(.7+i*.11),.06,DIV+.30,.03,.81,.03,oak,Shaper.WOOD)
+		a.box(k*1.32,1.95,DIV+.08,1.4,.055,.05,oak,Shaper.WOOD)
+		a.lamp(k*1.32,1.93,DIV,.93,.085)
 	a.box(0,2.23,DIV,1.26,.67,.14,jade)
 	a.box(-1.32,.96,DIV,1.36,1.0,.14,jade)
+	a.box(0,2.23,DIV+.08,1.25,.055,.055,oak,Shaper.WOOD)
+	if snack:a.label("牌5",-1.32,1.56,DIV+.075,1.24,.32,a.SHINE)
 	a.box(0,0,-6.68,4,.012,2.42,Color("697e80"),Shaper.WALL_TILE)
 	a.box(0,0,-7.87,4,2.88,.04,tile,Shaper.WALL_TILE)
 	a.box(0,0,-7.53,4,.82,.66,steel,Shaper.METAL)
@@ -82,11 +86,15 @@ static func draw(a) -> void:
 	a.box(1.7,.87,-6.43,.48,.015,.82,ink)
 	a.box(1.7,.886,-6.43,.43,.01,.76,Color("668f99"),Shaper.GLOSS)
 	a.s.path([Vector3(1.93,.87,-6.47),Vector3(1.93,1.22,-6.47),Vector3(1.73,1.22,-6.47),Vector3(1.73,1.14,-6.47)],.018,8,Shaper.METAL,steel)
-	for x in [.33,1.22]:
+	# 小吃店左灶留给工单的铁锅或蒸笼，右两灶常设汤桶和笼屉。
+	var burners:=[.33,.91,1.49] if snack else [.33,1.22]
+	for x in burners:
 		a.tube(x,.86,-7.5,.23,.05,ink)
+		a.tube(x,.63,-7.14,.04,.04,ink)
+		if snack:continue
 		a.s.lathe(Vector3(x,.91,-7.5),[[0,0],[.14,.025],[.25,.15],[.24,.16],[.14,.04],[0,.02]],24,Shaper.METAL,ink)
 		a.rod(Vector3(x,.99,-7.31),Vector3(x,1.1,-7.06),.02,oak)
-		a.tube(x,.63,-7.14,.04,.04,ink)
+	if snack:a.kitchen_pots(burners[1],burners[2])
 	a.box(.78,1.94,-7.49,1.96,.32,.81,steel,Shaper.METAL)
 	a.box(.78,2.26,-7.62,.62,.64,.44,steel,Shaper.METAL)
 	for i in 16: a.box(.78+(i-7.5)*.11,1.93,-7.49,.06,.025,.6,ink)

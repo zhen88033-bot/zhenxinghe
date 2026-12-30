@@ -179,10 +179,14 @@ func dine(s: Dictionary,tag: String,kind: int) -> void:
 		you.life.data.needs = [90.0,20.0,20.0,50.0,50.0,30.0]
 		chair.use()
 		check(s.orders.size()==1,"下单 "+tag)
+		var cooked_in_back := false
 		var waited := 0
 		while waited<1500 and not "还剩" in chair.prompt():
 			await frames(10)
 			waited += 10
+			if kind==5 and s.clerk.job.get("kind")=="做" and s.clerk.path.is_empty():
+				cooked_in_back = s.clerk.node.position.z < -6.3
+		if kind==5:check(cooked_in_back,"店员进后厨做饭 "+tag)
 		check("还剩 4 口" in chair.prompt(),"端上来 "+tag+" "+chair.prompt())
 		print("  上菜 ",waited/60.0," 秒")
 		# 吃两口起身，回来接着吃
@@ -198,7 +202,7 @@ func dine(s: Dictionary,tag: String,kind: int) -> void:
 		chair.use()
 		check(s.orders.is_empty(),"吃完 "+tag)
 		await frames(600)
-		check(s.clerk.node.position.distance_to(folk.HOME)<0.1,"店员回柜台 "+tag+str(s.clerk.node.position))
+		check(s.clerk.node.position.distance_to(s.clerk.get("home",folk.HOME))<0.1,"店员回柜台 "+tag+str(s.clerk.node.position))
 	if kind==9:
 		chair.use()
 		await frames(400)

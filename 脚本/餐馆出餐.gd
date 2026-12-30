@@ -81,47 +81,6 @@ func recipe(row:Array) -> Array:
 	steps.insert(2,["捞出沥水","wash","原料"+row[0],"take",0.0])
 	return steps
 
-func queue_at() -> Vector3:
-	return Vector3(.24*signf(unit.positions.serve.x),.11,-1.61)
-
-func entry() -> Vector3:
-	return Vector3(unit.positions.door.x,.11,.15)
-
-func guest_tick(dt:float) -> void:
-	if not is_instance_valid(guest):return
-	if guest_mode in ["入店","离店"]:
-		var aisle:=Vector3(0,.11,-.89)
-		if (guest_mode=="入店" and guest.position.z>-.82) or (guest_mode=="离店" and guest.position.z<-.96):
-			move(guest,aisle,dt)
-			return
-	super(dt)
-	if is_instance_valid(guest) and guest_mode in ["等","用餐"]:
-		guest.position=Vector3(unit.positions.serve.x/.96*1.27,-.21,-1.61)
-		guest.sit(0)
-		if guest_mode=="用餐":guest.reach(1,Vector3(.12,1.03,-.41).lerp(Vector3(.08,1.42,-.19),absf(sin(wait*3))))
-	elif is_instance_valid(guest) and guest.position.y<0:
-		guest.position=queue_at()
-
-func work_at(key:String) -> Vector3:
-	var pos:Vector3=unit.positions[key]
-	match key:
-		"wash":return Vector3(pos.x*.57,.11,pos.z)
-		"pick":return Vector3(pos.x*.56,.11,pos.z)
-		"prep","cook":return Vector3(pos.x,.11,-6.72)
-		"pass_at":return Vector3(pos.x*.78,.11,-5.88)
-	return Vector3(signf(pos.x)*.28,.11,pos.z-.26)
-
-func work_move(to:Vector3,dt:float) -> bool:
-	# 进出后厨先走中门，再沿两桌间的通道走。
-	if (worker.position.z< -5.14)!=(to.z< -5.14):
-		var rear:bool=worker.position.z< -5.14
-		if absf(worker.position.x)>.07:
-			move(worker,Vector3(0,.11,-5.93 if rear else -4.36),dt)
-			return false
-		move(worker,Vector3(0,.11,-4.36 if rear else -5.93),dt)
-		return false
-	return move(worker,to,dt)
-
 func step_done(q:Dictionary,row:Array,at_stage:int,dose:int=-1) -> bool:
 	if not super(q,row,at_stage,dose):return false
 	if at_stage==0 and q.get("amount",1)==2:Book.use(ledger)

@@ -91,7 +91,7 @@ static func shop(world_: Travel,s: Dictionary):
 		cook=Art.spot(b,true,.85,.89,.53),
 		serve=Art.spot(b,false,-1.15,.8,.72),
 		clean=Art.spot(b,false,1.15,.8,.72),cash=Vector3(.4,1.09,-6.88)}
-	if k==7:
+	if k in [5,7]:
 		preload("res://脚本/餐馆内装.gd").stations(b,pts)
 	elif k==6:
 		pts.pick = Vector3(-.30,1.12,-6.92)
@@ -214,7 +214,7 @@ func _retire_if_idle() -> void:
 	var r := post.row()
 	if r.on or r.owed>0 or r.tries>0 or r.count>0: return
 	world.city.units.erase(self)
-	if is_instance_valid(hud): hud.atlas.places.erase(String(name))
+	if is_instance_valid(hud): hud.atlas.remove_place(String(name))
 	queue_free()
 
 func trial():

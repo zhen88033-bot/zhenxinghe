@@ -49,6 +49,9 @@ func setup(u)->void:
 		var f:float=-at.x/1.74
 		panel.position=Vector3(1.32*f,2.43,-5.04)
 		panel.scale.x=minf(f,1.0)
+		if unit.kind==5:
+			Carry.text(self,"后 厨",Vector3(0,2.51,-5.04),.114,Color("ffdf99")).shaded=false
+			Carry.text(self,"收 银",Vector3(-1.32*f,2.22,-5.04),.103,Color("ffdf99")).shaded=false
 	elif unit.kind==14 and unit.positions.has("queue"):
 		panel.position=Vector3(-1.29,.38,-2.285)
 	var cream:=Color("fff4dc")
@@ -73,10 +76,14 @@ func keep()->void:
 		ledger=Book.row(unit.player.life,String(unit.name),unit.kind,true)
 func now()->int:return unit.world.day_night.date*24+floori(unit.world.day_night.hour)
 func entry()->Vector3:
+	if unit.kind in [5,7]:
+		return Vector3(unit.positions.door.x,.11,.15)
 	# 门内中轴，保留客人/玩家自由经过通道。
 	var d:Vector3=unit.positions.door
 	return Vector3(d.x*.30,.02,.15 if unit.kind!=4 else d.z-.4)
 func queue_at()->Vector3:
+	if unit.kind in [5,7]:
+		return Vector3(.24*signf(unit.positions.serve.x),.11,-1.61)
 	var v:Vector3=unit.positions.serve
 	if unit.kind==14:return unit.positions.get("queue",Vector3(-.48,.02,-5.25))
 	return Vector3(clampf(v.x*.76,-1.30,1.30),.02,v.z+.67)
@@ -85,6 +92,14 @@ func bed_at()->Vector3:
 	return Vector3(clampf(v.x*.55,-1.1,1.1),.02,v.z+.46)
 func work_at(key:String)->Vector3:
 	var pos:Vector3=unit.positions[key]
+	if unit.kind in [5,7]:
+		match key:
+			"cash":return Vector3(pos.x,.11,-4.33)
+			"wash":return Vector3(pos.x*.57,.11,pos.z)
+			"pick":return Vector3(pos.x*.56,.11,pos.z)
+			"prep","cook":return Vector3(pos.x,.11,-6.72)
+			"pass_at":return Vector3(pos.x*.78,.11,-5.88)
+		return Vector3(signf(pos.x)*.28,.11,pos.z-.26)
 	return Vector3(clampf(pos.x-signf(pos.x)*.58,-1.50,1.50),.02,pos.z+.14)
 func character(name_:String,staff:bool,seed_:int)->Node3D:
 	var a:=Actor.new()
@@ -111,8 +126,18 @@ func move(a:Node3D,to:Vector3,dt:float,speed:=1.35)->bool:
 	a.pose(atan2(-d.x,-d.z),0,stride,false,false,a==worker and is_instance_valid(held),false,false,Vector3(0,0,-1))
 	return false
 func work_move(to:Vector3,dt:float)->bool:
+	if unit.kind in [5,7]:
+		# 进出后厨先走中门，再沿两桌间的通道走。
+		if (worker.position.z< -5.14)!=(to.z< -5.14):
+			var rear:bool=worker.position.z< -5.14
+			if absf(worker.position.x)>.07:
+				move(worker,Vector3(0,.11,-5.93 if rear else -4.36),dt)
+				return false
+			move(worker,Vector3(0,.11,-4.36 if rear else -5.93),dt)
+			return false
+		return move(worker,to,dt)
 	# 吧台前后不能穿过去；和原店员一样从侧边走到后场。
-	if unit.kind in [5,6] and absf(to.z-worker.position.z)>.1:
+	if unit.kind==6 and absf(to.z-worker.position.z)>.1:
 		var rear:bool=to.z< -6.64
 		var from_rear:bool=worker.position.z< -6.64
 		if rear!=from_rear:
@@ -289,7 +314,7 @@ func restock_tick(dt:float)->void:
 	Book.buy(ledger,6)
 	if is_instance_valid(stock_box):stock_box.queue_free()
 	stock_box=null;restocking=false;counter=1.0;refresh()
-func guest_tick(dt:float)->void:
+func _guest_tick(dt:float)->void:
 	if not is_instance_valid(guest):return
 	if guest_mode=="入店":
 		if move(guest,queue_at(),dt):guest_mode="等";wait=0
@@ -356,3 +381,19 @@ func closing()->void:
 	stopped=true
 	if not ticket.is_empty() and ticket.started and not ticket.paid and not ticket.clean:Book.spoiled(ledger)
 	ticket={};clear_prop();clear_held();clear_guest()
+
+func guest_tick(dt:float)->void:
+	if unit.kind not in [5,7]:return _guest_tick(dt)
+	if not is_instance_valid(guest):return
+	if guest_mode in ["入店","离店"]:
+		var aisle:=Vector3(0,.11,-.89)
+		if (guest_mode=="入店" and guest.position.z>-.82) or (guest_mode=="离店" and guest.position.z<-.96):
+			move(guest,aisle,dt)
+			return
+	_guest_tick(dt)
+	if is_instance_valid(guest) and guest_mode in ["等","用餐"]:
+		guest.position=Vector3(unit.positions.serve.x/.96*1.27,-.21,-1.61)
+		guest.sit(0)
+		if guest_mode=="用餐":guest.reach(1,Vector3(.12,1.03,-.41).lerp(Vector3(.08,1.42,-.19),absf(sin(wait*3))))
+	elif is_instance_valid(guest) and guest.position.y<0:
+		guest.position=queue_at()

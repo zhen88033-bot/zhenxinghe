@@ -507,6 +507,10 @@ var _near_names := []
 var _near_at := Vector2.INF
 var _near_reach := 0.0
 var _near_count := 0
+func remove_place(key:String) -> void:
+	# 旧门店卸载后即使同帧新开了另一家，缓存中的店名也已失效。
+	if places.erase(key): _near_count=-1
+
 func _nearby() -> void:
 	if expanded: return
 	var need := size.length()/2/zoom+200

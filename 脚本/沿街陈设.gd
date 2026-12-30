@@ -10,7 +10,7 @@ const LIGHT := Color("fff2ce")
 ## 货架上的包装色，比 TINT 收敛，免得满墙糖果色
 const PACK := [Color("b8473a"),Color("e6dcc4"),Color("3f6f8f"),Color("d9a441"),Color("5f8a5a"),Color("efe9dc"),Color("8a4a3a"),Color("7fa6b0"),Color("c9763f"),Color("44505c")]
 ## 编号见 沿街内景.gd 的 layout()。每行是左右两侧家具占多深，碰撞按它算
-const widths := [[0.56,0.56],[0.78,0.7],[0.57,0.67],[0.56,0.54],[0.66,0.74],[1.32,0.54],[1.32,0.62],[1.38,1.38],[0.62,0.68],[1.32,0.57],
+const widths := [[0.56,0.56],[0.78,0.7],[0.57,0.67],[0.56,0.54],[0.66,0.74],[1.38,1.38],[1.32,0.62],[1.38,1.38],[0.62,0.68],[1.32,0.57],
 	[0.64,0.68],[0.72,0.56],[0.62,0.62],[0.72,0.66],[0.92,0.62],[0.7,0.56],[0.46,0.46],[0.74,0.4],[1.2,0.5],[0.5,0.5],
 	[0.72,0.78],[1.32,0.5],[0.56,0.5],[0.5,0.62],[0.78,0.56]]
 const KINDS := 25
@@ -130,7 +130,7 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	var xf := Transform3D(Basis.from_scale(Vector3((w-0.08)/4.2,1,1)),Vector3.UP*0.11)
 	put(root,model(b.layout,b.variant,near),xf)
 	if not near: return
-	if b.layout==7:Bistro.lights(root)
+	if b.layout in [5,7]:Bistro.lights(root)
 	var live: Dictionary = lives[Vector3i(b.layout,b.variant,1)]
 	if live.mesh: put(root,live.mesh,xf).name = "会动的"
 	if live.haze: put(root,live.haze,xf).name = "热气"
@@ -140,8 +140,8 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	label.font_size = 56
 	label.pixel_size = 0.0052
 	label.text = b.title
-	label.position = Vector3(0,2.83,-5.05) if b.layout==7 else Vector3(0,2.55,-7.83)
-	if b.layout==7:label.pixel_size=.0026
+	label.position = Vector3(0,2.83,-5.05) if b.layout in [5,7] else Vector3(0,2.55,-7.83)
+	if b.layout in [5,7]:label.pixel_size=.0026
 	if b.layout in [9,11,13]:
 		label.outline_size = 0
 		label.position.z = -7.851
@@ -164,14 +164,14 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 		block(body,k*(w/2-0.045),0,-4,0.09,3.4,8)
 		var edge := door+k*w*0.71/4.2
 		block(body,(edge+k*w/2)/2,0,0,w/2-k*edge,h,0.2)
-		if b.layout==7: continue
+		if b.layout in [5,7]: continue
 		var right: bool = (k>0)!=(b.variant==1)
 		var depth: float = widths[b.layout][int(right)]
 		if b.layout==17 and not right:   # 琴键那一截只挡到键盘底下，伸手够得着键
 			block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,0.7,5.12)
 			depth = 0.46
 		block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,1.1,4.52 if b.layout in SERVE and not right else 5.12)
-	if b.layout==7: Bistro.blocks(self,goods,(w-.08)/4.2)
+	if b.layout in [5,7]: Bistro.blocks(self,goods,(w-.08)/4.2)
 	else: block(goods,0,0,-6.95,2,1.12,0.6)
 	if Extra.ISLE.has(b.layout):
 		var q: Array = Extra.ISLE[b.layout]
@@ -191,7 +191,7 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	block(body,door,-0.024,0.47,w*1.55/4.2,0.08,1.02,0.115)
 
 ## 一侧家具的正中在多深的地方
-static func middle(kind: int,right: bool) -> float: return Bistro.MID if kind==7 else -3.55 if kind in SERVE and not right else -3.88
+static func middle(kind: int,right: bool) -> float: return Bistro.MID if kind in [5,7] else -3.55 if kind in SERVE and not right else -3.88
 
 ## 一侧家具的局部坐标（x 顺着墙、z 离墙多远）换成店里的坐标，互动点和人都靠它对上陈设
 static func spot(b: Dictionary,right: bool,x: float,y: float,z: float) -> Vector3:
@@ -289,7 +289,7 @@ func draw(kind: int,v: int,near: bool) -> void:
 			box(k*1.972,0.96,-4,0.050,0.035,7.9,wall.lerp(accent,0.35) if kind!=14 else WOOD.darkened(0.05),Shaper.GLOSS)
 	Extra.ceiling(self,kind)
 	if rig==1:   # 吃饭、喝茶、看书的地方挂吊灯
-		for j in (2 if kind==7 else 4):
+		for j in (2 if kind in [5,7] else 4):
 			var o := Vector3(0,2.42,-1.0-j*1.9)
 			var c := accent.lightened(0.06) if kind!=7 else Color("2b2624")
 			if fine: alive(2,16,Vector3(0,2.9,o.z),Extra.pendant.bind(self,o,c))
@@ -306,8 +306,8 @@ func draw(kind: int,v: int,near: bool) -> void:
 			s.lathe(Vector3(0.55 if j%2 else -0.55,2.84,-1.95-j*1.9),[[0.0,0],[0.045,0.008],[0.055,0.03],[0.06,0.06]],14,Shaper.GLOSS,Color("f2f2ee"))
 		box(0,0,-0.62,1.56,0.010,0.74,accent.darkened(0.5),Shaper.WOOL)   # 地垫
 		flat("地垫",0,0.0115,-0.62,1.5,0.68)
-	if kind==7:
-		Bistro.draw(self)
+	if kind in [5,7]:
+		Bistro.draw(self,kind==5)
 		molds = {}
 		return
 	rear(kind)
@@ -1313,67 +1313,25 @@ func framed(name: String,x: float,y: float,w: float,h: float,c := INK) -> void:
 	box(x,y+0.02,0.036,w-0.04,h-0.04,0.008,CREAM)
 	label(name,x,y+0.035,0.0415,w-0.07,h-0.07)
 
+func kitchen_pots(soup:float,bamboo:float) -> void:
+	for x:float in [soup,bamboo]:
+		steam(x,1.36,-7.5,.15,.49)
+		if x==bamboo: mold("蒸笼%s" % fine,x,.91,-7.5,func():
+			for q in 4:
+				var c := Color("cfa566").darkened(q%2*0.07)
+				s.lathe(Vector3(0,q*0.098,0),[[0.205,0],[0.21,0.004],[0.21,0.088],[0.205,0.096]],20 if fine else 8,Shaper.WOOD,c)
+				if fine: for k in 2: s.lathe(Vector3(0,q*0.098+0.012+k*0.052,0),[[0.211,0],[0.215,0.006],[0.211,0.012]],20,Shaper.WOOD,c.darkened(0.25))
+			s.lathe(Vector3(0,0.392,0),[[0.212,0],[0.20,0.035],[0.12,0.058],[0,0.062]],20 if fine else 8,Shaper.WOOD,Color("bf9252"))
+			if fine: s.path([Vector3(-0.04,0.45,0),Vector3(-0.025,0.485,0),Vector3(0.025,0.485,0),Vector3(0.04,0.45,0)],0.008,6,Shaper.WOOD,Color("9a7038")))
+		else: mold("汤桶%s" % fine,x,.91,-7.5,func():
+			s.lathe(Vector3.ZERO,[[0.195,0],[0.20,0.012],[0.20,0.33],[0.212,0.335],[0.212,0.35],[0.19,0.362],[0.05,0.385],[0,0.386]],22 if fine else 8,Shaper.METAL,Color("c9d2d5"))
+			if fine:
+				s.lathe(Vector3(0,0.386,0),[[0.012,0],[0.012,0.012],[0.026,0.02],[0.022,0.036],[0,0.038]],12,Shaper.GLOSS,INK)
+				for k: float in [-1,1]: s.path([Vector3(k*0.20,0.27,-0.045),Vector3(k*0.245,0.275,-0.035),Vector3(k*0.245,0.275,0.035),Vector3(k*0.20,0.27,0.045)],0.008,6,Shaper.METAL,STEEL)
+			pass)
+
 func side2(kind: int,right: bool) -> void:
 	match kind:
-		5,7:
-			if kind==5 and right:   # 明档：灶、蒸笼、汤桶、碗架、烟罩
-				box(0,0,0.24,4.86,0.10,0.42,INK)
-				box(0,0.10,0.24,4.9,0.70,0.48,STEEL,Shaper.METAL)
-				for i in 6 if fine else 0:
-					box((i-2.5)*0.81,0.13,0.485,0.78,0.62,0.014,Color("aab8bd"),Shaper.METAL)
-					rod(Vector3((i-2.5)*0.81-0.2,0.69,0.505),Vector3((i-2.5)*0.81+0.2,0.69,0.505),0.009,STEEL)
-				box(0,0.80,0.255,4.94,0.04,0.51,Color("c4ced2"),Shaper.METAL)
-				box(0,0.84,0.02,4.94,0.12,0.03,STEEL,Shaper.METAL)
-				for i in 4:
-					var x := (i-1.5)*1.16
-					steam(x,1.24 if i%2 else 1.20,0.27,0.17,0.60)
-					if i%2: mold("蒸笼%s" % fine,x,0.84,0.27,func():
-						for q in 4:
-							var c := Color("cfa566").darkened(q%2*0.07)
-							s.lathe(Vector3(0,q*0.098,0),[[0.205,0],[0.21,0.004],[0.21,0.088],[0.205,0.096]],20 if fine else 8,Shaper.WOOD,c)
-							if fine: for k in 2: s.lathe(Vector3(0,q*0.098+0.012+k*0.052,0),[[0.211,0],[0.215,0.006],[0.211,0.012]],20,Shaper.WOOD,c.darkened(0.25))
-						s.lathe(Vector3(0,0.392,0),[[0.212,0],[0.20,0.035],[0.12,0.058],[0,0.062]],20 if fine else 8,Shaper.WOOD,Color("bf9252"))
-						if fine: s.path([Vector3(-0.04,0.45,0),Vector3(-0.025,0.485,0),Vector3(0.025,0.485,0),Vector3(0.04,0.45,0)],0.008,6,Shaper.WOOD,Color("9a7038")))
-					else: mold("汤桶%s" % fine,x,0.84,0.27,func():
-						s.lathe(Vector3.ZERO,[[0.195,0],[0.20,0.012],[0.20,0.33],[0.212,0.335],[0.212,0.35],[0.19,0.362],[0.05,0.385],[0,0.386]],22 if fine else 8,Shaper.METAL,Color("c9d2d5"))
-						if fine:
-							s.lathe(Vector3(0,0.386,0),[[0.012,0],[0.012,0.012],[0.026,0.02],[0.022,0.036],[0,0.038]],12,Shaper.GLOSS,INK)
-							for k: float in [-1,1]: s.path([Vector3(k*0.20,0.27,-0.045),Vector3(k*0.245,0.275,-0.035),Vector3(k*0.245,0.275,0.035),Vector3(k*0.20,0.27,0.045)],0.008,6,Shaper.METAL,STEEL)
-						pass)
-				if fine:
-					for i in 3:   # 灶上的炒锅、案板和刀
-						var x := (i-1)*1.16
-						if i==1: 
-							box(x,0.84,0.27,0.44,0.03,0.30,Color("c99a5e"),Shaper.WOOD)
-							box(x+0.05,0.871,0.25,0.18,0.004,0.075,Color("c9d2d5"),Shaper.METAL)
-							box(x-0.09,0.871,0.25,0.11,0.018,0.028,INK)
-							for q in 5: s.ell(Vector3(x-0.12+q*0.035,0.882,0.35),Vector3(0.014,0.012,0.014),7,4,Shaper.PLAIN,Color("6fa84a"))
-						else: mold("炒锅",x,0.84,0.27,func():
-							s.lathe(Vector3.ZERO,[[0.16,0],[0.16,0.03],[0.13,0.03]],16,Shaper.PLAIN,INK)
-							s.lathe(Vector3(0,0.015,0),[[0.05,0],[0.13,0.04],[0.175,0.095],[0.180,0.095],[0.168,0.088],[0.12,0.036],[0,0.012]],20,Shaper.METAL,Color("4a5054"))
-							rod(Vector3(0,0.10,0.17),Vector3(0,0.13,0.33),0.013,WOOD,8,Shaper.WOOD))
-				box(0,1.50,0.14,4.8,0.022,0.26,STEEL,Shaper.METAL)
-				for k in 6: box((k-2.5)*0.94,1.40,0.05,0.02,0.10,0.08,STEEL,Shaper.METAL)
-				for i in 15 if fine else 0:   # 摞着的碗
-					var x := (i-7)*0.305
-					mold("碗摞%d" % (i%3),x,1.522,0.14,func():
-						for q in 4: s.lathe(Vector3(0,q*0.028,0),[[0.045,0],[0.055,0.006],[0.10,0.05],[0.112,0.074],[0.106,0.074],[0.09,0.05]],14,Shaper.GLOSS,CREAM if i%3 else Color("8fb0bc")))
-				for i in 8 if fine else 0:   # 挂着的勺、漏勺
-					var x := (i-3.5)*0.30
-					rod(Vector3(x,1.42,0.06),Vector3(x,1.16,0.06),0.006,STEEL,6)
-					s.lathe(Vector3(x,1.075,0.075),[[0.012,0],[0.04,0.02],[0.05,0.05],[0.045,0.05],[0,0.012]],10,Shaper.METAL,STEEL)
-				rod(Vector3(-1.2,1.43,0.06),Vector3(1.2,1.43,0.06),0.007,STEEL)
-				s.hexa([Vector3(-2.5,1.92,0),Vector3(2.5,1.92,0),Vector3(2.5,1.92,0.50),Vector3(-2.5,1.92,0.50),Vector3(-2.5,2.24,0),Vector3(2.5,2.24,0),Vector3(2.5,2.24,0.28),Vector3(-2.5,2.24,0.28)],Shaper.METAL,STEEL)
-				box(0,1.88,0.25,5.02,0.045,0.52,Color("c4ced2"),Shaper.METAL)
-				lamp(0,1.855,0.36,4.7,0.08)
-			else:
-				for i in 2:
-					s.at((i-0.5)*2.3,0,0.72)
-					table(kind==7)
-					s.pop()
-				for i in 3: framed("菜%d" % ([0,1,2] if kind==5 else ([3,2,3] if right else [2,3,0]))[i],(i-1)*1.35,1.34 if kind==5 else 1.36,1.0,0.70,WOOD.darkened(0.4))
-				if kind==5: box(0,1.02,0.025,5.0,0.05,0.04,accent)
-				elif fine: for k: float in [-1,1]: tube(k*2.45,1.75,0.09,0.05,0.18,LIGHT,10,Shaper.GLOW)
 		6:
 			if right:
 				box(0,0,0.31,4.82,0.08,0.54,INK)
