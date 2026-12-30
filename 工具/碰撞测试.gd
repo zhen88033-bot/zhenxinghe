@@ -200,15 +200,28 @@ func run() -> void:
 		await physics_frame
 	check(r.fall!=null,"撞倒骑车的")
 	await frames(40)
-	check(absf(r.rotation.z)>1.2,"连人带车倒下")
+	check(absf(r.rotation.z)>1.2,"车身侧倒")
+	if not r.view.actor: r.view.build()
+	r.view.act()
+	check(r.view.actor.suit.grips.is_empty() and r.view.position.length()>1,"骑手松手离座")
+	var stood := false
+	var boarded := false
 	car.release()
 	car.global_position += side*30
 	jump = 0
 	last = r.position
-	for i in 330:
+	for i in 420:
 		await physics_frame
+		if r.fall:
+			r.view.act()
+			if r.fall.done() and absf(r.rotation.z)>1.2:
+				stood = stood or (r.basis*r.view.basis).y.y>.99 and absf(r.view.actor.body.rotation.x)<.4
+			if r.rotation.z==0 and r.view.position.length()>.2:
+				boarded = boarded or not r.view.actor.suit.grips.is_empty()
 		if i>60: jump = maxf(jump,r.position.distance_to(last))
 		last = r.position
+	check(stood and boarded,"先起身再扶车上座")
+	check(r.view.transform==Transform3D.IDENTITY and not r.view.crash,"骑行姿势复原")
 	check(jump<0.2,"骑手起身不闪现 %.3f" % jump)
 	check(r.fall==null and r.rotation.z==0 and r.speed>0,"扶车接着骑")
 	# 自驾车停在车道上，街车和行人都要绕开或停下

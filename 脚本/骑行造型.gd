@@ -97,7 +97,7 @@ static func pedal(limbs: Array, distance: float) -> void:
 			flat.transform = Transform3D(Basis(Vector3.RIGHT,-a),Vector3((k*2-1)*0.052,-0.165,0))
 
 # 脚踝放到 at，鞋底保持水平
-static func _step(leg: MeshInstance3D, at: Vector3) -> void:
+static func _step(leg: Node3D, at: Vector3) -> void:
 	var knee: Node3D = leg.get_child(0)
 	_reach(leg,knee,at,THIGH,SHIN,Vector3(0,0.2,-1))
 	knee.get_child(0).basis = (leg.basis*knee.basis).inverse()
@@ -120,3 +120,100 @@ static func _hang(dir: Vector3) -> Basis:
 	var x := Vector3.RIGHT
 	x = (x-y*x.dot(y)).normalized()
 	return Basis(x,y,x.cross(y))
+
+const Fall := preload("res://脚本/跌倒.gd")
+const MOUNT := 1.85
+
+# 车先着地。起身后才扶车，离车道远时多留些推车时间。
+static func tumble(a, f: Fall) -> bool:
+	var view: Models.Crowd = a.view
+	if not view.crash:
+		var lateral := (Basis(Vector3.UP,a.rotation.y).inverse()*f.along()).x
+		view.crash = _pose.bind(a,f,1.0 if lateral>=0 else -1.0)
+	if f.risen()==0: a.slid = a.position
+	var elapsed := f.t-Fall.DOWN-f.lying-Fall.RISE
+	var walk := maxf(0,a.slid.distance_to(a.spot)/1.9-.5)
+	var back := smoothstep(.63,1.23+walk,elapsed)
+	if elapsed>0: a.position = a.slid.lerp(a.spot,back)
+	var over := 1.0 if Basis(Vector3.UP,a.rotation.y).x.dot(f.along())>=0 else -1.0
+	var down := minf(f.t/Fall.DOWN,1)
+	var tilt := down*down*(1-smoothstep(.25,.93,elapsed))
+	a.rotation.z = -over*1.36*tilt
+	a.position.y = a.ground+.16*tilt
+	return elapsed>=MOUNT+walk
+
+# 骨架在车的局部坐标里，抵消车身倾斜，单独计算髋、手腕和脚踝的位置。
+static func _pose(a, f: Fall, side: float) -> void:
+	var view: Models.Crowd = a.view
+	var who := view.actor
+	var seat := view.limbs[1].position*Vector3(0,1,1)
+	var roll := Basis(Vector3.BACK,a.rotation.z)
+	var lift: Vector3 = Vector3.UP*(a.position.y-a.ground)
+	var elapsed := f.t-Fall.DOWN-f.lying-Fall.RISE
+	var walk := maxf(0,a.slid.distance_to(a.spot)/1.9-.5)
+	var mount := smoothstep(1.03+walk,MOUNT+walk,elapsed)
+	var leave := smoothstep(0,.32,f.t)
+	var free := leave*(1-mount)
+	var flight := minf(f.t/.53,1)
+	var land := flight*flight
+	var keys := Fall.PRONE if f.side<0 else Fall.SUPINE
+	var frame := clampf(1+elapsed/Fall.RISE,0,1)*8
+	var trunk := f.sample(keys,frame,0)
+	var turn := smoothstep(-.5,.22,elapsed)
+	var yaw := lerp_angle(0,f.facing-a.rotation.y,leave)
+	yaw = lerp_angle(yaw,side*.82,turn)*(1-smoothstep(.41,1.1,elapsed))
+	var facing := Basis(Vector3.UP,yaw)
+	var approach := smoothstep(.22,1.0,elapsed)
+	var bend := smoothstep(-.18,.31,elapsed)*(1-smoothstep(.36,.99,elapsed))
+	var pitch := lerpf(view.cycle.rotation.x,trunk.z,smoothstep(0,1,flight))-.89*bend
+	pitch -= .29*approach
+	pitch = lerpf(pitch,view.cycle.rotation.x,mount)
+	var hip := Vector3(side*lerpf(1.42,.4,approach),trunk.y-.27*bend,.13)
+	hip += facing.z*trunk.x*.55
+	hip = seat.lerp(hip,smoothstep(0,1,flight))
+	hip.y = lerpf(seat.y,trunk.y-.27*bend,land)+(.12+f.hop)*sin(PI*flight)
+	hip = hip.lerp(seat,mount)
+	var at := who.position
+	view.transform = Transform3D(roll.inverse()*facing,roll.inverse()*(hip-lift-facing*(at+Vector3.UP*seat.y)))
+	who.bend(pitch)
+	who.head.rotation.x = -pitch*lerpf(.7,.1,free)
+	var reach := f.sample(keys,frame,3)
+	var grip := smoothstep(-.13,.32,elapsed)
+	for i in 2:
+		var s := float(i*2-1)
+		var hand := view.grip*Vector3(s,1,1)
+		var shoulder := Vector3(s*who.shoulder,.439,0)
+		var arm := Basis.from_euler(Vector3(reach.x,0,s*reach.z))
+		var wrist := Basis(Vector3.RIGHT,pitch)*(shoulder+arm*(Vector3.DOWN*.29+Basis(Vector3.RIGHT,reach.y)*Vector3.DOWN*.27))
+		wrist = wrist.lerp(Vector3(s*.46,.14,-.39),sin(PI*flight))
+		# 先抓近侧把套和车座，跨上去时再把手移到两侧把套。
+		var hold := seat if s==side else view.grip*Vector3(side,1,1)
+		hand = hand.lerp(hold,grip*(1-smoothstep(.18,.86,mount)))
+		if frame<1:
+			var rest := Vector3(s*(.48+i*.09),-.065,(-.78+i*.19) if f.side<0 else .29)
+			wrist = wrist.lerp(rest,smoothstep(.68,1,flight)*(1-smoothstep(0,1,frame)))
+		var bar := facing.inverse()*(roll*hand+lift-hip)
+		wrist = bar.lerp(wrist,smoothstep(0,.16,f.t)*(1-grip))
+		who.hands[i].position = Vector3.UP*seat.y+wrist
+		who.arms[i].position = Vector3.UP*seat.y+(Basis(Vector3.RIGHT,pitch)*shoulder+wrist)*.5+Vector3(s*.07,-.09,.05)
+		var leg := who.legs[i]
+		var pedal_at: Vector3 = (leg.transform*who.knees[i].transform*who.boots[i].transform).origin
+		var foot := f.sample(keys,frame,i+1)
+		var ankle := Vector3(s*.14,foot.y-trunk.y,foot.x-trunk.x)
+		ankle = Vector3(s*.32,-.53,.24+i*.13).lerp(ankle,smoothstep(.3,1,flight))
+		ankle.y += .27*bend
+		var step := clampf((elapsed-.32)/(.72+walk),0,1)
+		var beat := TAU*step*maxi(1,roundi(1+walk*1.6))+i*PI
+		ankle += Vector3(side*.13*cos(beat),.09*maxf(0,sin(beat)),.13*cos(beat))*sin(PI*step)
+		var target := Vector3.UP*seat.y+ankle
+		# 靠车的一条腿先抬过鞍座，另一脚蹬地后再收回。
+		var swing := s!=side
+		var board := smoothstep(0,.83,mount) if swing else smoothstep(.52,1,mount)
+		if not swing: target.x += side*.3*mount
+		target = target.lerp(pedal_at,board)
+		if swing: target += Vector3(0,.76,.42)*sin(PI*board)
+		_step(leg,pedal_at.lerp(target,leave))
+		var shoe := who.boots[i]
+		shoe.basis *= Basis(Vector3.RIGHT,foot.z*land)
+	if grip<1 and f.t>0: who.suit.grips = []
+	else: who.suit.grips = [who.hands[0].position,who.hands[1].position]

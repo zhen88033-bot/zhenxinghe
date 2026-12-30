@@ -76,7 +76,7 @@ const SUPINE := [
 	[Vector3(.01,.81,-.31),Vector3(-.04,.12,0),Vector3(.09,.11,0),Vector3(.19,.29,.15)],
 	STAND]
 
-func _sample(keys: Array, frame: float, joint: int) -> Vector3:
+func sample(keys: Array, frame: float, joint: int) -> Vector3:
 	var i := mini(int(frame),keys.size()-2)
 	return keys[i][joint].cubic_interpolate(keys[i+1][joint],keys[maxi(i-1,0)][joint],keys[mini(i+2,keys.size()-1)][joint],frame-i)
 
@@ -86,11 +86,11 @@ func pose(body: Node3D, limbs: Array[MeshInstance3D]) -> Vector3:
 	var frame := clampf((t-DOWN-lying)/RISE,0,1)*(keys.size()-1)
 	var k := minf(t/DOWN,1)
 	k *= k
-	var hip := _sample(keys,frame,0)
+	var hip := sample(keys,frame,0)
 	var pitch := hip.z*k
 	body.rotation.x = pitch
 	var blend := smoothstep(0,1,frame)
-	var reach := _sample(keys,frame,3)
+	var reach := sample(keys,frame,3)
 	for i in 2:
 		var arm := limbs[i*2]
 		var leg := limbs[i*2+1]
@@ -115,7 +115,7 @@ func pose(body: Node3D, limbs: Array[MeshInstance3D]) -> Vector3:
 		knee.rotation.x = -.5*k*i
 		shoe.rotation.x = 0
 		if frame<=0: continue
-		var foot := _sample(keys,frame,i+1)
+		var foot := sample(keys,frame,i+1)
 		# 两段腿反解，鞋底的朝向独立于躯干。
 		var delta := Vector2(hip.y-foot.y,hip.x-foot.x)
 		var a := Gait.THIGH

@@ -7,6 +7,7 @@ var limbs: Array[MeshInstance3D]
 var prepare_pose: Callable  # 街上行人的步相一直走，骨架来取姿势时再解手脚关节
 var outfit: Dictionary
 var cycle: Node3D
+var crash: Callable  # 摔车时，在正常骑姿的基础上解算离座动作
 var helmet: MeshInstance3D   # 骑车的头盔，人装出来以后挂到头上
 var grip := Vector3.ZERO     # 右边车把握手的地方，左边对称
 var cutoff: float
@@ -162,5 +163,6 @@ func act(force := true) -> void:
 		var knee := leg.get_child(0) as Node3D
 		actor.knees[i].transform = knee.transform
 		actor.boots[i].transform = knee.get_child(0).transform
+	if crash: crash.call()
 	var time := Time.get_ticks_msec()*.001 + int(outfit.seed)%113
 	actor.expression(smoothstep(0,.085,absf(fposmod(time,3.83)-.15)))

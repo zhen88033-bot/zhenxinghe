@@ -243,6 +243,10 @@ class Actor extends MeshInstance3D:
 		if not fall: return
 		fall = null
 		if foot: view.position = Vector3.ZERO
+		elif view:
+			view.crash = Callable()
+			view.transform = Transform3D.IDENTITY
+			if view.actor: view.act()
 		rotation.x = 0
 		rotation.z = 0
 		if neighbor: neighbor._visibility()
@@ -347,6 +351,7 @@ func _rider(i: int) -> Actor:
 	a.wide = 0.36
 	a.slot = [-0.45,0.45,0.0][i%3]
 	a.limbs = Riding.assemble(a,i)
+	a.view = a.get_node("人群底模")
 	a.radius = Riding.wheel_radius(a.limbs)
 	return a
 
@@ -654,13 +659,7 @@ func _tumble(a: Actor, dt: float) -> void:
 		a.position.y = a.ground
 		a.view.position = Basis(Vector3.RIGHT,-a.rotation.x)*offset
 	else:
-		# 连人带车往一边倒，起身时扶着车回到车道上。
-		var over := 1.0 if a.basis.x.dot(f.along())>=0 else -1.0
-		a.rotation.z = -over*1.32*f.amount()
-		var back := f.risen()
-		if back==0: a.slid = a.position
-		else: a.position = a.slid.lerp(a.spot,back)
-		a.position.y = a.ground+0.16*f.amount()
+		if not Riding.tumble(a,f): return
 	if not f.done(): return
 	a.stand()
 	a.position.y = a.ground
