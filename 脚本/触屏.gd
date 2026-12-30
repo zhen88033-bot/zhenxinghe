@@ -175,7 +175,7 @@ func _process(_dt: float) -> void:
 	var edge := _margins()
 	var next := [player.riding,player.flying,hud.metro.visible,hud.travel.in_city,hud.dream.state,more,size,hud.daily.showtime.action,player.life.data.enabled,
 		_seat(),_space(),_use(),extras,edge,player.held,player.can_fly,hud.transport.fleet.seated(),_aboard(),_aboard() and life.bus._standing,
-		life != null,age < 1,age < 3,age < 12,hud.phone.visible]
+		life != null,age < 1,age < 3,age < 12,hud.phone.visible,player.life.data.outerwear]
 	if state == next: return
 	if _acting(): _reset()
 	elif not state.is_empty() and state[9] != next[9]:  # 坐下、起身时松开所有手指，免得摇杆一直推着
@@ -194,6 +194,7 @@ func _process(_dt: float) -> void:
 		var fishing: bool = hud.daily.showtime.action == "钓鱼"
 		_add(SKIP,"收竿" if fishing else "跳过",right,bottom,124)
 		if fishing: _add(KEY_E,"提竿",right-150,bottom,124)
+		elif hud.daily.showtime.action in hud.daily.showtime.INTERRUPTIBLE: _add(KEY_E,"停下",right-150,bottom,124)
 		queue_redraw()
 		return
 	var tops := [[KEY_ESCAPE,"设置"]]
@@ -225,6 +226,8 @@ func _process(_dt: float) -> void:
 			if not player.riding and not player.flying and age >= 3:
 				tops.append([KEY_I,"生活"])
 				tops.append([KEY_F2,"背包"])
+				if not extras.has(KEY_3) and not _aboard():
+					_add(KEY_3,"脱衣" if player.life.data.outerwear else "穿衣",right-294,bottom-144)
 				if player.life.data.enabled:
 					if not extras.has(KEY_1): tops.append([KEY_1,"吃饭"])
 					if not extras.has(KEY_2): tops.append([KEY_2,"喝水"])

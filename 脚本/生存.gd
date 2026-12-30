@@ -14,7 +14,7 @@ const MilkMarket := preload("res://脚本/奶链市场.gd")
 const NpcBook := preload("res://脚本/NPC人生账.gd")
 const SUPPLIES := ["food","water","medicine"]
 const DROP_LIMIT := 48
-const INITIAL := {"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const INITIAL := {"outerwear":true,"bladder":25.0,"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}, "trade":{}, "logistics":{}, "farm":{}, "phone":{}}
@@ -38,6 +38,9 @@ static func valid(d: Variant) -> bool:
 		for key in switches:
 			if key not in ["灯","电视","窗帘","衣柜门","冰箱门","抽屉","水龙头"] or not switches[key] is bool: return false
 	if not d is Dictionary or not d.get("needs") is Array or d.needs.size() != NAMES.size(): return false
+	if not d.get("outerwear",true) is bool: return false
+	var bladder = d.get("bladder",25.0)
+	if not (bladder is float or bladder is int) or not is_finite(bladder) or bladder < 0 or bladder > 100: return false
 	var drops = d.get("drops",[])
 	if not drops is Array or drops.size() > DROP_LIMIT: return false
 	for item in drops:
@@ -168,9 +171,16 @@ func take(names: Array) -> float:
 	return sum/names.size()
 
 func change(index: int, amount: float) -> void:
+	if data.enabled and index in [1,2] and amount > 0:
+		fill_bladder(minf(amount,100.0-data.needs[index]) * (.8 if index == 2 else .2))
 	data.needs[index] = clampf(data.needs[index] + amount, 0, 100)
 
 var preferences := {}
+
+func fill_bladder(amount: float) -> void:
+	var previous: float = data.bladder
+	data.bladder = clampf(previous+amount,0,100)
+	if previous < 80 and data.bladder >= 80: message.emit("有点憋了，找找家里或医院的卫生间")
 
 func _rate(key: String) -> float:
 	return preferences.get(key, 100) / 100.0
@@ -178,6 +188,7 @@ func _rate(key: String) -> float:
 # 只结算实际度过的小时，调天色和读档不会重复扣除。
 func advance(hours: float, running := false, sleeping := false) -> void:
 	if not data.enabled or hours <= 0: return
+	fill_bladder(hours*4)
 	data.city.hours += hours
 	if data.city.lease > 0:
 		data.city.lease = maxf(0, data.city.lease - hours)

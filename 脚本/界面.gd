@@ -446,6 +446,14 @@ func _input(e: InputEvent) -> void:
 			elif player.flying or (player.riding and absf(player.riding.speed) > .3) or (not player.riding and not player.is_on_floor()): say("请先落地或停车")
 			else: phone.open()
 			return
+		if e.physical_keycode == KEY_3 and not get_tree().paused and not _midway() and dream.state == Dream.AWAKE and not phone.visible and not bag.visible and not player.secondary_keys.has(KEY_3):
+			get_viewport().set_input_as_handled()
+			daily.actions.change_clothes()
+			return
+		if daily.showtime.action in daily.showtime.INTERRUPTIBLE and not get_tree().paused and e.physical_keycode == KEY_E:
+			daily.showtime.interrupt()
+			get_viewport().set_input_as_handled()
+			return
 		if daily.showtime.action and not get_tree().paused and e.physical_keycode == KEY_SPACE:
 			daily.showtime.finish()
 			get_viewport().set_input_as_handled()

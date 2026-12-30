@@ -917,6 +917,9 @@ func _use(code: String,r: Dictionary,at: Vector3) -> void:
 			if to=="挂号" and Care.symptom(d)!="" : _care("挂号")
 			elif to!="挂号": _say(("导诊：" if code=="问询" else "")+_directions())
 			else: _say(q.guide.call() if q.has("guide") else "导诊：%d 层是%s" % [q.storey,plan.name])
+		"如厕":
+			var room: Node3D = r.node
+			world.player.restroom.emit(room.global_transform * Transform3D(Basis(Vector3.UP,PI/2),at-Vector3.UP*.43),false)
 		"喝水":
 			if to=="服药": _care("服药")
 			else:

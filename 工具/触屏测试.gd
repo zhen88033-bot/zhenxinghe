@@ -99,7 +99,7 @@ func run():
 	touch(1,pos,false)
 	await physics_frame
 	pad._process(0)
-	if not check(hud.daily.showtime.action == "吃饭" and pad.visible and pad.buttons.keys() == [pad.SKIP],"动画中只有跳过"): return
+	if not check(hud.daily.showtime.action == "吃饭" and pad.visible and pad.buttons.keys() == [pad.SKIP,KEY_E] and pad.buttons[KEY_E][1]=="停下","吃饭时可以跳过或停下"): return
 	touch(0,pad.stick)
 	if not check(pad.fingers.is_empty(),"动画中摇杆无效"): return
 	touch(0,pos,false)
@@ -108,6 +108,16 @@ func run():
 	touch(1,pos,false)
 	pad._process(0)
 	if not check(pad.buttons.has(KEY_I) and not pad.buttons.has(pad.SKIP),"按钮恢复"): return
+	for title in ["脱衣","穿衣"]:
+		if not check(pad.buttons.has(KEY_3) and pad.buttons[KEY_3][1]==title,"触屏显示"+title): return
+		touch(1,pad.buttons[KEY_3][0].get_center())
+		touch(1,pos,false)
+		pad._process(0)
+		if not check(hud.daily.showtime.action==title and pad.buttons.has(KEY_E),"触屏启动"+title):return
+		touch(1,pad.buttons[pad.SKIP][0].get_center())
+		touch(1,pos,false)
+		pad._process(0)
+		if not check(p.life.data.outerwear==(title=="穿衣") and not p.locked,"完成"+title):return
 	hud.travel.arrange(true)
 	hud.day_night.running=false
 	hud.day_night.hour=12

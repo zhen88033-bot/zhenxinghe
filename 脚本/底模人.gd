@@ -125,7 +125,9 @@ func _process(_dt: float) -> void:
 ## 大人的布料染什么色。透明表示不染
 func _dye(title: String, part: String) -> Color:
 	if not "CLOTH" in title: return Color.TRANSPARENT
-	if school: return Color.TRANSPARENT   # 校服本来什么颜色就什么颜色
+	if school:
+		if not who.outerwear and ("Tops" in title or "Onepiece" in title): return who.coat
+		return Color.TRANSPARENT
 	if not adult:
 		if "Tops" in title or "Onepiece" in title: return who.coat
 		if "Bottoms" in title: return who.pants

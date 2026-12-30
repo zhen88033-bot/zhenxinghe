@@ -29,6 +29,9 @@ var fishing_spot: Spot
 var stall_spots: Array[Spot] = []
 var materials := {}
 var home_daily:Node
+const Trainer := preload("res://脚本/拳击陪练.gd")
+var trainer: Trainer
+var city_trainer: Trainer
 
 func setup(daily: Control) -> void:
 	panel = daily
@@ -57,10 +60,22 @@ func place_lockers() -> void:
 		lockers[title] = _locker(host,at+LOCKER_OFFSET[title],title)
 		panel.atlas.places[title+"外卖柜"] = pt+Vector2(LOCKER_OFFSET[title].x,LOCKER_OFFSET[title].z)
 
+	trainer = _trainer(yard,lockers["东院大门"].position + Vector3(-1.8,0,.16))
+
+func _trainer(parent: Node3D, at: Vector3) -> Trainer:
+	var partner := Trainer.new()
+	partner.name = "拳击陪练"
+	partner.position = at
+	parent.add_child(partner)
+	partner.setup(world.player)
+	_label(partner,"拳击陪练",Vector3(0,2.03,0),.0026)
+	return partner
+
 ## 手机里的城市生活建好以后，再把钓位和夜市摊放上去。
 func attach_city(life_city: Node) -> void:
 	city = life_city
 	var camp: Vector3 = city.tent.position
+	city_trainer = _trainer(world.city,camp+Vector3(-2.25,0,.3))
 	panel.atlas.places["望山路夜市"] = panel.atlas._city+panel.atlas.flat(city.market.position)
 	panel.atlas._minor["望山路夜市"] = true   # 先放站名，放大到能分辨两个点时再显示夜市
 	var spot := _spot(world.city,"钓位","揽月河")
@@ -252,6 +267,22 @@ func cook_here() -> void:
 	var n: Array = life.data.needs
 	if n[1] >= 100 and n[2] >= 100: world.player.notice.emit("吃饱喝足了，过会儿再做饭")
 	else: showtime.start("做饭",_cook)
+
+func change_clothes() -> void:
+	var p := world.player
+	if showtime.action or p.locked or p.baby: return
+	if p._avatar.duty:
+		p.notice.emit("工作服要在下班后才能换下")
+		return
+	if not _free() or p.held or p.spare or p.full or p.shop_seated:
+		p.notice.emit("先站稳，腾出双手再换衣服")
+		return
+	var on: bool = not life.data.outerwear
+	showtime.start("穿衣" if on else "脱衣",_dress.bind(on))
+
+func _dress(on: bool) -> String:
+	world.player.set_outerwear(on)
+	return "穿好了外套" if on else "脱下外套，换成打底衫"
 
 ## 快捷键：1 吃便当，2 喝水。
 func quick(slot: int) -> void:
