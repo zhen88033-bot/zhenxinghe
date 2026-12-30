@@ -231,3 +231,31 @@ func crewed(on: bool) -> void:
 func _drop() -> void:
 	super()
 	_figure.clear()
+
+
+# 货运沿用停车后启用碰撞、长时间受阻后低速挪车的规则。
+func _refresh_spot() -> void:
+	if not _body: return
+	var q: Vector3 = ride.to_local(life.player.global_position)
+	if not _parked() or aboard: _body.disabled = true
+	elif absf(q.x)>ride.wide+.35 or absf(q.z)>ride.half+.35: _body.disabled = false
+
+func _traffic(room: float, dt: float) -> Vector2:
+	var top := INF
+	var free := INF
+	if _bold>0:
+		_bold -= dt
+		top = minf(top,4.0)
+		# 蹭过堵着的车可以，前头站着人不行
+		var me := ride.to_local(life.player.global_position)
+		if not aboard and absf(me.x)<ride.wide+.6 and me.z<0 and me.z> -ride.half-5: top = 0
+	else:
+		var me: Vector3 = Vector3(1e6,0,1e6) if aboard else life.world.where()
+		var look: Vector2 = flow._look(ride,flow._around(ride.position),me)
+		free = minf(free,look.x)
+		top = minf(top,look.y)
+		_stuck = _stuck+dt if ride.speed<.4 and look.x<3 and room>3 else 0.0
+		if _stuck>2.5:
+			_stuck = 0
+			_bold = 3.0
+	return Vector2(free,top)

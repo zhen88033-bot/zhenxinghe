@@ -218,7 +218,7 @@ func _trace(a: Array, b: Array, chain: PackedInt32Array, meters: float) -> Dicti
 	for i in pts.size():
 		if i > 0: total += pts[i - 1].distance_to(pts[i])
 		acc.append(total)
-	var r := {"pts": pts, "acc": acc, "speeds": speeds, "total": total, "meters": meters}
+	var r := {"edges": chain, "pts": pts, "acc": acc, "speeds": speeds, "total": total, "meters": meters}
 	for k in [["stop", a], ["goal", b]]:
 		var e: int = k[1][0]
 		var i := chain.find(e) * 2 if k[0] == "stop" else chain.rfind(e) * 2

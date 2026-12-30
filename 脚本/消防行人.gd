@@ -2,6 +2,7 @@ extends Node3D
 ## 会自己走两步的人：跟车的队友、从火边扶出来的人、丢了猫的老人。坐标是消防站里的，脚下踩着真地面，前头有东西就绕。
 const Actor := preload("res://脚本/旅人.gd")
 var actor := Actor.new()
+var solid: StaticBody3D
 var phase := 0.0
 var _side := 1.0
 var _turned := 0.0
@@ -10,14 +11,24 @@ func dress(look: Dictionary) -> void:
 	actor.gear = false
 	actor.look = look
 	add_child(actor)
+	solid = preload("res://脚本/沿街居民.gd").pedestrian_body(self)
+	visibility_changed.connect(_solid)
+	tree_entered.connect(_solid)
+	_solid()
 	if is_inside_tree(): _ready()
+
+func _solid() -> void:
+	solid.collision_layer = DriveVehicle.CROWD_MASK if is_visible_in_tree() and not _aboard() else 0
+
+func _aboard() -> bool: return false
 
 func _ready() -> void:
 	for g: Node in actor.find_children("*","GeometryInstance3D",true,false): g.visibility_range_end = 90
 
 func ray(a: Vector3, b: Vector3) -> Dictionary:
 	var home: Node3D = get_parent()
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(home.to_global(a),home.to_global(b),1|DriveVehicle.CROWD_MASK))
+	var query := PhysicsRayQueryParameters3D.create(home.to_global(a),home.to_global(b),1|DriveVehicle.CROWD_MASK,[solid.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(query)
 
 ## 踩到地上
 func settle() -> void:

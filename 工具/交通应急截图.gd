@@ -11,6 +11,8 @@ func crew(what: String) -> Variant:
 	e.report("122",what)
 	var m = e.teams["122"]
 	m.car.at = maxf(m.car.at,m.car._routes["去"].goal-60)
+	m.car._pose(m.car.ride.half)
+	m.car.ride.reset_physics_interpolation()
 	return m
 
 func side(v, along: float, out: float, up := 0.1) -> Vector3:

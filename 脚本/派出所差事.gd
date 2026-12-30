@@ -80,6 +80,7 @@ func build() -> void:
 	_gran_spot = Spot.make(a,Vector3.ZERO,Vector3(0.7,1.8,0.7),"问问这位奶奶",_gran_use)
 	cop.actor = station.officer(false,43)
 	_cop_spot = Spot.make(cop.actor,Vector3.ZERO,Vector3(0.7,1.8,0.7),"",_cop_use)
+	for person in [kid,gran,cop]: preload("res://脚本/沿街居民.gd").street_body(person.actor)
 	add_child(_drop)
 	_drop.visibility_range_end = 60
 	_drop_spot = Spot.make(_drop,Vector3(0,-0.05,0),Vector3(0.7,0.6,0.7),"",_pick)

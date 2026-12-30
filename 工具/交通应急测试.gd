@@ -1,13 +1,13 @@
 extends "res://工具/报警测试.gd"
 ## 打 122 的事和路口的交警：真按键拨号，自己摆三角牌、推车、站到路口当中指挥；交警真开车来、真下车办事。
 ##   DREAM_TEST=1 APPDATA=.godot/test/… godot --headless --fixed-fps 60 --script res://工具/交通应急测试.gd [-- 只跑哪几段]
-## 段名：剐蹭 绕行 抛锚 灯坏 追尾 逃逸 让路 站岗 红灯 不停 趴窝 收拾。每段互不相干。
+## 段名：剐蹭 绕行 抛锚 灯坏 追尾 逃逸 实体 让路 站岗 红灯 不停 趴窝 收拾。每段互不相干。
 const Junctions := preload("res://脚本/路口.gd")
 var flow
 var whole := false
 
 func _initialize() -> void:
-	sections = ["剐蹭","绕行","抛锚","灯坏","追尾","逃逸","让路","站岗","红灯","不停","趴窝","收拾"]
+	sections = ["剐蹭","绕行","抛锚","灯坏","追尾","逃逸","实体","让路","站岗","红灯","不停","趴窝","收拾"]
 	super()
 
 ## 车从四百米外开过来要半分钟，只有「剐蹭」跑全程，别的段落放到跟前再开
@@ -15,6 +15,9 @@ func arrive(num: String) -> bool:
 	if e.teams.has(num) and whole==false:
 		var c = e.teams[num].car
 		c.at = maxf(c.at,c._routes["去"].goal-45)
+		# 快进时车身和里程必须一起变，不能让碰撞检测扫过跳过的几百米。
+		c._pose(c.ride.half)
+		c.ride.reset_physics_interpolation()
 	return await super(num)
 
 func state() -> String:
@@ -471,3 +474,27 @@ func _收拾() -> void:
 		p.life.restored.emit()
 		await frames(5)
 		check(e.event==null and v.cars.all(func(a): return not a.held_up) and not (v.j and v.j.fault) and e.teams.is_empty() and not v.lane.has("block") and involved.all(func(a): return not flow.guests.has(a)),"读档收走："+kind)
+
+func _实体() -> void:
+	flow = travel.get_node("街上")
+	var dispatch := preload("res://脚本/出动车.gd").new()
+	root.add_child(dispatch)
+	dispatch.prepare(travel,ui)
+	var space := p.get_world_3d().direct_space_state
+	for num in ["110","119","120","122"]:
+		var sent := dispatch.send(num,e.flat(e.here()))
+		check(sent,num+" 出车")
+		if not sent: continue
+		await frames(3)
+		var ride := dispatch.ride
+		var ray := PhysicsRayQueryParameters3D.create(ride.to_global(Vector3(0,1,-ride.half-1)),ride.to_global(Vector3.UP),DriveVehicle.CROWD_MASK)
+		var hit := space.intersect_ray(ray)
+		check(ride.speed>0 and hit.get("collider")==dispatch._body.get_parent(),num+" 行驶中车头挡住射线")
+		dispatch._drop()
+	dispatch.queue_free()
+	var visible := 0
+	for a in flow.people:
+		if a.is_visible_in_tree() and not a.fall:
+			visible += 1
+			check(bool(a.neighbor.collision_layer & DriveVehicle.CROWD_MASK),"沿街行人实体")
+	check(visible>0,"街上有人")

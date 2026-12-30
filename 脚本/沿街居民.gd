@@ -27,10 +27,11 @@ func setup(travel: Travel) -> void:
 	hit.shape = box
 	hit.position.y = .9
 	add_child(hit)
-	get_parent().visibility_changed.connect(_visibility)
+	visibility_changed.connect(_visibility)
+	_visibility()
 
 func _visibility() -> void:
-	collision_layer = 2 | DriveVehicle.CROWD_MASK if is_visible_in_tree() else 0
+	collision_layer = 2 | DriveVehicle.CROWD_MASK if is_visible_in_tree() and not get_parent().fall else 0
 
 func bumped(v: Vector3, normal: Vector3) -> float:
 	return struck.call(v,normal)
@@ -86,3 +87,26 @@ func use() -> void:
 		score = mini(10,score+1)
 		records[identity] = {score=score,action=activity,place="街上"}
 	world.notice.emit("%s　好感 %d/10　%s" % [title,score,line])
+
+# 现场人员的交互点和身体分开，交互结束后人还在场。
+static func street_body(actor: Node3D) -> void:
+	var outside := actor.get_parent()
+	var solid := pedestrian_body(actor)
+	var sync := func(): solid.collision_layer = DriveVehicle.CROWD_MASK if actor.is_visible_in_tree() and actor.get_parent()==outside else 0
+	actor.visibility_changed.connect(sync)
+	actor.tree_entered.connect(sync)
+	sync.call()
+
+static func pedestrian_body(parent: Node3D) -> StaticBody3D:
+	var solid := StaticBody3D.new()
+	solid.collision_layer = DriveVehicle.CROWD_MASK
+	var hit := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .27
+	capsule.height = 1.72
+	hit.shape = capsule
+	hit.position.y = .86
+	solid.collision_mask = 0
+	solid.add_child(hit)
+	parent.add_child(solid)
+	return solid

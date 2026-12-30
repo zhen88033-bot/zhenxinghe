@@ -38,6 +38,8 @@ func _drop() -> void:
 
 func _to(parent: Node3D) -> void: if get_parent()!=parent: reparent(parent,false)
 
+func _aboard() -> bool: return get_parent()!=station
+
 func _board() -> void:
 	_drop()
 	where = "车上"
