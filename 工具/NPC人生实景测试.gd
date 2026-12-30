@@ -34,13 +34,13 @@ func run()->void:
 	var flow=travel.get_node("街上");var street=flow.neighborhood
 	p.global_position=street.sites["附属医院"].origin-travel.origin();street.seconds=1;flow._physics_process(0.0)
 	var doctor=street.get_node("白宁")
-	check(street.residents.size()>=50 and Npc.book(p.life,false).people.size()>=street.residents.size(),"固定真实街坊均建立独立档案")
+	check(street.roster.size()>=50 and Npc.book(p.life,false).people.size()>=street.roster.size(),"固定真实街坊均建立独立档案")
 	check(doctor.visible and doctor.activity=="出诊" and not doctor.npc_profile.is_empty(),"原医院医生实际在场及稳定身份")
 	var id:String=doctor.npc_profile.id;var d:Dictionary=doctor.npc_profile
 	check(d.name==String(doctor.name) and d.job=="医生" and Personal.age_at(d,day)>20 and d.home==doctor.address,"姓名年龄职业实际地址来自真实角色")
-	var child=street.get_node("豆豆");var parent=street.get_node("王岩")
+	var child=street.roster.filter(func(r):return r.name=="豆豆")[0];var parent=street.roster.filter(func(r):return r.name=="王岩")[0]
 	check(child.npc_profile.links.has(parent.npc_profile.id) and "父母" in child.npc_profile.links[parent.npc_profile.id].roles,"广场一家三口真实家庭图")
-	var class_a=street.get_node("许晴");var class_b=street.get_node("许朗")
+	var class_a=street.roster.filter(func(r):return r.name=="许晴")[0];var class_b=street.roster.filter(func(r):return r.name=="许朗")[0]
 	check(class_a.npc_profile.links.has(class_b.npc_profile.id) and "同学" in class_a.npc_profile.links[class_b.npc_profile.id].roles,"实际同校角色关系图")
 	p.global_position=doctor.global_position+Vector3(0,.05,1.0);doctor.use()
 	var old_player:=Npc.player_id(p.life);var r:=Personal.impression(d,old_player)
@@ -64,6 +64,8 @@ func run()->void:
 	var save:Dictionary=bytes_to_var(var_to_bytes(p.life.data))
 	check(Survival.valid(save),"实际NPC档案纳入原生完整游戏存档校验")
 	p.life.restore({"life":save});street.register_npcs(day+1)
+	flow._physics_process(0.0)
+	doctor=street.get_node("白宁")
 	check(doctor.npc_profile.id==id and doctor.npc_profile.name==d.name and Personal.impression(doctor.npc_profile,old_player).memory==Personal.impression(d,old_player).memory,"读档同一实际演员仍保留档案与共同记忆")
 	# 切至人生模式的真实住宅与学校，旧自由探索印象保持隔离。
 	var s:=Story.born(732,day-14*365);s.track="初中";s.track_start=day-2*365;s.edu="小学";s.last=day
