@@ -97,8 +97,7 @@ static func street_body(actor: Node3D) -> void:
 	actor.tree_entered.connect(sync)
 	sync.call()
 
-static func pedestrian_body(parent: Node3D) -> StaticBody3D:
-	var solid := StaticBody3D.new()
+static func pedestrian_body(parent: Node3D, solid := StaticBody3D.new()) -> StaticBody3D:
 	solid.collision_layer = DriveVehicle.CROWD_MASK
 	var hit := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()

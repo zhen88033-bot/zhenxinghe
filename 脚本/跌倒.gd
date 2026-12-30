@@ -33,8 +33,13 @@ func step(dt: float, out := Vector3.ZERO) -> Vector3:
 	var up := DOWN+lying
 	t = minf(t+dt,up) if out!=Vector3.ZERO and t<=up else t+dt
 	var move := push*dt
-	if move.length()>room: move = move.normalized()*room
-	room -= move.length()
+	# 抵达障碍物后直接停下，避免浮点误差令剩余距离变负、每帧反向翻倍。
+	if move.length()>=room:
+		move = move.normalized()*room
+		room = 0.0
+		push = Vector3.ZERO
+	else:
+		room -= move.length()
 	push = push.move_toward(Vector3.ZERO,DRAG*dt)
 	return move+out*2.5*dt if t>=DOWN else move
 

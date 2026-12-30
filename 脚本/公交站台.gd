@@ -4,6 +4,7 @@ extends Node3D
 const DATA := preload("res://资源/公交线网.res")
 const Body := preload("res://脚本/公交造型.gd")
 const Models := preload("res://脚本/街景造型.gd")
+const Fall := preload("res://脚本/跌倒.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Look := preload("res://脚本/街边造型.gd")
 const FONT := preload("res://资源/字体.tres")
@@ -26,7 +27,15 @@ class Stand:
 	var page := 0
 	var refill := 0.0
 
+class WaitBody extends StaticBody3D:
+	var struck: Callable
+	func bumped(v: Vector3, _normal: Vector3) -> float:
+		return struck.call(v)
+
 class Waiter:
+	var solid := WaitBody.new()
+	var fall: Fall
+	var feet := Vector3.ZERO
 	var node: MeshInstance3D
 	var limbs: Array[MeshInstance3D] = []
 	var stand: Stand
@@ -34,6 +43,15 @@ class Waiter:
 	var path: Array[Vector2] = []
 	var bus = null
 	var phase := 0.0
+
+	func release() -> void:
+		solid.collision_layer = 0
+		node.hide()
+		stand = null
+		bus = null
+		fall = null
+		node.rotation = Vector3.ZERO
+		path.clear()
 
 var fleet: Node3D
 var live := {}        # 站台 -> Stand
@@ -115,8 +133,7 @@ func _remove(i: int) -> void:
 	var s: Stand = live[i]
 	for w in _pool:
 		if w.stand==s:
-			w.stand = null
-			w.node.hide()
+			w.release()
 	if sitting==s: stand()
 	s.root.queue_free()
 	live.erase(i)
@@ -387,7 +404,9 @@ func _bring(s: Stand, walk: bool) -> void:
 		w.node.visibility_range_end = 110
 		add_child(w.node)
 		w.limbs = Models.pedestrian(w.node,fleet.flow.looks[0][0],110)
-		preload("res://脚本/沿街居民.gd").street_body(w.node)
+		preload("res://脚本/沿街居民.gd").pedestrian_body(w.node,w.solid)
+		w.solid.struck = _struck.bind(w)
+		w.solid.collision_layer = 0
 		w.node.hide()
 		_pool.append(w)
 	var rng: RandomNumberGenerator = fleet.flow.rng
@@ -410,7 +429,44 @@ func _bring(s: Stand, walk: bool) -> void:
 	w.node.position = s.root.transform*Vector3(from.x,s.floor,from.y)
 	w.node.rotation.y = s.root.rotation.y
 	w.node.show()
+	w.solid.collision_layer = DriveVehicle.CROWD_MASK
 	Models.walk_cycle(w.limbs,0,0)
+
+func _struck(v: Vector3, w: Waiter) -> float:
+	if w.fall or not w.stand: return 1.0
+	v.y = 0
+	if v.length()<Fall.SOFT: return 0.0
+	w.bus = null
+	w.path.clear()
+	w.solid.collision_layer = 0
+	w.feet = w.node.position
+	var platform := w.stand.root.transform
+	var local := platform.affine_inverse()*w.feet
+	local.y = w.stand.floor
+	w.feet = platform*local
+	Models.walk_cycle(w.limbs,0,0)
+	var space := get_world_3d().direct_space_state
+	w.fall = Fall.new(v,w.node.rotation.y,space,w.node.global_position)
+	# 通用的胸口射线会越过站台长椅，低处再测一次，给倒下的身体留出长度。
+	var low := to_global(w.feet)+Vector3.UP*0.35
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(low,low+v.normalized()*18,1))
+	if hit:
+		w.fall.room = minf(w.fall.room,maxf(0,low.distance_to(hit.position)-1.8*w.node.scale.y))
+	fleet.world.notice.emit("撞倒了等车的人！快慢下来，等人起来再走")
+	return 0.8
+
+func _tumble(w: Waiter, dt: float) -> void:
+	var f := w.fall
+	w.feet += f.step(dt,fleet.flow.escape(w.feet,f))
+	w.node.rotation.y = lerp_angle(w.node.rotation.y,f.facing,1-exp(-dt*14))
+	var offset := f.pose(w.node,w.limbs)
+	w.node.position = w.feet+Basis(Vector3.UP,w.node.rotation.y)*offset*w.node.scale.y
+	if not f.done(): return
+	w.fall = null
+	w.node.rotation.x = 0
+	w.node.position = w.feet
+	w.solid.collision_layer = DriveVehicle.CROWD_MASK
+	w.path = [w.home]
 
 ## 车门开了：等这趟车的人走到前门上车
 func board(b, i: int) -> void:
@@ -418,7 +474,7 @@ func board(b, i: int) -> void:
 	var s: Stand = live[i]
 	var n := 0
 	for w in _pool:
-		if w.stand!=s or w.bus!=null or not w.path.is_empty(): continue
+		if w.stand!=s or w.fall or w.bus!=null or not w.path.is_empty(): continue
 		if fleet.flow.rng.randf()>0.6 or n>=3: continue
 		n += 1
 		w.bus = b
@@ -427,6 +483,9 @@ func board(b, i: int) -> void:
 func _step(w: Waiter, dt: float) -> void:
 	var s := w.stand
 	if not s: return
+	if w.fall:
+		_tumble(w,dt)
+		return
 	var moving := false
 	if not w.path.is_empty():
 		var xf := s.root.transform
@@ -458,10 +517,11 @@ func _step(w: Waiter, dt: float) -> void:
 				w.path.pop_front()
 				if w.path.is_empty() and w.bus!=null:
 					fleet.welcome(w.bus)
-					w.node.hide()
-					w.stand = null
-					w.bus = null
+					w.release()
 					return
+				if w.path.is_empty():
+					w.node.position = xf*Vector3(goal.x,s.floor,goal.y)
+					moving = false
 	else:
 		# 面朝马路，偶尔探头看来车
 		var peek := 0.9 if fposmod(Time.get_ticks_msec()*0.001+w.home.x*7,11)<2.5 else 0.0
