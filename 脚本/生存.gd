@@ -183,7 +183,7 @@ var preferences := {}
 func fill_bladder(amount: float) -> void:
 	var previous: float = data.bladder
 	data.bladder = clampf(previous+amount,0,100)
-	if previous < 80 and data.bladder >= 80: message.emit("有点憋了，找找家里或医院的卫生间")
+	if previous < 80 and data.bladder >= 80: message.emit("有点憋了，找找公园公厕、家里或医院的卫生间")
 
 func _rate(key: String) -> float:
 	return preferences.get(key, 100) / 100.0

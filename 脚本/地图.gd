@@ -78,6 +78,21 @@ func setup(world: Travel) -> void:
 	_campus_origin = _city+flat(_campus.position)
 	shortcuts["星河大学北门"] = _campus_point(flat(_campus.get_node("北门").position))
 	places = shortcuts.duplicate()
+	const WC := preload("res://脚本/城市公厕.gd")
+	for title in WC.SITES:
+		var site: Array = WC.SITES[title]
+		places[title] = _city+WC.entrance(site[0],site[1])
+		_minor[title] = true
+	for park: Dictionary in travel.city.places:
+		if park.k!="公园" or park.has("quiet"): continue
+		var title: String = park.n+"公厕"
+		var number := 1
+		while places.has(title):
+			number += 1
+			title = "%s%d号公厕" % [park.n,number]
+		var at := Vector3(park.x,0,park.z)+WC.OFFSET.rotated(Vector3.UP,park.yaw)
+		places[title] = _city+WC.entrance(at,park.yaw+PI/2)
+		_minor[title] = true
 	var primary: Node3D = travel.city.get_node("星河小学")
 	places["星河小学"] = _city+flat(primary.transform*(primary.get_node("校门口") as Node3D).position)
 	for i in travel.city.schools.sites.size():

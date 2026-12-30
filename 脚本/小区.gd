@@ -1,6 +1,7 @@
 extends Node3D
 ## 小区、学校、医院、商场走近了才搭的细节：大门和起落杆、门卫、中心花园、停着的车、招牌、操场。
 ## 位置都来自 city.places（工具/城区规划.gd 烘焙时写进去），挂在市区下面，跟着原点走。
+const WC := preload("res://脚本/城市公厕.gd")
 const Ambulance := preload("res://脚本/救护车.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
@@ -41,6 +42,14 @@ func setup(parent: City) -> void:
 		var k := Vector2i((at(p)/TILE).floor())
 		_tiles.get_or_add(k,[]).append(i)
 	city.add_child(self)
+	for site in WC.SITES.values():
+		var house := WC.install(self,self,site[0],site[1])
+		city.clear_site(house.transform.translated_local(Vector3(0,0,1.7)),Vector2(2.42,3.35))
+		_model(house,"公厕引道",func(s: Shaper) -> void:
+			s.box(-1.85,.012,1.79,1.85,.074,5,Shaper.SLAB,Color("bdb6a6")),Vector3.ZERO)
+		var glow := preload("res://脚本/园灯.gd").new()
+		glow.setup(city,PackedVector3Array([Vector3(0,2.55,1)]))
+		house.add_child(glow)
 
 ## 几件大的先在加载时做好
 func warm() -> void:
@@ -418,6 +427,8 @@ func _pavilion(root: Node3D, p: Dictionary) -> void:
 			s.col(-0.92,0,-0.3,0.92,0.42,0.26),Vector3(sin(a+0.2),0,cos(a+0.2))*11.4,a+0.2+PI)
 		spots.append(at+Vector3.UP*Make.LAMP_Y)
 	spots.append(Vector3(-7,2.5,-5))
+	WC.install(self,o,WC.OFFSET,PI/2)
+	spots.append(WC.OFFSET+Vector3(1,2.55,0))
 	var glow := preload("res://脚本/园灯.gd").new()
 	glow.setup(city,spots)
 	o.add_child(glow)
