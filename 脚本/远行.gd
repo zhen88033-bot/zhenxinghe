@@ -162,6 +162,9 @@ func _ready() -> void:
 	wild.add_child(roads)
 	_street_ground(roads)
 	terrain = [village_ground, wild_ground, roads]
+	var ramp := preload("res://脚本/楔形铲车.gd").new()
+	ramp.transform = city.get_node("广场破晓").transform.translated_local(Vector3(0,0,-3.8))
+	city.add_child(ramp)
 	for part: MeshInstance3D in wild.get_node("公路").get_children():
 		var shape := CollisionShape3D.new()
 		shape.shape = part.mesh.create_trimesh_shape()

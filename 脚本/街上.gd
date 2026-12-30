@@ -181,6 +181,7 @@ class Actor extends MeshInstance3D:
 	var hail := 0.0       # 有人招手，停着等他几秒
 	var stun := 0.0       # 被撞以后停着不走的秒数；行人是等同伴爬起来
 	var jolt := 0.0
+	var wreck: Wreck
 	var jolt_way := Vector2.ZERO
 	var dodge := 0.0      # 为了绕开停着的车往旁边让多少
 	var bail := false     # 刚从车上下来，横穿到人行道去
@@ -258,9 +259,11 @@ class Shell extends StaticBody3D:
 
 ## 汽车的碰撞体，走近了能招手、借车
 class CarShell extends Shell:
+	func vehicle_hit(source: DriveVehicle,v: Vector3,n: Vector3,point: Vector3) -> float:
+		return flow._impact(actor,source,v,n,point)
 	var actor: Actor
 	var flow
-	func prompt() -> String: return "" if actor.held_up else "招手让%s停一下" % flow.called(actor) if actor.speed>0.4 or not actor.turn.is_empty() else "跟司机借这辆%s开" % flow.called(actor)
+	func prompt() -> String: return "" if actor.held_up or actor.wreck else "招手让%s停一下" % flow.called(actor) if actor.speed>0.4 or not actor.turn.is_empty() else "跟司机借这辆%s开" % flow.called(actor)
 	func use() -> void: flow.ask(actor)
 
 func setup_network(network: Network) -> void:
@@ -487,7 +490,7 @@ func called(a: Actor) -> String:
 ## 对着街车按 E：开着的先招手叫停，停住的就跟司机借来开
 func ask(a: Actor) -> void:
 	var p := world.player
-	if a.held_up: return
+	if a.held_up or a.wreck: return
 	if not p.can_drive:
 		p.notice.emit("还没到能开车的年纪，可以按 O 坐车")
 		return
@@ -609,7 +612,111 @@ func _shell(a: Actor) -> void:
 	a.shell.add_child(shape)
 	a.add_child(a.shell)
 
-# 玩家的车撞上来。行人、骑手倒地，街车被顶得一晃、停一会儿。返回撞人的车还剩几成速度，0 是硬碰硬。
+# 只给脱离车道的车建刚体。普通车仍使用共享的静态碰撞盒。
+class Wreck extends RigidBody3D:
+	var elapsed := 0.0
+	var rest := 0.0
+	var force := 0.0
+	var source: DriveVehicle
+	var incoming := Vector3.ZERO
+	var contacts: Array[CarShell] = []
+
+	func record(other: Node) -> void:
+		if other is CarShell: contacts.append(other)
+
+func _impact(a: Actor,source: DriveVehicle,v: Vector3,n: Vector3,point: Vector3) -> float:
+	if a.wreck: return 1.0
+	var hit := -(v+a.basis.z*a.speed).dot(n)
+	var ramp := source.model=="楔形铲车" and source.speed>5 and -source.global_basis.x.dot(n)>.55
+	var mass := source.tonnes()
+	if a.held_up or mass<1 or hit<(6.0 if ramp else 10.0 if mass>4 else 17.0):
+		return _bumped(v,n,a)
+	var share := mass/(mass+_mass(a))
+	var impulse := minf(38,hit*share)
+	var sideways := clampf((point-a.global_position).cross(-n).y,-1,1)
+	var lift := minf(13,impulse*(.5 if ramp else .29 if mass>4 else .16))
+	var launch := -a.basis.z*a.speed-n*impulse*(.52 if ramp else 1.08)
+	launch.y = lift
+	var axis := Vector3.UP.cross(-n)
+	var spin := axis*minf(5.5,lift*.46)+Vector3.UP*sideways*3.4-n*lift*.27
+	_throw(a,launch,spin,source if ramp else null,hit)
+	var loss := hit*(1-share)*(.52 if ramp else 1.08)
+	source.recoil(n,loss,point)
+	world.notice.emit("掀翻了前车！" if ramp else "撞上前面的车了！")
+	return clampf(1-loss/maxf(1,v.length()),.06,.97)
+
+func _mass(a: Actor) -> float:
+	return {"货车":7.5,"越野":2.3,"面包":2.3,"两厢":1.2}.get(a.style,1.5)
+
+func _throw(a: Actor,v: Vector3,spin: Vector3,source: DriveVehicle,hit: float) -> void:
+	_stop_turn(a)
+	a.leave_crossing()
+	a.plan = {}
+	a.speed = 0
+	a.jolt = 0
+	a.hail = 0
+	a.shell.collision_layer = 0
+	var body := Wreck.new()
+	a.wreck = body
+	body.source = source
+	body.force = hit
+	body.mass = _mass(a)*1000
+	body.collision_layer = DriveVehicle.CROWD_MASK
+	body.collision_mask = 1 | DriveVehicle.CROWD_MASK
+	body.continuous_cd = true
+	body.contact_monitor = true
+	body.max_contacts_reported = 12
+	body.body_entered.connect(body.record)
+	body.physics_material_override = PhysicsMaterial.new()
+	body.physics_material_override.bounce = .24
+	body.physics_material_override.friction = .65
+	var shape := a.shell.get_child(0).duplicate() as CollisionShape3D
+	body.add_child(shape)
+	body.transform = a.transform
+	body.linear_velocity = v
+	body.incoming = v
+	body.angular_velocity = spin
+	add_child(body)
+	if source: body.add_collision_exception_with(source)
+	a.lamps = 6
+	a.set_instance_shader_parameter("signal",6.0)
+
+func _wreck_step(a: Actor,dt: float,player: Vector3) -> void:
+	var body := a.wreck
+	body.elapsed += dt
+	a.transform = body.transform
+	if a.held_up: return
+	if not a.visible or a.position.distance_squared_to(player)>120*120:
+		_drop(a)
+		return
+	if is_instance_valid(body.source) and body.elapsed>.65:
+		body.remove_collision_exception_with(body.source)
+		body.source = null
+	# 回调中物理空间上锁，下一物理帧再把动量传给新撞到的街车。
+	for shell in body.contacts:
+		var b := shell.actor
+		if not b.visible or b.held_up or b.wreck: continue
+		var dir := (b.position-a.position).normalized()
+		var impact := (body.incoming+b.basis.z*b.speed).dot(dir)
+		if impact<4: continue
+		var kick := minf(25,impact*body.mass/(body.mass+_mass(b)*1000))
+		_throw(b,-b.basis.z*b.speed+dir*kick+Vector3.UP*kick*.23,Vector3.UP.cross(dir)*kick*.3,null,0)
+		body.linear_velocity = body.incoming-dir*(impact-kick)
+	body.contacts.clear()
+	body.incoming = body.linear_velocity
+	if body.sleeping or (body.linear_velocity.length_squared()<.16 and body.angular_velocity.length_squared()<.16):
+		body.rest += dt
+	else: body.rest = 0
+	if body.rest>.35 and body.force>0:
+		crashed.emit(a,body.force)
+		body.force = 0
+		if a.held_up: body.freeze = true
+	if body.rest>9 and not a.held_up:
+		var cam := get_viewport().get_camera_3d()
+		if a.position.distance_to(player)>45 or (cam and not cam.is_position_in_frustum(a.global_position)):
+			_drop(a)
+
+# 低速剐蹭、行人和骑手沿用原来的碰撞处理。
 func _bumped(v: Vector3, normal: Vector3, a: Actor) -> float:
 	if a.fall: return 1.0
 	v.y = 0
@@ -790,7 +897,7 @@ func _detour(a: Actor) -> float:
 
 func nearby_taxi() -> Actor:
 	for car in cars:
-		if car.taxi and car.visible and world.where().distance_to(car.position)<45: return car
+		if car.taxi and car.visible and not car.wreck and world.where().distance_to(car.position)<45: return car
 	return null
 
 func _start(e: int) -> Vector2:
@@ -937,7 +1044,7 @@ func _cruise(a: Actor) -> float:
 
 func _seed_pool(pool: Array[Actor], near: Array[int], center: Vector2, initial: bool, cap: int) -> void:
 	for i in range(cap,pool.size()):
-		if pool[i].held_up or pool[i].lead and pool[i].lead.visible: continue
+		if pool[i].held_up or pool[i].wreck or pool[i].lead and pool[i].lead.visible: continue
 		if not pool[i].turn.is_empty(): continue
 		var p := pool[i].position
 		if center.distance_to(Vector2(p.x,p.z)) > 65: pool[i].hide()
@@ -1274,6 +1381,11 @@ func _stop_turn(a: Actor) -> void:
 	a.turn = {}
 
 func _drop(a: Actor) -> void:
+	if a.wreck:
+		a.wreck.collision_layer = 0
+		a.wreck.queue_free()
+		a.wreck = null
+		a.rotation = Vector3.ZERO
 	a.hide()
 	a.leave_crossing()
 	_stop_turn(a)
@@ -1612,6 +1724,9 @@ func _physics_process(dt: float) -> void:
 	for pool in [cars,riders,people]:
 		for a: Actor in pool:
 			dt = full
+			if a.wreck:
+				_wreck_step(a,dt,player)
+				continue
 			if a.visible and not a.lead and not a.fall:
 				var beat := beats(a,player)
 				if beat==0: continue

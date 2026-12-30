@@ -501,7 +501,11 @@ func _outside(d: float) -> void:
 	var angle := 0.0
 	var rounded := false
 	var anchor: Node3D = self
-	match kind:
+	match "楔形铲车" if car.model=="楔形铲车" else kind:
+		"楔形铲车":
+			at = Vector3(.591,1.3075,d*1.2175)
+			size = Vector2(.155,.127)
+			anchor = get_node("门左" if d < 0 else "门右")
 		"皮卡":
 			at = Vector3(.8,1.29,d*1.035)
 			size = Vector2(.124,.168)

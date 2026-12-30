@@ -107,7 +107,7 @@ func _seize(styles: Array, taken := []) -> Street.Actor:
 	var pick: Street.Actor = null
 	var best := INF
 	for a: Street.Actor in flow.cars.slice(0,22):
-		if a in taken or a.held_up or a.hail>0: continue
+		if a in taken or a.held_up or a.wreck or a.hail>0: continue
 		var gap: float = h.far(a.position,h.here())
 		if a.visible and (gap<90 or _seen(a.position)): continue
 		var rank := (0.0 if a.style in styles else 5.0)+(10.0 if a.visible else 0.0)
@@ -143,6 +143,7 @@ func _put(a: Street.Actor, e: int, along: float, side: float, twist: float) -> v
 func _let_go(a: Street.Actor) -> void:
 	if not a.held_up: return
 	a.held_up = false
+	if a.wreck: flow._drop(a)
 	a.stun = 0.0
 	a.waited = 0.0
 	a.nap = 0.0
@@ -416,6 +417,9 @@ func _crash(a: Street.Actor, force: float) -> void:
 	v.kind = "追尾"
 	Foley.play(a,Foley.CRUMPLE,-5.0)
 	v.lane = {e=a.edge,along=a.along,side=a.offset.dot(flow.right(a.edge)),lane=a.lane}
+	if a.wreck:
+		var delta: Vector2 = Vector2(a.position.x,a.position.z)-flow._start(a.edge)
+		v.lane.along = clampf(delta.dot(flow._direction(a.edge)),0,flow._lengths[a.edge>>1])
 	v.cars = [a]
 	v.at = a.position
 	v.yaw = a.rotation.y
@@ -427,9 +431,12 @@ func _crash(a: Street.Actor, force: float) -> void:
 	a.plan = {}
 	a.set_instance_shader_parameter("crew",0.0)
 	h.event = v
-	var w = h._person("乙",a.position+a.basis.x*(a.wide+0.55),_driver_words.bind("乙"),_driver_use.bind("乙"))
-	w.yaw = a.rotation.y-PI/2
-	v.folk["乙"] = w
+	if a.wreck:
+		_driver(v,"乙",v.lane.along,1.0)
+	else:
+		var w = h._person("乙",a.position+a.basis.x*(a.wide+0.55),_driver_words.bind("乙"),_driver_use.bind("乙"))
+		w.yaw = a.rotation.y-PI/2
+		v.folk["乙"] = w
 	h.say("撞得不轻，对方司机下车往路边去了。停稳下车跟他说，或者打 122",7)
 
 func _pay(v, most: int) -> int:

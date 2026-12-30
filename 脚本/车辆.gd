@@ -60,6 +60,22 @@ func _push_life(state: Dictionary) -> void:
 	_life_synced = Vector2(fuel,condition)
 
 var speed := 0.0  ## 往前为正
+var _skid := Vector3.ZERO
+var _spin := 0.0
+
+func tonnes() -> float:
+	if wheels.size()<4: return 0.32
+	match model:
+		"楔形铲车": return 6.5
+		"装载机","推土机","公交车","消防车","自卸车": return 12.0
+		"货车","自营货车","卡车","重卡","牵引车": return 7.5
+		"越野","皮卡","面包","救护车": return 2.3
+	return 1.5
+
+func recoil(normal: Vector3, loss: float, point: Vector3) -> void:
+	var arm := point-global_position
+	_spin = clampf(arm.cross(normal).y*loss*.12,-2.5,2.5)
+	_skid = global_basis.z*clampf(normal.dot(global_basis.z)*loss,-8,8)
 var steer := 0.0  ## 往左为正，弧度
 var _steer_input := 0.0
 var _reverse_wait := 0.0
@@ -136,6 +152,8 @@ func park(at: Transform3D) -> void:
 	_frame.rotation = Vector3.ZERO
 
 func _reset_controls() -> void:
+	_spin = 0
+	_skid = Vector3.ZERO
 	speed = 0.0
 	steer = 0.0
 	_steer_input = 0.0
@@ -260,10 +278,16 @@ func _roll(dt: float, steps: int) -> void:
 	var from := global_position
 	var old := global_basis
 	var to := old.rotated(Vector3.UP, speed * tan(steer) / (front - rear) * dt)
+	if _spin:
+		to = to.rotated(Vector3.UP,_spin*dt)
+		_spin = move_toward(_spin,0,3.2*dt)
 	if to != old: to = _turn_to(to)
 	from = global_position
 	velocity = (old.x + to.x).normalized() * speed + (old.x - to.x) * rear / dt
 	velocity.y = 0
+	if _skid:
+		velocity += _skid
+		_skid = _skid.move_toward(Vector3.ZERO,grip*dt)
 	var motion := velocity
 	# move_and_slide 内部始终使用完整物理帧时长。
 	velocity /= steps
@@ -381,7 +405,10 @@ func _strike(motion: Vector3) -> float:
 		for k in hit.get_collision_count():
 			var other := hit.get_collider(k)
 			if other and other.has_method("bumped"):
-				var left: float = other.bumped(motion, hit.get_normal(k))
+				var left: float
+				if other.has_method("vehicle_hit"):
+					left = other.vehicle_hit(self,motion,hit.get_normal(k),hit.get_position(k))
+				else: left = other.bumped(motion, hit.get_normal(k))
 				if left > 0: keep = left if keep == 0 else minf(keep, left)
 				else: solid = true
 			elif hit.get_normal(k).y < 0.7: solid = true
