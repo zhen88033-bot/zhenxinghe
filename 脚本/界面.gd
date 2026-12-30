@@ -272,7 +272,9 @@ func _pause(v: bool, guide := false) -> void:
 	_confirm_menu = false
 	_feedback.hide()
 	get_tree().paused = v
-	if v: settings.open_menu(guide)
+	if v:
+		if touch: touch._reset()
+		settings.open_menu(guide)
 	aim(v)
 
 ## 鼠标归谁：有菜单时放开，走路时锁着转头。自动测试时不锁，免得影响正在用电脑的人
@@ -283,8 +285,39 @@ func aim(menu := false) -> void:
 func _exit_tree() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE  # 退出前一定放开鼠标
 
+var _safe := Rect2()
+
+func _mobile_layout() -> void:
+	var area := settings.safe_rect(get_viewport().get_visible_rect().size)
+	if _safe == area: return
+	_safe = area
+	touch._reset()
+	phone.cancel_touch()
+	atlas.safe_layout(area)
+	daily.corner = area.position + Vector2(48,154)
+	daily.queue_redraw()
+	life_story._layout()
+	life_story.queue_redraw()
+	$按键.offset_top = area.end.y - get_viewport().get_visible_rect().size.y - 20
+	$按键.offset_bottom = $按键.offset_top+40
+
 func _notification(what: int) -> void:
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
+	if touch and is_node_ready():
+		# 无窗口回归时，加载幕会补发无焦点通知；系统暂停仍照常处理。
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT and Cover.up() and DisplayServer.get_name() == "headless": return
+		if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_RESUMED]:
+			touch._reset()
+			phone.cancel_touch()
+			atlas.cancel_touch()
+			if what == NOTIFICATION_APPLICATION_RESUMED:
+				_mobile_layout()
+				return
+			if not get_tree().paused: _pause(true)
+			if what == NOTIFICATION_APPLICATION_PAUSED and autosave:
+				_autosave_due = true
+				_autosave_now()
+			return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if is_instance_valid(computer) and not get_tree().paused: computer.close()
 		elif settings.panel.visible: settings.close_menu()
@@ -295,6 +328,8 @@ func _notification(what: int) -> void:
 		elif travel and transport.visible and not transport.riding: transport.close()
 		elif travel and atlas.expanded: toggle_map()
 		elif travel and metro.phase == metro.Phase.CHOOSE: metro.cancel_menu()
+		elif touch and touch.placing(): player.spare.cancel()
+		elif touch and touch.more: touch._reset()
 		else: _pause(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not OS.has_environment("DREAM_TEST") and not get_tree().paused and settings.v.pause_background: _pause(true)
 	# 点窗口右上角关掉，或者手机切到后台（随时可能被系统杀掉），都先存一下
@@ -340,7 +375,7 @@ func _save_game() -> void:
 
 ## 自动存档：不打扰，只在角落提一句。入梦醒来的半道上存不了，返回 false 留到下回。
 func _autosave_now() -> bool:
-	if not autosave or _midway(): return false
+	if not autosave or _midway() or (touch and (travel._busy or Cover.up())): return false
 	_autosave_due = false
 	_autosave_t = 0
 	if not Saves.save_game(get_parent(), dream, travel): return false
@@ -500,6 +535,7 @@ func _input(e: InputEvent) -> void:
 				if settings.v.hud: _help(12)
 
 func _process(dt: float) -> void:
+	if touch: _mobile_layout()
 	if get_tree().paused: return
 	if is_instance_valid(player) and day_night:player.life.sync_npcs(day_night.date)
 	var weather := -1 if day_night.dream > 0.5 else day_night.weather_mode
@@ -559,7 +595,7 @@ func _process(dt: float) -> void:
 		else:
 			$仪表.text += "\n车况 %d%%　"%ceili(car.condition)
 			if not car.pedal: $仪表.text += ("电量" if car.model == "共享电动车" else "油量")+" %d%%　"%ceili(car.fuel)
-			$仪表.text += "O 救援／停车"
+			$仪表.text += ("点出行救援／停车" if life_story.active() else "更多 → 出行") if touch else "O 救援／停车"
 			if car is DawnJet: $仪表.text += "\n" + car.jet_display()
 		_fit($仪表)
 	_help_t -= dt

@@ -182,8 +182,7 @@ func stow() -> void:
 	hide()
 	page = ""
 	_look = false
-	_finger = -1
-	screen._down = {}
+	cancel_touch()
 	world.player.third_person = _third
 	screen.settle()
 	refresh()
@@ -233,7 +232,7 @@ func _process(dt: float) -> void:
 	var view := get_viewport_rect().size
 	var walk := clampf(Vector2(p.velocity.x,p.velocity.z).length()/p.walk_speed,0,1.5) if not p.riding else 0.0
 	body.sway = Vector2(sin(p._bob)*0.006,absf(cos(p._bob))*0.007)*walk if stance!="拍" else Vector2.ZERO
-	body.place(p.cam.fov,view)
+	body.place(p.cam.fov,view,Setting.safe_rect(view) if hud.touch else Rect2(Vector2.ZERO,view))
 	var dark: float = 1.0-clampf(world.day_night.sun_height/12.0+0.4,0,1)
 	body.glow.light_energy = 0.012*dark if stance!="拍" else 0.0
 	if not body.visible:
@@ -278,12 +277,24 @@ func _draw_lens() -> void:
 # ───────── 手指、按键 ─────────
 func _uv(at: Vector2) -> Vector2: return body.to_screen(at,world.player.cam.fov,get_viewport_rect().size)
 
+func cancel_touch() -> void:
+	_finger = -1
+	if screen:
+		screen._down = {}
+		screen._held = ""
+		screen.speed = 0
+
 func _input(e: InputEvent) -> void:
 	if not visible or not world or get_tree().paused: return
 	if game.visible:
 		if game.send(e): get_viewport().set_input_as_handled()
 		return
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		if e is InputEventScreenTouch and e.canceled:
+			if e.index == _finger:
+				cancel_touch()
+				get_viewport().set_input_as_handled()
+			return
 		var uv := _uv(e.position)
 		if e is InputEventScreenTouch and e.pressed:
 			if _finger>=0 or not Rect2(0,0,1,1).has_point(uv): return

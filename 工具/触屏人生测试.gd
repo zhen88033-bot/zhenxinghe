@@ -74,6 +74,18 @@ func run() -> void:
 	tidy("婴儿")
 	tap(KEY_TAB)
 	check(life.opened and paused and not pad.visible, "点人生打开面板")
+	for view in [Vector2i(1600,900),Vector2i(2000,900),Vector2i(1600,1200)]:
+		root.size = view
+		var safe := Rect2(Vector2(84,42),Vector2(view)-Vector2(128,102))
+		Engine.set_meta("test_safe_rect",safe)
+		for i in 5: await process_frame
+		var ok: bool = life.size.is_equal_approx(Vector2(view))
+		for b in life.buttons:
+			if b.visible: ok = ok and safe.encloses(b.get_global_rect()) and b.get_global_rect().size.y>=44
+		check(ok,"人生面板按钮与模拟安全区 "+str(life.size))
+	Engine.remove_meta("test_safe_rect")
+	root.size = Vector2i(1600,900)
+	await process_frame
 	ui.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	check(not life.opened and not paused and not ui.settings.panel.visible, "返回键收起人生面板")
 	var s: Dictionary = life.s

@@ -727,11 +727,17 @@ func close() -> void:
 	hide()
 	hud._pause(false)
 
+var _paper_scale := 1.0
+
 func _layout() -> void:
-	_origin = ((size - Vector2(780, _height)) * 0.5).round()
+	var area: Rect2 = hud.settings.safe_rect(size) if hud and hud.touch else Rect2(Vector2.ZERO,size)
+	if hud and hud.touch:
+		_paper_scale = minf(1.18,(area.size.y-40)/maxf(1,_height))
+	_origin = (area.get_center()/_paper_scale - Vector2(780, _height)*0.5).round()
 	for i in buttons.size():
 		buttons[i].size.x = 352
-		buttons[i].position = _origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58)
+		buttons[i].scale = Vector2.ONE*_paper_scale
+		buttons[i].position = (_origin + Vector2(36 + (i % 2) * 356, _top + floori(i / 2.0) * 58))*_paper_scale
 
 func add(label: String, code: String, ok := true) -> void:
 	if actions.size() >= buttons.size(): return
@@ -922,6 +928,7 @@ func _line(x: float, y: float, words: String, fs := 19, color := Look.INK, font:
 func _draw() -> void:
 	if not opened: return
 	draw_rect(Rect2(Vector2.ZERO, size), Look.SHADE)
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*_paper_scale)
 	draw_style_box(Look.kang(day.quarter()), Rect2(_origin, Vector2(780, _height)))
 	Look.tag(self, _origin + Vector2(390, 0), "一 生" if page == "回顾" else "人 生", _bold)
 	var a := years()

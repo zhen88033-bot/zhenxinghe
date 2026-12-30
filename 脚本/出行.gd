@@ -103,7 +103,7 @@ func setup(travel: Travel, map: Control, traffic: Node) -> void:
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation",8)
 	var back := Look.enamel(Button.new(),19)
-	back.text = "关闭     P"
+	back.text = "关闭" if preload("res://脚本/设置.gd").mobile() else "关闭     P"
 	back.custom_minimum_size.y = 48
 	back.pressed.connect(close)
 	layout.add_child(back)
@@ -571,11 +571,14 @@ func begin_leg() -> void:
 ## 打车坐在后排右边，鼠标转头看窗外，V 切到车外看
 var gaze := Vector2.ZERO
 var outside := false
+func pan(delta: Vector2) -> void:
+	gaze.x = wrapf(gaze.x-delta.x*0.0025,-PI,PI)
+	gaze.y = clampf(gaze.y-delta.y*0.0025,-1.0,0.9)
+
 func _input(e: InputEvent) -> void:
 	if not riding or kind != "出租车" or get_tree().paused: return
 	if e is InputEventMouseMotion:
-		gaze.x = wrapf(gaze.x-e.relative.x*0.0025,-PI,PI)
-		gaze.y = clampf(gaze.y-e.relative.y*0.0025,-1.0,0.9)
+		if e.device != InputEvent.DEVICE_ID_EMULATION: pan(e.relative)
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_V:
 		outside = not outside
 		follow()
@@ -631,6 +634,8 @@ func _process(dt: float) -> void:
 		if budget>=0: segment += 1
 	follow()
 	status.text = "  %s   ·   %s   /   %.1f km    %d km/h    点击或回车到下一站%s  "%[line,word,distance/1000,roundi(speed_now*3.6),"    V 车内车外" if kind=="出租车" else ""]
+	if preload("res://脚本/设置.gd").mobile():
+		status.text = "  %s · %s / %.1f km · %d km/h  "%[line,word,distance/1000,roundi(speed_now*3.6)]
 	if segment < path.size(): return
 	var stop: Array = stops.pop_front()
 	quick = false

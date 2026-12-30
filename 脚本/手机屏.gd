@@ -188,6 +188,8 @@ func _measure() -> void:
 func _add_hit(on: Control, box: Rect2, code: String, ok := true) -> void: hits.append([box,code,ok,on])
 
 func _find(at: Vector2) -> Array:
+	var nearest := []
+	var distance := INF
 	var top := hits.duplicate()
 	var layers := [home,app,list,chrome]
 	top.sort_custom(func(x,y): return layers.find(x[3])<layers.find(y[3]))
@@ -201,7 +203,14 @@ func _find(at: Vector2) -> Array:
 			p = at-list.position+Vector2(0,scroll)
 		if on==home and (phone.page!="" or closing): continue
 		if q[0].has_point(p): return q
-	return []
+		if phone.hud.touch:
+			# 小图标扩到至少 44 个屏内单位，实际命中优先，空隙归最近的按钮。
+			var box: Rect2 = q[0]
+			var gap := (p-box.get_center()).abs()
+			if gap.x <= maxf(22,box.size.x/2) and gap.y <= maxf(22,box.size.y/2) and gap.length_squared()<distance:
+				nearest = q
+				distance = gap.length_squared()
+	return nearest
 
 func pointer(at: Vector2, what: String) -> void:
 	if opening<1 and not closing: settle()

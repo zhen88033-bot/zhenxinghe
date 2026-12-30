@@ -119,9 +119,9 @@ func setup(world: Travel) -> void:
 	for label in labels:
 		var button := Button.new()
 		button.text = " "+label+" " if touch else "  "+label+"  "
-		if touch: button.custom_minimum_size = Vector2(70,55)
+		if touch: button.custom_minimum_size = Vector2(78,64)
 		button.focus_mode = FOCUS_NONE
-		button.add_theme_font_size_override("font_size",19)
+		button.add_theme_font_size_override("font_size",21 if touch else 19)
 		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
 			var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
 			style.content_margin_left = 12
@@ -134,10 +134,29 @@ func setup(world: Travel) -> void:
 		button.pressed.connect(_action.bind(label))
 		_buttons.add_child(button)
 	resized.connect(_layout)
+	if touch: _buttons.resized.connect(_layout)
 	set_expanded(false)
 
 func _layout() -> void:
-	_buttons.position = Vector2((size.x-_buttons.size.x)/2,14)
+	var k := minf(1.0,(size.x-24)/maxf(1,_buttons.size.x)) if touch and expanded else 1.0
+	_buttons.scale = Vector2.ONE*k
+	_buttons.position = Vector2((size.x-_buttons.size.x*k)/2,8 if touch else 14)
+
+func safe_layout(area: Rect2) -> void:
+	cancel_touch()
+	var margin := get_viewport_rect().size-area.end
+	if expanded:
+		offset_left = area.position.x
+		offset_top = area.position.y
+		offset_right = -margin.x
+		offset_bottom = -margin.y
+	else:
+		offset_right = -28-margin.x
+		offset_left = offset_right-MINI.x
+		offset_top = 64+area.position.y
+		offset_bottom = offset_top+MINI.y
+	_layout()
+	queue_redraw()
 
 func set_expanded(value: bool) -> void:
 	_warning = ""
@@ -157,7 +176,8 @@ func set_expanded(value: bool) -> void:
 		offset_top = 64
 		offset_bottom = 64+MINI.y
 		_age = 1
-	_layout()
+	if touch: safe_layout(preload("res://脚本/设置.gd").safe_rect(get_viewport_rect().size))
+	else: _layout()
 	queue_redraw()
 
 func _action(label: String) -> void:
@@ -296,8 +316,60 @@ func update_map(dt: float, hud: bool) -> void:
 func screen(p: Vector2) -> Vector2:
 	return (p-origin)*zoom+size/2
 
+var _points_down := {}
+
+func cancel_touch() -> void:
+	_points_down.clear()
+	_press = Vector2.INF
+	_drag = false
+
+func _pick(pos: Vector2) -> void:
+	var label := "自定义标记"
+	var p := origin+(pos-size/2)/zoom
+	for key in _labels:
+		if _labels[key].has_point(pos):
+			label = key.strip_edges()
+			p = _points[key]
+			break
+	navigate(p,label)
+
+func _gesture(e: InputEvent) -> void:
+	var pos: Vector2 = e.position-position
+	var id: int = e.index
+	if e is InputEventScreenTouch and e.pressed and not e.canceled:
+		if pos.y < 78 or pos.y > size.y-70 or not Rect2(Vector2.ZERO,size).has_point(pos): return
+		if _points_down.size()>=2: return
+		if _points_down.is_empty(): _press = pos
+		_drag = not _points_down.is_empty()
+		_points_down[id] = pos
+	elif not _points_down.has(id): return
+	elif e is InputEventScreenTouch:
+		_points_down.erase(id)
+		if not e.canceled and not _drag and pos.distance_to(_press)<12: _pick(pos)
+		if _points_down.is_empty(): cancel_touch()
+	else:
+		var old: Vector2 = _points_down[id]
+		if _points_down.size()==2:
+			# 另一指下的地标保持不动；两指依次移动等价于平移加缩放。
+			var other: Vector2 = _points_down.values()[1 if _points_down.keys()[0]==id else 0]
+			var anchor := origin+(other-size/2)/zoom
+			zoom = clampf(zoom*pos.distance_to(other)/maxf(1,old.distance_to(other)),0.005,18)
+			origin = anchor-(other-size/2)/zoom
+		else:
+			_drag = _drag or pos.distance_to(_press)>=12
+			if _drag: origin -= (pos-old)/zoom
+		_points_down[id] = pos
+	get_viewport().set_input_as_handled()
+	queue_redraw()
+
 func _input(e: InputEvent) -> void:
 	if not expanded: return
+	if touch and (e is InputEventScreenTouch or e is InputEventScreenDrag):
+		_gesture(e)
+		return
+	if touch and e is InputEventMouse:
+		if e.device == InputEvent.DEVICE_ID_EMULATION: return # 工具栏交给 GUI
+		e = e.xformed_by(Transform2D(0,-position))
 	if e is InputEventKey:
 		if e.pressed and not e.echo:
 			# 按键在这里就截住了，轮不到设置去翻译备用键，得自己认
@@ -314,7 +386,7 @@ func _input(e: InputEvent) -> void:
 			origin -= e.relative/zoom
 			queue_redraw()
 	if not e is InputEventMouseButton: return
-	if e.position.y < 70 and not _press.is_finite(): return
+	if e.position.y < (78 if touch else 70) and not _press.is_finite(): return
 	var cursor: Vector2 = e.position-size/2
 	var p := origin+cursor/zoom
 	match e.button_index:
@@ -328,13 +400,7 @@ func _input(e: InputEvent) -> void:
 				_drag = false
 			else:
 				if _press.is_finite() and not _drag and e.position.y > 70 and e.position.y < size.y-60:
-					var label := "自定义标记"
-					for key in _labels:
-						if _labels[key].has_point(e.position):
-							label = key.strip_edges()
-							p = _points[key]
-							break
-					navigate(p,label)
+					_pick(e.position)
 				_press = Vector2.INF
 	get_viewport().set_input_as_handled()
 	queue_redraw()
@@ -750,7 +816,7 @@ func _draw() -> void:
 				draw_circle(p,6,Rail.COLORS[n])
 				draw_circle(p,3,PAPER)
 
-	var pad := 70 if expanded else 30
+	var pad := (78 if touch else 70) if expanded else 30
 	_wipe()
 	_place_marks(pad)
 	_draw_buses()
@@ -803,7 +869,7 @@ func _draw() -> void:
 	if expanded:
 		caption(Vector2(180,size.y-26),_warning if _warning else status, RED if _warning else MINT,20)
 		var hint := "左键标点或选地名　 拖动平移　 滚轮缩放　 右键取消　 红蓝地铁 · 绿方块公交站"
-		if touch: hint = "点选地名或标点　 拖动平移　 ＋／－ 缩放　 红蓝地铁 · 绿方块公交站"
+		if touch: hint = "点选地名或标点　 单指平移　 双指缩放　 红蓝地铁 · 绿方块公交站"
 		if seeking_pillow():
 			hint = "星河枕在东院西间　 从北房中间屋进，到隔断前左转　 " + ("点取消导航结束" if touch else "P 取消寻枕")
 		caption(Vector2(530,size.y-26),hint,MUTED,18)
