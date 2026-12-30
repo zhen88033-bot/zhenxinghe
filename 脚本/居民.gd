@@ -134,9 +134,8 @@ func update(seconds: float) -> void:
 	if bag: bag.visible = not seated and activity!="办公"
 	_pose(seconds,moving and (world.day_night.running or not (event.has("points") or event.one_way)))
 	if fall:
-		body.rotation.x = fall.lean()
-		body.position.y = fall.lift()
-		fall.sprawl(limbs)
+		body.rotation.z = 0
+		body.position = fall.pose(body,limbs)*body.scale.y
 	if jumped: reset_physics_interpolation()
 
 func _pose(t: float, moving: bool) -> void:
@@ -144,6 +143,10 @@ func _pose(t: float, moving: bool) -> void:
 	var beat := t*3
 	var phase := t*(9.0 if activity=="跑步" else 4.5 if job=="退休居民" else 6.0)+name.hash()%7
 	if job == "外卖骑手":
+		if body.position!=Vector3.ZERO or body.rotation!=Vector3.ZERO:
+			body.position = Vector3.ZERO
+			body.rotation = Vector3.ZERO
+			Models.walk_cycle(limbs,0,0)
 		for i in 4: limbs[i].rotation.x = 1.12 if i%2 == 0 else .35
 		return
 	var drop := Models.walk_cycle(limbs,beat if dance else phase,.56 if dance else 1.0 if moving else 0.0)

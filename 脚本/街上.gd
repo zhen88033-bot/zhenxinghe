@@ -242,6 +242,7 @@ class Actor extends MeshInstance3D:
 	func stand() -> void:
 		if not fall: return
 		fall = null
+		if foot: view.position = Vector3.ZERO
 		rotation.x = 0
 		rotation.z = 0
 		if neighbor: neighbor._visibility()
@@ -649,9 +650,9 @@ func _tumble(a: Actor, dt: float) -> void:
 	a.speed = 0
 	if a.foot:
 		a.rotation.y = lerp_angle(a.rotation.y,f.facing,1-exp(-dt*14))
-		a.rotation.x = f.lean()
-		a.position.y = a.ground+f.lift()
-		f.sprawl(a.limbs)
+		var offset := f.pose(a,a.limbs)
+		a.position.y = a.ground
+		a.view.position = Basis(Vector3.RIGHT,-a.rotation.x)*offset
 	else:
 		# 连人带车往一边倒，起身时扶着车回到车道上。
 		var over := 1.0 if a.basis.x.dot(f.along())>=0 else -1.0

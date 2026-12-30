@@ -123,10 +123,16 @@ func run() -> void:
 	await physics_frame
 	check(flow.escape(a.position,a.fall)!=Vector3.ZERO,"车压在人身上")
 	var safe := true
+	var crouched := false
 	for i in 500:
 		if not a.fall: break
+		if absf(a.fall.risen()-.5)<.025:
+			var hip: Vector3 = a.view.to_global(Vector3.UP*.846)
+			var height: float = (hip.y-a.global_position.y)/a.scale.y
+			crouched = height>.18 and height<.6 and a.limbs[3].get_child(0).rotation.x < -1
 		if a.fall.risen()>0 and flow.escape(a.position,a.fall)!=Vector3.ZERO: safe = false
 		await physics_frame
+	check(crouched and a.view.position.is_zero_approx(),"先屈膝撑起，站稳后清除偏移")
 	check(safe and overlap(a)>0,"从车底下挪出来才起身")
 	spot = a.position
 	check(a.fall==null and a.rotation.x==0 and a.neighbor.collision_layer==2|DriveVehicle.CROWD_MASK,"自己爬起来")
