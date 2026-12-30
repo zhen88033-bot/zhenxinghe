@@ -4,7 +4,7 @@ const Handles := preload("res://脚本/搬货.gd")
 const RECIPES := {
 	5:[["领取面团","pick","面团","take",0.0],["和面、填馅收口","prep","案板","put",0.0],["把包子上蒸笼","cook","蒸笼","work",0.0],["看蒸汽，起笼","cook","烧麦","take",6.0],["端上客桌","serve","桌上托盘","put",0.0],["核对客人付款，找零","cash","找零盘","cash",0.0],["擦去桌面油印","clean","油印","work",0.0]],
 	7:[["取一盘羊肉","pick","生肉","take",0.0],["切配羊肉和蔬菜","prep","案板","put",0.0],["下锅看火","cook","铁锅","work",0.0],["夹出熟肉装盘","cook","熟肉","take",5.0],["送到等餐桌","serve","桌上托盘","put",0.0],["清理桌面","clean","油印","work",0.0]],
-	6:[["拿一只空杯","pick","空杯","take",0.0],["量茶和奶入杯","prep","量杯","put",0.0],["摇匀封杯","cook","封杯机","work",0.0],["取封口饮品","cook","奶茶","take",3.0],["送到吧台客人手边","serve","桌上托盘","put",0.0],["擦干吧台","clean","油印","work",0.0]],
+	6:[["拿一只空杯","pick","空杯","take",0.0],["按订单量糖","prep","量杯","sugar",0.0],["按订单量奶","prep","量杯","milk",0.0],["将配好的饮品交到封杯台","prep","量杯","put",0.0],["摇匀封杯","cook","封杯机","work",0.0],["取封口饮品","cook","奶茶","take",3.0],["送到吧台客人手边","serve","桌上托盘","put",0.0],["擦干吧台","clean","油印","work",0.0]],
 	4:[["取干净餐盘","pick","餐盘","take",0.0],["在窗口打饭盛菜","prep","菜盘","put",0.0],["取装好的饭菜","cook","饭菜","take",0.0],["把饭端到桌上","serve","桌上托盘","put",0.0],["收回空盘","serve","餐盘","take",0.0],["送回清洗台","clean","清洗盆","put",0.0]],
 	14:[["登记住客房号","pick","登记册","work",0.0],["从钥匙架取房卡","prep","房卡","take",0.0],["把房卡交到接待处","serve","登记册","put",0.0],["取干净布草","clean","布草","take",0.0],["进客房铺床","bed","床单","put",0.0],["收好待洗布草","bed","布草","take",0.0],["送回前台洗涤交接","cook","洗衣筐","put",0.0],["核对退房记录","pick","登记册","work",0.0]]
 }
@@ -15,7 +15,7 @@ static func rows_for(kind:int,venue:String,clean:=false)->Array:
 	if kind==5 and "面" in venue:
 		r[1][0]="揉面拉条";r[2][0]="下锅煮面";r[2][2]="铁锅";r[3][0]="看火候，盛出汤面";r[3][2]="面碗"
 	if kind==6 and "咖啡" in venue:
-		r[1][0]="量杯接咖啡";r[2][0]="萃取、打奶泡";r[3][0]="取咖啡";r[3][2]="咖啡"
+		r[3][0]="将配好的咖啡交到出杯台";r[4][0]="萃取、打奶泡";r[5][0]="取咖啡";r[5][2]="咖啡"
 	return r
 var ticket:Dictionary={}
 var rows: Array = []
@@ -30,6 +30,18 @@ var delivered: MeshInstance3D
 var flag: Label3D
 var choices: Array[StaticBody3D] = []
 var change_due := 0
+
+## 游戏化剂量：每个物件代表等份，不是现实配方。菜单订单明确写出要求。
+static func drink_order(serial:int)->Dictionary:
+	var i:=maxi(0,serial-1)
+	return {sugar=posmod(i,3),milk=1+posmod(2*i+floori(float(i)/3.0),3)}
+static func dose_options(action:String)->Array:
+	return [0,1,2] if action=="sugar" else [1,2,3]
+static func dose_label(action:String,amount:int)->String:
+	return ("糖 %d 份" if action=="sugar" else "奶 %d 份")%amount
+static func is_dose(action:String)->bool:
+	return action in ["sugar","milk"]
+
 
 func begin() -> void:
 	var u = post.unit
@@ -51,7 +63,9 @@ func begin() -> void:
 func step() -> String:
 	if rows.is_empty() or stage>=rows.size(): return "这一份已经做完"
 	var q: Array = rows[stage]
-	return "%s（%d/%d）"%[q[0],stage+1,rows.size()]
+	var detail := ""
+	if is_dose(q[3]):detail=" · "+String(ticket.item)
+	return "%s（%d/%d）%s"%[q[0],stage+1,rows.size(),detail]
 
 func tick(dt: float) -> void:
 	elapsed += dt
@@ -88,7 +102,33 @@ func _show_step() -> void:
 			Handles.text(coin,"¥%d"%amount,Vector3(0,.10,.05),.075,Color("ffedbf"))
 			var h := Handles.handle(coin,Vector3(0,0,.035),Vector3(.20,.17,.13),func(): return "找零 ¥%d"%amount if u.near(coin.global_position) else "",func(): _cash_pick(amount))
 			choices.append(h)
+	elif is_dose(q[3]):
+		# 量杯是实际工作台上的三个可准星操作的物件；不用菜单替代。
+		target.collision_layer=0
+		var options:=dose_options(q[3])
+		var measuring_stage:=stage
+		for i in options.size():
+			var amount:int=options[i]
+			var cup:=_model("量杯")
+			cup.layers=prop.layers;prop.add_child(cup)
+			cup.position=Vector3((i-1)*.24,0,.20)
+			var label:=Handles.text(cup,dose_label(q[3],amount),Vector3(0,.19,.05),.073,Color("ffedbf"))
+			label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			var handle:=Handles.handle(cup,Vector3(0,0,.01),Vector3(.20,.17,.14),func():return dose_label(q[3],amount) if stage==measuring_stage and _dose_near() else "",func():_dose_pick(amount,measuring_stage))
+			handle.set_meta("dose",amount)
+			choices.append(handle)
 	elapsed = 0.0
+
+func _dose_near()->bool:
+	var u=post.unit
+	return not over and stage<rows.size() and is_dose(rows[stage][3]) and is_instance_valid(target) and u.near(target.global_position) and post.piece==self and is_instance_valid(held) and u.player.spare==u.kit and u.kit.thing==held
+
+func _dose_pick(amount:int,measuring_stage:int)->void:
+	if stage!=measuring_stage or not _dose_near():return
+	if not post.unit.service.step_done(ticket,rows[stage],stage,amount):
+		post.say("剂量不合订单，核对订单夹再量；尚未倒入杯中。")
+		return
+	_advance()
 
 func _prompt() -> String:
 	var u = post.unit
@@ -109,7 +149,7 @@ func _use() -> void:
 	var u = post.unit
 	if _prompt()=="": return
 	var q: Array = rows[stage]
-	if q[3]=="cash": return
+	if q[3]=="cash" or is_dose(q[3]): return
 	if not u.service.can_step(ticket):return post.say("原料不足，等同事补货")
 	if elapsed<float(q[4]):
 		post.say("再等一会儿，不能提前收。")
