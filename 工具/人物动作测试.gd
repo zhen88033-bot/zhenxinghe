@@ -35,6 +35,15 @@ func run() -> void:
 	check(not actor.body.visible and not actor.legs[0].visible and actor.props.items["包裹"].visible,"第一人称")
 	actor.pose(0,0,0,false,false)
 	check(actor.body.visible and not actor.props.items["包裹"].visible and actor.boots[0].basis.is_equal_approx(Basis.IDENTITY),"复位")
+	var explorer := Actor.new()
+	root.add_child(explorer)
+	for sex in ["男","女"]:
+		explorer.explorer_look(sex)
+		explorer.pose(0,0,0,false,false)
+		for i in 2:
+			var wrist := explorer.hands[i].position
+			check(wrist.z < 0 and wrist.x*(i*2-1) > explorer.shoulder and wrist.y < .8,sex+"自由探索站立时双手垂在身侧")
+	explorer.free()
 	print("人物动作测试失败数 ",errors)
 	if OS.has_environment("FIGURE_CAPTURE"):
 		await preview(actor)

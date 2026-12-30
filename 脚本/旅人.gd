@@ -413,8 +413,13 @@ func pose(yaw: float, pitch: float, phase: float, airborne: bool, flying: bool, 
 		var spread := 1.28+.065*breath if flying else .52 if airborne else .1+.04*weight
 		var arm := Basis.from_euler(Vector3(swing*(.48+.32*run)+.025*breath,0,side*spread))
 		var wrist := arm*Vector3(0,-.582+.17*run*weight,-.04-.19*run*weight)
+		# 站定时让肘部靠近肩下，起步后逐渐交给摆臂。
+		if not airborne and not flying:
+			wrist.z -= .055*(1.0-weight)
 		reach(i,body.transform*Vector3(side*shoulder,1.28,0)+wrist)
-	if look and weight < .02 and not airborne: rest(time)
+	# 自由探索的固定外观种子会选中背手动作，玩家站定时保留自然垂臂。
+	if look and weight < .02 and not airborne and _mine[0].get("job","") != "自由探索":
+		rest(time)
 	if carry: parcel(Vector3(0,1.13-dip*.6,-.43 if not first else -.56))
 	elif weak: tired(time*6)
 
