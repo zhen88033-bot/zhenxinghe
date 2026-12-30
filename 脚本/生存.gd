@@ -13,8 +13,9 @@ const NpcLives := preload("res://脚本/NPC人生接入.gd")
 const MilkMarket := preload("res://脚本/奶链市场.gd")
 const NpcBook := preload("res://脚本/NPC人生账.gd")
 const SUPPLIES := ["food","water","medicine"]
+const Tea := preload("res://脚本/茶点.gd")
 const DROP_LIMIT := 48
-const INITIAL := {"outerwear":true,"inner":false,"bladder":25.0,"drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
+const INITIAL := {"outerwear":true,"inner":false,"bladder":25.0,"treats":{},"in_hand":"","drops":[],"shops":{},"city":Citizen.START, "needs":[100.0, 72.0, 68.0, 78.0, 85.0, 75.0], "cash":60, "food":2, "water":3,
 	"job":"", "bonus":0.0, "orders":0, "enabled":true,
 	"bank":0, "medicine":0, "housing":0, "decor":false, "room":false,
 	"ticket":0, "meal":false, "car":"", "fleet":{}, "pantry":{}, "station":{}, "firehouse":{}, "trade":{}, "logistics":{}, "farm":{}, "phone":{}}
@@ -43,11 +44,18 @@ static func valid(d: Variant) -> bool:
 	if d.get("inner",false) and d.get("outerwear",true): return false
 	var bladder = d.get("bladder",25.0)
 	if not (bladder is float or bladder is int) or not is_finite(bladder) or bladder < 0 or bladder > 100: return false
+	var treats = d.get("treats",{})
+	if not treats is Dictionary: return false
+	for key in treats:
+		if key not in Tea.MENU or not treats[key] is int or treats[key]<1 or treats[key]>9: return false
+	if d.get("in_hand","")!="" and not treats.has(d.in_hand): return false
 	var drops = d.get("drops",[])
 	if not drops is Array or drops.size() > DROP_LIMIT: return false
 	for item in drops:
 		if not item is Dictionary or not item.get("key") is String: return false
-		if item.key not in SUPPLIES:
+		if item.key in Tea.MENU:
+			if item.has("liang") or item.has("fresh"): return false
+		elif item.key not in SUPPLIES:
 			if item.key not in FRUIT and not SOLO.has(item.key): return false
 			if not item.get("liang") is int or item.liang < 1 or item.liang > PORTION: return false
 			if not item.get("fresh") is float or not is_finite(item.fresh) or item.fresh < 0 or item.fresh > 1: return false

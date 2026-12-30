@@ -170,6 +170,10 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 		if b.layout==17 and not right:   # 琴键那一截只挡到键盘底下，伸手够得着键
 			block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,0.7,5.12)
 			depth = 0.46
+		if b.layout==6 and not right:
+			block(goods,k*1.61*w/4.2,1.14,-3.55,.76*w/4.2,.055,4.48)
+			block(goods,k*(2-depth/2)*w/4.2,0,-3.55,depth*w/4.2,.85,4.52)
+			continue
 		block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,1.1,4.52 if b.layout in SERVE and not right else 5.12)
 	if b.layout in [5,7]: Bistro.blocks(self,goods,(w-.08)/4.2)
 	else: block(goods,0,0,-6.95,2,1.12,0.6)

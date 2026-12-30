@@ -218,6 +218,8 @@ func open(b: Dictionary) -> void:
 		if b.layout==7 or (b.layout==5 and is_instance_valid(city.travel)): s.taken[3]=true # 营业工单专座
 		if b.layout!=7: _guests(s)
 	s.todo.append(_seats.bind(s))
+	if b.layout==6 and "奶茶" in b.title:
+		s.todo.append(_tea_case.bind(s))
 	var rows: Array = GOODS.get(b.layout,[])
 	var own := rows.filter(func(g): return g[0]!="" and g[0] in b.title)   # 店名对得上的优先，没有才摆通用的
 	for g in (own if own else rows.filter(func(g): return g[0]=="")): s.todo.append(_shelf.bind(s,g[1]))
@@ -518,6 +520,9 @@ func _seats(s: Dictionary) -> void:
 		top.shape.size = Vector3(0.62,0.56,0.62) if s.b.layout!=9 else Vector3(0.12,1.3,1.0)
 		var over := _plate(s,q) if s.b.layout!=9 else at(s,q[0],q[4],0.85,0.14)
 		top.position = over-a+Vector3.UP*(0.2 if s.b.layout!=9 else 0.65)
+		if s.b.layout==6:
+			top.shape.size.y=.09
+			top.position.y=over.y-a.y+.04
 		spot.add_child(top)
 
 func _seat_words(s: Dictionary,i: int) -> String:
@@ -1061,3 +1066,50 @@ func _ring(pitch: float,length: float,where: Vector3,loud: float,rough := 0.0) -
 	_voice.global_position = where
 	_voice.volume_db = linear_to_db(loud)
 	_voice.play()
+
+const Tea := preload("res://脚本/茶点.gd")
+
+func _tea_case(s: Dictionary) -> void:
+	var side := signf(at(s,true,0,0,.4).x)
+	s.samples = {}
+	for i in Tea.MENU.size():
+		var key: String = Tea.MENU.keys()[i]
+		var price: int = Tea.MENU[key][0]
+		var pos := at(s,true,(i-2.5)*.68*side,1.305,.36)
+		var stand := Node3D.new()
+		s.root.add_child(stand)
+		stand.position=pos
+		stand.rotation.y=-side*PI/2
+		_box(stand,Vector3(0,.013,0),Vector3(.53,.026,.29),Color("542d28"))
+		var sample := Tea.model(key)
+		stand.add_child(sample)
+		sample.position.y=.026
+		var board := _box(stand,Vector3(0,-.063,.285*(s.b.w-.08)/4.2),Vector3(.56,.126,.018),Color("235549" if Tea.drink(key) else "833943"))
+		var label := Label3D.new()
+		label.font=preload("res://资源/字体.tres")
+		label.text="%s  ¥%d" % [key,price]
+		label.font_size=64
+		label.pixel_size=.001
+		label.outline_size=0
+		label.modulate=Color("fff1cb")
+		board.add_child(label)
+		label.position.z=.012
+		if s.open:
+			s.samples[key]=_spot(s,stand,Vector3(0,-.13,.10),Vector3(.56,.46,.42),
+				func(): return "买%s ¥%d · %s" % [key,price,Tea.effect(key)],_buy_tea.bind(s,key))
+
+func _buy_tea(s: Dictionary,key: String) -> void:
+	if not s.open or not _open(s.b) or not is_instance_valid(s.root): return
+	if player.global_position.distance_to(s.samples[key].global_position)>3.2: return
+	var d: Dictionary = player.life.data
+	var n: int = d.treats.get(key,0)
+	if n>=9:
+		say("这款已经装满了")
+		return
+	if not pay(Tea.MENU[key][0]): return
+	d.treats[key]=n+1
+	if d.in_hand=="" and not carry and not player.life.held:
+		d.in_hand=key
+		say("拿好了%s · F2 整理背包" % key if player.secondary_keys.has(KEY_PERIOD) or player.secondary_keys.has(KEY_SLASH) else "拿好了%s · [.] %s   [/] 放下   F2 收起" % [key,"喝掉" if Tea.drink(key) else "吃掉"])
+	else:
+		say(key+"已放进背包 · F2 查看")

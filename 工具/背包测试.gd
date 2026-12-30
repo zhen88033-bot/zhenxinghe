@@ -125,8 +125,26 @@ func run() -> void:
 func groceries(bag,life: Life) -> void:
 	var d := life.data
 	var original: Dictionary = d.pantry.duplicate(true)
-	check(bag.keys.size()==33,"三种补给和三十种食材")
+	check(bag.keys.size()==39,"三种补给、三十种食材和六种茶点")
+	d.treats={"焦糖布丁":2,"抹茶鲜奶":1}
+	d.in_hand="抹茶鲜奶"
+	bag.selected=bag.keys.find("焦糖布丁")
+	bag.put_down()
+	check(d.treats["焦糖布丁"]==1 and d.drops.size()==1,"放下一份布丁")
+	check(Saves.save_game(current_scene,ui.dream,ui.travel),"保存茶点")
+	var tea_save := Saves.read_file(Saves.PATH)
+	check(tea_save.life.treats==d.treats and tea_save.life.in_hand=="抹茶鲜奶" and tea_save.life.drops==d.drops,"读回手持、背包和放下的茶点")
+	var invalid := d.duplicate(true)
+	invalid.in_hand="珍珠奶茶"
+	check(not Life.valid(invalid),"拒绝凭空手持")
+	invalid.in_hand=""
+	invalid.treats["焦糖布丁"]=10
+	check(not Life.valid(invalid),"拒绝超量茶点")
+	if bag.ground: bag.ground[0].use()
+	d.treats.clear()
+	d.in_hand=""
 	for title in bag.keys.slice(3):
+		if title in Life.Tea.MENU: continue
 		d.pantry[title] = {"liang":8,"fresh":.8}
 		bag.selected = bag.keys.find(title)
 		bag.put_down()

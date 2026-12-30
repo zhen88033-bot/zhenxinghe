@@ -17,6 +17,9 @@ const OCHRE := Color("a8642a")
 const SIZE := Vector2(850,570)
 const PAGE := 9
 const TABS := ["全部","补给","水果","蔬菜","肉鱼","粮豆"]
+const Tea := Life.Tea
+const HAND := Rect2(565,394,116,58)
+const PLACE := Rect2(694,394,116,58)
 const USE := Rect2(565,319,245,58)
 const DROP := Rect2(565,394,245,58)
 const PREV := Rect2(38,476,97,52)
@@ -55,6 +58,9 @@ func setup(ui) -> void:
 		for row in goods[kind]:
 			keys.append(row[0])
 			groups.append({"水果":2,"蔬菜":3,"叶菜":3,"鲜肉":4,"水产":4,"蛋粮":5,"豆制品":5}[kind])
+	for key in Tea.MENU:
+		keys.append(key)
+		groups.append(1)
 	keys.append_array(["鲫鱼","蜂蜜"])
 	groups.append_array([4,5])
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -88,6 +94,9 @@ func spawn(item: Dictionary) -> void:
 	shape.shape.size = Vector3(.32,.30,.32)
 	shape.position.y = .15
 	body.add_child(shape)
+	if item.key in Tea.MENU:
+		body.add_child(Tea.model(item.key))
+		return
 	match item.key:
 		"food":
 			actions._box(body,Vector3(0,.05,0),Vector3(.28,.10,.20),"93422a")
@@ -128,6 +137,7 @@ func title_of(key: String) -> String:
 	return TITLES[Life.SUPPLIES.find(key)] if key in Life.SUPPLIES else key
 
 func count(key: String) -> int:
+	if key in Tea.MENU: return life.data.treats.get(key,0)
 	if key in Life.SUPPLIES: return life.data[key]
 	return life.data.pantry.get(key,{}).get("liang",0)
 
@@ -137,7 +147,12 @@ func pick(body: Supply) -> void:
 	if p.global_position.distance_to(body.global_position) > 3.0: return
 	var d := life.data
 	var key: String = body.item.key
-	if body.item.has("liang"):
+	if key in Tea.MENU:
+		if count(key)>=9:
+			hud.say("这款已经装满了")
+			return
+		d.treats[key]=count(key)+1
+	elif body.item.has("liang"):
 		if count(key)+body.item.liang > 999:
 			hud.say("装不下这一份，食材留在原处")
 			return
@@ -153,6 +168,17 @@ func pick(body: Supply) -> void:
 	body.queue_free()
 	hud.say("已收好" + title_of(key))
 
+func surface(p: Player) -> Dictionary:
+	var space := p.get_world_3d().direct_space_state
+	var start := p.cam.global_position if not p.third_person else p.eye()
+	var front := -p.cam.global_basis.z
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start,start+front*2.6,1,[p.get_rid()]))
+	if hit: return hit
+	front.y=0
+	var end := start+front.normalized()*1.18
+	if space.intersect_ray(PhysicsRayQueryParameters3D.create(start,end,1,[p.get_rid()])): return {}
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(end,end-Vector3.UP*2.1,1,[p.get_rid()]))
+
 func put_down() -> String:
 	var p: Player = hud.player
 	var d := life.data
@@ -160,19 +186,16 @@ func put_down() -> String:
 	if not actions._free() or hud.daily.showtime.action: return "请先停在地面上"
 	if count(key) <= 0: return "这格已经空了"
 	if ground.size() >= Life.DROP_LIMIT: return "地上的物品太多，请先收回一些"
-	var forward := -p.cam.global_basis.z
-	forward.y = 0
-	var start := p.global_position + Vector3.UP * .55
-	var end := start + forward.normalized() * 1.18
-	var space := p.get_world_3d().direct_space_state
-	if space.intersect_ray(PhysicsRayQueryParameters3D.create(start,end,3)): return "前面有遮挡"
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(end,end-Vector3.UP*1.1,3))
-	if hit.is_empty() or hit.normal.y < .94 or not hit.collider is StaticBody3D: return "请找一块平地"
+	var hit := surface(p)
+	if not hit or hit.normal.y<.94 or not hit.collider is StaticBody3D: return "请对准平坦的桌面或地面"
+	if hit.position.distance_to(p.global_position)<.38: return "稍微往远处放一点"
 	for body in ground:
 		if body.global_position.distance_to(hit.position) < .36: return "这里已有物品，换个位置吧"
 	var host: Node3D = hud.travel.city if hud.travel.in_city else hud.travel.wild
 	var item := {"key":key,"at":host.to_local(hit.position),"city":hud.travel.in_city}
-	if key in Life.SUPPLIES:
+	if key in Tea.MENU:
+		Tea.take(d,key)
+	elif key in Life.SUPPLIES:
 		d[key] -= 1
 	else:
 		item.liang = mini(count(key),Life.PORTION)
@@ -187,6 +210,19 @@ func consume() -> void:
 	close()
 	if selected < 2:
 		actions.quick(selected+1)
+		return
+	var treat: String = keys[selected]
+	if treat in Tea.MENU:
+		if count(treat)<=0: return
+		Tea.take(life.data,treat)
+		var drink := Tea.drink(treat)
+		var row: Array = Tea.MENU[treat]
+		if life.data.enabled:
+			life.change(1,row[1])
+			life.change(2,row[2])
+			life.change(5,row[3])
+		Foley.play(hud.player,Foley.SIP if drink else Foley.PLATE)
+		hud.say(("喝了" if drink else "吃了")+treat+(" · "+Tea.effect(treat) if life.data.enabled else ""))
 		return
 	if not life.data.enabled:
 		hud.say("请先在生活面板开启生存玩法")
@@ -224,6 +260,11 @@ func toggle() -> void:
 	if not actions._free() or hud.daily.showtime.action or hud.metro.visible or hud.transport.visible:
 		hud.say("请先下车、落地再整理背包")
 		return
+	if life.data.in_hand:
+		tab=1
+		selected=keys.find(life.data.in_hand)
+		page=0
+		refresh()
 	show()
 	hud.aim(true)
 	_process(0)
@@ -243,7 +284,7 @@ func _process(_dt: float) -> void:
 	position = ((view-SIZE)*.5).round()
 	var d := life.data
 	var next := [d.food,d.water,d.medicine,int(d.needs[1]),int(d.needs[2]),int(d.needs[0]),
-		hash(d.pantry),hud.day_night.quarter(),actions.home_daily.basket_target(),d.city.get("kite","")]
+		hash(d.pantry),hud.day_night.quarter(),actions.home_daily.basket_target(),d.city.get("kite",""),hash(d.treats),d.in_hand]
 	if snapshot != next:
 		snapshot = next
 		refresh()
@@ -293,6 +334,11 @@ func tap(point: Vector2) -> bool:
 			return true
 	if count(keys[selected]) > 0:
 		if USE.has_point(local): consume()
+		elif keys[selected] in Tea.MENU:
+			if HAND.has_point(local):
+				life.data.in_hand="" if life.data.in_hand==keys[selected] else keys[selected]
+				close()
+			elif PLACE.has_point(local): hud.say(put_down())
 		elif DROP.has_point(local): hud.say(put_down())
 	return true
 
@@ -346,9 +392,11 @@ func _draw() -> void:
 		if chosen: draw_rect(r.grow(-5),BLUE,false,1)
 		icon(key,r.position+Vector2(34,36))
 		center(Rect2(r.position+Vector2(57,13),Vector2(84,44)),title_of(key),21,INK,true)
-		var qty := "%d %s" % [count(key),UNITS[idx] if idx<3 else "两"]
+		var qty := "%d %s" % [count(key),UNITS[idx] if idx<3 else ("杯" if Tea.drink(key) else "份") if key in Tea.MENU else "两"]
 		words(r.position.x+19,r.position.y+84,qty,18,BLUE if count(key)>0 else WORN)
-		if idx>=3:
+		if key in Tea.MENU:
+			if key==life.data.in_hand: words(r.position.x+82,r.position.y+84,"手持",17,RED)
+		elif idx>=3:
 			words(r.position.x+86,r.position.y+84,"%d%%" % roundi(life.data.pantry[key].fresh*100),16,MUTED)
 		else:
 			for j in 9:
@@ -373,6 +421,16 @@ func detail(key: String) -> void:
 	icon(key,Vector2(605,164),1.65)
 	words(657,173,title_of(key),29,INK,true)
 	draw_line(Vector2(565,210),Vector2(810,210),WORN,1.5)
+	if key in Tea.MENU:
+		var holding: bool = life.data.in_hand==key
+		words(565,244,"随身 %d / 9 %s" % [amount,"杯" if Tea.drink(key) else "份"],21,INK,true)
+		words(565,284,Tea.effect(key),17,BLUE)
+		plate(USE,"喝一杯" if Tea.drink(key) else "吃一份")
+		plate(HAND,"收进包" if holding else "拿在手上")
+		plate(PLACE,"放下")
+		center(Rect2(545,468,285,33),"对准桌面或地面再放下",17,MUTED)
+		center(Rect2(545,503,285,32),"手持计入随身数量" if holding else "放下后可以重新拾取",17,BLUE)
+		return
 	if selected<3:
 		words(565,244,"随身 %d / 9 %s" % [amount,UNITS[selected]],21,INK,true)
 		effect = "%s   ·   当前 %d" % [EFFECTS[selected],snapshot[3+selected]]
@@ -415,6 +473,21 @@ func icon(key: String,at: Vector2,factor := 1.0) -> void:
 	draw_set_transform(at,0,Vector2.ONE*factor)
 	var gold := Color("e0a43a")
 	var violet := Color("705080")
+	if key in Tea.MENU:
+		var tint := Color(Tea.MENU[key][4])
+		if Tea.drink(key):
+			box(2,-23,4,13,INK)
+			box(-12,-12,24,31,tint)
+			box(-15,-15,30,5,SLIP)
+			box(-12,-4,24,10,PAPER)
+			for i in 3: oval(-7+7*i,13,2.6,2.6,INK)
+		else:
+			box(-17,-7,34,23,tint)
+			box(-17,2,34,6,SLIP)
+			oval(0,-7,17,6,SLIP)
+			oval(0,-15,6,6,RED)
+		draw_set_transform(Vector2.ZERO)
+		return
 	match key:
 		"food":
 			box(-18,-6,36,20,OCHRE)

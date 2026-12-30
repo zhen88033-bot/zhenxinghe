@@ -509,11 +509,29 @@ func _clear_distance(origin: Vector3, offset: Vector3) -> float:
 func _outside() -> bool:
 	return third_person or riding is SkyFalcon
 
+var _treat: MeshInstance3D
+var _flavour := ""
+
+func _carry_treat() -> void:
+	var cup := preload("res://脚本/茶点.gd").drink(_flavour)
+	_treat.position = Vector3(.205,1.19 if cup else 1.22,-.51)
+	_avatar.reach(1,_treat.position+Vector3(.062,.09,.05) if cup else _treat.position+Vector3(.02,-.04,.05))
+
 func _follow(dt: float, bob := 0.0) -> void:
 	# 每次从角色重建支点，避免在上一次的镜位上累加偏移。
 	ray.position = Vector3.ZERO
 	var carry: bool = life.data.enabled and life.data.job != "" and not riding and not flying
 	var weak := not life.can_run() and not riding and not flying
+	var flavour: String = "" if carry or riding or baby or flying or locked or life.held else life.data.in_hand
+	if flavour != _flavour:
+		if _treat:
+			_treat.hide()
+			_treat.queue_free()
+			_treat=null
+		_flavour=flavour
+		if flavour:
+			_treat=preload("res://脚本/茶点.gd").model(flavour)
+			_avatar.add_child(_treat)
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y - (0.36 if shop_seated else 0.0) + bob * bob_scale - _drop + breath, 0) + _slip
@@ -521,10 +539,11 @@ func _follow(dt: float, bob := 0.0) -> void:
 			baby.visible = lying and not baby.holding.is_empty()
 			if baby.visible: _lay()
 			baby.only_arm(baby.visible)
-		_avatar.visible = not baby and (carry or weak)
+		_avatar.visible = not baby and (carry or weak or _treat!=null)
 		if _avatar.visible:
 			_avatar.pose(_yaw,0,0,false,false,carry,weak,true)
 			_avatar.transform = cam.transform.translated_local(Vector3(0,-1.47,0))
+			if _treat: _carry_treat()
 		_boom = 0.0
 		return
 	_camera_probe.exclude = [get_rid(), riding.get_rid()] if riding else [get_rid()]
@@ -583,10 +602,12 @@ func _follow(dt: float, bob := 0.0) -> void:
 		if shop_seated:
 			_avatar.position = Vector3.DOWN*0.36
 			_avatar.sit(body_yaw)
+			if _treat: _carry_treat()
 			return
 		_avatar.position = Vector3(_slip.x,0,_slip.z) if _walk else Vector3.ZERO   # 刚从车门里迈出来
 		var motion := Basis(Vector3.UP,-body_yaw)*Vector3(velocity.x,0,velocity.z)
 		_avatar.pose(body_yaw, _pitch, _bob, flying or not is_on_floor(), flying, carry, weak, false, motion)
+		if _treat: _carry_treat()
 
 # 第三人称看得见自己：上车时走到门边钻进去，坐好后手扶着方向盘
 func _sit_in() -> void:
