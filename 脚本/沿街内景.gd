@@ -150,6 +150,12 @@ func replace_shell(city: City,b: Dictionary) -> Dictionary:
 		Tiles.put(source,id,Transform3D(Basis.from_scale(Vector3.ONE*0.001),Vector3.DOWN*60))
 	return shell
 
+# 读档落点可能就在三楼。选择近景之前先按原楼体高度确定可用层数。
+static func hotel_levels(b:Dictionary)->int:
+	if b.get("layout",-1)!=14 or b.w<4.18 or not b.has("item") or b.has("mall"):return 0
+	var levels:=floori((b.item[1].basis.get_scale().y-.11)/2.95)
+	return mini(3,levels) if levels>=2 else 0
+
 func open(city: City,b: Dictionary,near: bool) -> void:
 	var shell := replace_shell(city,b)
 	b.near = near
@@ -157,7 +163,21 @@ func open(city: City,b: Dictionary,near: bool) -> void:
 	b.root.name = b.title
 	b.root.transform = b.face
 	city.add_child(b.root)
-	art.room(b.root,b,near)
+	if near and hotel_levels(b)>0 and city.travel:
+		b.hotel_floors=hotel_levels(b)
+		b.lid=.11+b.hotel_floors*2.95
+		preload("res://脚本/便捷宾馆.gd").new().setup(b,folk)
+		b.leaves=[]
+		for k in [-1,1]:
+			var hinge:=art.put(b.root,art.leaf(),Transform3D(Basis.IDENTITY,Vector3(b.door+k*.72*b.w/4.2,0,.06)))
+			hinge.scale=Vector3(-k*b.w/4.2,b.fh/3.6,1)
+			b.leaves.append(hinge)
+		b.swing=0.0
+		var ramp:=StaticBody3D.new()
+		b.root.add_child(ramp)
+		art.block(ramp,b.door,-.024,.47,b.w*1.55/4.2,.08,1.02,.115)
+	else:
+		art.room(b.root,b,near)
 	if near:
 		b.leaf = b.cell.get_node("门扇").multimesh
 		b.was = b.frame
@@ -216,7 +236,12 @@ func rebuild(shell: Dictionary) -> void:
 	var cuts := {}
 	for side: int in rows:
 		rows[side].sort_custom(func(p,q): return p[0]<q[0])
-		var rects := [Rect2(-0.5,top,1,1-top)]
+		var windows:Array[Rect2]=[]
+		for bay in lids:
+			if bay.side==side and bay.has("hotel_floors"):
+				var span:=size.x if side%2==0 else size.z
+				windows.append(Rect2(bay.i*bay.w/span-.5,top,bay.w/span,bay.lid/size.y-top))
+		var rects:=fill(Rect2(-.5,top,1,1-top),windows)
 		var left := -0.5
 		for q in rows[side]:
 			rects.append(Rect2(left,0,q[0]-left,top))
@@ -274,7 +299,9 @@ static func fill(area: Rect2,holes: Array[Rect2]) -> Array[Rect2]:
 func inside(b: Dictionary,p: Vector3) -> bool:
 	var q: Vector3 = b.face.inverse()*p
 	if b.has("depth"): return absf(q.x)<b.w/2 and q.z>=-b.depth and q.z<0.4 and q.y<21.0
-	return absf(q.x)<b.w/2 and q.z>=-8 and q.z<0.42 and q.y<b.fh*0.68 and q.y>=-0.3
+	var height:float=b.fh*.68
+	if b.get("layout",-1)==14:height=maxf(height,.11+hotel_levels(b)*2.95)
+	return absf(q.x)<b.w/2 and q.z>=-8 and q.z<0.42 and q.y<height and q.y>=-0.3
 
 func in_front(b: Dictionary,p: Vector3) -> bool:
 	return (b.face.inverse()*p).z>=0
@@ -325,7 +352,7 @@ func choose(city: City,p: Vector3,look: Vector3) -> void:
 			var d := delta.length()
 			var occupied: bool = inside(b,p) and (active.has(b.key) and b.near or not home and not in_front(b,p))
 			if fast and not active.has(b.key): continue
-			if not occupied and (fast or p.y>5 or not alight(b) and not business(b.seed_id,b.index,hour)): continue
+			if not occupied and (fast or p.y>5 or b.layout!=14 and not alight(b) and not business(b.seed_id,b.index,hour)): continue
 			if not occupied and delta.dot(b.face.basis.z)>0.5: continue
 			if d>45 and not active.has(b.key): continue
 			b.close = occupied or d<25 or (d<29 and active.has(b.key) and b.near)

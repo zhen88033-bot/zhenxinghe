@@ -51,6 +51,7 @@ static func valid(d: Variant) -> bool:
 			if not item.get("fresh") is float or not is_finite(item.fresh) or item.fresh < 0 or item.fresh > 1: return false
 		if not item.get("at") is Vector3 or not item.at.is_finite() or item.at.length() > 1000000: return false
 		if not item.get("city") is bool: return false
+	if d.has("hotel_card") and not preload("res://脚本/宾馆房卡.gd").valid(d.hotel_card):return false
 	if d.has("npc_lives") and not NpcBook.validate(d.npc_lives): return false
 	if not preload("res://脚本/校园约定账.gd").cross_valid(d):return false
 	if d.has("career_development") and not preload("res://脚本/代表职业账.gd").valid(d.career_development):return false
