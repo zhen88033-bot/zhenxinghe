@@ -246,15 +246,28 @@ void fragment(){
 			wall=mix(wall,vec3(.30,.19,.11)*(.45+.75*dstripe(u/.6,.5,fwidth(u)/.6)),fin);
 			em+=(adc*ad*1.4+vec3(1.,.8,.5)*mid*mix(.35,.05,near)+vec3(1.,.62,.30)*fin*.10*(1.-fract(y/fh)))*lamp*step(.25,city_lights);}
 		if(k==7&&id.y<.5){float band=bar(q.y,.82,.97,fw.y);wall=mix(wall,vec3(.10,.10,.11),band);em+=vec3(1.,.72,.38)*bar(q.y,.80,.83,fw.y)*2.*lamp;}
-		float r=h21(id+vec2(face*37.+seed*911.,seed*531.));
+		// 办公室三格共用同一间屋的开关和色温，百叶、玻璃倾角仍逐扇变化。
+		vec2 unit_id=k==1?vec2(floor(id.x/3.),id.y):id;
+		float unit_face=face;
+		if(ret&&k==0){
+			// 侧窗顶点在开间边界，取离这条边最近的阳台中心。
+			float cols=max(1.,floor(v_s.x/3.4+.001));
+			float first=mod(3.-mod(floor(seed*7.),3.),3.);
+			unit_id.x=first+3.*round(((v_p.x/v_s.x+.5)*cols-.5-first)/3.);
+			unit_face=v_p.z>0.?3.:4.;}
+		float r=h21(unit_id+vec2(unit_face*37.+seed*911.,seed*531.));
 		// 玻璃：屋里暗，挂窗帘的人家各有各的颜色，斜着看映出天色
 		vec3 glass=(k==1?mix(vec3(.035,.060,.080),v_c*.35,.4):vec3(.030,.036,.042))*(.8+.4*mix(r,.5,far));
 		vec3 inside=vec3(1.);  // 夜里开灯后屋里各处的明暗
 		if(k==1){  // 写字楼：层间板后面不透，百叶拉下一截的、亮着灯盘的各有各的样子
 			float spandrel=1.-bar(q.y,.24,.985,fw.y);
 			if(near>0.){vec4 ro=room(vec2(mod(id.x,3.)*cw+q.x*cw,q.y*fh),view,vec3(cw*3.,fh,8.),1,h21(vec2(floor(id.x/3.),id.y)+seed*31.),fwidth(u));
-				glass=mix(glass,ro.rgb*.20*(.7+v_c),near);em+=vec3(.9,.95,1.)*ro.w*near*.10*(1.-spandrel);inside=mix(vec3(.75),ro.rgb*1.3+ro.w*.8,near);}
-			float bl=h21(id+vec2(seed*77.,face));glass=mix(glass,vec3(.27,.27,.25)*(.85+.15*dstripe(y/.05,.5,fwidth(y)/.05)*near),step(.62,bl)*step(1.-(bl-.62)*1.6,q.y)*.55*(1.-far));
+				glass=mix(glass,ro.rgb*.20*(.7+v_c),near);inside=mix(vec3(.60),ro.rgb*1.12+ro.w*.85,near);}
+			float bl=h21(id+vec2(seed*77.,face));
+			float blind=step(.62,bl)*smoothstep(-fw.y,fw.y,q.y-1.+(bl-.62)*1.6)*(1.-far);
+			float slat=.82+.18*dstripe(y/.05,.5,fwidth(y)/.05)*near;
+			glass=mix(glass,vec3(.27,.27,.25)*slat,blind*.55);
+			inside=mix(inside,vec3(.36)*slat,blind*.82);
 			glass=mix(glass,v_c*.30,spandrel*.85);inside*=1.-spandrel*.8;}
 		if(k!=1){float cur=fract(r*53.1),cl=fract(r*17.3);
 			vec3 cc=cl<.3?vec3(.36,.30,.22):cl<.55?vec3(.30,.33,.36):cl<.75?vec3(.32,.20,.17):vec3(.26,.30,.24);
@@ -266,16 +279,36 @@ void fragment(){
 				if(shop){em+=(ro.rgb*.16+vec3(1.,.93,.82)*ro.w*.55)*near*n*(1.-lamp*.4);drape=0.;}
 				inside=mix(vec3(.55),ro.rgb*(shop?1.15:1.9)+ro.w*.9,near);}
 			else if((k==2||k==7)&&id.y<.5)drape=0.;
-			glass=mix(glass,cc*(.8+.2*sin(wq*38.)*near),clamp(drape,0.,1.)*.86*(1.-far));inside=mix(inside,vec3(.75),clamp(drape,0.,1.));}  // 褶子只在近处画，远了会闪
+			if(k==0){
+				// 窗帘挂在玻璃后，按米算褶距；斜看时由窗洞裁掉靠墙的部分。
+				float span=(x1.x-x0.x)*cw,px=max(fw.x*cw,.001);
+				float pos=wq*span+clamp(view.x/view.z,-2.,2.)*.16*near;
+				float gap=cur<.55?.32-.30*cur:cur<.70?0.:.47;
+				float edge=abs(pos-span*(.5+.12*(cl-.5)))-gap*span;
+				float cloth=gap==0.?1.:smoothstep(-px,px,edge);
+				float folds=.78+.22*sin(pos*34.+cl*12.)*(1.-smoothstep(.035,.10,px));
+				float shade=.42+.58*smoothstep(0.,.34,(x1.y-q.y)*fh);
+				shade*=.56+.44*smoothstep(0.,.22,min(wq,1.-wq)*span);
+				glass=mix(glass,cc*folds,cloth*.88*(1.-far))*mix(1.,shade,near);
+				inside=mix(inside,mix(vec3(.24),cc,.65)*folds,cloth);
+				inside*=mix(1.,shade*(.68+.35*q.y),near);
+			}else{
+				glass=mix(glass,cc*(.8+.2*sin(wq*38.)*near),clamp(drape,0.,1.)*.86*(1.-far));
+				inside=mix(inside,vec3(.75),clamp(drape,0.,1.));}}
 		vec3 tilt=normalize(refl+(vec3(h21(id+seed),h21(id+seed+3.),h21(id+seed+9.))-.5)*.035*(1.-far));  // 每块玻璃装得都不那么平
 		bool front=(k==2||k==7)&&id.y<.5;
 		glass=mix(glass,mirror(tilt,seed)*(k==1?mix(vec3(1.),v_c*1.6,.45):vec3(1.)),k==1?.24+.66*fres:(front?.05:.10)+.62*fres);
 		// 窗框：铝合金一圈，住宅中间再加一根中梃
 		float fx=.055/cw,fy=.055/fh;
 		float inner=bar(q.x,x0.x+fx,x1.x-fx,fw.x)*bar(q.y,x0.y+fy,x1.y-fy,fw.y);
-		if(k==0&&!balcony)inner*=1.-bar(q.x,(x0.x+x1.x)*.5-fx*.5,(x0.x+x1.x)*.5+fx*.5,fw.x);
-		if(balcony)inner*=1.-bar(fract((q.x-x0.x)/(x1.x-x0.x)*3.),0.,.04,fw.x*3.);
-		vec3 frame=k==1?vec3(.10,.11,.12):vec3(.55,.56,.55);
+		// 与市区近景的四分格深色阳台、三分格旧阳台和山墙单扇窗对应。
+		bool modern=k==0&&H>25.&&int(floor(seed*65536.))%3!=0;
+		if(k==0&&!balcony&&!side)inner*=1.-bar(q.x,.5-fx*.5,.5+fx*.5,fw.x);
+		if(balcony&&!ret){
+			float panes=modern?4.:3.;
+			float dist=abs(fract(q.x*panes+.5)-.5)*cw/panes;
+			inner*=1.-rib(dist,.026,cw/panes,fw.x*cw);}
+		vec3 frame=k==1||modern&&!side?vec3(.08,.10,.12):vec3(.55,.56,.55);
 		float fm=n*(1.-inner)*(1.-far)*near;
 		glass*=1.-.5*(1.-far)*smoothstep(.30,.0,(x1.y-q.y)*fh)*float(k!=1);  // 玻璃缩在墙里，上沿有一条阴影
 		slope*=1.-win;float ribs=0.;

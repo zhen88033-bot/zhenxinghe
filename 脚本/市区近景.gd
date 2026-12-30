@@ -13,7 +13,7 @@ const Tiles := preload("res://脚本/分块.gd")
 const Trees := preload("res://脚本/树木.gd")
 const Props := preload("res://脚本/街边造型.gd")
 const Signs := preload("res://脚本/招牌.gd")
-const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
+const SMALL := {"空调":120.0,"防盗网":120.0,"管箍":80.0,"晾衣":130.0,"阳台花槽":82.0,"通风帽":150.0,"太阳能":170.0,"水管":130.0,
 	"遮雨棚":130.0,"花架":90.0,"果摊":90.0,"米袋":90.0,"花桶":90.0,"餐桌":90.0,"蒸笼":90.0,"转灯":90.0,"药柜":90.0,"广告牌":90.0,"侧挂·竖牌":120.0,"侧挂·圆牌":120.0,"侧挂·幌子":120.0,"侧挂·灯笼串":120.0,
 	"空调位":130.0,"燃气横管":110.0,"燃气立管":100.0,"燃气支管":60.0,"避雷带":110.0,"卫星锅":150.0,"机房门":150.0,"开启扇":150.0,"树池":70.0,"道旗":140.0}  # 小零件画到多远
 const FACES := ["大窗","底层大窗","带窗","飘窗","腰线","压顶","檐口","壁柱","柱头","遮阳板","转角石左","转角石右","石柱脚","单元门","门扇","金属","金属亮","木片"]  # 和窗套一样贴着墙
@@ -647,6 +647,11 @@ func _facade(groups: Dictionary,t: Transform3D,data: Color,root: Node3D = null,f
 					else:
 						_fit(groups,face,"阳台现代" if modern else "阳台" if f<8 else "阳台简",Vector3(x,y,0),w,fh)
 						if luck<0.16 and f<8: _part(groups,face,"晾衣",Vector3(x,y+0.86,Parts.BAY+0.05))
+						elif luck<0.36 and f<8:
+							# 花槽与晾衣架错开，托架固定在窗台下的实墙上。
+							var shift := w*(luck-0.26)*1.9
+							var span := 0.58+0.52*_dice(seed_id+side*97+i,f+930)
+							_part(groups,face,"阳台花槽",Vector3(x+shift,y+fh*0.30,Parts.BAY),Vector3(span,1,1))
 					continue
 				if kind==0 and side==2 and f==0 and not plain and index in doors:
 					if real.get("col",-1)!=index: _part(groups,face,"单元门",Vector3(x,0,0))
