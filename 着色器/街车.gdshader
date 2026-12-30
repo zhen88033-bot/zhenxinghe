@@ -99,7 +99,7 @@ void fragment() {
 		vec2 arc = vec2(p.z - arches.x, p.y - arches.z);
 		bool mine = p.z > doors.x && p.z < past && p.y > ends.z + 0.035;
 		if (part == 40) {
-			bool below_pillar = sedan ? sedan_pillar(p) < -0.018 : UV2.y < 0.02;
+			bool below_pillar = front_pillar(p, UV2.y) < (pillar_plane.x > 0.0 ? -0.018 : 0.02);
 			mine = mine && UV.y > doors.w && below_pillar && length(arc) > arches.w + 0.02;
 		}
 		else mine = mine && abs(p.x) > ends.w * 0.955 && hub == vec3(0.0) && part != 42 && part != 43;   // 后视镜、把手
@@ -184,7 +184,8 @@ void fragment() {
 				float hw = mix(mouth.y, mouth.x, clamp((y - mouth.z) / max(mouth.w - mouth.z, 0.01), 0.0, 1.0));
 				float g1 = rmin(hw - x, min(y - mouth.z, mouth.w - y), 0.03);
 				float g2 = rmin(chin.x + (y - chin.y) * 0.25 - x, min(y - chin.y, chin.z - y), 0.025);
-				float slot = rmin(0.035 - abs(reach - chin.w - (y - chin.y) * 0.18), min(y - chin.y - 0.02, chin.z + 0.10 - y), 0.02);
+				float vent = clamp((y - chin.y) / 0.20, 0.0, 1.0);
+				float slot = rmin(mix(0.124, 0.062, vent) - abs(reach - chin.w + 0.05 - vent * 0.085), min(y - chin.y - 0.012, chin.z + 0.10 - y), 0.036);
 				float hole = max(max(g1, g2), slot);
 				if (hole > -0.014 && ahead < 0.45) {
 					vec2 c = vec2(p.x, y) - look.xy * 0.035;   // 往里退一点，看着有深度
@@ -196,7 +197,7 @@ void fragment() {
 						bar = smoothstep(0.34, 0.42, max(f.x, f.y * 0.9 + f.x * 0.25));
 					} else {
 						float f = abs(fract(c.y / (g1 > g2 ? 0.036 : 0.03)) - 0.5);
-						bar = smoothstep(0.24, 0.32, f);
+						bar = smoothstep(0.35, 0.46, f);
 					}
 					float far = smoothstep(0.004, 0.02, fwidth(y));
 					bar = mix(bar, 0.4, far);
@@ -214,7 +215,11 @@ void fragment() {
 						metal = g1 > g2 && face != 1 ? 0.5 * bar : 0.0;
 						shut = mix(0.35, 1.0, bar);
 					}
-					if (slot > 0.004 && running) lit += vec3(1.0, 0.95, 0.86) * inside(slot - 0.020) * (0.25 + 1.2 * glow);
+					if (slot > 0.004) {
+						float blade = inside(0.009 - abs(reach - chin.w - 0.02 - 0.055 * vent)) * inside(slot - 0.018);
+						color += vec3(0.34, 0.38, 0.41) * blade;
+						if (running) lit += vec3(1.0, 0.95, 0.86) * blade * (0.25 + 1.2 * glow);
+					}
 				}
 				if (face == 2) {   // 封闭前脸上的贯穿灯带
 					float t = sweep.w - abs(y - mix(lamp.z, lamp.w, 0.72));
@@ -445,12 +450,12 @@ void fragment() {
 		if (paint) {
 			// 清漆层：底漆带一点金属粉，朝天的面映一点天光，地平线附近最亮。
 			vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
-			float horizon = 1.0 - smoothstep(0.0, 0.15, abs(ray.y - 0.10));
+			float horizon = 1.0 - smoothstep(0.0, 0.21, abs(ray.y - 0.12));
 			float chroma = max(color.r, max(color.g, color.b)) - min(color.r, min(color.g, color.b));
-			color *= mix(1.0, 0.62, edge) * (0.72 + 0.20 * smoothstep(-0.35, 0.25, ray.y));
-			color += vec3(0.10, 0.125, 0.16) * (0.05 + edge) * (smoothstep(0.0, 0.5, ray.y) + 0.8 * horizon);
+			color *= mix(1.0, 0.62, edge) * (0.61 + 0.36 * smoothstep(-0.33, 0.24, ray.y));
+			color += vec3(0.10, 0.125, 0.16) * (0.15 + edge) * (smoothstep(0.0, 0.5, ray.y) + 1.35 * horizon);
 			metal = 0.10 + 0.25 * chroma;
-			rough = 0.32 - climate.y * 0.1;
+			rough = 0.245 - climate.y * 0.07;
 			spec = 0.6;
 			coatv = 1.0;
 		} else if (part != 40) {

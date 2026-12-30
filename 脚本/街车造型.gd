@@ -38,7 +38,7 @@ static func paint_for(style := "") -> Array:
 		var span: Array = t.get("range",[-t.half,t.half])
 		var posts: Array = t.pillars+[99.0,99.0,99.0,99.0]
 		for m: ShaderMaterial in [body,pane]:
-			m.set_shader_parameter("sedan",style=="轿车")
+			if t.has("pillar"): m.set_shader_parameter("pillar_plane",t.pillar)
 			m.set_shader_parameter("cowl",Vector4(t.front[0],t.front[1],t.back[0],t.back[1]))
 			m.set_shader_parameter("flank",Vector4(t.side[0],t.side[1],t.side[2],t.rail))
 			m.set_shader_parameter("posts",Vector4(posts[0],posts[1],posts[2],posts[3]))
@@ -74,7 +74,8 @@ const ARCH := 0.05   # 轮胎到轮拱
 ## seats 是一排排座位的 z，sit 是坐垫多高；nose、rump 是车头、车尾的侧面轮廓 [y, 往里缩多少]。
 const STYLES := {
 	"轿车": {half=2.35, wide=0.91, r=0.335, axles=[-1.42,1.38], round=5.0, lean=0.19, rail=0.105, spokes="双辐",
-		top=[[-2.35,0.63],[-2.335,0.68],[-2.28,0.725],[-2.1,0.79],[-1.7,0.875],[-1.3,0.935],[-1.02,0.975],[-0.62,1.185],[-0.2,1.375],[0.22,1.45],[0.65,1.445],[1.05,1.375],[1.45,1.215],[1.78,1.085],[2.05,1.055],[2.27,1.045],[2.33,1.02],[2.35,0.96]],
+		pillar=Vector4(0.82,0.959,0.21,0.448),
+		top=[[-2.35,0.65],[-2.335,0.70],[-2.28,0.749],[-2.1,0.80],[-1.7,0.867],[-1.3,0.92],[-1.02,0.964],[-0.62,1.188],[-0.2,1.386],[0.18,1.458],[0.54,1.462],[0.94,1.405],[1.36,1.23],[1.78,1.072],[2.05,1.064],[2.26,1.081],[2.33,1.043],[2.35,0.96]],
 		belt=[[-2.35,0.57],[-2.2,0.66],[-1.8,0.775],[-1.0,0.875],[0.5,0.915],[1.7,0.965],[2.2,0.955],[2.35,0.88]],
 		front=[-1.03,-0.2], back=[0.98,1.76], doors=[-0.9,0.16,1.13], pillars=[0.16], side=[-0.86,1.56,0.62], clad=0.27, face="轿",
 		film=Vector4(0.22,0.38,0.62,0.7), seats=[0.0,0.92], sit=0.5,
@@ -82,6 +83,7 @@ const STYLES := {
 		lamp=Vector4(0.50,1.17,0.585,0.655), tail=Vector4(0.44,1.12,0.80,0.90), sweep=Vector4(0.10,0.05,0.035,0.0),
 		mouth=Vector4(0.44,0.36,0.455,0.665), chin=Vector4(0.50,0.29,0.385,0.80), boot=Vector4(0.66,1.80,0.60,0.44), tag=[0.425,0.725]},
 	"越野": {half=2.32, wide=0.945, r=0.375, axles=[-1.4,1.38], round=5.5, lean=0.14, rail=0.15, spokes="五辐",
+		pillar=Vector4(0.864,1.105,0.20,0.565),
 		top=[[-2.32,0.80],[-2.305,0.86],[-2.25,0.915],[-2.05,0.975],[-1.6,1.035],[-1.2,1.075],[-0.98,1.115],[-0.6,1.37],[-0.28,1.57],[0.15,1.68],[0.8,1.70],[1.4,1.68],[1.75,1.62],[2.02,1.36],[2.18,1.14],[2.27,1.10],[2.32,1.02]],
 		belt=[[-2.32,0.74],[-2.1,0.85],[-1.6,0.94],[-1.0,1.015],[0.6,1.055],[1.7,1.10],[2.1,1.06],[2.32,0.94]],
 		front=[-1.0,-0.26], back=[1.72,2.14], doors=[-0.86,0.16,1.13], pillars=[0.16,1.14], side=[-0.82,1.86,0.42], clad=0.36, face="越", rack=1.71,
@@ -90,6 +92,7 @@ const STYLES := {
 		lamp=Vector4(0.54,1.16,0.745,0.835), tail=Vector4(0.50,1.13,0.90,1.02), sweep=Vector4(0.07,0.045,0.03,0.016),
 		mouth=Vector4(0.50,0.42,0.52,0.83), chin=Vector4(0.52,0.38,0.46,0.83), boot=Vector4(0.74,1.66,0.68,0.58), tag=[0.49,0.80]},
 	"两厢": {half=1.95, wide=0.86, r=0.315, axles=[-1.24,1.26], round=4.4, lean=0.15, rail=0.115, spokes="风轮",
+		pillar=Vector4(0.763,1.015,0.17,0.48),
 		top=[[-1.95,0.68],[-1.93,0.74],[-1.86,0.79],[-1.65,0.87],[-1.4,0.945],[-1.2,1.005],[-0.75,1.27],[-0.35,1.46],[0.1,1.545],[0.7,1.54],[1.2,1.47],[1.5,1.32],[1.75,1.09],[1.87,1.03],[1.95,0.94]],
 		belt=[[-1.95,0.62],[-1.6,0.78],[-0.9,0.92],[0.6,0.97],[1.5,1.02],[1.95,0.87]],
 		front=[-1.2,-0.36], back=[1.22,1.72], doors=[-0.8,0.2,1.02], pillars=[0.2], side=[-0.86,1.36,0.5], clad=0.27, face="电",
@@ -98,6 +101,7 @@ const STYLES := {
 		lamp=Vector4(0.47,1.08,0.615,0.695), tail=Vector4(0.42,1.05,0.80,0.90), sweep=Vector4(0.075,0.04,0.03,0.014),
 		mouth=Vector4.ZERO, chin=Vector4(0.44,0.29,0.41,0.74), boot=Vector4(0.64,1.20,0.60,0.47), tag=[0.49,0.70]},
 	"面包": {half=2.45, wide=0.9, r=0.335, axles=[-1.56,1.52], round=7.0, lean=0.1, rail=0.21, spokes="钢圈",
+		pillar=Vector4(0.81,1.135,0.105,0.81),
 		top=[[-2.45,0.82],[-2.43,0.89],[-2.36,0.94],[-2.1,1.02],[-1.85,1.10],[-1.42,1.53],[-1.08,1.82],[-0.65,1.93],[0.4,1.955],[1.7,1.945],[2.15,1.88],[2.34,1.62],[2.42,1.25],[2.45,1.08]],
 		belt=[[-2.45,0.75],[-2.0,0.95],[-1.4,1.03],[0.5,1.06],[2.2,1.08],[2.45,0.98]],
 		front=[-1.86,-1.02], back=[2.16,2.40], doors=[-1.12,0.02,1.18], pillars=[0.02,1.18], side=[-1.5,2.08,0.1], clad=0.3, face="轿",
@@ -180,7 +184,7 @@ func _bulge(y: float, belt: float) -> float:
 	var c: float = _t.clad
 	var crease := belt-0.125
 	var low := minf(c+0.15,crease-0.12)
-	return _curve([[c-0.12,0.945],[c-0.01,0.974],[low,0.984],[lerpf(low,crease,0.55),0.971],[crease-0.028,0.990],[crease,1.0],[crease+0.028,0.993],[belt,0.968]],y)
+	return _curve([[c-0.12,0.925],[c-0.01,0.952],[low,0.978],[lerpf(low,crease,0.45),0.975],[crease-0.038,0.99],[crease,0.997],[crease+0.028,0.995],[belt-0.036,0.983],[belt,0.964]],y)
 
 # 车头、车尾从侧面看不是一刀切的：保险杠最突出，往上往下都收
 func _set_back(y: float, z: float) -> float:
@@ -207,6 +211,8 @@ func _car(t: Dictionary, paint: Color) -> void:
 		stations.append_array([_zf+u,_zr-u])
 	for z: float in axles:
 		for i in 19: stations.append(z-gap*cos(PI*i/18))
+		for d: float in [-1,1]:
+			stations.append_array([z+d*(gap+0.026),z+d*(gap+0.062)])
 	stations.sort()
 	var keep := []
 	for z: float in stations:
@@ -259,7 +265,7 @@ func _near_pane(p: Vector3, u: Vector2, inner: float) -> float:
 	var t := _t
 	var d := -9.0
 	for g: Array in [t.front,t.back]: d = maxf(d,minf(minf(p.z-g[0],g[1]-p.z),inner))
-	return maxf(d,minf(minf(u.x,u.y-t.rail),minf(-inner,minf(p.z-t.side[0],t.side[1]-p.z))))
+	return maxf(d,minf(minf(u.x,u.y-t.rail),minf(p.z-t.side[0],t.side[1]-p.z)))
 
 # 四个角一块面，side=-1 时左右镜像。u 进 UV，w 进 UV2.y，UV2.x 留给轮子
 func _sheet(key: String, at: Array, n: Array, u: Array, w: Array, side: float, c: Color) -> void:
@@ -301,8 +307,8 @@ func _row(z: float, axles: Array, gap: float) -> Dictionary:
 		uvs.append(Vector2(y-belt,top-y))
 		ins.append(inner-x)
 	var crease := belt-0.125
-	var low: float = t.clad+0.15
-	var ys := [base,base+0.018,t.clad,low,lerpf(low,crease,0.4),lerpf(low,crease,0.75),crease-0.028,crease,crease+0.028,belt-0.05,belt]
+	var low := minf(t.clad+0.15,crease-0.12)
+	var ys := [base,base+0.034,t.clad,low,lerpf(low,crease,0.45),lerpf(low,crease,0.72),crease-0.038,crease,crease+0.028,belt-0.036,belt]
 	var last := -1.0
 	for k in ys.size():
 		var y: float = maxf(ys[k],maxf(base,last))
@@ -310,15 +316,25 @@ func _row(z: float, axles: Array, gap: float) -> Dictionary:
 		y = minf(y,belt)
 		last = y
 		add.call(_flank(y,z,axles,gap),y)
-	var n := lerpf(2.3,3.6,smoothstep(0.08,0.4,tall))
-	# 车厢比车身窄一圈，腰线上留出一道肩
-	var edge: float = w*_bulge(belt,belt)-0.028*smoothstep(0.12,0.4,tall)
-	add.call(edge+0.004,belt+minf(0.012,tall*0.2))
-	for k in range(1,16):
-		var a := pow(k/15.0,1.0)*PI/2
+	var cabin := smoothstep(0.085,0.44,tall)
+	var n := lerpf(2.65,4.6,cabin)
+	var edge: float = w*_bulge(belt,belt)-0.034*cabin
+	var shoulder := minf(0.017,tall*0.2)
+	add.call(edge,belt+shoulder)
+	# 机盖两条向前收束的筋线，靠翼子板处下凹，接近风挡时平滑消失。
+	var run := inverse_lerp(_zf,t.front[0],z)
+	var relief := smoothstep(0.02,0.31,run)*(1.0-smoothstep(0.72,1.0,run))
+	var ridge := lerpf(0.43,0.69,clampf(run,0,1))
+	for k in range(1,19):
+		# 两端加密，避免超椭圆在车顶中线和侧窗下沿留下大块平面。
+		var a := lerpf(k/18.0,smoothstep(0,1,k/18.0),cabin)*PI/2
 		var h := pow(sin(a),2/n)
-		var x: float = edge*pow(maxf(cos(a),0),2/n)*(1-t.lean*h*smoothstep(0.1,0.45,tall)) if k<15 else 0.0
-		add.call(x,maxf(belt+tall*h,belt+minf(0.013,tall*0.21)))
+		var x: float = edge*pow(maxf(cos(a),0),2/n)*(1-t.lean*h*cabin) if k<18 else 0.0
+		var y := belt+shoulder+(tall-shoulder)*h
+		if relief>0 and t.face!="货":
+			var u: float = x/t.wide-ridge
+			y += relief*h*(0.021*exp(-pow(u/0.085,2))-0.014*exp(-pow((u-0.14)/0.09,2)))
+		add.call(x,y)
 	return {p=pts,u=uvs,w=ins}
 
 # 腰线以下，高 y、长 z 处车身离中线多远；轮拱边上往外翻一点
@@ -327,8 +343,13 @@ func _flank(y: float, z: float, axles: Array, gap: float) -> float:
 	var flare := 0.0
 	for c: float in axles:
 		var d: float = Vector2(z-c,y-_t.r).length()-gap
-		if d<0.2: flare = maxf(flare,(0.024 if _t.face=="越" else 0.013)*exp(-pow(maxf(d,0)/0.06,2)))
-	return w*_bulge(y,minf(_curve(_t.belt,z),_curve(_t.top,z)-0.03))+flare*(w/_t.wide)
+		if d<0.36:
+			# 宽弧面托起轮肩，开口处再压出一圈窄翻边。
+			var crown := (0.034 if _t.face=="越" else 0.025)*(1.0-smoothstep(0.0,0.30,d))
+			flare = maxf(flare,crown+0.008*(1.0-smoothstep(0.0,0.105,d)))
+	var belt := minf(_curve(_t.belt,z),_curve(_t.top,z)-0.03)
+	flare *= smoothstep(0,0.12,belt-y)
+	return w*(_bulge(y,belt)+flare/_t.wide)
 
 # 轮拱上头好几圈点挤在一起，拿网格算法线会皱，直接按曲面求
 func _flank_normal(p: Vector3, z: float, axles: Array, gap: float) -> Vector3:
@@ -368,7 +389,8 @@ func _underneath(t: Dictionary, axles: Array, gap: float) -> void:
 			var lip := []
 			for i in 19:
 				var h: float = t.r+gap*sin(PI*i/18)
-				lip.append(Vector3(side*(_plan(z)*_bulge(h,_curve(t.belt,z))),h,z-gap*cos(PI*i/18)))
+				var at := z-gap*cos(PI*i/18)
+				lip.append(Vector3(side*_flank(h,at,axles,gap),h,at+_set_back(h,at)))
 			for i in 18:
 				var p: Vector3 = lip[i]
 				var q: Vector3 = lip[i+1]
@@ -486,7 +508,7 @@ func _fittings(t: Dictionary, paint: Color) -> void:
 			if d>9 or (i==1 and t.doors[1]>9 and small): continue
 			var h := d-0.15
 			var y := _curve(t.belt,h)-0.075
-			var o := Vector3(side*_plan(h)*_bulge(y,_curve(t.belt,h)),y,h)
+			var o := Vector3(side*_flank(y,h,t.axles,t.r+ARCH),y,h)
 			pod(o-Vector3(side*0.004,0.004,0),Vector3(0.007,0.025,0.075),PLAIN,BLACK,0.7,10,5)
 			pod(o+Vector3(side*0.022,0.003,0),Vector3(0.009,0.013,0.095),BODY_PLAIN,paint,0.6,10,5)
 			pod(o+Vector3(side*0.029,-0.003,0),Vector3(0.004,0.004,0.088),CHROME,SILVER,0.6,8,4)
