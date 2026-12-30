@@ -1,6 +1,7 @@
 extends Node3D
 ## 小区、学校、医院、商场走近了才搭的细节：大门和起落杆、门卫、中心花园、停着的车、招牌、操场。
 ## 位置都来自 city.places（工具/城区规划.gd 烘焙时写进去），挂在市区下面，跟着原点走。
+const Ambulance := preload("res://脚本/救护车.gd")
 const Spot := preload("res://脚本/人生互动.gd")
 const Actor := preload("res://脚本/旅人.gd")
 const Make := preload("res://脚本/公园造型.gd")
@@ -224,6 +225,7 @@ func _model(parent: Node3D, key: String, draw: Callable, pos: Vector3, yaw := 0.
 	parent.add_child(mi)
 	mi.position = pos
 	mi.rotation.y = yaw
+	if key=="救护车": Ambulance.finish(mi,PI)
 	if s.solids.is_empty(): return mi
 	var body := StaticBody3D.new()
 	for q in s.solids:
@@ -775,39 +777,7 @@ func _sign_frame(s: Shaper) -> void:
 
 # 停在急诊门口的救护车，车头朝 +Z
 func _ambulance(s: Shaper) -> void:
-	var white := Color("f0f1ee")
-	var glass := Color("26343c")
-	s.box(-0.98,0.42,-2.75,0.98,1.15,2.55,Shaper.GLOSS,white)
-	s.hexa([Vector3(-0.98,1.15,-2.75),Vector3(0.98,1.15,-2.75),Vector3(0.98,1.15,1.75),Vector3(-0.98,1.15,1.75),Vector3(-0.9,2.42,-2.7),Vector3(0.9,2.42,-2.7),Vector3(0.9,2.42,0.95),Vector3(-0.9,2.42,0.95)],Shaper.GLOSS,white)
-	s.hexa([Vector3(-0.96,1.12,1.6),Vector3(0.96,1.12,1.6),Vector3(0.94,0.98,2.72),Vector3(-0.94,0.98,2.72),Vector3(-0.95,1.2,1.6),Vector3(0.95,1.2,1.6),Vector3(0.92,1.04,2.7),Vector3(-0.92,1.04,2.7)],Shaper.GLOSS,white)
-	s.quad(Vector3(-0.86,1.24,1.74),Vector3(0.86,1.24,1.74),Vector3(0.8,2.24,1.1),Vector3(-0.8,2.24,1.1),Vector3(0,0.54,0.84),Shaper.GLOSS,glass)
-	for k: float in [-1.0,1.0]:
-		var n := Vector3(k,0.06,0)
-		for q in [[0.35,1.32,1.42,1.25],[-1.0,0.1,0.1,-1.0]]: s.quad(Vector3(k*0.992,1.24,q[0]),Vector3(k*0.992,1.24,q[1]),Vector3(k*0.93,2.05,q[2] if q[2]<1.3 else 1.02),Vector3(k*0.93,2.05,q[3] if q[3]<1.2 else 0.35),n,Shaper.GLOSS,glass)
-		s.box(minf(k*0.985,k*0.995),0.86,-2.7,maxf(k*0.985,k*0.995),1.02,2.5,Shaper.PLAIN,RED)
-		s.box(minf(k*0.985,k*0.995),0.74,-2.7,maxf(k*0.985,k*0.995),0.8,2.5,Shaper.PLAIN,Color("2d6ea8"))
-		for q in [[0.09,0.27],[0.27,0.09]]: s.box(minf(k*0.94,k*0.99),1.65-q[1],-1.9-q[0],maxf(k*0.94,k*0.99),1.65+q[1],-1.9+q[0],Shaper.PLAIN,RED)
-		for z: float in [-1.75,1.75]:
-			s.tube(Vector3(k*0.76,0.36,z),Vector3(k*1.0,0.36,z),0.36,0.36,24,Shaper.PLAIN,Color("1c1d1f"),true)
-			s.tube(Vector3(k*0.99,0.36,z),Vector3(k*1.01,0.36,z),0.21,0.19,18,Shaper.CHROME,Color("c9ced0"),true)
-			for i in 5: s.box(k*1.012-0.004,0.36+sin(i*TAU/5)*0.11-0.025,z+cos(i*TAU/5)*0.11-0.025,k*1.012+0.004,0.36+sin(i*TAU/5)*0.11+0.025,z+cos(i*TAU/5)*0.11+0.025,Shaper.PLAIN,DARK)
-		s.box(k*0.72-0.17,0.72,2.54,k*0.72+0.17,0.92,2.6,Shaper.CHROME,Color("e8eef0"))
-		s.box(k*0.86-0.07,0.8,-2.78,k*0.86+0.07,1.12,-2.74,Shaper.GLOSS,RED)
-		s.box(minf(k*0.98,k*1.18),1.28,1.3,maxf(k*0.98,k*1.18),1.5,1.42,Shaper.GLOSS,DARK)
-		s.box(minf(k*0.12,k*0.72),2.42,0.3,maxf(k*0.12,k*0.72),2.58,0.62,Shaper.GLOSS,Color("2f66d0") if k<0 else Color("d8342c"))
-		s.box(minf(k*0.03,k*0.86),0.5,-2.77,maxf(k*0.03,k*0.86),2.3,-2.74,Shaper.GLOSS,white)
-		s.box(minf(k*0.12,k*0.76),1.4,-2.78,maxf(k*0.12,k*0.76),2.1,-2.765,Shaper.GLOSS,glass)
-	s.box(-0.55,0.6,2.54,0.55,0.86,2.6,Shaper.METAL,DARK)
-	for i in 4: s.box(-0.5,0.63+i*0.06,2.598,0.5,0.65+i*0.06,2.62,Shaper.CHROME,Color("a4b2bc"))
-	for d: float in [-1,1]:
-		var x := d*0.72
-		s.box(x-0.185,0.66,2.54,x+0.185,0.95,2.59,Shaper.PLAIN,DARK)
-		s.path([Vector3(d*0.88,1.2,1.775),Vector3(d*0.805,2.26,1.09),Vector3(0,2.26,1.09)],0.042,8,Shaper.PLAIN,DARK)
-		s.box(d*0.98-0.035,0.39,-1.25,d*0.98+0.035,0.49,1.25,Shaper.PLAIN,DARK)
-	s.box(-0.99,0.36,2.45,0.99,0.6,2.75,Shaper.GLOSS,Color("d9dbd8"))
-	s.box(-0.99,0.36,-2.88,0.99,0.56,-2.72,Shaper.METAL,DARK)
-	s.box(-0.26,0.42,2.75,0.26,0.56,2.76,Shaper.PLAIN,Color("2d5ca8"))
-	s.col(-1,0,-2.85,1,2.45,2.75)
+	Ambulance.parked(s)
 
 ## 菜市场的门脸。里头由 沿街内景.gd 在人走近时搭
 func _market(root: Node3D, p: Dictionary) -> void:
