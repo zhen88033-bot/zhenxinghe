@@ -12,11 +12,6 @@ func connect_shop(store:Dictionary,street:Node) -> void:
 	var f:float=(shop.b.w-.08)/4.2
 	shop.clerk.home=Vector3(1.26*f,.11,-4.32)
 	shop.clerk.node.position=shop.clerk.home
-	board.position=Vector3(1.27*f,2.39,-5.04)
-	badge.position=Vector3(1.27*f,2.19,-5.04)
-	for sign_ in [board,badge]:
-		sign_.billboard=BaseMaterial3D.BILLBOARD_DISABLED
-		sign_.pixel_size=.055/72
 	Carry.text(self,"后 厨",Vector3(0,2.45,-5.04),.114,Color("ffdf99")).shaded=false
 	Carry.text(self,"点 餐  ·  收 银",Vector3(-1.32*f,2.22,-5.04),.103,Color("ffdf99")).shaded=false
 	for i in Food.MENU.size():
@@ -58,7 +53,6 @@ func make_ticket() -> bool:
 			ticket.price=meal[1]
 			ticket.size=1.0
 			ticket.rows=recipe(meal)
-			guest_note.text=ticket.item
 			refresh()
 		return true
 	if stopped or ticket or restocking or is_instance_valid(guest): return false

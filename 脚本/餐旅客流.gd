@@ -15,7 +15,8 @@ var dish:Node3D
 var station_prop:Node3D
 var board:Label3D
 var badge:Label3D
-var guest_note:Label3D
+var order_line:Label3D
+var totals:Label3D
 var guest_mode:="无"
 var wait:=0.0
 var npc_wait:=0.0
@@ -31,18 +32,39 @@ func setup(u)->void:
 	ledger=Book.row(unit.player.life,String(unit.name),unit.kind)
 	serial=ledger.served
 	var at:Vector3=u.positions.get("boss",Vector3(0,1,-6))
-	# 小型台面订单夹、实体经营牌；玩家能走过来直接看，不弹全屏表格。
+	# 柜面朝本地 +Z。堂食店挂在传菜窗上方，宾馆给前台还卡牌留出高度。
 	var s:=Shaper.quick()
-	s.box(-.29,0,-.12,.29,.018,.12,Shaper.WOOD,Color("76634b"))
-	s.box(-.26,.018,-.105,.26,.044,.105,Shaper.PLAIN,Color("f0e5cb"))
-	for i in 5:s.box(-.23,.045,-.085+i*.039,.22,.048,-.08+i*.039,Shaper.PLAIN,Color("65737a"))
-	var m:=s.build("营业订单夹");add_child(m);m.position=at+Vector3(.55,-.02,.22)
-	m.layers=1<<13 if unit.kind==4 else 1<<11
-	board=Carry.text(self,"",at+Vector3(.55,.42,.22),.103,Color("fff4d3"))
-	board.billboard=BaseMaterial3D.BILLBOARD_ENABLED;board.outline_size=5;board.shaded=false
-	badge=Carry.text(self,"",at+Vector3(.55,.70,.22),.10,Color("e4f7e9"))
-	badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED;badge.outline_size=4;badge.shaded=false
+	s.box(-.65,-.29,-.046,.65,.29,0,Shaper.WOOD,Color("683e29"))
+	s.box(-.633,-.273,0,.633,.273,.004,Shaper.METAL,Color("d8ac69"))
+	s.box(-.626,-.266,.004,.626,.266,.008,Shaper.PLAIN,Color("183b37"))
+	s.box(-.626,.122,.008,.626,.266,.010,Shaper.PLAIN,Color("28534b"))
+	s.box(-.57,-.026,.008,.57,-.022,.010,Shaper.PLAIN,Color("bd9965"))
+	var panel:=s.build("营业看板")
+	add_child(panel)
+	panel.layers=1<<13 if unit.kind==4 else 1<<11
+	panel.position=Vector3(0,.59,-6.59)
+	if unit.kind==4:
+		panel.position=Vector3(at.x+.81,.61,at.z+.047)
+	elif unit.positions.has("pass_at"):
+		var f:float=-at.x/1.74
+		panel.position=Vector3(1.32*f,2.43,-5.04)
+		panel.scale.x=minf(f,1.0)
+	elif unit.kind==14 and unit.positions.has("queue"):
+		panel.position=Vector3(-1.29,.38,-2.285)
+	var cream:=Color("fff4dc")
+	var gold:=Color("ffce80")
+	board=Carry.text(panel,"",Vector3(0,.195,.015),.084,cream)
+	order_line=Carry.text(panel,"",Vector3(0,.05,.015),.092,gold)
+	badge=Carry.text(panel,"",Vector3(0,-.088,.015),.070,cream)
+	totals=Carry.text(panel,"",Vector3(0,-.198,.015),.070,cream)
 	refresh()
+
+# 长饮品配方及大额账目也要留在边框内，只在内容改变时测量。
+func _line(label:Label3D,words:String,height:float)->void:
+	if label.text==words:return
+	var width:=label.font.get_string_size(words,HORIZONTAL_ALIGNMENT_CENTER,-1,label.font_size).x
+	label.pixel_size=minf(height/label.font_size,1.15/maxf(width,1.0))
+	label.text=words
 func keep()->void:
 	var d:=Book.data(unit.player.life,false)
 	if d.has(String(unit.name)):
@@ -74,8 +96,6 @@ func spawn_guest(where:Vector3)->void:
 	if is_instance_valid(guest):return
 	guest=character("等餐顾客" if unit.kind!=14 else "宾馆住客",false,abs(hash([unit.name,serial]))%999)
 	guest.position=where
-	guest_note=Carry.text(guest,"等餐",Vector3(0,1.85,0),.085,Color("fff4d3"))
-	guest_note.billboard=BaseMaterial3D.BILLBOARD_ENABLED;guest_note.outline_size=5;guest_note.shaded=false
 func ensure_worker()->void:
 	if is_instance_valid(worker):return
 	worker=character("自主作业同事",true,abs(hash([unit.name,81]))%999)
@@ -103,7 +123,7 @@ func work_move(to:Vector3,dt:float)->bool:
 	return move(worker,to,dt)
 func clear_guest()->void:
 	if is_instance_valid(guest):guest.queue_free()
-	guest=null;guest_note=null;guest_mode="无"
+	guest=null;guest_mode="无"
 func make_ticket()->bool:
 	if stopped or not ticket.is_empty() or restocking:return false
 	keep()
@@ -128,7 +148,6 @@ func make_ticket()->bool:
 			ticket.item+=" · 糖%d/奶%d份"%[ticket.sugar,ticket.milk]
 	if not clean:
 		spawn_guest(entry());guest_mode="入店"
-		if is_instance_valid(guest_note):guest_note.text="等接待" if unit.kind==14 else ticket.item
 	else:clear_guest()
 	refresh();return true
 func can_player()->bool:
@@ -289,7 +308,6 @@ func guest_tick(dt:float)->void:
 		if move(guest,entry(),dt):
 			if guest_mode=="退房":Book.checkout(ledger,now())
 			clear_guest();counter=2.0;refresh()
-	if is_instance_valid(guest_note):guest_note.text={"入店":"来店","等":"等叫号","用餐":"用餐","离店":"离店","往客房":"已领房卡","客房":"住客","退房":"退房"}.get(guest_mode,"")
 func tick(dt:float)->void:
 	if stopped or not is_instance_valid(unit.room) or not unit.room.is_visible_in_tree():return
 	# 只在实际流送并离人较近的店里推进，未载入的店不会凭空造销售。
@@ -299,7 +317,9 @@ func tick(dt:float)->void:
 		spawn_guest(bed_at());guest_mode="客房"
 	if ticket.is_empty():
 		counter-=dt
-		if counter>0:return
+		if counter>0:
+			refresh()
+			return
 		if ledger.stock<2 and not (unit.kind==14 and ledger.room=="入住"):restock_tick(dt);return
 		if not is_instance_valid(guest):make_ticket()
 	elif ticket.owner=="npc":npc_tick(dt)
@@ -311,10 +331,18 @@ func tick(dt:float)->void:
 	refresh()
 func refresh()->void:
 	if not is_instance_valid(board):return
-	var status:String=ledger.room if unit.kind==14 else "等待新客"
-	if not ticket.is_empty():status=("本人" if ticket.owner=="player" else "同事" if ticket.owner=="npc" else "待接单")+" %d/%d"%[ticket.stage,ticket.rows.size()]+" · "+String(ticket.item)+(" ¥%d"%ticket.price if not ticket.clean else "")
-	board.text="%s %d · %s\n营业 ¥%d · 支出 ¥%d"%[Book.TYPES[unit.kind],ledger.stock,status,ledger.sales,ledger.supply+ledger.wages]
-	badge.text="实交%d · 本人%d / 同事%d"%[ledger.served,ledger.player_done,ledger.npc_done]
+	var state:String={"入店":"来店","等":"等叫号","用餐":"用餐","离店":"离店","往客房":"已领房卡","客房":"住客","退房":"退房"}.get(guest_mode,"")
+	var item:String=ledger.room if unit.kind==14 else "等待新客"
+	var progress:="营业中"
+	if not ticket.is_empty():
+		var who: String={"player":"本人","npc":"同事"}.get(ticket.owner,"待接单")
+		progress="%s %d/%d"%[who,ticket.stage,ticket.rows.size()]
+		item=String(ticket.item)+("  ¥%d"%ticket.price if not ticket.clean else "")
+	if state!="":progress+=" · "+state
+	_line(board,"%s %d   |   %s"%[Book.TYPES[unit.kind],ledger.stock,progress],.084)
+	_line(order_line,item,.092)
+	_line(badge,"实交 %d   ·   本人 %d   同事 %d"%[ledger.served,ledger.player_done,ledger.npc_done],.070)
+	_line(totals,"营业 ¥%d    支出 ¥%d"%[ledger.sales,ledger.supply+ledger.wages],.070)
 func restore()->void:
 	# 读档恢复营业账；当前手里的单不再次收费或产出。
 	ticket={};clear_prop();clear_held();clear_guest()
