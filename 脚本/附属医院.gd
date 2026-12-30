@@ -147,6 +147,7 @@ func _yard() -> void:
 	var car := a.build("救护车")
 	car.position = Vector3(18.65,.1,18.9)
 	add_child(car)
+	preload("res://脚本/救护车.gd").finish(car,PI)
 	motion.outside(car)
 	_sheet = self
 	var stone := Parts.letters("云岫医科大学附属医院",.5,Color("3b3a37"),160)

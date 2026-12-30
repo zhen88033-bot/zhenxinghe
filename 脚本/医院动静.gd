@@ -98,10 +98,10 @@ func outside(ambulance: Node3D) -> void:
 	for k: float in [-1.0,1.0]:
 		var set_ := Node3D.new()
 		ambulance.add_child(set_)
-		var c := Color("ff3b30") if k>0 else Color("3f7bff")
-		_mesh("警灯",set_,func(s: Shaper) -> void: h.Parts.lit(s,minf(k*.11,k*.73),2.415,.29,maxf(k*.11,k*.73),2.59,.63,c,3.2)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var c := Color("ff3b30") if k<0 else Color("3f7bff")
+		_mesh("警灯",set_,func(s: Shaper) -> void: h.Parts.lit(s,minf(k*.11,k*.73),2.61,.59,maxf(k*.11,k*.73),2.73,.91,c,3.2)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var l := OmniLight3D.new()
-		l.position = Vector3(k*.5,2.9,.4)
+		l.position = Vector3(k*.5,2.9,.75)
 		l.light_color = c
 		l.light_energy = 1.6
 		l.omni_range = 7
