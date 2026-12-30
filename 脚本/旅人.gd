@@ -126,6 +126,8 @@ func _ready() -> void:
 		hat.name = "毛线帽"
 
 ## 读档和长大时只换外观，保留相机、手上物件、校服挂件和动作引用。
+var outerwear := true
+const SHIRT := Color("f2e6ce")
 var _appearance := []
 var _mine := [{},0.0,""]
 var _plain_coat := coat   # 不穿校服时外套的颜色
@@ -139,6 +141,9 @@ var duty := ""   ## 上班时换上哪行的行头，空的就穿自己的
 
 func uniform(job: String) -> void:
 	duty = job
+	refresh_outfit()
+
+func refresh_outfit() -> void:
 	player_look(_mine[0],_mine[1],_mine[2])
 
 ## 学段对应哪套模型；上班、退学的不穿校服
@@ -151,28 +156,38 @@ func player_look(story: Dictionary, age: float, stage := "") -> void:
 	var at_school := school_of(stage) if duty == "" else ""
 	var grown_up := duty != "" or age >= 18 and not story.is_empty() and at_school == ""
 	var woman: bool = story.get("sex","男") == "女"
-	var key := [story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school,_put_coat]
+	var casual := not outerwear and duty.is_empty()
+	var key := [casual,story.get("seed",0),woman,story.is_empty(),grown_up,duty if duty else story.get("job","") if grown_up else "",int(age/10) if grown_up else 0,at_school,_put_coat]
 	if key == _appearance: return
 	_appearance = key
-	suit.free()
+	# 同帧读档或换制服时，先让旧模型退出场景，等渲染帧结束再释放材质。
+	remove_child(suit)
+	suit.queue_free()
 	suit = Modern.new()
-	if hair_and_hat:
-		hair_and_hat.queue_free()
-		hair_and_hat = null
+	hair_and_hat = null
 	look = {}
 	male = not woman
 	school = at_school
 	var sleeve: Color = Modern.SLEEVES[school][int(male)] if school else _put_coat if _put_coat.a > 0 else _plain_coat
 	if duty: sleeve = Color(load("res://脚本/父母造型.gd").UNIFORMS[duty][1])   # 上着班，第一人称露的也是工服袖子
+	if casual: sleeve = SHIRT
 	if sleeve != coat:
 		coat = sleeve
 		for part in arms+sleeves+hands: part.mesh = null   # 第一人称的袖子下次露面时照新颜色做
 	shoulder = .190 if woman else .216
-	kit.visible = story.is_empty() and duty == ""
+	kit.visible = story.is_empty() and duty == "" and outerwear
 	tail.visible = kit.visible
 	head.get_node("毛线帽").visible = kit.visible
 	if grown_up:
 		grown(duty if duty else story.job,woman,story.get("seed",0),int(age) if age >= 18 else 26,false)
+		if casual:
+			look.top = "圆领"
+			look.color = SHIRT
+			look.sleeve = SHIRT
+			look.sleeves = "短"
+			look.cuff = SHIRT.darkened(.15)
+			look.hat = ""
+			look.gear = []
 		if look.legs == "裙" and not skirts:
 			skirts.append(_part(body,null))
 			for leg in legs: skirts.append(_part(leg,null))

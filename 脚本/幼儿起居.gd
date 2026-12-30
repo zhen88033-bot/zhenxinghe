@@ -92,6 +92,7 @@ func setup(g) -> void:
 
 func dress(i: int) -> void:
 	Foley.play(life.player, Foley.CLOTH)
+	life.player.set_outerwear(true)
 	life.player._avatar.wear_coat(Color(PALETTE[i+2]))
 	clothes[i].collision_layer = 0
 	clothes[1-i].collision_layer = 2

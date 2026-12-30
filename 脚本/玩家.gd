@@ -2,6 +2,7 @@ class_name Player
 extends CharacterBody3D
 ## 第一、第三人称：走、跑、跳、飞，鼠标直接转视角。
 
+signal restroom(seat: Transform3D, squat: bool)
 signal hint(text: String)
 signal notice(text: String)
 signal fly_changed(flying: bool)
@@ -126,6 +127,7 @@ func _ready() -> void:
 	_avatar.name = "旅人"
 	_avatar.hide()
 	add_child(_avatar)
+	life.restored.connect(func(): set_outerwear(life.data.outerwear))
 	var sphere := SphereShape3D.new()
 	sphere.radius = 0.16
 	_camera_probe.shape = sphere
@@ -137,6 +139,12 @@ func _ready() -> void:
 	_cam_y = cam.position.y
 	_reach = ray.target_position
 	_look()
+
+func set_outerwear(on: bool) -> void:
+	life.data.outerwear = on
+	if _avatar.outerwear == on: return
+	_avatar.outerwear = on
+	_avatar.refresh_outfit()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if locked or (e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION): return

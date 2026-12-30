@@ -673,6 +673,7 @@ func _bath(r: Vector2, z0: float, z1: float, own_wall: bool) -> void:
 	_spot("洗手", Vector3(r.x + .4, 0, z1 - .85), Vector3(r.x + .37, .8, z1 - .33))
 	# 马桶（平房和进城务工的是蹲坑加水桶）
 	var x := r.y - .42
+	_spot("如厕",Vector3(x,.015,z1-.47),Vector3(x,.42,z1-.47))
 	if plan.level or block.flats():
 		art.col(x - .2, 0, z1 - .3, x + .2, .8, z1 - .08)
 		art.at(x, 0, z1 - .045, PI)
@@ -1134,6 +1135,7 @@ func _wardrobe(a: float, b: float) -> void:
 		panel.pop()
 		var pos := Vector3(a+i*w,0,ZB-.615)
 		if i == 2:
+			_spot("叠衣",pos+Vector3(w/2,.53,-.045),pos+Vector3(w/2,.68,-.045))
 			_moving("衣柜门",panel,Transform3D(Basis.IDENTITY,pos),Vector3(w/2,top/2,-.04),Vector3(w-.01,top,.09),1.35)
 			for j in 4:
 				Shapes.soft_box(art,pos.x+.06,.53+j*.074,ZB-.55,b-.055,.602+j*.074,ZB-.22,.018,Shaper.CLOTH,[fabric,CREAM,INK,plan.color][j])

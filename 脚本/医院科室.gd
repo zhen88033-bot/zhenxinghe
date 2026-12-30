@@ -828,7 +828,8 @@ static func toilet(s: Shaper,w: float,d: float,h: float,c: Color,k: int,m: Dicti
 		s.box(-.02,F+.14,0,.02,1.98,.67,Shaper.GLOSS,Color("c9dcd9"))
 		s.box(-.035,1.0,.55,.035,1.05,.63,Shaper.CHROME,ALU)
 		s.pop()
-		_closet(s,w/2-.45,z+.5,-PI/2)
+		_closet(s,w/2-.45,z+.5,PI/2)
+		m.use.append([Vector3(w/2-.58,F+.43,z+.5),Vector3(.65,.62,.5),"上厕所","如厕"])
 	basin(s,-w/2+.02,-1.1,PI/2,m)
 	if d>3.2: basin(s,-w/2+.02,-2.2,PI/2,m)
 

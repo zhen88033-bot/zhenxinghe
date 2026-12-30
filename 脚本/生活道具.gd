@@ -72,6 +72,17 @@ func _make(title: String) -> Node3D:
 			_piece(n,Vector3(-.113,.148,0),Vector3(.12,.004,.14),"fcf4dd")
 			for i in 10:
 				_piece(n,Vector3(-.155+.009*i,.151,.03),Vector3(.003+.003*(i%2),.002,.055),"29353e")
+		"折叠外套":
+			var s := Shaper.quick()
+			var fabric := Color("365b79")
+			var cuts := preload("res://工具/家居造型.gd")
+			cuts.soft_box(s,-.17,-.13,-.035,.17,.12,.035,.018,Shaper.CLOTH,fabric)
+			for side in [-1,1]:
+				var x: float = side*.105
+				cuts.soft_box(s,x-.052,-.12,-.055,x+.052,.105,-.03,.011,Shaper.CLOTH,fabric.lightened(.08))
+			s.box(-.004,-.124,-.04,.004,.105,-.036,Shaper.METAL,Color("d2b580"))
+			cuts.soft_box(s,-.079,.08,-.05,.079,.137,.038,.01,Shaper.CLOTH,fabric.darkened(.24))
+			n.add_child(s.build("衣领和袖口"))
 		"毛巾":
 			_piece(n,Vector3.ZERO,Vector3(.29,.17,.036),"217f76")
 			for side in [-1,1]:

@@ -10,6 +10,7 @@ var body
 var world:Travel
 var homes:Dictionary={}
 var living_home:Node3D
+var wardrobe:StaticBody3D
 var carry:=Carry.new()
 var held:Node3D
 var held_key:=""
@@ -82,6 +83,20 @@ func attach_life()->void:
 	points["污"]=walkway+Vector3.UP*.025
 	points["扫帚"]=walkway+Vector3(.35,.12,.2)
 	add_home(home_key(h),h,points)
+	if spots.has("叠衣") and h.controls.has("衣柜门"):
+		var door = h.controls["衣柜门"]
+		var clothes := Spot.make(homes[home_key(h)].root,spots["叠衣"].at,Vector3(.32,.31,.064),"",func():
+			if door.opened: acts.change_clothes())
+		clothes.name = "叠衣"
+		clothes.words = func():return "穿上外套" if not body.data.outerwear else "脱下外套"
+		wardrobe = clothes
+		clothes.collision_layer = 0
+	if spots.has("如厕"):
+		var seat: Vector3 = spots["如厕"].at
+		var squat: bool = not (h.plan.level or h.block.flats())
+		var toilet := Spot.make(homes[home_key(h)].root,seat,Vector3(.46,.58,.52),"上厕所",func():
+			p.restroom.emit(h.global_transform.translated_local(seat),squat))
+		toilet.name = "如厕"
 
 func box(parent:Node3D,at:Vector3,size:Vector3,color:Color)->MeshInstance3D:
 	var m:=MeshInstance3D.new()
@@ -172,6 +187,15 @@ func add_home(k:String,host:Node3D,points:Dictionary)->void:
 					var mark:=box(n,Vector3((i-1)*.14,0,sin(i*2.1)*.12),Vector3(.10,.007,.07),Color("80735c"))
 					mark.rotation.y=i*1.4
 				record.models[t]=n
+	if acts and points.has("餐"):
+		var tray := preload("res://脚本/生活道具.gd").new()
+		root.add_child(tray)
+		tray.position = points["餐"]
+		tray.put("便当",Vector3(0,.045,0))
+		tray.put("水瓶",Vector3(0,.105,-.21))
+		record.tray = tray
+		var bottle := Spot.make(root,tray.position+Vector3(0,0,-.21),Vector3(.14,.27,.14),"喝随身的水",func():use(k,"水"))
+		record.spots["水"] = bottle
 	record["rest"]={}
 	for t in record.models:record.rest[t]=record.models[t].transform
 	refresh(k)
@@ -183,7 +207,7 @@ func prompt(k:String,t:String)->String:
 		"领菜":return "取食材 · "+(r.dish if r.stage==1 else "菜篮")
 		"备菜":return "备菜 · "+(r.dish if r.stage==1 else "先取食材")
 		"灶":return "开火 · "+(r.dish if r.stage==2 else "先备菜")
-		"餐":return "吃 "+r.dish if r.stage==3 else "餐盘 · 尚无成菜"
+		"餐":return "吃 "+r.dish if r.stage==3 else "吃随身便当" if body.data.food>0 else "餐盘 · 尚无成菜"
 		"洗":return "洗漱 · 恢复卫生"
 		"床":return "休息 · 随时起身"
 		"扫帚":return "拿扫帚" if held_type!="扫帚" else "放回扫帚"
@@ -243,7 +267,9 @@ func use(k:String,t:String,preferred := "")->void:
 		elif held_type=="" and p.spare==null and not p.held:pick(k,t)
 	elif t=="备菜" and (r.stage!=1 or held_key!=k or held_type!="领菜"):p.notice.emit("先取菜篮")
 	elif t=="灶" and r.stage!=2:p.notice.emit("先把食材备好")
-	elif t=="餐" and r.stage!=3:p.notice.emit("餐桌上还没有饭菜")
+	elif t=="水" or (t=="餐" and r.stage!=3):
+		if p.held or held_type!="":p.notice.emit("请先腾出双手")
+		else:acts.quick(2 if t=="水" else 1)
 	elif t=="污" and (r.dirt==0 or held_key!=k or held_type!="扫帚"):p.notice.emit("先拿扫帚，或地面已经干净")
 	else:
 		active=s
@@ -311,6 +337,11 @@ func refresh(k:String)->void:
 	if k.begins_with("人生/"):
 		for t in record.spots:
 			record.spots[t].collision_layer=2 if age_ok(k,t) else 0
+	if record.has("tray"):
+		var water:bool=body.data.enabled and body.data.water>0 and age_ok(k,"水")
+		record.tray.items["水瓶"].visible=water and acts.showtime.action!="喝水"
+		record.spots["水"].collision_layer=2 if record.tray.items["水瓶"].visible else 0
+		record.tray.items["便当"].visible=body.data.enabled and body.data.food>0 and r.stage!=3 and acts.showtime.action!="吃饭"
 	if r.day!=world.day_night.date:
 		if r.day>=0:r.dirt=mini(3,r.dirt+1)
 		r.day=world.day_night.date
@@ -328,6 +359,9 @@ func refresh(k:String)->void:
 
 func _physics_process(dt:float)->void:
 	attach_life()
+	if is_instance_valid(wardrobe) and is_instance_valid(living_home):
+		var layer:=2 if living_home.controls["衣柜门"].fraction>.8 and not p.baby else 0
+		if wardrobe.collision_layer!=layer:wardrobe.collision_layer=layer
 	refresh_clock+=dt
 	if refresh_clock>.4:
 		refresh_clock=0.0

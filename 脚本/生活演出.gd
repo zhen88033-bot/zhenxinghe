@@ -1,6 +1,7 @@
 extends Node
 ## 演出期间只移动旅人和镜头，物理身体留在安全落脚点。
-const DURATION := {"吃饭":3.4,"做饭":4.8,"钓鱼":9.0,"喝水":2.6,"洗漱":3.6,"睡觉":6.2,"休息":3.0,"电话":3.6,"取件":1.9,"交付":1.9,"倒地":4.1}
+const INTERRUPTIBLE := ["吃饭","喝水","如厕","穿衣","脱衣"]
+const DURATION := {"穿衣":2.15,"脱衣":2.15,"如厕":3.2,"吃饭":3.4,"做饭":4.8,"钓鱼":9.0,"喝水":2.6,"洗漱":3.6,"睡觉":6.2,"休息":3.0,"电话":3.6,"取件":1.9,"交付":1.9,"倒地":4.1}
 var world: Travel
 var p: Player
 const Actor := preload("res://脚本/旅人.gd")
@@ -8,6 +9,9 @@ var actor: Actor
 var action := ""
 var seconds := 0.0
 var settle: Callable
+var toilet_seat: Transform3D
+var squat_toilet := false
+var body_size := Vector3.ONE
 var bed := Transform3D.IDENTITY
 var shade := ColorRect.new()
 var sound := AudioStreamPlayer.new()
@@ -46,6 +50,7 @@ func setup(travel: Travel) -> void:
 	layer.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
+	p.restroom.connect(_toilet)
 	p.life.collapsed.connect(_collapse)
 	cues = {"水声":Foley.WATER, "碗筷":Foley.PLATE, "布料":Foley.CLOTH, "吞咽":Foley.SIP,
 		"落地":Foley.LAND, "滋啦":Foley.WOK, "扑通":Foley.SPLASH, "包装":Foley.BAG,
@@ -77,11 +82,33 @@ func _sample(key: String) -> AudioStreamWAV:
 	wav.data = data
 	return wav
 
+func _toilet(seat: Transform3D, squat: bool) -> void:
+	if action or p.locked or p.baby or p.riding or p.flying or not p.is_on_floor(): return
+	if p.global_position.distance_to(seat.origin) > 1.55:
+		p.notice.emit("再走近一点")
+		return
+	toilet_seat = seat
+	squat_toilet = squat
+	start("如厕",_relieve)
+
+func _relieve() -> String:
+	if p.life.data.enabled:
+		if p.life.data.bladder >= 40: p.life.change(5,4)
+		p.life.data.bladder = 0.0
+		p.life.change(4,-4)
+	return "冲好了，记得洗手"
+
+func interrupt() -> void:
+	if action not in INTERRUPTIBLE: return
+	settle = Callable()
+	finish()
+
 func _collapse() -> void:
 	pending_fall = true
 
 func start(title: String, commit := Callable()) -> void:
 	if action != "" or p.locked: return
+	body_size = actor.scale
 	action = title
 	seconds = 0
 	settle = commit
@@ -120,7 +147,7 @@ func finish() -> void:
 	light.hide()
 	sound.stop()
 	actor.reset_pose(false)
-	actor.transform = Transform3D.IDENTITY
+	actor.transform = Transform3D(Basis.from_scale(body_size),Vector3.ZERO)
 	actor.hide()
 	p.locked = false
 	p._look()
@@ -142,13 +169,16 @@ func _physics_process(dt: float) -> void:
 			pending_fall = false
 			start("倒地")
 		return
+	if action in INTERRUPTIBLE and p.steering():
+		interrupt()
+		return
 	seconds += dt
 	var t := seconds/float(DURATION[action])
 	if t >= 1:
 		finish()
 		return
 	if action == "钓鱼": _fishing()
-	elif t >= .5: _commit()
+	elif t >= (.8 if action == "如厕" else .5): _commit()
 	_render(seconds/float(DURATION[action]))
 
 # 咬钩窗口过了还没提竿，鱼就跑了，直接收线。
@@ -176,6 +206,9 @@ func reel() -> bool:
 
 func _audio(t: float) -> void:
 	var beats: Array = {
+		"穿衣":[[.07,"布料"],[.47,"布料"],[.82,"轻响"]],
+		"脱衣":[[.1,"轻响"],[.36,"布料"],[.74,"布料"]],
+		"如厕":[[.08,"布料"],[.8,"水声"]],
 		"吃饭":[[.18,"碗筷"],[.39,"吞咽"],[.55,"碗筷"],[.74,"吞咽"]],
 		"喝水":[[.12,"碗筷"],[.42,"吞咽"],[.61,"吞咽"]],
 		"洗漱":[[.1,"水声"],[.62,"布料"]],
@@ -199,9 +232,44 @@ func _render(t: float) -> void:
 	light.light_energy = .032 if first else .38
 	actor.reset_pose(first)
 	actor.transform = Transform3D(Basis(Vector3.UP,p.facing()),Vector3.ZERO)
+	if action in INTERRUPTIBLE: actor.scale = body_size
 	shade.modulate.a = 0
 	var angle := -.38
 	match action:
+		"穿衣","脱衣":
+			var u := t if action == "穿衣" else 1.0-t
+			var raise_arms := smoothstep(.07,.45,u)
+			var cloth := Vector3(0,.77,-.28).lerp(Vector3(0,1.32,-.35),raise_arms)
+			actor.bend(-.11*lift)
+			actor.head.rotation.x = -.26*lift
+			if u < .5:
+				actor.props.put("折叠外套",cloth,Vector3(-.8+.75*raise_arms,0,0))
+			for i in 2:
+				var side := i*2-1
+				var grip := cloth+Vector3(.16*side,.035,0)
+				var tuck := Vector3(.24*side,1.34,-.17)
+				var hem := Vector3(.18*side,.89,-.18)
+				var palm := grip.lerp(tuck,smoothstep(.36,.56,u))
+				palm = palm.lerp(hem,smoothstep(.56,.85,u-.045*i))
+				actor.reach(i,Vector3(.29*side,.75,-.09).lerp(palm,lift))
+			angle = -.69+.25*raise_arms
+		"如厕":
+			var seat := p.global_transform.affine_inverse()*toilet_seat
+			seat.basis = seat.basis.orthonormalized().scaled(body_size)
+			actor.transform = actor.transform.interpolate_with(seat,lift)
+			if squat_toilet:
+				actor.squat(1.32*lift)
+				actor.bend(-.47*lift)
+			else:
+				actor._fold(lift>.3)
+				actor.position.y -= (.79*body_size.y-.42)*lift
+				for i in 2:
+					actor.legs[i].rotation.x = PI/2*lift
+					actor.knees[i].rotation.x = -PI/2*lift
+				actor.bend(-.17*lift)
+			for i in 2: actor.reach(i,Vector3((i*2-1)*.19,.8+lift*.16,-.13-.28*lift))
+			actor.head.rotation.x = -.15*lift
+			angle = -.55
 		"吃饭":
 			var bite := pow(maxf(0,sin((t-.285)*TAU*2.8)),1.6)*lift
 			var bowl := Vector3(-.14,.74+.4*lift,-.26-.19*lift)
@@ -266,6 +334,21 @@ func _render(t: float) -> void:
 			return
 	if first:
 		p.cam.transform = actor.transform * Transform3D(Basis(Vector3.RIGHT,lerpf(p._pitch,angle,smoothstep(0,.14,t)*(1-smoothstep(.86,1,t)))),actor.body.transform*Vector3(0,1.59,.025))
+	elif action == "如厕":
+		# 狭小隔间从便器前方取景，避免侧向探球被紧贴的墙和水箱挡住。
+		var focus := toilet_seat * Vector3(0,.97,-.16)
+		p._camera_probe.exclude = [p.get_rid()]
+		var best := Vector3.ZERO
+		for x in [-1.1,1.1,0.0]:
+			var offset := toilet_seat.basis * Vector3(x,.52,-1.65)
+			var clear := p._clear_distance(focus,offset)
+			if clear > best.length(): best = offset.normalized()*clear
+		if best.length() < .62:
+			actor.body.hide()
+			p.cam.transform = actor.transform*Transform3D(Basis(Vector3.RIGHT,angle),Vector3(0,1.59,0))
+		else:
+			p.cam.global_position = focus+best
+			p.cam.look_at(focus)
 	else:
 		_camera(actor.global_position+Vector3.UP*(1.05+actor.position.y*.2),actor.global_basis*Vector3(1.88,.47,-1.65))
 

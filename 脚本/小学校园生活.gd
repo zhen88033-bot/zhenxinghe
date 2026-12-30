@@ -356,6 +356,7 @@ func use(name:String) -> void:
 			if day.reward("晚间洗漱" if h>17 else "洗漱"): life.player.life.change(5,3)
 			words="刷牙洗脸"
 		"穿衣":
+			life.player.set_outerwear(true)
 			day.reward(name)
 			words="穿好蓝白校服"
 		"整理书包":
