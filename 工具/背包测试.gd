@@ -125,7 +125,7 @@ func run() -> void:
 func groceries(bag,life: Life) -> void:
 	var d := life.data
 	var original: Dictionary = d.pantry.duplicate(true)
-	check(bag.keys.size()==39,"三种补给、三十种食材和六种茶点")
+	check(bag.keys.size()==43,"三种补给、三十种食材和十种茶点")
 	d.treats={"焦糖布丁":2,"抹茶鲜奶":1}
 	d.in_hand="抹茶鲜奶"
 	bag.selected=bag.keys.find("焦糖布丁")

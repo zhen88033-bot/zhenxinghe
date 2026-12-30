@@ -79,6 +79,7 @@ func visit(k: int,face: Transform3D,tag: String) -> void:
 	var mid:Vector3=folk.at(s,true,0,1.31,.4)
 	print(mid,s.b.w)
 	await snap(s.root,Vector3(-signf(mid.x)*.64,1.70,-3.88),mid,"茶"+tag)
+	await snap(s.root,Vector3(0,1.64,-4.8),Vector3(0,1.56,-7.4),"点单"+tag)
 	await exercise(s)
 
 var failures := 0
@@ -102,22 +103,70 @@ func exercise(s: Dictionary) -> void:
 	var bag=ui.bag
 	var d:=p.life.data
 	var tea:=preload("res://脚本/茶点.gd").MENU
-	check(s.get("samples",{}).size()==6,"六个柜台样品")
+	check(s.get("samples",{}).size()==10 and s.trays.size()==30,"三款现调与两层甜点")
 	if not s.has("samples"): return
-	d.cash=150
+	d.cash=200
 	p.cam.current=true
 	p.set_physics_process(true)
-	p.global_position=s.root.to_global(Vector3(0,.16,-3.8))
+	p.global_position=s.root.to_global(Vector3(0,.16,-5.45))
 	await frames(15)
-	print("落地 ",p.is_on_floor()," ",p.locked," ",p.cam.global_position)
-	for key in tea:
+	for key in preload("res://脚本/茶点.gd").DRINKS:
 		var spot=s.samples[key]
-		await aim(spot.global_position+Vector3.UP*.17)
-		check(p.target==spot,"瞄准"+key)
+		await aim(spot.global_position+Vector3.UP*.08)
+		check(p.target==spot,"瞄准点单牌"+key)
 		var before:int=d.cash
 		spot.use()
-		check(d.cash==before-tea[key][0] and bag.count(key)==1,"购买"+key)
-	await frames(5)
+		spot.use()
+		check(s.clerk.job.get("kind")=="调茶" and d.cash==before and bag.count(key)==0,"现做不预扣"+key)
+		if not s.clerk.job: return
+		if key=="珍珠奶茶":
+			await frames(84)
+			await aim(s.clerk.node.global_position+Vector3.UP*1.29)
+			await shot("调茶")
+		for i in 280:
+			if s.clerk.job.get("kind")=="递杯": break
+			await physics_frame
+		check(s.clerk.job.get("kind")=="递杯","制作完成")
+		if not s.clerk.job.has("spot"): return
+		var cup=s.clerk.job.spot
+		await aim(cup.global_position+Vector3.UP*.12)
+		check(p.target==cup,"对准手里的杯子"+key)
+		if key=="珍珠奶茶":
+			await shot("递杯")
+			d.cash=0
+			cup.use()
+			check(bag.count(key)==0 and s.clerk.job.has("spot"),"付款失败可重试")
+			d.cash=before
+		cup.use()
+		cup.use()
+		check(d.cash==before-tea[key][0] and bag.count(key)==1 and not s.clerk.job,"收款取杯一次"+key)
+	d.in_hand=""
+	for i in s.trays.size():
+		var target=s.trays[i]
+		p.global_position=s.root.to_global(Vector3(0,.13,target.position.z))
+		await frames(3)
+		await aim(target.global_position+Vector3.UP*.076)
+		check(p.target==target,"瞄准柜内甜点%d"%i)
+		var key:String=s.b.furniture.get_meta("甜点")[i][0]
+		if s.samples[key]!=target: continue
+		var before:int=d.cash
+		d.in_hand=""
+		await frames(2)
+		if key=="草莓蛋糕":
+			await shot("挑选")
+		target.use()
+		target.use()
+		check(not target.can_use() and bag.count(key)==1 and d.cash==before-tea[key][0],"取走一盘"+key)
+		if key=="草莓蛋糕":
+			await shot("买走")
+	d.in_hand="杯子蛋糕"
+	bag.toggle()
+	check(bag.page==1 and bag.keys[bag.selected]=="杯子蛋糕","手持甜点跨页定位")
+	bag.close()
+	d.in_hand="珍珠奶茶"
+	p.global_position=s.root.to_global(Vector3(0,.14,-3.8))
+	await frames(12)
+	await aim(s.samples["草莓蛋糕"].global_position)
 	check(d.in_hand=="珍珠奶茶" and is_instance_valid(p._treat),"手持")
 	await shot("手持")
 	p.third_person=true
@@ -136,9 +185,12 @@ func exercise(s: Dictionary) -> void:
 	bag.tap(bag.position+bag.HAND.get_center())
 	check(d.in_hand=="珍珠奶茶","取出")
 	ui.hide()
+	for row in s.refills: row[1]=.01
+	await frames(4)
+	check(s.samples["草莓蛋糕"].can_use(),"空位补货")
 	d.cash=0
-	s.samples["珍珠奶茶"].use()
-	check(bag.count("珍珠奶茶")==1,"余额不足")
+	s.samples["草莓蛋糕"].use()
+	check(bag.count("草莓蛋糕")==1 and s.samples["草莓蛋糕"].can_use(),"余额不足保留原物")
 	for table in [true,false]:
 		var pos:Vector3=folk.at(s,false,.425,1.085,.50) if table else Vector3(0,.11,-2.5)
 		await aim(s.root.to_global(pos))

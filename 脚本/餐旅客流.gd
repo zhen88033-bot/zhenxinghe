@@ -92,6 +92,10 @@ func bed_at()->Vector3:
 	return Vector3(clampf(v.x*.55,-1.1,1.1),.02,v.z+.46)
 func work_at(key:String)->Vector3:
 	var pos:Vector3=unit.positions[key]
+	if unit.kind==6:
+		if key in ["pick","prep","cook"]:
+			return Vector3(minf(-.68,pos.x),.11,-7.48)
+		return Vector3(signf(pos.x)*.44,.11,pos.z)
 	if unit.kind in [5,7]:
 		match key:
 			"cash":return Vector3(pos.x,.11,-4.33)
@@ -143,8 +147,8 @@ func work_move(to:Vector3,dt:float)->bool:
 		if rear!=from_rear:
 			var side:float=1.50*signf(unit.positions.pick.x)
 			if absf(worker.position.x-side)>.08:
-				move(worker,Vector3(side,.02,-6.31 if rear else -7.02),dt);return false
-			move(worker,Vector3(side,.02,-7.02 if rear else -6.31),dt);return false
+				move(worker,Vector3(side,.11,-6.31 if rear else -7.48),dt);return false
+			move(worker,Vector3(side,.11,-7.48 if rear else -6.31),dt);return false
 	return move(worker,to,dt)
 func clear_guest()->void:
 	if is_instance_valid(guest):guest.queue_free()

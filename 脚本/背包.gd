@@ -263,7 +263,11 @@ func toggle() -> void:
 	if life.data.in_hand:
 		tab=1
 		selected=keys.find(life.data.in_hand)
-		page=0
+		var before := 3
+		for key in Tea.MENU:
+			if key==life.data.in_hand: break
+			if count(key)>0: before+=1
+		page=floori(before/float(PAGE))
 		refresh()
 	show()
 	hud.aim(true)

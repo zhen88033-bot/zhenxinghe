@@ -157,6 +157,8 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 	goods.name = "家具"
 	root.add_child(goods)
 	b.furniture = goods
+	if b.layout==6:
+		_stock_case(goods,b)
 	block(body,0,0,-4,w,0.11,8)
 	block(body,0,0,-7.95,w,3.4,0.1)
 	block(body,0,h,-4,w,0.12,8)
@@ -170,6 +172,11 @@ func room(root: Node3D,b: Dictionary,near: bool) -> void:
 		if b.layout==17 and not right:   # 琴键那一截只挡到键盘底下，伸手够得着键
 			block(goods,k*(2-depth/2)*w/4.2,0,middle(b.layout,right),depth*w/4.2,0.7,5.12)
 			depth = 0.46
+		if b.layout==6 and right:
+			# 底座拦住脚步，让视线穿过玻璃选中两层实物。
+			block(goods,k*(2-depth/2)*w/4.2,0,-3.88,depth*w/4.2,.53,5.12)
+			block(goods,k*1.95*w/4.2,.53,-3.88,.08*w/4.2,.89,5.12)
+			continue
 		if b.layout==6 and not right:
 			block(goods,k*1.61*w/4.2,1.14,-3.55,.76*w/4.2,.055,4.48)
 			block(goods,k*(2-depth/2)*w/4.2,0,-3.55,depth*w/4.2,.85,4.52)
@@ -1344,13 +1351,6 @@ func side2(kind: int,right: bool) -> void:
 				box(0,0.42,0.03,4.9,0.88,0.05,Color("d8d2c6"))
 				for i in 2:
 					box(0,0.43+i*0.40,0.31 if i==0 else 0.26,4.84,0.018,0.52 if i==0 else 0.40,Color("f1ece2"),Shaper.GLOSS)
-					var x := -2.22
-					var j := 0
-					while fine and x<2.25:
-						cake(x,0.448+i*0.40,0.36 if i==0 else 0.29,(j+i*2+variant)%6)
-						if j%2==0: label("价%d" % ((i+j)%6),x,0.449+i*0.40,0.545 if i==0 else 0.448,0.07,0.032)
-						x += 0.315
-						j += 1
 				box(0,1.27,0.30,4.94,0.035,0.62,WOOD,Shaper.WOOD)
 				for i in 5: box((i-2)*1.22,0.42,0.595,0.016,0.85,0.03,Color("c8a468"),Shaper.METAL)
 				lamp(0,1.25,0.52,4.8,0.03)
@@ -1526,43 +1526,32 @@ func side2(kind: int,right: bool) -> void:
 		_: side3(kind,right)
 
 ## 一件点心：n 是样式
+const Tea := preload("res://脚本/茶点.gd")
+var pastry_meshes := {}
+
+func _stock_case(goods: StaticBody3D,b: Dictionary) -> void:
+	var trays := []
+	for level in 2:
+		for j in 15:
+			var n: int = (j+level*2+b.variant)%Tea.PASTRIES.size()
+			var key: String = Tea.PASTRIES[n]
+			if not pastry_meshes.has(key):
+				var shape := Shaper.new()
+				Tea.pastry(shape,n)
+				var mesh := shape.mesh()
+				mesh.surface_set_material(0,stuff)
+				pastry_meshes[key]=mesh
+			var pos := spot(b,true,-2.22+.315*j,.448+level*.4,.36 if level==0 else .29)
+			var tray := put(goods,pastry_meshes[key],Transform3D(Basis(Vector3.UP,PI/2),pos))
+			tray.visibility_range_end=18
+			trays.append([key,tray])
+	goods.set_meta("甜点",trays)
+
 func cake(x: float,y: float,z: float,n: int) -> void:
 	mold("点心%d" % n,x,y,z,_cake.bind(n))
 
 func _cake(n: int) -> void:
-	match n:
-		0,3:   # 整只的蛋糕，缺一角，裱花、草莓
-			var c := Color("7a4a30") if n==0 else Color("f6eadb")
-			s.lathe(Vector3.ZERO,[[0.12,0],[0.12,0.006],[0.02,0.008]],20,Shaper.GLOSS,Color("f4f4f0"))
-			s.lathe(Vector3(0,0.008,0),[[0.10,0],[0.10,0.075],[0.094,0.084],[0,0.086]],18,Shaper.PLAIN,c)
-			s.lathe(Vector3(0,0.034,0),[[0.1012,0],[0.1012,0.012]],18,Shaper.PLAIN,Color("c0485a") if n else Color("f0dcc0"))
-			for i in 8:
-				var o := Vector3(cos(i*TAU/8)*0.078,0.094,sin(i*TAU/8)*0.078)
-				s.lathe(o,[[0.016,0],[0.012,0.010],[0,0.020]],7,Shaper.PLAIN,Color("fff8ec"))
-				if i%2: s.ell(o+Vector3.UP*0.022,Vector3(0.011,0.013,0.011),7,4,Shaper.GLOSS,Color("c8282c"))
-		1:   # 三块切件
-			for i in 3:
-				var o := Vector3((i-1)*0.085,0,0.0)
-				var c: Color = [Color("f0dcb4"),Color("6a3c28"),Color("d8a0a8")][i]
-				for q in 3: s.hexa([o+Vector3(-0.036,q*0.027,-0.06),o+Vector3(0.036,q*0.027,-0.06),o+Vector3(0.004,q*0.027,0.06),o+Vector3(-0.004,q*0.027,0.06),
-					o+Vector3(-0.036,q*0.027+0.022,-0.06),o+Vector3(0.036,q*0.027+0.022,-0.06),o+Vector3(0.004,q*0.027+0.022,0.06),o+Vector3(-0.004,q*0.027+0.022,0.06)],Shaper.PLAIN,c if q!=1 else Color("fff4e0"))
-				s.ell(o+Vector3(0,0.084,-0.035),Vector3(0.011,0.011,0.011),7,4,Shaper.GLOSS,Color("c8282c"))
-		2:   # 可颂一盘
-			box(0,0,0,0.27,0.008,0.20,Color("8a5a34"),Shaper.WOOD)
-			for i in 4:
-				var o := Vector3((i%2-0.5)*0.125,0.032,(i/2-0.5)*0.095)
-				for q in 5:
-					var a := (q-2)*0.5
-					s.ell(o+Vector3(sin(a)*0.052,0,(1-cos(a))*0.045),Vector3(0.017,0.026-absf(q-2)*0.006,0.030-absf(q-2)*0.006),7,5,Shaper.GLOSS,Color("c98a3e").darkened(q%2*0.10))
-		4:   # 曲奇罐
-			s.lathe(Vector3.ZERO,[[0.06,0],[0.066,0.01],[0.066,0.12],[0.05,0.14]],16,Shaper.GLOSS,Color("d8e2e2"))
-			s.lathe(Vector3(0,0.14,0),[[0.055,0],[0.055,0.022],[0.012,0.026],[0.014,0.042],[0,0.044]],16,Shaper.WOOD,WOOD)
-			for i in 3: s.lathe(Vector3.ZERO,[[0.0672,0.018+i*0.034],[0.0672,0.040+i*0.034]],16,Shaper.PLAIN,Color("c08a4a").darkened(i%2*0.12))
-		5:   # 杯子蛋糕
-			for i in 6:
-				var o := Vector3((i%3-1)*0.085,0,(i/3-0.5)*0.09)
-				s.lathe(o,[[0.022,0],[0.032,0.036]],10,Shaper.WOOL,Color("a9606a") if i%2 else Color("5a7f8a"))
-				s.lathe(o+Vector3.UP*0.036,[[0.036,0],[0.034,0.012],[0.024,0.018],[0.026,0.026],[0.014,0.034],[0,0.046]],10,Shaper.PLAIN,[Color("fff4e2"),Color("e8b0b8"),Color("7a4a30")][i%3])
+	Tea.pastry(s,n)
 
 ## 垂到底的帘子，一道道圆褶。name 给花色就贴花布
 func curtain(x0: float,x1: float,y0: float,y1: float,z: float,folds: int,deep: float,c: Color,name: String) -> void:

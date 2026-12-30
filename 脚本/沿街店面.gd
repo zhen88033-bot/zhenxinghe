@@ -300,6 +300,11 @@ func feel(i: int,n: float) -> void: if player.life.data.enabled: player.life.cha
 # ───────── 店员 ─────────
 func _clerk_words(s: Dictionary) -> String:
 	if carry and not carry.paid: return "结账 · %s ¥%d" % [carry.good[0],carry.good[1]]
+	if s.has("samples"):
+		var job: Dictionary=s.clerk.job
+		if job.get("kind")=="递杯": return "取%s · ¥%d" % [job.key,Tea.MENU[job.key][0]]
+		if job.get("kind")=="调茶": return "正在调制"+job.key
+		return "对准收银台绿牌点奶茶 · 甜点在玻璃柜里选"
 	return "和%s说话" % s.clerk.name
 
 func _clerk_use(s: Dictionary) -> void:
@@ -325,6 +330,10 @@ func _clerk_use(s: Dictionary) -> void:
 			else: feel(5,float(what.trim_prefix("心情")))
 		_clear_hand()
 		return say("%s：¥%d，慢走啊。　%s收进包里了" % [s.clerk.name,g[1],g[0]])
+	if s.has("samples"):
+		if s.clerk.job.get("kind")=="递杯": _collect_drink(s)
+		else: say(_clerk_words(s))
+		return
 	say("%s：%s" % [s.clerk.name,CHAT.get(s.b.layout,"随便看，看好了拿到柜台来。")])
 
 func _go(s: Dictionary,to: Vector3) -> void:
@@ -350,6 +359,13 @@ func _tick(s: Dictionary,dt: float) -> void:
 	for g in s.people: _guest(g,dt)
 	for i in s.drum: _spin(s,i,dt)
 	for cat in s.get("cats",[]): _purr(cat,dt)
+	if s.has("refills"):
+		for i in range(s.refills.size()-1,-1,-1):
+			var row: Array=s.refills[i]
+			row[1]-=dt
+			if row[1]<=0:
+				if is_instance_valid(row[0]): row[0].show()
+				s.refills.remove_at(i)
 	if s.clerk.is_empty(): return
 	var c: Dictionary = s.clerk
 	var p: Person = c.node
@@ -391,6 +407,7 @@ func _work(s: Dictionary,dt: float) -> void:
 	var job: Dictionary = c.job
 	job.t += dt
 	match job.kind:
+		"调茶","递杯": _mix(s,dt)
 		"接菜":
 			p.pose(0,-.2,0,false,false)
 			p.reach(1,Vector3(.12,1,-.46))
@@ -1069,47 +1086,132 @@ func _ring(pitch: float,length: float,where: Vector3,loud: float,rough := 0.0) -
 
 const Tea := preload("res://脚本/茶点.gd")
 
-func _tea_case(s: Dictionary) -> void:
-	var side := signf(at(s,true,0,0,.4).x)
-	s.samples = {}
-	for i in Tea.MENU.size():
-		var key: String = Tea.MENU.keys()[i]
-		var price: int = Tea.MENU[key][0]
-		var pos := at(s,true,(i-2.5)*.68*side,1.305,.36)
-		var stand := Node3D.new()
-		s.root.add_child(stand)
-		stand.position=pos
-		stand.rotation.y=-side*PI/2
-		_box(stand,Vector3(0,.013,0),Vector3(.53,.026,.29),Color("542d28"))
-		var sample := Tea.model(key)
-		stand.add_child(sample)
-		sample.position.y=.026
-		var board := _box(stand,Vector3(0,-.063,.285*(s.b.w-.08)/4.2),Vector3(.56,.126,.018),Color("235549" if Tea.drink(key) else "833943"))
-		var label := Label3D.new()
-		label.font=preload("res://资源/字体.tres")
-		label.text="%s  ¥%d" % [key,price]
-		label.font_size=64
-		label.pixel_size=.001
+func _tea_menu(s: Dictionary) -> void:
+	# 保留墙牌左边的杯子插画，覆盖旧的通用咖啡价目。
+	var scale_x: float=(s.b.w-.08)/4.2
+	var panel:=_box(s.root,Vector3(.433*scale_x,1.986,-7.852),Vector3(1.745*scale_x,.62,.018),Color("39241d"))
+	for col in 2:
+		var lines:=PackedStringArray()
+		for i in 5:
+			var key: String=Tea.MENU.keys()[col*5+i]
+			lines.append("%s    ¥%2d" % [key,Tea.MENU[key][0]])
+		var label:=Label3D.new()
+		label.font=preload("res://资源/标牌字体.tres")
+		label.font_size=56
+		label.pixel_size=.00134
+		label.scale.x=scale_x
 		label.outline_size=0
-		label.modulate=Color("fff1cb")
-		board.add_child(label)
-		label.position.z=.012
-		if s.open:
-			s.samples[key]=_spot(s,stand,Vector3(0,-.13,.10),Vector3(.56,.46,.42),
-				func(): return "买%s ¥%d · %s" % [key,price,Tea.effect(key)],_buy_tea.bind(s,key))
+		label.modulate=Color("ffebbf")
+		label.text="\n".join(lines)
+		panel.add_child(label)
+		label.position=Vector3((col-.5)*.86*scale_x,0,.012)
 
-func _buy_tea(s: Dictionary,key: String) -> void:
-	if not s.open or not _open(s.b) or not is_instance_valid(s.root): return
-	if player.global_position.distance_to(s.samples[key].global_position)>3.2: return
-	var d: Dictionary = player.life.data
-	var n: int = d.treats.get(key,0)
-	if n>=9:
+func _tea_case(s: Dictionary) -> void:
+	_tea_menu(s)
+	s.samples={}
+	s.trays=[]
+	s.refills=[]
+	for row in s.b.furniture.get_meta("甜点",[]):
+		var tray: MeshInstance3D=row[1]
+		var key: String=row[0]
+		tray.show()
+		if not s.open: continue
+		var spot:=_spot(s,s.root,tray.position-Vector3.UP*.012,Vector3(.22,.19,.297),
+			func(): return "买%s ¥%d · %s" % [key,Tea.MENU[key][0],Tea.effect(key)] if tray.visible else "",
+			_take_pastry.bind(s,key,tray))
+		s.trays.append(spot)
+		s.samples[key]=spot
+	for i in Tea.DRINKS.size():
+		var key: String=Tea.DRINKS[i]
+		var pos:=Vector3((i-1)*.34,1.042,-6.587)
+		var board:=_box(s.root,pos,Vector3(.332,.14,.025),Color("235549"))
+		var label:=Label3D.new()
+		label.font=preload("res://资源/标牌字体.tres")
+		label.font_size=60
+		label.pixel_size=.00075
+		label.modulate=Color("fff1cb")
+		label.outline_size=0
+		label.text="%s  ¥%d" % [key,Tea.MENU[key][0]]
+		board.add_child(label)
+		label.position.z=.015
+		if s.open:
+			s.samples[key]=_spot(s,s.root,pos-Vector3.UP*.077,Vector3(.333,.16,.06),
+				func(): return "现做%s ¥%d · 取杯付款" % [key,Tea.MENU[key][0]],_order_drink.bind(s,key))
+
+func _take_pastry(s: Dictionary,key: String,tray: MeshInstance3D) -> void:
+	if not is_instance_valid(tray) or not tray.visible: return
+	if not _sell(s,key,tray.global_position): return
+	tray.hide()
+	s.refills.append([tray,15.0])
+
+func _can_buy(s: Dictionary,key: String,pos: Vector3) -> bool:
+	if not s.open or not _open(s.b) or not is_instance_valid(s.root): return false
+	if player.global_position.distance_to(pos)>3.2: return false
+	var d: Dictionary=player.life.data
+	if d.treats.get(key,0)>=9:
 		say("这款已经装满了")
-		return
-	if not pay(Tea.MENU[key][0]): return
-	d.treats[key]=n+1
+		return false
+	if d.enabled and d.cash<Tea.MENU[key][0]:
+		say("钱不够，还差 ¥%d" % (Tea.MENU[key][0]-d.cash))
+		return false
+	return true
+
+func _sell(s: Dictionary,key: String,pos: Vector3) -> bool:
+	if not _can_buy(s,key,pos) or not pay(Tea.MENU[key][0]): return false
+	var d: Dictionary=player.life.data
+	d.treats[key]=d.treats.get(key,0)+1
 	if d.in_hand=="" and not carry and not player.life.held:
 		d.in_hand=key
 		say("拿好了%s · F2 整理背包" % key if player.secondary_keys.has(KEY_PERIOD) or player.secondary_keys.has(KEY_SLASH) else "拿好了%s · [.] %s   [/] 放下   F2 收起" % [key,"喝掉" if Tea.drink(key) else "吃掉"])
 	else:
 		say(key+"已放进背包 · F2 查看")
+	return true
+
+func _order_drink(s: Dictionary,key: String) -> void:
+	var c: Dictionary=s.clerk
+	if c.job or c.path or c.node.position.distance_to(HOME)>.06:
+		say("请先取走做好的饮品" if c.job.get("kind")=="递杯" else "店员正忙，稍等一下")
+		return
+	if not _can_buy(s,key,s.samples[key].global_position): return
+	c.job={kind="调茶",key=key,t=0.0}
+	c.dish=preload("res://脚本/餐旅活计.gd")._model("空杯")
+	c.node.add_child(c.dish)
+	c.dish.position=Vector3(.16,1.06,-.36)
+	say("正在做%s，做好后对准店员取杯" % key)
+
+func _mix(s: Dictionary,dt: float) -> void:
+	var c: Dictionary=s.clerk
+	var job: Dictionary=c.job
+	var p: Person=c.node
+	c.yaw=lerp_angle(c.yaw,PI,1-exp(-dt*9))
+	p.pose(c.yaw,-.15,0,false,false)
+	if job.kind=="调茶":
+		var shake:=smoothstep(.8,1.4,job.t)*(1-smoothstep(2.7,3.4,job.t))
+		c.dish.position=Vector3(.16,1.08+shake*(.14+.065*sin(job.t*17)),-.38)
+		c.dish.rotation.z=shake*.32*sin(job.t*17)
+		p.reach(0,c.dish.position+Vector3(-.09,.12,.06))
+		p.reach(1,c.dish.position+Vector3(.085,.04,.04))
+		if job.t<3.6: return
+		c.dish.queue_free()
+		c.dish=Tea.model(job.key)
+		p.add_child(c.dish)
+		job.kind="递杯"
+		job.t=0.0
+		job.spot=_spot(s,c.dish,Vector3(0,-.02,0),Vector3(.26,.33,.25),
+			func(): return _clerk_words(s),_collect_drink.bind(s))
+		if here==s: say("%s好了，对准杯子或店员取走" % job.key)
+	c.dish.position=Vector3(.215,1.19,-.53)
+	p.reach(1,c.dish.position+Vector3(.06,.07,.06))
+	if job.t>45.0: _clear_drink(c)
+
+func _collect_drink(s: Dictionary) -> void:
+	var c: Dictionary=s.clerk
+	if c.job.get("kind")!="递杯": return
+	if _sell(s,c.job.key,c.dish.global_position): _clear_drink(c)
+
+func _clear_drink(c: Dictionary) -> void:
+	c.job.spot.collision_layer=0
+	c.dish.hide()
+	c.dish.queue_free()
+	c.dish=null
+	c.job={}
