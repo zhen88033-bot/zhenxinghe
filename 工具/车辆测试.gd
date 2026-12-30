@@ -108,14 +108,23 @@ func run() -> void:
 		check(v.speed < 0, "倒车")
 		v.lamp = true
 		var parked := v.transform
+		if v == sport:
+			v.impact_damage(95)
+			v.damage_fx._process(2.5)
 		check(Saves.save_game(current_scene,travel.dream,travel), "保存驾驶状态")
 		v.release()
+		if v == sport: v.service()
 		v.position.x += 3
 		check(Saves.restore(current_scene,travel.dream,travel) == "已读取存档", "读档")
 		p.set_physics_process(false)
 		check(p.riding == v and v.lamp and v.transform == parked and v.speed == 0, "恢复座位、车灯和停车位置")
 		v.leave()
 		check(p.riding == null and not v.lamp, "安全下车")
+		if v == sport:
+			check(is_equal_approx(v.damage_fx.age,2.5), "读取起火进度")
+			v.damage_fx._process(3.6)
+			check(v.condition == 0 and v.damage_fx.burst != null, "下车后继续燃烧并爆炸")
+			v.service()
 		# 单独测试每个出发点，避免上一辆车刹停在下一辆的行驶路线上。
 		v.park(v.initial_transform)
 	# 模拟驶过换原点的边界，换区前后驾驶位与镜头保持一致。

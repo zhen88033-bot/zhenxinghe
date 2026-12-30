@@ -96,7 +96,10 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	if travel.birth_home and travel.birth_home.lift: snapshot.birth_lift = travel.birth_home.lift.snapshot()
 	for key in doors: doors[key] = doors[key].is_open
 	snapshot.maintenance = {}
+	snapshot.car_fires = {}
 	for key in trikes:
+		if trikes[key].damage_fx and trikes[key].damage_fx.age >= 0:
+			snapshot.car_fires[key] = trikes[key].damage_fx.age
 		snapshot.maintenance[key] = Vector2(trikes[key].fuel,trikes[key].condition)
 		trikes[key] = trikes[key].transform
 	snapshot.doors = doors
@@ -135,6 +138,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 				car.fuel = clampf(state.x,0,100)
 				car.condition = clampf(state.y,0,100)
 			car.park(d.trikes.get(key, car.initial_transform))
+			if car.damage_fx: car.damage_fx.restore(d.get("car_fires",{}).get(key,-1.0))
 		for key in d.doors:
 			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])
 		travel.arrange(d.in_city)

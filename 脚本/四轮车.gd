@@ -15,6 +15,10 @@ func _ready() -> void:
 	super()
 	preload("res://脚本/车辆外饰.gd").fit(_frame,model)
 	_fit_cabin()
+	if model in ["私家车","皮卡","跑车","流星超跑","逐日超跑","破晓喷气超跑","轿车","越野","两厢","面包"]:
+		damage_fx = preload("res://脚本/家用车损.gd").new()
+		_frame.add_child(damage_fx)
+		damage_fx.setup(self)
 	var blades := preload("res://脚本/雨刷.gd").new()
 	_frame.add_child(blades)
 	if model == "皮卡":

@@ -27,6 +27,13 @@ var initial_transform: Transform3D
 var rider: Player
 var fuel := 100.0
 var condition := 100.0
+var damage_fx
+
+func impact_damage(loss: float) -> void:
+	if loss <= 0 or condition <= 0: return
+	condition = maxf(0,condition-loss)
+	if damage_fx: damage_fx.hit()
+
 var pedal := false
 var basement_ground: StaticBody3D
 
@@ -36,6 +43,8 @@ var _life_synced := Vector2(-1,-1)
 func service() -> void:
 	fuel = 100
 	condition = 100
+	if damage_fx: damage_fx.restore(-1)
+	if rider and _sound.stream and not _sound.playing: _sound.play()
 	_push_life(_life_state())
 
 ## 开着生存玩法时，自家车的油量、车况同步到生活面板的车队记录；共享车不进车队。
@@ -141,7 +150,7 @@ func mount(p: Player, smooth := true) -> void:
 		apply_paint(p.life.vehicle(model).blue)
 	_reset_controls()
 	p.ride(self, smooth)
-	if _sound.stream: _sound.play()
+	if _sound.stream and condition > 0: _sound.play()
 	_hum(0.0)
 
 ## 读档：停到存的地方。at 是相对上一级节点的，人在城里、村子不在场景里时也能存
@@ -192,14 +201,16 @@ func release() -> void:
 func apply_paint(blue: bool) -> void:
 	var body := get_node_or_null("车架/车身") as MeshInstance3D
 	if not body: return
-	if not blue:
-		body.material_overlay = null
-		return
-	var coat := StandardMaterial3D.new()
-	coat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	coat.albedo_color = Color(0.05,0.38,0.95,0.56)
-	coat.metallic = 0.55
-	body.material_overlay = coat
+	var coat: StandardMaterial3D
+	if blue:
+		coat = StandardMaterial3D.new()
+		coat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		coat.albedo_color = Color(0.05,0.38,0.95,0.56)
+		coat.metallic = 0.55
+	if damage_fx and damage_fx.soot.has(body):
+		damage_fx.soot[body] = coat
+	else:
+		body.material_overlay = coat
 
 func _rate(key: String) -> float:
 	return rider.preferences.get(key, 100) / 100.0 if rider else 1.0
@@ -304,7 +315,7 @@ func _roll(dt: float, steps: int) -> void:
 		var keep := _strike(motion)
 		speed = speed * keep if keep > 0 else clampf(real, minf(speed, 0), maxf(speed, 0))
 		if keep == 0: _scrape(before * signf(motion.dot(global_basis.x)), real, touched != Vector3.ZERO, dt)
-		condition = maxf(0,condition-minf(45,maxf(0,before-absf(speed)-4)*1.8) * _rate("damage"))
+		impact_damage(minf(45,maxf(0,before-absf(speed)-4)*1.8) * _rate("damage"))
 	if rider:
 		var p := rider.bounded(global_position)
 		if p != global_position:
