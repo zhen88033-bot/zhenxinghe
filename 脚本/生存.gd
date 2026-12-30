@@ -30,6 +30,7 @@ func sync_npcs(date: int) -> void:
 	if not data.shops.is_empty():MilkMarket.tick(self,date)
 
 static func valid(d: Variant) -> bool:
+	if d is Dictionary and d.get("explorer_sex", "男") not in ["男","女"]: return false
 	if d is Dictionary and d.has("city") and not Citizen.valid(d.city): return false
 	if d is Dictionary and d.has("story"):
 		if not Story.valid(d.story): return false

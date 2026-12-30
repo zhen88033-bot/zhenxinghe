@@ -937,7 +937,7 @@ func _use(code: String,r: Dictionary,at: Vector3) -> void:
 		"视力": _say("捂住左眼，从上往下念……%.1f，%s" % [[4.7,4.9,5.0,5.1,5.2][dice%5],"眼睛不错" if dice%5>1 else "少看会儿手机"])
 		"心电": _say("贴上电极躺平，纸慢慢吐出来：窦性心律，每分钟 %d 次" % (62+dice%22))
 		"身高":
-			var years: float = life.years() if life.active() else 25.0
+			var years: float = life.years()
 			var tall := lerpf(52,168,clampf(years/17.0,0,1)**.62)+(dice%9 if years>17 else 0)
 			_say("站直，别踮脚。身高 %.1f 厘米，体重 %.1f 公斤" % [tall,(tall/100)**2*(16.5+minf(years,30)*.18)])
 		"血压": _say("袖带慢慢鼓起来……%d / %d，%s" % [108+dice%24,68+dice%14,"正常"])

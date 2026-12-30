@@ -80,9 +80,11 @@ func now() -> float:
 	return day.date + day.hour / 24.0
 
 func years() -> float:
+	if not active(): return Actor.EXPLORER_AGE
 	return Story.age(s, now())
 
 func stage() -> String:
+	if not active(): return "成年"
 	return Story.stage(s, now())
 
 func setup(ui: CanvasLayer) -> void:
@@ -131,6 +133,9 @@ func setup(ui: CanvasLayer) -> void:
 	hospital.setup(self)
 	preload("res://脚本/教护岗位.gd").install.call_deferred(self)
 	player.life.restored.connect(_restored)
+	if get_tree().has_meta("explorer_sex"):
+		player.life.data.explorer_sex = get_tree().get_meta("explorer_sex")
+		get_tree().remove_meta("explorer_sex")
 	if Saves.fresh_life:
 		Saves.fresh_life = false
 		Cover.holding = Cover.up()  # 投胎、去产房都在加载幕后面办完，掀开就是产房
@@ -262,7 +267,7 @@ func _reset_body() -> void:
 	player.run_speed = hud.settings.eff.run
 	player.jump_speed = hud.settings.eff.jump
 	player._avatar.scale = Vector3.ONE
-	player._avatar.player_look({},0)
+	player._avatar.explorer_look(player.life.data.get("explorer_sex", "男"))
 
 ## 身高、视线、步速随年龄变；婴儿只能爬，老人走得慢，伤病跑不动
 func _apply_age() -> void:

@@ -952,7 +952,7 @@ func _use(action: String) -> void:
 		life.hud.say("按 I 开启生存玩法后使用服务")
 		return
 	var before := Care.next(d.get("visit",{}))
-	var words := Care.visit(d,life.years() if life.active() else 18.0,action,life.day.date)
+	var words := Care.visit(d,life.years(),action,life.day.date)
 	if before == action and before != Care.next(d.get("visit",{})):
 		match action:
 			"挂号": Foley.play(life.player, Foley.PRINTER)

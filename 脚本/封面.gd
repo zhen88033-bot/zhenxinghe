@@ -12,6 +12,8 @@ var _loading := false
 var _setup: Button
 var _quit: Button
 var _items: Array[Button] = []
+var _main_items: Array[Button] = []
+var _free_button: Button
 var _selected: Button
 var _confirm: Button  ## 已有存档时，新开要再按一次确认
 var _has_save := false
@@ -38,6 +40,7 @@ func _ready() -> void:
 	$进入.pressed.connect(_start.bind($进入, false))
 	var free := $进入.duplicate(0)
 	free.text = "自由探索"
+	_free_button = free
 	add_child(free)
 	free.pressed.connect(_start.bind(free, true))
 	_setup = $进入.duplicate(0)
@@ -176,21 +179,63 @@ func _ornaments() -> void:
 # 新游戏和自由探索玩一会儿就会自动存档，把原来的存档盖掉，所以有存档时先问一句
 func _start(b: Button, free: bool) -> void:
 	if _loading: return
-	if not _has_save or _confirm == b: return _enter(free)
+	if not _has_save or _confirm == b:
+		if free: _choose_explorer()
+		else: _enter()
+		return
 	_confirm = b
 	$状态.text = "已有存档，新开后自动存档会把它盖掉。再按一次确认"
 	$状态.position.y = _items[-1].position.y + 84
 	$状态.show()
 
+func _choose_explorer() -> void:
+	_cancel_confirm()
+	_main_items = _items
+	_items = []
+	for b in _main_items: b.hide()
+	$状态.text = "自由探索　·　选择成年角色"
+	$状态.offset_top = -42
+	$状态.offset_bottom = 2
+	$状态.show()
+	for sex in ["男", "女", ""]:
+		var b: Button = $进入.duplicate(0)
+		b.text = "成年%s性" % sex if sex else "返回"
+		b.modulate.a = 1
+		b.offset_left = 0
+		b.offset_right = 360
+		b.offset_top = 20 + 73 * _items.size()
+		b.offset_bottom = b.offset_top + 65
+		add_child(b)
+		b.show()
+		b.mouse_entered.connect(b.grab_focus)
+		b.focus_entered.connect(func(): _selected = b)
+		if sex: b.pressed.connect(_enter.bind(true, false, sex))
+		else: b.pressed.connect(_back_to_menu)
+		_items.append(b)
+	move_child($题花, -1)
+	_items[0].grab_focus()
+
+func _back_to_menu() -> void:
+	if _loading: return
+	for b in _items:
+		b.hide()
+		b.queue_free()
+	_items = _main_items
+	_main_items = []
+	for b in _items: b.show()
+	$状态.hide()
+	_free_button.grab_focus()
+
 func _cancel_confirm() -> void:
 	_confirm = null
 	$状态.hide()
 
-func _enter(free := false, resume := false) -> void:
+func _enter(free := false, resume := false, sex := "男") -> void:
 	if _loading: return
 	if ResourceLoader.load_threaded_request(VILLAGE) != OK: return _fail()
 	_confirm = null
 	Saves.pending = resume  # 进村以后由界面读档
+	if free: get_tree().set_meta("explorer_sex", sex)
 	Saves.fresh_life = not free and not resume  # 新游戏就是开始一生；自由探索不走人生，直接在村里自由活动
 	_loading = true
 	_enable(false)
@@ -230,11 +275,13 @@ func _build_world() -> void:
 	tree.scene_changed.connect(cover.lower, CONNECT_ONE_SHOT)
 
 func _fail() -> void:
+	get_tree().remove_meta("explorer_sex")
 	get_tree().remove_meta("room_options")
 	Saves.pending = false
 	Saves.fresh_life = false
 	set_process(true)
 	_loading = false
+	if not _main_items.is_empty(): _back_to_menu()
 	for b in _items: b.show()
 	$按键.show()
 	$进度.hide()
@@ -246,8 +293,10 @@ func _fail() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
 		if settings.panel.visible: settings.close_menu()
+		elif not _main_items.is_empty(): _back_to_menu()
 		elif not _loading: get_tree().quit()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not e.pressed or e.echo: return
+	if e.is_action_pressed("ui_cancel") and not _main_items.is_empty(): _back_to_menu()
 	if e.physical_keycode == KEY_Q: get_tree().quit()

@@ -155,6 +155,12 @@ func refresh_outfit() -> void:
 static func school_of(stage: String) -> String:
 	return {"初中":"初中","初三复读":"初中","高中":"高中","高三复读":"高中","中专":"高中"}.get(stage,"")
 
+const EXPLORER_AGE := 26.0
+
+func explorer_look(sex: String) -> void:
+	_put_coat = Color.TRANSPARENT
+	player_look({"sex":sex, "job":"自由探索", "seed":2}, EXPLORER_AGE)
+
 func player_look(story: Dictionary, age: float, stage := "") -> void:
 	if stage != _mine[2] or story.is_empty(): _put_coat = Color.TRANSPARENT
 	_mine = [story,age,stage]

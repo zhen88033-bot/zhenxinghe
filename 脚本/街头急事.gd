@@ -894,7 +894,7 @@ func _get_off(m: Team) -> void:
 	if hud.atlas.destination=="附属医院": hud.atlas.clear()
 	if m.mine:
 		var d := player.life.data
-		var age: float = hud.life_story.years() if hud.life_story and hud.life_story.active() else 30.0
+		var age: float = hud.life_story.years() if hud.life_story else 30.0
 		var words := "" if not d.get("visit",{}).is_empty() else Care.visit(d,age,"挂号",world.day_night.date)
 		say("到急诊门口了。"+(words if words else "请进去就诊"),6)
 	else:
