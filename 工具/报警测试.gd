@@ -242,7 +242,11 @@ func _blaze(kind: String) -> void:
 	await answer(KEY_1)
 	await answer(KEY_1)
 	await answer(KEY_1)
-	if e.teams.has("119"): e.teams["119"].car.at = maxf(e.teams["119"].car.at,e.teams["119"].car._routes["去"].goal-60)   # 一路怎么开别的段测着，这里只开最后一截
+	if e.teams.has("119"):
+		var truck = e.teams["119"].car
+		truck.at = maxf(truck.at,truck._routes["去"].goal-60)
+		truck._pose(truck.ride.half)
+		truck.ride.reset_physics_interpolation()
 	if not await arrive("119"): return
 	var m = e.teams["119"]
 	check(await until(func(): return m.stage=="扑火",90),"消防员到位")

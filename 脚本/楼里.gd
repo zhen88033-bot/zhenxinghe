@@ -652,6 +652,7 @@ func _spawn(d: Dictionary, frame: Node3D, at: Vector3, zone: String) -> Body:
 	p.actor = a
 	p.spot = Spot.make(a, Vector3.ZERO, Vector3(.6, 1.8, .6), "", _talk.bind(p))
 	p.frame = frame
+	p.spot.collision_layer = (2 | DriveVehicle.CROWD_MASK) if frame == self else 2
 	p.zone = zone
 	p.at = at
 	p.gait = .94 + (d.seed % 13) * .01
@@ -881,6 +882,7 @@ func _reframe(p: Body, frame: Node3D) -> void:
 	p.actor.reparent(frame, false)
 	p.actor.position = p.at
 	p.frame = frame
+	p.spot.collision_layer = (2 | DriveVehicle.CROWD_MASK) if frame == self else 2
 	p.actor.reset_physics_interpolation()
 
 func _you_in(p: Body) -> Vector3: return p.frame.to_local(world.player.global_position)

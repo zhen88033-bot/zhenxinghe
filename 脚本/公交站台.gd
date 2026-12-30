@@ -387,6 +387,8 @@ func _bring(s: Stand, walk: bool) -> void:
 		w.node.visibility_range_end = 110
 		add_child(w.node)
 		w.limbs = Models.pedestrian(w.node,fleet.flow.looks[0][0],110)
+		preload("res://脚本/沿街居民.gd").street_body(w.node)
+		w.node.hide()
 		_pool.append(w)
 	var rng: RandomNumberGenerator = fleet.flow.rng
 	var parts: Dictionary = fleet.flow.looks[fleet._look_for(rng.randi())][0]

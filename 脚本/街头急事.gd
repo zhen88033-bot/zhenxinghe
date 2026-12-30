@@ -187,6 +187,8 @@ func _person(role: String, at: Vector3, words: Callable, act: Callable) -> Walke
 	w.at = at
 	w.spot = Spot.make(a,Vector3.ZERO,Vector3(0.85,1.9,0.85),"",act)
 	w.spot.words = words
+	# 互动提示会随任务关闭，实体只在上车、隐藏时撤掉。
+	preload("res://脚本/沿街居民.gd").street_body(a)
 	return w
 
 # ───────── 走路 ─────────

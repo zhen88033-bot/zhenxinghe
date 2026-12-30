@@ -1376,17 +1376,30 @@ func _shine(a: Actor) -> void:
 	a.set_instance_shader_parameter("signal",float(lit))
 
 # 后头来了拉警笛的车，它走最右边那条机动车道。返回最多开多快，负的是不往边上靠，INF 是不用让。
-func _give_way(a: Actor, q: Dictionary, others: Array) -> float:
+func _give_way(a: Actor, q: Dictionary, others: Array, fixed_lane := false) -> float:
 	var ahead := -a.basis.z.normalized()
 	for l in louds:
 		var v := l.position-a.position
 		var back := -v.dot(ahead)
-		if back<3 or back>48 or absf(v.y)>2.5 or absf(v.dot(a.basis.x))>7 or l.basis.z.dot(a.basis.z)<0.7: continue
+		if absf(v.y)>2.5: continue
+		var alignment := l.basis.z.dot(a.basis.z)
+		var side := absf(v.dot(a.basis.x))
+		if alignment < -.8 and back<0 and back> -52 and side<a.wide+l.wide+1.5:
+			return 2.5
+		# 横向车流在冲突点前减速，已经进入路口的先驶离。
+		if absf(alignment)<.7 and back<0 and back> -30 and side<45:
+			var across := l.basis.z.dot(a.basis.x)
+			var reach := v.dot(a.basis.x)/across
+			var stop := -back+alignment*reach-a.half-l.wide-2
+			if reach> -l.half-2 and reach<maxf(15,l.speed*4) and stop> -1:
+				return -sqrt(maxf(0,8*stop))
+		if back< -a.half-l.half-2 or back>65 or side>7 or alignment<0.7: continue
+		if fixed_lane: return -4.5
 		if a.kind=="rider": return 2.5
 		var n: int = _lanes(a.edge)[0]
-		if n>1 and a.lane==n-1:
+		if n>1 and a.lane==n-1 and back>3 and side<a.wide+l.wide+.8:
 			_overtake(a,q,others,true)
-			return -30.0     # 还没并过去就接着往前开，别堵在它前头
+			return -6.0 if a.lane==n-1 else -4.5
 		return 3.0 if n==1 else -4.5   # 旁边道上的压住车速，别挤进去
 	return INF
 

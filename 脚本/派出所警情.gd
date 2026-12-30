@@ -207,6 +207,7 @@ func _person(title: String, who: int, job: String, person_seed: int, age: int, w
 	var s := Spot.make(a,Vector3.ZERO,Vector3(0.85,1.9,0.85),"",act)
 	s.words = func() -> String: return _words(title)
 	a.set_meta("spot",s)
+	preload("res://脚本/沿街居民.gd").street_body(a)
 	folk[title] = w
 	return w
 

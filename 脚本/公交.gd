@@ -477,6 +477,7 @@ func _drive(b: Bus, dt: float, at: Vector3) -> void:
 	# 前车和行人：隔三帧看一眼，中间按开过的路扣掉
 	if (Engine.get_physics_frames()+a.get_instance_id())%3==0: _look(b,at)
 	target = minf(target,b.pace)
+	if flow.louds: target = minf(target,absf(flow._give_way(a,{},[],true)))
 	room = minf(room,b.room)
 	a.speed = move_toward(a.speed,target,dt*(7.0 if target<a.speed-1.5 else 2.2 if target<a.speed else 1.25))
 	var step := minf(a.speed*dt,maxf(0,room))
