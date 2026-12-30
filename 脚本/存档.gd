@@ -71,6 +71,7 @@ static func _things(scene: Node, travel: Travel) -> Dictionary:
 	return r
 
 static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
+	if scene.has_meta("online"): return false
 	var p := dream.player
 	if dream.state == Dream.BUSY or p.locked: return false
 	var day := dream.day_night
@@ -112,6 +113,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 	return DirAccess.rename_absolute(TEMP, PATH) == OK
 
 static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
+	if scene.has_meta("online"): return "同游中不能读档"
 	var p := dream.player
 	if dream.state == Dream.BUSY or p.locked: return "请等入梦、醒来或进城以后再读档"
 	for path in [PATH, BACKUP]:

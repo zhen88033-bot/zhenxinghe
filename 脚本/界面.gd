@@ -37,7 +37,15 @@ var life_story: Control  ## 人生模式，Tab 打开
 var _sample_age := 0.0
 var _showing_skip := false
 
+var online := false
+
 func _ready() -> void:
+	online = get_tree().has_meta("room_options")
+	if online:
+		autosave = false
+		get_parent().set_meta("online",true)
+		get_parent().add_child.call_deferred(preload("res://脚本/同游.gd").new())
+		hide()
 	add_child(settings)
 	if travel:
 		add_child(atlas)
@@ -137,7 +145,7 @@ func _ready() -> void:
 			_autosave_due = true)
 	_help(12)
 	_pause(false)
-	if not resume: _opening()
+	if not resume and not online: _opening()
 
 func _opening() -> void:
 	while Cover.up():  # 加载幕撤了再开始计时
@@ -302,6 +310,7 @@ func _mobile_layout() -> void:
 	$按键.offset_bottom = $按键.offset_top+40
 
 func _notification(what: int) -> void:
+	if online: return
 	if Cover.busy: return  # 世界还没搭完，这时存档、暂停都会碰到半成品
 	if touch and is_node_ready():
 		# 无窗口回归时，加载幕会补发无焦点通知；系统暂停仍照常处理。
@@ -366,6 +375,7 @@ func _midway() -> bool:
 	return dream == null or dream.state == Dream.BUSY or player.locked
 
 func _save_game() -> void:
+	if online: return
 	_confirm_load = false
 	if _midway(): _report("请等出站或场景切换结束后再存档")
 	elif Saves.save_game(get_parent(), dream, travel):
@@ -384,6 +394,7 @@ func _autosave_now() -> bool:
 
 # 第一次问一声，再来一次才读
 func _ask_load() -> void:
+	if online: return
 	if _midway(): _report("请等出站或场景切换结束后再读档")
 	elif _confirm_load:
 		settings.close_menu()
@@ -433,6 +444,7 @@ func open_daily() -> void:
 var computer: Node2D
 
 func _input(e: InputEvent) -> void:
+	if online: return
 	if bag and bag.visible and not get_tree().paused:
 		if e is InputEventMouseButton and e.pressed:
 			if e.button_index == MOUSE_BUTTON_LEFT and not bag.tap(e.position): bag.close()
@@ -535,6 +547,7 @@ func _input(e: InputEvent) -> void:
 				if settings.v.hud: _help(12)
 
 func _process(dt: float) -> void:
+	if online: return
 	if touch: _mobile_layout()
 	if get_tree().paused: return
 	if is_instance_valid(player) and day_night:player.life.sync_npcs(day_night.date)
