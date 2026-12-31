@@ -517,6 +517,9 @@ func _carry_treat() -> void:
 	_treat.position = Vector3(.205,1.19 if cup else 1.22,-.51)
 	_avatar.reach(1,_treat.position+Vector3(.062,.09,.05) if cup else _treat.position+Vector3(.02,-.04,.05))
 
+## 躺卧时镜头与互动射线都从枕头出发，仍由玩家控制视角。
+var pillow_view: Node3D
+
 func _follow(dt: float, bob := 0.0) -> void:
 	# 每次从角色重建支点，避免在上一次的镜位上累加偏移。
 	ray.position = Vector3.ZERO
@@ -535,6 +538,7 @@ func _follow(dt: float, bob := 0.0) -> void:
 	if not _outside():
 		var breath := sin(Time.get_ticks_msec()*.006)*.014 if weak and preferences.get("breathing", true) else 0.0
 		cam.position = Vector3(0, _cam_y - (0.36 if shop_seated else 0.0) + bob * bob_scale - _drop + breath, 0) + _slip
+		if is_instance_valid(pillow_view): cam.global_position = pillow_view.global_position
 		if baby:
 			baby.visible = lying and not baby.holding.is_empty()
 			if baby.visible: _lay()

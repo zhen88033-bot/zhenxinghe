@@ -290,6 +290,8 @@ func nap() -> void:
 	await until(func(): return kg.activity == "午睡", 5)
 	p.life.data.needs[5] = 50.0
 	kg._nap()
+	check(kg.room.rest.resting and not p.locked, "躺好仍可起身")
+	for i in 360: kg.room.rest.tick(.1)
 	check(keep.held == null and life.s.get("nap_toy", false) and recalls("就不想家") == 1 and p.life.data.needs[5] >= 58, "搂着它睡了午觉")
 	check(Story.valid(life.s), "存档校验通过")
 	world.day_night.hour = 16.6

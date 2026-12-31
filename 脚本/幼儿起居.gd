@@ -17,6 +17,7 @@ var books := []
 var stars := []
 var dreaming := false
 var companion
+var stride := 0.0
 var trail: Array[Vector3] = []
 var destination := ""
 var chat := 0
@@ -153,21 +154,32 @@ func follow(dt: float) -> void:
 	if destination=="出生的家" and life.at_home() or destination=="星河幼儿园" and kg.inside():
 		var school := destination=="星河幼儿园"
 		journey("")
-		if school: kg.guide()
+		if school:
+			kg.farewell(companion.global_position)
+			kg.guide()
 		return
 	var at := to_local(life.player.global_position)
 	if trail.is_empty() or trail.back().distance_to(at)>.32: trail.append(at)
 	var a = companion
-	var v := 0.0
-	if a.position.distance_to(at)>8:
-		a.position = at+life.player.cam.global_basis.x*.75
+	var before: Vector3 = a.position
+	if before.distance_to(at)>8:
+		a.global_position = life.player.global_position+life.player.cam.global_basis.x*.75
+		before = a.position
 		trail.clear()
-	elif trail.size()>2 or a.position.distance_to(at)>1.25:
-		v = clampf(a.position.distance_to(at)*2.4,1.6,5.5)
-		a.position = a.position.move_toward(trail.front(),v*dt)
-		if a.position.distance_to(trail.front())<.1: trail.pop_front()
-	var d: Vector3 = at-a.position
-	a.pose(atan2(-d.x,-d.z),0,clock*9,false,false,false,false,false,Vector3(0,0,-v))
+	else:
+		var budget := clampf(before.distance_to(at)*2.4,1.6,5.5)*dt
+		while budget>0 and (trail.size()>3 or (not trail.is_empty() and a.position.distance_to(at)>1.25)):
+			var distance: float = a.position.distance_to(trail.front())
+			a.position = a.position.move_toward(trail.front(),budget)
+			budget -= distance
+			if distance<.001 or budget>=0: trail.pop_front()
+	var delta: Vector3 = a.position-before
+	delta.y = 0
+	var v := delta.length()/maxf(dt,.001)
+	stride += delta.length()*4.6
+	var d: Vector3 = delta if v>.08 else at-a.position
+	var yaw: float = lerp_angle(a.rotation.y,atan2(-d.x,-d.z),1-exp(-12*dt))
+	a.pose(yaw,0,stride,false,false,false,false,false,Vector3(0,0,-v))
 	a.reach(1,Vector3(.42,.96,-.16))
 
 func push() -> void:

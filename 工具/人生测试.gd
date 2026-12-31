@@ -612,6 +612,8 @@ func run() -> void:
 	await look_at(kg.to_global(Vector3(kg.room_x, 0.3, -12.5)))
 	await shot("幼儿园午睡")
 	kg._nap()
+	check(kg.room.rest.resting and not p.locked, "躺好仍可起身")
+	for i in 360: kg.room.rest.tick(.1)
 	check(day.hour >= 14.5, "睡完午觉到了下午")
 	day.hour = 16.55
 	await frames(165)

@@ -666,7 +666,7 @@ func go_school() -> void:
 	var exam_today := Story.exam_kind(s, day.date)
 	if st.begins_with("初"): hint = "8:00 上课，进教学楼找教室"
 	elif st == "小学": hint = "8:00 上课，去%s" % classroom.class_title()
-	elif st == "幼儿园": hint = "老师在门口接你，去%s" % kinder.class_name_text()
+	elif st == "幼儿园": hint = "先敲园门口的入园铃，认识新班级" if not s.has("接走日期") else "去%s找老师" % kinder.class_name_text()
 	if exam_today != "" and Story.exam_room(st): hint = "今天%s，8:00 开考，进%s坐好" % [exam_today, classroom.class_title()]
 	await world.go(true, gate, "%s%s　%s" % [ride, Story.school_of(st), hint])
 	if st.begins_with("初") or st == "小学": classroom.guide()

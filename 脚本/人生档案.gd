@@ -1022,6 +1022,7 @@ static func valid(s: Variant) -> bool:
 	if s.name.length() > 12 or s.wealth < 0 or s.wealth > 2 or s.body < 0 or s.body > 100: return false
 	if s.risks.size() != 7 or s.kin.size() != 2 or s.kin_alive.size() != 2: return false
 	# 家庭类型和不在身边的家人是后加的，老存档里可以没有
+	if not s.get("迎新日",-1) is int or not s.get("迎新花",0) is int or s.get("迎新花",0) not in range(64): return false
 	if not s.get("园内托管",false) is bool or not s.get("入园日期",0) is int or not s.get("接走日期",0) is int: return false
 	if s.get("亲子同行","") not in ["","星河幼儿园","出生的家"]: return false
 	if s.has("画册"):

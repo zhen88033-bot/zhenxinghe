@@ -77,9 +77,14 @@ func run() -> void:
 		if label.text == "星 河 幼 儿 园": garden_sign = true
 	check(garden_sign, "园门挂星河幼儿园的牌子")
 	p.global_position = kg.to_global(Vector3(kg.room_x, 0.3, -2.0))
-	day.hour = 8.0
+	check(kg.guardian.visible and kg.guardian.position.x<0,"送园家长在园门外等待")
+	day.hour = 8.2
 	await frames(10)
 	check(kg.kids.size() == 9 and kg.activity == "早饭", "九个小朋友坐着吃早饭")
+	check(kg.leaving and not kg.hand.collision_layer,"交接后挥手，不能重复牵手")
+	check(kg.welcome.visible and kg.welcome.mask==0,"首日迎新")
+	for i in [0,2,4,1,3,0]: kg.welcome.spots[i].use()
+	check(kg.welcome.mask==63 and not p.locked,"自由顺序集花、挂牌")
 	kg.room.eat(1)
 	check(kg._ate and not kg.room.foods[1][0].visible,"自选早餐")
 	day.hour = 8.55
@@ -133,6 +138,21 @@ func run() -> void:
 	await frames(4)
 	check(kg.kids.all(func(k): return k[0].visible) and r.cots.visible,"每个孩子有床位")
 	kg._nap()
+	await frames(12)
+	check(r.rest.resting and day.hour<12.5 and not p.locked,"午睡不会瞬间跳到下午")
+	var star_dir: Vector3 = r.rest.stars[0].global_position-p.cam.global_position
+	p.look_to(atan2(-star_dir.x,-star_dir.z),atan2(star_dir.y,Vector2(star_dir.x,star_dir.z).length()))
+	await frames(4)
+	await process_frame
+	check(p.target==r.rest.spots[0],"躺下后准星可以摘梦星")
+	r.rest.spots[0].use()
+	p.global_position.x += .55
+	await frames(3)
+	check(not r.rest.resting and not kg._napped,"午睡中途自由起身")
+	kg._nap()
+	check(r.rest.collected==1,"继续午睡保留梦星")
+	for i in 350: r.rest.tick(.1)
+	check(kg._napped and not r.rest.resting and day.hour>=14.49,"午睡逐步推进到下午")
 	day.hour = 14.6
 	await frames(3)
 	p.global_position = kg.to_global(Vector3(kg.room_x-3.54,.21,-7.8))
@@ -147,6 +167,13 @@ func run() -> void:
 	w.select(5)
 	w.build(0)
 	check(w.stacks[0][1].size()==1,"拆积木")
+	for plan in 3:
+		for x in 3:
+			for kind in w.PLANS[plan][x]:
+				w.select(kind)
+				w.build(9*plan+4+x)
+		check(plan in w.won,"识别样板 "+w.TITLES[plan])
+		w.next_plan()
 	p.global_position = kg.to_global(Vector3(kg.room_x+3.55,.21,-7.8))
 	await frames(14)
 	await look_at(w.sheet.global_position+Vector3.UP*.44)
@@ -156,11 +183,22 @@ func run() -> void:
 	w.stroke(Vector2i(210,125))
 	w.save_art()
 	check(s.get("画册",[]).size()==1,"收藏画作")
-	w.play_role(1)
-	kg._play(2)
-	w.play_role(1)
-	kg._play(2)
-	check(w.role==-1,"过家家完成交接")
+	p.global_position = kg.to_global(Vector3(kg.room_x-3.1,.22,-5.62))
+	await frames(8)
+	await look_at(w.supplies[0].global_position)
+	check(p.target==w.tools[0],"准星能从架上拿番茄")
+	for job in 4:
+		w.stations[job].use()
+		kg._play(2)
+		w.stations[job].use()
+		check(w.step==0,"跳过取工具不能完成")
+		w.tools[job*2].use()
+		if job==1: kg._play(2)
+		else: w.stations[job].use()
+		w.tools[job*2+1].use()
+		if job==0: w.stations[job].use()
+		kg._play(2)
+		check(w.role==-1,"过家家完成交接 "+w.JOBS[job])
 	p.global_position = kg.to_global(Vector3(16,.3,5))
 	day.hour = 15.6
 	await frames(4)
@@ -168,7 +206,45 @@ func run() -> void:
 		kg.yard.start(title)
 		await frames(3)
 		check(kg.yard.game==title and not p.locked,title)
-	kg.yard.stop()
+	var y = kg.yard
+	y.start("跳绳")
+	for j in 360: kg._animate(.05)
+	p.global_position = kg.to_global(y.CENTER+Vector3.UP*.4)
+	y.elapsed = 4
+	y.rope_phase = TAU-.02
+	y.tick(.02)
+	check(y.jumps==1,"绳到脚下时跳起有效")
+	y.start("捉迷藏")
+	for j in 400: kg._animate(.05)
+	y.elapsed = 16
+	for i in 3:
+		var at: Vector3 = y.HIDE[y.hiding[i]]
+		p.global_position = kg.to_global(at-Vector3.BACK*1.1)
+		y.interact(i)
+		check(i not in y.found,"彩墙遮挡有效")
+		p.global_position = kg.to_global(at+Vector3.BACK*.5)
+		y.interact(i)
+	check(y.seeking and y.found.size()==3,"找齐换人")
+	for j in 400: kg._animate(.05)
+	y.elapsed = 9
+	kg.kids[0][0].position = Vector3(25,.08,6)
+	p.global_position = kg.to_global(y.SAFE)
+	y.tick(.05)
+	check(y.game=="","回黄圈获胜")
+	y.start("老鹰抓小鸡")
+	for j in 400: kg._animate(.05)
+	y.tick(.05)
+	p.global_position = kg.kids[0][0].global_position
+	y.guard_time = 0
+	y.tick(.05)
+	check(y.guard_time>1 and y.tail==4,"鸡妈妈挡住后继续游戏")
+	for i in [4,3,2,1]:
+		p.global_position = kg.kids[i][0].global_position
+		y.guard_time = 0
+		y.tick(.01)
+		check(y.tail==i-1,"逐只抓队尾")
+	check(y.game=="","抓完四只结束")
+	p.global_position = kg.to_global(Vector3(16,.3,5))
 	kg.yard.start("追逐")
 	kg.yard.elapsed = 16
 	kg.kids[0][0].position = Vector3(10,.08,6)

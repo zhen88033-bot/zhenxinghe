@@ -22,7 +22,9 @@ const SAY := {"入园":"早上好！快来找朋友吧","早操":"到操场跟�
 var staff := {}
 var room
 var yard
+var welcome
 var home
+var leaving := false
 var guardian: Actor
 var hand
 var escorts := []
@@ -124,7 +126,7 @@ func refresh() -> void:
 func _clear() -> void:
 	for k in kids: k[0].queue_free()
 	kids.clear()
-	for a in staff.values() + escorts + [guardian, room, yard]:
+	for a in staff.values() + escorts + [guardian, room, yard, welcome]:
 		if is_instance_valid(a): a.queue_free()
 	teacher = null
 	guardian = null
@@ -226,11 +228,14 @@ func _build() -> void:
 				var child:=Npc.mate(life.player.life,s,child_row[1],npc_school(),life.day.date)
 				if not child.is_empty():Npc.link(life.player.life,tp.id,child.id,"学生",life.day.date)
 	guardian = kin()
+	guardian.hide()
+	leaving = false
 	hand = Spot.make(guardian,Vector3.ZERO,Vector3(.7,1.8,.7),"",meet)
 	for i in kids.size(): escorts.append(adult(["745679","477986","bc7848"][i%3],i%2==0))
 	room = preload("res://脚本/幼儿活动室.gd").new()
 	yard = preload("res://脚本/幼儿操场.gd").new()
-	for node in [room,yard]:
+	welcome = preload("res://脚本/幼儿迎新.gd").new()
+	for node in [room,yard,welcome]:
 		add_child(node)
 		node.setup(self)
 	activity = ""
@@ -285,7 +290,9 @@ func _place(what: String) -> void:
 	teacher.show()
 	_played.clear()
 	_grab = -1
+	var parent_action: Dictionary = _acts.get(guardian,{})
 	_acts.clear()
+	if not parent_action.is_empty(): _acts[guardian] = parent_action
 	_perf = -1.0
 	for a in parents: a.visible = what == "六一"
 	if what == "六一" and parents.is_empty(): _audience()
@@ -397,7 +404,7 @@ func _audience() -> void:
 func npc_school()->String:return "幼儿园"
 
 func _play(i: int) -> void:
-	if is_instance_valid(room) and room.puzzle.interact(i): return
+	if is_instance_valid(room) and room.workshop.role<0 and not yard.owns(i) and room.puzzle.interact(i): return
 	var k: Array = kids[i]
 	var info: Dictionary = k[1]
 	var np:=Npc.mate(life.player.life,story(),info,npc_school(),life.day.date)
@@ -744,7 +751,13 @@ func _settle(a: Actor) -> void:
 			elif activity != "":
 				_put(k, activity)
 			return
-	if a in escorts or a == guardian: return
+	if a == guardian:
+		if leaving:
+			guardian.hide()
+			leaving = false
+		else: a.pose(_yaw_to(a.position,to_local(life.player.global_position)),0,0,false,false)
+		return
+	if a in escorts: return
 	if _home.has(a):
 		a.position = _home[a][0]
 		a.pose(_home[a][1], 0, 0, false, false)
@@ -754,6 +767,8 @@ func pose_mode(a: Actor, m: String, t: float, yaw: float, base: float) -> void:
 	a.pose(yaw, 0, 0, false, false)
 	a.position.y = base
 	match m:
+		"挥手":
+			a.reach(1,Vector3(.44+.19*sin(t*10),1.78,-.24))
 		"挖沙":
 			_crouch(a, 1.05, base)
 			a.head.rotation.x = -0.55
@@ -848,16 +863,7 @@ func _eat() -> void:
 	_spots()
 
 func _nap() -> void:
-	if _napped: return
-	_napped = true
-	room.dream()
-	life.hud.daily.sleeping = true
-	life.player.life.change(5, 4)
-	life.day.advance_time(maxf(0.0, 14.5 - life.day.hour) + 0.01)
-	life.hud.daily.sleeping = false
-	var snug: String = life.keep.nap()
-	life.hud.say(snug if snug else "你在小床上睡了一个香甜的午觉", 4)
-	_spots()
+	if activity=="午睡" and not _napped: room.rest.toggle()
 
 # ---------------------------------------------------------------- 每帧
 
@@ -879,6 +885,8 @@ func _process(dt: float) -> void:
 		story()["入园日期"] = life.day.date
 	var on := school_time()
 	if near() and on and kids.is_empty(): _build()
+	if on and near() and not story().has("迎新日") and (inside() or to_local(life.player.global_position).length()<4):
+		story()["迎新日"] = life.day.date if not story().has("接走日期") else -1
 	if kids.is_empty(): return
 	var now := activity_at(h) if on else ""
 	if now != activity:
@@ -886,9 +894,11 @@ func _process(dt: float) -> void:
 			for k in kids: k[0].hide()
 			for t in staff.values(): t.hide()
 			_acts.clear()
+			leaving = false
 			for a in escorts: a.hide()
 			yard.stop()
 			room.disable()
+			welcome.enable(false)
 			activity = ""
 			_spots()
 		else:
@@ -908,6 +918,7 @@ func _process(dt: float) -> void:
 		if teacher != helper and not _acts.has(helper):
 			helper.pose(_yaw_to(helper.position,kids[int(clock/4)%kids.size()][0].position),0,0,false,false)
 			helper.head.rotation.y = .2*sin(clock)
+		welcome.tick(dt)
 		room.tick(dt)
 		yard.tick(dt)
 		if activity == "等家长": dismiss()
@@ -1020,13 +1031,31 @@ func dismiss() -> void:
 				act(a,_route(a.position,Vector3(-4,.08,1.25)))
 				act(parent,_route(parent.position,Vector3(-4,.08,.55)))
 
+func farewell(world_at: Vector3) -> void:
+	if not is_instance_valid(guardian) or leaving: return
+	leaving = true
+	guardian.show()
+	hand.collision_layer = 0
+	var at := to_local(world_at)
+	at.y = .08
+	guardian.position = at
+	var yaw := _yaw_to(at,to_local(life.player.global_position))
+	act(guardian,[{"m":"挥手","d":2.2,"yaw":yaw}]+_route(at,Vector3(-5,.08,-1.2)))
+
 func _pickup() -> void:
+	if leaving and not due(): return
+	if leaving:
+		guardian.hide()
+		leaving = false
 	var drop: bool = home.destination=="" and not holding and school_time() and life.day.hour < 11.5 and near()
-	if (due() or drop) and not guardian.visible:
+	if (due() or drop) and (not guardian.visible or (due() and guardian.position.x<.5 and not _acts.has(guardian))):
 		guardian.show()
 		_stand(guardian,Vector3(-3,.08,-1.22),-PI/2)
 		act(guardian,_route(guardian.position,Vector3(1.35 if due() else -.6,.08,-1.22)))
 		if due(): life.hud.say("%s来接你了！去园门口牵手回家。" % carer(),5)
+	elif holding and guardian.visible and not due():
+		farewell(guardian.global_position)
+		return
 	elif not due() and not drop:
 		guardian.hide()
 		_acts.erase(guardian)

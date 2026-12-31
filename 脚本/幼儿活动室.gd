@@ -24,8 +24,7 @@ var fidget
 var shared := false
 var mark: Label3D
 var next_patrol := 0.0
-var stars := Node3D.new()
-var dream_time := 0.0
+var rest := preload("res://脚本/幼儿午休.gd").new()
 
 func setup(g) -> void:
 	kg = g
@@ -38,7 +37,8 @@ func setup(g) -> void:
 	add_child(answers)
 	add_child(trays)
 	add_child(count_beads)
-	add_child(stars)
+	add_child(rest)
+	rest.setup(g)
 	for i in range(5,9):
 		var p := cot(i)
 		box(cots,p-Vector3.UP*.075,Vector3(.74,.15,1.86),"8dbdc6")
@@ -92,10 +92,6 @@ func setup(g) -> void:
 		var food := box(self,p,Vector3(.37,.13,.23),"fff4bf" if i==0 else "ee8b40",true)
 		foods.append([food,item(self,p,Vector3(.45,.2,.26),"吃馒头" if i==0 else "吃鸡蛋",eat.bind(i))])
 	fidget = item(self,desk+Vector3(.38,0,.08),Vector3(.53,.21,.31),"摆弄桌上的积木",wiggle)
-	for i in 9:
-		var p: Vector3 = kg._bed(0)+Vector3(randf_range(-.68,.68),randf_range(.6,1.4),randf_range(-.7,.7))
-		tag(stars,p,"★",.13).modulate = Color("ffda72")
-	stars.hide()
 
 func cot(i: int) -> Vector3:
 	return Vector3(kg.room_x+(-4.28 if i%2 else 4.28),.26,-9.75+(i-5)/2*3.15)
@@ -136,6 +132,7 @@ func change() -> void:
 		row[1].collision_layer = 2 if row[0].visible else 0
 	heading.text = kg.class_name_text()+"    ·    "+a
 	board.text = "左边搭积木、过家家\n右边画画、翻收藏册"
+	if a=="午睡": board.text = ""
 	if lesson: ask(0)
 
 func ask(n: int) -> void:
@@ -187,6 +184,7 @@ func sit() -> void:
 	p.look_to(kg.global_rotation.y-.5,.05)
 
 func stand() -> void:
+	rest.wake()
 	if not seated: return
 	seated = false
 	seat.label = "坐下来听课 · 移动起身"
@@ -220,10 +218,6 @@ func share(i: int) -> void:
 	t.tween_property(food,"scale",Vector3.ONE*.01,2)
 	t.tween_callback(food.queue_free)
 
-func dream() -> void:
-	stars.show()
-	dream_time = 7
-
 func interact(i: int) -> bool:
 	return workshop.visible and workshop.interact(i)
 
@@ -241,10 +235,7 @@ func tick(dt: float) -> void:
 			a.sit(player.facing(),.05,1 if hand_time>0 else -1)
 			a.position.y = .06-.83*a.scale.y
 		elif hand_time>0: a.reach(1,Vector3(.3,1.92,-.1))
-	if dream_time>0:
-		dream_time -= dt
-		stars.position.y = .12*sin(t*2)
-		if dream_time<=0: stars.hide()
+	rest.tick(dt)
 	if workshop.visible: workshop.tick()
 	if puzzle.visible: puzzle.tick(dt)
 	if lesson and int(t/16)!=prompt_id: ask(int(t/16))
