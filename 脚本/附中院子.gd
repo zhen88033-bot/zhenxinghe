@@ -271,7 +271,8 @@ func _sports(s: Shaper) -> void:
 		_mast(s,Vector3(104.5,Y,z),Vector3(68,0,z+(140-z)*0.4),17)
 	_rostrum(s,Vector3(102.4,Y,140),PI/2,"为学生可持续发展奠基")
 	for z in [120.0,160.0]: _stands(s,Vector3(103,Y,z),11.0)
-	for z in [80,204]: _volley(s,z)
+	_volley(s,80)
+	_racket_courts(s)
 	# 场边：树、灯、长椅
 	for i in 9: _pit(s,9+i*12.2,6.4,0.58)
 	for x in [15.0,40.0,73.0,106.0]: _yardlamp(s,Vector3(x,Y,5.2))
@@ -295,6 +296,34 @@ func _stands(s: Shaper, at: Vector3, half: float) -> void:
 		s.path([Vector3(0.1,0.42,z),Vector3(0.1,1.4,z),Vector3(2.7,2.25,z),Vector3(2.7,1.26,z)],0.025,6,Shaper.SATIN_STEEL,TRIM)
 	s.pop()
 	for z in [-6.0,-3.0,3.0,6.0]: moving.seats.append([at+Vector3(0.6,0.5,z),Vector3.LEFT])
+
+## 南侧用原有的塑胶地。长边朝东西，网两头留出绕行通道。
+func _racket_courts(s: Shaper) -> void:
+	s.box(119,Y,187,154,0.075,221,Shaper.TRACK,Color("49786b"))
+	for tennis in [false,true]:
+		var length := 11.89 if tennis else 6.7
+		var width := 4.115 if tennis else 2.59
+		var service := 6.4 if tennis else 1.98
+		var high := 0.92 if tennis else 1.55
+		var low := 0.04 if tennis else 0.79
+		s.at(136,0.075,212 if tennis else 196)
+		s.box(-length,0,-width,length,0.006,width,Shaper.TRACK,Color("38678d" if tennis else "277665"))
+		for side in [-1,1]:
+			_line(s,Vector3(-length,0.012,width*side),Vector3(length,0.012,width*side))
+			for x in [length*side,service*side]:
+				_line(s,Vector3(x,0.012,-width),Vector3(x,0.012,width))
+			_line(s,Vector3(service*side,0.012,0),Vector3(0 if tennis else length*side,0.012,0))
+			var z: float = (width+0.45)*side
+			s.solid_box(-0.045,0,z-0.045,0.045,high+0.06,z+0.045,Shaper.PAINT,DARK)
+		width += 0.45
+		for i in range(1,int(width*20)):
+			var z := -width+i*0.1
+			s.box(-0.004,low,z,0.004,high,z+0.008,Shaper.PLAIN,DARK)
+		for i in int((high-low)*10):
+			s.box(-0.004,low+i*0.1,-width,0.004,low+i*0.1+0.008,width,Shaper.PLAIN,DARK)
+		s.box(-0.014,high-0.04,-width,0.014,high,width,Shaper.PLAIN,CHALK)
+		s.col(-0.04,low,-width,0.04,high,width)
+		s.pop()
 
 ## 两片排球场，中间拉着网
 func _volley(s: Shaper, z: float) -> void:
