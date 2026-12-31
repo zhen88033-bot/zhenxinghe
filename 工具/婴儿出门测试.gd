@@ -1,7 +1,7 @@
 extends "res://工具/婴儿手脚测试.gd"
 ## 婴儿时期第四步「出门」：抱着出院、坐车回家、下楼遛弯、邻居、看店。全程不黑屏、不锁人、一直是同一个大人抱着。
 ## Godot --headless --fixed-fps 60 --script res://工具/婴儿出门测试.gd -- 出院
-## 后面写 伸手、出院、睡着、半路、板楼、高层、平房、别墅、认生、看店、下地、楼上下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
+## 后面写 伸手、出院、睡着、半路、抱上楼、探身回家、板楼、高层、平房、别墅、认生、看店、下地、楼上下地、读档，只测一类；不写全测。先设 DREAM_TEST=1，APPDATA 指向空目录。
 var trip:
 	get: return nurse.trip
 var dark := 0.0        # 幕布最黑到多少
@@ -28,7 +28,7 @@ func run() -> void:
 	world.day_night.date = 20622
 	world.day_night.hour = 10.0
 	await world.go(true, world.city.get_node("进城的地方"))
-	var all := {"伸手":fingers, "出院":ride_home, "睡着":asleep_home, "半路":halfway, "板楼":downstairs.bind("板楼"), "高层":downstairs.bind("高层"), "平房":downstairs.bind("平房"), "别墅":downstairs.bind("别墅"),
+	var all := {"抱上楼":villa_stairs, "探身回家":lean_home, "伸手":fingers, "出院":ride_home, "睡着":asleep_home, "半路":halfway, "板楼":downstairs.bind("板楼"), "高层":downstairs.bind("高层"), "平房":downstairs.bind("平房"), "别墅":downstairs.bind("别墅"),
 		"认生":shy, "看店":shop, "下地":on_foot, "楼上下地":from_above, "读档":reload}
 	for q in all:
 		if want.is_empty() or q in want: await all[q].call()
@@ -414,3 +414,48 @@ func reload() -> void:
 	check(world.where().distance_to(at) < 30, "读回来还在半路上")
 	check(await until(func(): return trip.stage == "回家" and nurse.held, 12), "家里人马上抱起来")
 	check(await wait_for(func(): return nurse.in_crib() and nurse.who == null, 600), "还是平平安安送到摇篮里")
+
+func villa_stairs() -> void:
+	await settle(pick("别墅"), 8, 10.0)
+	needs(95)
+	var home = world.birth_home
+	var foot: Vector3 = home.stair_foot + Vector3.RIGHT * .45
+	p.global_position = home.to_global(foot + Vector3.UP * .03)
+	await step_frames(30)
+	check(await cry_for_help(), "楼梯口抱起来")
+	await until(func(): return nurse.steps and nurse.steps[0][0] == "歇", 25)
+	needs(95)
+	check(await lean_to(foot, .24, 12, {}), "走到楼梯脚")
+	if not nurse.held: return
+	var start := p.global_position.y
+	p.look_to(home.global_rotation.y + PI / 2, 0)
+	keys([KEY_W])
+	await step_frames(80)
+	keys([])
+	var mid: Vector3 = nurse.who.at
+	check(home.on_stairs(mid) and p.global_position.y > start + .2, "大人和孩子一起上楼")
+	await step_frames(20)
+	check(mid == nurse.who.at, "松开按键停在楼梯上")
+	p.look_to(home.global_rotation.y - PI / 2, 0)
+	keys([KEY_W])
+	await step_frames(25)
+	check(nurse.who.at.y < mid.y, "楼梯中间能折返")
+	p.look_to(home.global_rotation.y + PI / 2, 0)
+	check(await until(func(): return nurse.who.at.y == home.stair_top.y, 9), "到达二楼")
+	keys([])
+	var landing: Vector3 = home.stair_top + Vector3.LEFT * .4
+	check(await lean_to(landing, .15, 3, {}), "走出二楼楼梯口")
+	p.look_to(home.global_rotation.y - PI / 2, 0)
+	keys([KEY_W])
+	check(await until(func(): return nurse.who.at.y == 0, 9), "从二楼抱回一楼")
+	keys([])
+
+func lean_home() -> void:
+	var ready := await outdoors(pick("板楼", func(q): return q.home.floor >= 2), 8.0)
+	check(ready, "从楼上抱到单元门外")
+	if not ready: return
+	p.look_to(world.birth_home.global_rotation.y, 0)
+	keys([KEY_W])
+	check(await until(func(): return nurse.steps and nurse.steps[0][0] == "上楼", 3), "朝单元门持续探身能上楼")
+	keys([])
+	check(await until(func(): return trip.stage == "" and life.at_home(), 150), "沿楼梯回到家里")

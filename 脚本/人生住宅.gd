@@ -53,6 +53,9 @@ var _minute := -1
 var tv_glow: MeshInstance3D    # 有人看电视时亮着的屏幕
 var spots := {}                # 家人用得着的地方：名字 -> {at 站哪, look 看哪, seat 坐在哪（没有就是站着）}，见 家人.gd
 var nooks := []                # 床底、桌底这些只有小娃娃钻得进去的地方
+var upper_grid: AStarGrid2D
+var stair_foot: Vector3
+var stair_top: Vector3
 var grid: AStarGrid2D          # 屋里能走的格子，照着家具和墙的碰撞铺
 const CELL := 0.1
 
@@ -364,42 +367,53 @@ func _spot(title: String, at: Vector3, look: Vector3, seat = null) -> void:
 	if seat != null: spots[title].seat = art.xf * seat
 
 func _lay_grid(d: float) -> void:
-	grid = AStarGrid2D.new()
-	grid.region = Rect2i(floori(plan.x0 / CELL), 0, ceili((plan.x1 - plan.x0) / CELL) + 1, ceili(d / CELL))
-	grid.cell_size = Vector2.ONE * CELL
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	grid.update()
+	grid = _floor_grid(d, 0.0, Vector3(0, 0, d - .8))
+	if villa(): upper_grid = _floor_grid(d, UP, stair_top + Vector3.LEFT * .3)
+	for k in spots: spots[k].at = floor_near(spots[k].at)
+
+func _floor_grid(d: float, height: float, entry: Vector3) -> AStarGrid2D:
+	var nav := AStarGrid2D.new()
+	nav.region = Rect2i(floori(plan.x0 / CELL), 0, ceili((plan.x1 - plan.x0) / CELL) + 1, ceili(d / CELL))
+	nav.cell_size = Vector2.ONE * CELL
+	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	nav.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	nav.update()
 	var blocks := art.solids.duplicate()
+	if height > 0:
+		# 二楼梯井留空，不能从楼板上横穿。
+		var center := (stair_top + stair_foot) / 2
+		center.y = UP + .5
+		blocks.append([Transform3D(Basis.IDENTITY, center), Vector3(stair_foot.x - stair_top.x, 1, 1.05)])
 	for part in [_baby_things]:   # 摇篮收起来以后那儿摆书桌，一直算占着
 		if part: blocks.append([Transform3D(Basis.IDENTITY, desk.position + Vector3(.1, .5, .47)), Vector3(.8, 1, 1.42)])
 	for q in blocks:
 		var box: AABB = q[0] * AABB(-q[1] / 2, q[1])
-		if box.end.y < .12 or box.position.y > 1.75: continue
+		if box.end.y < height + .12 or box.position.y > height + 1.75: continue
 		box = box.grow(.17)   # 人的半个身子
-		grid.fill_solid_region(Rect2i(Vector2i(ceili(box.position.x / CELL), ceili(box.position.z / CELL)), Vector2i(0, 0)).expand(Vector2i(floori(box.end.x / CELL) + 1, floori(box.end.z / CELL) + 1)).intersection(grid.region))
+		nav.fill_solid_region(Rect2i(Vector2i(ceili(box.position.x / CELL), ceili(box.position.z / CELL)), Vector2i(0, 0)).expand(Vector2i(floori(box.end.x / CELL) + 1, floori(box.end.z / CELL) + 1)).intersection(nav.region))
 	# 从门口走不到的格子全算堵上
-	var from := _cell(Vector3(0, 0, d - .8))
+	var from := Vector2i(roundi(entry.x / CELL), roundi(entry.z / CELL))
 	var seen := {from:true}
 	var todo: Array[Vector2i] = [from]
 	while not todo.is_empty():
 		var c: Vector2i = todo.pop_back()
 		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var n := c + step
-			if seen.has(n) or not grid.is_in_boundsv(n) or grid.is_point_solid(n): continue
+			if seen.has(n) or not nav.is_in_boundsv(n) or nav.is_point_solid(n): continue
 			seen[n] = true
 			todo.append(n)
-	for x in range(grid.region.position.x, grid.region.end.x):
-		for z in range(grid.region.position.y, grid.region.end.y):
-			if not seen.has(Vector2i(x, z)): grid.set_point_solid(Vector2i(x, z))
-	for k in spots: spots[k].at = floor_near(spots[k].at)
+	for x in range(nav.region.position.x, nav.region.end.x):
+		for z in range(nav.region.position.y, nav.region.end.y):
+			if not seen.has(Vector2i(x, z)): nav.set_point_solid(Vector2i(x, z))
+	return nav
 
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(roundi(p.x / CELL), roundi(p.z / CELL)).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
 
 ## 离 p 最近的、走得到的地面
 func floor_near(p: Vector3) -> Vector3:
+	var nav := upper_grid if villa() and p.y >= UP - .01 else grid
 	var c := _cell(p)
 	var best := Vector2i(0, 9999)
 	var found := INF
@@ -408,31 +422,50 @@ func floor_near(p: Vector3) -> Vector3:
 			for z in range(c.y - ring, c.y + ring + 1):
 				if maxi(absi(x - c.x), absi(z - c.y)) != ring: continue
 				var q := Vector2i(x, z)
-				if not grid.is_in_boundsv(q) or grid.is_point_solid(q): continue
+				if not nav.is_in_boundsv(q) or nav.is_point_solid(q): continue
 				var far := Vector2(q - c).length()
 				if far < found:
 					found = far
 					best = q
 		if found <= ring: break
-	return Vector3(best.x * CELL, 0, best.y * CELL)
+	return Vector3(best.x * CELL, UP if nav == upper_grid else 0.0, best.y * CELL)
 
 ## 屋里从 a 走到 b，绕开家具
 func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var r := PackedVector3Array()
-	var cells := grid.get_id_path(_cell(floor_near(a)), _cell(floor_near(b)))
+	if villa():
+		var up := b.y >= UP - .01
+		if on_stairs(a) or up != (a.y >= UP - .01):
+			var start := stair_foot if up else stair_top
+			var end := stair_top if up else stair_foot
+			if not on_stairs(a):
+				r = _flat_route(a, start)
+				r.append(start)
+			r.append(end)
+			r.append_array(_flat_route(end, b))
+			return r
+	return _flat_route(a, b)
+
+func on_stairs(at: Vector3) -> bool:
+	return villa() and at.y > 0 and at.y < stair_top.y and at.distance_to(Geometry3D.get_closest_point_to_segment(at, stair_foot, stair_top)) < .1
+
+func _flat_route(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var r := PackedVector3Array()
+	var nav := upper_grid if villa() and b.y >= UP - .01 else grid
+	var cells := nav.get_id_path(_cell(floor_near(a)), _cell(floor_near(b)))
 	# 能直着走就直着走，别顺着格子拐来拐去
 	var i := 0
 	while i < cells.size() - 1:
 		var j := cells.size() - 1
-		while j > i + 1 and not _clear(cells[i], cells[j]): j -= 1
-		r.append(Vector3(cells[j].x * CELL, 0, cells[j].y * CELL))
+		while j > i + 1 and not _clear(cells[i], cells[j], nav): j -= 1
+		r.append(Vector3(cells[j].x * CELL, UP if nav == upper_grid else 0.0, cells[j].y * CELL))
 		i = j
 	return r
 
-func _clear(a: Vector2i, b: Vector2i) -> bool:
+func _clear(a: Vector2i, b: Vector2i, nav: AStarGrid2D) -> bool:
 	var n := maxi(absi(b.x - a.x), absi(b.y - a.y)) * 2
 	for i in n:
-		if grid.is_point_solid(Vector2i((Vector2(a).lerp(Vector2(b), float(i) / n)).round())): return false
+		if nav.is_point_solid(Vector2i((Vector2(a).lerp(Vector2(b), float(i) / n)).round())): return false
 	return true
 
 # ───────── 左翼 ─────────
@@ -932,6 +965,8 @@ func _upstairs(d: float, h: float) -> void:
 		art.box(x - run / steps - .02, y - UP / steps - .03, z0, x, y, d - .02, Shaper.WOOD, wood)
 	var p0 := Vector3(a, 0, (z0 + d) / 2)
 	var p1 := Vector3(a - run, UP, (z0 + d) / 2)
+	stair_foot = p0
+	stair_top = p1
 	var dir := p1 - p0
 	var basis := Basis.looking_at(-dir.normalized(), Vector3.UP)
 	art.solids.append([Transform3D(basis, (p0 + p1) / 2 - basis.y * .06), Vector3(1.0, .12, dir.length() + .1)])

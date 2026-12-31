@@ -700,6 +700,11 @@ func _lean(p, dt: float) -> bool:
 	var dir := Vector3(s, 0, -f).rotated(Vector3.UP, player._yaw).normalized()
 	dir = (city.global_basis.inverse() * dir).normalized()
 	var at := here(p)
+	# 在单元门口继续往里探身，接上家人的进门和上楼路线。
+	if stage == "遛弯" and _gap(at, _gate()) < .75 and dir.dot(city.global_basis.inverse() * (home.global_basis * Vector3.FORWARD)) > .7:
+		_strayed = false
+		nurse._then(_upstairs().slice(1))
+		return true
 	var me: String = nurse.NAMES[p.who]
 	# 不离开单元门、医院、等着的车太远
 	var hubs := [[_gate(), RANGE], [ward(Vector3(0, 0, 6)), 75.0]]

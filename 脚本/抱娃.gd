@@ -390,7 +390,7 @@ func _drive(dt: float) -> void:
 		_kick = _kick + dt if player._key(KEY_S) + player._key(KEY_DOWN) > 0 else 0.0
 		if _kick > .3 and steps[0][0] != "放":
 			_kick = 0.0
-			if trip.kick(): return
+			if trip.kick() or home.on_stairs(p.at): return
 			_say("你使劲打挺。%s：好好好，下来，下来" % me, 0, 3)
 			_put_down(false)
 	var what: Array = steps[0]
@@ -772,6 +772,7 @@ func _carry(p, dt: float) -> void:
 
 ## 往你探身的方向走。挡着家具、门框就绕，绕太远就算那边过不去
 func _toward(p, dir: Vector3, dt: float) -> void:
+	if home.villa() and _take_stairs(p, dir, dt): return
 	_repath -= dt
 	if _repath <= 0 or _path.is_empty():
 		_repath = .15
@@ -786,8 +787,23 @@ func _toward(p, dir: Vector3, dt: float) -> void:
 		house._idle(p)
 	elif house._walk(p, _path[0], dt): _path.remove_at(0)
 
+## 梯段只沿坡面走，松手停在原地，反向探身就原路折返。
+func _take_stairs(p, dir: Vector3, dt: float) -> bool:
+	var up := dir.x < 0
+	var entry: Vector3 = home.stair_foot if up else home.stair_top
+	var exit: Vector3 = home.stair_top if up else home.stair_foot
+	var midway: bool = home.on_stairs(p.at)
+	if not midway and (absf(dir.x) < .65 or p.at.distance_to(entry) > .72): return false
+	_path.clear()
+	_goal = Vector3.INF
+	if absf(dir.x) < .25: house._idle(p)
+	elif midway or p.at == entry: house._walk(p, exit, dt)
+	else: house._walk(p, entry, dt)
+	return true
+
 ## 有些地方不能去
 func _warn(p, dir: Vector3) -> bool:
+	if home.villa() and p.at.y > 0: return false
 	var me: String = NAMES[p.who]
 	var stove: Vector3 = home.spots["灶台"].look
 	var to: Vector3 = (stove - p.at).slide(Vector3.UP)
