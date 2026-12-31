@@ -617,6 +617,11 @@ const FallDamage := preload("res://脚本/街车落地.gd")
 const PASSENGER_CARS := ["轿车","越野","两厢","面包"]
 
 class Wreck extends RigidBody3D:
+	var shell: CarShell
+
+	func vehicle_hit(car: DriveVehicle,v: Vector3,n: Vector3,point: Vector3) -> float:
+		return shell.vehicle_hit(car,v,n,point)
+
 	var damage: FallDamage
 	var landing := 0.0
 
@@ -642,21 +647,41 @@ class Wreck extends RigidBody3D:
 		if other is CarShell: contacts.append(other)
 
 func _impact(a: Actor,source: DriveVehicle,v: Vector3,n: Vector3,point: Vector3) -> float:
-	if a.wreck: return 1.0
-	var hit := -(v+a.basis.z*a.speed).dot(n)
-	var ramp := source.model=="楔形铲车" and source.speed>5 and -source.global_basis.x.dot(n)>.55
+	var body := a.wreck
+	var velocity := body.linear_velocity if body else -a.basis.z*a.speed
+	var hit := -(v-velocity).dot(n)
+	var blade := source.model=="楔形铲车" and source.speed>0 and -source.global_basis.x.dot(n)>.55
+	var ramp := blade and source.speed>5
 	var mass := source.tonnes()
-	if a.held_up or mass<1 or hit<(6.0 if ramp else 10.0 if mass>4 else 17.0):
+	if body:
+		if not blade: return 0.0
+		if body.source or hit<=0: return 1.0
+		body.freeze = false
+		body.sleeping = false
+		body.rest = 0
+		if not ramp or hit<6:
+			body.apply_central_impulse(-n*hit*body.mass*mass/(mass+_mass(a)))
+			return .97
+	elif a.held_up or mass<1 or hit<(6.0 if ramp else 10.0 if mass>4 else 17.0):
 		return _bumped(v,n,a)
 	var share := mass/(mass+_mass(a))
 	var impulse := minf(38,hit*share)
 	var sideways := clampf((point-a.global_position).cross(-n).y,-1,1)
 	var lift := minf(13,impulse*(.5 if ramp else .29 if mass>4 else .16))
-	var launch := -a.basis.z*a.speed-n*impulse*(.52 if ramp else 1.08)
+	var launch := velocity-n*impulse*(.52 if ramp else 1.08)
 	launch.y = lift
 	var axis := Vector3.UP.cross(-n)
 	var spin := axis*minf(5.5,lift*.46)+Vector3.UP*sideways*3.4-n*lift*.27
-	_throw(a,launch,spin,source if ramp else null,hit)
+	if body:
+		# 复用原刚体和车损，避免重复创建追尾事件。
+		body.linear_velocity = launch
+		body.incoming = launch
+		body.angular_velocity = spin
+		body.elapsed = 0
+		body.source = source
+		body.add_collision_exception_with(source)
+	else:
+		_throw(a,launch,spin,source if ramp else null,hit)
 	var loss := hit*(1-share)*(.52 if ramp else 1.08)
 	source.recoil(n,loss,point)
 	world.notice.emit("掀翻了前车！" if ramp else "撞上前面的车了！")
@@ -674,6 +699,7 @@ func _throw(a: Actor,v: Vector3,spin: Vector3,source: DriveVehicle,hit: float) -
 	a.hail = 0
 	a.shell.collision_layer = 0
 	var body := Wreck.new()
+	body.shell = a.shell
 	a.wreck = body
 	body.source = source
 	body.force = hit
@@ -741,10 +767,10 @@ func _wreck_step(a: Actor,dt: float,player: Vector3) -> void:
 		body.landing = 0
 		_damage_car(a,4 if speed>=11 else 3 if speed>=7.5 else 2 if speed>=4.5 else 1)
 	if body.damage and body.damage.step(a,dt): _shock(a)
-	if a.held_up: return
 	if is_instance_valid(body.source) and body.elapsed>.65:
 		body.remove_collision_exception_with(body.source)
 		body.source = null
+	if a.held_up and body.freeze: return
 	# 回调中物理空间上锁，下一物理帧再把动量传给新撞到的街车。
 	for hit in body.prop_hits:
 		if not is_instance_valid(hit[0]) or not hit[0].is_inside_tree(): continue
@@ -770,7 +796,7 @@ func _wreck_step(a: Actor,dt: float,player: Vector3) -> void:
 	if body.rest>.35 and body.force>0:
 		crashed.emit(a,body.force)
 		body.force = 0
-		if a.held_up: body.freeze = true
+	if body.rest>.35 and a.held_up: body.freeze = true
 	if body.rest>9 and not a.held_up:
 		var cam := get_viewport().get_camera_3d()
 		if a.position.distance_to(player)>45 or (cam and not cam.is_position_in_frustum(a.global_position)):

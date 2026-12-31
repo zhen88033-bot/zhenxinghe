@@ -415,20 +415,19 @@ func _strike(motion: Vector3) -> float:
 		var hit := get_slide_collision(i)
 		for k in hit.get_collision_count():
 			var other := hit.get_collider(k)
+			var left: float
 			if other and other.has_method("strike_prop"):
-				var retained: float = other.strike_prop(hit.get_collider_shape_index(k),motion,hit.get_normal(k),tonnes(),global_position)
-				if retained<=0: solid = true
-				else:
-					if retained<1: impact_damage((1-retained)*5.0*_rate("damage"))
-					keep = retained if keep==0 else minf(keep,retained)
+				left = other.strike_prop(hit.get_collider_shape_index(k),motion,hit.get_normal(k),tonnes(),global_position)
+				if left>0 and left<1: impact_damage((1-left)*5.0*_rate("damage"))
+			elif other and other.has_method("vehicle_hit"):
+				left = other.vehicle_hit(self,motion,hit.get_normal(k),hit.get_position(k))
 			elif other and other.has_method("bumped"):
-				var left: float
-				if other.has_method("vehicle_hit"):
-					left = other.vehicle_hit(self,motion,hit.get_normal(k),hit.get_position(k))
-				else: left = other.bumped(motion, hit.get_normal(k))
-				if left > 0: keep = left if keep == 0 else minf(keep, left)
-				else: solid = true
-			elif hit.get_normal(k).y < 0.7: solid = true
+				left = other.bumped(motion,hit.get_normal(k))
+			else:
+				if hit.get_normal(k).y < 0.7: solid = true
+				continue
+			if left > 0: keep = left if keep == 0 else minf(keep, left)
+			else: solid = true
 	return 0.0 if solid else keep
 
 func _blocked(b: Basis, off := Vector3.ZERO) -> bool:
