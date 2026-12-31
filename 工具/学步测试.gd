@@ -16,7 +16,7 @@ func run() -> void:
 	world.day_night.date = 20622
 	world.day_night.hour = 10.0
 	await world.go(true, world.city.get_node("进城的地方"))
-	var all := {"积木":blocks, "画墙":scrawl, "饼干":cookie, "拖鞋":slippers, "藏":hide_me, "找":find_him, "说话":talk, "趴下":low, "管教":mind, "睡觉":sleepy, "各家":all_homes}
+	var all := {"月龄":growth_limits, "成长":growth_play, "积木":blocks, "画墙":scrawl, "饼干":cookie, "拖鞋":slippers, "藏":hide_me, "找":find_him, "说话":talk, "趴下":low, "管教":mind, "睡觉":sleepy, "各家":all_homes}
 	for q in all:
 		if want.is_empty() or q in want:
 			print("—— ", q)
@@ -470,3 +470,80 @@ func all_homes() -> void:
 			await step_frames(3)
 			check(not play.wall().is_empty(), tag + "　架子底下这面墙画得了")
 			hands.drop()
+
+
+func growth_play() -> void:
+	await toddler(2.85)
+	nurse._rest = 900.0
+	var home = world.birth_home
+	var base = bricks()[0]
+	var top = bricks()[1]
+	base.put(home.to_global(Vector3(0,.04,1.95)))
+	await step_frames(30)
+	look_at_it(base.global_position)
+	await step_frames(15)
+	await twice()
+	check(life.s.get("words",{}).has(play.COLOR_NAMES[base.shade]+"积木"),"看积木报出实际颜色")
+	hands.take(top)
+	look_at_it(base.global_position + Vector3(.01,.035,0))
+	await step_frames(24)
+	await press(KEY_E,40)
+	check(top.firm and (top.global_position-base.global_position).slide(Vector3.UP).length()<.001,"按住对齐积木")
+	var ball:=toy("皮球")
+	hands.take(ball)
+	look_at_it(base.global_position)
+	await step_frames(25)
+	keys([KEY_E])
+	await step_frames(40)
+	check(p.full=="松开滚球","低头准备滚球 "+p.full)
+	keys([])
+	await step_frames(2)
+	check(ball.position.y < .12 and ball.linear_velocity.length() > .5,"沿地面向前滚 "+str(ball.position))
+	await step_frames(26)
+	check(not top.firm and play.column(base).size()==1,"滚球撞散积木 "+str([ball.position,base.position,top.position]))
+	at_spot(Vector3(0,0,2.9))
+	ball.put(home.to_global(Vector3(0,.07,2.25)))
+	look_at_it(ball.global_position)
+	await step_frames(20)
+	keys([KEY_W,KEY_SHIFT])
+	var fastest:=0.0
+	for i in 23:
+		await step_frames(1)
+		fastest=maxf(fastest,ball.linear_velocity.length())
+	keys([])
+	check(fastest>2.5,"空手助跑踢球 %.2f"%fastest)
+	at_spot(Vector3(0,0,2.4))
+	for hold in [36,68]:
+		hands.take(ball)
+		look_at_it(home.to_global(Vector3(0,.85,1.0)))
+		await step_frames(30)
+		keys([KEY_E])
+		await step_frames(hold)
+		check(p.full==("松开轻抛" if hold==36 else "松开远抛"),"蓄力反馈 "+p.full)
+		keys([])
+		await step_frames(3)
+		check(ball.linear_velocity.length()>(1.2 if hold==36 else 3.5),"松手抛出皮球")
+
+
+func growth_limits() -> void:
+	await toddler(1.9)
+	nurse._rest = 900.0
+	var ball := toy("皮球")
+	hands.take(ball)
+	look_at_it(world.birth_home.to_global(Vector3(0,.04,1.55)))
+	await step_frames(25)
+	keys([KEY_E])
+	await step_frames(40)
+	check(p.full=="松开轻抛","两岁前低头不滚球")
+	keys([])
+	await step_frames(5)
+	var before: int = life.s.born
+	life.s.born = life.day.date - 731
+	ui.say("家人正在说话", 2)
+	await step_frames(5)
+	check("滚球撞塔" in life._pending_tip and "家人正在说话" in ui.get_node("地名").text,"成长提示不抢家人的对话")
+	ui._msg_t = 0
+	await step_frames(5)
+	check("按住 E" in ui.get_node("地名").text and life._pending_tip.is_empty(),"自由成长后提示如何操作")
+	check(play.named().all(func(item): return not item[0].ends_with("积木")),"未到认色年龄仍叫木木")
+	life.s.born = before

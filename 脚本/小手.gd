@@ -6,6 +6,8 @@ const Toy := preload("res://脚本/小物件.gd")
 const Baby := preload("res://脚本/小宝宝.gd")
 const GRASP := 3.0 / 12     ## 几岁手才听使唤
 const ROLL := 4.0 / 12      ## 几岁开始会翻身
+const TOSS := .3
+const FAR := .9
 const REACH := .82          ## 胳膊够得着多远，从眼睛算
 const SWING := 7.7          ## 翻身：身子往回倒的劲儿
 const EYE := .32            ## 爬着时眼睛多高
@@ -23,6 +25,7 @@ var _turning := 0.0             # 翻的快慢
 var _spent := false             # 刚翻过去，松开键才能接着使劲
 var _side := 1.0
 var _breath := 1.0              # 脖子还剩多少劲
+var _charge := 0.0
 var _armed := false             # 抓起来以后松过一次键了
 var _down := false
 var _spin := Vector2.ZERO       # 视线甩得多快
@@ -149,12 +152,23 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 func grab(toy) -> void:
 	if not can_grab(toy): return
 	take(toy)
-	if not life.s.has("rolled") or life.day.date % 3 == 0: nurse._say("攥住了。再按一下松手；按住，把头一甩，就扔出去了", 600, 6)
+	var age: float = life.years()
+	if toy.title == "皮球" and age >= nurse.toddle.BOWL and not player.held:
+		nurse._say("低头对准积木，按住 E 半秒再松开就能滚球。轻按 E 放下", 60, 6)
+	elif toy.title == "积木" and age >= nurse.toddle.ALIGN:
+		nurse._say("对准另一块积木，按住 E 半秒再松开，边角就能对齐", 60, 6)
+	elif toy.title == "蜡笔":
+		nurse._say("贴近墙面，按住 E 移动视线画画，松开就停笔", 60, 6)
+	elif toy.title in Toy.PLAYTHINGS and age >= TOSS:
+		nurse._say("轻按 E 放下，按住 E 半秒轻抛" + ("，一秒远抛" if age >= FAR else ""), 120, 5)
+	elif not life.s.has("rolled") or life.day.date % 3 == 0:
+		nurse._say("攥住了。再按 E 松手，按住 E 甩头松手就能扔出去", 600, 6)
 
 ## 到了手里：自己抓的，或者大人递过来的
 func take(toy) -> void:
 	drop()
 	if toy.firm: nurse.toddle.loosen(toy)
+	_charge = 0.0
 	grasp = toy
 	toy.away = 0.0
 	toy.hold_still(true)
@@ -185,6 +199,14 @@ func _safe(at: Vector3) -> Vector3:
 	var eye := player.eye()
 	return at if _clear(eye, at) else eye.lerp(at, .2)
 
+# 第二次按住才蓄力。对着人、篮子或积木时保留原来的递交和搭建动作。
+func _charged_action() -> String:
+	if _charge < .5 or _spin.length() >= 1.6 or life.years() < TOSS: return ""
+	if grasp.title == "皮球" and life.years() >= nurse.toddle.BOWL and not player.held and player.cam.global_basis.z.y > .18:
+		return "滚球"
+	if grasp.title not in Toy.PLAYTHINGS: return ""
+	return "远抛" if life.years() >= FAR and _charge >= 1 else "轻抛"
+
 func _let_go() -> void:
 	if _spin.length() < 1.6 and nurse.explore.put(grasp): return
 	var to = _viewer()
@@ -195,8 +217,18 @@ func _let_go() -> void:
 	var toy := grasp
 	if _spin.length() < 1.6 and nurse.trip.pal and nurse.trip.pal.take(toy): return
 	if _spin.length() < 1.6 and nurse.trip.pram and nurse.trip.pram.take(toy): return
-	if _spin.length() < 1.6 and nurse.toddle.stack(toy): return
+	if _spin.length() < 1.6 and nurse.toddle.stack(toy, _charge >= .5): return
+	var action := _charged_action()
 	drop()
+	if action == "滚球":
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, player._yaw)
+		var start := player.global_position + dir * .26 + Vector3.UP * .075
+		if _clear(player.eye(), start):
+			toy.put(start)
+			toy.linear_velocity = dir * 2.2
+			toy.angular_velocity = Vector3.UP.cross(toy.linear_velocity) / .065
+	elif action != "":
+		toy.linear_velocity = (-player.cam.global_basis.z + Vector3.UP * .32) * (4.3 if action == "远抛" else 1.65)
 	if _spin.length() > 1.6:
 		var strong := lerpf(.6, 1.0, clampf(life.years() / .9, 0, 1))
 		var cam := player.cam.global_basis
@@ -235,17 +267,21 @@ func tick(dt: float) -> void:
 	var down := _key_down()
 	if grasp != null and not is_instance_valid(grasp): grasp = null
 	if grasp != null:
+		if down and _armed: _charge += dt
 		if _down and not down:
 			if _armed and not nurse.toddle.pen_up(): _let_go()
 			else: _armed = true
 		elif not down: _armed = true
+	if not down: _charge = 0.0
 	if grasp != null: nurse.toddle.scribble(down and _armed)
 	if grasp != null:
 		var to = _viewer()
 		player.full = "给%s看" % nurse.NAMES[to.who] if to != null else "松手"
 		if to == null and grasp.title == "蜡笔" and not nurse.toddle.wall().is_empty(): player.full = "按住画"
 		elif to != null and nurse.toddle.awaits(to, grasp): player.full = "递给%s" % nurse.NAMES[to.who]
-		elif to == null and nurse.toddle.perch() != null: player.full = "搭上去"
+		elif to == null and nurse.toddle.perch() != null:
+			player.full = "对齐搭稳" if _charge >= .5 and life.years() >= nurse.toddle.ALIGN else "搭上去"
+		elif to == null and _charged_action(): player.full = "松开" + _charged_action()
 		if to == null and nurse.explore.wants(grasp): player.full = nurse.explore.wants(grasp)
 		if to == null and nurse.trip.pal and nurse.trip.pal.wants(grasp): player.full = nurse.trip.pal.wants(grasp)
 		if to == null and nurse.trip.pram and nurse.trip.pram.wants(grasp): player.full = nurse.trip.pram.wants(grasp)

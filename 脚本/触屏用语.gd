@@ -13,6 +13,7 @@ static func words(s: String, space := "跳跃", use := "互动") -> String:
 		_press = RegEx.create_from_string("按(住)? ?(Tab|Esc|F1|空格|回车|[A-Z])(?![A-Za-z0-9]) ?")
 		_use = RegEx.create_from_string("(?<![A-Za-z0-9])E (起身离开|起身|下车|返回站台|松手)")
 	var out := s.replace("R旋转","点「旋转」").replace("Q取消","点「取消」").replace("E放下","点「放下」").replace("E 放下","点「放下」").replace("AD 转臂 WS 变幅 RF 升降 E 离开","摇杆转臂变幅 · 提钩 / 放钩 · 离开").replace("按 R 提箱","按住「提钩」提箱")
+	out = out.replace("按住 Shift 和 W", "向前推满摇杆").replace("用 WASD", "用摇杆").replace("用 W A D", "推摇杆").replace("按 A D", "左右推摇杆").replace("W 迈步，A D", "向前推摇杆迈步，左右推").replace("S 坐下", "向后推坐下").replace("按住 C 钻", "按住「趴下」钻")
 	var hits := _press.search_all(out)
 	hits.reverse()
 	for m in hits:

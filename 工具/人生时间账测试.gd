@@ -42,7 +42,11 @@ func run()->void:
 		stops[cursor-d]=event.title
 	for milestone in Flow.GROWTH:
 		var days:=ceili(milestone[0]*365.25-7.0/24)
+		if milestone[0] in [1.0, 2.0]: days = ceili(milestone[0]*365.25)
+		check(milestone[2] in Flow.tip((days+Flow.MORNING/24)/365.25),"操作提示 · "+milestone[1])
+		if days == 0: continue # 出生当天已在场，不是未来的停靠点
 		check(milestone[1] in stops.get(days,""),"入园前连续快进 · "+milestone[1])
+	check(Flow.tip(3.0).is_empty(),"入园后不显示婴幼儿操作")
 	check(stops.has(366) and stops.has(731) and stops.has(1096),"周岁、两岁和入园仍独立停靠")
 	check(stops.has(373) and stops.has(402),"未完成的早期成长补记不会被跳过")
 	infant.zhua="书本";infant.first_word="妈妈";infant.comfort="布老虎"

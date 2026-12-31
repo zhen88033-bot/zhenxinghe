@@ -38,6 +38,8 @@ var buttons: Array[Button] = []
 var actions := []
 var page := ""
 var report: Array[String] = []
+var _growth_age := -1.0
+var _pending_tip := ""
 var _last_fast: Array[String] = []
 var _preview: Dictionary = {}
 var opened := false
@@ -237,6 +239,8 @@ func _home_after_move() -> void:
 
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
+	_growth_age = -1.0
+	_pending_tip = ""
 	_last_fast.clear()
 	var on := active()
 	family_world.reset()
@@ -422,8 +426,39 @@ func _talk(i: int) -> void:
 
 # ---------------------------------------------------------------- 每天
 
+# 给生日、节日和突发事件让出提示时间。自由行动中跨过月龄也能收到提示。
+func _growth_tick() -> void:
+	if _busy or world._busy: return
+	var age := years()
+	if age >= 3:
+		if _growth_age >= 0 and _growth_age < 3:
+			_apply_age()
+			if is_instance_valid(household): household.nurse.hands.lay()
+		_pending_tip = ""
+		_growth_age = age
+		return
+	var entry := Flow.lesson(age)
+	if _growth_age < entry[0] or age < _growth_age:
+		if _growth_age >= 0 and age > _growth_age:
+			_apply_age()
+			# 自由行动跨过门槛时只补新物件，保留手里和地上的玩具。
+			if is_instance_valid(household):
+				var nurse = household.nurse
+				for seat in nurse.seats:
+					if _growth_age < seat.young and age >= seat.young: seat.lay()
+				if _growth_age < 1.2 and age >= 1.2:
+					nurse.toddle.lay()
+				elif _growth_age < Flow.Toddler.SCRIBBLE and age >= Flow.Toddler.SCRIBBLE:
+					nurse.toddle._new_crayon()
+		_pending_tip = Flow.tip(age)
+	_growth_age = age
+	if _pending_tip and hud._msg_t <= 0 and not player.locked:
+		hud.say(_pending_tip, 8)
+		_pending_tip = ""
+
 func _process(dt: float) -> void:
 	if not active() or get_tree().paused or not s.alive or world.dream.state != Dream.AWAKE: return
+	_growth_tick()
 	promise.tick()
 	# 过了零点就结算前一天。最近这一天算亲手过的
 	var today := day.date
@@ -558,7 +593,7 @@ func pass_days(asleep := false) -> void:
 	day.date = d
 	player.life.sync_npcs(d)
 	day.preview = -1
-	var growth := Flow.growth(s, d) if not fast else ""
+	var growth := Flow.growth(s, d)
 	First.fill(s, day.date, rng)
 	day.hour = 9.0 if day.date == Story.birthday(s) else 6.5 if stage() == "小学" and Story.school_day(d) else Flow.MORNING
 	var life: Dictionary = player.life.data
@@ -570,7 +605,8 @@ func pass_days(asleep := false) -> void:
 		var summary := "过了 %d 天　·　%s" % [d - start, Story.date_text(d)]
 		if arrival != "": summary += "　" + arrival
 		_last_fast.assign([summary])
-		_last_fast.append_array(report.slice(-10))
+		if arrival and years() < 3: _last_fast.append(Flow.tip(years()))
+		_last_fast.append_array(report.slice(_last_fast.size() - 11))
 	close()
 	var moving: String = keep.morning(start) if s.alive else ""
 	if moving:
@@ -583,6 +619,10 @@ func pass_days(asleep := false) -> void:
 	elif s.alive:
 		await _go_home("%s　·　%s" % [Story.date_text(day.date), moving if moving else arrival if arrival else Story.grade(s, now()) if Story.grade(s, now()) else stage()])
 	_busy = false
+	_growth_age = years()
+	_pending_tip = ""
+	if s.alive and years() < 3 and (growth or Flow.tip(Story.age(s, start)) != Flow.tip(years())):
+		_pending_tip = Flow.tip(years())
 	_after(events, false)
 	if s.alive and fast and events.is_empty(): hud.say(_last_fast[0], 5)
 
@@ -1003,6 +1043,12 @@ func _lines() -> Array[String]:
 				lines.append("等你处理完「%s」，就能继续快进。" % s.pending)
 			else:
 				lines.append("下一件大事　%s　%s（%d 天后）" % [Story.date_text(_preview.day), _preview.title, _preview.day - day.date])
+			if a < 3:
+				lines.append("现在可以玩　" + Flow.tip(a))
+				if not _preview.is_empty():
+					var next_age := Story.age(s, _preview.day + Flow.MORNING / 24.0)
+					if next_age < 3 and Flow.tip(next_age) != Flow.tip(a):
+						lines.append("到时试试　" + Flow.tip(next_age))
 			lines.append("自由行动时，时间照常流逝。晚上可以休息到天亮。")
 			lines.append("快进会按日常方针逐日结算，遇到突发大事提前停下。")
 			lines.append("到达当天早晨后，由你亲自去赴约、考试或参加活动。")
@@ -1044,6 +1090,7 @@ func _lines() -> Array[String]:
 			lines.append("家庭月收入约 ¥%d　爸爸%s，妈妈%s" % [info.pay,Home.TRAITS[info.traits[0]],Home.TRAITS[info.traits[1]]])
 			var health := "身体　" + ("没什么毛病" if s.injury == "" and s.ills.is_empty() else "、".join(([s.injury] if s.injury else []) + s.ills))
 			lines.append(health)
+			if a < 3: lines.append("现在可以玩　" + Flow.tip(a))
 			if a >= 6:
 				var sub := []
 				for k in Story.SUBJECTS: sub.append("%s %d" % [k, s.skills[k]])

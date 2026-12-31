@@ -10,6 +10,11 @@ const CREEP := 7.0 / 12  ## 几岁会爬，窗帘后头就钻得进去了
 const PAIR := 1.8        ## 几岁能把两个词连起来
 const SCRIBBLE := 1.5    ## 几岁家里有蜡笔
 const HIDE := 1.6        ## 几岁会捉迷藏
+const BOWL := 2.0
+const KICK := 2.2
+const ALIGN := 2.5
+const COLORS := 2.8
+const COLOR_NAMES := ["蓝色", "红色", "绿色", "黄色", "紫色", "橙色"]
 const BRICK := .07       ## 一块积木多大
 const BRICKS := 6
 const WAX := 500         ## 一支蜡笔画多少个点就磨秃了
@@ -211,11 +216,26 @@ func tick(dt: float) -> void:
 	_look_at_doodle(dt)
 	_curtain(dt)
 	if not walker(): return
+	if life.years() >= KICK and player.running_input() and player._key(KEY_W) > 0:
+		_kick_ball()
 	_hint -= dt
 	if is_instance_valid(jar) and _hint <= 0 and not player.held and not in_reach() and _facing(jar.global_position, .2, 1.7):
 		_hint = 1.0
 		nurse._say("饼干罐搁得老高，踮起脚也够不着。要是脚底下能垫点什么……", 150, 5)
 	_invite(dt)
+
+func _kick_ball() -> void:
+	if low or carrying or player.held or player.locked or hands.grasp or not player.is_on_floor(): return
+	var run := player.velocity.slide(Vector3.UP)
+	if run.length() <= player.walk_speed: return
+	for ball in hands.toys:
+		if ball.title != "皮球" or ball.freeze or not ball.visible: continue
+		var delta: Vector3 = ball.global_position - player.global_position
+		if absf(delta.y) > .18 or delta.length() > .45 or delta.normalized().dot(run.normalized()) < .7: continue
+		if ball.linear_velocity.dot(run.normalized()) >= run.length() or not hands._clear(player.eye(), ball.global_position): continue
+		ball.linear_velocity = run * 1.8 + Vector3.UP * 1.05
+		ball.angular_velocity = Vector3.UP.cross(run) * 12
+		return
 
 ## 窗帘后头：能藏人的那幅
 func _curtain(dt: float) -> void:
@@ -326,7 +346,7 @@ func perch():
 	return column(best)[-1] if best else null
 
 ## 松手时：瞄得正就摞得正，月龄越小手越抖。返回真就是搭上去了
-func stack(toy) -> bool:
+func stack(toy, steady := false) -> bool:
 	var top = perch()
 	if top == null: return false
 	var high: float = top.global_position.y + BRICK / 2
@@ -338,6 +358,7 @@ func stack(toy) -> bool:
 		off = ((at - top.global_position) * Vector3(1, 0, 1)).limit_length(.022)
 	var shake := lerpf(.019, .004, clampf((life.years() - 1.2) / 1.8, 0, 1))
 	off += Vector3(life.rng.randf_range(-1, 1), 0, life.rng.randf_range(-1, 1)) * shake
+	if steady and life.years() >= ALIGN: off = Vector3.ZERO
 	var turn: float = top.global_basis.x.slide(Vector3.UP).signed_angle_to(Vector3.RIGHT, Vector3.DOWN) if absf(top.global_basis.x.y) < .7 else 0.0
 	var under := column(top)
 	hands.let_loose()
@@ -379,6 +400,11 @@ func _bricks(dt: float) -> void:
 			if q != toy and q.firm and q.global_position.distance_to(toy.global_position) < .14:
 				loosen(q)
 				q.linear_velocity = toy.linear_velocity * .5
+				# 贴地滚来的球撞在底块上沿，把它从塔下打出去。
+				if toy.title == "皮球" and toy.global_position.y >= q.global_position.y and life.years() >= BOWL:
+					var push: Vector3 = toy.linear_velocity.slide(Vector3.UP)
+					q.linear_velocity += push * .55
+					q.angular_velocity = Vector3.UP.cross(push) * 9
 	if _set:
 		_set[1] += dt
 		if _set[1] > .9:
@@ -736,6 +762,9 @@ func named() -> Array:
 	r.append(["锅锅", at.call(spots["灶台"].look + Vector3.UP * .1), .22, 3.5])
 	r.append(["水水", at.call(spots["洗手"].look + Vector3.UP * .15), .22, 3.0])
 	if is_instance_valid(stool): r.append(["凳凳", stool.global_position + Vector3.UP * (STEP + .03), .2, 3.0])
+	if life.years() >= COLORS:
+		for brick in _loose():
+			r.append([COLOR_NAMES[brick.shade] + "积木", brick.global_position, .12, 2.5])
 	if is_instance_valid(jar): r.append(["罐罐", jar.global_position, .16, 3.0])
 	return r
 

@@ -124,6 +124,7 @@ func watched():
 			best = [nurse.NAMES[p.who], p.who]
 	var things := []
 	for toy in hands.toys:
+		if toy.title == "积木" and life.years() >= nurse.toddle.COLORS: continue
 		if CALLS.has(toy.title): things.append([CALLS[toy.title], toy.global_position, .16, 2.5])
 	for lamp in home.lamps: things.append(["灯灯", lamp.global_position + Vector3.UP * .25, .2, 4.5])
 	things.append(["门门", home.to_global(Vector3(0, 1.1, home.plan.d)), .2, 4.0])
