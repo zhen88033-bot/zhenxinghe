@@ -38,6 +38,8 @@ var buttons: Array[Button] = []
 var actions := []
 var page := ""
 var report: Array[String] = []
+var _last_fast: Array[String] = []
+var _preview: Dictionary = {}
 var opened := false
 var classrooms: Array[Node3D] = []  # 初中、小学
 var hospital := preload("res://脚本/附属医院.gd").new()
@@ -235,6 +237,7 @@ func _home_after_move() -> void:
 
 ## 读档、投胎、过完日子后，按年龄重新摆好身体、家人和学校
 func _restored() -> void:
+	_last_fast.clear()
 	var on := active()
 	family_world.reset()
 	reunion_world.reset()
@@ -448,9 +451,7 @@ func _settle(d: int, lived: bool) -> Array:
 	var a := Story.age(s, d)
 	if st == "退休": life.cash += int(s.income * 0.3)
 	elif st == "工作":
-		if Career.data(s,false).is_empty():
-			if not lived and not Flow.explicit(s):life.cash += int(s.income * 0.3)
-		else:life.cash += Career.simulated(player.life,d,lived,st)
+		if not Career.data(s,false).is_empty(): life.cash += Career.simulated(player.life,d,lived,st)
 	elif Time.get_date_dict_from_unix_time(d * 86400).weekday == 0 and a >= 6:
 		life.cash += [5, 15, 30][s.wealth] + int(a)
 	if a < 18 and s.alive:  # 家里管饭
@@ -494,17 +495,9 @@ func check_score() -> void:
 
 # ---------------------------------------------------------------- 过日子
 
-## 下一个亲历日隔多少天
-func _legacy_gap() -> int:
-	var a := years()
-	if a < 1: return 75
-	if a < 6: return 120
-	if Story.studying(stage()): return 45
-	if a < 60: return 60
-	return 90
-
-func _gap() -> int:
-	return Flow.gap(s,day.date,_legacy_gap())
+func _next_event() -> Dictionary:
+	var start := day.date
+	return Flow.next_event(s, start, promise.upcoming(), keep.halt(s, start, start + 367))
 
 ## 明确时间推进不能自动吞掉手上实物或仍由玩家承接的实体工单。
 func _time_busy()->bool:
@@ -518,59 +511,66 @@ func _time_busy()->bool:
 ## asleep 是小时候夜里睡着了：醒来直接在家里，不翻开面板
 func pass_days(asleep := false) -> void:
 	if _busy or s.pending != "" or not s.alive: return
-	if Flow.explicit(s):
-		if not asleep and _time_busy():
-			close();hud.say("先放回或交付手里的实物、结束实际工作、停好车，再推进行程。",4);return
-		if not asleep and promise.waiting_today():
-			close();hud.say("今天还有与"+promise.current().name+"的实训手册约定。可以赴约，也可以自由行动；到期后按实际结果结算。",6);return
-		if Flow.mode(s)==Flow.FREE:
-			if not Flow.free_sleep_available(day.hour):
-				close();hud.say("自由生活模式下，先亲自度过今天，晚上再休息。",4);return
-			if day.hour<6.0:
-				await sleep(6.5-day.hour);return
-		var today_exam:=Story.exam_kind(s,day.date)
-		# 重要考试不由日程代考：可以亲自去考场，也可以留在自由世界度过这天。
-		if not today_exam.is_empty() and day.hour<16.5:
-			close();hud.say("今天有"+today_exam+"。时间推进在今天暂停，你可以自由行动。",5);return
+	var fast := not asleep and Flow.mode(s) == Flow.FAST
+	if not asleep and _time_busy():
+		close()
+		hud.say("先放下手里的物件、结束工作或停好车，再过日子。", 4)
+		return
+	if not asleep and promise.waiting_today():
+		close()
+		hud.say("今天和" + promise.current().name + "约好交接实训手册，快进已暂停。", 5)
+		return
+	if not fast:
+		if not Flow.free_sleep_available(day.hour):
+			close()
+			hud.say("现在可以自由行动，晚上再休息。", 4)
+			return
+		if day.hour < 6.0:
+			await sleep(6.5 - day.hour)
+			return
+	var today_exam := Story.exam_kind(s, day.date)
+	if today_exam != "" and day.hour < 16.5:
+		close()
+		hud.say("今天有" + today_exam + "，快进已暂停。", 5)
+		return
 	_busy = true
 	report.clear()
 	var start := day.date
-	var stop := start + _gap()
-	if start < Story.birthday(s): stop = mini(stop, Story.birthday(s))   # 周岁那天停下来抓周
-	stop = keep.halt(s, start, stop)   # 收拾东西、搬家的日子也停
-	var appointment_day:int=promise.upcoming()
-	if Flow.explicit(s) and appointment_day>start:stop=mini(stop,appointment_day)
-	var d := maxi(start,int(s.last)+1)
-	if d>=stop:stop=d+1
+	var target := _next_event() if fast else {"day":start + 1, "title":""}
+	var stop: int = target.day
+	var d := maxi(start, int(s.last) + 1)
 	var events := []
 	while d < stop:
-		# 期末、中考那天一定要亲历，快进停在考试那天早上
-		if d > start and (Flow.explicit(s) or Story.exam_room(Story.stage(s,d))) and Story.exam_kind(s,d)!="":break
-		var is_exam:=Story.exam_kind(s,d)!=""
-		var lived := d == start
-		if d==start and Flow.simulate_first(s,d,is_exam):lived=false
+		# 每天复核一次，途中学籍改变也不能越过新出现的考试。
+		var exam := Story.exam_kind(s, d)
+		if d > start and exam != "":
+			target = {"day":d, "title":exam}
+			break
+		var lived := d == start and (not fast or not Flow.simulate_first(s, d, exam != ""))
 		var out := _settle(d, lived)
-		if d==start and not lived and Flow.mode(s)==Flow.DAILY:
-			Flow.record_schedule(s,d)
-			report.append("常规日程已按原日历结算；不生成额外的实物订单或课堂答卷。")
+		if fast and not lived: s.time_flow.last_schedule = d
 		s.last = d
 		d += 1
 		for e in out:
 			events.append(e)
 			report.append("%s　%s" % [Story.date_text(d - 1).substr(5), e[0]])
-		if not s.alive: break
-		if Flow.explicit(s) and (s.pending!="" or out.any(func(e):return e[1])):break
-		if s.injury != "" and out.any(func(e): return e[1]): break
-		if d > start + 1 and out.any(func(e): return e[1]): break
+		if not s.alive or s.pending != "" or out.any(func(e): return e[1]): break
 	day.date = d
 	player.life.sync_npcs(d)
 	day.preview = -1
+	var growth := Flow.growth(s, d) if not fast else ""
 	First.fill(s, day.date, rng)
-	day.hour = 9.0 if day.date == Story.birthday(s) else 6.5 if stage() == "小学" and Story.school_day(d) else 7.0
+	day.hour = 9.0 if day.date == Story.birthday(s) else 6.5 if stage() == "小学" and Story.school_day(d) else Flow.MORNING
 	var life: Dictionary = player.life.data
 	var hp := 100.0 if s.injury == "" else (55.0 if s.heal > 20 else 80.0)
 	life.needs = [hp, 82.0, 80.0, 90.0, 85.0, clampf(75.0 - s.risks[5] * 0.3, 20, 90)]
-	if report.is_empty(): report.append("日子平平淡淡地过去了")
+	var arrival: String = target.title if d == target.day else ""
+	if not fast: arrival = growth
+	if fast:
+		var summary := "过了 %d 天　·　%s" % [d - start, Story.date_text(d)]
+		if arrival != "": summary += "　" + arrival
+		_last_fast.assign([summary])
+		_last_fast.append_array(report.slice(-10))
 	close()
 	var moving: String = keep.morning(start) if s.alive else ""
 	if moving:
@@ -579,14 +579,12 @@ func pass_days(asleep := false) -> void:
 		_place_family()
 	if s.alive and household and is_instance_valid(household): household.nurse.hands.lay()   # 长大了，家里摆的东西跟着换
 	if s.alive and asleep:
-		await _go_home("%s　·　%s" % [Story.date_text(day.date), First.woke(years())])
+		await _go_home("%s　·　%s" % [Story.date_text(day.date), arrival if arrival else First.woke(years())])
 	elif s.alive:
-		await _go_home("%s　·　%s" % [Story.date_text(day.date), moving if moving else Story.grade(s, now()) if Story.grade(s, now()) else stage()])
+		await _go_home("%s　·　%s" % [Story.date_text(day.date), moving if moving else arrival if arrival else Story.grade(s, now()) if Story.grade(s, now()) else stage()])
 	_busy = false
-	_after(events, not asleep)
-	if s.alive and not asleep:
-		page = "报告"
-		open()
+	_after(events, false)
+	if s.alive and fast and events.is_empty(): hud.say(_last_fast[0], 5)
 
 # ---------------------------------------------------------------- 出门
 
@@ -768,7 +766,7 @@ func press(i: int) -> void:
 
 ## 按钮背后的事，测试也直接调用
 func run(code: String) -> void:
-	if kinder.enabled and kinder.holding and code in ["回家","过日子","医院","上学"]:
+	if kinder.enabled and kinder.holding and code in ["回家","过日子","时间快进","医院","上学"]:
 		close()
 		hud.say("放学后到园门口和家长一起走",3)
 		return
@@ -776,7 +774,14 @@ func run(code: String) -> void:
 		schoolday.act(code.substr(1))
 		return
 	match code:
-		"过日子": pass_days()
+		"过日子": await pass_days()
+		"时间自由":
+			Flow.choose(s, Flow.FREE)
+			close()
+		"时间快进":
+			if s.pending != "": return
+			Flow.choose(s, Flow.FAST)
+			await pass_days()
 		"查分": check_score()
 		"上学": go_school()
 		"请假": ask_leave()
@@ -790,7 +795,7 @@ func run(code: String) -> void:
 		"家庭见面":
 			close()
 			family_world.guide()
-		"上学日","方针","记事","路口","时间模式","成长档案","":
+		"上学日","方针","记事","路口","时间模式","上次快进","成长档案","":
 			page = code
 			refresh()
 		"收起": close()
@@ -805,13 +810,6 @@ func run(code: String) -> void:
 		_:
 			if code.begins_with("继承"):
 				_continue_child(int(code.substr(2)))
-			elif code.begins_with("时间"):
-				match code.substr(2):
-					"自由":Flow.choose(s,Flow.FREE)
-					"日程":Flow.choose(s,Flow.DAILY)
-					"周":Flow.choose(s,Flow.PROGRESS,7)
-					"月":Flow.choose(s,Flow.PROGRESS,30)
-				refresh()
 			elif code.begins_with("方"):
 				var key := code.substr(1)
 				s.plan[key] = (s.plan[key] + 1) % Story.PLANS[key].size()
@@ -829,7 +827,8 @@ func _continue_child(index:int)->void:
 	var next:=Story.inherit_child(s,index,day.date)
 	if next.is_empty():return
 	var old:Dictionary=s
-	if Flow.explicit(old):Flow.choose(next,Flow.mode(old),int(old.time_flow.span))
+	Flow.choose(next, Flow.mode(old))
+	_last_fast.clear()
 	# 保留同一世界中的人物身份和关系；继承为子女不是把上代的个人印象、职级复制给新玩家。
 	var former:=Npc.player_id(player.life)
 	var old_meta:Dictionary={"name":old.name,"born":old.born,"job":old.job if old.job!="" else "未确认","education":old.edu if old.edu!="无" else "未知","home":Npc.profile_home(old),"savings":int(player.life.data.get("purse",player.life.data.cash))+int(player.life.data.bank)+FamilyLife.estate(old),"alive":false}
@@ -878,12 +877,14 @@ func refresh() -> void:
 		"成长档案":
 			add("返回","")
 		"时间模式":
-			var md:=Flow.mode(s)
-			add(("● " if md==Flow.FREE else "")+"自由生活","时间自由")
-			add(("● " if md==Flow.DAILY else "")+"日程模式","时间日程")
-			add(("● " if md==Flow.PROGRESS and Flow.explicit(s) and s.time_flow.span==7 else "")+"人生推进 · 按周","时间周")
-			add(("● " if md==Flow.PROGRESS and Flow.explicit(s) and s.time_flow.span==30 else "")+"人生推进 · 按月","时间月")
-			add("返回","")
+			_preview = _next_event() if s.pending == "" else {}
+			add("自由行动", "时间自由")
+			add("快进过日子  ·  跳到下一件大事", "时间快进", not _preview.is_empty())
+			if not _last_fast.is_empty(): add("上次快进记录", "上次快进")
+			add("返回", "")
+		"上次快进":
+			add("返回", "时间模式")
+			add("继续自由行动", "时间自由")
 		"上学日":
 			schoolday.menu()
 		"方针":
@@ -907,10 +908,11 @@ func refresh() -> void:
 		_:
 			if s.pending in ["中考","高考"] and not s.get("zk_seen", true): add("等到出分  ·  "+("6 月 25 日" if s.pending=="高考" else "7 月 10 日") if not home_scenes.score_ready() else "回家用电脑查分", "查分", not home_scenes.score_ready() or not at_home())
 			elif s.pending != "": add("做决定：%s" % s.pending, "路口")
-			var exam_today := Story.exam_kind(s, day.date) if Story.exam_room(st) and day.hour < 16.5 else ""
+			var exam_today := Story.exam_kind(s, day.date) if day.hour < 16.5 else ""
+			add("时间模式 · " + Flow.mode(s), "时间模式")
 			if exam_today != "": add("今天%s，先去考场" % exam_today, "过日子", false)
-			else: add(Flow.title(s,day.date,_legacy_gap()), "过日子", s.pending == "" and (Flow.mode(s)!=Flow.FREE or Flow.free_sleep_available(day.hour)))
-			add("时间模式 · "+Flow.mode(s),"时间模式")
+			elif Flow.mode(s) == Flow.FAST: add("快进到下个重大事件", "过日子", s.pending == "")
+			else: add("休息到早晨", "过日子", s.pending == "" and Flow.free_sleep_available(day.hour))
 			var school := Story.studying(st) and Story.school_day(day.date) and day.hour >= 5.5 and day.hour < 11.5
 			if st == "幼儿园" and Story.sick(s) and Story.school_day(day.date):
 				if kinder.leave_day == day.date: add("今天请了假  ·  在家养病", "请假", false)
@@ -996,12 +998,17 @@ func _lines() -> Array[String]:
 			if lines.size()==1:lines.append("还没有这些成长活动的记录。你可以继续自由探索。")
 			return lines
 		"时间模式":
-			lines=["当前："+Flow.mode(s)+("（兼容原来的成长节奏）" if not Flow.explicit(s) else ""),
-				"自由生活：亲自体验每一天，不自动代替上课或工作。",
-				"日程模式：主动开启一天的常规日程，自动结算重复学习、已录用工作和睡眠。",
-				"人生推进：按周或按月过日子，考试、生病、重大决策等自动暂停。",
-				"任何模式随时切换；不会代替玩家生产、交货、消费或决定人生。"]
+			lines = ["当前  ·  " + Flow.mode(s)]
+			if _preview.is_empty():
+				lines.append("等你处理完「%s」，就能继续快进。" % s.pending)
+			else:
+				lines.append("下一件大事　%s　%s（%d 天后）" % [Story.date_text(_preview.day), _preview.title, _preview.day - day.date])
+			lines.append("自由行动时，时间照常流逝。晚上可以休息到天亮。")
+			lines.append("快进会按日常方针逐日结算，遇到突发大事提前停下。")
+			lines.append("到达当天早晨后，由你亲自去赴约、考试或参加活动。")
 			return lines
+		"上次快进":
+			return _last_fast
 		"上学日":
 			return schoolday.lines()
 		"报告":

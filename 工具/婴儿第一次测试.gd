@@ -284,8 +284,9 @@ func sleep() -> void:
 	check(not life.opened and life.at_home() and absf(life.day.hour - 7.0) < .3, "早上在家醒来，没翻开面板")
 	# 一夜一夜睡到周岁，正好停在那天
 	life.s.injury = ""
-	life.s.born = life.day.date - 300
+	life.s.born = life.day.date - 365
 	life._restored()
+	life.day.hour = 21
 	await life.pass_days(true)
 	check(life.day.date == Story.birthday(life.s) or life.s.injury != "", "睡到周岁那天停下")
 	await step_frames(60)

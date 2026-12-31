@@ -122,7 +122,7 @@ func run()->void:
 	day=DayNight.day_of(2026,10,14);ui.day_night.date=day;ui.day_night.hour=16.0
 	var s:=Story.born(522,day-16*365-31);s.track="高中";s.track_start=day-365;s.edu="初中";s.last=day-1
 	var rng:=RandomNumberGenerator.new();rng.seed=522;Story.new_class(s,rng,true,31)
-	p.life.data.story=s;p.life.data.enabled=true;Flow.choose(s,Flow.PROGRESS,30)
+	p.life.data.story=s;p.life.data.enabled=true;Flow.choose(s,Flow.FAST)
 	life._restored();await frames(8)
 	promise=life.promise
 	if not check(is_instance_valid(promise.lab) and is_instance_valid(promise.lab_label) and promise.lab_label.text.contains("通用技术教室") and promise.lab.get_parent().name=="南教学楼","实际南教学楼106通用技术教室存在"):quit(1);return
@@ -146,14 +146,14 @@ func run()->void:
 	check(Save.valid(p.life.data),"接受后完整存档结构有效")
 	var appointment_day:int=ui.day_night.date
 	await life.pass_days()
-	check(ui.day_night.date==appointment_day and L.data(life.s).state==L.ACCEPTED,"同日重要约定暂停月推进，不自动失约")
+	check(ui.day_night.date==appointment_day and L.data(life.s).state==L.ACCEPTED,"同日重要约定暂停快进，不自动失约")
 	if not await go_lab():quit(1);return
 	check(promise.carry.thing==promise.handbook and p.spare==promise.carry and L.data(life.s).item=="手中","真正拿到唯一实物")
 	await photograph("实训室拿到手册")
 	if "手册实拍" in OS.get_cmdline_user_args():quit(1 if fail_n else 0);return
 	var date_before:int=ui.day_night.date
 	await life.pass_days()
-	check(ui.day_night.date==date_before and p.spare==promise.carry,"手持手册时月推进不吞物件")
+	check(ui.day_night.date==date_before and p.spare==promise.carry,"手持手册时快进不吞物件")
 	var held:Dictionary=bytes_to_var(var_to_bytes(p.life.data))
 	check(Save.valid(held),"手持存档可检查")
 	p.life.restore({"life":held});life._restored();await frames(7)

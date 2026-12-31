@@ -34,40 +34,53 @@ func run()->void:
 	life._restored();await frames(8)
 	p.global_position=life.landing().global_position
 	life.open();life.run("时间模式")
-	check(life.actions.has("时间自由") and life.actions.has("时间日程") and life.actions.has("时间周") and life.actions.has("时间月"),"游戏实际人生面板提供三种切换模式和周/月选项")
+	check(life.actions == ["时间自由","时间快进",""],"面板只提供两种时间方式和返回")
 	await shot("时间模式实际菜单")
-	life.run("时间自由");life.run("")
-	check(Flow.mode(s)==Flow.FREE and life._gap()==1,"选择自由生活真实保存")
+	life.run("时间自由")
+	check(Flow.mode(s)==Flow.FREE and not paused and not life.opened,"自由行动直接回到世界")
 	await life.pass_days()
-	check(ui.day_night.date==day and not life.opened,"自由生活白天不代替玩家生活，也没有锁住玩家")
-	# Explicit routine mode: same world, ordinary school day. No actual exam or item creation.
-	life.open();life.run("时间模式");life.run("时间日程");life.run("");var old_absent:int=s.absent
-	var old_cash:int=p.life.data.cash
-	# Controlled nonpersistent hand-slot fixture: an existing real object can't be silently swallowed by a fast-forward.
+	check(ui.day_night.date==day,"白天自由行动不模拟日程")
 	var hand_fixture:=Node3D.new();p.add_child(hand_fixture)
 	var previous_spare:Node3D=p.spare;p.spare=hand_fixture
-	await life.pass_days()
-	check(ui.day_night.date==day and p.spare==hand_fixture,"手中物件未交接，日程暂停不丢物")
+	life.open();life.run("时间模式");await life.run("时间快进")
+	check(ui.day_night.date==day and p.spare==hand_fixture,"手中物件未交接，暂停不丢物")
 	p.spare=previous_spare;hand_fixture.queue_free()
-	await life.pass_days()
-	check(ui.day_night.date==day+1 and s.last==day and s.time_flow.last_schedule==day,"日程模式真实推进一日且保存去重日期")
-	check(s.absent==old_absent and not s.has("paper"),"普通日程模拟学习不制造考卷，也不记为旷课")
-	check(p.life.data.cash>=old_cash and Survival.valid(p.life.data),"真实整游戏存档校验成功")
-	await shot("日程模式实际结算")
-	life.close()
-	# Real final exam is exactly a future important event.
-	var exam:int=DayNight.day_of(2028,1,15)
+	var exam:=DayNight.day_of(2028,1,15)
 	while Story.exam_kind(s,exam)=="" and exam<DayNight.day_of(2028,1,23):exam+=1
-	check(Story.exam_kind(s,exam)!="","找到实际校历考试日")
 	ui.day_night.date=exam-2;ui.day_night.hour=10;s.last=exam-3;s.pending="";s.injury="";s.heal=0.0
-	life.open();life.run("时间模式");life.run("时间月");life.run("")
-	check(life._gap()>=28 and life._gap()<=31,"实际人生推进以日历月为跨度")
+	var old_absent:int=s.absent
+	life.rng.seed=444
+	life.open();life.run("时间模式")
+	check(life._preview.day==exam and life._preview.title=="期末","预告实际校历考试日")
+	await life.run("时间快进")
+	print("到达 ", ui.day_night.date, " 目标 ",exam," 时刻 ",ui.day_night.hour," 进度 ",s.last," ",s.time_flow," ",life._last_fast)
+	check(ui.day_night.date==exam and 7<=ui.day_night.hour and ui.day_night.hour<7.5 and s.last==exam-1,"快进准确停在考试当天早晨")
+	check(s.absent==old_absent,"没有额外记旷课 %d → %d"%[old_absent,s.absent])
+	check(s.get("paper",{}).get("subs",{}).is_empty() and s.get("result",{}).get("day",-1)!=exam,"未替玩家答题或生成成绩")
+	check(s.time_flow.last_schedule==exam-1,"日程逐日去重")
+	check(not paused and not life.opened and not p.locked and not life._last_fast.is_empty(),"到达后直接行动，回顾可选")
 	await life.pass_days()
-	check(ui.day_night.date<=exam and ui.day_night.date>=exam-1,"人生推进自动停在重大事件或考试前")
-	life.close()
-	ui.day_night.date=exam;ui.day_night.hour=9;s.last=exam-1;s.pending="";s.injury=""
+	check(ui.day_night.date==exam and s.last==exam-1 and not p.locked,"考试上午不能越过考试")
+	life.open();life.run("时间模式");life.run("时间自由")
+	ui.day_night.hour=22
 	await life.pass_days()
-	check(ui.day_night.date==exam and s.last==exam-1 and not p.locked,"考试上午即使推进模式也暂停，不代考、不锁玩家")
+	check(ui.day_night.date==exam+1 and s.last==exam,"自由行动晚上只过一夜")
 	check(Survival.valid(p.life.data),"最终时间模式持久化校验")
+	# 两天相邻的成长停点：前一天开始认生，次日才能爬。
+	var baby:=Story.born(158,ui.day_night.date-211)
+	baby.last=ui.day_night.date-1
+	p.life.data.story=baby
+	life._restored();await frames(8)
+	life.rng.seed=444
+	life.open();life.run("时间模式")
+	check(life._preview.title=="开始认生","先预告认生")
+	await life.run("时间快进")
+	check(ui.day_night.date-baby.born==212 and p.lying,"认生当天还不能爬")
+	life.open();life.run("时间模式")
+	check("学爬" in life._preview.title and life._preview.day==ui.day_night.date+1,"次日学爬单独预告")
+	await life.run("时间快进")
+	check(ui.day_night.date-baby.born==213 and p.crawling and not p.lying,"学爬当天动作已切换")
+	check(is_instance_valid(life.household.nurse.explore.root) and not p.locked and not paused,"爬行发现角已经摆好，可以直接探索")
+	check(not baby.has("first_word") and not baby.has("first_steps"),"提前停靠不代替玩家说话或走路")
 	print("TIME WORLD ",passed," passed / ",failed," failed")
 	quit(0 if failed==0 else 1)

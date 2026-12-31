@@ -323,6 +323,7 @@ func moving() -> void:
 	var years: float = (Keep.pack_day(st) - st.born - 40) / 365.25
 	st.doodle = [[0, Vector3(0, 0, 1), PackedVector3Array([Vector3(0, 1, 3)])]]
 	await settle(st, years * 365.25 / 30.44, 10.0)
+	life.Flow.choose(life.s, life.Flow.FAST)
 	var old_home = world.birth_home
 	await life.pass_days()
 	life.close()

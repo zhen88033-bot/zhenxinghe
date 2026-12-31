@@ -478,12 +478,16 @@ func run() -> void:
 	await process_frame
 	check(life.opened and paused, "Tab 面板打开")
 	await shot("人生面板")
-	life.run("过日子")
+	life.run("时间模式")
+	var target_day: int = life._preview.day
+	life.run("时间快进")
 	for i in 400:
 		if not life._busy: break
 		await physics_frame
-	check(life.years() > age0 and (life.years() > age0 + 0.1 or life.s.injury != ""), "过日子长大，生病时提前停下")
-	check(life.opened and life.page == "报告", "过日子带回报告")
+	check(life.years() > age0 and (life.day.date == target_day or not life.report.is_empty()), "过日子长大，生病时提前停下")
+	check(not life.opened and not paused, "过日子直接回到世界")
+	life.open();life.run("时间模式");life.run("上次快进")
+	check(not life._last_fast.is_empty(), "保留过日子报告")
 	await shot("过日子报告")
 	life.close()
 	await frames(10)
@@ -795,7 +799,7 @@ func run() -> void:
 	await frames(5)
 	check(life.stage() == "初中", "12 岁上初中")
 	check(not s.mates.is_empty(), "有一班同学")
-	check(life._gap() == 45, "上学的年纪每隔一阵亲历一天")
+	check(life._next_event().day > life.day.date, "上学时可预览下一件大事")
 	life.open()
 	life.run("上学")
 	for i in 400:

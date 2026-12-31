@@ -19,7 +19,7 @@ func check(ok:bool,msg:String)->void:
 func run()->void:
 	var d:=DayNight.day_of(2027,9,7)
 	var s:=Story.born(42,d-int(22*365.25));s.track="大学";s.track_start=d-3*365;s.edu="高中"
-	Flow.choose(s,Flow.DAILY)
+	Flow.choose(s,Flow.FAST)
 	for i in 3:Early.record(s,"学词",s.born+280+i,"妈妈")
 	School.record(s,s.born+7*365,"小学班务")
 	School.record(s,s.born+13*365,"初中好友互助")
