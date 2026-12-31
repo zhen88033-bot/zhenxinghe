@@ -43,9 +43,15 @@ func run() -> void:
 		await physics_frame
 		var travel: Travel = current_scene.get_node("远行")
 		p = travel.player
+		while preload("res://脚本/加载幕.gd").up() or p.locked: await process_frame
+		await process_frame
 		key(KEY_B)
 		await create_timer(2.8).timeout
+		for frame in 180:
+			if travel.in_city and not p.locked: break
+			await physics_frame
 		check(travel.in_city,"自由探索 B 进校")
+		check(travel.city.get_node("星河高级中学").to_local(p.global_position).distance_to(Vector3(218,0,-14))<1,"校门落点")
 		school = travel.city.get_node("星河高级中学")
 		g = school.get_node("球友")
 		print("封面 → 自由探索 → B ",school.to_local(p.global_position))
@@ -82,6 +88,7 @@ func run() -> void:
 		await physics_frame
 		key(KEY_BRACKETLEFT)
 		check(g.active and g.practice,"陪练")
+		if "local" in OS.get_cmdline_user_args() and g.active: details(i)
 		p.global_position = t*Vector3(0,0,Game.END[i]+4)
 		await physics_frame
 		await physics_frame
@@ -91,3 +98,59 @@ func run() -> void:
 	check(p.life.data.get("sports",{}).size()==6,"技能存档")
 	print("技能 ",p.life.data.get("sports")," errors=",errors)
 	quit(1 if errors else 0)
+
+# 隔离模式额外重放短暂而难以稳定复现的触球窗口。
+func details(i: int) -> void:
+	var before := errors
+	if i<=1:
+		key(KEY_COMMA)
+		for tick in 50:
+			if g.holder==2: break
+			g._physics_process(1./60)
+		check(g.holder==2,"队友接到传球")
+		key(KEY_COMMA)
+		for tick in 50:
+			if g.holder==0: break
+			g._physics_process(1./60)
+		check(g.holder==0,"回传")
+		g.holder = 1 if i==0 else -1
+		g.rebound = i==1
+		g.ball.position = g._here()+Vector3(0,1,-.6)
+		key(KEY_SLASH)
+		check(g.holder==0,"抢断或篮板")
+	elif i==2:
+		g.holder = -1
+		g.last = 1
+		g.ball.position = g._here()+Vector3(0,1.3,-.4)
+		for code in [KEY_COMMA,KEY_PERIOD]:
+			key(code)
+			for tick in 100:
+				g._physics_process(1./60)
+				if g.v.y<0 and g._contact(0): break
+		key(KEY_SLASH)
+		check(g.touches==3 and g.v.z< -5,"三触扣球")
+	elif i==3:
+		key(KEY_SLASH)
+		var first := false
+		for tick in 75:
+			g._physics_process(1./60)
+			if g.bounces==0 and g.ball.position.z>0: first = true
+			if g.bounces==1: break
+		check(first and g.ball.position.z<0 and g.v.x>1,"双侧落台与侧旋")
+	elif i==4:
+		key(KEY_PERIOD)
+		var speed := absf(g.v.z)
+		for tick in 20: g._physics_process(1./60)
+		check(absf(g.v.z)<speed*.7,"羽球阻力")
+	else:
+		p.cam.rotate_y(.91)
+		for n in 2:
+			key(KEY_COMMA)
+			for tick in 110:
+				g._physics_process(1./60)
+				if g.pause>0: break
+			if n==0:
+				check(g.faults==1 and g.score==[0,0],"第一发失误")
+				for tick in 65: g._physics_process(1./60)
+		check(g.score==[0,1],"双误失分")
+	print("细项 ",Game.NAMES[i]," ",g.status," failures=",errors-before)

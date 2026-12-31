@@ -40,12 +40,15 @@ var receiver := -1
 var rebound := false
 var swing := 0.
 var racket: Node3D
+var buffered := -1
+var buffer_time := 0.
+var challenge := 0.
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
-	hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	hud.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hud.position.y = 92
 	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -89,6 +92,8 @@ func _physics_process(dt: float) -> void:
 	if racket:
 		racket.position = me+Vector3(.36,1.05+sin(swing*12)*.35,-.38)
 		racket.rotation.x = -swing*4
+	challenge = maxf(0,challenge-dt)
+	_pose()
 	if pause>0:
 		pause -= dt
 		if pause<=0:
@@ -97,6 +102,10 @@ func _physics_process(dt: float) -> void:
 				return
 			_reset()
 	else:
+		buffer_time -= dt
+		if buffer_time>0 and buffered>=0 and _contact(0):
+			_return_ball(0,buffered)
+			buffered = -1
 		_update_bots(dt)
 		if holder>=0: ball.position = _held(holder)
 		else: _fly(dt)
@@ -106,6 +115,20 @@ func _physics_process(dt: float) -> void:
 	var hint: String = HELP[kind]
 	if kind>=VOLLEY and holder==0: hint = "瞄准对面　按 , . / 发球　"+hint
 	hud.text = "%s · %s　%s — %s　熟练 %d　精力 %d　退格离场\n%s\n%s" % [NAMES[kind],title,_points(0),_points(1),_skill(),player.life.data.needs[3],hint,status]
+
+func _pose() -> void:
+	var body := player._avatar
+	if not body.visible: return
+	var strike := sin(swing*PI*4)
+	if racket:
+		body.reach(1,body.to_local(racket.global_position))
+	elif kind==FOOT:
+		if swing>0: body.legs[1].rotation.x = strike*1.2
+	elif kind==BASKET and holder==0:
+		body.reach(1,Vector3(.27,.82+absf(sin(elapsed*6))*.35,-.32))
+	elif swing>0 or holder==0:
+		for i in 2:
+			body.reach(i,Vector3((2*i-1)*.18,1.15+strike*.56,-.42))
 
 func _points(i: int) -> String:
 	if kind!=TENNIS: return str(score[i])
@@ -171,6 +194,13 @@ func _start(training: bool) -> void:
 	shape.radius = R[kind]
 	shape.height = 2*shape.radius
 	ball = _mesh(self,shape,[Color.WHITE,Color.CORAL,Color.GOLD,Color.ORANGE,Color.WHITE,Color.GREEN_YELLOW][kind])
+	if kind in [FOOT,BASKET,VOLLEY,TENNIS]:
+		for axis in 3:
+			var band := TorusMesh.new()
+			band.inner_radius = shape.radius*.94
+			band.outer_radius = shape.radius*1.02
+			var seam := _mesh(ball,band,Color("3c3634") if kind<=BASKET else Color.WHITE)
+			seam.rotation[axis] = PI/2
 	if kind==BIRD:
 		var skirt := CylinderMesh.new()
 		skirt.top_radius = .085
@@ -199,6 +229,7 @@ func _start(training: bool) -> void:
 func _reset() -> void:
 	last = 0
 	holder = 0
+	buffered = -1
 	receiver = -1
 	rebound = false
 	serving = false
@@ -228,7 +259,7 @@ func _point(side: int, reason: String, amount := 1) -> void:
 	score[side] += amount
 	faults = 0
 	var limit: int = [3,7,5,11,7,4][kind]
-	finished = not practice and score[side]>=limit and (kind<BASKET+1 or score[side]-score[1-side]>=2)
+	finished = not practice and score[side]>=limit and (kind<=BASKET or score[side]-score[1-side]>=2)
 	status = reason+("　我方得分" if side==0 else "　对方得分")+"　回合 %d"%rally
 	if finished:
 		status += "　比赛结束"
@@ -241,7 +272,13 @@ func _at(i: int) -> Vector3:
 func _held(i: int) -> Vector3:
 	var dir := 1 if i==1 else -1
 	var h := 1.2
-	if kind==FOOT: h = .11
+	if kind==FOOT:
+		h = .11
+		if i==0:
+			var movement := global_basis.inverse()*player.velocity
+			movement.y = 0
+			if movement.length()>.5:
+				return _here()+Vector3.UP*h+movement.normalized()*(.53+.18*sin(elapsed*9))
 	if kind==BASKET: h = .13+absf(sin(elapsed*6))*.94
 	return _at(i)+Vector3(.23,h,dir*(.62 if kind==FOOT else .35))
 
@@ -273,11 +310,14 @@ func _team_play(key: int) -> void:
 		if key==2: return
 		_train()
 		_team_throw(0,key==0)
-	elif key==2:
+	elif key==2 and challenge<=0:
+		challenge = .48
 		var reach := 1.7+_skill()*.004
 		if ball.position.y<2.45 and _here().distance_to(ball.position*Vector3(1,0,1))<reach:
 			status = "抢到篮板" if rebound else "夺回球权"
 			holder = 0
+			last = 0
+			receiver = -1
 			rebound = false
 			flight = 0
 			_train()
@@ -287,6 +327,7 @@ func _team_play(key: int) -> void:
 
 func _team_throw(i: int, passing: bool) -> void:
 	last = i
+	if i>0: bots[i-1].hit = .3
 	ball.position = _held(i)
 	var dir := 1 if i==1 else -1
 	receiver = (2 if i==0 else 0) if passing else -1
@@ -334,7 +375,9 @@ func _update_bots(dt: float) -> void:
 		q.phase += dt*moving*3.5
 		Models.walk_cycle(q.limbs,q.phase,minf(moving,1))
 		q.hit -= dt
-		if q.hit>0: q.limbs[0].rotation.x = 1.6
+		if q.hit>0:
+			q.limbs[1 if kind==FOOT else 2].rotation.x = 1.35
+		elif kind>=TABLE: q.limbs[2].rotation.x = .85
 	flight += dt
 	if kind>=VOLLEY:
 		if holder<0 and last==0 and _contact(1):
@@ -364,7 +407,10 @@ func _contact(i: int) -> bool:
 
 func _return_ball(i: int,key: int) -> void:
 	if not _contact(i):
-		if i==0: status = "靠近落点，等球到身前"
+		if i==0:
+			status = "靠近落点，等球到身前"
+			buffered = key
+			buffer_time = .19
 		return
 	var serve := holder==0
 	var p := ball.position
@@ -442,6 +488,7 @@ func _fly(dt: float) -> void:
 		v.x *= drag
 		v.z *= drag
 		ball.quaternion = Quaternion(Vector3.UP,-v.normalized())
+	if kind!=BIRD: ball.rotate_x(dt*v.z*2)
 	ball.position += (v+accel*dt*.5)*dt
 	v += accel*dt
 	var p := ball.position
@@ -488,6 +535,7 @@ func _fault(reason: String) -> void:
 func _team_flight(old: Vector3,p: Vector3) -> void:
 	if receiver>=0 and p.distance_to(_at(receiver)+Vector3.UP*(.12 if kind==FOOT else 1.1))<.72:
 		holder = receiver
+		receiver = -1
 		last = holder
 		flight = 0
 		status = "队友接应　按 , 要球" if holder==2 else "接到回传"
