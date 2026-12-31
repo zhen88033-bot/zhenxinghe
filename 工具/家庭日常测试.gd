@@ -29,6 +29,9 @@ func run()->void:
 		quit(1 if failures else 0)
 		return
 	var b:=Body.new()
+	check(Body.valid(b.data) and not Book.withdraw(b,"家"),"旧档无家庭字段，缺菜不能开饭")
+	b.data.pantry={"鸡蛋":{"liang":0,"fresh":.8},"番茄":{"liang":5,"fresh":.9}}
+	check(not Book.withdraw(b,"家") and b.data.pantry.番茄.liang==5,"零份原料不扣其余原料")
 	b.data.pantry={"鸡蛋":{"liang":10,"fresh":.8}}
 	check(Book.withdraw(b,"家"),"取一次食材")
 	check(b.data.pantry["鸡蛋"].liang==5 and not Book.withdraw(b,"家"),"只扣一次")
@@ -41,6 +44,16 @@ func run()->void:
 	var old:float=b.data.needs[1]
 	check(Book.eat(b,"家") and b.data.needs[1]>old and not Book.eat(b,"家"),"取食一次恢复饱腹")
 	check(Book.clean(b,"家") and Book.row(b,"家").dirt==2,"清扫减少一处")
+	b.data.pantry={"鸡蛋":{"liang":5,"fresh":.8},"番茄":{"liang":5,"fresh":.9},"菠菜":{"liang":5,"fresh":.95}}
+	check(Book.withdraw(b,"家","菠菜") and Book.row(b,"家").dish=="菠菜炒鸡蛋" and b.data.pantry.has("番茄"),"指定食材选择配方")
+	check(Book.prepare(b,"家") and Book.cook(b,"家") and not Book.cook(b,"家"),"不能重复出锅")
+	b.data.needs[1]=10.0
+	check(Book.eat(b,"家",1) and Body.valid(b.data),"吃一口可存档")
+	var broken:Dictionary=b.data.duplicate(true)
+	broken.home_daily["家"].eaten=Book.BITES
+	check(not Body.valid(broken),"拒绝已吃完的整盘坏档")
+	b.restore({"life":b.data})
+	check(Book.eat(b,"家") and is_equal_approx(b.data.needs[1],75.0) and not Book.eat(b,"家"),"读档续吃总量不变")
 	if "轻量" in OS.get_cmdline_user_args():
 		await fixture()
 		quit(1 if failures else 0)

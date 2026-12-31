@@ -424,15 +424,18 @@ func _clerk_use(s: Dictionary) -> void:
 	var cost := total()
 	var d: Dictionary = player.life.data
 	var ids: Array=[]
+	var additions := {}
 	for q in bag.items:
+		var title:String=q.good[0]
+		additions[title]=additions.get(title,0)+q.liang
+		if d.enabled and d.pantry.get(title,{}).get("liang",0)+additions[title]>999:
+			return say("家里%s已经放不下，先还回去。"%title)
 		if not q.tomato.is_empty():ids.append(q.tomato)
 	var tick:=ChainStock.now(city.travel.day_night) if city.travel else 0
 	var event:=ChainStock.event(player.life,"f2","veg",tick,"星兜沟番茄结账")
 	if not ids.is_empty():
 		if not d.enabled:return say("开启人生模式才能购买实际供货番茄")
 		if not SupplyStock.can_buy_tomatoes(player.life,ids,event,tick):return _refund("这一批货已移走，先还袋重新挑。")
-		var addition: int=bag.items.reduce(func(n,q):return n+(q.liang if q.good[0]=="番茄" else 0),0)
-		if int(d.get("pantry",{}).get("番茄",{}).get("liang",0))+addition>999:return say("家里番茄已经放不下，先还回去。")
 	if not folk.pay(cost): return
 	if not ids.is_empty() and not SupplyStock.buy_tomatoes(player.life,ids,event,tick):
 		d.cash+=cost

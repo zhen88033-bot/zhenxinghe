@@ -1,8 +1,9 @@
 extends Node
+const BITE_SECONDS:=.75
 const Book:=preload("res://脚本/家庭日常账.gd")
 const Spot:=preload("res://脚本/人生互动.gd")
 const Carry:=preload("res://脚本/手上动作/搬.gd")
-const APARTMENT_POINTS:Dictionary={"领菜":Vector3(10.70,.85,.36),"备菜":Vector3(11.03,.85,.35),"灶":Vector3(11.275,.86,1.515),"餐":Vector3(10.36,.76,2.16),"洗":Vector3(7.94,.79,1.46),"床":Vector3(1.35,.48,.24),"扫帚":Vector3(10.92,.2,2.26),"污":Vector3(9.75,.025,1.55)}
+const APARTMENT_POINTS:Dictionary={"领菜":Vector3(10.70,.85,.36),"备菜":Vector3(11.03,.85,.35),"灶":Vector3(11.275,.86,1.515),"餐":Vector3(10.36,.76,2.16),"淋浴":Vector3(6.4,1.45,.40),"洗":Vector3(7.94,.79,1.46),"床":Vector3(1.35,.48,.24),"扫帚":Vector3(10.92,.2,2.26),"污":Vector3(9.75,.025,1.55)}
 const VILLAGE_POINTS:Dictionary={"领菜":Vector3(6.12,1.02,-13.57),"备菜":Vector3(5.56,1.02,-13.57),"灶":Vector3(7.91,1.01,-12.84),"餐":Vector3(7.95,1.07,-9.7),"洗":Vector3(5.46,.80,-11.44),"床":Vector3(2.51,.85,-9.1),"扫帚":Vector3(5.46,.25,-10.1),"污":Vector3(6.5,.205,-10.7)}
 var acts:Node
 var p:Player
@@ -19,6 +20,7 @@ var active:StaticBody3D
 var task:=""
 var key:=""
 var elapsed:=0.0
+var meal_time:=0.0
 var origin:=Vector3.ZERO
 var refresh_clock:=0.0
 
@@ -32,6 +34,7 @@ func setup(a:Node)->void:
 	carry.build()
 	var flat:Node3D=world.house.get_node("家")
 	add_home("公寓",flat,APARTMENT_POINTS)
+	add_toilet(homes["公寓"].root,Vector3(7.35,0,.42),false,PI)
 	var yard:Node3D=world.get_parent().get_node("东院")
 	add_home("老家",yard,VILLAGE_POINTS)
 	# 现有灶台仍用于无食材的旧生活演出；有真实菜或进行中批次走实体链。
@@ -77,6 +80,8 @@ func attach_life()->void:
 		points["领菜"]=table+Vector3(-.22,0,.12)
 		points["备菜"]=table+Vector3(.22,0,.12)
 		points["灶"]=table+Vector3(.18,0,-.18)
+	var bath:Dictionary=h.decor.inventory.get("卫生间",{})
+	if bath.has("淋浴花洒"):points["淋浴"]=bath["淋浴花洒"]+Vector3(-.08,-.45,0)
 	if spots.has("洗手"):points["洗"]=spots["洗手"].look
 	points["床"]=h.bed.position
 	var walkway:Vector3=spots.get("饭桌0",spots.get("洗手",{"at":h.rug.position})).at
@@ -94,9 +99,12 @@ func attach_life()->void:
 	if spots.has("如厕"):
 		var seat: Vector3 = spots["如厕"].at
 		var squat: bool = not (h.plan.level or h.block.flats())
-		var toilet := Spot.make(homes[home_key(h)].root,seat,Vector3(.46,.58,.52),"上厕所",func():
-			p.restroom.emit(h.global_transform.translated_local(seat),squat))
-		toilet.name = "如厕"
+		add_toilet(homes[home_key(h)].root,seat,squat)
+
+func add_toilet(root:Node3D,seat:Vector3,squat:bool,yaw:=0.0)->void:
+	var toilet := Spot.make(root,seat,Vector3(.46,.58,.52),"上厕所",func():
+		p.restroom.emit(root.global_transform*Transform3D(Basis(Vector3.UP,yaw),seat),squat))
+	toilet.name = "如厕"
 
 func box(parent:Node3D,at:Vector3,size:Vector3,color:Color)->MeshInstance3D:
 	var m:=MeshInstance3D.new()
@@ -143,6 +151,7 @@ func add_home(k:String,host:Node3D,points:Dictionary)->void:
 		var at:Vector3=points[t]
 		if at==Vector3.ZERO:continue
 		var e:=Vector3(.21,.22,.21)
+		if t=="淋浴":e=Vector3(.24,.85,.35)
 		if t=="床":e=Vector3(.65,.25,.55)
 		if t=="污":e=Vector3(.5,.08,.45)
 		if t=="扫帚":e=Vector3(.15,.75,.15)
@@ -202,12 +211,19 @@ func add_home(k:String,host:Node3D,points:Dictionary)->void:
 
 func prompt(k:String,t:String)->String:
 	var r:=Book.row(body,k)
-	if active==homes[k].spots.get(t):return "%s · %d%%（走开或再按E取消）"%[task,roundi(elapsed/duration(t)*100)]
+	if active==homes[k].spots.get(t):
+		var label:String={"床":"休息","餐":"吃"+r.dish,"灶":"烹饪","污":"清扫"}.get(t,t)
+		return "%s · %d%%（走开或再次互动停止）"%[label,roundi(elapsed/duration(t)*100)]
 	match t:
-		"领菜":return "取食材 · "+(r.dish if r.stage==1 else "菜篮")
+		"领菜":
+			if r.stage==1:return "继续备菜 · "+r.dish
+			if r.stage!=0:return "请先做完这一餐"
+			var dish:Array=body.dish()
+			return "取菜做%s · 背包选食材"%dish[0] if dish else "菜篮 · 去菜市场买食材"
 		"备菜":return "备菜 · "+(r.dish if r.stage==1 else "先取食材")
 		"灶":return "开火 · "+(r.dish if r.stage==2 else "先备菜")
-		"餐":return "吃 "+r.dish if r.stage==3 else "吃随身便当" if body.data.food>0 else "餐盘 · 尚无成菜"
+		"淋浴":return "洗澡 · 约十分钟，可随时停水"
+		"餐":return ("继续吃 " if r.get("eaten",0) else "吃 ")+r.dish if r.stage==3 else "吃随身便当" if body.data.food>0 else "餐盘 · 尚无成菜"
 		"洗":return "洗漱 · 恢复卫生"
 		"床":return "休息 · 随时起身"
 		"扫帚":return "拿扫帚" if held_type!="扫帚" else "放回扫帚"
@@ -215,10 +231,14 @@ func prompt(k:String,t:String)->String:
 	return ""
 
 func duration(t:String)->float:
-	return {"备菜":1.7,"灶":3.5,"餐":1.5,"洗":2.2,"床":8.0,"污":1.4}.get(t,1.0)
+	if t=="餐":return meal_time
+	return {"淋浴":5.0,"备菜":1.7,"灶":3.5,"洗":2.2,"床":8.0,"污":1.4}.get(t,1.0)
 
 func near(s:StaticBody3D)->bool:
-	return is_instance_valid(s) and p.eye().distance_to(s.global_position)<2.5 and not p.locked and not p.riding and not p.flying and body.data.enabled
+	if not is_instance_valid(s) or not s.is_inside_tree() or s.is_queued_for_deletion():return false
+	if p.locked or p.riding or p.flying or not body.data.enabled:return false
+	if world.dream and world.dream.state!=Dream.AWAKE:return false
+	return p.eye().distance_to(s.global_position)<2.5
 
 func age_ok(k:String,t:String)->bool:
 	if not k.begins_with("人生/"):return true
@@ -250,6 +270,9 @@ func use(k:String,t:String,preferred := "")->void:
 	if not homes.has(k):return
 	var s:StaticBody3D=homes[k].spots[t]
 	if not near(s) or not age_ok(k,t):return
+	if t=="淋浴" and p.eye().distance_to(s.global_position)>1.35:
+		p.notice.emit("请靠近花洒")
+		return
 	if active==s:
 		stop()
 		return
@@ -270,8 +293,10 @@ func use(k:String,t:String,preferred := "")->void:
 	elif t=="水" or (t=="餐" and r.stage!=3):
 		if p.held or held_type!="":p.notice.emit("请先腾出双手")
 		else:acts.quick(2 if t=="水" else 1)
+	elif t in ["床","淋浴","餐","灶"] and (p.held or p.spare!=null):p.notice.emit("请先腾出双手")
 	elif t=="污" and (r.dirt==0 or held_key!=k or held_type!="扫帚"):p.notice.emit("先拿扫帚，或地面已经干净")
 	else:
+		if t=="餐":meal_time=(Book.BITES-r.get("eaten",0))*BITE_SECONDS
 		active=s
 		task=t
 		key=k
@@ -318,11 +343,9 @@ func finish()->void:
 			if Book.prepare(body,k):drop()
 		"灶":
 			if Book.cook(body,k):world.day_night.advance_time(.25)
-		"餐":Book.eat(body,k)
 		"洗":
 			body.change(4,65)
 			body.change(5,5)
-		"床":body.change(3,10)
 		"污":Book.clean(body,k)
 	refresh(k)
 
@@ -343,7 +366,7 @@ func refresh(k:String)->void:
 		record.spots["水"].collision_layer=2 if record.tray.items["水瓶"].visible else 0
 		record.tray.items["便当"].visible=body.data.enabled and body.data.food>0 and r.stage!=3 and acts.showtime.action!="吃饭"
 	if r.day!=world.day_night.date:
-		if r.day>=0:r.dirt=mini(3,r.dirt+1)
+		if r.day>=0:r.dirt=mini(3,r.dirt+maxi(0,world.day_night.date-r.day))
 		r.day=world.day_night.date
 	for t in record.models:
 		var m:Node3D=record.models[t]
@@ -372,17 +395,40 @@ func _physics_process(dt:float)->void:
 			var on:bool=r.stage!=0 or not body.dish().is_empty()
 			legacy.collision_layer=0 if on else 1
 			homes[k].spots["灶"].collision_layer=2 if on else 0
-	if held and (not homes.has(held_key) or p.global_position.distance_to(homes[held_key].root.global_position)>40):drop()
+	if held_key!="":
+		if not is_instance_valid(held) or not held.is_inside_tree() or not homes.has(held_key):
+			drop()
+		elif p.global_position.distance_to(homes[held_key].root.global_position)>40:
+			drop()
 	tick_active(dt)
 
 func tick_active(dt:float)->void:
 	if not is_instance_valid(active):
 		if task!="":stop()
 		return
-	if not near(active) or p.target!=active or origin.distance_to(p.global_position)>.65:
+	if task=="淋浴" and (not active.is_inside_tree() or p.eye().distance_to(active.global_position)>1.35):
 		stop()
 		return
-	elapsed+=dt
+	if task in ["备菜","污"] and (held_key!=key or p.spare!=carry):
+		stop()
+		return
+	if not homes.has(key) or not near(active) or p.target!=active or origin.distance_to(p.global_position)>.65:
+		stop()
+		return
+	var before:=elapsed
+	elapsed=minf(elapsed+dt,duration(task))
+	if task=="餐":
+		var bites:=floori(elapsed/BITE_SECONDS)-floori(before/BITE_SECONDS)
+		if bites>0:
+			Book.eat(body,key,bites)
+			if Book.row(body,key).stage!=3:stop()
+		return
+	if task=="淋浴":
+		var steps:=floori(elapsed)-floori(before)
+		if steps>0:
+			world.day_night.advance_time(steps*2.0/60)
+			body.change(4,steps*16)
+			Foley.play(p,Foley.WATER,-12.0)
 	if task=="灶":
 		var steam:Node3D=homes[key].models["灶"].get_node("热汽")
 		for i in steam.get_child_count():
@@ -390,8 +436,8 @@ func tick_active(dt:float)->void:
 			var puff:Node3D=steam.get_child(i)
 			puff.position=Vector3(sin(i+u*3)*.06,.08+u*.45,cos(i*2+u)*.06)
 			puff.scale=Vector3.ONE*(.65+u*1.4)
-	if task=="床" and floori(elapsed)>floori(elapsed-dt):
+	if task=="床" and floori(elapsed)>floori(before):
 		acts.panel.sleeping=true
-		world.day_night.advance_time(1.0)
+		world.day_night.advance_time(floori(elapsed)-floori(before))
 		acts.panel.sleeping=false
 	if elapsed>=duration(task):finish()
