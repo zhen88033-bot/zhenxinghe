@@ -74,6 +74,11 @@ static func valid(d: Variant) -> bool:
 	if not preload("res://脚本/物流账.gd").valid(d.get("logistics",{})): return false
 	if not preload("res://脚本/农场账.gd").valid(d.get("farm",{})): return false
 	if not preload("res://脚本/手机账.gd").valid(d.get("phone",{})): return false
+	var sports = d.get("sports",{})
+	if not sports is Dictionary: return false
+	for kind in sports:
+		if kind not in ["足球","篮球","排球","乒乓球","羽毛球","网球"]: return false
+		if not sports[kind] is int or sports[kind]<0 or sports[kind]>100: return false
 	var neighbors = d.get("neighbors",{})
 	if not neighbors is Dictionary: return false
 	for key in neighbors:

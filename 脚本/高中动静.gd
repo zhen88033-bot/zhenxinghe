@@ -17,8 +17,14 @@ var _struck := -1
 var _strokes := 0
 var _gap := 0.0
 
+const Games := preload("res://脚本/球友.gd")
+var games: Games
+
 func setup(owner_school: Node3D, in_city: City, given: Dictionary) -> void:
 	super(owner_school,in_city,given)
+	games = Games.new()
+	games.name = "球友"
+	owner_school.add_child(games)
 	own_lights()
 	for i in 7: _jet(spec.fountain+(Vector3.ZERO if i==0 else Vector3(cos(i*TAU/6)*0.34,-0.05,sin(i*TAU/6)*0.34)),
 		Vector3.UP if i==0 else Vector3(cos(i*TAU/6)*0.34,1,sin(i*TAU/6)*0.34),5.4 if i==0 else 4.2)
@@ -88,6 +94,7 @@ func _mist() -> MeshInstance3D:
 	return mi
 
 func _process(dt: float) -> void:
+	if city and city.travel: games.player = city.travel.player if city.travel.in_city else null
 	super(dt)
 	if not city or not city.travel or not city.travel.in_city: return
 	for i in strollers.size(): _wander(strollers[i],dt)
