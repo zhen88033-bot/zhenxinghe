@@ -39,6 +39,12 @@ var _press := Vector2.INF
 var _drag := false
 var touch := preload("res://脚本/设置.gd").mobile()
 var _buttons := HBoxContainer.new()
+var _finder := VBoxContainer.new()
+var _more := GridContainer.new()
+var _result := HBoxContainer.new()
+var _summary := Label.new()
+var _hits := []
+var _selected := 0
 var _labels := {}
 var _warning := ""
 var _city: Vector2
@@ -132,25 +138,116 @@ func setup(world: Travel) -> void:
 	var labels := ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航"]
 	labels.append_array(["＋","－","返回"] if touch else ["返回  N"])
 	for label in labels:
-		var button := Button.new()
-		button.text = " "+label+" " if touch else "  "+label+"  "
+		var button := _map_button(label)
 		if touch: button.custom_minimum_size = Vector2(78,64)
-		button.focus_mode = FOCUS_NONE
-		button.add_theme_font_size_override("font_size",21 if touch else 19)
-		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
-			var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
-			style.content_margin_left = 12
-			style.content_margin_right = 12
-			style.content_margin_top += 4
-			style.content_margin_bottom += 4
-			if state == "disabled": style.chipped = false
-			button.add_theme_stylebox_override(state,style)
 		if label == "取消导航": button.add_theme_color_override("font_color",RED)
 		button.pressed.connect(_action.bind(label))
 		_buttons.add_child(button)
+	_setup_finder()
 	resized.connect(_layout)
 	if touch: _buttons.resized.connect(_layout)
 	set_expanded(false)
+
+func _map_button(label: String) -> Button:
+	var button := Button.new()
+	button.text = " "+label+" " if touch else "  "+label+"  "
+	button.focus_mode = FOCUS_NONE
+	button.add_theme_font_size_override("font_size",21 if touch else 19)
+	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+		var style: StyleBox = THEME.get_stylebox(state,"Button").duplicate()
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		style.content_margin_top += 4
+		style.content_margin_bottom += 4
+		if state == "disabled": style.chipped = false
+		button.add_theme_stylebox_override(state,style)
+	return button
+
+func _shop_button(row: Container,title: String,action: Callable) -> void:
+	var button := _map_button(title)
+	button.custom_minimum_size = Vector2(82,60 if touch else 44)
+	button.pressed.connect(action)
+	row.add_child(button)
+
+func _setup_finder() -> void:
+	add_child(_finder)
+	_finder.position = Vector2(84,88 if touch else 80)
+	_finder.mouse_filter = MOUSE_FILTER_STOP
+	var quick := HBoxContainer.new()
+	_finder.add_child(quick)
+	for word in ["宾馆","药店","超市"]:
+		_shop_button(quick,word,_find_shop.bind(word))
+	_shop_button(quick,"更多店铺",func():
+		_more.visible = not _more.visible
+		_result.visible = not _more.visible and not _hits.is_empty()
+		_finder.reset_size())
+	_more.columns = 4
+	_finder.add_child(_more)
+	for word in ["便利店","早餐","面馆","奶茶","咖啡","火锅","烧麦","烤肉",
+			"美发","洗衣","打印","手机","书店","文具","眼镜","鲜花",
+			"服饰","鞋店","宠物","五金","茶叶","窗帘","托管","琴行"]:
+		_shop_button(_more,word,_find_shop.bind(word))
+	_more.hide()
+	_finder.add_child(_result)
+	var panel := PanelContainer.new()
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = SLIP
+	paper.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel",paper)
+	panel.add_child(_summary)
+	_summary.add_theme_color_override("font_color",INK)
+	_summary.add_theme_font_size_override("font_size",18)
+	_result.add_child(panel)
+	_shop_button(_result,"下一家",func(): _show_shop((_selected+1)%_hits.size()))
+	_shop_button(_result,"导航",_guide_shop)
+	_shop_button(_result,"收起",_reset_finder)
+	_result.hide()
+
+func _reset_finder() -> void:
+	_hits.clear()
+	_result.hide()
+	_more.hide()
+	_finder.reset_size()
+	queue_redraw()
+
+func _find_shop(label: String) -> void:
+	_reset_finder()
+	_warning = ""
+	var word: String = {"药店":"药","便利店":"便利","面馆":"面","书店":"书"}.get(label,label)
+	_hits = travel.city._details.find_shops(travel.city,here-_city,word)
+	if _hits.is_empty():
+		_warning = "没有找到附近的"+label
+		return
+	_show_shop(0)
+
+func _show_shop(index: int) -> void:
+	_selected = index
+	var hit: Dictionary = _hits[index]
+	origin = _city+hit.point
+	zoom = 3.0
+	_summary.text = "%s  %d/%d · 直线%s" % [hit.title,index+1,_hits.size(),distance_text(hit.distance)]
+	_result.get_child(1).disabled = _hits.size()<2
+	_result.show()
+	_finder.reset_size()
+	queue_redraw()
+
+func _guide_shop() -> void:
+	var hit: Dictionary = _hits[_selected]
+	navigate(_city+hit.point,hit.title)
+	if _warning.is_empty(): _reset_finder()
+
+func _shop_pin() -> void:
+	var hit: Dictionary = _hits[_selected]
+	var at := screen(_city+hit.point)
+	var box := Rect2(at-Vector2(65,76),Vector2(130,38))
+	var pointer := PackedVector2Array([at,at+Vector2(-12,-23),at+Vector2(12,-23)])
+	draw_colored_polygon(pointer,RED)
+	draw_circle(at-Vector2(0,24),14,RED,true,-1,true)
+	draw_circle(at-Vector2(0,24),6,SLIP,true,-1,true)
+	draw_rect(box,SLIP)
+	draw_rect(box,RED,false,2)
+	draw_string(ThemeDB.fallback_font,box.position+Vector2(0,26),hit.title,HORIZONTAL_ALIGNMENT_CENTER,130,20,RED)
+	_claim(hit.title,box.expand(at),_city+hit.point)
 
 func _layout() -> void:
 	var k := minf(1.0,(size.x-24)/maxf(1,_buttons.size.x)) if touch and expanded else 1.0
@@ -178,6 +275,8 @@ func set_expanded(value: bool) -> void:
 	expanded = value
 	_press = Vector2.INF
 	_buttons.visible = value
+	_finder.visible = value
+	_reset_finder()
 	if expanded:
 		show()
 		modulate.a = 1.0
@@ -196,6 +295,7 @@ func set_expanded(value: bool) -> void:
 	queue_redraw()
 
 func _action(label: String) -> void:
+	if label not in ["＋","－"]: _reset_finder()
 	match label:
 		"返回  N","返回": closed.emit()
 		"＋","－": zoom = clampf(zoom*(1.5 if label == "＋" else 1/1.5),0.005,18)
@@ -346,12 +446,14 @@ func _pick(pos: Vector2) -> void:
 			label = key.strip_edges()
 			p = _points[key]
 			break
+	_reset_finder()
 	navigate(p,label)
 
 func _gesture(e: InputEvent) -> void:
 	var pos: Vector2 = e.position-position
 	var id: int = e.index
 	if e is InputEventScreenTouch and e.pressed and not e.canceled:
+		if _finder.get_rect().has_point(pos): return
 		if pos.y < 78 or pos.y > size.y-70 or not Rect2(Vector2.ZERO,size).has_point(pos): return
 		if _points_down.size()>=2: return
 		if _points_down.is_empty(): _press = pos
@@ -401,11 +503,14 @@ func _input(e: InputEvent) -> void:
 			origin -= e.relative/zoom
 			queue_redraw()
 	if not e is InputEventMouseButton: return
+	if _finder.get_rect().has_point(e.position) and not _press.is_finite(): return
 	if e.position.y < (78 if touch else 70) and not _press.is_finite(): return
 	var cursor: Vector2 = e.position-size/2
 	var p := origin+cursor/zoom
 	match e.button_index:
-		MOUSE_BUTTON_RIGHT: clear()
+		MOUSE_BUTTON_RIGHT:
+			_reset_finder()
+			clear()
 		MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
 			zoom = clampf(zoom*(1.4 if (e.button_index == MOUSE_BUTTON_WHEEL_UP) != preferences.get("map_scroll", false) else 1/1.4),0.005,18)
 			origin = p-cursor/zoom
@@ -837,6 +942,8 @@ func _draw() -> void:
 
 	var pad := (78 if touch else 70) if expanded else 30
 	_wipe()
+	if expanded and _hits:
+		_reserve(Rect2(screen(_city+_hits[_selected].point)-Vector2(70,80),Vector2(140,88)))
 	_place_marks(pad)
 	_draw_buses()
 	var active := target.is_finite()
@@ -879,6 +986,7 @@ func _draw() -> void:
 		draw_circle(screen(here),16,SLIP)
 		draw_arc(screen(here),15,0,TAU,40,INK,2,true)
 		draw_colored_polygon(arrow,RED)
+	if expanded and _hits: _shop_pin()
 	draw_rect(Rect2(0,0,size.x,pad),SLIP)
 	draw_rect(Rect2(0,size.y-pad,size.x,pad),SLIP)
 	draw_line(Vector2(0,pad),Vector2(size.x,pad),INK,1.5)

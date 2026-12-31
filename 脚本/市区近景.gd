@@ -229,6 +229,19 @@ func update(city: Node3D, pos: Vector3) -> void:
 			live.erase(c)
 	_queue.clear()
 	if wanted.is_empty(): return
+	_index_near(pos)
+	for c: Vector2i in wanted:
+		if live.has(c): continue
+		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
+		else: _queue.append(c)
+	for root in _casters.keys(): if not is_instance_valid(root): _casters.erase(root)
+	_cast()
+
+# 身边的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
+static func _region(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/REGION),floori(p.z/REGION))
+
+func _index_near(pos: Vector3) -> void:
 	for mi: MultiMeshInstance3D in _regions.get(_region(pos),[]):
 		if indexed.has(mi): continue
 		var bounds := (mi.transform * mi.multimesh.custom_aabb).grow(270)
@@ -247,16 +260,6 @@ func update(city: Node3D, pos: Vector3) -> void:
 			cells.get_or_add(c,[]).append(item)
 			touched[c] = true
 		indexed[mi] = touched.keys()
-	for c: Vector2i in wanted:
-		if live.has(c): continue
-		if jump or maxi(absi(c.x-k.x),absi(c.y-k.y))<2: live[c] = _build(city,c)
-		else: _queue.append(c)
-	for root in _casters.keys(): if not is_instance_valid(root): _casters.erase(root)
-	_cast()
-
-# 身边的片换成有体块的楼。实例数据不动，只换网格，远处的片仍是方块
-static func _region(p: Vector3) -> Vector2i:
-	return Vector2i(floori(p.x/REGION),floori(p.z/REGION))
 
 func _map_regions(city: Node3D) -> void:
 	for group in ["楼","树","路灯","平房"]:
@@ -767,6 +770,88 @@ func _name_pools(theme: int) -> Array:
 	_pools[theme] = pools
 	return pools
 
+func _shop_title(pools: Array,index: int,turn: int,seed_id: int,i: int,side: int,dressed: Array) -> String:
+	if dressed and dressed[0]==i: return dressed[1]
+	var pool: Array = pools[(index+turn)%3]
+	return pool[(seed_id+i/3+[5,2,0,7][side])%pool.size()]
+
+## 按楼的距离下界查找。只给可能命中的楼核对门口净空，不生成街景或移动玩家。
+func find_shops(city: City,from: Vector2,word: String,limit := 5) -> Array:
+	if _regions.is_empty(): _map_regions(city)
+	var blocks := []
+	for mi: MultiMeshInstance3D in city.get_node("楼").get_children():
+		var box: AABB = mi.transform*mi.multimesh.custom_aabb
+		var gap := (from-from.clamp(Folk.flat(box.position),Folk.flat(box.end))).length()
+		blocks.append([gap,mi])
+	blocks.sort_custom(func(a,b): return a[0]<b[0])
+	var hits := []
+	var probe := Node3D.new()
+	city.add_child(probe)
+	var eligible := {}
+	for theme in range(-1,THEMES.size()):
+		for pool in _name_pools(theme):
+			if pool.any(func(title): return word in title): eligible[theme] = true
+	# 老字号覆盖普通店招，所有街区都可能有。
+	if Street.SHOPS.any(func(title): return word in title):
+		eligible.clear()
+	elif eligible.is_empty():
+		probe.free()
+		return hits
+	for block in blocks:
+		if hits.size()==limit and block[0]>hits[-1].distance+2: break
+		var mi: MultiMeshInstance3D = block[1]
+		var mm := mi.multimesh
+		var buildings := []
+		for i in mm.instance_count:
+			var data := mm.get_instance_custom_data(i)
+			if roundi(data.r)!=2 or data.g<1: continue
+			var t := mi.transform*mm.get_instance_transform(i)
+			if t.origin.y>=1 or t.basis.x.length()<0.01: continue
+			buildings.append([t,data])
+		# 进入写字楼后原来的楼体实例已隐藏。
+		for q in opened.values():
+			for e in q.entries:
+				if e[3]==mm and roundi(e[2].r)==2: buildings.append([e[1],e[2]])
+		buildings.sort_custom(func(a,b): return Folk.flat(a[0].origin).distance_squared_to(from)<Folk.flat(b[0].origin).distance_squared_to(from))
+		for building in buildings:
+			var t: Transform3D = building[0]
+			var size := t.basis.get_scale()
+			var at := Folk.flat(t.origin)
+			if hits.size()==limit and at.distance_to(from)>hits[-1].distance+size.length()/2+2: continue
+			var data: Color = building[1]
+			var seed_id := floori(data.b*65536)
+			var turn := floori(data.b*7)
+			for side in 4:
+				var width := size.x if side%2==0 else size.z
+				var depth := size.z if side%2==0 else size.x
+				var basis := t.basis.orthonormalized().rotated(Vector3.UP,side*PI/2)
+				var face := Transform3D(basis,t.origin+basis.z*depth*0.5)
+				var theme := _theme(face.origin)
+				if eligible and not eligible.has(theme): continue
+				var cols := maxi(1,floori(width/4.2+0.001))
+				var w := width/cols
+				var pools := _name_pools(theme)
+				_index_near(t.origin)
+				var hall := Folk.lobby(size) if _crowned(at) else []
+				var stall: Dictionary = {} if hall else city.estates.markets.get(Bazaar.key(at),{})
+				var uses := _uses(probe,t,side,cols,w,hall,seed_id,stall)
+				var dressed := _dress(seed_id,cols,turn,uses) if side==2 else []
+				for i in cols:
+					if uses[i]!=OPEN or (side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]): continue
+					var index := cols-1-i if side in [1,2] else i
+					var title := _shop_title(pools,index,turn,seed_id,i,side,dressed)
+					if word not in title: continue
+					var door: float = Parts.DOORS[_front(seed_id,side,i,dressed)]*w/4.2
+					var point := Folk.flat(face*Vector3((i+0.5)*w-width/2+door,0,1.0))
+					var distance := from.distance_to(point)
+					if hits.size()==limit and distance>=hits[-1].distance: continue
+					hits.append({title=title,point=point,distance=distance})
+					hits.sort_custom(func(a,b): return a.distance<b.distance)
+					if hits.size()>limit: hits.pop_back()
+	_beside.clear()
+	probe.free()
+	return hits
+
 # 店招（样式见 招牌.gd）、墙上侧挂的牌子、门口摆的东西。只有近处看得清，远了不画
 ## side 是哪一面，2 临街；四面的店一样能进，侧挂的牌子和门口的摊子只有临街那面有
 func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := [],uses := [],dressed := []) -> void:
@@ -780,9 +865,7 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: in
 		var index := cols-1-i if side in [1,2] else i
 		var special: bool = dressed and dressed[0]==i
 		# 玻璃后面的陈设三种轮着来（着色器里同一个算法），店名从对得上的那一类里挑
-		var trade := (index+seed_turn)%3
-		var pool: Array = pools[trade]
-		var title: String = dressed[1] if special else pool[(seed_id+i/3+[5,2,0,7][side])%pool.size()]
+		var title := _shop_title(pools,index,seed_turn,seed_id,i,side,dressed)
 		var x := (i+0.5)*w-w*cols/2
 		var look := Signs.design(title,seed_id)
 		var tint := Color(look.board,((seed_id*73+index*397)%1009)/1009.0)  # 几点亮灯跟着这家店几点开门
