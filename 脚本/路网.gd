@@ -8,6 +8,7 @@ var edges: PackedInt32Array = DATA.get_meta("edges")
 var widths: PackedFloat32Array = DATA.get_meta("widths")
 var roofs: PackedVector2Array = DATA.get_meta("roofs")
 var tiles := {}
+var road_lines := {} # 每格按实际路宽合并线段，供地图批量投影
 var graph := AStar2D.new()
 var _main_points: AStar2D
 var lanes := []          # 后修的路：[从哪, 到哪, 宽]
@@ -27,7 +28,13 @@ func _init() -> void:
 		if Cover.busy and i % 1000 == 0: Cover.pulse()
 		var a := edges[2*i]
 		graph.connect_points(a,edges[2*i+1])
-		tiles.get_or_add(Vector2i((points[a]/TILE).floor()),[]).append(i)
+		var cell := Vector2i((points[a]/TILE).floor())
+		tiles.get_or_add(cell,[]).append(i)
+		var lines: Dictionary = road_lines.get_or_add(cell,{})
+		var width := widths[i]
+		if not lines.has(width): lines[width] = PackedVector2Array()
+		lines[width].append(points[a])
+		lines[width].append(points[edges[2*i+1]])
 
 # 从投影点沿所在路段的两端择近接入，避免走到最近顶点再折返。
 func _snap(p: Vector2, index := graph) -> Array:

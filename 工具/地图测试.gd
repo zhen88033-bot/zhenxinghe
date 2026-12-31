@@ -57,6 +57,13 @@ func icons(m, city):
 	check(lost.is_empty(),"市区地块全标上了 "+str(lost.slice(0,9)))
 	check(Icons.SHOPS.size()==preload("res://脚本/沿街陈设.gd").KINDS and Icons.SHOPS.all(func(k): return Icons.LIST.has(k)),"沿街小店每种都有图标")
 
+func press_tool(m, title: String):
+	for button in m._buttons.get_children():
+		if button.text.strip_edges() == title:
+			click(button.get_global_rect().get_center())
+			return
+	check(false,"缺少地图按钮 "+title)
+
 func run():
 	change_scene_to_file("res://场景/主场景.tscn")
 	await scene_changed
@@ -93,10 +100,23 @@ func run():
 	m.origin = saved_origin
 	m.zoom = saved_zoom
 	hud.set_process(true)
+	var previous_3d := root.disable_3d
 	key(KEY_N)
 	await process_frame
 	check(paused and m.expanded and m.size == root.get_visible_rect().size,"打开地图")
+	check(root.disable_3d,"大地图遮住世界时暂停渲染")
 	await capture("local")
+	check(m._buttons.get_child_count()==5 and not m._finder.visible,"默认只显示五个地图工具")
+	press_tool(m,"找店铺")
+	check(m._finder.visible,"展开店铺分类")
+	await process_frame
+	var shop_pos: Vector2 = m._finder.get_global_rect().get_center()
+	press_tool(m,"找店铺")
+	check(not m._finder.visible,"收起店铺分类")
+	click(shop_pos)
+	check(m.target.is_finite(),"收起后可在原位置标点")
+	press_tool(m,"取消导航")
+	check(not m.target.is_finite(),"工具栏取消导航")
 	click(m.size/2+Vector2(200,80))
 	check(m.destination == "自定义标记","自由选点")
 	click(m.size/2,MOUSE_BUTTON_RIGHT)
@@ -158,12 +178,14 @@ func run():
 		var boxes: Array = m._labels.values()
 		check(range(boxes.size()).all(func(i): return range(i).all(func(j): return not boxes[i].intersects(boxes[j]))),"图标和地名互不压")
 	click(m.size/2,MOUSE_BUTTON_RIGHT)
-	click(m._buttons.get_child(4).get_global_rect().get_center())
+	m.navigate(m.places["星华广场"],"星华广场")
+	press_tool(m,"查看全程")
 	print(m.path.size()," ",m.remaining)
 	check(m.path.size()>100 and m.remaining>53000,"跨区路线")
 	await capture("route")
 	key(KEY_ESCAPE)
 	check(not paused and not m.expanded,"退出地图")
+	check(root.disable_3d == previous_3d,"退出地图恢复原渲染状态")
 	await capture("nav")
 	hud.player.set_flying(true)
 	m.update_map(1,true)

@@ -135,7 +135,7 @@ func setup(world: Travel) -> void:
 	theme = THEME
 	add_child(_buttons)
 	_buttons.add_theme_constant_override("separation",5)
-	var labels := ["我的位置"] + shortcuts.keys() + ["查看全程","取消导航"]
+	var labels := ["我的位置","找店铺","查看全程","取消导航"]
 	labels.append_array(["＋","－","返回"] if touch else ["返回  N"])
 	for label in labels:
 		var button := _map_button(label)
@@ -145,6 +145,8 @@ func setup(world: Travel) -> void:
 		_buttons.add_child(button)
 	_setup_finder()
 	resized.connect(_layout)
+	visibility_changed.connect(_sync_world_rendering)
+	tree_exiting.connect(_restore_world_rendering)
 	if touch: _buttons.resized.connect(_layout)
 	set_expanded(false)
 
@@ -204,6 +206,7 @@ func _setup_finder() -> void:
 	_result.hide()
 
 func _reset_finder() -> void:
+	_finder.hide()
 	_hits.clear()
 	_result.hide()
 	_more.hide()
@@ -228,6 +231,7 @@ func _show_shop(index: int) -> void:
 	_summary.text = "%s  %d/%d · 直线%s" % [hit.title,index+1,_hits.size(),distance_text(hit.distance)]
 	_result.get_child(1).disabled = _hits.size()<2
 	_result.show()
+	_finder.show()
 	_finder.reset_size()
 	queue_redraw()
 
@@ -268,14 +272,29 @@ func safe_layout(area: Rect2) -> void:
 		offset_top = 64+area.position.y
 		offset_bottom = offset_top+MINI.y
 	_layout()
+	_sync_world_rendering()
 	queue_redraw()
+
+# 只接管完全被大地图挡住的视口；加载幕或测试已关闭 3D 时保持原状。
+var _suspended_world := false
+
+func _restore_world_rendering() -> void:
+	if _suspended_world:
+		get_viewport().disable_3d = false
+		_suspended_world = false
+
+func _sync_world_rendering() -> void:
+	if not expanded or not is_visible_in_tree() or not get_global_rect().encloses(get_viewport_rect()):
+		_restore_world_rendering()
+	elif not get_viewport().disable_3d:
+		get_viewport().disable_3d = true
+		_suspended_world = true
 
 func set_expanded(value: bool) -> void:
 	_warning = ""
 	expanded = value
 	_press = Vector2.INF
 	_buttons.visible = value
-	_finder.visible = value
 	_reset_finder()
 	if expanded:
 		show()
@@ -292,9 +311,14 @@ func set_expanded(value: bool) -> void:
 		_age = 1
 	if touch: safe_layout(preload("res://脚本/设置.gd").safe_rect(get_viewport_rect().size))
 	else: _layout()
+	_sync_world_rendering()
 	queue_redraw()
 
 func _action(label: String) -> void:
+	if label == "找店铺":
+		if _finder.visible: _reset_finder()
+		else: _finder.show()
+		return
 	if label not in ["＋","－"]: _reset_finder()
 	match label:
 		"返回  N","返回": closed.emit()
@@ -453,7 +477,7 @@ func _gesture(e: InputEvent) -> void:
 	var pos: Vector2 = e.position-position
 	var id: int = e.index
 	if e is InputEventScreenTouch and e.pressed and not e.canceled:
-		if _finder.get_rect().has_point(pos): return
+		if _finder.visible and _finder.get_rect().has_point(pos): return
 		if pos.y < 78 or pos.y > size.y-70 or not Rect2(Vector2.ZERO,size).has_point(pos): return
 		if _points_down.size()>=2: return
 		if _points_down.is_empty(): _press = pos
@@ -503,7 +527,7 @@ func _input(e: InputEvent) -> void:
 			origin -= e.relative/zoom
 			queue_redraw()
 	if not e is InputEventMouseButton: return
-	if _finder.get_rect().has_point(e.position) and not _press.is_finite(): return
+	if _finder.visible and _finder.get_rect().has_point(e.position) and not _press.is_finite(): return
 	if e.position.y < (78 if touch else 70) and not _press.is_finite(): return
 	var cursor: Vector2 = e.position-size/2
 	var p := origin+cursor/zoom
@@ -558,26 +582,32 @@ func _terrain() -> void:
 	var bounds := area.grow(65)
 	var low := Vector2i((bounds.position/Network.TILE).floor())
 	var high := Vector2i((bounds.end/Network.TILE).floor())
-	var batches := {}
 	var keys := []
 	if (high.x-low.x+1)*(high.y-low.y+1) > network.tiles.size():
 		keys = network.tiles.keys()
 	else:
 		for x in range(low.x,high.x+1):
 			for y in range(low.y,high.y+1): keys.append(Vector2i(x,y))
+	var projection := Transform2D(0,Vector2.ONE*zoom,0,size/2-origin*zoom)
+	var lane_area := area.grow(30)
+	for q in network.lanes:
+		if lane_area.intersects(Rect2(q[0],Vector2.ZERO).expand(q[1]),true):
+			draw_line(screen(q[0]),screen(q[1]),Color("b09e7c"),maxi(1,roundi(q[2]*zoom)),true)
+	# 路段最长 60 米，边缘多取 65 米，整格投影后由地图边界裁剪。
+	# 分批提交，避免全城视角反复扩容同一个大数组。
+	var batches := {}
 	for key in keys:
-		if not network.tiles.has(key): continue
-		for i in network.tiles[key]:
-			var a := network.points[network.edges[i*2]]
-			if not bounds.has_point(a): continue
-			var w := network.widths[i]
+		if not network.road_lines.has(key): continue
+		var lines: Dictionary = network.road_lines[key]
+		for w: float in lines:
 			var width := maxi(1,roundi(w*zoom))
-			var batch: Array = batches.get_or_add(width,[])
-			batch.append(screen(a))
-			batch.append(screen(network.points[network.edges[i*2+1]]))
-	for q in network.lanes: draw_line(screen(q[0]),screen(q[1]),Color("b09e7c"),maxi(1,roundi(q[2]*zoom)),true)
+			if not batches.has(width): batches[width] = PackedVector2Array()
+			batches[width].append_array(lines[w])
+			if batches[width].size() >= 4096:
+				draw_multiline(projection*batches[width],Color("b09e7c"),width,true)
+				batches.erase(width)
 	for width in batches:
-		draw_multiline(PackedVector2Array(batches[width]),Color("b09e7c"),width,true)
+		draw_multiline(projection*batches[width],Color("b09e7c"),width,true)
 
 # 近看东院时，在离地半米处切一张平面图。跟随真实墙体、门洞和家具，不把屋顶当成路面。
 func _draw_house(home: Node3D) -> void:
@@ -627,6 +657,20 @@ func _nearby() -> void:
 	_near_names = places.keys().filter(func(k): return (stops.get(k,places[k]) as Vector2).distance_to(origin)<_near_reach)
 
 var _shapes := []   # [地块中心, 顶点, 三角形, 颜色]，都是地图坐标。地块不会动，切三角又费，只做一次
+var _shape_tiles := {}
+
+func _visible_shapes(view: Rect2) -> Array:
+	var low := Vector2i((view.position/SITE_TILE).floor())
+	var high := Vector2i((view.end/SITE_TILE).floor())
+	var indices := []
+	for x in range(low.x,high.x+1):
+		for y in range(low.y,high.y+1):
+			indices.append_array(_shape_tiles.get(Vector2i(x,y),[]))
+	indices.sort() # 保留重叠地块原来的绘制顺序
+	var shapes := []
+	for i in indices: shapes.append(_shapes[i])
+	return shapes
+
 func _plots() -> void:
 	if zoom<0.16: return
 	var view := Rect2(origin-size/(2*zoom),size/zoom)
@@ -636,11 +680,14 @@ func _plots() -> void:
 			var shape := PackedVector2Array()
 			for v: Vector2 in p.poly: shape.append(_city+v)
 			var faces := Geometry2D.triangulate_polygon(shape)
-			if not faces.is_empty(): _shapes.append([_city+Vector2(p.x,p.z),shape,faces,PackedColorArray([Color(PLOTS.get(p.k,"d9cdb4"))])])
+			if faces.is_empty(): continue
+			var center := _city+Vector2(p.x,p.z)
+			_shape_tiles.get_or_add(Vector2i((center/SITE_TILE).floor()),[]).append(_shapes.size())
+			_shapes.append([center,shape,faces,PackedColorArray([Color(PLOTS.get(p.k,"d9cdb4"))])])
 	view = view.grow(160)
 	_nearby()
 	draw_set_transform(size/2-origin*zoom,0,Vector2.ONE*zoom)
-	for q in _shapes if expanded else _near_shapes:
+	for q in _visible_shapes(view) if expanded else _near_shapes:
 		if view.has_point(q[0]): RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),q[2],q[1],q[3])
 	draw_set_transform(Vector2.ZERO)
 
@@ -888,7 +935,11 @@ func _place_names(names: Array, pad: int) -> void:
 	var stations := []
 	var major := []
 	var minor := []
+	var visible_names := []
+	var view := Rect2(origin-size/(2*zoom),size/zoom)
 	for key: String in names:
+		if not view.has_point(stops.get(key,places[key])): continue
+		visible_names.append(key)
 		if stops.has(key) and zoom>=0.3: stations.append(key)
 		elif _minor.has(key) or key.ends_with(" B口"): minor.append(key)
 		else: major.append(key)
@@ -896,7 +947,7 @@ func _place_names(names: Array, pad: int) -> void:
 	_names(major,pad)
 	_far_hospitals(pad)
 	_names(minor,pad)
-	_leftovers(names,pad)
+	_leftovers(visible_names,pad)
 	_halt_names()
 	_plot_marks(pad)
 	_shop_marks(pad)
