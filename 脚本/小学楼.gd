@@ -130,6 +130,7 @@ func _wall_node(w: float, d: float, door: bool, through: bool) -> MeshInstance3D
 func _block(x: float, z: float, w: float, d: float, floors: int, title: String, yaw := 0.0, through := false, _terrace := false) -> void:
 	var block := Node3D.new()
 	block.name = title
+	block.set_meta("building_shell","1层")
 	block.position = Vector3(x,0.095,z)
 	block.rotation.y = yaw
 	add_child(block)

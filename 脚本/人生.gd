@@ -214,11 +214,21 @@ func _residence(on: bool) -> void:
 	room.restore_controls(s)
 	world.city.add_child(room)
 	world.birth_home = room
+	room.set_meta("building_shell","住宅楼/挡")
+	room.set_meta("rehousing",_rehouse)
 	var door := world.city.to_local(room.outside.global_position)
 	hud.atlas.places["出生的家"] = hud.atlas._city + Vector2(door.x,door.z)
 	# 老存档里人站在从前那间小屋里，那屋子已经没有了，挪到新家
 	var here := world.city.to_local(player.global_position)
 	if world.in_city and (lost.distance_to(Vector2(here.x, here.z)) < 40 or moved and Place.OLD.any(func(q): return q.distance_to(Vector2(here.x, here.z)) < 9)): _home_after_move.call_deferred()
+
+# 旧家仍占着原地块时先挑新家，避免再次抽中原址。车辆和玩家留在现场。
+func _rehouse() -> void:
+	var next := Place.pick(world.city,s,1)
+	_residence(false)
+	s.home = next
+	_restored()
+	player.notice.emit("原住宅已拆除，新家已标在地图上")
 
 func _home_after_move() -> void:
 	if world.birth_home and not player.locked: player.global_position = landing().global_position

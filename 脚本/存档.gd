@@ -92,6 +92,7 @@ static func save_game(scene: Node, dream: Dream, travel: Travel) -> bool:
 		"riding": trikes.find_key(p.riding) if p.riding else "", "lamp": p.riding != null and p.riding.lamp,
 	}
 	snapshot.merge(travel.snapshot())
+	if travel.city.demolition: snapshot.demolition = travel.city.demolition.snapshot()
 	if travel.house: snapshot.lift = travel.house.lift.snapshot()
 	if travel.birth_home and travel.birth_home.lift: snapshot.birth_lift = travel.birth_home.lift.snapshot()
 	for key in doors: doors[key] = doors[key].is_open
@@ -141,6 +142,7 @@ static func restore(scene: Node, dream: Dream, travel: Travel) -> String:
 			if car.damage_fx: car.damage_fx.restore(d.get("car_fires",{}).get(key,-1.0))
 		for key in d.doors:
 			if things.doors.has(key): things.doors[key].restore_open(d.doors[key])
+		if travel.city.demolition: travel.city.demolition.restore(d.get("demolition",{}))
 		travel.arrange(d.in_city)
 		p.global_position = d.position
 		if travel.house: travel.house.lift.restore(d.get("lift", Vector3(0, 0, -1)))

@@ -500,7 +500,7 @@ func near_shops() -> Array:
 	return active.values()+mall.shops.filter(func(b): return b.near) if not current.is_empty() else active.values()
 
 func _sites(city: City) -> Array:
-	var sites := blocks.duplicate()
+	var sites := blocks.filter(func(b): return b.panel.get_parent().visible)
 	for cell in city._details.live.values():
 		if cell and cell.has_meta("malls"): sites.append_array(cell.get_meta("malls"))
 	return sites

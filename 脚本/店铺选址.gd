@@ -13,6 +13,7 @@ const Ink := Color("24394a")
 const Parts := preload("res://脚本/楼房细部.gd")
 var locations := {}
 var entries := {}
+var shells := {}
 
 func place(city: City,street: Node3D) -> void:
 	for row in ROWS: _replace(city,street,row[0],row[1],false)
@@ -71,6 +72,8 @@ func _replace(city: City,street: Node3D,center: Vector2,names: Array,mall: bool)
 	var block := s.build("星华商场中庭" if mall else "沿街底商")
 	street.add_child(block,true)
 	block.transform=local
+	block.set_meta("stores",names)
+	for title in names: shells[title] = block
 	if mall:
 		street.builder.box(block,Vector3(0,.155,9.8),Vector3(33,.02,7.45),"d2c3aa")
 		for lane in 3:

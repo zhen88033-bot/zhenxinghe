@@ -113,6 +113,7 @@ func setup(panel,metro) -> void:
 		var solo: bool = title=="加油站"
 		if sites.locations.has(title):
 			room.transform=sites.locations[title]
+			room.set_meta("building_path",room.get_path_to(sites.shells[title]))
 		elif solo:
 			room.position = Vector3(-110,0,-84)
 			room.rotation.y = PI

@@ -91,6 +91,7 @@ static func _cell_of(p: Vector3) -> Vector2i: return Vector2i(floori(p.x/CELL),f
 ## 走近一栋能进的楼：藏起它的方块和门前挡路的树、路灯，零件留着，只重挂它那一格。
 ## how 记着开的是哪个单元、哪几个开间的窗后面真有屋子（居民楼），或者 lobby（写字楼）、ward（医院的楼）
 func take(city: Node3D,b: Dictionary,front: Transform3D,clear: Vector2,how: Dictionary) -> bool:
+	if city is City and city.demolition and city.demolition.damaged.has(b.at): return false
 	var home := _cell_of(b.form.origin)
 	if not cells.has(home): return false
 	var q := {entries=[],hidden=[],home=home,form=b.form}

@@ -149,6 +149,14 @@ func _physics_process(dt: float) -> void:
 	settle(p if city.travel.in_city else Vector3.INF)
 
 ## p（市区坐标）旁边有学校就把校园摆过去
+func restore_silhouettes(hits: Dictionary) -> void:
+	var block := campus.get_node("教学楼")
+	var path := str(city.get_path_to(block))
+	for i in sites.size():
+		var p: Vector3 = sites[i].at*block.position
+		var key := path+"|%d,%d"%[roundi(p.x),roundi(p.z)]
+		sites[i].far.visible = i!=here and hits.get(key,0)<8
+
 func settle(p: Vector3) -> void:
 	var best := -1
 	var least := NEAR
@@ -160,7 +168,9 @@ func settle(p: Vector3) -> void:
 				least = minf(least,d)
 	if best==here: return
 	if here>=0:
-		sites[here].far.show()
+		var block := campus.get_node("教学楼")
+		sites[here].far.visible = block.visible
+		if city.demolition: city.demolition.release_building(block)
 		campus.hide()
 		campus.live._sleep()
 		campus.process_mode = PROCESS_MODE_DISABLED
@@ -170,3 +180,4 @@ func settle(p: Vector3) -> void:
 	campus.move_to(sites[here],here%Campus.PAINTS.size())
 	campus.process_mode = PROCESS_MODE_INHERIT
 	campus.show()
+	if city.demolition: city.demolition.resume_building(campus.get_node("教学楼"))

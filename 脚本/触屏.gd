@@ -267,10 +267,10 @@ func _process(_dt: float) -> void:
 				elif player.riding.name=="推土机":
 					_add(KEY_Q,"抬铲",right,bottom-144)
 					_add(KEY_C,"落铲",right,bottom-262)
-				elif player.riding.name=="装载机":   # 铲斗三个键，见 装载机.gd
-					_add(KEY_Q,"举斗",right,bottom-144)
-					_add(KEY_C,"落斗",right,bottom-262)
-					_add(KEY_R,"翻斗",right-150,bottom-262)
+				elif player.riding.name in ["装载机","铁球吊车","破碎锤挖掘机"]:   # 铲斗三个键，见 装载机.gd
+					_add(KEY_Q,"举斗" if player.riding.name=="装载机" else "抬臂",right,bottom-144)
+					_add(KEY_C,"落斗" if player.riding.name=="装载机" else "落臂",right,bottom-262)
+					_add(KEY_R,"翻斗" if player.riding.name=="装载机" else "拆楼",right-150,bottom-262)
 				elif not air: _add(KEY_L,"车灯",right,bottom-144)
 			elif player.can_fly or player.flying:
 				_add(KEY_F,"落地" if air else "飞行",right-150,bottom-144)
@@ -385,7 +385,7 @@ func _sync() -> void:
 	for code in [KEY_SPACE,KEY_C,KEY_E]:
 		if code in held: keys[code] = 1.0
 	if player.riding and player.riding.name in ["叉车","推土机"] and KEY_Q in held: keys[KEY_Q] = 1.0
-	if player.riding and player.riding.name=="装载机":
+	if player.riding and player.riding.name in ["装载机","铁球吊车","破碎锤挖掘机"]:
 		for code in [KEY_Q,KEY_R]: if code in held: keys[code] = 1.0
 	if crane():
 		for code in [KEY_R,KEY_F]:
