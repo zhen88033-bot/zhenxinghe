@@ -17,11 +17,12 @@ var _struck := -1
 var _strokes := 0
 var _gap := 0.0
 
-var games: preload("res://脚本/球友.gd")
+const Games := preload("res://脚本/球友.gd")
+var games: Games
 
 func setup(owner_school: Node3D, in_city: City, given: Dictionary) -> void:
 	super(owner_school,in_city,given)
-	games = preload("res://脚本/球友.gd").new()
+	games = Games.new()
 	games.name = "球友"
 	owner_school.add_child(games)
 	own_lights()
