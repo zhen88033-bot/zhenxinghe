@@ -949,7 +949,6 @@ func refresh() -> void:
 			if s.pending in ["中考","高考"] and not s.get("zk_seen", true): add("等到出分  ·  "+("6 月 25 日" if s.pending=="高考" else "7 月 10 日") if not home_scenes.score_ready() else "回家用电脑查分", "查分", not home_scenes.score_ready() or not at_home())
 			elif s.pending != "": add("做决定：%s" % s.pending, "路口")
 			var exam_today := Story.exam_kind(s, day.date) if day.hour < 16.5 else ""
-			add("时间模式 · " + Flow.mode(s), "时间模式")
 			if exam_today != "": add("今天%s，先去考场" % exam_today, "过日子", false)
 			elif Flow.mode(s) == Flow.FAST: add("快进到下个重大事件", "过日子", s.pending == "")
 			else: add("休息到早晨", "过日子", s.pending == "" and Flow.free_sleep_available(day.hour))
@@ -964,14 +963,10 @@ func refresh() -> void:
 			elif Story.studying(st):
 				add("出门上学  ·  " + Story.school_of(st), "上学", school and not classroom.inside() and not kinder.inside())
 			if not at_home(): add("家人接回家" if a < 1.2 else "回家", "回家")
-			add("日常方针", "方针", a >= 3)
 			add("人生记事", "记事")
 			add("成长档案 · 亲身经历","成长档案")
 			if st in ["待业","工作"]: add("寻找实际工作地点", "找工作", a>=18)
 			if a>=22 and not s.married and a<45:add("去广场认识 / 见面","家庭见面")
-			var visit: Dictionary = player.life.data.get("visit",{})
-			var dest := "看病 / 体检" if visit.is_empty() else "继续 · " + hospital.Care.next(visit)
-			add("附属医院  " + dest, "医院")
 			add("收起" if hud.settings.mobile() else "收起  Tab", "收起")
 	_top = 184 + (maxi(_lines().size(), 4) - 1) * 29 + 26
 	if page == "上学日": _top = 514
