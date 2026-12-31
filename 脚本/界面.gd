@@ -180,6 +180,8 @@ func _help(sec: float) -> void:
 		keys = {"W S":"前后", "A D":"转向", "Q":"举叉", "C":"落叉", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding and player.riding.name=="推土机":
 		keys = {"W S":"前后", "A D":"转向", "Q":"抬铲", "C":"落铲", "空格":"急刹", "V":"视角", "E":"下车"}
+	elif player.riding and player.riding.name in ["铁球吊车","破碎锤挖掘机"]:
+		keys = {"W S":"前后", "A D":"转向", "Q C":"升降臂", "按住 R":"摆球" if player.riding.name=="铁球吊车" else "破碎", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding and player.riding.name=="装载机":
 		keys = {"W S":"前后", "A D":"转向", "Q":"举斗", "C":"落斗", "按住 R":"翻斗", "空格":"急刹", "V":"视角", "E":"下车"}
 	elif player.riding:

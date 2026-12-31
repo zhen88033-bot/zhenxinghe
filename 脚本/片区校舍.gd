@@ -82,6 +82,7 @@ func open(in_city: City) -> void:
 	if not await _breathe(): return
 	for q in blocks:
 		_block(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7])
+		if city.demolition: city.demolition.resume_building(get_node(q[5]))
 		if not await _breathe(): return
 		_corridor_glow(q[0], q[1], q[2], q[4], q[6])
 	for q in _parts():

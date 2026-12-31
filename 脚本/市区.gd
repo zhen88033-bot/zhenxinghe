@@ -15,6 +15,7 @@ var _grid := {}     # 小格 -> [[片, 第几个数], ...]
 var _sorted := {}   # 已经分好小格的片
 var _live := {}     # 小格 -> StaticBody3D，空格是 null
 var _details := preload("res://脚本/市区近景.gd").new()
+var demolition: Node3D
 var travel: Travel
 var lamps: Node3D  # 人身边真的路灯，见 脚本/街灯.gd；手机上不放，全由着色器画
 var _at := Vector2i.MAX
@@ -284,6 +285,8 @@ func _ready() -> void:
 		_details.warm()
 		_details.interiors.staff(self)
 		estates.warm()
+		demolition = preload("res://脚本/拆除.gd").new()
+		demolition.setup(self)
 
 ## p 在沿街店铺、商场里头
 func in_shop(p: Vector3) -> bool:

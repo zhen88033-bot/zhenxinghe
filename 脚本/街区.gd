@@ -226,7 +226,7 @@ func _begin(title: String,x: float,z: float,yaw := 0.0) -> void:
 	s = Shaper.new()
 
 func _finish() -> void:
-	group.add_child(s.build("街景"))
+	if not s.surf.is_empty(): group.add_child(s.build("街景"))
 
 func _sign(title: String,x: float,y: float,z: float,size: float,yaw := 0.0) -> void:
 	var l := Label3D.new()
@@ -240,6 +240,13 @@ func _sign(title: String,x: float,y: float,z: float,size: float,yaw := 0.0) -> v
 	group.add_child(l)
 
 func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -> void:
+	# 每个地块单独保留外墙和碰撞，拆一座不影响整条街。
+	var street := group
+	var shared := s
+	group = Node3D.new()
+	group.name = "地块%d"%id
+	street.add_child(group)
+	s = Shaper.new()
 	var p := PackedVector2Array(Data.PLOTS[id])
 	var indices := Geometry2D.triangulate_polygon(p)
 	var shape := ConcavePolygonShape3D.new()
@@ -300,6 +307,12 @@ func _block(id: int,base: float,h: float,color: Color,title := "",front := -1) -
 	cs.shape = shape
 	body.add_child(cs)
 	group.add_child(body)
+	group.add_child(s.build("外壳"))
+	group.set_meta("plot",p)
+	group.set_meta("base",base)
+	group.set_meta("top",h)
+	group = street
+	s = shared
 
 ## 正门那面墙开着洞。没搭内景时拿一块同样花色的墙堵着，沿街内景.gd 搭好内景再挪开
 func _doorway(title: String,at: Transform3D,t: Transform3D,color: Color,data: Color,wide: float,top: float) -> void:
@@ -448,6 +461,13 @@ func _old_town() -> void:
 		s.at(0,0,side*13,PI if side>0 else 0.0)
 		for i in range(-8,9):
 			if side<0 and i*11==int(Crafts.STALL.x): continue   # 这间能走进去，见 手作坊.gd
+			var street := group
+			var shared := s
+			group = Node3D.new()
+			group.name = "老街%d号%d"%[i,side]
+			street.add_child(group)
+			s = Shaper.new()
+			s.push(shared.xf)
 			s.at(i*11,0,0)
 			var h := 4.3 if i%3 else 6.3
 			s.solid_box(-5.45,0,-6,5.45,h,5,Shaper.BRICK,Color("86827a"))
@@ -458,7 +478,9 @@ func _old_town() -> void:
 				s.ell(Vector3(x,2,5.15),Vector3(0.17,0.55,0.12),8,4,Shaper.PLAIN,GOLD)
 			s.ell(Vector3(4,3,6),Vector3(0.42,0.58,0.42),10,6,Shaper.PAINT,Color("ee3922"))
 			_sign(["烧麦","奶茶","手把肉","糖焙子","羊杂","皮画","铜器","酸奶","茶庄"][posmod(i,9)],0,3.7,5.45,0.7)
-			s.pop()
+			group.add_child(s.build("店屋"))
+			s = shared
+			group = street
 		s.pop()
 	s.box(-96,0,-8,96,0.09,8,Shaper.SLAB,Color("a29a8c"))
 	for z in [-5,5]:
