@@ -76,8 +76,8 @@ func lay() -> void:
 	if life.years() >= 3:   # 小时候攥着不放的那样，大了还摆在床头
 		return   # 摆在哪儿、怎么带着走归 随身.gd
 	var cot: Vector3 = home.crib.position
-	_add("布老虎", cot + Vector3(-.24, .12, -.1))
-	_add("摇铃", cot + Vector3(.24, .1, .06))
+	_add("布老虎", cot + Vector3(-.24, Toy.KINDS["布老虎"][0].y * .5, -.1))
+	_add("摇铃", cot + Vector3(.24, Toy.KINDS["摇铃"][0].y * .5, .06))
 	_add("皮球", Vector3(.75, .1, 2.9))
 	_add("木勺", Vector3(-.5, .06, 2.75))
 	_add("积木", Vector3(-.85, .08, 2.05))
@@ -85,7 +85,7 @@ func lay() -> void:
 	if pet != "布老虎":   # 认准的那样挨着枕头放
 		for toy in toys:
 			if toy.title == pet:
-				toy.lay_at = cot + Vector3(-.05, .14, .2)
+				toy.lay_at = cot + Vector3(-.05, Toy.KINDS[pet][0].y * .5, .2)
 				toy.position = toy.lay_at
 	if life.s.get("zhua", "") in nurse.first.RING: _add(life.s.zhua, Vector3(.95, .1, 2.2))
 	var rng := RandomNumberGenerator.new()

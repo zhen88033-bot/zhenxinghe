@@ -87,7 +87,11 @@ func toss() -> void:
 	var home = world.birth_home
 	await step_frames(30)
 	var ball := toy("摇铃")
-	check(p.lying and nurse.in_crib() and ball.position.y > .4, "五个月躺在摇篮里，摇铃在手边 %s" % ball.position)
+	var surface: float = home.crib.position.y
+	check(p.lying and nurse.in_crib() and absf(home.to_local(p.global_position).y - surface) < .01, "五个月躺在摇篮软垫上")
+	for t in [ball, toy("布老虎")]:
+		var bottom: float = t.position.y - t.KINDS[t.title][0].y * .5
+		check(absf(bottom - surface) < .01, "%s底部 %.3f 贴着软垫 %.3f" % [t.title, bottom, surface])
 	check(await pick_up(ball), "看着摇铃按 E 就攥住了")
 	check(ball.global_position.distance_to(p.eye()) < .5 and p.full == "松手" or p.full.begins_with("给"), "攥在手里跟着视线走，准星提示「%s」" % p.full)
 	keys([KEY_SPACE])
