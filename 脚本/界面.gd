@@ -15,7 +15,6 @@ var _autosave_t := 0.0
 var _autosave_due := false  ## 入梦、醒来、进城回村后要存；半道上存不了，等落定了再存
 var _feedback: Label  # 存读档的回话，关了提示也要看得见
 var _feedback_time := 0.0
-var _help_t := 14.0
 var _msg_t := 0.0
 var _zone := ""
 var _zone_t := 0.0
@@ -165,8 +164,8 @@ func _first_night() -> void:
 	elif dream.sleepy(): say("夜深了，按 P 找炕头的星河枕", 5)
 	else: say("按住 X 拨到天黑，再去西间枕河入梦", 5)
 
-func _help(sec: float) -> void:
-	_help_t = sec * settings.v.tips_time / 100.0
+# 旧调用仍可传入时长，操作指引只随当前操作更新，不再计时隐藏。
+func _help(_sec: float) -> void:
 	if settings.mobile():
 		$按键.set_items({"摇杆":"推到底加速", "右侧滑动":"转向"}.merged({"人生":"近况、出门"} if life_story and life_story.active() else {"地图":"寻枕"}))
 		return
@@ -595,7 +594,6 @@ func _process(dt: float) -> void:
 	if _showing_skip:
 		_showing_skip = false
 		$按键.set_meta("skip","")
-		$按键.modulate.a = 0.0
 		_help(0)
 	if travel: daily.tick(dt,settings.v.hud and settings.v.needs_hud and not player.locked and not metro.visible)
 	if travel: atlas.update_map(dt,settings.v.hud and not asleep and not player.locked)
@@ -621,10 +619,9 @@ func _process(dt: float) -> void:
 			$仪表.text += ("点出行救援／停车" if life_story.active() else "更多 → 出行") if touch else "O 救援／停车"
 			if car is DawnJet: $仪表.text += "\n" + car.jet_display()
 		_fit($仪表)
-	_help_t -= dt
 	_msg_t -= seen
 	var k := 1 - exp(-dt * 4)
-	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if _help_t > 0 and settings.v.keys and settings.v.hud and not asleep else 0.0, k)
+	$按键.modulate.a = lerpf($按键.modulate.a, 1.0 if settings.v.keys and settings.v.hud and not asleep else 0.0, k)
 	$地名.modulate.a = lerpf($地名.modulate.a, 1.0 if _msg_t > 0 and settings.v.hud and not asleep else 0.0, k)
 	# 静止时复用结果，定期刷新以兼容移动或新加入的地名区域。
 	_sample_age += dt

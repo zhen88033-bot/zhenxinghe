@@ -231,7 +231,6 @@ const PAGES := {
 		"places": ["地名提示", true],
 		"interaction": ["互动提示", true],
 		"clock": ["显示村中时间", false],
-		"tips_time": ["操作指引时长", 100, 25, 300, 5, "%"],
 		"message_time": ["消息停留时长", 100, 25, 300, 5, "%"],
 		"stats_size": ["统计字号", 20, 14, 34, 1, " px"],
 		"stats_bg": ["统计背景不透明度", 76, 0, 100, 1, "%"],
