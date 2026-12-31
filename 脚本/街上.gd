@@ -380,8 +380,9 @@ func _walkers() -> void:
 		walker.add_child(walker.umbrella)
 		walker.neighbor = Neighbor.new()
 		walker.add_child(walker.neighbor)
-		walker.neighbor.setup(world)
 		_pool(walker,people)
+		# 入池隐藏后再同步碰撞，避免未出场的行人在西院田地的世界原点挡住准星。
+		walker.neighbor.setup(world)
 
 func _dress(a: Actor, id: String, person_seed: int, action: String) -> void:
 	a.stand()

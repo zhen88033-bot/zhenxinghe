@@ -75,13 +75,29 @@ func run() -> void:
 	p = travel.player
 	ui.day_night.running = false
 	travel.day_night.hour = 10.2
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or "无人车" in args:
+		f = ui.freight
+		await frames(3)
+		check(not travel.in_city and not f.robot.is_visible_in_tree(),"村里看不到市区配送车")
+		check(f.robot.position.is_equal_approx(f.at_(f.post,Post.ROBOT)),"配送车初始化就停在驿站")
+		check(not f.robot.can_process(),"村里禁用配送车及其交互碰撞")
+		var field := PhysicsShapeQueryParameters3D.new()
+		field.shape = SphereShape3D.new()
+		field.shape.radius = 1.2
+		field.transform.origin = Vector3.UP
+		field.collision_mask = 2
+		var hits := p.get_world_3d().direct_space_state.intersect_shape(field,100)
+		check(not hits.any(func(hit): return not hit.collider.is_visible_in_tree()),"西院田地没有隐藏的交互体")
 	travel.arrange(true)
 	f = ui.freight
 	f.auto = false
 	p.life.data.enabled = true
 	p.life.data.cash = 500
 	await frames(30)
-	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or "无人车" in args:
+		await put(f.post,Post.ROBOT+Vector3(0,0.1,1.9))
+		check(f.robot.is_visible_in_tree() and await use("看看它要去哪儿"),"进城后可按 E 查看驿站配送车")
 	for part in [["分拣",sorting],["送货",hauling],["货车",trucking],["快递",parcels],["外卖",takeaway],["派件",errands],["存档",saves]]:
 		if args.size() and not part[0] in args: continue
 		print("── ",part[0])

@@ -318,6 +318,10 @@ func _robot() -> void:
 	s.lathe(Vector3(0,1.18,-.4),[[.092,.046],[.092,.067],[.09,.07]],16,Shaper.GLOSS,Color("59d8fb"))
 	robot = StaticBody3D.new()
 	robot.name = "无人配送车"
+	# 此时远行可能还没初始化市区原点，直接按驿站在场景里的位置停放。
+	robot.transform = Transform3D(Basis(Vector3.UP,post.rotation.y),post.to_global(Post.ROBOT)+world.origin())
+	# 隐藏模型不会停用物理体。让车身和继承处理模式的 E 键交互体一同退出物理世界。
+	robot.visibility_changed.connect(_sync_robot_physics)
 	robot.collision_layer = DriveVehicle.CROWD_MASK
 	robot.add_child(s.build("车身"))
 	var cs := CollisionShape3D.new()
@@ -327,8 +331,12 @@ func _robot() -> void:
 	cs.position.y = 0.72
 	robot.add_child(cs)
 	add_child(robot)
+	_sync_robot_physics()
 	Carry.handle(robot,Vector3(0,0.2,0),Vector3(1.0,1.2,1.6),func() -> String: return "看看它要去哪儿",func() -> void:
 		say("屏幕：正在送往%s，请勿遮挡" % "、".join(bot.ids.map(title)) if bot.get("ids",[]) else "屏幕：待命中 ^_^",3.5))
+
+func _sync_robot_physics() -> void:
+	robot.process_mode = Node.PROCESS_MODE_INHERIT if robot.is_visible_in_tree() else Node.PROCESS_MODE_DISABLED
 
 func _start_bot(ids: Array) -> void:
 	if ids.is_empty() or bot: return
