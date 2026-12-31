@@ -39,6 +39,7 @@ var _lit := -1        # 上次看店招该亮该灭是几点（一小时分二�
 const LETTER_RANGE := 90.0  # 店名最远画到 62 米，提前留出镜头移动和招牌宽度
 var _letter_eye := Vector3.INF
 var center := Vector2i.MAX
+var broken := {}  # 按市区坐标记录本次游戏撞坏的物件
 var _hidden := {}     # 小格 -> [[批量, 第几个, 原来的位置], …]
 var _queue: Array[Vector2i] = []
 var _tree: Mesh       # 远处用的树
@@ -370,7 +371,8 @@ func _corner(st: SurfaceTool,p: Vector3,normal: Vector3,u: float,part: int,n: in
 	st.add_vertex(p+Vector3.UP*0.5 if part==0 else p)
 
 func _return_trees(c: Vector2i) -> void:
-	for q in _hidden.get(c,[]): Tiles.put(q[0],q[1],q[2])
+	for q in _hidden.get(c,[]):
+		if not broken.has(q[3]): Tiles.put(q[0],q[1],q[2])
 	_hidden.erase(c)
 
 func _build(city: Node3D,c: Vector2i) -> Node3D:
@@ -425,22 +427,49 @@ func _build_props(city: Node3D,c: Vector2i,root: Node3D) -> void:
 		t.origin -= root.position
 		match item[0]:
 			"路灯":
+				if broken.has(item[1].origin): continue
+				var slot: int = batches.get("灯座",[]).size()
+				var flag := -1
 				if not meshes.has("灯座"): meshes["灯座"] = _lamp()
 				batches.get_or_add("灯座",[]).append(t)
-				if absi(hash(item[1].origin.snapped(Vector3.ONE*0.1)))%2: _part(batches,t.orthonormalized(),"道旗",Vector3.ZERO)
-				if solid: Props.block(props,"路灯",t)
+				if absi(hash(item[1].origin.snapped(Vector3.ONE*0.1)))%2:
+					flag = batches.get("道旗",[]).size()
+					_part(batches,t.orthonormalized(),"道旗",Vector3.ZERO)
+				if solid: Props.block(props,"路灯",t,_break_lamp.bind(props,item,slot,flag))
 			"树":
 				# 每棵树有五个节点，直接给出序号，省去逐个试同名后缀。
+				if broken.has(item[1].origin): continue
 				if solid:
 					tree_count += 1
-					Trees.plant(props,t,0.0,str(tree_count) if tree_count>1 else "")
+					Trees.plant(props,t,0.0,str(tree_count) if tree_count>1 else "",_break_tree.bind(item[1].origin))
 				var pit: Array = city.travel.curb(item[1].origin) if city is City and city.travel else []
 				if pit: _part(batches,Transform3D(Basis(Vector3.UP,pit[1]),Vector3(t.origin.x,pit[0],t.origin.z)),"树池",Vector3.ZERO)
 				var mm: MultiMesh = item[3]
 				var was := mm.get_instance_transform(item[4])
-				_hidden.get_or_add(c,[]).append([mm,item[4],was])
+				_hidden.get_or_add(c,[]).append([mm,item[4],was,item[1].origin])
 				Tiles.put(mm,item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),was.origin+Vector3.DOWN*50))
 	hang(props,batches)
+
+func _break_tree(at: Vector3) -> void:
+	broken[at] = true
+
+func _remove_instance(root: Node3D,key: String,slot: int) -> Mesh:
+	var mm: MultiMesh = root.get_node(key).multimesh
+	mm.set_instance_transform(slot,Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),Vector3.DOWN*50))
+	return mm.mesh
+
+func _break_lamp(root: Node3D,item: Array,slot: int,flag: int) -> Mesh:
+	broken[item[1].origin] = true
+	var mm: MultiMesh = item[3]
+	var t := mm.get_instance_transform(item[4])
+	Tiles.put(mm,item[4],Transform3D(Basis.from_scale(Vector3.ONE*HIDDEN),t.origin+Vector3.DOWN*50))
+	_remove_instance(root,"灯座",slot)
+	if flag>=0: _remove_instance(root,"道旗",flag)
+	return mm.mesh
+
+func _break_display(root: Node3D,key: String,slot: int,spot: Vector3) -> Mesh:
+	broken[spot] = true
+	return _remove_instance(root,key,slot)
 
 ## 攒好的零件一种一批挂上去。招牌这类每家底色不同的，颜色记在 root 的 tints 里，顺序和位置对得上
 func hang(root: Node3D,batches: Dictionary) -> void:
@@ -741,7 +770,7 @@ func _name_pools(theme: int) -> Array:
 ## side 是哪一面，2 临街；四面的店一样能进，侧挂的牌子和门口的摊子只有临街那面有
 func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: int,w: float,fh: float,seed_id: int,seed_turn: int,hall := [],uses := [],dressed := []) -> void:
 	var pools := _name_pools(_theme(root.position+face.origin) if root.get_parent() is City else -1)
-	var body := StaticBody3D.new()
+	var body := Props.Breakable.new()
 	body.name = "门口摆设"
 	for i in cols:
 		if side==2 and hall and i>=hall[0] and i<hall[0]+hall[1]: continue
@@ -791,21 +820,15 @@ func _names(groups: Dictionary,root: Node3D,face: Transform3D,side: int,cols: in
 				title=title,w=w,fh=fh,i=i,side=side,id=side*1000+i,plan=_plan(item[1].basis.get_scale(),side,x,w),index=index,seed_id=seed_id,front=front,door=door*w/4.2,
 				layout=_layouts[title],variant=(seed_id+i)%2,near=false})
 		if special:
-			_showcase(groups,face,body,x,w,title,seed_id)
+			_showcase(groups,face,body,x,w,title,seed_id,root)
 			continue
 		var kind := _display(title) if side==2 else ""
 		if kind.is_empty(): continue
 		# 摆在没有门的那一侧
 		var at := Vector3(x+(1.45 if door<=0 else -1.45)*w/4.2,0,0.2)
 		if kind=="转灯": at = Vector3(x-w*0.5+0.02,0,0.18)
-		_part(groups,face,kind,at)
-		if kind=="转灯": continue
-		var cs := CollisionShape3D.new()
-		cs.shape = BoxShape3D.new()
-		cs.shape.size = Vector3(1.1,1.0,1.0)
-		cs.transform = face*Transform3D(Basis.IDENTITY,at+Vector3(0,0.5,0.6))
-		body.add_child(cs)
-	if body.get_child_count(): root.add_child(body)
+		_display_prop(groups,root,body,face.translated_local(at),kind)
+	if body.get_child_count() or not body.get_shape_owners().is_empty(): root.add_child(body)
 	else: body.free()
 
 const EATING := ["拉面","面馆","羊杂","火锅","烤肉","奶茶","咖啡","莜面","炒菜","包子","熟食","快餐","粥铺","汉堡","饭桌"]
@@ -912,7 +935,14 @@ func _front(seed_id: int,side: int,i: int,dressed: Array) -> int:
 	return floori(_dice(seed_id+side,i)*Parts.SHOPFRONTS)%Parts.SHOPFRONTS
 
 ## 挑出来的橱窗要挡人，中间门口留空；吃食铺子门口有的撑一把伞、摆一张小桌
-func _showcase(groups: Dictionary,face: Transform3D,body: StaticBody3D,x: float,w: float,title: String,seed_id: int) -> void:
+func _display_prop(groups: Dictionary,root: Node3D,body: StaticBody3D,at: Transform3D,key: String) -> void:
+	var spot := at.origin+(root.position if root else Vector3.ZERO)
+	if broken.has(spot): return
+	var slot: int = groups.get(key,[]).size()
+	_part(groups,at,key,Vector3.ZERO)
+	Props.attach(body,key,at,_break_display.bind(root,key,slot,spot) if root else Callable())
+
+func _showcase(groups: Dictionary,face: Transform3D,body: StaticBody3D,x: float,w: float,title: String,seed_id: int,root: Node3D = null) -> void:
 	var k := w/4.2
 	for side: float in [-1,1]:
 		var cs := CollisionShape3D.new()
@@ -922,11 +952,7 @@ func _showcase(groups: Dictionary,face: Transform3D,body: StaticBody3D,x: float,
 		body.add_child(cs)
 	if title not in ["月城烧麦","草原奶食","焙子铺"] or seed_id%2: return
 	var at := Vector3(x+w/2,0,2.9)
-	_part(groups,face,"外摆",at)
-	var table := CollisionShape3D.new()
-	table.shape = Street.pillar(0.45,0.75)
-	table.transform = face*Transform3D(Basis.IDENTITY,at+Vector3.UP*0.375)
-	body.add_child(table)
+	_display_prop(groups,root,body,face.translated_local(at),"外摆")
 
 func _word(root: Node3D,face: Transform3D,words: String,at: Vector3,px: float,reach: float,color := Color("fff6e2")) -> Label3D:
 	var label := Label3D.new()

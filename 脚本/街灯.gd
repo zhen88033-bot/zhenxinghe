@@ -44,7 +44,7 @@ func follow(details: RefCounted, p: Vector3, dt: float) -> void:
 		for x in range(k.x-2,k.x+3):
 			for z in range(k.y-2,k.y+3):
 				for e: Array in details.cells.get(Vector2i(x,z),[]):
-					if e[0]!="路灯" or not is_instance_valid(e[3]): continue
+					if e[0]!="路灯" or not is_instance_valid(e[3]) or details.broken.has(e[1].origin): continue
 					var at: Vector3 = e[1].orthonormalized()*HEAD
 					var d := at.distance_to(p)
 					if o.w>0.5 and Vector2(e[1].origin.x-o.x,e[1].origin.z-o.y).length()<o.z: continue   # 这一片停着电

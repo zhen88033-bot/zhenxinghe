@@ -10,6 +10,7 @@ var flow: Node3D
 var net: Network
 var gates := {}
 var active := {}
+var broken := {}  # 街道局部坐标，换原点或重新走近仍然有效
 var lights := {}
 var cross: Junctions
 var crossings := {}   # 路口 -> 搭好的节点
@@ -172,8 +173,17 @@ func _put(parent: Node3D, key: String, pos: Vector3, yaw := 0.0) -> MeshInstance
 	node.position = pos
 	node.rotation.y = yaw
 	parent.add_child(node)
-	Models.block(parent,key,node.transform)
+	if Models.Breakable.LIMIT.has(key) and Models.SOLID.has(key):
+		var spot := [key,(node.position if parent==self else parent.transform*pos).snapped(Vector3.ONE*0.01)]
+		if broken.has(spot): node.hide()
+		else: Models.block(parent,key,node.transform,_knock.bind(node,spot))
+	else: Models.block(parent,key,node.transform)
 	return node
+
+func _knock(node: MeshInstance3D,spot: Array) -> Mesh:
+	broken[spot] = true
+	node.hide()
+	return node.mesh
 
 func _label(parent: Node3D, title: String, pos: Vector3, height: float, yaw := PI) -> Label3D:
 	var label := Label3D.new()

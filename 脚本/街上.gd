@@ -622,13 +622,13 @@ class Wreck extends RigidBody3D:
 
 	# 刚体求解后速度已反向。保留上一帧入射速度，只认承托车身的静态地面。
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-		if incoming.y > -2: return
 		for i in state.get_contact_count():
-			if state.get_contact_local_normal(i).y < .6: continue
+			var normal := state.get_contact_local_normal(i)
 			var surface := state.get_contact_collider_object(i)
-			if surface is StaticBody3D and not surface is Shell:
+			if surface and surface.has_method("strike_prop") and -incoming.dot(normal)>2.5:
+				prop_hits.append([surface,state.get_contact_collider_shape(i),incoming,global_position,normal])
+			if incoming.y<=-2 and normal.y>=.6 and surface is StaticBody3D and not surface is Shell:
 				landing = maxf(landing,-incoming.y)
-				return
 
 	var elapsed := 0.0
 	var rest := 0.0
@@ -636,6 +636,7 @@ class Wreck extends RigidBody3D:
 	var source: DriveVehicle
 	var incoming := Vector3.ZERO
 	var contacts: Array[CarShell] = []
+	var prop_hits := []
 
 	func record(other: Node) -> void:
 		if other is CarShell: contacts.append(other)
@@ -745,6 +746,13 @@ func _wreck_step(a: Actor,dt: float,player: Vector3) -> void:
 		body.remove_collision_exception_with(body.source)
 		body.source = null
 	# 回调中物理空间上锁，下一物理帧再把动量传给新撞到的街车。
+	for hit in body.prop_hits:
+		if not is_instance_valid(hit[0]) or not hit[0].is_inside_tree(): continue
+		var travel: Vector3 = hit[2]
+		travel.y = 0
+		if travel.length_squared()>6.25:
+			hit[0].strike_prop(hit[1],travel,hit[4],body.mass/1000.0,hit[3])
+	body.prop_hits.clear()
 	for shell in body.contacts:
 		var b := shell.actor
 		if not b.visible or b.held_up or b.wreck: continue

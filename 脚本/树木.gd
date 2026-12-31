@@ -7,11 +7,8 @@ const Lod := preload("res://脚本/减面.gd")
 const Props := preload("res://脚本/街边造型.gd")
 
 ## at 是树根的位置，缩放和转角都在 basis 里。far 是简化版画到多远，0 表示一直画
-static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "") -> void:
-	# 树干挡人挡车，树冠不挡
-	var girth := at.basis.x.length()
-	var tall := 2.6*at.basis.y.length()
-	Props.add_shape(Props.body(parent),Props.pillar(0.24*girth,tall),Transform3D(Basis.IDENTITY,at.origin+Vector3.UP*tall/2))
+static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "",on_break := Callable()) -> void:
+	var models := []
 	var kind := absi(hash(at.origin.snapped(Vector3.ONE*0.01)))%3
 	for near: bool in [true,false]:
 		var mi := MeshInstance3D.new()
@@ -30,6 +27,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "") -> vo
 			shade.visibility_range_end = FINE
 			shade.visibility_range_end_margin = FADE
 			parent.add_child(shade,true)
+			models.append(shade)
 		else:
 			mi.visibility_range_begin = FINE
 			mi.visibility_range_begin_margin = FADE
@@ -43,6 +41,7 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "") -> vo
 			shade.visibility_range_begin = FINE
 			shade.visibility_range_end = far
 			parent.add_child(shade,true)
+			models.append(shade)
 			if far==0 or far>PLAIN:
 				var plain := MeshInstance3D.new()
 				plain.name = "树更远"+suffix
@@ -52,4 +51,20 @@ static func plant(parent: Node3D,at: Transform3D,far := 0.0, suffix := "") -> vo
 				plain.visibility_range_begin = PLAIN
 				plain.visibility_range_end = far
 				parent.add_child(plain,true)
+				models.append(plain)
 		parent.add_child(mi,true)
+		models.append(mi)
+	trunk(parent,at,0.24,_fell.bind(models,on_break))
+
+static func _fell(models: Array,on_break: Callable) -> Mesh:
+	if on_break.is_valid(): on_break.call()
+	for model in models: model.hide()
+	return models[1].mesh
+
+# 圆柱只包主干，随树的缩放变化，树冠下仍能通行。
+static func trunk(parent: Node3D,at: Transform3D,radius := 0.24,detach := Callable()) -> void:
+	var girth := at.basis.x.length()
+	var tall := 3.0*at.basis.y.length()
+	var body := Props.body(parent) as Props.Breakable
+	var id := Props.add_shape(body,Props.pillar(radius*girth,tall),Transform3D(Basis.IDENTITY,at.origin+Vector3.UP*tall/2))
+	body.register([id],"树",at,detach)

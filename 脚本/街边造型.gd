@@ -1,5 +1,6 @@
 extends RefCounted
 ## 共用局部坐标，X 沿街，Z 从车道指向店铺，正面朝 -Z。
+const Breakable := preload("res://脚本/路边破坏.gd")
 const DARK := Color("24303b")
 const WHITE := Color("f2f0de")
 const GOLD := Color("edb335")
@@ -34,38 +35,58 @@ const SOLID := {
 	"摊子":[[Vector3(0,0.49,0.55),Vector3(3.2,0.98,0.9)],[Vector3(-1.46,1.25,-0.72),Vector3(0.1,2.5,0.1)],[Vector3(1.46,1.25,-0.72),Vector3(0.1,2.5,0.1)]],
 	"站杆":[[Vector3.ZERO,0.07,2.75]]
 }
+# 按楼房细部._goods 的本地尺寸摆放，桌椅分开，给窄招牌两边留出通道。
+const DISPLAY_SOLID := {
+	"餐桌":[[Vector3(0,0,0.62),0.33,0.74],
+		[Vector3(-0.56,0.23,0.62),Vector3(0.36,0.46,0.36)],[Vector3(0.56,0.23,0.62),Vector3(0.36,0.46,0.36)],
+		[Vector3(-0.72,0.65,0.62),Vector3(0.04,0.38,0.36)],[Vector3(0.72,0.65,0.62),Vector3(0.04,0.38,0.36)]],
+	"果摊":[[Vector3(0,0.5,0.34),Vector3(1.2,1,0.4)],[Vector3(0,0.38,0.7),Vector3(1.2,0.76,0.36)],[Vector3(0,0.27,1.07),Vector3(1.2,0.54,0.38)]],
+	"米袋":[[Vector3(0,0.32,0.41),Vector3(1.26,0.64,0.42)],[Vector3(-0.11,0.15,0.86),Vector3(0.66,0.3,0.18)]],
+	"花桶":[[Vector3(0,0.3,0.35),Vector3(1.2,0.6,0.24)],[Vector3(0,0.3,0.69),Vector3(0.72,0.6,0.24)]],
+	"蒸笼":[[Vector3(0,0.38,0.5),Vector3(1.08,0.76,0.68)],[Vector3(0,1.04,0.5),Vector3(0.96,0.56,0.46)]],
+	"药柜":[[Vector3(0,0.875,0.38),Vector3(0.84,1.75,0.52)]],
+	"广告牌":[[Vector3(0,0.5,0.62),Vector3(0.6,1,0.44)]],
+	"转灯":[[Vector3(0,1.86,0.15),Vector3(0.22,0.88,0.3)]]
+}
+
 static var _solids := {}   # 物件 -> [[形状, 摆放], …]，同款共用
 
 ## parent 下面所有路边物件合用一个静态体，不挡镜头
 static func body(parent: Node3D) -> StaticBody3D:
 	var b := parent.get_node_or_null("路边碰撞") as StaticBody3D
 	if b: return b
-	b = StaticBody3D.new()
+	b = Breakable.new()
 	b.name = "路边碰撞"
 	b.collision_layer = DriveVehicle.CROWD_MASK
 	b.collision_mask = 0
 	parent.add_child(b)
 	return b
 
-static func add_shape(b: StaticBody3D, shape: Shape3D, at: Transform3D) -> void:
+static func add_shape(b: StaticBody3D, shape: Shape3D, at: Transform3D) -> int:
 	var id := b.create_shape_owner(b)
 	b.shape_owner_add_shape(id,shape)
 	b.shape_owner_set_transform(id,at)
+	return id
 
 ## 给摆在 at 的物件加碰撞，没列在 SOLID 里的（井盖、地上的标记）不挡路
-static func block(parent: Node3D, key: String, at: Transform3D) -> void:
+static func block(parent: Node3D, key: String, at: Transform3D,detach := Callable()) -> void:
 	if not SOLID.has(key): return
+	attach(body(parent),key,at,detach)
+
+static func attach(b: StaticBody3D, key: String, at: Transform3D,detach := Callable()) -> void:
 	if not _solids.has(key):
 		var list := []
-		for q: Array in SOLID[key]:
+		for q: Array in (SOLID[key] if SOLID.has(key) else DISPLAY_SOLID[key]):
 			if q.size()==2:
 				var box := BoxShape3D.new()
 				box.size = q[1]
 				list.append([box,Transform3D(Basis.IDENTITY,q[0])])
 			else: list.append([pillar(q[1],q[2]),Transform3D(Basis.IDENTITY,q[0]+Vector3.UP*q[2]/2)])
 		_solids[key] = list
-	var b := body(parent)
-	for q: Array in _solids[key]: add_shape(b,q[0],at.orthonormalized()*q[1])
+	at = at.orthonormalized()
+	var ids := []
+	for q: Array in _solids[key]: ids.append(add_shape(b,q[0],at*q[1]))
+	if b is Breakable: b.register(ids,key,at,detach)
 
 static func pillar(radius: float, height: float) -> CylinderShape3D:
 	var c := CylinderShape3D.new()

@@ -54,10 +54,44 @@ func _notification(what: int) -> void:
 		for node in village:
 			if is_instance_valid(node) and not node.get_parent(): node.free()
 
-# 村外的远树没有分级切换和碰撞，按树种和 256 米方格合批，仍可按视锥裁剪。
+# 村外杨树按树种和 256 米方格合批。单独一棵也要有树干碰撞。
+const Trees := preload("res://脚本/树木.gd")
+# 村道旁的树有三套远近模型，沿用原场景的树干形状，一次收起同一位置的三套。
+func _village_trees() -> void:
+	var grove := get_node_or_null("../村子/树")
+	if not grove: return
+	var body := grove.get_node("树干碰撞") as StaticBody3D
+	body.set_script(Trees.Props.Breakable)
+	var by_position := {}
+	for id in body.get_shape_owners():
+		var p := body.shape_owner_get_transform(id).origin
+		by_position[Vector2i((Vector2(p.x,p.z)*100).round())] = [id,[]]
+	for mi in grove.get_children():
+		if not mi is MultiMeshInstance3D: continue
+		var mm: MultiMesh = mi.multimesh
+		for i in mm.instance_count:
+			var t: Transform3D = mi.transform*mm.get_instance_transform(i)
+			var key := Vector2i((Vector2(t.origin.x,t.origin.z)*100).round())
+			if not by_position.has(key): continue
+			var entry: Array = by_position[key]
+			entry[1].append([mi,i])
+			if mi.visibility_range_begin==0:
+				body.register([entry[0]],"树",t,_fell_village.bind(entry[1],mm.mesh))
+
+func _fell_village(models: Array,mesh: Mesh) -> Mesh:
+	for q in models:
+		var mi: MultiMeshInstance3D = q[0]
+		if not mi.has_meta("已折树"):
+			mi.multimesh = mi.multimesh.duplicate()
+			mi.set_meta("已折树",true)
+		_fell_poplar(mi.multimesh,q[1],mi.multimesh.get_instance_transform(q[1]).origin)
+	return mesh
+
 func _batch_distant_trees() -> void:
 	var forest := get_node_or_null("../村子/远树")
-	if not forest: return
+	# 无渲染服务器时 MultiMesh 读回的变换全是单位矩阵。
+	if not forest or DisplayServer.get_name()=="headless": return
+	_village_trees()
 	var groups := {}
 	for node in forest.get_children():
 		if not node is MultiMeshInstance3D: continue
@@ -68,8 +102,11 @@ func _batch_distant_trees() -> void:
 		if not groups.has(key): groups[key] = []
 		groups[key].append(node)
 	for group: Array in groups.values():
-		if group.size() < 2: continue
 		var first: MultiMeshInstance3D = group[0]
+		if group.size()<2:
+			first.multimesh = first.multimesh.duplicate()
+			_forest_collision(forest,first)
+			continue
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = first.multimesh.mesh
@@ -85,6 +122,17 @@ func _batch_distant_trees() -> void:
 				index += 1
 			if tree != first: tree.queue_free()
 		first.multimesh = batch
+		_forest_collision(forest,first)
+
+func _forest_collision(forest: Node3D,mi: MultiMeshInstance3D) -> void:
+	var mm := mi.multimesh
+	for i in mm.instance_count:
+		var t := mm.get_instance_transform(i)
+		Trees.trunk(forest,mi.transform*t,0.2,_fell_poplar.bind(mm,i,t.origin))
+
+func _fell_poplar(mm: MultiMesh,i: int,at: Vector3) -> Mesh:
+	mm.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3.ONE*0.001),at+Vector3.DOWN*50))
+	return mm.mesh
 
 # 市区平路的铺装高低不同。只提取普通路面，桥面和护栏已有单独碰撞。
 static func street_faces(mesh: Mesh) -> PackedVector3Array:

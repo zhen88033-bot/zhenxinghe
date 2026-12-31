@@ -415,7 +415,13 @@ func _strike(motion: Vector3) -> float:
 		var hit := get_slide_collision(i)
 		for k in hit.get_collision_count():
 			var other := hit.get_collider(k)
-			if other and other.has_method("bumped"):
+			if other and other.has_method("strike_prop"):
+				var retained: float = other.strike_prop(hit.get_collider_shape_index(k),motion,hit.get_normal(k),tonnes(),global_position)
+				if retained<=0: solid = true
+				else:
+					if retained<1: impact_damage((1-retained)*5.0*_rate("damage"))
+					keep = retained if keep==0 else minf(keep,retained)
+			elif other and other.has_method("bumped"):
 				var left: float
 				if other.has_method("vehicle_hit"):
 					left = other.vehicle_hit(self,motion,hit.get_normal(k),hit.get_position(k))
