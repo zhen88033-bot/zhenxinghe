@@ -151,6 +151,11 @@ func trade() -> void:
 	await frames(90)
 	var cost: int = m.total()
 	check("¥ %d" % cost in s.screen.text and "一共" in said,"报价 "+s.screen.text+said)
+	# 普通货格也必须在付款前校验整袋上限，不能收全款只交一部分。
+	d.pantry["土豆"]={liang=999,fresh=1.0}
+	await seller(s)
+	check(not m.bag.is_empty() and d.cash==60 and d.pantry.size()==1 and d.pantry.土豆.liang==999,"超量整袋拒付")
+	d.pantry.erase("土豆")
 	await seller(s)
 	check(m.bag.is_empty() and d.cash==60-cost,"付钱 %d %d" % [d.cash,cost])
 	check(d.pantry.get("番茄",{}).get("liang",0)==want and d.pantry.has("土豆"),"进包 "+str(d.pantry))

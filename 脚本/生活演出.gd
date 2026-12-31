@@ -83,6 +83,7 @@ func _sample(key: String) -> AudioStreamWAV:
 	return wav
 
 func _toilet(seat: Transform3D, squat: bool) -> void:
+	if world.get_parent().has_meta("online"): return
 	if action or p.locked or p.baby or p.riding or p.flying or not p.is_on_floor(): return
 	if p.global_position.distance_to(seat.origin) > 1.55:
 		p.notice.emit("再走近一点")
@@ -93,6 +94,7 @@ func _toilet(seat: Transform3D, squat: bool) -> void:
 
 func _relieve() -> String:
 	if p.life.data.enabled:
+		world.day_night.advance_time(3.0/60)
 		if p.life.data.bladder >= 40: p.life.change(5,4)
 		p.life.data.bladder = 0.0
 		p.life.change(4,-4)
