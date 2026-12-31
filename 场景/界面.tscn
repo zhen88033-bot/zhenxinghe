@@ -38,13 +38,13 @@ script = ExtResource("3_keys")
 
 [node name="按键" type="Control" parent="." unique_id=296289030]
 anchors_preset = -1
-anchor_top = 0.95
 anchor_right = 1.0
-anchor_bottom = 0.95
-offset_top = -20.0
-offset_bottom = 20.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_bottom = -22.0
 mouse_filter = 2
 script = ExtResource("3_keys")
+vertical = true
 
 [node name="仪表" type="Label" parent="."]
 visible = false

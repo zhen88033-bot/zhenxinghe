@@ -308,8 +308,9 @@ func _mobile_layout() -> void:
 	daily.queue_redraw()
 	life_story._layout()
 	life_story.queue_redraw()
-	$按键.offset_top = area.end.y - get_viewport().get_visible_rect().size.y - 20
-	$按键.offset_bottom = $按键.offset_top+40
+	$按键.offset_left = area.position.x + 22
+	# 左下摇杆中心距底边 194，半径 124。
+	$按键.offset_bottom = area.end.y - get_viewport().get_visible_rect().size.y - 340
 
 func _notification(what: int) -> void:
 	if online: return
