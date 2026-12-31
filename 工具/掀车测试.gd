@@ -88,6 +88,37 @@ func run() -> void:
 				check(a.wreck and a.wreck.damage and a.wreck.damage.stage==4,"铲飞后重摔爆炸")
 				print("落地 ",a.position," ",a.wreck.rest if a.wreck else -1)
 				check(a.wreck!=null and a.wreck.rest>0 and absf(to_world(a.position).y-at.y)<3,"落地停稳")
+				# 在原直路上用同一辆残车复测，避免第一次翻滚随机落到路边。
+				var body = a.wreck
+				var damage = body.damage
+				var upside := Basis(Vector3.UP,atan2(-d.x,-d.z)).rotated(d,PI)
+				var roof: float = a.shell.get_child(0).shape.size.y+.05
+				for mode2 in ["普通","事故","低速"]:
+					var held: bool = mode2=="事故"
+					car.global_position = at-d*14
+					await frames(2)
+					a.held_up = held
+					body.freeze = held
+					body.sleeping = false
+					body.transform = Transform3D(upside,at+travel.origin()+Vector3.UP*roof)
+					body.linear_velocity = Vector3.ZERO
+					body.angular_velocity = Vector3.ZERO
+					await frames(4)
+					aim(a,7 if mode2=="低速" else 11,3 if mode2=="低速" else 24)
+					car.global_position.y = at.y+.1
+					var origin: Vector3 = body.position
+					check(body.basis.y.y<-.99 and absf(origin.y-at.y-travel.origin().y-roof)<.1,"车顶着地 "+mode2)
+					for i in 42:
+						p._ride_move(1,0,false,1.0/60)
+						await physics_frame
+					print(mode2," 位移 ",body.position-origin," 车速 ",car.speed)
+					if mode2=="低速":
+						check((body.position-origin).dot(d)>.3,"低速推走翻倒车辆")
+					else:
+						check(body.position.y>origin.y+1 and (body.position-origin).dot(d)>2,"再次铲起翻倒车辆 "+mode2)
+					check(a.wreck==body and body.damage==damage and a.held_up==held,"保留原车、车损和事故状态")
+					await frames(45)
+				a.held_up = false
 		car.release()
 		car.transform = car.initial_transform
 	clear()
