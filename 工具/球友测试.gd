@@ -55,6 +55,11 @@ func run() -> void:
 		school = travel.city.get_node("星河高级中学")
 		g = school.get_node("球友")
 		print("封面 → 自由探索 → B ",school.to_local(p.global_position))
+		var space := school.get_world_3d().direct_space_state
+		for z in [196,212]:
+			for offset in [0,5]:
+				var ray := PhysicsRayQueryParameters3D.create(school.to_global(Vector3(135,.96,z+offset)),school.to_global(Vector3(137,.96,z+offset)))
+				check(space.intersect_ray(ray).is_empty()==(offset==5),"球网实体及侧方通道 %d / %d"%[z,offset])
 	p.set_physics_process(false)
 	for i in 6:
 		var z: float = [-27.,-5.,8.,1.9,5.7,12.35][i]
@@ -94,9 +99,16 @@ func run() -> void:
 		await physics_frame
 		check(not g.active,"走出场地")
 	var saved := p.life.data.duplicate(true)
+	check(p.life.valid(saved),"技能入档校验")
+	var broken := saved.duplicate(true)
+	broken.sports = {"网球":101}
+	check(not p.life.valid(broken),"拒收越界技能")
 	p.life.restore({"life":saved})
 	check(p.life.data.get("sports",{}).size()==6,"技能存档")
 	print("技能 ",p.life.data.get("sports")," errors=",errors)
+	if current_scene:
+		unload_current_scene()
+		for i in 30: await process_frame
 	quit(1 if errors else 0)
 
 # 隔离模式额外重放短暂而难以稳定复现的触球窗口。
